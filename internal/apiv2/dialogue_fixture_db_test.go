@@ -64,7 +64,7 @@ type dialogueQueue struct {
 	err   error
 }
 
-func (q *dialogueQueue) Enqueue(file *models.MediaFile, _ string) error {
+func (q *dialogueQueue) Enqueue(file *models.MediaFile, _ string, _ bool) error {
 	q.files = append(q.files, file.ID)
 	return q.err
 }
@@ -209,7 +209,7 @@ func (fx dialogueFixture) seedTranscript(t *testing.T, episode string, fileID in
 		t.Fatal(err)
 	}
 	key, ident := dialogue.Key{MediaFileID: fileID, Language: "en"}, dialogue.IdentityOf(file)
-	if won, err := store.Claim(ctx, key, "seed", ident, src); err != nil || !won {
+	if won, err := store.Claim(ctx, key, "seed", ident, src, time.Time{}); err != nil || !won {
 		t.Fatalf("claim file %d: won %v, error %v", fileID, won, err)
 	}
 	if wrote, err := store.Complete(ctx, key, "seed", ident, src, payload, len(cues)); err != nil || !wrote {

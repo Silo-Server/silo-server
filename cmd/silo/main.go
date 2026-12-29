@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"log"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -81,7 +82,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/downloads"
 	"github.com/Silo-Server/silo-server/internal/ebooks"
-	"github.com/Silo-Server/silo-server/internal/envutil"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/extrastills"
 	"github.com/Silo-Server/silo-server/internal/historyimport"
@@ -1208,6 +1208,7 @@ func main() {
 	}
 
 	// Step 5: Build config from DB
+	startSettings := maps.Clone(settings)
 	cfg, err := config.LoadFromDB(settings)
 	if err != nil {
 		log.Fatalf("building config: %v", err)
@@ -1891,7 +1892,9 @@ func main() {
 		configureS3Clients(cfg, &deps)
 	}
 	// Runs after configureS3Clients: an S3 backend takes both buckets from deps.
-	if err := configureBlobStorage(appCtx, mode, cfg, &deps, settingsRepo); err != nil {
+	if err := configureBlobStorage(appCtx, mode, cfg, &deps, settingsRepo, func(saved map[string]string) bool {
+		return handlers.StorageLocationChanged(startSettings, saved)
+	}); err != nil {
 		fatalf("configure blob storage: %v", err)
 	}
 	if needsWorkers && deps.DB != nil {
@@ -2578,6 +2581,9 @@ func main() {
 			// library's roots. The process whose refresh discovers a sidecar
 			// copies it, so a server without the library mount never has to.
 			metadataImageCacheProcessor.SetLibraryRootResolver(deps.FolderRepo)
+			metadataImageCacheProcessor.SetStorageCheck(func(ctx context.Context) error {
+				return blobstore.CheckWritable(ctx, deps.Blobs.Assets)
+			})
 			metadataService.SetLocalArtworkCopier(metadataImageCacheProcessor)
 			// The admin image picker previews and applies the same local files,
 			// under the same confinement.
@@ -3804,7 +3810,10 @@ func main() {
 			))
 		}
 		maintenanceSteps = append(maintenanceSteps, tasks.NewActivityLogCleanupTask(deps.DB, settingsRepo, activityPM))
-		taskMgr.Register(tasks.NewOperationalLogCleanupTask(deps.DB, settingsRepo, opsPM))
+		logCleanup := tasks.NewOperationalLogCleanupTask(deps.DB, settingsRepo, opsPM)
+		stopLogIndexes := logCleanup.StartIndexMaintenance(appCtx)
+		defer stopLogIndexes()
+		taskMgr.Register(logCleanup)
 		// Registered on its own, not as a maintenance step, so its hourly
 		// trigger applies: challenges live two minutes.
 		taskMgr.Register(tasks.NewAppKeyChallengeCleanupTask(auth.NewKeyChallenges(deps.DB), auth.NewAppKeyRepository(deps.DB)))
@@ -4438,9 +4447,7 @@ func main() {
 		}
 	}
 
-	// Dialogue transcripts are off unless the operator sets the variable; the
-	// index reader needs no kept-track store, so every API server gets one.
-	deps.DialogueEnabled = envutil.BoolDefault("SILO_DIALOGUE_ENABLED", false)
+	// The index reader needs no kept-track store, so every API server gets one.
 	deps.DialogueIndex = keptsub.NewIndexReader(func() string { return deps.CurrentConfig().Playback.FFmpegPath })
 
 	router := api.NewRouter(deps)
@@ -5208,13 +5215,15 @@ func trickplayURLResolver(deps *api.Dependencies) artworkurl.Resolver {
 
 // configureBlobStorage initializes blob storage only in processes that own the
 // catalog. Workers share settings but do not have storage clients.
-func configureBlobStorage(ctx context.Context, mode string, cfg *config.Config, deps *api.Dependencies, settings blobstore.SettingsStore) error {
+//
+// locationPending is blobstore.Options.LocationPending.
+func configureBlobStorage(ctx context.Context, mode string, cfg *config.Config, deps *api.Dependencies, settings blobstore.SettingsStore, locationPending func(map[string]string) bool) error {
 	if mode != "integrated" && mode != "api" {
 		return nil
 	}
 	stores, backend, err := blobstore.Open(ctx, blobstore.Options{
 		Backend: cfg.Artwork.StorageBackend, LocalPath: cfg.Artwork.LocalPath,
-		S3: deps.S3Public, S3Private: deps.S3Private, Settings: settings,
+		S3: deps.S3Public, S3Private: deps.S3Private, Settings: settings, LocationPending: locationPending,
 	})
 	if err != nil {
 		return err

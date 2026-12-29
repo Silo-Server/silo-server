@@ -12,6 +12,7 @@ import {
 import type { AdminInsightsProblems } from "@/hooks/queries/admin/insights";
 import { exactAmount, useT, type Translate } from "@/i18n";
 import { formatAppVersion } from "@/lib/appVersion";
+import { episodeOwnTitle } from "@/lib/episodeCardLabels";
 import { cn } from "@/lib/utils";
 import { PROBLEM_KINDS, REFUSAL_KINDS } from "./problemTimeline";
 
@@ -79,7 +80,8 @@ function rowTitle(row: {
   media_item_id: string;
 }): { title: string; detail: string } {
   if (row.series_title) {
-    const episodeTitle = row.title === row.series_title ? "" : row.title;
+    const episodeTitle =
+      row.title === row.series_title ? "" : episodeOwnTitle(row.episode_number, row.title);
     return {
       title: row.series_title,
       detail: [episodeCode(row.season_number, row.episode_number), episodeTitle]

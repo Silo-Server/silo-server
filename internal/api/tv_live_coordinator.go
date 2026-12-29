@@ -61,6 +61,8 @@ type liveCoordinator struct {
 	client     *http.Client
 	owner      atomic.Pointer[liveOwner]
 	done       chan struct{}
+	// silence is peerSilence, but for a test.
+	silence time.Duration
 	// fault says what keeps this server from playing live channels, when
 	// something does. Set before the lease worker starts.
 	fault string

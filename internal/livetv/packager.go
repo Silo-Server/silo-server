@@ -3,6 +3,7 @@ package livetv
 import (
 	"context"
 	"io"
+	"slices"
 	"time"
 )
 
@@ -58,6 +59,50 @@ type ClientCapabilities struct {
 	// connection takes; 0 means no limit.
 	MaxWidth, MaxHeight int
 	MaxBitrate          int64
+	// Direct is what the player takes in the source's own transport stream;
+	// nil for one that plays HLS alone.
+	Direct *DirectCapabilities
+}
+
+// DirectCapabilities are the codecs a player takes as they came, as FFmpeg names
+// them, and whether it puts interlaced pictures together.
+type DirectCapabilities struct {
+	VideoCodecs, AudioCodecs []string
+	// DynamicRanges is the HDR it shows in this form, which can be less than
+	// in playlists.
+	DynamicRanges []string
+	Interlaced    bool
+}
+
+// directVideo and directAudio are the codecs that are given as they came, whatever
+// else a player names.
+var (
+	directVideo = map[string]bool{"h264": true, VideoHEVC: true, "mpeg2video": true}
+	directAudio = map[string]bool{"aac": true, "aac_latm": true, "ac3": true, "eac3": true, "mp2": true}
+)
+
+// adtsAudio is the stream type of AAC in ADTS framing.
+const adtsAudio = 0x0F
+
+// TakesDirect reports whether a player can be given a stream as it came. What
+// the stream does not say of itself counts against it, and so does a limit of
+// the viewer's: nothing makes this form smaller.
+func (c ClientCapabilities) TakesDirect(info StreamInfo) bool {
+	d := c.Direct
+	switch {
+	case d == nil, c.MaxBitrate > 0, info.OtherPrograms:
+	case !directVideo[info.VideoCodec], info.AudioCodec != "" && !directAudio[info.AudioCodec]:
+	case info.AudioCodec == "aac" && info.AudioType != adtsAudio: // private framing
+	case !slices.Contains(d.VideoCodecs, info.VideoCodec), info.Width == 0, info.Height == 0, info.Chroma != Chroma420:
+	case info.BitDepth != 8 && (info.VideoCodec != VideoHEVC || info.BitDepth != 10):
+	case info.VideoCodec == VideoHEVC && info.VideoProfile != "main" && info.VideoProfile != "main10":
+	case info.Interlaced && (!d.Interlaced || info.VideoCodec == VideoHEVC):
+	case info.DynamicRange != "" && (info.BitDepth != 10 || !slices.Contains(d.DynamicRanges, info.DynamicRange)):
+	case c.MaxWidth > 0 && info.Width > c.MaxWidth, c.MaxHeight > 0 && info.Height > c.MaxHeight:
+	default:
+		return info.AudioCodec == "" || slices.Contains(d.AudioCodecs, info.AudioCodec)
+	}
+	return false
 }
 
 // RenditionPlan is how one output of a channel is packaged: one rendition,

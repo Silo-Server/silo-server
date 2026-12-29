@@ -112,7 +112,11 @@ const fixtureLanguage = "en"
 
 func (f *storeFixture) claim(t *testing.T, id int, node string, src Source) bool {
 	t.Helper()
-	ok, err := f.store.Claim(t.Context(), Key{id, fixtureLanguage}, node, fileIdentity(id), src)
+	rows, _, err := f.store.Status(t.Context(), []int{id}, fixtureLanguage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok, err := f.store.Claim(t.Context(), Key{id, fixtureLanguage}, node, fileIdentity(id), src, rows[id].UpdatedAt)
 	if err != nil {
 		t.Fatalf("Claim(file %d, %s): %v", id, node, err)
 	}
@@ -345,7 +349,8 @@ func (f *storeFixture) claimTakesARowOfAnotherSourceOrIdentity(t *testing.T) {
 			}
 			ident := fileIdentity(id)
 			ident.FileSize += c.grow
-			ok, err := f.store.Claim(t.Context(), Key{id, fixtureLanguage}, "n2", ident, c.src)
+			r, _ := f.row(t, id)
+			ok, err := f.store.Claim(t.Context(), Key{id, fixtureLanguage}, "n2", ident, c.src, r.UpdatedAt)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -422,7 +427,11 @@ type versionedWriters struct {
 
 func (w *versionedWriters) claim(t *testing.T, s *Store, id int, node string, src Source) bool {
 	t.Helper()
-	ok, err := s.Claim(t.Context(), Key{id, fixtureLanguage}, node, fileIdentity(id), src)
+	rows, _, err := s.Status(t.Context(), []int{id}, fixtureLanguage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok, err := s.Claim(t.Context(), Key{id, fixtureLanguage}, node, fileIdentity(id), src, rows[id].UpdatedAt)
 	if err != nil {
 		t.Fatalf("Claim(file %d, %s, version %d): %v", id, node, s.version, err)
 	}

@@ -5,9 +5,9 @@ import { useT } from "@/i18n";
 import { BulletList } from "./BulletList";
 import { EarlierEpisodes } from "./EarlierEpisodes";
 import { LastSeasonGroup } from "./LastSeasonGroup";
-import { Notice } from "./Notice";
-import { RecapNotice } from "./RecapNotice";
+import { RecapArrival } from "./RecapArrival";
 import { recapSpan } from "./recapSpan";
+import { recapNotice, recapWaiting } from "./recapStatus";
 import { ScrollFade } from "./ScrollFade";
 import { TranslationRow } from "./TranslationRow";
 import { useWatchCompanionRead } from "./useWatchCompanion";
@@ -88,19 +88,28 @@ export function PreviouslyTab({
           });
   }
 
-  let body: React.ReactNode;
-  if (!data && read.isError) {
-    body = <Notice>{t("web.player.companion.state.failed")}</Notice>;
-  } else if (!previously || !lastSeason) {
-    body = <Notice busy>{t("web.player.companion.state.preparingPreviously")}</Notice>;
-  } else {
-    body = (
-      <>
-        {previously.state === "ready" ? (
-          <BulletList bullets={previously.bullets ?? []} showSeason={false} />
-        ) : (
-          <RecapNotice section={previously} kind="previously" refused={previouslyRefused} />
-        )}
+  const unread = !data && read.isError;
+  const waiting = previously ? recapWaiting(previously, previouslyRefused) : !unread;
+
+  let notice: string | null = null;
+  if (unread) notice = t("web.player.companion.state.failed");
+  else if (previously) notice = recapNotice(t, previously, "previously", previouslyRefused);
+
+  const ready = previously?.state === "ready";
+  // The footer stands under any recap on screen: this season's, or last season's opened group.
+  const summaryShown = ready || (showGroup && lastSeasonOpen && lastSeason.state === "ready");
+
+  return (
+    <>
+      <p className={`hud-item-secondary px-4 pb-2 ${waiting ? "hud-wait-scope" : ""}`}>{scope}</p>
+      <ScrollFade className="min-h-0 flex-1">
+        <RecapArrival
+          busy={waiting}
+          label={t("web.player.companion.state.preparingPreviously")}
+          notice={notice}
+        >
+          {ready ? <BulletList bullets={previously.bullets ?? []} showSeason={false} /> : null}
+        </RecapArrival>
         {data?.earlier_available ? (
           <button type="button" className="hud-item font-semibold" onClick={() => setPaging(true)}>
             {t("web.player.companion.previously.earlierButton")}
@@ -118,20 +127,9 @@ export function PreviouslyTab({
             onOpenChange={onLastSeasonOpenChange}
           />
         ) : null}
-      </>
-    );
-  }
-
-  const ready = previously?.state === "ready";
-  // The footer stands under any recap on screen: this season's, or last season's opened group.
-  const summaryShown = ready || (showGroup && lastSeasonOpen && lastSeason.state === "ready");
-
-  return (
-    <>
-      <p className="hud-item-secondary px-4 pb-2">{scope}</p>
-      <ScrollFade className="min-h-0 flex-1">{body}</ScrollFade>
+      </ScrollFade>
       {summaryShown ? (
-        <div className="border-t border-white/10 px-4 pt-2 pb-1">
+        <div className="hud-appear border-t border-white/10 px-4 pt-2 pb-1">
           {ready ? (
             <TranslationRow
               section={translated}

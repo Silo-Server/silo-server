@@ -63,6 +63,8 @@ a profile switch.
   live channel ([HEVC channels](#hevc-channels)). It is false without `live`
   in `supported_modes`, and absent on an older server. It does not say that any
   channel is HEVC.
+- `live_direct` tells the client that it may declare `direct` when it starts a
+  live channel ([The stream as it came](#the-stream-as-it-came)).
 - `live_stall_reports` tells the client that a heartbeat takes `stall_count` and
   `stalled_ms` ([heartbeat](#heartbeat-state-and-the-end)).
 - `live_buffer_default_seconds` is the administrator's default of the
@@ -1429,10 +1431,12 @@ in `.m4s` and hold only the picture. The master names the sound's playlist in
 stream segments, or the reverse, on the same session. If a player fails on
 the HEVC of a channel, start the channel once more without `hevc`.
 
-A channel's HEVC and its H.264 rest apart from each other after a failure. A start with
-`hevc` that is answered `503` `dependency_unavailable` may still play without it, so ask
-once more without `hevc` before waiting for `Retry-After`. Where that is refused with
-`conversion_off`, the HEVC is the only way: ask for it again after `Retry-After`.
+A channel's HEVC and its H.264 rest apart from each other after a failure. The start
+that meets the failure is answered `503`. Try it again as after any `503`: while the HEVC
+rests, a start with `hevc` is given the H.264, so a client never leaves `hevc` out for a
+refusal. Where neither can be had, because the server or the account does not convert or
+the H.264 rests as well, the answer is `503` `dependency_unavailable`, and its
+`Retry-After` is that of the form that comes back first.
 
 A session carries one rendition and the primary audio stream.
 `inventory.captions` lists the captions carried in the video (CEA-608 and
@@ -1463,6 +1467,61 @@ A translated interface shows `error.tv_stream_limit_reached`,
 `error.tv_session_ended`, `error.tv_unsupported_source`,
 `error.tv_source_refused` and `error.tv_stream_stopped` for the five problem
 types of their own.
+
+#### The stream as it came
+
+A player that decodes a transport stream itself need not wait for a playlist. It
+sends `client_capabilities.direct` and is given the source's own stream when the
+channel fits: no conversion, no packaging, and the first picture as soon as one
+arrives. MPEG-2, interlaced H.264 and AC-3 channels play this way without costing
+the server a conversion.
+
+| Member of `direct` | What it says |
+| --- | --- |
+| `video_codecs` | `h264` (8-bit 4:2:0), `hevc` (Main and Main 10), `mpeg2video`. |
+| `audio_codecs` | `aac` (ADTS), `aac_latm`, `ac3`, `eac3`, `mp2`. |
+| `dynamic_ranges` | The HDR it shows in this form: `hdr10`, `hlg`. Left out, only SDR is given, whatever the player shows in playlists. An HDR channel is given this way only with 10-bit video. |
+| `interlaced` | The player deinterlaces H.264 and MPEG-2. |
+
+A list that is left out is empty: without `audio_codecs` only a channel without sound
+fits. A codec the server does not know is ignored.
+
+`max_width` and `max_height` apply as for HEVC. A start with
+`max_bitrate` is never given the stream as it came. Neither is a channel whose
+format the server does not know yet, or whose stream carries several programs. Send
+`direct` only to a server with `live_direct`. An older one answers `422`
+`validation_failed`, which can happen while a cluster is updated: start once more
+without `direct`, and read the capability again before the next channel. A server of the
+cluster that is still older answers `404` for `stream_url`: do the same then. Leave `direct` out while the player needs what
+only HLS gives it, such as video over AirPlay.
+
+Once the session is `ready`, `delivery` says what it was given, and that never
+changes. With `direct`, play `stream_url`, and `master_url` is empty:
+
+- Play the first video and the first audio of the program map.
+- The stream begins at a picture. The server chooses how far back, by what the source
+  has sent, how evenly it sends and the viewer's extra buffer: usually about eight
+  seconds, and nothing for the first viewer of a source that sends no more than live.
+  What comes at once is the player's buffer. Show the first picture and let the rest
+  load. Do not skip ahead.
+- The answer has no length, and `Range` is ignored. A second request ends the first.
+- When the body ends, ask for `stream_url` again and begin anew with what comes: its
+  clock and its tables need not go on from before. It ends where the source breaks off
+  and when the player reads too slowly. `503` means that there is no picture yet, or that
+  the session could not be checked; `410` that the session is over. When it ends three
+  times within a minute, treat the channel as one that shows no picture.
+- Send heartbeats. A request extends the session, but reading on does not.
+- Rewind and pause are the player's own. Keep what came, at most
+  `timeshift_window_seconds` of it, and nothing when that is 0. Keep reading while
+  paused, to play on from there. The server ends the answer of a player that has read
+  nothing for 15 seconds, and it then plays on at live. To go to live, ask for the
+  stream again.
+- `inventory.captions` is empty: look for captions in the video. `window_start` and
+  `live_offset_seconds` are absent.
+- A channel that becomes one the player does not take ends the session as
+  `source_changed`. Start it again.
+- If the player shows no picture, start the channel again without `direct`, naming the
+  session in `replace_session_id`, until the viewer picks the channel again.
 
 ### Switching channels
 
@@ -1593,6 +1652,14 @@ also for one already gone. Call it when the player closes, and **before a
 profile switch**: the web app switches profile without ending the login
 session, and a session belongs to the profile that started it. Signing out
 ends the login session's live sessions on the server (`signed_out`).
+
+With `?release=true` the channel's connection to its source is closed at once when
+nobody else watches, instead of being kept a few seconds for a viewer who comes back.
+A player whose picture is gone anyway, as with `direct`, sends it the moment the viewer
+changes channel. The provider then has the time it needs to notice while the player
+still waits for the next press. Send it for a session whose `delivery` is `direct`. For any
+other, send it only to a server with `live_direct`: an older one answers `422`
+`validation_failed` and the session goes on, so stop it again without `release`.
 
 A live session writes no watch progress, history or Continue Watching entry.
 
@@ -2535,6 +2602,22 @@ written in, without `sort` and `limit` (sending either is `422`):
   in `sources.series_ids`. Another series is `422`. Season 0 named here plays
   though `skip_specials` is set.
 
+`versions` is which movies and episodes play by the versions they have. It is
+judged for each movie and each episode, never for a whole series, and counts
+only versions a channel can schedule, in the libraries `filter` keeps. A read
+omits it for `any`.
+
+| Value | What is scheduled |
+| --- | --- |
+| `any` (the default) | Every movie and episode, also those only in 4K. |
+| `skip_4k_only` | Those with a version below 4K. The slot is built from that version, so a profile limited to 1080p sees the program. |
+| `has_4k` | Those with a version in 4K. The slot is built from a smaller version of the same edition when there is one within 5 seconds of the 4K one's length, else from the 4K version. |
+
+It chooses the programs, not the version a viewer gets:
+[Playing a tuned channel](#playing-a-tuned-channel) says how that is picked. By
+itself it names nothing to play, like `episodes`. The counts of titles alone
+(`count_only`, `total_title_count`) don't apply it.
+
 `rotation` is how a shuffle takes turns. It is `422` with an ordering other
 than `shuffle` and `shuffle_shows`. A rule with one draws a new order each
 round, plays the parts of one story together, and has each series go on from
@@ -2556,8 +2639,8 @@ field does not take, a value of the wrong kind) is `422` at
 that does not exist is `422` at the member that names it.
 
 Whatever the rule, a channel schedules from at most 50,000 files (one per
-movie and episode, chosen as before: the oldest file of a title in the
-libraries kept), 14 days and 20,000 slots ahead.
+movie and episode: the oldest file of a title in the libraries kept, or the one
+`versions` picks), 14 days and 20,000 slots ahead.
 
 `ordering` is one of:
 

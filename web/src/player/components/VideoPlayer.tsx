@@ -1,8 +1,10 @@
+import { DiskBuffer, type DiskBufferContents } from "../diskBuffer";
+import { diskBufferLimitBytes } from "../diskBuffer/settings";
 import { PartyActivityCard } from "@/components/watchtogether/PartyActivityCard";
 import { canSeekInParty } from "@/lib/watchTogether";
 import { ChevronDown, X } from "lucide-react";
 import { indexOfEpisodeRow } from "@/lib/episodeRange";
-import { airDateWithTitle, episodeAirDateLabel } from "@/lib/episodeCardLabels";
+import { airDateWithTitle, episodeAirDateLabel, episodeOwnTitle } from "@/lib/episodeCardLabels";
 import "@/styles/player-hud.css";
 import { useMediaSkipHandlers } from "../hooks/useMediaSkipHandlers";
 import {
@@ -108,6 +110,7 @@ import { StartupGuard } from "../utils/startupGuard";
 import { isSafariBrowserV3, resolveHLSEngineV3 } from "../utils/hlsEngine";
 import { createHlsMediaEnd } from "../utils/hlsMediaEnd";
 import { isFirefoxUserAgent } from "../utils/browser";
+import { selectNativeAudioTrack } from "../utils/nativeAudioTrack";
 import { normalizeSubtitleMode } from "../utils/subtitleMode";
 import { markerOccurrenceAtTime, resolveMarkerRegions } from "../utils/watchPageMarkers";
 import type {
@@ -461,6 +464,10 @@ interface VideoPlayerProps {
 }
 
 const EXIT_PROGRESS_FLUSH_TIMEOUT_MS = 1_000;
+// How far ahead the disk buffer downloads a transcode, which the server encodes
+// for this viewer only. A remux that copies the video costs it far less, even
+// one that converts the audio, so that one fills the whole limit.
+const TRANSCODE_DISK_AHEAD_SECONDS = 300;
 // MediaError.MEDIA_ERR_NETWORK: the media was usable, then fetching it failed.
 const MEDIA_ERR_NETWORK = 2;
 // hls.js gives up on a stream the moment a request is refused, but keeps what
@@ -735,6 +742,9 @@ export function VideoPlayer({
   const mediaMeterRef = useRef<
     { planRevision: number; meter: MediaDataMeter; segmented: boolean } | undefined
   >(undefined);
+  // The plan the media element last loaded itself: an original file or a remux
+  // it plays directly, and Safari's HLS.
+  const elementLoadsRevisionRef = useRef<number | undefined>(undefined);
   const planRevisionForThroughputRef = useRef(planRevision);
   useEffect(() => {
     planRevisionForThroughputRef.current = planRevision;
@@ -880,6 +890,7 @@ export function VideoPlayer({
   }, [pendingSeekTime]);
   const [duration, setDuration] = useState(propDuration ?? 0);
   const [buffered, setBuffered] = useState<TimeRanges | null>(null);
+  const [diskBuffered, setDiskBuffered] = useState<DiskBufferContents | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The browser refused to start this transport without a press, and the
   // retries are spent: the player waits paused. A channel says so.
@@ -1238,6 +1249,7 @@ export function VideoPlayer({
   // with nothing buffered at the playhead, a seek that needs the server, or
   // any further fatal error. One stream at a time, reset with the transport.
   const hlsDrainingRef = useRef(false);
+  const activeDiskBufferRef = useRef<DiskBuffer | null>(null);
   const drainCheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stopDraining = useCallback(() => {
     hlsDrainingRef.current = false;
@@ -2007,6 +2019,14 @@ export function VideoPlayer({
       };
       if (canSeekAnywhere || isNativePositionInRanges(video.seekable, nativeSeconds)) {
         takeSeek();
+        if (draining && hlsRef.current && activeDiskBufferRef.current?.holds(nativeSeconds)) {
+          // The disk needs no server. hls.js stopped loading when it gave up,
+          // and drains again where the disk runs out.
+          stopDraining();
+          video.currentTime = nativeSeconds;
+          hlsRef.current.startLoad(nativeSeconds, true);
+          return true;
+        }
         if (draining && !hasMediaAhead(video, nativeSeconds)) {
           reconnectFromDrainedStream();
           return true;
@@ -2049,6 +2069,7 @@ export function VideoPlayer({
       rememberPendingSeek,
       resetRoomCatchupRate,
       resumeAfterEnd,
+      stopDraining,
     ],
   );
 
@@ -2202,15 +2223,27 @@ export function VideoPlayer({
     to: number;
     line?: number;
     fileId?: number | null;
+    replay?: boolean;
   } | null>(null);
   // Automatic marker skips call handlePlayerSeek directly: only a viewer's own
   // seek is evidence that someone is still watching, or that Ask's answer is
   // behind them.
   const handleViewerSeek = useCallback(
-    (seconds: number, intent?: "skip_intro" | "skip_recap", line?: number) => {
+    (seconds: number, intent?: "skip_intro" | "skip_recap") => {
       resetStillWatchingStreak();
       const accepted = handlePlayerSeek(seconds, intent);
-      if (accepted !== false) setViewerSeek({ to: seconds, line, fileId: activeFileId });
+      if (accepted !== false) setViewerSeek({ to: seconds, fileId: activeFileId });
+      return accepted;
+    },
+    [activeFileId, handlePlayerSeek],
+  );
+  const handleCompanionReplay = useCallback(
+    (seconds: number, line?: number) => {
+      resetStillWatchingStreak();
+      const accepted = handlePlayerSeek(seconds);
+      if (accepted !== false) {
+        setViewerSeek({ to: seconds, line, fileId: activeFileId, replay: true });
+      }
       return accepted;
     },
     [activeFileId, handlePlayerSeek],
@@ -3040,13 +3073,14 @@ export function VideoPlayer({
   const airDateLabel = seriesContext
     ? episodeAirDateLabel(seriesContext.episodeLabels, seriesContext.currentAirDate)
     : null;
+  const ownTitle = episodeOwnTitle(seriesContext?.currentEpisode, title);
   const hudSubtitle = airDateLabel
-    ? airDateWithTitle(airDateLabel, title)
+    ? airDateWithTitle(airDateLabel, ownTitle)
     : seriesContext
-      ? t(title ? "web.player.hud.episodeWithTitle" : "web.player.hud.episode", {
+      ? t(ownTitle ? "web.player.hud.episodeWithTitle" : "web.player.hud.episode", {
           season: codeNumber(seriesContext.currentSeason),
           episode: codeNumber(seriesContext.currentEpisode),
-          title,
+          title: ownTitle,
         })
       : year
         ? numberText(year)
@@ -3157,8 +3191,32 @@ export function VideoPlayer({
   const originalRouteInputRef = useRef({ plan, browserEngine, nativeOriginalSupport, audioTracks });
   originalRouteInputRef.current = { plan, browserEngine, nativeOriginalSupport, audioTracks };
 
+  // The last transport's disk buffer. The next transport takes it when the
+  // stream is the same one, as after a subtitle change; otherwise it goes.
+  const parkedDiskBufferRef = useRef<{ stream: string; buffer: DiskBuffer } | null>(null);
+  // The address as the server issued it, which it repeats only for the stream
+  // already playing. The player's own adds the login token, which changes.
+  const diskBufferStream = JSON.stringify([
+    plan.session_id,
+    plan.effective_media_file_id,
+    plan.stream.url,
+    plan.selected_tracks.audio?.index,
+    // A signed address changes with these. One that names only the session
+    // does not, and a new encode numbers its segments like the old.
+    plan.delivery,
+    plan.effective_recipe,
+    plan.transformations,
+    plan.timeline.stream_origin_seconds,
+    plan.subtitle.mode === "burn_in" ? plan.selected_tracks.subtitle?.index : null,
+  ]);
+  const isLiveChannel = live !== undefined;
+
   // -- hls.js lifecycle --
   useEffect(() => {
+    if (parkedDiskBufferRef.current && parkedDiskBufferRef.current.stream !== diskBufferStream) {
+      parkedDiskBufferRef.current.buffer.destroy();
+      parkedDiskBufferRef.current = null;
+    }
     // "Played" belongs to one transport. A replacement that has not shown a
     // frame yet may be a route this browser cannot reach, so its network
     // failures go through startup recovery rather than the reconnect.
@@ -3175,6 +3233,7 @@ export function VideoPlayer({
 
     let hls: HlsType | null = null;
     let engineSession: BrowserEngineSession | null = null;
+    let diskBuffer: DiskBuffer | null = null;
     let destroyed = false;
     // Set when startup recovery loads a failed manifest again, so the reload's
     // own failure is not swallowed by the recovery cooldown.
@@ -3185,6 +3244,7 @@ export function VideoPlayer({
     let autoplayRetryTimer: ReturnType<typeof setTimeout> | null = null;
     let nativeHLSMetadataHandler: (() => void) | null = null;
     let directPlayMetadataHandler: (() => void) | null = null;
+    let stopNativeAudioTrack: (() => void) | undefined;
     // The plan's meter. A transport rebuilt for the same plan measures into
     // the same one.
     const meterMedia = (segmented: boolean) => {
@@ -3400,6 +3460,7 @@ export function VideoPlayer({
     };
 
     const attachNativeHLS = () => {
+      elementLoadsRevisionRef.current = planRevision;
       video.src = effectiveStreamUrl;
       nativeHLSMetadataHandler = () => {
         video.currentTime = streamStartPosition();
@@ -3444,7 +3505,16 @@ export function VideoPlayer({
               errorRetry: { maxNumRetry: 3, retryDelayMs: 500, maxRetryDelayMs: 3000 },
             };
 
+            const meter = meterMedia(true);
+            diskBuffer = parkedDiskBufferRef.current?.buffer ?? null;
+            parkedDiskBufferRef.current = null;
+            if (!diskBuffer) {
+              const limitBytes = isLiveChannel ? 0 : diskBufferLimitBytes();
+              if (limitBytes > 0) diskBuffer = new DiskBuffer(limitBytes);
+            }
+
             hls = new Hls({
+              ...(diskBuffer ? { fLoader: diskBuffer.fragmentLoader() } : {}),
               lowLatencyMode: false,
               backBufferLength: Infinity,
               maxBufferLength,
@@ -3626,12 +3696,11 @@ export function VideoPlayer({
             });
             // Each load gets its own stats object, which hls.js fills in as
             // the fragment arrives. Subtitles are not the plan's media.
-            const meter = meterMedia(true);
             hls.on(Hls.Events.FRAG_LOADING, (_event, { frag }) => {
               if (destroyed || frag.type === "subtitle") return;
               const stats = frag.stats;
               meter.watch(stats, () => ({
-                bytes: stats.loaded,
+                bytes: diskBuffer?.servedFromDisk(stats) ? 0 : stats.loaded,
                 first: stats.loading.first,
                 done: stats.aborted || stats.loading.end > 0 || failedLoads.has(stats),
               }));
@@ -3640,6 +3709,7 @@ export function VideoPlayer({
               currentMediaEnd()?.segmentLoaded(data);
               const { frag } = data;
               if (destroyed || frag.type === "subtitle") return;
+              if (diskBuffer?.servedFromDisk(frag.stats)) return;
               const { loaded, loading, aborted } = frag.stats;
               meter.received(frag.stats, loaded, loading.first, loading.end);
               if (!aborted) meter.completedSegment(loaded, loading.first, loading.end);
@@ -3680,6 +3750,20 @@ export function VideoPlayer({
             hls.loadSource(effectiveStreamUrl);
             hls.attachMedia(video);
             hlsRef.current = hls;
+            activeDiskBufferRef.current = diskBuffer;
+            diskBuffer?.attach({
+              hls,
+              video,
+              maxAheadSeconds: isCopyOriginalHLS ? Infinity : TRANSCODE_DISK_AHEAD_SECONDS,
+              onChange: (contents) => {
+                if (!destroyed) setDiskBuffered(contents.bytes > 0 ? contents : null);
+              },
+              onDownload: (request, bytes, first, last) => {
+                if (destroyed) return;
+                meter.received(request, bytes, first, last);
+                meter.completedSegment(bytes, first, last);
+              },
+            });
           } else {
             if (
               !reportCurrentPlanFailure({
@@ -3813,8 +3897,13 @@ export function VideoPlayer({
         // src that has not loaded yet: a play issued at HAVE_NOTHING is racing
         // the load algorithm that is about to seek to the resume position, and
         // the spec has that algorithm reject it.
+        elementLoadsRevisionRef.current = planRevision;
         video.src = effectiveStreamUrl;
         if (playsOriginalFile) {
+          stopNativeAudioTrack = selectNativeAudioTrack(
+            video,
+            routeInput.plan.selected_tracks.audio?.index,
+          );
           // The original file's clock can start at the container's start time
           // instead of zero. Load without a start position so currentTime at
           // loadedmetadata reports where the clock starts, fold that into the
@@ -3856,6 +3945,7 @@ export function VideoPlayer({
       video.removeEventListener("canplay", endHoldOnceLoaded);
       video.removeEventListener("timeupdate", checkMediaEnd);
       video.removeEventListener("seeking", onMediaEndSeeking);
+      stopNativeAudioTrack?.();
       stopDraining();
       if (engineSession) {
         // Restores the element's own media pipeline before it is reset below.
@@ -3869,6 +3959,12 @@ export function VideoPlayer({
         hls.destroy();
         hlsRef.current = null;
       }
+      if (diskBuffer) {
+        diskBuffer.detach();
+        activeDiskBufferRef.current = null;
+        parkedDiskBufferRef.current = { stream: diskBufferStream, buffer: diskBuffer };
+      }
+      setDiskBuffered(null);
       // Flush the video element's internal buffers so pre-downloaded
       // segments from a previous quality level don't play through
       // before the new quality takes effect.
@@ -3883,9 +3979,12 @@ export function VideoPlayer({
     // can share a stream URL and still differ in protocol, timeline, or recipe.
   }, [
     applyElementDuration,
+    diskBufferStream,
     effectiveStreamUrl,
     effectiveInitialPosition,
+    isCopyOriginalHLS,
     isHlsStream,
+    isLiveChannel,
     isPlayerReady,
     planRevision,
     playsOriginalFile,
@@ -3897,6 +3996,15 @@ export function VideoPlayer({
     shouldAutoPlay,
     stopDraining,
   ]);
+
+  // After the lifecycle effect, whose cleanup parks the buffer first.
+  useEffect(
+    () => () => {
+      parkedDiskBufferRef.current?.buffer.destroy();
+      parkedDiskBufferRef.current = null;
+    },
+    [],
+  );
 
   // -- Video event listeners --
   useEffect(() => {
@@ -4116,6 +4224,8 @@ export function VideoPlayer({
       if (endStateRef.current !== "playing") return;
       endStateRef.current = "ended";
       setHasEnded(true);
+      // The setting promises this. Seeking back plays from the server.
+      activeDiskBufferRef.current?.clear();
       // Flush progress so the server records the final position.
       flushWatchProgressRef.current().catch(() => {});
       // Use ref to get the latest callback, avoiding stale closure issues
@@ -5606,10 +5716,14 @@ export function VideoPlayer({
         : undefined;
     },
     throughputKbps: () => planThroughputKbps(String(planRevision)),
+    unmeasurable: () =>
+      elementLoadsRevisionRef.current === planRevision &&
+      networkChangedInRevisionRef.current !== planRevision,
     onReplan: (request, onAdopt) => {
-      // A lowering also says what this plan's media arrived at: the server
-      // plans with the lower figure, so one lowering reaches a link far
-      // below the stalled stream instead of stepping down title by title.
+      // A lowering with slow-link evidence also says what this plan's media
+      // arrived at: the server plans with the lower figure, so one lowering
+      // reaches a link far below the stalled stream instead of stepping down
+      // title by title.
       const observed =
         request.bandwidth_estimate_source === "observed_rebuffer"
           ? planThroughputKbps(String(planRevision))
@@ -6184,7 +6298,7 @@ export function VideoPlayer({
     currentTime: roomHeldSeek ?? currentTime,
     subtitleLanguage: canonicalLanguageWireValue(activeSubtitle?.language) ?? undefined,
     canReplay: !watchTogether.room || canSeekInParty(watchTogether.room),
-    onReplay: (seconds, line) => handleViewerSeek(seconds, undefined, line),
+    onReplay: handleCompanionReplay,
     seek: viewerSeek,
     enabled: !isDetached,
     attemptId: playbackAttemptId,
@@ -6192,6 +6306,7 @@ export function VideoPlayer({
     overlayShowing: higherPriorityPillActive || markerEditor.editing || isPostrollVisible,
     paused: !playing,
     pauseId: companionPlay.pauseId,
+    ended: hasEnded,
     pauseReceipt: companionPlay.pauseReceipt,
     splitFilm: (companionVersion?.presentation_part_total ?? 0) > 1,
     laterPart:
@@ -6200,6 +6315,7 @@ export function VideoPlayer({
     profileId: playerConfig.getProfileId() ?? "",
     reportCurrentProgress,
     inRoom: Boolean(watchTogetherRoomId) || watchTogetherRoomActive,
+    roomWaiting: roomSyncWaiting,
     earlier: onStartPlayback && {
       place: seriesContext
         ? { season: seriesContext.currentSeason, episode: seriesContext.currentEpisode }
@@ -6340,11 +6456,11 @@ export function VideoPlayer({
                 <span>
                   {airDateLabel
                     ? hudSubtitle
-                    : title
+                    : ownTitle
                       ? t("web.player.episode.codeWithTitle", {
                           season: codeNumber(seriesContext.currentSeason),
                           episode: codeNumber(seriesContext.currentEpisode),
-                          title,
+                          title: ownTitle,
                         })
                       : t("web.player.episode.code", {
                           season: codeNumber(seriesContext.currentSeason),
@@ -6700,6 +6816,8 @@ export function VideoPlayer({
           currentTime={roomHeldSeek ?? currentTime}
           duration={duration}
           buffered={buffered}
+          diskRanges={diskBuffered?.ranges}
+          bufferOffset={timelineOffsetRef.current}
           chapters={chapters}
           trickplay={trickplay}
           trickplayUpdatedAt={trickplayUpdatedAt}
@@ -6834,6 +6952,7 @@ export function VideoPlayer({
           requestedVersion={selectedVersion}
           browserEngine={browserEngineActive}
           browserOutput={browserOutput}
+          diskBuffered={diskBuffered}
           onClose={() => setShowPlaybackInfo(false)}
         />
       )}

@@ -147,6 +147,25 @@ export function liveDeliveredVideo(t: Translate, playback: LivePlayback, whole =
   return join(picture, codecName(v.codec));
 }
 
+/** What the source's picture is beyond its size: "HDR10", "10-bit". */
+export function liveSourceTags(t: Translate, { source }: LivePlayback): (string | null)[] {
+  return [
+    source.dynamic_range ? (HDR_NAMES[source.dynamic_range] ?? source.dynamic_range) : null,
+    source.bit_depth && source.bit_depth > 8
+      ? t("web.tv.live.info.formatValue", { depth: String(source.bit_depth), chroma: "" }).trim()
+      : null,
+  ];
+}
+
+/** The rate the player receives. An untouched stream leaves as it comes. */
+export function liveDeliveredKbps(playback: LivePlayback | undefined): number | undefined {
+  if (!playback) return undefined;
+  return (
+    playback.health.output_bitrate_kbps ||
+    (playback.method === "copy" ? playback.source.bitrate_kbps : undefined)
+  );
+}
+
 /** The source's audio ("AC-3 5.1"), with its sample rate in the details. */
 export function liveSourceAudio(playback: LivePlayback, whole = false): string {
   const s = playback.source;

@@ -45,6 +45,8 @@ var launchesOutsideFspath = map[string]string{
 	"internal/playback/transformations_v3.go:probeHEVCRecipeV3":                              "FFmpeg on a lavfi testsrc2 input",
 	"internal/playback/transformations_v3.go:probeSurroundBitstreamRecipeV3":                 "FFmpeg on a lavfi anullsrc input",
 	"internal/settingscontract/gen_timezones.go:main":                                        "go env GOROOT, in a code generator that is not built into the server",
+	"internal/pgstext/reader.go:installedModels":                                             "tesseract --list-langs",
+	"internal/pgstext/reader.go:readBatch":                                                   "tesseract on pictures the server drew itself",
 	"internal/pluginhost/host.go:Start":                                                      "a plugin binary",
 	"internal/pluginhost/process_env.go:ManifestOutput":                                      "a plugin binary's manifest command",
 	"internal/scanbench/live_metrics.go:runPSQL":                                             "docker exec psql for benchmark database queries",

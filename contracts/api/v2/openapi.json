@@ -6416,6 +6416,10 @@
             "description": "listAdminCatalogItems returns poster_url, and admin poster URLs (here and on session rows) are always paths on this server",
             "type": "boolean"
           },
+          "lock_changes": {
+            "description": "updateAdminItemMetadata accepts lock_fields and unlock_fields, which add and remove single locks without replacing the others; servers that predate it omit this",
+            "type": "boolean"
+          },
           "metadata_listing": {
             "description": "listAdminMetadataItems is served: movies and series with lock counts and missing-artwork flags, filterable by locked and missing_artwork",
             "type": "boolean"
@@ -13278,6 +13282,13 @@
             },
             "type": "array"
           },
+          "host_gpus": {
+            "description": "Intel, NVIDIA and AMD graphics cards in the machine that answered, including any it cannot use; empty when none was found or the PCI bus is hidden",
+            "items": {
+              "$ref": "#/components/schemas/HostGPU"
+            },
+            "type": "array"
+          },
           "intel_detected": {
             "type": "boolean"
           },
@@ -19315,7 +19326,20 @@
               "null"
             ]
           },
+          "lock_fields": {
+            "description": "Locks to add; every other stored lock stays. Null or an empty array adds none. The request returns 422 if a non-empty array is sent with locked_fields, names a lock also in unlock_fields, or contains an unknown lock number. A season or episode ignores valid lock numbers it cannot hold; the request still returns 200 and stores nothing for them. getAdminCatalogCapabilities reports lock_changes when lock_fields and unlock_fields are accepted",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 50,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "locked_fields": {
+            "description": "Replaces the whole lock list, including locks another editor set since it was read; lock_fields and unlock_fields change single locks",
             "items": {
               "format": "int64",
               "type": "integer"
@@ -19450,6 +19474,18 @@
             "description": "TheTVDB ID, stored trimmed; an empty string clears it",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "unlock_fields": {
+            "description": "Locks to remove; every other stored lock stays. Null or an empty array removes none. A lock the item doesn't hold is ignored. A non-empty array answers 422 with locked_fields or for an unknown lock number",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 50,
+            "type": [
+              "array",
               "null"
             ]
           },
@@ -36128,6 +36164,14 @@
           "client_version": {
             "type": "string"
           },
+          "delivery": {
+            "description": "What the player is given, once the session is ready. hls: the channel packaged as playlists. direct: the source's own transport stream, as it came",
+            "enum": [
+              "hls",
+              "direct"
+            ],
+            "type": "string"
+          },
           "device_platform": {
             "type": "string"
           },
@@ -36141,6 +36185,10 @@
           },
           "paused": {
             "type": "boolean"
+          },
+          "playback": {
+            "$ref": "#/components/schemas/TVLivePlayback",
+            "description": "What the server does with the stream for this viewer and why, and how it runs. Two viewers of a channel can be given it in different forms, so read this rather than the ingest's. Absent until the session has one"
           },
           "profile_id": {
             "description": "Opaque identifier",
@@ -36184,12 +36232,24 @@
             "minimum": 0,
             "type": "integer"
           },
+          "start_buffer_ms": {
+            "description": "For direct: how much of the channel the player was given ahead of playing when it opened the stream, in milliseconds. Absent until measured, and for hls, whose players choose their own",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "started_at": {
             "description": "RFC 3339 instant in UTC with millisecond precision",
             "format": "date-time",
             "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
             "patternDescription": "a non-zero RFC 3339 instant",
             "type": "string"
+          },
+          "startup_ms": {
+            "description": "How long the server took to have the channel ready for this session, in milliseconds. The player's own time to its first picture comes on top. Absent until it is ready",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           },
           "state": {
             "enum": [
@@ -36784,7 +36844,7 @@
             "type": "boolean"
           },
           "count_only": {
-            "description": "True for an answer to count_only: title_count, movie_count and series_count are set, counting every title the rule selects, one with no file to play included; every other count is 0 and slots is empty",
+            "description": "True for an answer to count_only: title_count, movie_count and series_count are set, counting every title the rule selects, one with no file to play included and versions not applied; every other count is 0 and slots is empty",
             "type": "boolean"
           },
           "episode_count": {
@@ -36854,7 +36914,7 @@
             "type": "string"
           },
           "total_title_count": {
-            "description": "The movies and series the rule selects in all, counted without the 50,000 bound; sent with a truncated preview, and absent from one whose count could not be made. Files past the bound are not counted",
+            "description": "The movies and series the rule selects in all, counted without the 50,000 bound and without applying versions; sent with a truncated preview, and absent from one whose count could not be made. Files past the bound are not counted",
             "format": "int64",
             "minimum": 0,
             "type": "integer"
@@ -36901,7 +36961,7 @@
             "type": "string"
           },
           "count_only": {
-            "description": "Count the titles the rule selects and lay nothing out: one catalog statement, for a count that follows a form as it is edited. Send one at a time",
+            "description": "Count the titles the rule selects, without applying versions, and lay nothing out: one catalog statement, for a count that follows a form as it is edited. Send one at a time",
             "type": "boolean"
           },
           "episodes": {
@@ -36945,11 +37005,20 @@
           },
           "selector": {
             "$ref": "#/components/schemas/AdminTVScheduleSelector",
-            "description": "Deprecated: the earlier shape, still stored and played as it was. Refused together with sources or filter"
+            "description": "Deprecated: the earlier shape, still stored and played as it was. Refused together with sources, filter, episodes, versions or rotation"
           },
           "sources": {
             "$ref": "#/components/schemas/AdminTVScheduleSources",
             "description": "Where the titles come from; omitted, the whole catalog"
+          },
+          "versions": {
+            "description": "Which movies and episodes play by the versions they have in the libraries kept, judged for each movie and each episode. any, the default: all. skip_4k_only: leave out those that exist only in 4K. has_4k: only those with a version in 4K. It chooses what is scheduled, not the version a viewer gets",
+            "enum": [
+              "any",
+              "skip_4k_only",
+              "has_4k"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -37111,6 +37180,15 @@
           },
           "sources": {
             "$ref": "#/components/schemas/AdminTVScheduleSourcesRead"
+          },
+          "versions": {
+            "description": "Which movies and episodes play by the versions they have; absent, any",
+            "enum": [
+              "any",
+              "skip_4k_only",
+              "has_4k"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -37167,11 +37245,20 @@
           },
           "selector": {
             "$ref": "#/components/schemas/AdminTVScheduleSelector",
-            "description": "Deprecated: the earlier shape, still stored and played as it was. Refused together with sources or filter"
+            "description": "Deprecated: the earlier shape, still stored and played as it was. Refused together with sources, filter, episodes, versions or rotation"
           },
           "sources": {
             "$ref": "#/components/schemas/AdminTVScheduleSources",
             "description": "Where the titles come from; omitted, the whole catalog"
+          },
+          "versions": {
+            "description": "Which movies and episodes play by the versions they have in the libraries kept, judged for each movie and each episode. any, the default: all. skip_4k_only: leave out those that exist only in 4K. has_4k: only those with a version in 4K. It chooses what is scheduled, not the version a viewer gets",
+            "enum": [
+              "any",
+              "skip_4k_only",
+              "has_4k"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -38661,6 +38748,12 @@
             "minLength": 1,
             "type": "string"
           },
+          "max_runtime_ms": {
+            "description": "The limit the run reached. Present when stop_reason is max_runtime.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
           "result_data": {
             "$ref": "#/components/schemas/AdminTaskMarkerResult"
           },
@@ -38685,6 +38778,13 @@
               "$ref": "#/components/schemas/AdminTaskStepResult"
             },
             "type": "array"
+          },
+          "stop_reason": {
+            "description": "Why the task runner itself stopped a cancelled run. Absent for other runs, including those an administrator cancelled before the limit.",
+            "enum": [
+              "max_runtime"
+            ],
+            "type": "string"
           },
           "task_key": {
             "type": "string"
@@ -38717,6 +38817,12 @@
           "error_message": {
             "type": "string"
           },
+          "max_runtime_ms": {
+            "description": "The limit the run reached. Present when stop_reason is max_runtime.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
           "result_data": {
             "$ref": "#/components/schemas/AdminTaskMarkerResult"
           },
@@ -38741,6 +38847,13 @@
               "$ref": "#/components/schemas/AdminTaskStepResult"
             },
             "type": "array"
+          },
+          "stop_reason": {
+            "description": "Why the task runner itself stopped a cancelled run. Absent for other runs, including those an administrator cancelled before the limit.",
+            "enum": [
+              "max_runtime"
+            ],
+            "type": "string"
           },
           "task_key": {
             "type": "string"
@@ -39096,6 +39209,18 @@
               "verification_failed",
               "commit_failed",
               "unknown"
+            ],
+            "type": "string"
+          },
+          "failure_reason": {
+            "description": "Why the destination check failed; absent when the cause is not one of these. The first three concern a local folder, the others an S3 bucket. Fall back to failure_category.",
+            "enum": [
+              "not_writable",
+              "read_only",
+              "storage_full",
+              "unreachable",
+              "access_denied",
+              "bucket_not_found"
             ],
             "type": "string"
           },
@@ -55951,7 +56076,7 @@
         "additionalProperties": false,
         "properties": {
           "content_id": {
-            "description": "A movie, ebook, series, season or episode",
+            "description": "A movie, ebook, audiobook, manga, series, podcast, season or episode",
             "examples": [
               "episode:heat-s01e01"
             ],
@@ -55959,7 +56084,7 @@
             "type": "string"
           },
           "scope": {
-            "description": "item (default) removes the target itself, a series or season expanding to its episodes; show widens a season or episode to its whole series",
+            "description": "item (default) removes the target itself, a series, podcast or season expanding to its episodes; show widens a season or episode to its whole series",
             "enum": [
               "item",
               "show"
@@ -56152,6 +56277,26 @@
         "required": [
           "sections",
           "included_sections"
+        ],
+        "type": "object"
+      },
+      "HostGPU": {
+        "additionalProperties": false,
+        "properties": {
+          "access": {
+            "type": "string"
+          },
+          "pci_address": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "vendor",
+          "pci_address",
+          "access"
         ],
         "type": "object"
       },
@@ -57355,7 +57500,7 @@
             "type": "boolean"
           },
           "dialogue_processing_enabled": {
-            "description": "Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Takes effect only while the server's SILO_DIALOGUE_ENABLED variable is on. Servers that predate it omit this, which reads as false",
+            "description": "Understory for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Takes effect only while the server's understory.enabled setting is on. Servers that predate it omit this, which reads as false",
             "examples": [
               false
             ],
@@ -57567,6 +57712,13 @@
             ],
             "type": "boolean"
           },
+          "realtime_monitoring_check": {
+            "description": "This build supports checkRealtimeMonitoringFolder (GET /api/v2/libraries/realtime-monitoring/check)",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
           "revision": {
             "description": "Opaque revision of this document",
             "type": "string"
@@ -57597,6 +57749,13 @@
           },
           "trickplay_supported": {
             "description": "Whether public asset storage is configured so seek previews can be enabled, including before the first library is created",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "unlinked_episode_files": {
+            "description": "This build supports listUnlinkedEpisodeFiles (GET /api/v2/libraries/unlinked-episode-files)",
             "examples": [
               true
             ],
@@ -57838,7 +57997,7 @@
             "type": "boolean"
           },
           "dialogue_processing_enabled": {
-            "description": "Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions; omitted means false",
+            "description": "Understory for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions; omitted means false",
             "examples": [
               false
             ],
@@ -58672,7 +58831,7 @@
             "type": "boolean"
           },
           "dialogue_processing_enabled": {
-            "description": "Watch Companion for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Turning it off needs no AI provider",
+            "description": "Understory for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions. Turning it off needs no AI provider",
             "examples": [
               false
             ],
@@ -70980,6 +71139,54 @@
         ],
         "type": "object"
       },
+      "RealtimeMonitoringCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "description": "Something changed directly in the folder while the request waited",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
+          "filesystem": {
+            "description": "The filesystem's name when monitoring treats it specially, such as NFS or FUSE; empty otherwise",
+            "examples": [
+              ""
+            ],
+            "type": "string"
+          },
+          "outside_changes_missed": {
+            "description": "The filesystem can hide changes made outside this mount, so only a reported change shows that monitoring works",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
+          "state": {
+            "description": "What monitoring this folder would report; monitoring means the kernel accepted a watch on it. Folders below it are not visited",
+            "enum": [
+              "monitoring",
+              "unsupported_filesystem",
+              "unsupported_platform",
+              "limit_reached",
+              "root_unavailable",
+              "error"
+            ],
+            "examples": [
+              "monitoring"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "filesystem",
+          "outside_changes_missed",
+          "changed"
+        ],
+        "type": "object"
+      },
       "RecipeCandidate": {
         "additionalProperties": false,
         "properties": {
@@ -72704,7 +72911,7 @@
             "type": "number"
           },
           "updated_at": {
-            "description": "Client event time; preserve exactly on retry. Future times are rejected. Older and equal events retain the stored position.",
+            "description": "Client event time; preserve exactly on retry. Times more than 2 minutes ahead of the server clock are rejected. Older and equal events retain the stored position.",
             "format": "date-time",
             "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
             "patternDescription": "a non-zero RFC 3339 instant",
@@ -77242,6 +77449,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "live_direct": {
+            "description": "Whether startTVLiveSession takes client_capabilities.direct and gives a live channel that fits it as it came (delivery direct). Absent where it does not, as on an older server, which refuses the member: leave it out then. After a 422 to a start that carried it, read this again. Absent too when live is not in supported_modes",
+            "type": "boolean"
+          },
           "live_hevc": {
             "description": "Whether startTVLiveSession gives a live channel's HEVC video as it came to a player that declares hevc in client_capabilities.video_codecs, and takes client_capabilities.dynamic_ranges. A client declares neither when this is false, or absent as on a server older than it. It does not say that a channel is HEVC. False when live is not in supported_modes",
             "type": "boolean"
@@ -77458,6 +77669,10 @@
       "TVClientCapabilities": {
         "additionalProperties": false,
         "properties": {
+          "direct": {
+            "$ref": "#/components/schemas/TVDirectCapabilities",
+            "description": "What the player takes in the source's own transport stream. A channel that fits is given as it came, with delivery direct. Only for a server whose TV capability says live_direct: an older one refuses this member. Leave it out while the player needs what only the playlists give, such as video over AirPlay"
+          },
           "dynamic_ranges": {
             "description": "HDR video the player shows, or brings down to SDR itself, on the output it plays to now: hdr10, hlg. Absent or empty for SDR alone: an HEVC channel in HDR is then converted to SDR for it. A value the server does not know is ignored, never refused. A server whose TV capability does not say live_hevc refuses this member. Do not declare a range the player cannot open: AVPlayer refuses one its output does not have. When the output changes, start the channel again with what it shows then",
             "items": {
@@ -77587,6 +77802,43 @@
           "uncollected_count",
           "items"
         ],
+        "type": "object"
+      },
+      "TVDirectCapabilities": {
+        "additionalProperties": false,
+        "properties": {
+          "audio_codecs": {
+            "description": "aac (ADTS, LC or HE, any number of channels), aac_latm, ac3, eac3, mp2. The player plays the first video and the first audio of the program map",
+            "items": {
+              "maxLength": 32,
+              "type": "string"
+            },
+            "maxItems": 16,
+            "type": "array"
+          },
+          "dynamic_ranges": {
+            "description": "HDR the player shows in this form on the output it plays to now: hdr10, hlg. Absent or empty for SDR alone, whatever it shows in playlists",
+            "items": {
+              "maxLength": 32,
+              "type": "string"
+            },
+            "maxItems": 8,
+            "type": "array"
+          },
+          "interlaced": {
+            "description": "Whether it deinterlaces h264 and mpeg2video. Interlaced hevc is never given as it came",
+            "type": "boolean"
+          },
+          "video_codecs": {
+            "description": "h264 (8-bit 4:2:0, any profile with those), hevc (Main and Main 10) and mpeg2video. HDR is given only for a range in this object's dynamic_ranges. max_width and max_height apply as well. A player with a max_bitrate is never given a channel as it came",
+            "items": {
+              "maxLength": 32,
+              "type": "string"
+            },
+            "maxItems": 16,
+            "type": "array"
+          }
+        },
         "type": "object"
       },
       "TVGroup": {
@@ -78279,6 +78531,14 @@
             "minLength": 1,
             "type": "string"
           },
+          "delivery": {
+            "description": "What the session was given, once it is ready. It never changes: a channel that stops fitting it ends the session as source_changed, and the next start is given another. hls: play master_url. direct: play stream_url, and master_url is empty. Absent from a server without live_direct, which means hls",
+            "enum": [
+              "hls",
+              "direct"
+            ],
+            "type": "string"
+          },
           "end_reason": {
             "description": "Present when state is ended. After ingest_ended, upstream_lost or server_stopping a client may ask for a new session; after the others it shows why. stopped_by_admin: an administrator stopped the channel's stream; the viewer may start it again by hand, but a client does not on its own. outranked: the channel's source was full and its connection went to a stream that ranks above every viewer of this one (reserved before conditional, then the higher live stream priority); the viewer may start the channel again by hand, but a client does not on its own. repeating_clip: the channel's stream failed while its source looked to be sending a short clip in a loop, which usually means the account behind it has expired or is at its connection limit (a stream that keeps playing is never ended for this); the channel rests a while, and a client does not start it again on its own. expired: the player sent no heartbeat and fetched no media for 45 seconds, or stayed paused longer than the session's window reaches back (30 minutes with no window). A client shows a reason it does not know as the stream having ended",
             "enum": [
@@ -78358,6 +78618,11 @@
               "reconnecting",
               "ended"
             ],
+            "type": "string"
+          },
+          "stream_url": {
+            "description": "With delivery direct, the channel's MPEG transport stream as its source sends it. The path carries the session's grant, as master_url's does. See getTVLiveStream",
+            "format": "uri-reference",
             "type": "string"
           },
           "timeshift_window_seconds": {
@@ -80079,6 +80344,100 @@
         ],
         "type": "object"
       },
+      "UnlinkedEpisodeFile": {
+        "additionalProperties": false,
+        "properties": {
+          "content_id": {
+            "description": "The series the file belongs to",
+            "examples": [
+              "series:lost-2004"
+            ],
+            "type": "string"
+          },
+          "file_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "42"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "file_path": {
+            "examples": [
+              "/media/tv/Lost (2004)/Season 02/Lost - S02E00.mkv"
+            ],
+            "type": "string"
+          },
+          "library_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "2"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "library_name": {
+            "examples": [
+              "TV"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "description": "The series title",
+            "examples": [
+              "Lost"
+            ],
+            "type": "string"
+          },
+          "year": {
+            "description": "The series year, 0 when unknown",
+            "examples": [
+              2004
+            ],
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file_id",
+          "content_id",
+          "title",
+          "year",
+          "library_id",
+          "library_name",
+          "file_path"
+        ],
+        "type": "object"
+      },
+      "UnlinkedEpisodeFileCollection": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "The page's items; empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/UnlinkedEpisodeFile"
+            },
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo",
+            "description": "Cursor state; absent for bounded unpaginated collections"
+          },
+          "total": {
+            "description": "Unlinked episode files matching the filter across every page",
+            "examples": [
+              1
+            ],
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "items"
+        ],
+        "type": "object"
+      },
       "UnmatchedItem": {
         "additionalProperties": false,
         "properties": {
@@ -80874,7 +81233,7 @@
             "type": "boolean"
           },
           "playing_subtitles": {
-            "description": "The playing file's subtitles. ready: read; preparing: being read; none: it has no text subtitles; failed: they could not be read. With none or failed the answer comes from earlier episodes alone",
+            "description": "The playing file's subtitles. ready: read; preparing: being read; none: it has none the server can read; failed: they could not be read. With none or failed the answer comes from earlier episodes alone",
             "enum": [
               "ready",
               "preparing",
@@ -81421,7 +81780,7 @@
         "additionalProperties": false,
         "properties": {
           "fallback": {
-            "description": "True when the language read is not the viewer's first choice: the profile's subtitle language answered because the file has no text subtitles in the asked one, or the file's recap language answered because it has none in either. language names the one read",
+            "description": "True when the language read is not the viewer's first choice: the profile's subtitle language answered because the file has no subtitles in the asked one that the server can read, or the file's recap language answered because it has none in either. language names the one read",
             "type": "boolean"
           },
           "language": {
@@ -81439,7 +81798,7 @@
             "type": "array"
           },
           "state": {
-            "description": "ready: lines holds what was just said, possibly none; preparing: the file's subtitles are being read, ask again soon; failed: the file's subtitles could not be read and the server tries again later; no_subtitles: the file has no text subtitles in the language",
+            "description": "ready: lines holds what was just said, possibly none; preparing: the file's subtitles are being read, ask again soon; failed: the file's subtitles could not be read and the server tries again later; no_subtitles: the file has none in the language that the server can read",
             "enum": [
               "ready",
               "preparing",
@@ -82689,7 +83048,7 @@
             "type": "integer"
           },
           "state": {
-            "description": "not_started: nothing is stored for the viewer's sources and none is being written; preparing: a recap is being written, ask again soon; ready: bullets (events on So far) holds the recap; empty: the playing file has no earlier episode to recap, or on So far has no listed text subtitles, see reason; failed: the last attempt failed and the server waits retry_after_seconds before trying again; off: the library is disabled or not opted in, or no AI provider can write recaps because none is set or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible. On So far it is the state of the point asked for, which events may stand in for with an earlier stored point",
+            "description": "not_started: nothing is stored for the viewer's sources and none is being written; preparing: a recap is being written, ask again soon; ready: bullets (events on So far) holds the recap; empty: the playing file has no earlier episode to recap, or on So far has no subtitles the server can read, see reason; failed: the last attempt failed and the server waits retry_after_seconds before trying again; off: the library is disabled or not opted in, or no AI provider can write recaps because none is set or the selected ChatGPT account is usage-paused, needs sign-in or is plan-ineligible. On So far it is the state of the point asked for, which events may stand in for with an earlier stored point",
             "enum": [
               "not_started",
               "preparing",
@@ -88460,6 +88819,16 @@
               }
             },
             "description": "Not Acceptable"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "412": {
             "content": {
@@ -261546,7 +261915,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Hide the targets' watches from the acting profile's history; the server chooses the cutoff when this request runs.",
+        "summary": "Hide the targets' watches from the acting profile's history. The server chooses the cutoff when the request runs. Missing or inaccessible targets are unreported no-ops. The server removes the rest from history in one transaction and answers 204, or 404 if none can be found or accessed.",
         "tags": [
           "history"
         ],
@@ -267415,6 +267784,177 @@
         "x-silo-service-backed": true
       }
     },
+    "/api/v2/libraries/realtime-monitoring/check": {
+      "get": {
+        "operationId": "checkRealtimeMonitoringFolder",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Absolute folder path on the server",
+            "explode": false,
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "description": "Absolute folder path on the server",
+              "examples": [
+                "/mnt/media/movies"
+              ],
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "How long to wait for a change directly in the folder; 0 answers at once",
+            "explode": false,
+            "in": "query",
+            "name": "wait_seconds",
+            "schema": {
+              "default": 0,
+              "description": "How long to wait for a change directly in the folder; 0 answers at once",
+              "format": "int64",
+              "maximum": 25,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RealtimeMonitoringCheck"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Report whether the server answering can watch a folder, before a library uses it. With wait_seconds, the response is held until something changes directly in the folder or the time is up; only a change it reports proves that changes reach the server.",
+        "tags": [
+          "libraries"
+        ],
+        "x-silo-class": "acting_admin"
+      }
+    },
     "/api/v2/libraries/reorder": {
       "post": {
         "operationId": "reorderLibraries",
@@ -268676,6 +269216,185 @@
         "x-silo-class": "acting_admin",
         "x-silo-demo-restricted": true,
         "x-silo-retry-safety": "non_retryable",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/libraries/unlinked-episode-files": {
+      "get": {
+        "operationId": "listUnlinkedEpisodeFiles",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size; default 50, maximum 200",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "description": "Page size; default 50, maximum 200",
+              "examples": [
+                50
+              ],
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Substring over series title, file path or library name",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Substring over series title, file path or library name",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Opaque cursor from page.next_cursor",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "Opaque cursor from page.next_cursor",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnlinkedEpisodeFileCollection"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Page the files that belong to a series but could not be linked to an episode, so no season lists them, by series title and then path.",
+        "tags": [
+          "libraries"
+        ],
+        "x-silo-class": "acting_admin",
         "x-silo-service-backed": true
       }
     },
@@ -325299,7 +326018,7 @@
         "operationId": "getTVLiveMediaPlaylist",
         "parameters": [
           {
-            "description": "The session's grant, from master_url. A bearer credential: never log it.",
+            "description": "The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it.",
             "in": "path",
             "name": "token",
             "required": true,
@@ -325408,7 +326127,7 @@
         "operationId": "headTVLiveMediaPlaylist",
         "parameters": [
           {
-            "description": "The session's grant, from master_url. A bearer credential: never log it.",
+            "description": "The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it.",
             "in": "path",
             "name": "token",
             "required": true,
@@ -325510,7 +326229,7 @@
         "operationId": "getTVLiveSegment",
         "parameters": [
           {
-            "description": "The session's grant, from master_url. A bearer credential: never log it.",
+            "description": "The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it.",
             "in": "path",
             "name": "token",
             "required": true,
@@ -325629,7 +326348,7 @@
         "operationId": "headTVLiveSegment",
         "parameters": [
           {
-            "description": "The session's grant, from master_url. A bearer credential: never log it.",
+            "description": "The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it.",
             "in": "path",
             "name": "token",
             "required": true,
@@ -325741,7 +326460,7 @@
         "operationId": "getTVLiveMasterPlaylist",
         "parameters": [
           {
-            "description": "The session's grant, from master_url. A bearer credential: never log it.",
+            "description": "The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it.",
             "in": "path",
             "name": "token",
             "required": true,
@@ -325831,7 +326550,7 @@
         "operationId": "headTVLiveMasterPlaylist",
         "parameters": [
           {
-            "description": "The session's grant, from master_url. A bearer credential: never log it.",
+            "description": "The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it.",
             "in": "path",
             "name": "token",
             "required": true,
@@ -325900,6 +326619,179 @@
           }
         },
         "summary": "The headers getTVLiveMasterPlaylist would answer, with no body. Checked and counted as a fetch is.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "public",
+        "x-silo-raw-protocol": "hls",
+        "x-silo-raw-reason": "Grant-authorized playlists and transport stream segments are streamed as packaged, without JSON buffering.",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/tv/live/s/{token}/stream.ts": {
+      "get": {
+        "operationId": "getTVLiveStream",
+        "parameters": [
+          {
+            "description": "The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it.",
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "video/mp2t": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Playlist text or segment bytes (no body for HEAD)",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Length": {
+                "schema": {
+                  "format": "int64",
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The grant or the segment name is unknown"
+          },
+          "410": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "tv_session_ended: the session or the ingest ended. tv_epoch_retired: the epoch was left; load the master playlist again"
+          },
+          "501": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "This server has no live channels"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The channel is still starting, the access check could not be made just now, or the server that holds the channel could not be reached; Retry-After says when to ask again"
+          }
+        },
+        "summary": "The channel's MPEG transport stream as its source sends it, for a session with delivery direct. It begins at a picture, some seconds back when the server holds them, and goes on without a length. The body ends where the stream breaks, when the player reads too slowly, and when it opens another: ask again while the session lives, and begin anew with what comes. 503 with Retry-After while there is no picture to begin with; 410 tv_session_ended once the session has ended. A request extends the session, but reading on does not: send heartbeats.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "public",
+        "x-silo-raw-protocol": "hls",
+        "x-silo-raw-reason": "Grant-authorized playlists and transport stream segments are streamed as packaged, without JSON buffering.",
+        "x-silo-service-backed": true
+      },
+      "head": {
+        "operationId": "headTVLiveStream",
+        "parameters": [
+          {
+            "description": "The session's grant, from the address the session gives: master_url, or stream_url for one with delivery direct. A bearer credential: never log it.",
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Playlist text or segment bytes (no body for HEAD)",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Length": {
+                "schema": {
+                  "format": "int64",
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The grant or the segment name is unknown"
+          },
+          "410": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "tv_session_ended: the session or the ingest ended. tv_epoch_retired: the epoch was left; load the master playlist again"
+          },
+          "501": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "This server has no live channels"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The channel is still starting, the access check could not be made just now, or the server that holds the channel could not be reached; Retry-After says when to ask again"
+          }
+        },
+        "summary": "Whether getTVLiveStream would be let through, with no body: 200 says nothing of a picture, which getTVLiveStream waits for. Checked and counted as a fetch is, and takes the stream from nobody.",
         "tags": [
           "tv"
         ],
@@ -326900,6 +327792,16 @@
               "description": "A live session's id",
               "maxLength": 128,
               "type": "string"
+            }
+          },
+          {
+            "description": "Also give the channel's connection to its source back at once when nobody else watches it, instead of keeping it a few seconds for a viewer who comes back. A player sends it when it goes to another channel, as soon as it knows, and starts that one after. Send it for a session whose delivery is direct, or to a server with live_direct: another refuses it with 422 and leaves the session running",
+            "explode": false,
+            "in": "query",
+            "name": "release",
+            "schema": {
+              "description": "Also give the channel's connection to its source back at once when nobody else watches it, instead of keeping it a few seconds for a viewer who comes back. A player sends it when it goes to another channel, as soon as it knows, and starts that one after. Send it for a session whose delivery is direct, or to a server with live_direct: another refuses it with 422 and leaves the session running",
+              "type": "boolean"
             }
           }
         ],
@@ -335176,12 +336078,12 @@
             }
           },
           {
-            "description": "BCP 47 tag of the active subtitle track's language. Without text subtitles on the file in it (or absent), the profile's subtitle language is read, then the file's recap language: English when the file has English text, else its first language",
+            "description": "BCP 47 tag of the active subtitle track's language. Without subtitles on the file in it that the server can read (or absent), the profile's subtitle language is read, then the file's recap language: English when the file has English subtitles the server can read, else the title's original language, else the one that translates best",
             "explode": false,
             "in": "query",
             "name": "language",
             "schema": {
-              "description": "BCP 47 tag of the active subtitle track's language. Without text subtitles on the file in it (or absent), the profile's subtitle language is read, then the file's recap language: English when the file has English text, else its first language",
+              "description": "BCP 47 tag of the active subtitle track's language. Without subtitles on the file in it that the server can read (or absent), the profile's subtitle language is read, then the file's recap language: English when the file has English subtitles the server can read, else the title's original language, else the one that translates best",
               "examples": [
                 "en"
               ],
@@ -348569,6 +349471,9 @@
             "format": "date-time",
             "type": "string"
           },
+          "OtherPrograms": {
+            "type": "boolean"
+          },
           "ProgramNumber": {
             "format": "int32",
             "minimum": 0,
@@ -348599,6 +349504,7 @@
           "VideoPID",
           "AudioPID",
           "AudioType",
+          "OtherPrograms",
           "VideoCodec",
           "AudioCodec",
           "Width",
@@ -350683,6 +351589,12 @@
             },
             "type": "array"
           },
+          "host_gpus": {
+            "items": {
+              "$ref": "#/x-silo-worker-protocols/schemas/playback_HostGPU"
+            },
+            "type": "array"
+          },
           "intel_detected": {
             "type": "boolean"
           },
@@ -350742,6 +351654,26 @@
           "render_device_details",
           "intel_detected",
           "source"
+        ],
+        "type": "object"
+      },
+      "playback_HostGPU": {
+        "additionalProperties": false,
+        "properties": {
+          "access": {
+            "type": "string"
+          },
+          "pci_address": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "vendor",
+          "pci_address",
+          "access"
         ],
         "type": "object"
       },

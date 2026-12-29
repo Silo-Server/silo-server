@@ -96,7 +96,39 @@ func TestSeriesIdentityAllocationBudget(t *testing.T) {
 			t.Fatalf("unexpected group key %q", group.ContentGroupKey)
 		}
 	})
-	if allocs > 128 {
-		t.Fatalf("root and group inference allocated %.0f times per file, want at most 128", allocs)
+	if allocs > 40 {
+		t.Fatalf("root and group inference allocated %.0f times per file, want at most 40", allocs)
+	}
+}
+
+func TestReleaseTitleBoundaries(t *testing.T) {
+	for _, title := range []string{"S.W.A.T", "Mr. Robot"} {
+		if got := normalizeNameSeparators(title); got != title {
+			t.Errorf("title %q became %q", title, got)
+		}
+	}
+	if got := movieTechnicalSuffixStart("Back (2008) Early 1080p"); got != len("Back (2008) Early") {
+		t.Errorf("technical suffix starts at %d, want it after Early", got)
+	}
+	if title, year, ok := ParseInferFolderTitleYear("[1080p] Title 2010 - CD2"); !ok || year != 2010 || title != "Title" {
+		t.Errorf("release folder = %q, %d, %v, want Title (2010)", title, year, ok)
+	}
+	if title, year, season, known := parseSeriesFolderIdentity("North (2008) S02"); !known || season != 2 || year != 2008 || title != "North" {
+		t.Errorf("series folder = %q, %d, season %d, %v, want North (2008) season 2", title, year, season, known)
+	}
+}
+
+func TestTitleComparisonTokens(t *testing.T) {
+	for _, tc := range []struct {
+		left, right string
+		want        bool
+	}{
+		{"Écho²", "écho 2", true},
+		{"&", "&", true},
+		{"{tmdb-1}", "{tmdb-1}", false},
+	} {
+		if got := InferTitlesCoherent(tc.left, tc.right); got != tc.want {
+			t.Errorf("InferTitlesCoherent(%q, %q) = %v, want %v", tc.left, tc.right, got, tc.want)
+		}
 	}
 }

@@ -191,7 +191,7 @@ func applyGenreCap(items []ScoredItem, genres map[string][]string) []ScoredItem 
 	next := 0
 	for ; next < len(items) && len(out) < window; next++ {
 		item := items[next]
-		itemGenres := distinctGenres(genres[item.MediaItemID])
+		itemGenres := distinctStrings(genres[item.MediaItemID])
 		if slices.ContainsFunc(itemGenres, func(g string) bool { return counts[g] >= maxPerGenre }) {
 			skipped = append(skipped, item)
 			continue
@@ -207,12 +207,12 @@ func applyGenreCap(items []ScoredItem, genres map[string][]string) []ScoredItem 
 	return append(out, items[next:]...)
 }
 
-// distinctGenres returns genres without blanks and repeats.
-func distinctGenres(genres []string) []string {
-	out := make([]string, 0, len(genres))
-	for _, g := range genres {
-		if g != "" && !slices.Contains(out, g) {
-			out = append(out, g)
+// distinctStrings returns values without blanks and repeats.
+func distinctStrings(values []string) []string {
+	out := make([]string, 0, len(values))
+	for _, v := range values {
+		if v != "" && !slices.Contains(out, v) {
+			out = append(out, v)
 		}
 	}
 	return out

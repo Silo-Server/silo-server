@@ -309,7 +309,9 @@ func (viewerSessions) HeartbeatTVLiveSession(context.Context, access.Scope, stri
 	return livetv.Session{}, livetv.ErrNotAvailable
 }
 
-func (viewerSessions) StopTVLiveSession(context.Context, access.Scope, string) error { return nil }
+func (viewerSessions) StopTVLiveSession(context.Context, access.Scope, string, bool) error {
+	return nil
+}
 
 // TestSigningAnAccountOutEverywhereEndsItsLiveSessions pins the second
 // hook: what revokes every login session of an account ends every live

@@ -50,7 +50,7 @@ type WatchDialogueLinesInput struct {
 	ID       string  `path:"id" doc:"The movie or episode playing, or the series it belongs to" example:"episode:example-s03e15"`
 	FileID   ID      `query:"file_id" required:"true" doc:"The file playing; it must be one the viewer may play under the item" example:"48213"`
 	At       float64 `query:"at" required:"true" minimum:"0" maximum:"1000000" doc:"The playhead, in seconds from the start of the video" example:"1120.5"`
-	Language string  `query:"language" doc:"BCP 47 tag of the active subtitle track's language. Without text subtitles on the file in it (or absent), the profile's subtitle language is read, then the file's recap language: English when the file has English text, else its first language" example:"en"`
+	Language string  `query:"language" doc:"BCP 47 tag of the active subtitle track's language. Without subtitles on the file in it that the server can read (or absent), the profile's subtitle language is read, then the file's recap language: English when the file has English subtitles the server can read, else the title's original language, else the one that translates best" example:"en"`
 }
 
 // WatchDialogueLine is one line just said.
@@ -62,10 +62,10 @@ type WatchDialogueLine struct {
 
 // WatchDialogueLines is the getWatchDialogueLines response.
 type WatchDialogueLines struct {
-	State    string              `json:"state" enum:"ready,preparing,failed,no_subtitles" doc:"ready: lines holds what was just said, possibly none; preparing: the file's subtitles are being read, ask again soon; failed: the file's subtitles could not be read and the server tries again later; no_subtitles: the file has no text subtitles in the language"`
+	State    string              `json:"state" enum:"ready,preparing,failed,no_subtitles" doc:"ready: lines holds what was just said, possibly none; preparing: the file's subtitles are being read, ask again soon; failed: the file's subtitles could not be read and the server tries again later; no_subtitles: the file has none in the language that the server can read"`
 	Lines    []WatchDialogueLine `json:"lines" doc:"Up to three lines that ended in the 30 seconds before the playhead, oldest first, a repeated line once. Empty, never null"`
 	Language string              `json:"language,omitempty" doc:"The subtitle language read, as a BCP 47 tag" example:"en"`
-	Fallback bool                `json:"fallback" doc:"True when the language read is not the viewer's first choice: the profile's subtitle language answered because the file has no text subtitles in the asked one, or the file's recap language answered because it has none in either. language names the one read"`
+	Fallback bool                `json:"fallback" doc:"True when the language read is not the viewer's first choice: the profile's subtitle language answered because the file has no subtitles in the asked one that the server can read, or the file's recap language answered because it has none in either. language names the one read"`
 }
 
 // WatchDialogueLinesOutput is the getWatchDialogueLines response.
@@ -87,18 +87,18 @@ func registerWatchCompanion(reg *Registry) {
 // watchCompanionState is the state of the Watch Companion on this server.
 func (reg *Registry) watchCompanionState() string {
 	switch {
-	case reg.deps.WatchCompanion != nil:
-		return StateAvailable
-	case reg.deps.DialogueEnabled:
+	case reg.deps.UnderstoryEnabled == nil || !reg.deps.UnderstoryEnabled():
+		return StateDisabled
+	case reg.deps.WatchCompanion == nil:
 		return StateNotConfigured
 	default:
-		return StateDisabled
+		return StateAvailable
 	}
 }
 
 func (reg *Registry) getWatchCompanionCapability(ctx context.Context, _ *CapabilityInput) (*WatchCompanionCapabilityOutput, error) {
 	state := reg.watchCompanionState()
-	provider, recaps, ask := reg.watchTextProvider(ctx)
+	provider, recaps, ask := reg.watchTextProvider(ctx, state)
 	return &WatchCompanionCapabilityOutput{Body: WatchCompanionCapability{
 		Capability:   Capability{State: state},
 		JustSaid:     state == StateAvailable,

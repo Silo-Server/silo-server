@@ -210,3 +210,29 @@ func TestALateRefusalReadsAsTheProblemItWas(t *testing.T) {
 		t.Errorf("an ordinary end carries a refusal: %v", got["refusal"])
 	}
 }
+
+// Each viewer on the stream list has what they themselves are given, how soon the
+// channel was ready and how far ahead a direct player got.
+func TestAStreamListViewerHasTheirOwnPlayback(t *testing.T) {
+	at := time.Now()
+	report := &livetv.PlaybackReport{At: at, Lead: 7300 * time.Millisecond, Decision: livetv.Decision{
+		Source: livetv.StreamInfo{VideoCodec: "hevc", AudioCodec: "aac"}, Plan: livetv.RenditionPlan{VideoCopy: true, AudioCopy: true, VideoCodec: "hevc", AudioCodec: "aac"}}}
+	session := livetv.Session{ID: "s1", CreatedAt: at, Playback: report}
+	if got := adminTVLiveViewerOf(session, at); got.Delivery != "" || got.StartupMS != nil {
+		t.Errorf("before it is ready: %+v", got)
+	}
+	session.ReadyAt = at.Add(300 * time.Microsecond)
+	if got := adminTVLiveViewerOf(session, at); got.StartupMS == nil || *got.StartupMS != 0 {
+		t.Errorf("ready at once: %+v", got)
+	}
+	session.ReadyAt, session.Direct = at.Add(620*time.Millisecond), true
+	got := adminTVLiveViewerOf(session, at)
+	if got.Delivery != "direct" || got.StartupMS == nil || *got.StartupMS != 620 || got.StartBufferMS != 7300 || got.Playback == nil || got.Playback.Method != "copy" {
+		t.Errorf("direct: %+v", got)
+	}
+	session.Direct, session.NotGivenHEVC = false, livetv.NotDeclared
+	got = adminTVLiveViewerOf(session, at)
+	if got.Delivery != "hls" || got.StartBufferMS != 0 || len(got.Playback.Reasons) != 1 || got.Playback.Reasons[0].Code != "hevc_not_given" {
+		t.Errorf("packaged: %+v", got)
+	}
+}

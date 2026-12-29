@@ -256,15 +256,18 @@ Blob keys come from the snapshot's references, never from listing the store:
 | Branding assets (`branding.*_ref` settings, `branding.AssetObjectKey`) | assets |
 | Card overlay images (`overlay_images.ref` under `overlays.ImageKeyPrefix`) | assets |
 | Uploaded profile avatars (`user_profiles.avatar` starting `upload:`) | operational |
-| Uploaded subtitles (`downloaded_subtitles.s3_key` with provider `upload`), always: they cannot be fetched again | assets |
-| Downloaded subtitles (`downloaded_subtitles.s3_key` from a provider), unless `backup.include_subtitles` is off | assets |
+| Uploaded and generated subtitles (`downloaded_subtitles.s3_key` with provider `upload`, `transcribed` or `translated`), always | assets |
+| Tracks from subtitle sites, unless `backup.include_subtitles` is off | assets |
 
 A backup taken with `backup.include_subtitles` off still dumps every
-`downloaded_subtitles` row. A full restore deletes the provider rows whose
-object is not in the storage the restored server uses (in separate mode,
-all of them), so players do not list tracks with no content; Silo downloads
-them again when they are chosen. Storing a subtitle whose row exists but
-whose object is gone writes the object back under the row.
+`downloaded_subtitles` row. Before writing the files, a full restore checks
+the subtitle keys in `blobs.tar` and, in swap mode, in the live store.
+It removes non-upload tracks missing from both, so players don't list
+downloaded or generated tracks that have no file. A before-upgrade backup
+holds no files, so restoring one removes no tracks. Older backups could omit
+generated tracks along with downloads. Restoring those tracks requires a new
+transcription or translation job if the files are gone. Uploading or
+downloading a subtitle again writes back a missing file under its existing row.
 
 For an artwork original (`.../original[.<revision>].<ext>`) the copy also
 takes the stored variants of the same revision in its directory. Only the
@@ -382,7 +385,7 @@ is no separate backup key, and the UI never shows or offers `SECRET_KEY`.
 copy of `SECRET_KEY` off the server: `POST /admin/backups/s3/acknowledge-key`
 records this server's check value in `backup.s3.key_acknowledged`, a row only
 that endpoint writes. A settings save that switches `backup.destination` to
-`s3` is refused (409, `backup_key_not_confirmed`) unless that row holds the
+`s3` is refused (`409 conflict`) unless that row holds the
 current check value, and needs an endpoint and a bucket. The `default`
 destination on the private bucket needs no setting change: its backups wait,
 paused, until the key is confirmed. When `SECRET_KEY` changes, or was never
@@ -797,7 +800,10 @@ instead of failing on what it does not know, and a set that claims an older
 version while holding something added later (`users` in version 1,
 `home_sections` or template collections in version 2, a `web_only` section
 in version 3, a `title_key` section in version 5, a library episode order in
-version 7) is refused. A set without
+version 7) is refused. The reader rejects a set older than version 9 if a
+library sets `trickplay_generate` to `true` or `false`. If the field is absent
+or `null`, Silo defaults it to `true` when it creates the library.
+A set without
 `web_only` reads it as false, the column's default. A set without `title_key`
 reads every title as typed text, so a restored title never gains a key; a
 keyed title keeps its key and arguments when a restore creates or replaces the
@@ -1463,11 +1469,12 @@ row (`userdata.Preparer`, `internal/backup/users_locks.go`):
 2. each data type's own locks over every profile of the import: the
    profiles' history locks in profile id order (`watch_history`), then every
    watchlist title the import names, in media type and TMDB id order, created
-   when this server lacks it (`watchlist.EnsureTitlesInTx`, `favorites`). A
-   profile's own export (`userdata.Target.Untrusted`) creates no title and
-   writes none of its snapshot to one other accounts read: it only locks and
-   links titles this server already has (`watchlist.LockTitlesInTx`,
-   `LinkExistingTitleInTx`), and reports the rest as left out;
+   when this server lacks it (`watchlist.EnsureTitlesInTx`, `favorites`).
+   Importing a profile's own export (`userdata.Target.Untrusted`) skips these
+   title locks. For watchlist titles outside the library, `importTitles`
+   leaves titles the profile already lists unchanged and reports the rest
+   as left out. It never creates a title, links one to the profile or writes
+   the exported snapshot to a shared title.
 3. the data rows.
 
 Ordinary writers take a subset of these in the same order (checked: profile
@@ -1697,13 +1704,15 @@ taken before either opens a transaction. An import's slot is taken before
 its body is read (an operation middleware on `importProfile`), so a busy
 server buffers nothing; the import parses the document once into its
 top-level members, once strictly, and runs each data type's checks once.
+Export runs the same data checks before returning a file so a profile can
+import what it downloads.
 
 Every imported document, and every account document of a restore set,
 passes one bounds check after it decodes (`userdata.CheckBounds`): a
 string is at most 1 KiB, a map 64 entries, a list `userdata.MaxEntries`,
 and raw JSON 64 KiB and valid, unless a field's `bound` tag sets its
-editor's limit (a collection's description 8 KiB, source URL 2 KiB, and
-rules 1 MiB; a subtitle path 4 KiB; a section override's configuration
+editor's limit (a collection's name, description, poster and rules each 1 MiB,
+source URL 2 KiB, a subtitle path 4 KiB, a section override's configuration
 64 KiB). Track signatures are decoded into their types and stored as the
 playback writer encodes them. A new field in an importer's document or an
 account document needs a bound too. A carried
@@ -1732,7 +1741,8 @@ counting the ones it has (read under the account's import lock): past
 these, a collection is left out or created without its schedule, and the
 result says so. An imported collection's sort and sync source are decoded
 into their types, refusing members they lack, and stored as the editors
-encode them; each list URL its sync fetches goes through its editor's
+encode them (a sort that names no field is stored as `{}`, without its
+other members); each list URL its sync fetches goes through its editor's
 canonicalizer (`collectionutil.CanonicalCollectionSource`), and a document
 with any other is refused. The
 collection editor has no such limit. From a backup this server cannot

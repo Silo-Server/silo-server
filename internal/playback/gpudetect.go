@@ -195,6 +195,10 @@ type HWAccelInfo struct {
 	// the planner — which is precisely the deployment where GPU sharing is most
 	// common, and the placement mistake most expensive.
 	NVIDIAGPUUUIDs []string `json:"nvidia_gpu_uuids,omitempty"`
+	// HostGPUs lists the machine's graphics cards, including any this process
+	// cannot reach. Not part of the capability hash: it explains missing
+	// hardware to an operator and changes nothing a planner reads.
+	HostGPUs []HostGPU `json:"host_gpus,omitempty"`
 	// CapabilityHash summarizes every hardware-identity and capability field
 	// below, so a reader can detect change without diffing the whole report.
 	// Set by the node that serves the report; see ComputeCapabilityHash.
@@ -274,10 +278,12 @@ func DetectHWAccelWithFFmpegContextResult(ctx context.Context, hwAccel, ffmpegPa
 	candidates := collectHWCandidates(hwDevice)
 	resolved := HWAccelNone
 	var detected []DetectedBackend
+	var hostGPUs []HostGPU
 	complete := true
 	switch currentGOOS {
 	case linuxGOOS:
 		resolved, detected, complete = walkHWAccelBackends(ctx, ffmpegPath, candidates, false)
+		hostGPUs = listHostGPUs()
 	case darwinGOOS:
 		// macOS has no render devices to walk, but it does have hardware: the
 		// same VideoToolbox probe resolution uses. Without this a capable Mac
@@ -308,6 +314,7 @@ func DetectHWAccelWithFFmpegContextResult(ctx context.Context, hwAccel, ffmpegPa
 		DetectedBackends:    detected,
 		BootID:              detectBootID(),
 		NVIDIAGPUUUIDs:      nvidiaGPUUUIDList(),
+		HostGPUs:            hostGPUs,
 		Source:              "local",
 	}
 	if !complete {
@@ -2199,11 +2206,19 @@ func SamplerDeviceIdentities() []nodemetrics.DeviceIdentity {
 // renderDeviceVendor maps a device's sysfs PCI vendor id to a short label.
 func renderDeviceVendor(renderDevPath string) string {
 	name := filepath.Base(renderDevPath)
-	switch readSysfsID(filepath.Join(sysClassDRMDir, name, "device", "vendor")) {
+	return gpuVendor(readSysfsID(filepath.Join(sysClassDRMDir, name, "device", "vendor")))
+}
+
+const gpuVendorNVIDIA = "nvidia"
+
+// gpuVendor names a PCI vendor id, or returns "" for one that makes no graphics
+// card Silo can use.
+func gpuVendor(pciVendorID string) string {
+	switch pciVendorID {
 	case "0x8086":
 		return "intel"
 	case "0x10de":
-		return "nvidia"
+		return gpuVendorNVIDIA
 	case "0x1002":
 		return "amd"
 	default:

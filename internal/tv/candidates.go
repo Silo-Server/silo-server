@@ -63,6 +63,7 @@ type CandidateQuery struct {
 // rule that selects more than maxCandidates titles or files, of which the
 // rest are left out: the files are kept in the catalog's order of their
 // titles, oldest first, and an episode's in season and episode order.
+// Content.Versions narrows the versions the file is chosen from (versionSQL).
 func (c *CatalogCandidates) Candidates(ctx context.Context, db catalog.RowQuerier, query CandidateQuery) (candidates []Candidate, truncated bool, err error) {
 	if query.Rule.IsEmpty() {
 		return nil, false, nil
@@ -143,6 +144,32 @@ func (c *CatalogCandidates) CountTitles(ctx context.Context, content Content) (m
 	return c.titles.CountTitles(ctx, c.db, content.selection())
 }
 
+// is4KSQL is playback.Is4KMediaFileV3 of the media_files row mf, so a channel
+// calls 4K what the 4K transcoding setting does.
+const is4KSQL = `COALESCE(lower(btrim(mf.resolution, ` + catalog.SQLTrimSpaceChars + `)) IN ('2160p', '4k', 'uhd', '4320p', '8k')
+	OR mf.video_tracks @? '$[0] ? (@.width >= 3840 || @.height >= 2160)', false)`
+
+// versionSQL is what choice adds to the search for a title's file: columns to
+// select, a condition on them and an order before the oldest.
+func versionSQL(choice VersionChoice) (columns, where, order string) {
+	switch choice {
+	case VersionsSkip4KOnly:
+		// Never the 4K version: a profile limited to 1080p would see no
+		// program in the slot.
+		return ", " + is4KSQL + " AS is_4k", "WHERE NOT v.is_4k", ""
+	case VersionsHas4K:
+		// A version about as long as one in 4K, so the 4K one fills the slot, and
+		// a smaller one if there is, for the profiles that may not play 4K.
+		// Playback takes versions within 5 seconds as equally long
+		// (scheduleLengthToleranceSeconds), and never swaps one edition for
+		// another.
+		return ", " + is4KSQL + " AS is_4k, bool_or(" + is4KSQL + `) OVER (
+				PARTITION BY mf.edition_key ORDER BY mf.duration RANGE BETWEEN 5 PRECEDING AND 5 FOLLOWING) AS fits_4k`,
+			"WHERE v.fits_4k", "v.is_4k, "
+	}
+	return "", "", ""
+}
+
 // appendFiles asks for one more file than the remaining budget, in the
 // titles' catalog order. Pick each movie's or listed episode's oldest
 // playable version before applying the limit so alternate versions never
@@ -166,6 +193,7 @@ func (c *CatalogCandidates) appendFiles(ctx context.Context, db catalog.RowQueri
 			seasonOf, seasons = append(seasonOf, show.SeriesID), append(seasons, season)
 		}
 	}
+	versionColumns, versionWhere, versionOrder := versionSQL(content.Versions)
 	rows, err := db.Query(ctx, `
 		SELECT f.id, f.duration, mi.content_id,
 			CASE WHEN mi.type = 'movie' THEN mi.release_date ELSE e.air_date END, f.created_at,
@@ -175,7 +203,8 @@ func (c *CatalogCandidates) appendFiles(ctx context.Context, db catalog.RowQueri
 		JOIN media_items mi ON mi.content_id = t.id AND mi.type = ANY($4::text[])
 		LEFT JOIN episodes e ON mi.type = 'series' AND e.series_id = mi.content_id AND NOT e.unlisted
 		CROSS JOIN LATERAL (
-			SELECT mf.id, mf.duration, mf.created_at
+			SELECT v.id, v.duration, v.created_at FROM (
+			SELECT mf.id, mf.duration, mf.created_at`+versionColumns+`
 			FROM media_files mf
 			-- An episode lookup must not also scan every file of
 			-- its series through the movie's content_id index.
@@ -184,7 +213,8 @@ func (c *CatalogCandidates) appendFiles(ctx context.Context, db catalog.RowQueri
 			  AND mf.extra_id IS NULL AND mf.missing_since IS NULL AND mf.duration > 0
 			  AND COALESCE(mf.presentation_part_total, 0) <= 1
 			  AND ($2::int[] IS NULL OR mf.media_folder_id = ANY($2))
-			ORDER BY mf.id LIMIT 1
+			) v `+versionWhere+`
+			ORDER BY `+versionOrder+`v.id LIMIT 1
 		) f
 		WHERE mi.type = 'movie' OR (
 			CASE WHEN mi.content_id = ANY($5::text[])

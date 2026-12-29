@@ -157,3 +157,24 @@ func TestCloseDrainsAnOutstandingReservation(t *testing.T) {
 		t.Fatalf("pending tune: %v", r.err)
 	}
 }
+
+// The connection of a channel is kept a while for a viewer who comes back, but
+// not for one who went to another channel.
+func TestAReleasedChannelIsNotKeptForItsViewer(t *testing.T) {
+	f := newFixture(t)
+	first := f.mustStart(t, alice, "c1", "a-1", "")
+	if err := f.svc.Stop(t.Context(), alice, first.ID); err != nil || len(f.hub.Ingests()) != 1 {
+		t.Fatalf("a stop: %v, %d connections", err, len(f.hub.Ingests()))
+	}
+	again := f.mustStart(t, alice, "c1", "a-2", "")
+	if err := f.svc.Release(t.Context(), bob, again.ID); err != nil || len(f.hub.Ingests()) != 1 || !f.hub.IsAttached(again.ID) {
+		t.Fatalf("another account released it: %v", err)
+	}
+	if err := f.svc.Release(t.Context(), alice, again.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.eventually(t, "the connection closed", func() bool { return len(f.hub.Ingests()) == 0 })
+	if held, err := f.svc.Get(t.Context(), alice, again.ID); err != nil || held.EndReason != livetv.EndStopped {
+		t.Errorf("ended as %q, %v", held.EndReason, err)
+	}
+}
