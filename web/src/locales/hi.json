@@ -77622,6 +77622,12 @@
       "value": "रिले URL"
     }
   ],
+  "web.admin.settings.notifications.relay.urlDescription": [
+    {
+      "type": 0,
+      "value": "नीचे क्रेडेंशियल रजिस्टर या रोटेट करने पर लागू होता है।"
+    }
+  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

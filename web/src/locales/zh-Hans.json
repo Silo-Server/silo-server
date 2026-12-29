@@ -71102,6 +71102,12 @@
       "value": "中继URL"
     }
   ],
+  "web.admin.settings.notifications.relay.urlDescription": [
+    {
+      "type": 0,
+      "value": "在下方注册或轮换凭据时生效。"
+    }
+  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

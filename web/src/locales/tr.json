@@ -77362,6 +77362,12 @@
       "value": "Aktarıcı URL’si"
     }
   ],
+  "web.admin.settings.notifications.relay.urlDescription": [
+    {
+      "type": 0,
+      "value": "Aşağıda kaydolduğunuzda veya kimlik bilgisini yenilediğinizde uygulanır."
+    }
+  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

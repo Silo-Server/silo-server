@@ -85611,6 +85611,12 @@
       "value": "URL del retransmissor"
     }
   ],
+  "web.admin.settings.notifications.relay.urlDescription": [
+    {
+      "type": 0,
+      "value": "S’aplica quan registres o rotes la credencial a sota."
+    }
+  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

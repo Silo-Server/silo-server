@@ -78030,6 +78030,12 @@
       "value": "Välityspalvelun URL"
     }
   ],
+  "web.admin.settings.notifications.relay.urlDescription": [
+    {
+      "type": 0,
+      "value": "Otetaan käyttöön, kun rekisteröit tai vaihdat alla olevan tunnistetiedon."
+    }
+  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

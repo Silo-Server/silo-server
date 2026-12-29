@@ -84780,7 +84780,7 @@
       "value": "⟦Ŕéļåý ÛŔĻ~~~~⟧"
     }
   ],
-  "web.admin.settings.notifications.relay.urlDescription": [
+  "web.admin.settings.notifications.relay.urlAllowed": [
     {
       "type": 0,
       "value": "⟦Ţĥé šéŕṽéŕ åççéþţš öñļý "
@@ -84792,6 +84792,12 @@
     {
       "type": 0,
       "value": " öŕ ţĥé ŕéļåý šéţ îñ îţš éñṽîŕöñɱéñţ. Åþþļîéđ ŵĥéñ ýöû ŕéĝîšţéŕ ţĥé ŕéļåý ƀéļöŵ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.relay.urlDescription": [
+    {
+      "type": 0,
+      "value": "⟦Åþþļîéđ ŵĥéñ ýöû ŕéĝîšţéŕ öŕ ŕöţåţé ţĥé çŕéđéñţîåļ ƀéļöŵ.~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.notifications.relay.urlInvalid": [

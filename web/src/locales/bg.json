@@ -78198,6 +78198,12 @@
       "value": "URL адрес на релето"
     }
   ],
+  "web.admin.settings.notifications.relay.urlDescription": [
+    {
+      "type": 0,
+      "value": "Прилага се, когато регистрирате или подмените идентификационните данни по-долу."
+    }
+  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

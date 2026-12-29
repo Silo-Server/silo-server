@@ -84707,6 +84707,12 @@
       "value": "כתובת ה-URL של הממסר"
     }
   ],
+  "web.admin.settings.notifications.relay.urlDescription": [
+    {
+      "type": 0,
+      "value": "מוחלת בעת רישום או החלפה של פרטי הגישה למטה."
+    }
+  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

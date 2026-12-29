@@ -71154,6 +71154,12 @@
       "value": "릴레이 URL"
     }
   ],
+  "web.admin.settings.notifications.relay.urlDescription": [
+    {
+      "type": 0,
+      "value": "아래에서 자격 증명을 등록하거나 교체할 때 적용돼요."
+    }
+  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

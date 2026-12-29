@@ -71264,6 +71264,12 @@
       "value": "轉送伺服器網址"
     }
   ],
+  "web.admin.settings.notifications.relay.urlDescription": [
+    {
+      "type": 0,
+      "value": "在下方註冊或輪替憑證時套用。"
+    }
+  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

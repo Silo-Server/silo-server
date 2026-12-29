@@ -1054,7 +1054,7 @@ export default function NotificationsAdminSettings() {
                 />
                 <SettingField
                   label={t("web.admin.settings.notifications.relay.url")}
-                  description={t("web.admin.settings.notifications.relay.urlDescription", {
+                  description={t("web.admin.settings.notifications.relay.urlAllowed", {
                     url: DEFAULT_PUSH_RELAY_URL,
                   })}
                   type="text"

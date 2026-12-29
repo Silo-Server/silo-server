@@ -94109,6 +94109,12 @@
       "value": "Persiuntimo tarnybos URL"
     }
   ],
+  "web.admin.settings.notifications.relay.urlDescription": [
+    {
+      "type": 0,
+      "value": "Pritaikoma, kai žemiau užregistruojate arba pakeičiate prisijungimo duomenis."
+    }
+  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

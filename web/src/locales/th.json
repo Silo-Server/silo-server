@@ -71662,6 +71662,12 @@
       "value": "URL รีเลย์"
     }
   ],
+  "web.admin.settings.notifications.relay.urlDescription": [
+    {
+      "type": 0,
+      "value": "มีผลเมื่อลงทะเบียนหรือหมุนเวียนข้อมูลรับรองด้านล่าง"
+    }
+  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

@@ -70538,6 +70538,12 @@
       "value": "URL relay"
     }
   ],
+  "web.admin.settings.notifications.relay.urlDescription": [
+    {
+      "type": 0,
+      "value": "Diterapkan saat Anda mendaftarkan atau merotasi kredensial di bawah."
+    }
+  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

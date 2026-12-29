@@ -77938,6 +77938,12 @@
       "value": "Relay-URL"
     }
   ],
+  "web.admin.settings.notifications.relay.urlDescription": [
+    {
+      "type": 0,
+      "value": "Anvendes, når du registrerer eller roterer legitimationsoplysningerne nedenfor."
+    }
+  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

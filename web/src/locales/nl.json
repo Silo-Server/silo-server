@@ -77654,6 +77654,12 @@
       "value": "Relay-URL"
     }
   ],
+  "web.admin.settings.notifications.relay.urlDescription": [
+    {
+      "type": 0,
+      "value": "Wordt toegepast wanneer je de toegangsgegevens hieronder registreert of roteert."
+    }
+  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

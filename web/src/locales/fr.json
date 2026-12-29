@@ -85235,6 +85235,12 @@
       "value": "URL du relais"
     }
   ],
+  "web.admin.settings.notifications.relay.urlDescription": [
+    {
+      "type": 0,
+      "value": "Appliquée lorsque vous inscrivez ou renouvelez l’identifiant ci-dessous."
+    }
+  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

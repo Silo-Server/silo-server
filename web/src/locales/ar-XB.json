@@ -82144,7 +82144,7 @@
       "value": "\u200F\u202ERelay URL\u202C"
     }
   ],
-  "web.admin.settings.notifications.relay.urlDescription": [
+  "web.admin.settings.notifications.relay.urlAllowed": [
     {
       "type": 0,
       "value": "\u200F\u202EThe server accepts only \u202C"
@@ -82156,6 +82156,12 @@
     {
       "type": 0,
       "value": "\u202E or the relay set in its environment. Applied when you register the relay below.\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.relay.urlDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EApplied when you register or rotate the credential below.\u202C"
     }
   ],
   "web.admin.settings.notifications.relay.urlInvalid": [

@@ -93484,6 +93484,12 @@
       "value": "URL služby relay"
     }
   ],
+  "web.admin.settings.notifications.relay.urlDescription": [
+    {
+      "type": 0,
+      "value": "Uplatní sa pri registrácii alebo obmene prihlasovacích údajov nižšie."
+    }
+  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,

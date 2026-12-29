@@ -93213,6 +93213,12 @@
       "value": "URL-адреса ретранслятора"
     }
   ],
+  "web.admin.settings.notifications.relay.urlDescription": [
+    {
+      "type": 0,
+      "value": "Застосовується під час реєстрації або ротації облікових даних нижче."
+    }
+  ],
   "web.admin.settings.notifications.reload": [
     {
       "type": 0,
