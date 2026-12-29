@@ -1317,6 +1317,7 @@ export function usePlaybackSession(
   const loadSession = useCallback(
     async ({
       preferredFileId,
+      audioTrackIndex,
       position,
       forceStartPosition,
       allowPreserveExistingSessionOnError,
@@ -1328,6 +1329,7 @@ export function usePlaybackSession(
       onAdopt,
     }: {
       preferredFileId?: number;
+      audioTrackIndex?: number | null;
       position: number;
       forceStartPosition: boolean;
       allowPreserveExistingSessionOnError: boolean;
@@ -1444,7 +1446,7 @@ export function usePlaybackSession(
           throw new Error(t("web.player.error.noPlayableVersion.title"));
         }
 
-        const startAudioTrackIndex = tracks ? tracks.audioIndex : explicitAudioTrackIndex;
+        const startAudioTrackIndex = tracks ? tracks.audioIndex : audioTrackIndex;
         const decision = await requestStart(
           selectedFileId,
           position,
@@ -1616,7 +1618,6 @@ export function usePlaybackSession(
       capabilityRequestKey,
       endAdoption,
       endReconnect,
-      explicitAudioTrackIndex,
       initialBitmapSubtitleTrackIndexByFileId,
       initialSubtitleTrackIndexByFileId,
       requestStart,
@@ -2903,6 +2904,9 @@ export function usePlaybackSession(
         try {
           await loadSession({
             preferredFileId: newFileId,
+            // The pre-play index belongs to the original file. Let the server
+            // resolve the viewer's audio preferences against this version.
+            audioTrackIndex: null,
             position: currentPosition,
             forceStartPosition: true,
             // The server retires the old session before it attempts a

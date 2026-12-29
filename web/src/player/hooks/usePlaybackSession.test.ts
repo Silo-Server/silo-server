@@ -1082,7 +1082,12 @@ describe("usePlaybackSession version switches", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const { result, unmount } = renderSession();
+    // The pre-play pick names track 1 on file 7. File 99 can have its tracks
+    // in the opposite order, so the server must resolve the new file's audio.
+    const { result, unmount } = renderHook(
+      () => usePlaybackSession("request-1", [], [], 7, 0, false, "auto", undefined, undefined, 1),
+      { wrapper },
+    );
     await waitFor(() => expect(result.current.plan).not.toBeNull());
 
     act(() => result.current.switchVersion(99, 0));
@@ -1091,6 +1096,8 @@ describe("usePlaybackSession version switches", () => {
     const originalStart = startBodies[0];
     const replacementStart = startBodies[1];
     if (!originalStart || !replacementStart) throw new Error("expected two start requests");
+    expect(originalStart).toHaveProperty("audio_track_index", 1);
+    expect(replacementStart).not.toHaveProperty("audio_track_index");
     expect(replacementStart.start_position).toBe(0);
     expect(replacementStart.playback_attempt_id).not.toBe(originalStart.playback_attempt_id);
     expect(result.current.plan).toBeNull();
