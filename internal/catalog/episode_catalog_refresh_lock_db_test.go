@@ -305,3 +305,38 @@ func testHeldDateRestore(t *testing.T, linkFromWriter bool) {
 		t.Fatalf("restore lost the held date or the committed bitrate: %v", err)
 	}
 }
+
+// Changing the middle bitrate leaves both extrema unchanged. A writer with
+// an older snapshot then lowers the maximum below that new middle value.
+func TestEpisodeFileSortUnchangedExtremaPostgres(t *testing.T) {
+	f := newEpisodeCatalogRaceFixture(t)
+	ctx := t.Context()
+	if _, err := f.pool.Exec(ctx, `
+		UPDATE media_files SET bitrate = CASE WHEN id = $1 THEN 1000 ELSE 3000 END
+		WHERE episode_id = $2`, f.files[0], f.episode); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `
+		INSERT INTO media_files(content_id, episode_id, media_folder_id, file_path, resolution, bitrate)
+		SELECT content_id, episode_id, media_folder_id, file_path || '.low.mkv', resolution, 500
+		FROM media_files WHERE id = $1`, f.files[0]); err != nil {
+		t.Fatal(err)
+	}
+
+	middle, _ := f.begin(t)
+	if _, err := middle.Exec(ctx, "UPDATE media_files SET bitrate=2000 WHERE id=$1", f.files[0]); err != nil {
+		t.Fatal(err)
+	}
+	f.editWithOlderSnapshot(t, middle, "UPDATE media_files SET bitrate=1500 WHERE id=$1", f.files[1])
+
+	var stored, live int
+	if err := f.pool.QueryRow(ctx, `
+		SELECT CASE WHEN file_sort_override THEN direct_bitrate ELSE max_bitrate END,
+		       (SELECT max(bitrate) FROM media_files WHERE episode_id=$1 AND missing_since IS NULL)
+		FROM episode_catalog_entries WHERE episode_id=$1`, f.episode).Scan(&stored, &live); err != nil {
+		t.Fatal(err)
+	}
+	if stored != live || live != 2000 {
+		t.Fatalf("cursor bitrate = %d, live maximum = %d, want 2000", stored, live)
+	}
+}

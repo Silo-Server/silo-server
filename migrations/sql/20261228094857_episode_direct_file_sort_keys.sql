@@ -192,12 +192,8 @@ BEGIN
             src.direct_bitrate := NULL;
         END IF;
 
-        -- Update an existing entry in place, and only when a stored value changed:
-        -- rewriting an unchanged entry still writes a new row version and an entry
-        -- in each of its indexes. Missing search documents still get rebuilt by the
-        -- BEFORE UPDATE trigger. An upsert fires the BEFORE INSERT trigger, which
-        -- rebuilds both search documents before ON CONFLICT discards them. The
-        -- two ROW comparisons must list every column the UPDATE assigns.
+        -- Only rewrite the projection and advance updated_at when a stored
+        -- value changes or the search trigger needs to rebuild a document.
         UPDATE public.episode_catalog_entries SET
             series_id = src.series_id,
             sort_key = src.sort_key,
@@ -258,30 +254,15 @@ BEGIN
             OR search_overview_vector IS NULL);
         EXIT WHEN FOUND;
 
-        -- The entry already holds these values.
-        PERFORM 1
-        FROM public.episode_catalog_entries
-        WHERE media_folder_id = p_media_folder_id
-          AND episode_id = p_episode_id
-          AND ROW(series_id, sort_key, title, added_at, episode_air_date, year, genres,
-                  studios, networks, countries, original_language, content_rating,
-                  content_rating_label, content_rating_age, advisory_age, status,
-                  runtime, rating_imdb, rating_tmdb, file_sort_override,
-                  direct_resolution_rank, direct_bitrate, max_resolution_rank,
-                  resolution_codes, max_bitrate, min_bitrate, has_hdr, has_non_hdr,
-                  has_dolby_vision, has_non_dolby_vision, audio_language_codes,
-                  subtitle_language_codes, episode_created_at)
-              IS NOT DISTINCT FROM ROW(src.series_id, src.sort_key, src.title, src.added_at,
-                  src.episode_air_date, src.year, src.genres, src.studios, src.networks,
-                  src.countries, src.original_language, src.content_rating,
-                  src.content_rating_label, src.content_rating_age, src.advisory_age,
-                  src.status, src.runtime, src.rating_imdb, src.rating_tmdb,
-                  src.file_sort_override, src.direct_resolution_rank, src.direct_bitrate,
-                  src.max_resolution_rank, src.resolution_codes, src.max_bitrate,
-                  src.min_bitrate, src.has_hdr, src.has_non_hdr, src.has_dolby_vision,
-                  src.has_non_dolby_vision, src.audio_language_codes,
-                  src.subtitle_language_codes, src.episode_created_at);
-        EXIT WHEN FOUND;
+        IF locked THEN
+            -- A change below the maximum can become visible when another
+            -- writer lowers the maximum. Publish a version even if the keys
+            -- still match, so an older snapshot fails at FOR NO KEY UPDATE
+            -- with 40001. Keep the timestamp and search documents intact.
+            UPDATE public.episode_catalog_entries SET updated_at = updated_at
+            WHERE media_folder_id = p_media_folder_id AND episode_id = p_episode_id;
+            RETURN;
+        END IF;
 
         INSERT INTO public.episode_catalog_entries (
             media_folder_id,
