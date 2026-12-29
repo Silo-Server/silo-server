@@ -83,6 +83,9 @@ const presentEpisodeFileSQL = `EXISTS (
 // RecordAvailabilityForLibrary inserts episode_availability rows for every
 // episode currently present in the library (one-way, idempotent) and, when
 // emitEvents is true, creates release events for the newly inserted rows.
+// Known episodes are left out before the insert, so an unchanged library writes
+// and locks nothing. All four availability inserts go in ID order, so
+// overlapping scans wait for each other instead of deadlocking.
 // Returns (availability rows inserted, release events created).
 func (r *ReleaseRepository) RecordAvailabilityForLibrary(ctx context.Context, libraryID int, emitEvents bool) (int, int, error) {
 	query := `
@@ -94,6 +97,11 @@ func (r *ReleaseRepository) RecordAvailabilityForLibrary(ctx context.Context, li
 		JOIN episodes e ON e.content_id = el.episode_id
 		WHERE el.media_folder_id = $1
 		  AND ` + availabilityOrdinalGuard + `
+		  AND NOT EXISTS (
+			SELECT 1 FROM episode_availability known
+			WHERE known.library_id = el.media_folder_id AND known.episode_id = el.episode_id
+		  )
+		ORDER BY e.content_id
 		ON CONFLICT DO NOTHING` + availabilityReturning
 	return r.recordAvailability(ctx, libraryID, emitEvents, query, []any{libraryID})
 }
@@ -137,6 +145,7 @@ func (r *ReleaseRepository) RecordAvailabilityForPaths(ctx context.Context, libr
 			WHERE src.spans
 		)
 		  AND ` + availabilityOrdinalGuard + `
+		ORDER BY e.content_id
 		ON CONFLICT DO NOTHING` + availabilityReturning
 	return r.recordAvailability(ctx, libraryID, emitEvents, query, args)
 }
@@ -250,6 +259,11 @@ func (r *ReleaseRepository) RecordItemAvailabilityForLibrary(ctx context.Context
 			FROM media_item_libraries mil
 			JOIN media_items mi ON mi.content_id = mil.content_id AND mi.type = $2
 			WHERE mil.media_folder_id = $1
+			  AND NOT EXISTS (
+				SELECT 1 FROM movie_availability known
+				WHERE known.library_id = mil.media_folder_id AND known.item_id = mil.content_id
+			  )
+			ORDER BY mi.content_id
 			ON CONFLICT (library_id, item_id) DO NOTHING
 			RETURNING item_id, available_at`
 	} else {
@@ -259,6 +273,11 @@ func (r *ReleaseRepository) RecordItemAvailabilityForLibrary(ctx context.Context
 			FROM media_item_libraries mil
 			JOIN media_items mi ON mi.content_id = mil.content_id AND mi.type = $2
 			WHERE mil.media_folder_id = $1
+			  AND NOT EXISTS (
+				SELECT 1 FROM item_availability known
+				WHERE known.library_id = mil.media_folder_id AND known.item_id = mil.content_id AND known.kind = $3
+			  )
+			ORDER BY mi.content_id
 			ON CONFLICT (library_id, item_id, kind) DO NOTHING
 			RETURNING item_id, available_at`
 		args = append(args, k.Kind)
@@ -298,6 +317,7 @@ func (r *ReleaseRepository) RecordItemAvailabilityForPaths(ctx context.Context, 
 		  AND mf.episode_id IS NULL
 		  AND mf.content_id IS NOT NULL
 		  AND (` + strings.Join(scopeConds, " OR ") + `)
+		ORDER BY mi.content_id
 		ON CONFLICT ` + insertCols + ` DO NOTHING
 		RETURNING item_id, available_at`
 	return r.recordItemAvailability(ctx, k, libraryID, emitEvents, query, args)
