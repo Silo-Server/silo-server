@@ -87,7 +87,8 @@ const matchQueuePluginConfigSQL = `COALESCE((
 
 // matchQueueFallbackChainSQL sums up the providers of a library whose chain has
 // none enabled for the title's level, which are all that are installed (see
-// ResolveChain).
+// ResolveChain). A library without rows for that level uses its flat chain, whose
+// level is empty (see GetChain).
 const matchQueueFallbackChainSQL = `COALESCE((
 			SELECT '|fallback:' || string_agg(
 				installation.id::text || ':' || installation.enabled::text || ':' || installation.version || ':' || ` + matchQueuePluginConfigSQL + `,
@@ -118,7 +119,10 @@ func matchQueueInputFingerprintSQL(pathExpression, typeExpression, folderIDExpre
 			chain.enabled::text || ':' || installation.enabled::text || ':' || installation.version || ':' ||
 			%[6]s,
 			'|' ORDER BY chain.priority, installation.id, chain.capability_id, chain.content_level
-		) || CASE WHEN bool_or(chain.enabled AND chain.content_level = %[2]s) THEN '' ELSE %[7]s END
+		) || CASE WHEN COALESCE(
+			bool_or(chain.enabled) FILTER (WHERE chain.content_level = %[2]s),
+			bool_or(chain.enabled) FILTER (WHERE chain.content_level = '')
+		) THEN '' ELSE %[7]s END
 		FROM library_provider_chains chain
 		JOIN plugin_installations installation ON installation.id = chain.plugin_installation_id
 		WHERE chain.media_folder_id = %[5]s

@@ -142,10 +142,11 @@ func TestScanSkipsWaitingTitlesDB(t *testing.T) {
 			if _, err := h.pool.Exec(ctx, `
 				INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id)
 				SELECT mi.content_id, mi.type, 'imdb', $2 FROM media_items mi
-				WHERE mi.content_id IN (SELECT content_id FROM media_files WHERE media_folder_id = $1)`, folder.ID, "tt"+provider.id); err != nil {
+				WHERE mi.content_id IN (SELECT content_id FROM media_files WHERE media_folder_id = $1)`, folder.ID, "tt"+provider.id+" "); err != nil {
 				t.Fatal(err)
 			}
-			// A match by an ID that finds nothing also asks for the other type.
+			// A match by an ID that finds nothing also asks for the other type. The
+			// space is one that old versions stored, which a match ignores.
 			scan("ID entered by an admin", 2, "unmatched")
 			scan("same ID", 0, "unmatched")
 			if err := os.Chmod(nfoFile, 0o644); err != nil {

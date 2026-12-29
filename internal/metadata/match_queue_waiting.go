@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -121,9 +120,11 @@ func (q matchQueue) waiting(ctx context.Context, folderID int, scope, pathPrefix
 		title := &waiting[len(waiting)-1]
 		title.files = append(title.files, file)
 		if len(title.storedIDs) == 0 {
-			// As loadDurableProviderIDs reads them.
-			maps.DeleteFunc(storedIDs, func(provider, id string) bool { return id == "" || isEphemeralProviderIDKey(provider) })
-			title.storedIDs = storedIDs
+			var ids []*models.MediaItemProviderID
+			for provider, id := range storedIDs {
+				ids = append(ids, &models.MediaItemProviderID{Provider: provider, ProviderID: id})
+			}
+			title.storedIDs = providerIDMapFromRows(ids) // as the match reads them
 		}
 		if root := location.ObservedRootPath; root != "" && !slices.Contains(title.folders, root) && usableSidecarLocation(&location, groupVersion, groupKey) {
 			title.folders = append(title.folders, root)
@@ -328,7 +329,11 @@ func (w *MatchWorker) wakeWaitingMatches(ctx context.Context, queue waitingMatch
 		if err := ctx.Err(); err != nil {
 			return time.Time{}, err
 		}
-		if title.overdue || w.service.matchInputsChanged(ctx, folderID, title) {
+		changed := w.service.matchInputsChanged(ctx, folderID, title)
+		// Another scan may try an overdue title meanwhile, with the files as they
+		// were. A change wakes it all the same.
+		title.overdue = title.overdue && !changed
+		if changed || title.overdue {
 			due = append(due, title)
 		}
 	}

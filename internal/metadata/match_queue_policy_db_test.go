@@ -51,11 +51,13 @@ func TestMatchQueueFingerprintFollowsFallbackProvidersDB(t *testing.T) {
 	withoutChain := queryInt(insertFolder, "Fingerprint without a chain")
 	withChain := queryInt(insertFolder, "Fingerprint with a chain")
 	otherLevel := queryInt(insertFolder, "Fingerprint with a chain for episodes")
-	exec(`DELETE FROM library_provider_chains WHERE media_folder_id = ANY($1)`, []int{withoutChain, withChain, otherLevel})
+	flatChain := queryInt(insertFolder, "Fingerprint with a flat chain")
+	exec(`DELETE FROM library_provider_chains WHERE media_folder_id = ANY($1)`, []int{withoutChain, withChain, otherLevel, flatChain})
 	const insertChain = `INSERT INTO library_provider_chains (media_folder_id, plugin_installation_id, capability_id, content_level, priority) VALUES ($1, $2, 'main', $3, 1)`
 	chainPlugin := install("test.fingerprint.chain")
 	exec(insertChain, withChain, chainPlugin, "movie")
 	exec(insertChain, otherLevel, chainPlugin, "episode")
+	exec(insertChain, flatChain, chainPlugin, "")
 
 	fingerprint := func(folderID int) (sum string) {
 		t.Helper()
@@ -64,7 +66,7 @@ func TestMatchQueueFingerprintFollowsFallbackProvidersDB(t *testing.T) {
 		}
 		return sum
 	}
-	free, other, chained := fingerprint(withoutChain), fingerprint(otherLevel), fingerprint(withChain)
+	free, other, chained, flat := fingerprint(withoutChain), fingerprint(otherLevel), fingerprint(withChain), fingerprint(flatChain)
 	changed := func(what string) {
 		t.Helper()
 		if now := fingerprint(withoutChain); now == free {
@@ -79,6 +81,9 @@ func TestMatchQueueFingerprintFollowsFallbackProvidersDB(t *testing.T) {
 		}
 		if fingerprint(withChain) != chained {
 			t.Errorf("%s: the library with a chain got another fingerprint", what)
+		}
+		if fingerprint(flatChain) != flat {
+			t.Errorf("%s: the library with a flat chain got another fingerprint", what)
 		}
 	}
 	plugin := install("test.fingerprint.fallback")
