@@ -376,23 +376,28 @@ func movePairs(ctx context.Context, tx pgx.Tx, pairs []IDPair, report *Report) (
 	return moveDroppedSyncPairs(ctx, tx, fromIDs, toIDs)
 }
 
-// MoveDownloadTitles prefers a usable download over a failed or cancelled
-// one on the same device. The destination wins ties. A revocation must reach
-// the app under its original download ID for the app to confirm removal.
-// If both copies were revoked, leave the second notice on its old content
-// ID. Registry reads and confirmations need only the device and download IDs.
+// MoveDownloadTitles moves downloads to the destination title. A device keeps
+// one entry per title: a finished copy wins, then a usable one, then the
+// destination's.
+//
+// A revoked entry never takes part. The app removes that copy only once it
+// sees the entry's ID as revoked, and an administrator did not revoke the
+// other copy. A revoked entry in the way therefore moves to its own ID as
+// content ID, which no title has. Its old content ID could be taken again: a
+// later rename onto it (see silo_rename_content_ids) deletes a colliding row.
+// Registry reads and confirmations need only the device and download IDs.
 func MoveDownloadTitles(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string) (int, error) {
 	// Lock both rows before choosing so a concurrent status change or
-	// revocation cannot change the winner between the delete and the move.
-	var held []string
-	if err := tx.QueryRow(ctx, `
+	// revocation cannot change the winner before the move.
+	if _, err := tx.Exec(ctx, `
 		WITH conflicts AS (
-			SELECT src.id AS source_id, CASE
-				WHEN src.status = 'revoked' AND dest.status = 'revoked' THEN NULL
-				WHEN src.status = 'revoked' THEN dest.id
-				WHEN dest.status IN ('failed', 'cancelled') AND src.status NOT IN ('failed', 'cancelled') THEN dest.id
+			SELECT src.status = 'revoked' OR dest.status = 'revoked' AS revoked, CASE
+				WHEN src.status = 'revoked' THEN src.id
+				WHEN dest.status = 'revoked' THEN dest.id
+				WHEN src.status = 'completed' AND dest.status <> 'completed' THEN dest.id
+				WHEN src.status NOT IN ('failed', 'cancelled') AND dest.status IN ('failed', 'cancelled') THEN dest.id
 				ELSE src.id
-			END AS discard_id
+			END AS yields_id
 			FROM downloads src
 			JOIN `+pairsCTE+` ON src.content_id = p.from_id
 			JOIN downloads dest ON dest.content_id = p.to_id
@@ -402,16 +407,17 @@ func MoveDownloadTitles(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string)
 			WHERE src.device_id IS NOT NULL
 			ORDER BY src.id FOR UPDATE OF src, dest
 		), removed AS (
-			DELETE FROM downloads d USING conflicts c WHERE d.id = c.discard_id
+			DELETE FROM downloads d USING conflicts c WHERE d.id = c.yields_id AND NOT c.revoked
 		)
-		SELECT ARRAY(SELECT source_id FROM conflicts WHERE discard_id IS NULL)
-	`, fromIDs, toIDs).Scan(&held); err != nil {
+		UPDATE downloads d SET content_id = d.id, updated_at = NOW()
+		FROM conflicts c WHERE d.id = c.yields_id AND c.revoked
+	`, fromIDs, toIDs); err != nil {
 		return 0, fmt.Errorf("reattribute: deduplicate managed downloads: %w", err)
 	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE downloads t SET content_id = p.to_id, updated_at = NOW()
-		FROM `+pairsCTE+` WHERE t.content_id = p.from_id AND t.id <> ALL($3::text[])
-	`, fromIDs, toIDs, held)
+		FROM `+pairsCTE+` WHERE t.content_id = p.from_id
+	`, fromIDs, toIDs)
 	if err != nil {
 		return 0, fmt.Errorf("reattribute: downloads content pairs: %w", err)
 	}
