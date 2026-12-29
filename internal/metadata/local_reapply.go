@@ -36,7 +36,9 @@ const (
 // provider ID: such an edit is a deliberate correction, and a manual refresh
 // re-anchors the identity exactly as it does for an admin. The files' IDs are
 // compared with the item's identity as a refresh compares them
-// (localItemIdentityOutcome). It returns the provider IDs the files declare.
+// (localItemIdentityOutcome). With fillEmpty, text and credits the item already
+// has stay and only artwork is replaced. It returns the provider IDs the files
+// declare.
 func (s *MetadataService) reapplyLocalItem(
 	ctx context.Context,
 	folderID int,
@@ -45,6 +47,7 @@ func (s *MetadataService) reapplyLocalItem(
 	req MetadataRequest,
 	imageReq ImageRequest,
 	previousIDs map[string]string,
+	fillEmpty bool,
 ) (localReapplyOutcome, map[string]string, error) {
 	language := req.Language
 	if language == "" {
@@ -100,11 +103,12 @@ func (s *MetadataService) reapplyLocalItem(
 		return localReapplyNone, nil, err
 	}
 	if _, err := s.mergeAndPersist(ctx, ProcessRequest{
-		ContentID:    item.ContentID,
-		FolderID:     formatFolderID(folderID),
-		Language:     language,
-		Mode:         ModeScheduledRefresh,
-		localReapply: true,
+		ContentID:      item.ContentID,
+		FolderID:       formatFolderID(folderID),
+		Language:       language,
+		Mode:           ModeScheduledRefresh,
+		localReapply:   true,
+		localFillEmpty: fillEmpty,
 	}, accumulator, images, nil, nil, item.Type); err != nil {
 		return localReapplyNone, nil, err
 	}

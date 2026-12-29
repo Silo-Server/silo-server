@@ -322,11 +322,11 @@ const localSidecarReplace = `DO UPDATE SET
 //
 // An item that was already matched keeps its records, which a scan may have
 // advanced past what this match read. A film without one in this library, such
-// as a film of a library that was removed and added again, gets record: the
-// match may have run before the scan saved the film's folder and so have missed
-// its files, and the next check applies them only if it has a record to compare
-// with. A series gets none, because the check would then also apply the files of
-// its unrecorded seasons and episodes.
+// as a film of a library that was removed and added again, gets record, marked
+// with matchedBeforeDigest: the match may have run before the scan saved the
+// film's folder and so have missed its files, and the next check applies them
+// only if it has a record to compare with. A series gets none, because the check
+// would then also apply the files of its unrecorded seasons and episodes.
 //
 // An existing row is read under the row lock the upsert takes anyway, so no
 // other writer changes its status between the read and the write. An absent row
@@ -352,6 +352,7 @@ func writeItemWithMatchRecord(ctx context.Context, tx pgx.Tx, record localSideca
 		if isSeries {
 			return false, nil
 		}
+		record.FolderDigest = matchedBeforeDigest
 		onConflict = `DO NOTHING`
 	}
 	if err := storeRecords(ctx, tx, []localSidecarRecord{record}, onConflict); err != nil {

@@ -32,17 +32,19 @@ func (p *filmProvider) GetImages(context.Context, metadata.ImageRequest) ([]meta
 }
 
 // A scan can match a film before it has saved which folders the film's files
-// lie in, and such a match does not see the folder's artwork. When the library
-// was removed and added again, the film's item is still there and matched, so
-// the match has to leave a record for the check after the scan to put the
-// local backdrop back.
+// lie in, and such a match does not see the folder's NFO and artwork. When the
+// library was removed and added again, the film's item is still there and
+// matched, so the match has to leave a record for the check after the scan to
+// put the local backdrop back and apply the NFO. That check must not change what
+// film the item is, nor text that another library or an admin may have chosen.
 func TestReaddedFilmKeepsLocalArtworkDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
 	}
 	ctx := t.Context()
-	provider := &filmProvider{id: fmt.Sprint(700_000_000 + time.Now().UnixNano()%100_000_000)}
+	number := 700_000_000 + time.Now().UnixNano()%100_000_000
+	provider := &filmProvider{id: fmt.Sprint(number)}
 	h := newSeriesRefreshHarness(t, dsn)
 	h.service.SetLocalSidecarStore(metadata.NewLocalSidecarRepository(h.pool))
 	h.service.SetAutoCacheImages(true)
@@ -58,14 +60,70 @@ func TestReaddedFilmKeepsLocalArtworkDB(t *testing.T) {
 		_, _ = h.pool.Exec(context.Background(), `DELETE FROM metadata_image_cache_jobs WHERE series_id = $1`, contentID)
 		_, _ = h.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, contentID)
 	})
+	other, err := h.folders.Create(ctx, catalog.CreateFolderInput{Name: "Other " + provider.id, Type: "movies", Paths: []string{t.TempDir()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = h.pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, other.ID)
+	})
+	const remote, local = "https://image.example/backdrop.jpg", "file://"
+	assertBackdrop := func(when, want string) (title string) {
+		t.Helper()
+		var source string
+		if err := h.pool.QueryRow(ctx, `SELECT backdrop_source_path, title FROM media_items WHERE content_id = $1`, contentID).Scan(&source, &title); err != nil {
+			t.Fatalf("%s: %v", when, err)
+		}
+		if !strings.HasPrefix(source, want) {
+			t.Errorf("%s: backdrop comes from %q, want %s", when, source, want)
+		}
+		return title
+	}
 
 	for _, tc := range []struct {
-		when  string
+		when string
+		nfo  string
+		// setup runs with the content ID and the other library's ID.
+		setup string
 		early bool
+		// The backdrop after the match and after the check, and the title then.
+		matched, checked, title string
 	}{
-		{"library added", false},
-		{"library added again", true},
+		{when: "library added", matched: local, checked: local, title: "Readded Film"},
+		{when: "added again", early: true, matched: remote, checked: local, title: "Readded Film"},
+		{
+			when: "added again with the NFO of another film", early: true,
+			nfo:     fmt.Sprintf("<movie><title>Other Film</title><tmdbid>%d</tmdbid></movie>", number+1),
+			matched: remote, checked: remote, title: "Readded Film",
+		},
+		{
+			when: "added again with an NFO", early: true,
+			nfo:     "<movie><title>Title of the NFO</title></movie>",
+			matched: remote, checked: local, title: "Title of the NFO",
+		},
+		{
+			when: "added again while another library has the film", early: true,
+			nfo:     "<movie><title>Title Here</title></movie>",
+			setup:   `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`,
+			matched: remote, checked: local, title: "Title of the NFO",
+		},
+		{
+			when: "added again after an admin identified the film", early: true,
+			setup: `WITH gone AS (DELETE FROM media_item_libraries WHERE content_id = $1 AND media_folder_id = $2)
+				UPDATE media_items SET identity_chosen_at = NOW() WHERE content_id = $1`,
+			matched: remote, checked: local, title: "Title of the NFO",
+		},
 	} {
+		if tc.setup != "" {
+			if _, err := h.pool.Exec(ctx, tc.setup, contentID, other.ID); err != nil {
+				t.Fatalf("%s: %v", tc.when, err)
+			}
+		}
+		if tc.nfo != "" {
+			if err := os.WriteFile(filepath.Join(film, "movie.nfo"), []byte(tc.nfo), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
 		folder, err := h.folders.Create(ctx, catalog.CreateFolderInput{Name: "Readded " + provider.id, Type: "movies", Paths: []string{root}})
 		if err != nil {
 			t.Fatal(err)
@@ -75,6 +133,7 @@ func TestReaddedFilmKeepsLocalArtworkDB(t *testing.T) {
 				t.Error(err)
 			}
 		}
+		t.Cleanup(removeLibrary)
 		if _, err := h.scan.ScanFolder(ctx, folder); err != nil {
 			t.Fatal(err)
 		}
@@ -86,6 +145,7 @@ func TestReaddedFilmKeepsLocalArtworkDB(t *testing.T) {
 		if matched, err := h.worker.ProcessAllByFolderAndPathPrefix(ctx, folder.ID, root, time.Now()); err != nil || matched != 1 {
 			t.Fatalf("%s: matched %d files, %v; want 1", tc.when, matched, err)
 		}
+		assertBackdrop(tc.when+", matched", tc.matched)
 		// This scan saves the folder. Then comes the check after a scan.
 		result, err := h.scan.ScanFolder(ctx, folder)
 		if err != nil {
@@ -94,12 +154,12 @@ func TestReaddedFilmKeepsLocalArtworkDB(t *testing.T) {
 		if _, err := h.service.CheckLocalSidecars(ctx, folder.ID, root, result.Sidecars); err != nil {
 			t.Fatal(err)
 		}
-		var backdrop string
-		if err := h.pool.QueryRow(ctx, `SELECT backdrop_source_path FROM media_items WHERE content_id = $1`, contentID).Scan(&backdrop); err != nil {
-			t.Fatal(err)
+		if title := assertBackdrop(tc.when+", checked", tc.checked); title != tc.title {
+			t.Errorf("%s: title is %q, want %q", tc.when, title, tc.title)
 		}
-		if !strings.HasPrefix(backdrop, "file://") {
-			t.Errorf("%s: backdrop comes from %q, want the film's own fanart.jpg", tc.when, backdrop)
+		var linked string
+		if err := h.pool.QueryRow(ctx, `SELECT content_id FROM media_files WHERE media_folder_id = $1`, folder.ID).Scan(&linked); err != nil || linked != contentID {
+			t.Errorf("%s: file linked to %q, %v; want %s", tc.when, linked, err, contentID)
 		}
 		removeLibrary()
 	}

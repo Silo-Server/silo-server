@@ -882,7 +882,21 @@ func (s *MetadataService) reapplyChangedLocalItem(
 		record.ProviderIDs = previous.ProviderIDs
 		return record, localReapplyNone, nil
 	}
-	outcome, declared, err := s.reapplyLocalItem(ctx, record.FolderID, item, sources, req, imageReq, previous.ProviderIDs)
+	previousIDs, fillEmpty := previous.ProviderIDs, false
+	if previous.FolderDigest == matchedBeforeDigest {
+		if previousIDs, err = s.localDeclaredProviderIDs(ctx, sources, req); err != nil {
+			return record, localReapplyNone, err
+		}
+		if fillEmpty, err = s.textFromElsewhere(ctx, item.ContentID, record.FolderID); err != nil {
+			return record, localReapplyNone, err
+		}
+		if record.FolderDigest == matchedBeforeDigest {
+			// The scheduled check keeps the stored digest. A later ID is a
+			// correction again.
+			record.FolderDigest = ""
+		}
+	}
+	outcome, declared, err := s.reapplyLocalItem(ctx, record.FolderID, item, sources, req, imageReq, previousIDs, fillEmpty)
 	if err != nil {
 		return record, localReapplyNone, err
 	}
@@ -906,6 +920,19 @@ func (s *MetadataService) reapplyChangedLocalItem(
 		}
 	}
 	return record, outcome, s.storeLockedItemRecord(ctx, item, record, previous, outcome)
+}
+
+// textFromElsewhere reports whether a matched item's text can come from
+// another library's files or from an admin's Identify choice.
+func (s *MetadataService) textFromElsewhere(ctx context.Context, contentID string, folderID int) (bool, error) {
+	libraries, _, err := s.localSidecars.ItemArtworkState(ctx, contentID)
+	if err != nil {
+		return false, err
+	}
+	if slices.ContainsFunc(libraries, func(id int) bool { return id != folderID }) {
+		return true, nil
+	}
+	return s.identityChosen(ctx, contentID)
 }
 
 // storeLockedItemRecord stores an item's record under its lock. Until
