@@ -24,18 +24,19 @@ type mkvProbeFile struct {
 }
 
 type mkvProbeTrack struct {
-	entry        matroska.TrackEntry
-	video, audio []byte
-	dolby        []byte
-	seekPreRoll  uint64
-	tags         map[string]string
-	start, end   float64
-	first        byteSpan
-	readBefore   float64 // seconds FFprobe counts on another track before the first packet
-	packets      int     // in the opening pass
-	needPackets  int     // how many FFprobe may read of a video, when that affects a description
-	ac3          Stream  // what every opening AC-3 or E-AC-3 frame agrees on
-	hasTail      bool
+	entry         matroska.TrackEntry
+	video, audio  []byte
+	dolby         []byte
+	seekPreRoll   uint64
+	tags          map[string]string
+	start, end    float64
+	first         byteSpan
+	packets       int     // in the opening pass
+	counted       float64 // the seconds FFprobe counts for them
+	countedBefore float64 // on another track, before this one's first packet
+	needPackets   int     // how many FFprobe may read of a video, when that affects a description
+	ac3           Stream  // what every opening AC-3 or E-AC-3 frame agrees on
+	hasTail       bool
 }
 
 type mkvCue struct {
@@ -180,9 +181,7 @@ func (f *mkvProbeFile) readTail(ctx context.Context, first int64, cues []mkvCue,
 	// Collect stream starts and the opening codec packets. When the seek
 	// starts here too, the tail walk can do both jobs in one pass.
 	if readOpening && first != f.clusterStart {
-		if !f.readOpeningClusters(ctx) {
-			return 0, false
-		}
+		f.readOpeningClusters(ctx)
 		readOpening = false
 	}
 	// A seek starts at the keyframe at or before its timestamp, which can

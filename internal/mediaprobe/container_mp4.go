@@ -89,7 +89,7 @@ func probeMP4Result(ctx context.Context, source io.ReaderAt, size int64, tailSec
 		return result
 	}
 	for i, t := range tracks {
-		if t.isMedia() && file.startsLate(t, probe.Start) {
+		if file.startsLate(t, probe.Start) {
 			return result
 		}
 		stream, ok := file.stream(t)
@@ -520,14 +520,18 @@ func localMP4SampleTable(b []byte) []byte {
 	return table
 }
 
-// startsLate reports a track FFprobe may not reach, like the Matroska one.
-// FFmpeg can read a track up to a second after another one stored before it.
+// startsLate reports audio FFprobe may not reach, like the Matroska one. It
+// counts video at the average frame rate and reads tracks up to a second apart,
+// so its five seconds can pass early. Audio normally starts within 0.1 s.
 func (f mp4ProbeFile) startsLate(t mp4ProbeTrack, start float64) bool {
+	if t.kind != streamAudio {
+		return false
+	}
 	switch string(t.entry[:4]) {
 	case mp4Opus, mp4FLAC:
 		return false
 	}
-	return t.start-start > 3.5 || t.first.start-f.media.start > 4_500_000
+	return t.start-start > 0.5 || t.first.start-f.media.start > 4_500_000
 }
 
 func (t *mp4ProbeTrack) isMedia() bool { return t.kind == streamAudio || t.kind == streamVideo }

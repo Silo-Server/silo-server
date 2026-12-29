@@ -161,7 +161,7 @@ func (f *mkvProbeFile) readBlock(ctx context.Context, group mkvBlockGroup, clock
 		delay := int64(math.Round(float64(t.entry.CodecDelay) / (f.tickSeconds * 1e9)))
 		ts := float64(pts-delay) * f.tickSeconds
 		if needFirst {
-			f.readOpening(t, firstSpan, payload, ts)
+			f.readOpening(t, firstSpan, payload, ts, float64(group.duration)*f.tickSeconds)
 		}
 		if tailBuf != nil {
 			if !payload.readInto(ctx, f.r, tailBuf) {
