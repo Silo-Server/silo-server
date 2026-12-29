@@ -56,6 +56,9 @@ func TestOwnFilmsAndStrayVideosDB(t *testing.T) {
 		{kind: "mixed", path: "One Show/One Show - Pilot.mkv", want: shows},
 		{kind: "mixed", path: "Show (US)/Show - Pilot.mkv", want: shows},
 		{kind: "mixed", path: "Law & Show's/Law and Shows - Pilot.mkv", want: shows},
+		{kind: "mixed", path: "Folder/Show - 002 [2160p].mkv", want: shows},
+		{kind: "mixed", path: "Folder/U-571.mkv", want: film},
+		{kind: "mixed", path: "Folder/sample.mkv", want: shows},
 
 		{kind: "mixed", path: "Show (2005) [tt0123456]/Show (2005) {imdb-tt0123456}.skip.mkv", want: shows},
 		{kind: "mixed", path: "Show (2005)/Extra {tmdb-0}.mkv", want: shows},

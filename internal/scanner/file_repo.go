@@ -3498,9 +3498,9 @@ const groupOverrideSQL = `
 // follows them, as "Show (2005) - Pilot" is the show's. A folder with neither
 // year nor ID, such as "Downloads", isn't the canonical root of the videos in it:
 // there, a name counts unless it begins with the folder's title, as
-// "[Group] Show - 01" does. A stray video (a sample, a number, an episode code or
-// air date beside a film-like name) stays with the show. The migration
-// 20261229061008 has a stricter copy of this rule.
+// "[Group] Show - 01" does, or is a sample's or a numbered episode's. A stray video
+// (a sample, a number, an episode code or air date beside a film-like name) stays
+// with the show. The migration 20261229061008 has a stricter copy of this rule.
 const ownFilmSQL = `(` + mixedFilmSQL + ` AND COALESCE(
 	mf.identity_json ? 'identity_override'
 	OR EXISTS (` + groupOverrideSQL + `)
@@ -3522,7 +3522,7 @@ const ownFilmSQL = `(` + mixedFilmSQL + ` AND COALESCE(
 				mf.identity_json->>'stem_remainder' = ''
 				OR regexp_replace(title.own, ` + titleNoiseSQL + `, '', 'g') <> regexp_replace(title.folder, ` + titleNoiseSQL + `, '', 'g')
 				OR mf.identity_json->>'parent_year' NOT IN ('0', mf.identity_json->>'stem_year')
-			)) OR (mf.canonical_root_path <> mf.observed_root_path AND NOT starts_with(
+			)) OR (mf.canonical_root_path <> mf.observed_root_path AND title.name !~ ` + strayNameSQL + ` AND NOT starts_with(
 				ltrim(regexp_replace(translate(title.name, '_''', ' '), ` + titleNoiseSQL + `, ' ', 'g')),
 				btrim(regexp_replace(translate(title.folder, '_''', ' '), ` + titleNoiseSQL + `, ' ', 'g')) || ' '
 			))
@@ -3536,6 +3536,10 @@ const titleNoiseSQL = `'(\m(the|a|an|and)\M|[[:space:][:punct:]])+'`
 // titleSuffixSQL matches a "(US)" or "(2005-2010)" after a title, but not a title
 // that is all in brackets.
 const titleSuffixSQL = `'\M\W*[[({][^])}]*[])}]$'`
+
+// strayNameSQL matches the lower-case file name of a "sample.mkv" or, whatever the
+// title, a "Show - 002 [2160p].mkv".
+const strayNameSQL = `'(^sample|[[:space:]._]-[[:space:]._]*[0-9]{2,3})([[:space:]]*[[({][^])}]*[])}])*\.[^.]*$'`
 
 // ShowOfStrayVideo returns the show whose folder a mixed library's stray video
 // (see ownFilmSQL) lies in, or "" if that isn't one matched show or for any other
