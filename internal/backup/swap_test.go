@@ -224,6 +224,8 @@ type fakeLoader struct {
 	// applied, when set, is what the restored database reports instead of
 	// the manifest's applied migrations.
 	applied []int64
+	// subtitles are the keys of the restored database's non-upload rows.
+	subtitles map[string]bool
 }
 
 func (l fakeLoader) Empty(context.Context, string) (bool, error) { return true, nil }
@@ -231,8 +233,18 @@ func (l fakeLoader) UnbindStorage(context.Context, string) error { return nil }
 func (l fakeLoader) ClearUnreadableSettings(context.Context, string, *secret.Cipher) ([]string, error) {
 	return nil, nil
 }
-func (l fakeLoader) DropSubtitles(context.Context, string, func(context.Context, string) (bool, error)) (int, error) {
-	return 0, nil
+func (l fakeLoader) DropSubtitles(ctx context.Context, _ string, exists func(context.Context, string) (bool, error)) (int, error) {
+	before := len(l.subtitles)
+	for key := range l.subtitles {
+		present, err := exists(ctx, key)
+		if err != nil {
+			return 0, err
+		}
+		if !present {
+			delete(l.subtitles, key)
+		}
+	}
+	return before - len(l.subtitles), nil
 }
 func (l fakeLoader) RotateSigningSecrets(context.Context, string, *secret.Cipher) (bool, error) {
 	return true, nil
@@ -440,6 +452,8 @@ type swapFixture struct {
 	restoredApplied []int64
 	// recorded is the storage locations the backup's settings record.
 	recorded map[string]string
+	// subtitles is the restored database's rows, as in fakeLoader.
+	subtitles map[string]bool
 }
 
 func newSwapFixture(t *testing.T) *swapFixture {
@@ -499,7 +513,7 @@ func (f *swapFixture) restore() (err error, crashed bool) {
 	returned := false
 	go func() {
 		defer close(done)
-		e := RestoreSwap(f.t.Context(), f.src, fakeLoader{ctl: f.ctl, m: f.src.Manifest, applied: f.restoredApplied}, f.ctl, SwapOptions{
+		e := RestoreSwap(f.t.Context(), f.src, fakeLoader{ctl: f.ctl, m: f.src.Manifest, applied: f.restoredApplied, subtitles: f.subtitles}, f.ctl, SwapOptions{
 			Validate:    f.validate,
 			LiveURL:     "postgres://silo@db.invalid/" + liveDB,
 			StoreConfig: StoreConfig{Backend: blobstore.BackendLocal, LocalPath: f.root},
@@ -617,6 +631,45 @@ func TestSwapChecksTheRecordedArtworkFolder(t *testing.T) {
 		}
 		f.wantRolledBack()
 	})
+}
+
+// TestRestoreKeepsSubtitlesThatHaveFiles: with provider downloads left out of
+// the backup, a replace keeps the tracks whose file is in the archive or
+// already in live storage. A copy made from a database-only backup keeps
+// every track, because that backup says nothing about files.
+func TestRestoreKeepsSubtitlesThatHaveFiles(t *testing.T) {
+	const archived, live, gone = "subtitles/1/archived.srt", "subtitles/1/live.srt", "subtitles/1/gone.srt"
+	rows := func() map[string]bool { return map[string]bool{archived: true, live: true, gone: true} }
+
+	f := newSwapFixtureWith(t, []tarEntry{{"assets/" + archived, "transcript"}})
+	f.subtitles = rows()
+	if err := f.live.Put(t.Context(), live, []byte("translation")); err != nil {
+		t.Fatal(err)
+	}
+	if err, _ := f.restore(); err != nil {
+		t.Fatalf("restore: %v\n%s", err, f.output.String())
+	}
+	if want := map[string]bool{archived: true, live: true}; !maps.Equal(f.subtitles, want) {
+		t.Errorf("a replace kept %v, want %v", f.subtitles, want)
+	}
+
+	src := writeTestBackup(t, nil)
+	src.Manifest.Kind, src.Manifest.Objects = KindBeforeUpgrade, src.Manifest.Objects[:1]
+	if err := src.Manifest.sign(testManifestKey); err != nil {
+		t.Fatal(err)
+	}
+	ctl := newFakeControl(t)
+	ctl.dbs["copy"] = &fakeDB{oid: 300, allow: true}
+	loader := fakeLoader{ctl: ctl, m: src.Manifest, subtitles: rows()}
+	if _, err := RestoreSeparate(t.Context(), src, loader, SeparateOptions{
+		Validate: ValidateOptions{KeyCheck: testKeyCheck, ManifestKey: testManifestKey},
+		Into:     "postgres://silo@db.invalid/copy", BlobsInto: t.TempDir(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(loader.subtitles, rows()) {
+		t.Errorf("a copy from a database-only backup kept %v, want every track", loader.subtitles)
+	}
 }
 
 // TestSwapRollsBackInOrder: a failure at each point after the live database

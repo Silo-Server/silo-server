@@ -30,6 +30,9 @@ has [confirmed the key](#s3-bucket-and-key-confirmation).
 `backup.s3.key_acknowledged` is written only by the acknowledge-key operation;
 the settings API refuses it.
 
+Turning off `backup.include_subtitles` omits tracks from subtitle sites.
+Backups that include files still keep uploads, transcriptions and translations.
+
 ## Operations
 
 | Operation | Purpose |
