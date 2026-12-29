@@ -25233,7 +25233,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "เมื่อมีผู้เริ่มเล่นตอน หยุดตอนหรือภาพยนตร์ชั่วคราว หรือเปิด “ตามเรื่องให้ทัน” Silo จะส่งข้อความคำบรรยายจากเรื่องนั้นและจากตอนก่อนหน้าที่สรุปให้ พร้อมคำอธิบายของตอนเหล่านั้น ไปยังผู้ให้บริการข้อความที่ตั้งค่าไว้ในบริการ AI (ขณะนี้คือ "
+      "value": "อนุญาตให้ใช้สรุปเรื่องและคำตอบจาก AI ในคลังนี้ Silo จะส่งข้อความคำบรรยาย คำอธิบายตอน และคำถามของผู้ชมไปยัง "
     },
     {
       "type": 1,
@@ -25241,39 +25241,19 @@
     },
     {
       "type": 0,
-      "value": ") ระบบจะเขียนสรุป แปลสรุปเป็นภาษาของแอปของผู้ชม และจัดเก็บไว้ในเซิร์ฟเวอร์นี้ เมื่อผู้ชมถามคำถามใน “ถาม” Silo จะส่งคำถามและข้อความคำบรรยายจนถึงตำแหน่งที่ผู้ชมดูอยู่ในเรื่องนั้นและในตอนก่อนหน้าไปยังผู้ให้บริการเดียวกัน Silo ไม่จัดเก็บคำถามหรือคำตอบ “เพิ่งพูด” ใช้งานได้โดยไม่ต้องเปิดตัวเลือกนี้"
+      "value": " เมื่อผู้ชมดูหรือใช้ Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "เมื่อมีผู้เริ่มเล่นตอน หยุดตอนหรือภาพยนตร์ชั่วคราว หรือเปิด “ตามเรื่องให้ทัน” Silo จะส่งข้อความคำบรรยายจากเรื่องนั้นและจากตอนก่อนหน้าที่สรุปให้ พร้อมคำอธิบายของตอนเหล่านั้น ไปยังผู้ให้บริการข้อความที่ตั้งค่าไว้ในบริการ AI ระบบจะเขียนสรุป แปลสรุปเป็นภาษาของแอปของผู้ชม และจัดเก็บไว้ในเซิร์ฟเวอร์นี้ เมื่อผู้ชมถามคำถามใน “ถาม” Silo จะส่งคำถามและข้อความคำบรรยายจนถึงตำแหน่งที่ผู้ชมดูอยู่ในเรื่องนั้นและในตอนก่อนหน้าไปยังผู้ให้บริการเดียวกัน Silo ไม่จัดเก็บคำถามหรือคำตอบ “เพิ่งพูด” ใช้งานได้โดยไม่ต้องเปิดตัวเลือกนี้"
+      "value": "อนุญาตให้ใช้สรุปเรื่องและคำตอบจาก AI ในคลังนี้ Silo จะส่งข้อความคำบรรยาย คำอธิบายตอน และคำถามของผู้ชมไปยังผู้ให้บริการข้อความที่ตั้งค่าไว้ในบริการ AI เมื่อผู้ชมดูหรือใช้ Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "ประมวลผลบทสนทนา"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "เมื่อมีผู้เริ่มดูตอนหนึ่ง หยุดตอนหรือภาพยนตร์ชั่วคราว หรือเปิด “สรุปเรื่องที่ผ่านมา” Silo จะส่งข้อความคำบรรยายจากเรื่องนั้นและจากตอนก่อนหน้าที่สรุป รวมถึงคำอธิบายของตอนเหล่านั้น ไปยังผู้ให้บริการข้อความที่ตั้งค่าไว้ในบริการ AI (ปัจจุบันคือ "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": ") Silo จะเขียนบทสรุป แปลเป็นภาษาของแอปของผู้ชม และจัดเก็บไว้ในเซิร์ฟเวอร์นี้ “เพิ่งพูดไป” ใช้งานได้โดยไม่ต้องเปิดตัวเลือกนี้"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "เมื่อมีผู้เริ่มดูตอนหนึ่ง หยุดตอนหรือภาพยนตร์ชั่วคราว หรือเปิด “สรุปเรื่องที่ผ่านมา” Silo จะส่งข้อความคำบรรยายจากเรื่องนั้นและจากตอนก่อนหน้าที่สรุป รวมถึงคำอธิบายของตอนเหล่านั้น ไปยังผู้ให้บริการข้อความที่ตั้งค่าไว้ในบริการ AI Silo จะเขียนบทสรุป แปลเป็นภาษาของแอปของผู้ชม และจัดเก็บไว้ในเซิร์ฟเวอร์นี้ “เพิ่งพูดไป” ใช้งานได้โดยไม่ต้องเปิดตัวเลือกนี้"
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -45275,13 +45255,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "ถามใน Watch Companion"
+      "value": "ถามใน Understory"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "บทสรุปของ Watch Companion"
+      "value": "บทสรุปของ Understory"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -64411,7 +64391,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "โมเดล Watch Companion"
+      "value": "โมเดล Understory"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -64502,6 +64482,12 @@
       "value": "แปลงแทร็กคำบรรยายที่มีอยู่เป็นภาษาอื่นตามคำขอ"
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -64535,7 +64521,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "ให้ผู้ชมใช้ “เพิ่งพูด” ในโปรแกรมเล่นเพื่อดูบรรทัดล่าสุดที่มีการพูด โดยไม่ใช้ AI ส่วนบทสรุปและคำถามใน “ถาม” ต้องใช้โมเดลข้อความและต้องเปิด “ประมวลผลบทสนทนา” ในการตั้งค่าของแต่ละคลังด้วย"
+      "value": "แสดงสรุปเรื่อง บทพูดล่าสุด และคำตอบของคำถาม ใช้ AI เฉพาะในคลังที่เปิด Understory ไว้ด้วยเท่านั้น"
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -72844,6 +72830,20 @@
     {
       "type": 0,
       "value": ")"
+    }
+  ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "พบการ์ดกราฟิก "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " แต่ Silo ใช้การ์ดนี้ไม่ได้"
     }
   ],
   "web.admin.settings.playback.hwAccel.software": [
@@ -148630,6 +148630,26 @@
       "value": "แปลงรหัส"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "บัฟเฟอร์บนดิสก์"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": " ล่วงหน้า "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -163020,6 +163040,24 @@
       "value": "บันทึกไว้ในเบราว์เซอร์นี้เท่านั้น เบราว์เซอร์และแอปอื่นจะใช้ตัวเลือกของตัวเอง"
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "เก็บบัฟเฟอร์วิดีโอไว้บนดิสก์เพื่อให้กรอภายในช่วงนั้นได้เร็วขึ้น และเล่นต่อได้หากการเชื่อมต่อช้าลงหรือหลุด ระบบจะล้างบัฟเฟอร์เมื่อการเล่นจบ และบางไฟล์จะบัฟเฟอร์น้อยกว่าหรือไม่ใช้บัฟเฟอร์นี้ มีผลตั้งแต่วิดีโอถัดไปที่คุณเริ่มเล่น"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "บัฟเฟอร์บนดิสก์"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "ปิด"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -167943,10 +167981,130 @@
       "value": "สร้างบัญชีผู้ดูแลระบบ"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "เพิ่มปุ่ม “แปล” ในหน้าเรื่องเมื่อคำอธิบายไม่ได้อยู่ในภาษาของผู้ชม"
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "เสร็จสิ้นโดยไม่ต้องรอ"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "เชื่อมต่อ OpenAI Gemini หรือผู้ให้บริการที่คุณรันเอง เช่น Ollama แล้วเลือกว่า Silo จะใช้ผู้ให้บริการนั้นทำอะไร ขั้นตอนนี้ไม่บังคับ ตั้งค่าหรือเปลี่ยนภายหลังได้ในส่วนผู้ดูแลระบบ"
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "เลือกโมเดล"
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "โมเดลที่จะใช้"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "ยังไม่ได้เชื่อมต่อผู้ให้บริการ คุณตั้งค่าให้เสร็จสิ้นได้โดยไม่ต้องมีผู้ให้บริการ"
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "ผู้ให้บริการ AI"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "แนะนำเรื่องตามสิ่งที่แต่ละคนดู โดยเตรียมไว้ในช่วงกลางคืน ผู้ให้บริการจะได้รับชื่อ ประเภท นักแสดง และคำอธิบายของแต่ละเรื่อง แต่ไม่ได้รับข้อมูลว่าใครดูอะไร"
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "นำ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ออก"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Silo จะรีสตาร์ตไม่กี่วินาทีเมื่อตั้งค่าเสร็จสิ้น การสแกนที่กำลังดำเนินอยู่จะทำงานต่อจากเดิม"
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo กำลังรีสตาร์ตเพื่อใช้การตั้งค่า การตั้งค่าจะเสร็จสิ้นเมื่อ Silo กลับมาทำงาน"
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "กำลังใช้การตั้งค่า…"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "ฟีเจอร์ AI"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "ใช้สำหรับลิงก์ในคำเชิญ อีเมล และการแจ้งเตือน หรือเว้นว่างไว้หากใช้ภายในบ้านเท่านั้น การตั้งค่านี้ไม่ได้เปิด Silo สู่อินเทอร์เน็ต โดเมนหรือรีเวิร์สพร็อกซีของคุณเป็นผู้ทำหน้าที่นั้น"
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "ป้อนที่อยู่แบบเต็ม เช่น https://silo.example.com"
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "ที่อยู่เว็บสำหรับใช้นอกบ้าน"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "ใช้ "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "ตั้งค่าให้เสร็จสิ้น"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "แอปที่สร้างมาสำหรับ Jellyfin เช่น Infuse และ Swiftfin ลงชื่อเข้าใช้และเล่นจาก Silo ได้ เปิดเป็นค่าเริ่มต้น แอปของ Silo เองไม่จำเป็นต้องใช้"
     }
   ],
   "web.setup.choices.lede": [
@@ -167973,16 +168131,34 @@
       "value": "การข้ามช่วงเปิดเรื่องและช่วงเครดิต"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "อนุญาต"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "ไม่อนุญาต"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "ส่งการแจ้งเตือนไปยังแอป iOS และ Android ผ่านรีเลย์ของ Silo"
+      "value": "Silo ส่งคำขอผ่านรีเลย์การแจ้งเตือนแบบพุชของโปรเจกต์ Silo แล้วผ่าน Apple หรือ Google เพื่อส่งถึงแอป iOS และ Android รีเลย์จะไม่ได้รับชื่อเรื่อง เนื้อความ หรือชื่อบุคคล แอปจะดึงเนื้อหาจากเซิร์ฟเวอร์ของคุณเอง"
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "การแจ้งเตือนบนอุปกรณ์เคลื่อนที่"
+      "value": "เลือกว่าจะอนุญาตการแจ้งเตือนบนโทรศัพท์และแท็บเล็ตหรือไม่"
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "อนุญาตการแจ้งเตือนบนโทรศัพท์และแท็บเล็ตไหม"
     }
   ],
   "web.setup.choices.reload": [
@@ -168493,31 +168669,6 @@
       "value": "เพิ่มสื่อ"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "เพิ่ม "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " คลัง"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -168726,6 +168877,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "ไฟล์ส่วนใหญ่เล่นได้ตามเดิม เมื่ออุปกรณ์เล่นไฟล์ใดไม่ได้ Silo จะแปลงไฟล์นั้นขณะที่คุณดู การ์ดกราฟิกช่วยให้แปลงได้เร็วขึ้นมาก"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -168762,6 +168919,12 @@
       "value": "กำลังตรวจหาฮาร์ดแวร์…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "ผู้ใช้บันทึกภาพยนตร์และซีรีส์ไว้ดูแบบออฟไลน์ได้ Silo จะสร้างสำเนาที่เล็กลงหรือเข้ากันได้มากขึ้นเมื่ออุปกรณ์ต้องการ"
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -168782,6 +168945,248 @@
     {
       "type": 0,
       "value": "ดูเพิ่มเติมใน ผู้ดูแลระบบ › การตั้งค่า › การเล่น"
+    }
+  ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "ไม่ใช่ทุกอุปกรณ์ที่เล่นไฟล์ 4K ได้ การแปลงไฟล์เหล่านี้ขณะที่คุณดูเป็นงานที่หนักที่สุดที่ Silo ทำ"
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "อนุญาต"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "ไม่อนุญาต"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "หากไม่อนุญาต ไฟล์ 4K จะเล่นได้ในอุปกรณ์ที่รองรับเท่านั้น เว้นแต่คุณจะมีเวอร์ชันคุณภาพต่ำกว่าด้วย"
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "โปรดเลือกว่าจะให้ Silo แปลงวิดีโอ 4K ได้หรือไม่"
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "ให้ Silo แปลงวิดีโอ 4K ไหม"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "การ์ดกราฟิกช่วยให้ทำได้จริง จึงแนะนำให้อนุญาต"
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "หากไม่มีการ์ดกราฟิก เซิร์ฟเวอร์ส่วนใหญ่จะแปลงไม่ทัน การเล่นจึงอาจหยุดชะงัก"
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo ยังใช้การ์ดกราฟิก "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ไม่ได้"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "กำลังตรวจหาการ์ดกราฟิก…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "การตั้งค่าการเล่นหรือโหนดแปลงรหัสจะกำหนดวิธีที่ Silo แปลงวิดีโอ คุณเปลี่ยนได้ในส่วนผู้ดูแลระบบหลังตั้งค่าเสร็จ"
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "ตั้งค่าการแปลงวิดีโอไว้แล้ว"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "ซ่อนข้อผิดพลาด"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "แสดงข้อผิดพลาด"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo มองเห็นการ์ดนี้ แต่การทดสอบแปลงไม่สำเร็จ Silo จะแปลงวิดีโอด้วยโปรเซสเซอร์จนกว่าจะแก้ไขปัญหานี้"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "การ์ดกราฟิก "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ไม่ผ่านการทดสอบ"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "การ์ดกราฟิกไม่ผ่านการทดสอบ"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "อ่านคู่มือฉบับเต็ม"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "การ์ดนี้อยู่ในเซิร์ฟเวอร์นี้ แต่ไดรเวอร์ไม่ได้ทำงาน ติดตั้งไดรเวอร์ "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " บนเซิร์ฟเวอร์ แล้วรีสตาร์ต Silo"
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "การ์ดนี้อยู่ในเซิร์ฟเวอร์นี้ แต่บัญชีที่ใช้เรียกใช้ Silo ไม่มีสิทธิ์ใช้การ์ดนี้"
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo จะแปลงวิดีโอด้วยโปรเซสเซอร์ ซึ่งใช้งานได้ แต่ 4K อาจแปลงไม่ทัน หากเซิร์ฟเวอร์นี้มีการ์ดกราฟิก "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "ให้ Silo เข้าถึงการ์ดนั้น"
+        }
+      ]
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "ไม่พบการ์ดกราฟิก"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "การ์ดนี้อยู่ในเซิร์ฟเวอร์นี้ แต่คอนเทนเนอร์ของ Silo เข้าถึงการ์ดนี้ไม่ได้"
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo ทดสอบการแปลงแล้ว และจะใช้การ์ดนี้เมื่อแปลงวิดีโอ"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "การ์ดกราฟิก "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " พร้อมใช้งาน"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "การ์ดกราฟิกพร้อมใช้งาน"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "ใน docker-compose.yml ให้ลบ # ที่อยู่หน้าบรรทัดเหล่านี้ หากไม่มีบรรทัดเหล่านี้ ให้เพิ่มไว้ใต้บริการของ Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "ในโฟลเดอร์เดียวกัน ให้เรียกใช้:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "ติดตั้ง "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " บนเซิร์ฟเวอร์"
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo จะรีสตาร์ตและหน้านี้จะอัปเดตเอง"
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo ตรวจหาการ์ดกราฟิกไม่ได้"
     }
   ],
   "web.setup.playback.gpuToneMapAvailable": [
@@ -168806,6 +169211,12 @@
     {
       "type": 0,
       "value": "ยังไม่พบตัวแมปโทนสีแบบฮาร์ดแวร์ที่ผ่านการตรวจสอบ การเปิดใช้ที่นี่ไม่ก่อให้เกิดปัญหา"
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "ตั้งค่าการเล่น"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -168902,6 +169313,12 @@
       "value": "บัญชี"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -168918,6 +169335,12 @@
     {
       "type": 0,
       "value": "สื่อ"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "การเล่น"
     }
   ],
   "web.setup.rail.account": [
@@ -168986,6 +169409,18 @@
       "value": "เพิ่มคลัง"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "นอกบ้าน"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "ที่บ้าน"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -169002,6 +169437,12 @@
     {
       "type": 0,
       "value": "ติดตั้งแอป Silo ป้อนที่อยู่นี้ แล้วลงชื่อเข้าใช้ด้วยบัญชีที่คุณเพิ่งสร้าง"
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "ติดตั้งแอป Silo ป้อนที่อยู่ใดที่อยู่หนึ่งต่อไปนี้ แล้วลงชื่อเข้าใช้ด้วยบัญชีที่คุณเพิ่งสร้าง"
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -169024,6 +169465,12 @@
     {
       "type": 0,
       "value": "ไปที่หน้าแรก"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "เรื่องต่าง ๆ กำลังทยอยปรากฏขณะที่ Silo ดึงโปสเตอร์ คุณเริ่มดูได้ทันที"
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -169056,6 +169503,12 @@
       "value": "คลัง"
     }
   ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "กำลังค้นหาเรื่อง…"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -169080,6 +169533,12 @@
       "value": "Silo ไม่พบการ์ดกราฟิก จึงแปลงวิดีโอด้วยโปรเซสเซอร์"
     }
   ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Silo จะแปลงวิดีโอด้วยโปรเซสเซอร์จนกว่าจะตั้งค่าการ์ดเสร็จ"
+    }
+  ],
   "web.setup.ready.nextHistory": [
     {
       "type": 0,
@@ -169102,6 +169561,18 @@
     {
       "type": 0,
       "value": "ให้ทุกคนมีบัญชีของตัวเอง"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "ตั้งค่าการแจ้งเตือน"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "อีเมล Discord เว็บฮุก และการแจ้งเตือนในเบราว์เซอร์"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -169174,16 +169645,80 @@
       "value": "กำลังสแกน…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "โปสเตอร์จะปรากฏที่นี่เมื่อ Silo พบเรื่องต่าง ๆ"
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "เริ่มดู"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo จะทดสอบบัคเก็ต บันทึกการตั้งค่าเหล่านี้ และรีสตาร์ตเอง จากนั้นการตั้งค่าจะดำเนินต่อ เลือก S3 ตอนนี้หากต้องการใช้ เพราะการย้ายภายหลังต้องคัดลอกไฟล์"
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "ปิดการเข้าถึงแบบสาธารณะไว้ โดยค่าเริ่มต้น Silo จะจัดเก็บไฟล์ส่วนตัวไว้ที่นี่และให้ลิงก์ที่มีเวลาหมดอายุ"
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "โทรศัพท์ ทีวี และเบราว์เซอร์จะดาวน์โหลดโปสเตอร์จากที่อยู่นี้โดยตรง อย่าใช้ที่อยู่ที่เข้าถึงได้จากเซิร์ฟเวอร์นี้เท่านั้น"
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "ไม่บังคับ Silo จะสร้างโฟลเดอร์สำหรับอาร์ตเวิร์กและอีกโฟลเดอร์สำหรับไฟล์ส่วนตัวไว้ภายในโฟลเดอร์นี้ หรือที่ระดับบนสุดของบัคเก็ตหากเว้นว่างไว้"
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "โปรดป้อนคีย์การเข้าถึงและคีย์ลับ"
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "ตัวเลือกเพิ่มเติม"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "บัคเก็ตสำหรับไฟล์ส่วนตัว"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "สำหรับรูปโปรไฟล์และรายงานปัญหา จำเป็นหากทุกคนอ่านบัคเก็ตหลักได้ เว้นว่างไว้เพื่อเก็บไฟล์เหล่านี้ในโฟลเดอร์แยกในบัคเก็ตเดียวกัน"
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "ทดสอบบัคเก็ตไฟล์ส่วนตัวไม่ผ่าน: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "ทดสอบและใช้ S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "จัดเก็บอาร์ตเวิร์กใน S3"
     }
   ],
   "web.setup.server.footnote": [

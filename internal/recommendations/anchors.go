@@ -247,7 +247,10 @@ func (b rowBuilder) anchorList(ctx context.Context, a mainRowAnchor, i, n int, e
 	if len(candidates) == 0 {
 		return nil, details, 1, nil
 	}
-	candidates = b.withRecencyBoost(withQualityPrior(candidates, details, 0), details)
+	if candidates, err = b.withSignals(ctx, candidates, details, 0); err != nil {
+		return nil, nil, 0, fmt.Errorf("main row anchor %d signals: %w", i, err)
+	}
+	candidates = b.withRecencyBoost(candidates, details)
 	embMap := candidateEmbeddings(details)
 	candidates, averse := b.withAversion(candidates, embMap, a.embedding)
 	return applyMMR(candidates, embMap, b.lambda, len(candidates)), details, averse.interestShare(a.weight), nil

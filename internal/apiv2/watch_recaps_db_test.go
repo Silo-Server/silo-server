@@ -386,13 +386,13 @@ func newRecapWorld(t *testing.T, pool *pgxpool.Pool, viewers *dialogueAccess, pr
 	deps.CatalogItems = catalogH
 	deps.WatchCompanion = watch
 	deps.WatchRecaps = watch
-	deps.WatchCompanionEnabled = func() bool { return true }
+	deps.UnderstoryEnabled = func() bool { return true }
 	deps.CatalogSettings = scopedVersionSettings{}
 	w.h = newTestHandler(t, deps)
 	return w
 }
 
-// setLibrary turns the Watch Companion opt-in of a library on or off. It is
+// setLibrary turns the Understory opt-in of a library on or off. It is
 // safe to call from the provider's handler.
 func (w *recapWorld) setLibrary(library int, on bool) {
 	if _, err := w.pool.Exec(context.Background(), `UPDATE media_folders SET dialogue_processing_enabled = $2 WHERE id = $1`, library, on); err != nil {

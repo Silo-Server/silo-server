@@ -27259,7 +27259,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "जब कोई एपिसोड शुरू किया जाता है, कोई एपिसोड या फ़िल्म रोकी जाती है, या “कहानी अब तक” खोला जाता है, तो Silo उस टाइटल और उन पिछले एपिसोड का सबटाइटल टेक्स्ट, जिनका वह रीकैप बनाता है, और साथ में उन एपिसोड के विवरण, AI सेवाएँ में सेट किए गए टेक्स्ट प्रोवाइडर (अभी "
+      "value": "इस लाइब्रेरी के लिए AI रीकैप और जवाबों की अनुमति देता है। जब दर्शक कुछ देखते हैं या Understory इस्तेमाल करते हैं, तो Silo सबटाइटल टेक्स्ट, एपिसोड के विवरण और दर्शकों के सवाल "
     },
     {
       "type": 1,
@@ -27267,39 +27267,19 @@
     },
     {
       "type": 0,
-      "value": ") को भेजता है। Silo रीकैप लिखता है, उनका अनुवाद दर्शक की ऐप भाषा में करता है, और उन्हें इस सर्वर पर स्टोर करता है। जब “पूछें” में कोई सवाल पूछा जाता है, तो Silo सवाल और उस टाइटल व उसके पिछले एपिसोड का सबटाइटल टेक्स्ट, प्लेबैक की मौजूदा जगह तक, उसी प्रोवाइडर को भेजता है। Silo सवाल या जवाब स्टोर नहीं करता। “अभी कहा गया” इसके बिना भी काम करता है।"
+      "value": " को भेजता है।"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "जब कोई एपिसोड शुरू किया जाता है, कोई एपिसोड या फ़िल्म रोकी जाती है, या “कहानी अब तक” खोला जाता है, तो Silo उस टाइटल और उन पिछले एपिसोड का सबटाइटल टेक्स्ट, जिनका वह रीकैप बनाता है, और साथ में उन एपिसोड के विवरण, AI सेवाएँ में सेट किए गए टेक्स्ट प्रोवाइडर को भेजता है। Silo रीकैप लिखता है, उनका अनुवाद दर्शक की ऐप भाषा में करता है, और उन्हें इस सर्वर पर स्टोर करता है। जब “पूछें” में कोई सवाल पूछा जाता है, तो Silo सवाल और उस टाइटल व उसके पिछले एपिसोड का सबटाइटल टेक्स्ट, प्लेबैक की मौजूदा जगह तक, उसी प्रोवाइडर को भेजता है। Silo सवाल या जवाब स्टोर नहीं करता। “अभी कहा गया” इसके बिना भी काम करता है।"
+      "value": "इस लाइब्रेरी के लिए AI रीकैप और जवाबों की अनुमति देता है। जब दर्शक कुछ देखते हैं या Understory इस्तेमाल करते हैं, तो Silo सबटाइटल टेक्स्ट, एपिसोड के विवरण और दर्शकों के सवाल AI सेवाएँ में सेट किए गए टेक्स्ट प्रोवाइडर को भेजता है।"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "डायलॉग प्रोसेसिंग"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "कोई एपिसोड शुरू करने, किसी एपिसोड या फ़िल्म को रोकने, या “कहानी याद दिलाएँ” खोलने पर Silo उस टाइटल और उन पिछले एपिसोड का सबटाइटल टेक्स्ट, जिनका वह रीकैप बनाता है, उन एपिसोड के विवरणों के साथ AI सेवाएँ में सेट किए गए टेक्स्ट प्रोवाइडर (अभी "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": ") को भेजता है। यह रीकैप लिखता है, दर्शक की ऐप की भाषा में उनका अनुवाद करता है, और उन्हें इस सर्वर पर स्टोर करता है। “अभी कहा गया” इसके बिना भी काम करता है।"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "कोई एपिसोड शुरू करने, किसी एपिसोड या फ़िल्म को रोकने, या “कहानी याद दिलाएँ” खोलने पर Silo उस टाइटल और उन पिछले एपिसोड का सबटाइटल टेक्स्ट, जिनका वह रीकैप बनाता है, उन एपिसोड के विवरणों के साथ AI सेवाएँ में सेट किए गए टेक्स्ट प्रोवाइडर को भेजता है। यह रीकैप लिखता है, दर्शक की ऐप की भाषा में उनका अनुवाद करता है, और उन्हें इस सर्वर पर स्टोर करता है। “अभी कहा गया” इसके बिना भी काम करता है।"
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -49682,13 +49662,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion: पूछें"
+      "value": "Understory: पूछें"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companion रीकैप"
+      "value": "Understory रीकैप"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -70189,7 +70169,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Watch Companion मॉडल"
+      "value": "Understory मॉडल"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -70280,6 +70260,12 @@
       "value": "अनुरोध करने पर, मौजूदा सबटाइटल ट्रैक को किसी दूसरी भाषा में बदलता है।"
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -70313,7 +70299,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "बिना AI के, प्लेयर में दर्शकों को “अभी कहा गया” देता है, जिसमें आखिरी बोली गई पंक्तियाँ दिखती हैं। “पूछें” में रीकैप और सवालों के लिए टेक्स्ट मॉडल भी ज़रूरी है, और हर लाइब्रेरी की सेटिंग में “डायलॉग प्रोसेसिंग” चालू होना चाहिए।"
+      "value": "कहानी के रीकैप, आखिरी बोली गई पंक्तियाँ और सवालों के जवाब दिखाता है। AI का इस्तेमाल सिर्फ़ उन लाइब्रेरियों में होता है जिनमें Understory भी चालू है।"
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -78816,6 +78802,16 @@
     {
       "type": 0,
       "value": ") का इस्तेमाल करता है।"
+    }
+  ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ग्राफ़िक्स कार्ड मिला, लेकिन Silo उसका इस्तेमाल नहीं कर सकता।"
     }
   ],
   "web.admin.settings.playback.hwAccel.software": [
@@ -159994,6 +159990,30 @@
       "value": "ट्रांसकोड"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "डिस्क बफ़र"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " आगे तक"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -174968,6 +174988,24 @@
       "value": "सिर्फ़ इस ब्राउज़र में सेव किया जाता है। दूसरे ब्राउज़र और ऐप अपनी-अपनी पसंद रखते हैं।"
     }
   ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "डिस्क पर वीडियो का बफ़र रखें, ताकि उसके भीतर आगे-पीछे जाना तेज़ हो और आपका कनेक्शन धीमा होने या टूटने पर भी प्लेबैक जारी रहे। प्लेबैक खत्म होने पर इसे साफ़ कर दिया जाता है, और कुछ फ़ाइलें कम बफ़र करती हैं या इसका इस्तेमाल नहीं करतीं। यह अगला वीडियो शुरू करने से लागू होता है।"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "डिस्क बफ़र"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "बंद"
+    }
+  ],
   "web.settings.playback.browser.title": [
     {
       "type": 0,
@@ -180042,10 +180080,126 @@
       "value": "एडमिन खाता बनाएँ"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "जब विवरण देखने वाले की भाषा में न हो, तो टाइटल पेजों पर “अनुवाद करें” बटन जोड़ता है।"
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "इंतज़ार किए बिना पूरा करें"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "OpenAI, Gemini या अपना चलाया हुआ कोई प्रोवाइडर, जैसे Ollama, कनेक्ट करें, फिर चुनें कि Silo उसे किस काम में इस्तेमाल करे। यह चरण वैकल्पिक है; इसे बाद में एडमिन में सेट अप किया या बदला जा सकता है।"
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "कोई मॉडल चुनें।"
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "इस्तेमाल किए जाने वाले मॉडल"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "कोई प्रोवाइडर कनेक्ट नहीं है। इसके बिना भी सेटअप पूरा किया जा सकता है।"
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "AI प्रोवाइडर"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "हर व्यक्ति जो देखता है, उसके आधार पर टाइटल सुझाता है, जो रात भर में तैयार किए जाते हैं। प्रोवाइडर को हर टाइटल का नाम, जॉनर, कलाकार और विवरण मिलता है, यह नहीं कि किसने क्या देखा।"
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " हटाएँ"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "सेटअप पूरा होने पर Silo कुछ सेकंड के लिए रीस्टार्ट होता है। चल रहा कोई भी स्कैन फिर से जारी हो जाता है।"
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "आपकी सेटिंग लागू करने के लिए Silo रीस्टार्ट हो रहा है। इसके वापस आने पर सेटअप पूरा हो जाएगा।"
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "आपकी सेटिंग लागू की जा रही हैं"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "AI सुविधाएँ"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "आमंत्रणों, ईमेल और सूचनाओं में लिंक के लिए; सिर्फ़ घर पर इस्तेमाल के लिए इसे खाली छोड़ें। इससे Silo इंटरनेट के लिए नहीं खुलता; यह काम आपका डोमेन या रिवर्स प्रॉक्सी करता है।"
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "पूरा पता डालें, जैसे https://silo.example.com।"
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "घर से बाहर के लिए वेब पता"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 1,
+      "value": "address"
+    },
+    {
+      "type": 0,
+      "value": " इस्तेमाल करें"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "सेटअप पूरा करें"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Jellyfin के लिए बने ऐप, जैसे Infuse और Swiftfin, Silo में साइन इन करके वहाँ से मीडिया चला सकते हैं। यह डिफ़ॉल्ट रूप से चालू है; Silo के अपने ऐप को इसकी ज़रूरत नहीं होती।"
     }
   ],
   "web.setup.choices.lede": [
@@ -180072,16 +180226,34 @@
       "value": "इंट्रो और क्रेडिट स्किप करना"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "अनुमति दें"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "अनुमति न दें"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Silo के रिले के ज़रिए iOS और Android ऐप पर सूचनाएँ भेजता है।"
+      "value": "iOS और Android ऐप तक पहुँचने के लिए, Silo पहले Silo प्रोजेक्ट के पुश रिले और फिर Apple या Google के ज़रिए एक अनुरोध भेजता है। रिले को कभी भी टाइटल, मैसेज का टेक्स्ट या नाम नहीं मिलते। ऐप कॉन्टेंट आपके अपने सर्वर से लाता है।"
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "मोबाइल सूचनाएँ"
+      "value": "चुनें कि फ़ोन और टैबलेट पर सूचनाओं की अनुमति देनी है या नहीं।"
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "फ़ोन और टैबलेट पर सूचनाओं की अनुमति दें?"
     }
   ],
   "web.setup.choices.reload": [
@@ -180612,38 +180784,6 @@
       "value": "अपना मीडिया जोड़ें"
     }
   ],
-  "web.setup.media.add": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " लाइब्रेरी जोड़ें"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " लाइब्रेरी जोड़ें"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.setup.media.addFailed": [
     {
       "type": 0,
@@ -180852,6 +180992,12 @@
       "value": " इस्तेमाल करें"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "ज़्यादातर फ़ाइलें जैसी हैं, वैसी ही चलती हैं। जब कोई डिवाइस किसी फ़ाइल को नहीं चला पाता, तो Silo प्लेबैक के दौरान ही उसे कन्वर्ट कर देता है। ग्राफ़िक्स कार्ड से यह काम कहीं ज़्यादा तेज़ी से होता है।"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -180888,6 +181034,12 @@
       "value": "हार्डवेयर का पता लगाया जा रहा है…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "उपयोगकर्ता फ़िल्में और सीरीज़ ऑफ़लाइन देखने के लिए सेव कर सकते हैं। जब किसी डिवाइस को ज़रूरत होती है, तो Silo एक छोटी या ज़्यादा कंपैटिबल कॉपी बनाता है।"
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -180914,6 +181066,252 @@
       "value": "ज़्यादा विकल्प एडमिन › सेटिंग › प्लेबैक में हैं।"
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "हर डिवाइस 4K फ़ाइलें नहीं चला सकता। प्लेबैक के दौरान उन्हें कन्वर्ट करना Silo का सबसे भारी काम है।"
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "अनुमति दें"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "अनुमति न दें"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "अनुमति न देने पर, 4K फ़ाइल सिर्फ़ उन्हीं डिवाइसों पर चलती है जो उसे सपोर्ट करते हैं, जब तक कि आपके पास कम क्वालिटी वाला वर्शन भी न हो।"
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "चुनें कि Silo 4K वीडियो कन्वर्ट कर सकता है या नहीं।"
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Silo को 4K वीडियो कन्वर्ट करने दें?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "आपके ग्राफ़िक्स कार्ड की वजह से यह व्यावहारिक है, इसलिए अनुमति देने का सुझाव दिया जाता है।"
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "ग्राफ़िक्स कार्ड के बिना ज़्यादातर सर्वर रफ़्तार बनाए नहीं रख पाते, इसलिए प्लेबैक रुक सकता है।"
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo अभी आपके "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ग्राफ़िक्स कार्ड का इस्तेमाल नहीं कर सकता"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "ग्राफ़िक्स कार्ड की जाँच हो रही है…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Silo वीडियो को कैसे कन्वर्ट करता है, यह आपकी प्लेबैक सेटिंग या ट्रांसकोड नोड तय करते हैं। सेटअप के बाद इन्हें एडमिन में बदला जा सकता है।"
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "वीडियो कन्वर्ज़न पहले से सेट है"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "गड़बड़ी छिपाएँ"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "गड़बड़ी दिखाएँ"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo को कार्ड दिख रहा है, लेकिन टेस्ट कन्वर्ज़न विफल रहा। जब तक यह ठीक नहीं होता, Silo वीडियो को प्रोसेसर पर कन्वर्ट करता है।"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "आपका "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ग्राफ़िक्स कार्ड टेस्ट में पास नहीं हुआ"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "आपका ग्राफ़िक्स कार्ड टेस्ट में पास नहीं हुआ"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "पूरी गाइड पढ़ें"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "कार्ड इस सर्वर में है, लेकिन उसका ड्राइवर नहीं चल रहा। सर्वर पर "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ड्राइवर सेट अप करें, फिर Silo को रीस्टार्ट करें।"
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "कार्ड इस सर्वर में है, लेकिन जिस खाते से Silo चलता है, उसे इसका इस्तेमाल करने की अनुमति नहीं है।"
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo वीडियो को प्रोसेसर पर कन्वर्ट करता है। यह काम करता है, हालाँकि 4K में दिक्कत हो सकती है। अगर इस सर्वर में कोई कार्ड है, तो "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Silo को उसका ऐक्सेस दें"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "।"
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "कोई ग्राफ़िक्स कार्ड नहीं मिला"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "कार्ड इस सर्वर में है, लेकिन Silo के कंटेनर के पास उसका ऐक्सेस नहीं है।"
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo ने टेस्ट कन्वर्ज़न चलाया और वीडियो कन्वर्ट करते समय इसी कार्ड का इस्तेमाल करेगा।"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "आपका "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ग्राफ़िक्स कार्ड तैयार है"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "आपका ग्राफ़िक्स कार्ड तैयार है"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "docker-compose.yml में इन पंक्तियों के आगे से # हटाएँ। अगर ये पंक्तियाँ वहाँ नहीं हैं, तो इन्हें Silo की सर्विस के नीचे जोड़ें:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "उसी फ़ोल्डर में यह चलाएँ:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "सर्वर पर "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " इंस्टॉल करें।"
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo रीस्टार्ट होगा और यह पेज अपने-आप अपडेट हो जाएगा।"
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo ग्राफ़िक्स कार्ड की जाँच नहीं कर सका"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -180936,6 +181334,12 @@
     {
       "type": 0,
       "value": "अभी तक कोई जाँचा गया हार्डवेयर टोन मैपर नहीं मिला; इसे यहाँ चालू करने से कोई नुकसान नहीं है।"
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "प्लेबैक सेट अप करें"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -181036,6 +181440,12 @@
       "value": "खाता"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -181052,6 +181462,12 @@
     {
       "type": 0,
       "value": "मीडिया"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "प्लेबैक"
     }
   ],
   "web.setup.rail.account": [
@@ -181120,6 +181536,18 @@
       "value": "लाइब्रेरी जोड़ें"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "घर से बाहर"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "घर पर"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -181136,6 +181564,12 @@
     {
       "type": 0,
       "value": "Silo ऐप इंस्टॉल करें, यह पता डालें, और अभी बनाए गए खाते से साइन इन करें।"
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Silo ऐप इंस्टॉल करें, इनमें से कोई एक पता डालें, और अभी बनाए गए खाते से साइन इन करें।"
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -181162,6 +181596,12 @@
     {
       "type": 0,
       "value": "होम पर जाएँ"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Silo पोस्टर ला रहा है, और इस बीच टाइटल आ रहे हैं। अब देखना शुरू किया जा सकता है।"
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -181194,6 +181634,12 @@
       "value": "आपकी लाइब्रेरी"
     }
   ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "आपके टाइटल ढूँढे जा रहे हैं…"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -181218,6 +181664,12 @@
       "value": "Silo को कोई ग्राफ़िक्स कार्ड नहीं मिला, इसलिए यह वीडियो को प्रोसेसर पर कन्वर्ट करता है"
     }
   ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "सेट अप होने तक Silo वीडियो को प्रोसेसर पर कन्वर्ट करता है"
+    }
+  ],
   "web.setup.ready.nextHistory": [
     {
       "type": 0,
@@ -181240,6 +181692,18 @@
     {
       "type": 0,
       "value": "सबको अपना-अपना खाता दें"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "सूचनाएँ सेट अप करें"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "ईमेल, Discord, वेबहुक और ब्राउज़र सूचनाएँ"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -181312,16 +181776,80 @@
       "value": "स्कैन हो रहा है…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Silo को आपके टाइटल मिलते ही पोस्टर यहाँ दिखेंगे।"
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "देखना शुरू करें"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo बकेट की जाँच करता है, ये सेटिंग सेव करता है और अपने-आप रीस्टार्ट होता है, फिर सेटअप जारी रहता है। अगर S3 चाहिए तो इसे अभी चुनें; बाद में बदलने पर फ़ाइलें कॉपी करनी होंगी।"
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "सार्वजनिक ऐक्सेस बंद रखें। Silo डिफ़ॉल्ट रूप से निजी फ़ाइलें यहीं रखता है और ऐसे लिंक देता है जिनकी समय-सीमा खत्म हो जाती है।"
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "फ़ोन, टीवी और ब्राउज़र पोस्टर सीधे इसी पते से डाउनलोड करते हैं। ऐसा पता इस्तेमाल न करें जिस तक सिर्फ़ यह सर्वर पहुँच सके।"
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "वैकल्पिक। Silo इसके अंदर आर्टवर्क के लिए एक फ़ोल्डर और निजी फ़ाइलों के लिए एक फ़ोल्डर बनाता है; खाली छोड़ने पर ये बकेट के सबसे ऊपर बनते हैं।"
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "ऐक्सेस कुंजी और सीक्रेट कुंजी डालें।"
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "और विकल्प"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "निजी फ़ाइलों के लिए बकेट"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "प्रोफ़ाइल फ़ोटो और समस्या रिपोर्ट के लिए; अगर मुख्य बकेट को कोई भी पढ़ सकता है, तो यह ज़रूरी है। इन्हें उसी बकेट में इनके अपने फ़ोल्डर में रखने के लिए खाली छोड़ें।"
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "निजी फ़ाइलों के बकेट की जाँच विफल रही: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "जाँचें और S3 इस्तेमाल करें"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "आर्टवर्क S3 में सेव करें"
     }
   ],
   "web.setup.server.footnote": [

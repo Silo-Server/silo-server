@@ -7,7 +7,7 @@ import { SettingCard, SWITCH_TOUCH_TARGET } from "./SettingCard";
 import type { LibraryFormController } from "./useLibraryForm";
 
 /**
- * The library's consent switch for Watch Companion recaps and Ask. Nothing
+ * The library's consent switch for Understory's recaps and Ask. Nothing
  * reads it while the server's dialogue capability is not available, so the card
  * is absent then, and the form leaves the saved value alone.
  */
