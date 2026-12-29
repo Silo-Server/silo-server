@@ -3512,6 +3512,7 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 		SourceVideoProgressive: playback.SourceVideoProgressive(file),
 		SourceVideoWidth:       sourceVideoWidth,
 		SourceVideoHeight:      sourceVideoHeight,
+		SourceVideoAspectRatio: playback.SourceVideoAspectRatio(file),
 		SourceFrameRate:        playback.FileFrameRate(file),
 		OutputDir:              filepath.Join(h.TranscodeDir, upstreamSessionID),
 		SeekSeconds:            initialSeekSeconds,

@@ -86,6 +86,12 @@ type TranscodeOpts struct {
 	// pinNVENCOutputSize).
 	SourceVideoWidth  int
 	SourceVideoHeight int
+	// SourceVideoAspectRatio is the catalog's display aspect ratio string for
+	// the first video track (e.g. "40:17", "16:9"), or "" when unknown.
+	// Anamorphic h264_videotoolbox encodes use it with the post-scale coded
+	// size to restore the sample aspect ratio that VideoToolbox omits from the
+	// H.264 SPS VUI.
+	SourceVideoAspectRatio string
 	// VideoRange is the HLS VIDEO-RANGE a copy remux's subtitle rendition
 	// variant names (CopyHLSVideoRange): "", PQ, or HLG.
 	VideoRange string
@@ -1081,6 +1087,15 @@ func SourceVideoDimensions(file *models.MediaFile) (width, height int) {
 		return 0, 0
 	}
 	return file.VideoTracks[0].Width, file.VideoTracks[0].Height
+}
+
+// SourceVideoAspectRatio returns the catalog's display aspect ratio string for
+// file's first video track, or "" when unknown.
+func SourceVideoAspectRatio(file *models.MediaFile) string {
+	if file == nil || len(file.VideoTracks) == 0 {
+		return ""
+	}
+	return strings.TrimSpace(file.VideoTracks[0].AspectRatio)
 }
 
 // SourceVideoProgressive reports whether file has a video track and its first
@@ -2289,7 +2304,8 @@ func appendToneMapHWVideoArgs(args []string, opts TranscodeOpts, codec string, h
 		if !videoToolboxUsesHardwareSurface(opts) {
 			args = append(args, "-pix_fmt", pixelFormatYUV420P)
 		}
-		return appendToneMapVideoToolboxRateControl(append(args, "-profile:v", "high"), opts), true
+		args = appendToneMapVideoToolboxRateControl(append(args, "-profile:v", "high"), opts)
+		return appendVideoBitstreamFilter(args, videoToolboxH264SARBitstreamFilter(opts)), true
 	case opts.HWAccel == transcodeHWVideoToolbox && codec == transcodeCodecHEVC:
 		args = append(args, "-c:v", "hevc_videotoolbox")
 		if !videoToolboxUsesHardwareSurface(opts) {
@@ -2434,6 +2450,7 @@ func appendVideoArgs(args []string, opts TranscodeOpts) []string {
 		}
 		args = append(args, "-profile:v", "high")
 		args = appendVideoToolboxRateControl(args, opts)
+		args = appendVideoBitstreamFilter(args, videoToolboxH264SARBitstreamFilter(opts))
 	case opts.HWAccel == transcodeHWVideoToolbox && codec == transcodeCodecHEVC:
 		// HLS HEVC delivery promises Main 8-bit SDR output. Hardware surface
 		// paths omit -pix_fmt yuv420p so IOSurfaces stay zero-copy.

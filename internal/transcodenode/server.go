@@ -74,6 +74,7 @@ type TranscodeStartRequest struct {
 	SourceVideoProgressive     bool                   `json:"source_video_progressive,omitempty"`
 	SourceVideoWidth           int                    `json:"source_video_width,omitempty"`
 	SourceVideoHeight          int                    `json:"source_video_height,omitempty"`
+	SourceVideoAspectRatio     string                 `json:"source_video_aspect_ratio,omitempty"`
 	SourceFrameRate            float64                `json:"source_frame_rate,omitempty"`
 	SourceAudioChannels        int                    `json:"source_audio_channels,omitempty"`
 	AudioRecipeVersion         string                 `json:"audio_recipe_version,omitempty"`
@@ -2220,6 +2221,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		SourceVideoProgressive:     req.SourceVideoProgressive,
 		SourceVideoWidth:           req.SourceVideoWidth,
 		SourceVideoHeight:          req.SourceVideoHeight,
+		SourceVideoAspectRatio:     req.SourceVideoAspectRatio,
 		SourceFrameRate:            req.SourceFrameRate,
 		SourceAudioChannels:        req.SourceAudioChannels,
 		SoftwareVideoDecode:        req.SoftwareVideoDecode,

@@ -124,6 +124,7 @@ type RecipeCard struct {
 	SourceVideoProgressive     bool                   `json:"source_video_progressive,omitempty"`
 	SourceVideoWidth           int                    `json:"source_video_width,omitempty"`
 	SourceVideoHeight          int                    `json:"source_video_height,omitempty"`
+	SourceVideoAspectRatio     string                 `json:"source_video_aspect_ratio,omitempty"`
 	SourceFrameRate            float64                `json:"source_frame_rate,omitempty"`
 	TranscodePreset            string                 `json:"transcode_preset,omitempty"`
 	SourceAudioChannels        int                    `json:"source_audio_channels,omitempty"`
@@ -285,6 +286,7 @@ func NewRecipeCard(userID int, profileID string, mediaFileID int, transcodeNodeU
 		SourceVideoProgressive:     opts.SourceVideoProgressive,
 		SourceVideoWidth:           opts.SourceVideoWidth,
 		SourceVideoHeight:          opts.SourceVideoHeight,
+		SourceVideoAspectRatio:     opts.SourceVideoAspectRatio,
 		SourceFrameRate:            opts.SourceFrameRate,
 		TranscodePreset:            opts.TranscodePreset,
 		SourceAudioChannels:        opts.SourceAudioChannels,
@@ -404,6 +406,7 @@ func (c RecipeCard) TranscodeOpts(outputDir, ffmpegPath string, logSink FFmpegLo
 		SourceVideoProgressive:     c.SourceVideoProgressive,
 		SourceVideoWidth:           c.SourceVideoWidth,
 		SourceVideoHeight:          c.SourceVideoHeight,
+		SourceVideoAspectRatio:     c.SourceVideoAspectRatio,
 		SourceFrameRate:            c.SourceFrameRate,
 		TranscodePreset:            c.TranscodePreset,
 		SourceAudioChannels:        c.SourceAudioChannels,
@@ -547,6 +550,7 @@ func (c RecipeCard) ToClaims() streamtoken.Claims {
 		SourceVideoProgressive:     c.SourceVideoProgressive,
 		SourceVideoWidth:           c.SourceVideoWidth,
 		SourceVideoHeight:          c.SourceVideoHeight,
+		SourceVideoAspectRatio:     c.SourceVideoAspectRatio,
 		SourceFrameRate:            c.SourceFrameRate,
 		TranscodePreset:            c.TranscodePreset,
 		SourceAudioChannels:        sourceAudioChannels,
@@ -692,6 +696,7 @@ func RecipeCardFromClaims(c *streamtoken.Claims) RecipeCard {
 		SourceVideoProgressive:        c.SourceVideoProgressive,
 		SourceVideoWidth:              c.SourceVideoWidth,
 		SourceVideoHeight:             c.SourceVideoHeight,
+		SourceVideoAspectRatio:        c.SourceVideoAspectRatio,
 		SourceFrameRate:               c.SourceFrameRate,
 		TranscodePreset:               c.TranscodePreset,
 		SourceAudioChannels:           c.SourceAudioChannels,
