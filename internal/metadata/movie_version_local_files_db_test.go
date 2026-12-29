@@ -300,6 +300,7 @@ func TestMovieUsesLocalFilesOfEveryVersionDB(t *testing.T) {
 		for waiting := false; !waiting; {
 			select {
 			case err := <-checked:
+				unlock()
 				t.Fatalf("the check didn't wait for the movie: %v", err)
 			default:
 			}
