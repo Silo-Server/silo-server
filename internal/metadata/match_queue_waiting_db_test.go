@@ -102,8 +102,8 @@ func TestScanSkipsWaitingTitlesDB(t *testing.T) {
 			bus.ObservePublishes(func(_ string, event cache.Event) { published = append(published, event.Type) })
 			hub := notifications.NewHub("test", nil)
 			h.worker.SetRealtimeHub(hub)
-			copier.SetLocalArtworkCopied(func(ctx context.Context, contentID string) {
-				h.worker.AnnounceLocalArtwork(ctx, contentID, func() {})
+			copier.SetLocalArtworkCopied(func(contentID string) {
+				h.worker.AnnounceLocalArtwork(contentID, func([]string) {})
 			})
 			ingest := libraryingest.NewExecutor(h.scan, h.worker, h.folders, nil, bus, hub)
 			events, unsubscribe := hub.EventsHub().Subscribe()

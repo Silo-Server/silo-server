@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -34,6 +35,10 @@ type MatchWorker struct {
 	workers   atomic.Int32
 	batchSize atomic.Int32
 	interval  time.Duration
+
+	// newArtwork holds the items AnnounceLocalArtwork is about to announce.
+	newArtworkMu sync.Mutex
+	newArtwork   map[string]struct{}
 }
 
 // SetConcurrency updates the worker pool size and claim batch size. Safe for
@@ -2146,27 +2151,53 @@ func formatFolderID(id int) string {
 	return strconv.Itoa(id)
 }
 
-// AnnounceLocalArtwork publishes a change of an item without a match whose
-// sidecar artwork was just copied, after evict dropped what servers cached of
-// it. The scan that found the artwork announces nothing: until the copy is
-// stored there is nothing new to show.
-func (w *MatchWorker) AnnounceLocalArtwork(ctx context.Context, contentID string, evict func()) {
+// localArtworkAnnounceDelay gathers copies that finish together, so a scan of
+// many titles with sidecar artwork drops cached rows once and not per image.
+const localArtworkAnnounceDelay = time.Second
+
+// AnnounceLocalArtwork publishes, shortly afterwards, that an item without a
+// match shows new sidecar artwork, now that its copy is stored. The scan that
+// found the artwork announces nothing, as there was nothing new to show yet.
+// evict first drops what servers cached of the items.
+func (w *MatchWorker) AnnounceLocalArtwork(contentID string, evict func(contentIDs []string)) {
 	if w == nil || w.service == nil || w.realtimeHub == nil {
 		return
 	}
-	item, err := w.service.itemRepo.GetByID(ctx, contentID)
-	if err != nil {
-		slog.WarnContext(ctx, "metadata: failed to load item for its new local artwork", "component", "metadata",
-			"content_id", contentID, "error", err)
+	w.newArtworkMu.Lock()
+	defer w.newArtworkMu.Unlock()
+	if w.newArtwork == nil {
+		w.newArtwork = make(map[string]struct{})
+		time.AfterFunc(localArtworkAnnounceDelay, func() { w.announceLocalArtwork(evict) })
+	}
+	w.newArtwork[contentID] = struct{}{}
+}
+
+func (w *MatchWorker) announceLocalArtwork(evict func(contentIDs []string)) {
+	w.newArtworkMu.Lock()
+	contentIDs := slices.Sorted(maps.Keys(w.newArtwork))
+	w.newArtwork = nil
+	w.newArtworkMu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	contentIDs = slices.DeleteFunc(contentIDs, func(contentID string) bool {
+		item, err := w.service.itemRepo.GetByID(ctx, contentID)
+		if err != nil {
+			slog.WarnContext(ctx, "metadata: failed to load item for its new local artwork", "component", "metadata",
+				"content_id", contentID, "error", err)
+			return true
+		}
+		return !isProvisionalOwnershipStatus(item.Status)
+	})
+	if len(contentIDs) == 0 {
 		return
 	}
-	if !isProvisionalOwnershipStatus(item.Status) {
-		return
-	}
-	evict()
-	if err := w.realtimeHub.PublishCatalogItemChanged(ctx, notifications.MetadataUpdateEvent{ContentID: contentID, Change: "metadata_updated"}); err != nil {
-		slog.WarnContext(ctx, "metadata: failed to publish new local artwork", "component", "metadata",
-			"content_id", contentID, "error", err)
+	evict(contentIDs)
+	for _, contentID := range contentIDs {
+		if err := w.realtimeHub.PublishCatalogItemChanged(ctx, notifications.MetadataUpdateEvent{ContentID: contentID, Change: "metadata_updated"}); err != nil {
+			slog.WarnContext(ctx, "metadata: failed to publish new local artwork", "component", "metadata",
+				"content_id", contentID, "error", err)
+		}
 	}
 }
 

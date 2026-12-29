@@ -209,7 +209,7 @@ type ImageCacheProcessor struct {
 	storageFullAt atomic.Pointer[time.Time]
 
 	// localArtworkCopied is SetLocalArtworkCopied's.
-	localArtworkCopied func(ctx context.Context, contentID string)
+	localArtworkCopied func(contentID string)
 
 	// storageCheck is SetStorageCheck's; nil never holds a job.
 	storageCheck func(context.Context) error
@@ -1509,13 +1509,13 @@ func (p *ImageCacheProcessor) finishJobWithTargetUpdate(ctx context.Context, job
 	p.markSucceeded(ctx, job)
 	processResult.outcome = "succeeded"
 	if p.localArtworkCopied != nil && job.TargetType == ImageCacheTargetItem && isLocalImageSourcePath(job.SourcePath) {
-		p.localArtworkCopied(ctx, job.TargetContentID)
+		p.localArtworkCopied(job.TargetContentID)
 	}
 }
 
 // SetLocalArtworkCopied sets a function to call after an item's row took a
 // stored copy of its sidecar artwork. Set it before any job runs.
-func (p *ImageCacheProcessor) SetLocalArtworkCopied(copied func(ctx context.Context, contentID string)) {
+func (p *ImageCacheProcessor) SetLocalArtworkCopied(copied func(contentID string)) {
 	p.localArtworkCopied = copied
 }
 

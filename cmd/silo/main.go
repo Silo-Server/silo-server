@@ -1374,7 +1374,7 @@ func main() {
 		case cache.EventMetadataUpdated:
 			sections.NoteResolvedListCatalogChange()
 		case cache.EventCatalogItemChanged:
-			sections.EvictResolvedListItems(event.Payload)
+			sections.EvictResolvedListItems(strings.Split(event.Payload, ",")...)
 		}
 	}); err != nil {
 		slog.Warn("subscribe section cache invalidation failed", "error", err)
@@ -2623,10 +2623,10 @@ func main() {
 		})
 		matchWorker.SetRealtimeHub(deps.RealtimeHub)
 		if metadataImageCacheProcessor != nil {
-			metadataImageCacheProcessor.SetLocalArtworkCopied(func(ctx context.Context, contentID string) {
-				mwForReload.AnnounceLocalArtwork(ctx, contentID, func() {
-					sections.EvictResolvedListItems(contentID)
-					_ = deps.EventBus.Publish(ctx, cache.ChannelCatalog, cache.Event{Type: cache.EventCatalogItemChanged, Payload: contentID})
+			metadataImageCacheProcessor.SetLocalArtworkCopied(func(contentID string) {
+				mwForReload.AnnounceLocalArtwork(contentID, func(contentIDs []string) {
+					sections.EvictResolvedListItems(contentIDs...)
+					_ = deps.EventBus.Publish(appCtx, cache.ChannelCatalog, cache.Event{Type: cache.EventCatalogItemChanged, Payload: strings.Join(contentIDs, ",")})
 				})
 			})
 		}
