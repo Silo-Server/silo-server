@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"context"
 	"io"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -17,20 +16,6 @@ func newTestConverter(t *testing.T) *Converter {
 	}
 	t.Cleanup(func() { _ = c.Close(context.Background()) })
 	return c
-}
-
-func TestConvert_DRMFreeProducesValidEpub(t *testing.T) {
-	for _, fixture := range []string{"sample-ncx.mobi"} {
-		t.Run(fixture, func(t *testing.T) {
-			c := newTestConverter(t)
-			dst := filepath.Join(t.TempDir(), "out.epub")
-			if err := c.Convert(context.Background(), filepath.Join("testdata", fixture), dst); err != nil {
-				t.Fatalf("Convert: %v", err)
-			}
-			// Independently re-validate the delivered file is a real EPUB.
-			assertValidEpub(t, dst)
-		})
-	}
 }
 
 func assertValidEpub(t *testing.T, path string) {

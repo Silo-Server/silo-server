@@ -27,6 +27,7 @@ import type {
   JellyfinCompatWebInstallRequest,
 } from "@/api/types";
 import { serverText } from "@/i18n";
+import { resetCompanionCapabilityAfter } from "@/player/companion/useWatchCompanion";
 import {
   adminKeys,
   appKeyCapabilityKey,
@@ -148,11 +149,6 @@ export function usePrefetchAdminServerSettings() {
 }
 
 export type StorageTransitionPolicy = "start_fresh" | "preserve_uploads" | "migrate_all";
-export type StorageTransitionCapabilities =
-  V2Result<"GET /api/v2/admin/storage-transitions/capabilities">;
-export type StorageTransitionSourceHealth =
-  V2Result<"GET /api/v2/admin/storage-transitions/source-health">;
-
 export function useStorageTransitionCapabilities() {
   return useQuery({
     queryKey: [...adminKeys.serverStatus(), "storage-transition-capabilities"] as const,
@@ -219,6 +215,15 @@ export function useAdminRestartKeys() {
     queryKey: adminKeys.restartKeys(),
     queryFn: () => v2("GET /api/v2/admin/settings/restart-keys"),
     staleTime: 5 * 60_000,
+    retry: false,
+  });
+}
+
+/** The metadata languages the server's profiles use, which the picker starts from. */
+export function useAdminProfileMetadataLanguages() {
+  return useQuery({
+    queryKey: adminKeys.profileMetadataLanguages(),
+    queryFn: () => v2("GET /api/v2/admin/settings/profile-metadata-languages"),
     retry: false,
   });
 }
@@ -320,6 +325,9 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
           queryClient.invalidateQueries({ queryKey: adminKeys.catalogSearchStatus() }),
         );
       }
+      if (keys.some((key) => key.startsWith("backup."))) {
+        invalidations.push(queryClient.invalidateQueries({ queryKey: adminKeys.backups() }));
+      }
       if (keys.some((key) => key.startsWith("branding."))) {
         invalidations.push(queryClient.invalidateQueries({ queryKey: themeKeys.branding() }));
       }
@@ -342,6 +350,7 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
           queryClient.invalidateQueries({ queryKey: requestKeys.seasonStateAll() }),
         );
       }
+      invalidations.push(...resetCompanionCapabilityAfter(queryClient, keys));
       invalidations.push(...invalidateAdminDefaults(queryClient, keys));
       await Promise.all(invalidations);
       if (isCapturedProfileAuthorityActive(profileContext)) retained.reset();
@@ -390,10 +399,16 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
         );
       }
     },
-    mutateAsync: async (values: SettingsValues, { quiet = false }: { quiet?: boolean } = {}) => {
+    /** `over` is the snapshot to save over, in place of the one the page shows. */
+    mutateAsync: async (
+      values: SettingsValues,
+      { quiet = false, over }: { quiet?: boolean; over?: SettingsValues } = {},
+    ) => {
       let intent;
       try {
-        intent = { ...capture(values), quiet };
+        intent = over
+          ? { ...captureSettingsBaseline(over), values: { ...values }, quiet }
+          : { ...capture(values), quiet };
       } catch (error) {
         if (!quiet) {
           toast.error(
@@ -422,6 +437,46 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
           : undefined;
       return { ...result, settingsSnapshot };
     },
+  };
+}
+
+/**
+ * Saves what the admin answered in first-run setup over the latest settings,
+ * so the answers win. The server saves settings while it starts, and an earlier
+ * step may have saved some too, so the version the page read can be out of date
+ * without anyone else having edited anything. Resolves once the settings were
+ * read again; `current` is false when that read failed.
+ */
+export function useSaveSetupAnswers() {
+  const queryClient = useQueryClient();
+  const update = useUpdateServerSettings();
+  return async (
+    answers: SettingsValues,
+  ): Promise<{ restartRequired: boolean; current: boolean }> => {
+    const profileContext = captureProfileRequestContext();
+    if (!profileContext) throw new StaleApiRequestContextError();
+    const settingsKey = adminSettingsKey(profileContext);
+    for (let attempt = 1; ; attempt++) {
+      const latest = await readAdminSettings(profileContext);
+      const changes = Object.fromEntries(
+        Object.entries(answers).filter(([key, value]) => (latest[key] ?? "") !== value),
+      );
+      if (Object.keys(changes).length === 0) {
+        queryClient.setQueryData(settingsKey, latest);
+        return { restartRequired: false, current: true };
+      }
+      try {
+        const saved = await update.mutateAsync(changes, { quiet: true, over: latest });
+        const read = queryClient.getQueryState(settingsKey);
+        return {
+          restartRequired: saved.restart_required,
+          current: read?.status === "success" && !read.isInvalidated,
+        };
+      } catch (err) {
+        const moved = err instanceof V2ProblemError && err.status === 412;
+        if (!moved || attempt === 3) throw err;
+      }
+    }
   };
 }
 
@@ -758,7 +813,7 @@ export function useRemoveJellyfinCompatWeb() {
   };
 }
 
-/** Reads one stored setting for the setup wizard. Protected/empty values stay absent. */
+/** Reads one stored setting. Protected/empty values stay absent. */
 export function useAdminSettingValue(key: string) {
   const profileContext = captureProfileRequestContext();
   return useQuery({

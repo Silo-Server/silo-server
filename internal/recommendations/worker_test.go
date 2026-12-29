@@ -135,6 +135,15 @@ func assertNothingQueued(t *testing.T, w *Worker, stage string) {
 	}
 }
 
+// Schedules come from stored settings at startup, so one that cannot be parsed
+// must return an error: a panic there keeps the server from starting.
+func TestNewWorkerRejectsMalformedSchedule(t *testing.T) {
+	const valid = "0 3 * * *"
+	if _, err := NewWorker(closedPoolEngine(t), valid, valid, valid, "TZ=UTC", 0); err == nil {
+		t.Fatal("NewWorker accepted a time zone prefix with no schedule")
+	}
+}
+
 // NotifySignalsChanged writes the durable stale mark before it queues the
 // in-memory refresh, so a server that dies with the request queued still
 // leaves the mark for another server's sweep. A failed mark still queues.

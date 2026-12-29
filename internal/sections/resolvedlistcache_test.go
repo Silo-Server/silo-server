@@ -11,7 +11,9 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -387,6 +389,39 @@ func TestEvictResolvedListItemsRebuildsOnlyListsWithTheItem(t *testing.T) {
 	})
 	if err != nil || len(items) != 2 || items[0].ContentID != "c" {
 		t.Fatalf("unrelated list = %v, err %v", itemIDs(items), err)
+	}
+}
+
+// Without Redis no subscriber hears a scan finish, so the publish itself must
+// make the next read rebuild Recently Added.
+func TestScanWithoutRedisRefreshesRecentlyAdded(t *testing.T) {
+	resetResolvedListCacheForTest()
+	defer resetResolvedListCacheForTest()
+
+	bus := cache.NewObservedEventBus(cache.NewEventBus(config.RedisConfig{}))
+	ObserveCatalogPublishes(bus)
+	read := func(loader resolvedListLoader) {
+		t.Helper()
+		key := resolvedListCacheKey(ResolvedSection{SectionType: SectionRecentlyAdded, ItemLimit: 20}, nil, []int{1}, catalog.AccessFilter{})
+		items, _, err := getOrRefresh(t.Context(), key, time.Now(), 0, resolvedListMaxStale, loader)
+		if err != nil || !slices.Equal(itemIDs(items), []string{"old"}) {
+			t.Fatalf("read = %v, %v; want [old]", itemIDs(items), err)
+		}
+	}
+	read(staticLoader(mediaItems("old"), nil))
+	if err := bus.Publish(t.Context(), cache.ChannelCatalog, cache.Event{Type: cache.EventScanComplete, Payload: "1"}); err != nil {
+		t.Fatal(err)
+	}
+	// The old row answers this read while one background rebuild runs.
+	rebuilt := make(chan struct{})
+	read(func(context.Context) ([]*models.MediaItem, int, error) {
+		close(rebuilt)
+		return mediaItems("new"), 1, nil
+	})
+	select {
+	case <-rebuilt:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the scan did not refresh Recently Added")
 	}
 }
 

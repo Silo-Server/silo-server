@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/nodesource/nodesourcetest"
 )
 
 // prepareGPUCountSink records the NVENC workload count at each progress
@@ -83,6 +85,71 @@ func TestPrepareFileRetriesRejectedDecodeOnCPU(t *testing.T) {
 			}
 			if tt.wantSoftware && (len(sink.counts) != 1 || sink.counts[0] != 0) {
 				t.Fatalf("NVENC workloads during the software encode = %v, want [0]", sink.counts)
+			}
+		})
+	}
+}
+
+// FFmpeg that can't finish reading its source still finalizes what it has and
+// exits 0. That file must not become the artifact. A source FFmpeg can read
+// but not parse to its end still prepares as far as it goes.
+func TestPrepareFileStopsWhenTheSourceCannotBeRead(t *testing.T) {
+	const demuxError = "[in#0/mov @ 0x1] Error during demuxing: "
+	const invalidData = demuxError + "Invalid data found when processing input"
+	for _, tt := range []struct {
+		name         string
+		stderr       string
+		relayed      bool
+		wantPrepared bool
+	}{
+		{name: "read error", stderr: demuxError + "Input/output error"},
+		{name: "damaged data", stderr: invalidData, wantPrepared: true},
+		{name: "content FFmpeg can't parse", stderr: demuxError + "Cannot allocate memory", wantPrepared: true},
+		// The source is six bytes long.
+		{name: "failed seek inside the source", stderr: "[mov @ 0x2] stream 0, offset 0x4: partial file\n" + invalidData, relayed: true},
+		{name: "seek past the end of the source", stderr: "[mov @ 0x2] stream 0, offset 0x40: partial file\n" + invalidData, relayed: true, wantPrepared: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			input := filepath.Join(dir, "movie.mp4")
+			stderrPath := filepath.Join(dir, "stderr.txt")
+			logPath := filepath.Join(dir, "encodes.log")
+			script := filepath.Join(dir, "ffmpeg")
+			// Capability probes write no .part file and aren't counted.
+			fake := "#!/bin/sh\n" +
+				"for last; do :; done\n" +
+				"case \"$last\" in\n" +
+				"  *.part) printf x > \"$last\"; echo encode >> '" + logPath + "'; cat '" + stderrPath + "' >&2; exit 0 ;;\n" +
+				"esac\n"
+			for path, content := range map[string]string{input: "source", stderrPath: tt.stderr + "\n", script: fake} {
+				if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tt.relayed {
+				input = nodesourcetest.NewCore(t, input).Open(t).Input()
+			}
+
+			output := filepath.Join(dir, "artifact.mp4")
+			err := PrepareFile(t.Context(), TranscodeOpts{
+				InputPath:        input,
+				FFmpegPath:       script,
+				SourceVideoCodec: "hevc",
+				TargetCodecVideo: "h264",
+				TargetCodecAudio: "aac",
+				HWAccel:          transcodeHWVideoToolbox,
+				AudioTrackIndex:  -1,
+			}, output)
+			_, statErr := os.Stat(output)
+			if (err == nil) != tt.wantPrepared || (statErr == nil) != tt.wantPrepared {
+				t.Fatalf("PrepareFile() error = %v, artifact stat error = %v, want prepared %v", err, statErr, tt.wantPrepared)
+			}
+			encodes, readErr := os.ReadFile(logPath)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			if got := strings.Count(string(encodes), "encode"); got != 1 {
+				t.Fatalf("encodes = %d, want 1", got)
 			}
 		})
 	}

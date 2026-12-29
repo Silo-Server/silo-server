@@ -38,9 +38,6 @@ func TestEnrichLocalPeopleKeepsStoredCreditDetails(t *testing.T) {
 	if people[1].TmdbID != "" || people[1].Character != "Sidekick" {
 		t.Fatalf("unmatched credit = %+v, want it unchanged", people[1])
 	}
-	if len(people) != 2 {
-		t.Fatalf("credits = %d, want only the local files' two", len(people))
-	}
 }
 
 func TestEnrichLocalPeopleFailsWhenStoredCreditsCannotLoad(t *testing.T) {

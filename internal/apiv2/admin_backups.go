@@ -428,7 +428,7 @@ func registerAdminBackupObjectDownload(reg *Registry) {
 		"503": {Description: "Backup storage unavailable"},
 	}
 	RegisterRaw(reg, RawOperation{
-		Operation: Operation{Operation: operation, Class: ClassPublic, ServiceBacked: true},
+		Operation: Operation{Operation: operation, Class: ClassPublic, ServiceBacked: true, Untimed: true},
 		Protocol:  "backup-object",
 		Reason:    "Backup bytes must not pass through JSON encoding, and a signed capability stands in for the presigned URL a local store cannot provide.",
 	}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -1,3 +1,4 @@
+import { episodeOwnTitle } from "@/lib/episodeCardLabels";
 import type { AdminPlaybackHistoryItem } from "@/api/types";
 import type { MessageKey, Translate } from "@/i18n";
 
@@ -84,7 +85,10 @@ export function historyRowTitle(
   t: Translate,
 ): { title: string; detail: string } {
   if (row.series_title) {
-    const episodeTitle = row.media_title === row.series_title ? "" : row.media_title;
+    const episodeTitle =
+      row.media_title === row.series_title
+        ? ""
+        : episodeOwnTitle(row.episode_number, row.media_title);
     const detail = [episodeCode(row.season_number, row.episode_number), episodeTitle]
       .filter(Boolean)
       .join(" · ");

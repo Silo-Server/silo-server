@@ -6,7 +6,6 @@ import {
 import type { components } from "@/api/v2/schema";
 import { v2 } from "./request";
 
-export type ProfileExportCapability = components["schemas"]["ProfileExportCapability"];
 export type ProfileImportResult = components["schemas"]["ProfileImportResult"];
 export type ProfileImportData = ProfileImportResult["data"][number];
 

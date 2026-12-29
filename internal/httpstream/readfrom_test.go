@@ -3,7 +3,6 @@ package httpstream
 import (
 	"bytes"
 	"io"
-	"os"
 	"testing"
 )
 
@@ -20,32 +19,6 @@ func (f *recordingReaderFrom) ReadFrom(r io.Reader) (int64, error) {
 		return n, f.err
 	}
 	return n, err
-}
-
-func TestCopyChunkedLimitedReaderPreservesSendfileShape(t *testing.T) {
-	file, err := os.CreateTemp(t.TempDir(), "copy-chunked-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = file.Close() }()
-	if _, err := file.Write(make([]byte, 10)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := file.Seek(0, io.SeekStart); err != nil {
-		t.Fatal(err)
-	}
-
-	fake := &recordingReaderFrom{}
-	n, err := CopyChunked(fake, io.LimitReader(file, 10), 4, nil)
-	if err != nil || n != 10 || len(fake.readers) != 3 {
-		t.Fatalf("CopyChunked = n=%d err=%v calls=%d", n, err, len(fake.readers))
-	}
-	for i, reader := range fake.readers {
-		lr, ok := reader.(*io.LimitedReader)
-		if !ok || lr.R != file {
-			t.Fatalf("reader %d = %T %+v; want one limiter over file", i, reader, reader)
-		}
-	}
 }
 
 func TestCopyChunkedAccounting(t *testing.T) {

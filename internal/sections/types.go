@@ -198,31 +198,14 @@ type ResolvedSection struct {
 	// set this; admin/home rendering leaves it false to keep next-up cards.
 	SuppressNextUp bool `json:"-"`
 
+	// ResumeItemTypes narrows the in-progress items before the row fills.
+	// A movie-only Resume request must page past newer episodes.
+	ResumeItemTypes map[string]bool `json:"-"`
+
 	// DisableTVEventGrouping keeps compatibility callers that require a flat
 	// list of series on the generic recently-added query path. Native TV rails
 	// leave this false to use scan-event-aware episode/series grouping.
 	DisableTVEventGrouping bool `json:"-"`
-}
-
-// FilterConfig represents the rule-group filter structure.
-type FilterConfig struct {
-	Match  string        `json:"match"`
-	Groups []FilterGroup `json:"groups"`
-	Sort   string        `json:"sort,omitempty"`
-	Order  string        `json:"order,omitempty"`
-}
-
-// FilterGroup is a group of filter rules joined by AND or OR.
-type FilterGroup struct {
-	Match string       `json:"match"`
-	Rules []FilterRule `json:"rules"`
-}
-
-// FilterRule is a single filter condition.
-type FilterRule struct {
-	Field string `json:"field"`
-	Op    string `json:"op"`
-	Value any    `json:"value"`
 }
 
 // SectionConfigFilters holds the optional type and library filters from section config.

@@ -229,6 +229,8 @@ func (h *AdminPlaybackControlHandler) commandLocal(ctx context.Context, in Admin
 
 	receipt := adminPlaybackCommandReceipt{sequence: in.Sequence, name: in.Name, actorID: in.ActorID, payload: string(payload), reason: in.Reason}
 
+	h.playback.dropEndedControlOnly(ctx, in.SessionID)
+
 	// Session lookup, admission, dispatch and recording all happen under the
 	// ledger lock. The lane is already serialized per session and the
 	// dispatcher only performs one bounded lane write, so holding the lock
@@ -249,10 +251,10 @@ func (h *AdminPlaybackControlHandler) commandLocal(ctx context.Context, in Admin
 			h.commandMu.Unlock()
 		}
 	}()
-	session, err := h.playback.sessionMgr.GetSession(in.SessionID)
+	session, err := playback.ControllableSession(h.playback.sessionMgr, in.SessionID)
 	if err != nil {
 		if errors.Is(err, playback.ErrSessionNotFound) {
-			delete(h.commandLedgers, in.SessionID)
+			h.dropEndedCommandLedgerLocked(in.SessionID)
 		}
 		return AdminPlaybackCommandView{}, err
 	}
@@ -286,7 +288,7 @@ func (h *AdminPlaybackControlHandler) commandLocal(ctx context.Context, in Admin
 	if in.Sequence <= ledger.latest {
 		return AdminPlaybackCommandView{}, &AdminPlaybackCommandStaleError{Latest: ledger.latest}
 	}
-	if requiresLivePlaybackControl(in.Name) && (session == nil || !session.HasRealtimeConnection) {
+	if in.Name.NeedsReadyPlayer() && (session == nil || !session.HasRealtimeConnection) {
 		return AdminPlaybackCommandView{}, ErrAdminPlaybackRealtimeRequired
 	}
 	var answered <-chan playback.RealtimeResultStatus
@@ -372,7 +374,7 @@ func (h *AdminPlaybackControlHandler) dispatchSequenced(_ context.Context, in Ad
 	// An unanswered stop still did what the administrator asked; an
 	// unanswered pause or resume ended a play nobody asked to end.
 	cause := playback.EndCauseAdminStop
-	if requiresLivePlaybackControl(in.Name) {
+	if in.Name.NeedsReadyPlayer() {
 		cause = playback.EndCauseAdminCommandUnconfirmed
 	}
 	fallback := func() {
@@ -394,6 +396,9 @@ func (h *AdminPlaybackControlHandler) dispatchSequenced(_ context.Context, in Ad
 		return AdminPlaybackDeliveryDispatched, nil
 	}
 	h.playback.forgetRealtimeCommand(in.CommandID)
+	if errors.Is(result.DispatchErr, playback.ErrRealtimeConnectionNotReady) {
+		return "", ErrAdminPlaybackRealtimeRequired
+	}
 	if errors.Is(result.DispatchErr, playback.ErrRealtimeConnectionNotFound) {
 		time.AfterFunc(deadline, fallback)
 		return AdminPlaybackDeliveryFallbackScheduled, nil
@@ -441,9 +446,19 @@ func (h *AdminPlaybackControlHandler) sweepCommandLedgersLocked(now time.Time) {
 		return
 	}
 	for sessionID := range h.commandLedgers {
-		if _, err := sessions.GetSession(sessionID); errors.Is(err, playback.ErrSessionNotFound) {
-			delete(h.commandLedgers, sessionID)
+		if _, err := playback.ControllableSession(sessions, sessionID); errors.Is(err, playback.ErrSessionNotFound) {
+			h.dropEndedCommandLedgerLocked(sessionID)
 		}
+	}
+}
+
+// dropEndedCommandLedgerLocked drops the ledger of a session this server no
+// longer holds. While the player's connection is open it keeps it: the socket's
+// next check restores the session or closes the connection, and a restored
+// session must not run a retried command again.
+func (h *AdminPlaybackControlHandler) dropEndedCommandLedgerLocked(sessionID string) {
+	if !h.playback.RealtimeHub.HasLane(sessionID) {
+		delete(h.commandLedgers, sessionID)
 	}
 }
 

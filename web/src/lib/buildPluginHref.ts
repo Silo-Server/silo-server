@@ -8,10 +8,6 @@ import { v2 } from "@/api/v2/request";
 import { t } from "@/i18n";
 import { toast } from "sonner";
 
-// Full-page plugin navigation needs the HttpOnly cookie scoped to the common
-// v2 plugin-content parent, so both pages and assets receive it.
-export const PLUGIN_LAUNCH_PATH = "/api/v2/auth/plugin-launch";
-
 export function buildPluginHref(basePath: string): string {
   const theme = document.documentElement.dataset.theme;
   const params = new URLSearchParams();

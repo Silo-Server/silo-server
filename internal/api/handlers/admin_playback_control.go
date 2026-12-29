@@ -37,15 +37,6 @@ type AdminPlaybackControlHandler struct {
 	beforeReplayWait func()
 }
 
-func requiresLivePlaybackControl(name playback.CommandName) bool {
-	switch name {
-	case playback.CommandPause, playback.CommandUnpause:
-		return true
-	default:
-		return false
-	}
-}
-
 func NewAdminPlaybackControlHandler(playbackHandler *PlaybackHandler) *AdminPlaybackControlHandler {
 	return &AdminPlaybackControlHandler{playback: playbackHandler}
 }

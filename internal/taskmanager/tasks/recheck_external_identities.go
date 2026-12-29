@@ -105,7 +105,6 @@ func (t *RecheckExternalIdentitiesTask) Execute(ctx context.Context, progress ta
 		progress.SetResultData(data)
 	}
 	if err != nil {
-		slog.WarnContext(ctx, "external sign-in re-check failed", "component", "taskmanager", "task", t.Key(), "error", err)
 		progress.Report(100, "External sign-in re-check failed")
 		return err
 	}

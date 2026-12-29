@@ -206,7 +206,7 @@ func (s *PGPlaybackAdminStore) RecordEnd(ctx context.Context, entry AdminPlaybac
 	if s == nil || s.pool == nil {
 		return LifecycleTransition{}, false, nil
 	}
-	tx, err := s.pool.Begin(ctx)
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return LifecycleTransition{}, false, fmt.Errorf("recording playback end: %w", err)
 	}

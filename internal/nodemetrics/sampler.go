@@ -2,6 +2,7 @@ package nodemetrics
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"os"
 	"runtime"
@@ -185,6 +186,10 @@ type Sampler struct {
 	diskProbeDone chan string
 
 	runNVIDIASMI  func(ctx context.Context) ([]byte, error)
+	runNVIDIALoop func(ctx context.Context, interval time.Duration, out io.Writer) error
+	dxgPath       string // present on WSL
+	nvidiaLoop    *nvidiaLoop
+	restartNVIDIA atomic.Bool // set by RetrySources
 	nvidiaBreaker *sourceBreaker
 }
 
@@ -235,6 +240,8 @@ func NewSampler(opts Options) *Sampler {
 		disks:             map[string]*diskEntry{},
 		statfs:            osStatfs,
 		runNVIDIASMI:      runNVIDIASMI,
+		runNVIDIALoop:     runNVIDIALoop,
+		dxgPath:           "/dev/dxg",
 		nvidiaBreaker:     &sourceBreaker{name: "nvidia-smi"},
 	}
 	s.snapshot.Store(&Snapshot{})
@@ -334,13 +341,16 @@ func (s *Sampler) Start(ctx context.Context) {
 				s.rebaseline(ctx)
 			}
 			s.sample(ctx)
-			if s.rest {
-				timer.Reset(max(s.interval, idleInterval))
-			} else {
-				timer.Reset(s.interval)
-			}
+			timer.Reset(s.sampleInterval())
 		}
 	}()
+}
+
+func (s *Sampler) sampleInterval() time.Duration {
+	if s.rest {
+		return max(s.interval, idleInterval)
+	}
+	return s.interval
 }
 
 // rebaseline starts the window the next sample's rates cover. CPU, network and

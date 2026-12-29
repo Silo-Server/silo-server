@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/oklog/ulid/v2"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 // ReleaseRepository owns episode_availability, notification_library_seed_state,
@@ -81,6 +83,9 @@ const presentEpisodeFileSQL = `EXISTS (
 // RecordAvailabilityForLibrary inserts episode_availability rows for every
 // episode currently present in the library (one-way, idempotent) and, when
 // emitEvents is true, creates release events for the newly inserted rows.
+// Known episodes are left out before the insert, so an unchanged library writes
+// and locks nothing. All four availability inserts go in ID order, so
+// overlapping scans wait for each other instead of deadlocking.
 // Returns (availability rows inserted, release events created).
 func (r *ReleaseRepository) RecordAvailabilityForLibrary(ctx context.Context, libraryID int, emitEvents bool) (int, int, error) {
 	query := `
@@ -92,6 +97,11 @@ func (r *ReleaseRepository) RecordAvailabilityForLibrary(ctx context.Context, li
 		JOIN episodes e ON e.content_id = el.episode_id
 		WHERE el.media_folder_id = $1
 		  AND ` + availabilityOrdinalGuard + `
+		  AND NOT EXISTS (
+			SELECT 1 FROM episode_availability known
+			WHERE known.library_id = el.media_folder_id AND known.episode_id = el.episode_id
+		  )
+		ORDER BY e.content_id
 		ON CONFLICT DO NOTHING` + availabilityReturning
 	return r.recordAvailability(ctx, libraryID, emitEvents, query, []any{libraryID})
 }
@@ -111,18 +121,31 @@ func (r *ReleaseRepository) RecordAvailabilityForPaths(ctx context.Context, libr
 		scopeConds = append(scopeConds,
 			fmt.Sprintf("(mf.file_path = $%d OR starts_with(mf.file_path, $%d || '/'))", idx, idx))
 	}
+	// A multi-episode file links only to its first episode. Use the same
+	// file-number mapping as the scanner for every later episode it serves.
 	query := `
+		WITH scoped AS MATERIALIZED (
+			SELECT mf.id, mf.episode_id, mf.multi_episode_end > mf.multi_episode_start AS spans
+			FROM media_files mf
+			WHERE mf.media_folder_id = $1
+			  AND mf.missing_since IS NULL
+			  AND mf.episode_id IS NOT NULL
+			  AND (` + strings.Join(scopeConds, " OR ") + `)
+		)
 		INSERT INTO episode_availability
 			(library_id, episode_id, series_id, season_number, episode_number, episode_key)
-		SELECT DISTINCT mf.media_folder_id, e.content_id, e.series_id, e.season_number, e.episode_number,
+		SELECT $1, e.content_id, e.series_id, e.season_number, e.episode_number,
 		       ` + availabilityKeyExpr + `
-		FROM media_files mf
-		JOIN episodes e ON e.content_id = mf.episode_id
-		WHERE mf.media_folder_id = $1
-		  AND mf.missing_since IS NULL
-		  AND mf.episode_id IS NOT NULL
+		FROM episodes e
+		WHERE e.content_id IN (
+			SELECT episode_id FROM scoped
+			UNION ALL
+			SELECT spanned.content_id FROM scoped src
+			CROSS JOIN LATERAL (` + catalog.SpannedEpisodesSQL("mf.id = src.id") + `) spanned
+			WHERE src.spans
+		)
 		  AND ` + availabilityOrdinalGuard + `
-		  AND (` + strings.Join(scopeConds, " OR ") + `)
+		ORDER BY e.content_id
 		ON CONFLICT DO NOTHING` + availabilityReturning
 	return r.recordAvailability(ctx, libraryID, emitEvents, query, args)
 }
@@ -236,6 +259,11 @@ func (r *ReleaseRepository) RecordItemAvailabilityForLibrary(ctx context.Context
 			FROM media_item_libraries mil
 			JOIN media_items mi ON mi.content_id = mil.content_id AND mi.type = $2
 			WHERE mil.media_folder_id = $1
+			  AND NOT EXISTS (
+				SELECT 1 FROM movie_availability known
+				WHERE known.library_id = mil.media_folder_id AND known.item_id = mil.content_id
+			  )
+			ORDER BY mi.content_id
 			ON CONFLICT (library_id, item_id) DO NOTHING
 			RETURNING item_id, available_at`
 	} else {
@@ -245,6 +273,11 @@ func (r *ReleaseRepository) RecordItemAvailabilityForLibrary(ctx context.Context
 			FROM media_item_libraries mil
 			JOIN media_items mi ON mi.content_id = mil.content_id AND mi.type = $2
 			WHERE mil.media_folder_id = $1
+			  AND NOT EXISTS (
+				SELECT 1 FROM item_availability known
+				WHERE known.library_id = mil.media_folder_id AND known.item_id = mil.content_id AND known.kind = $3
+			  )
+			ORDER BY mi.content_id
 			ON CONFLICT (library_id, item_id, kind) DO NOTHING
 			RETURNING item_id, available_at`
 		args = append(args, k.Kind)
@@ -284,6 +317,7 @@ func (r *ReleaseRepository) RecordItemAvailabilityForPaths(ctx context.Context, 
 		  AND mf.episode_id IS NULL
 		  AND mf.content_id IS NOT NULL
 		  AND (` + strings.Join(scopeConds, " OR ") + `)
+		ORDER BY mi.content_id
 		ON CONFLICT ` + insertCols + ` DO NOTHING
 		RETURNING item_id, available_at`
 	return r.recordItemAvailability(ctx, k, libraryID, emitEvents, query, args)
@@ -408,8 +442,20 @@ type newAvailability struct {
 // that are releases, and inserts the optional release events in one short
 // transaction, so an event is never created without its availability fact.
 // Rows are marked released whenever the library is seeded, whether or not
-// release events are enabled: Next Up orders by released_at too.
-func (r *ReleaseRepository) recordAvailability(ctx context.Context, libraryID int, emitEvents bool, query string, args []any) (int, int, error) {
+// release events are enabled: Next Up and Returning Shows read released_at too.
+//
+// Overlapping scans and an episode renumber can write the same episodes in
+// another order and deadlock. The ingest does not run detection again, so the
+// transaction is retried here rather than losing its releases.
+func (r *ReleaseRepository) recordAvailability(ctx context.Context, libraryID int, emitEvents bool, query string, args []any) (inserted, events int, err error) {
+	err = catalog.RetryOnDeadlock(ctx, func() error {
+		inserted, events, err = r.recordAvailabilityOnce(ctx, libraryID, emitEvents, query, args)
+		return err
+	})
+	return inserted, events, err
+}
+
+func (r *ReleaseRepository) recordAvailabilityOnce(ctx context.Context, libraryID int, emitEvents bool, query string, args []any) (int, int, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return 0, 0, fmt.Errorf("begin availability tx: %w", err)

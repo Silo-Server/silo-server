@@ -87,8 +87,8 @@ func CompressExcept(skip func(*http.Request) bool, types ...string) func(http.Ha
 // removed from the header, so a recoverer outside the compressor can still
 // answer an empty 500, and net/http can abort the connection on
 // http.ErrAbortHandler. A recoverer inside the compressor cannot replace a
-// response the compressor has already decided on: as without the compressor,
-// its 500 is ignored and what the handler wrote is sent.
+// response the compressor has already decided on, so it must break the
+// connection instead of returning, as the native listener's does.
 func CompressWithExclusions(skipRequest func(*http.Request) bool, skipResponse func(*http.Request, http.Header) bool, types ...string) func(http.Handler) http.Handler {
 	if len(types) == 0 {
 		types = defaultCompressibleTypes
@@ -213,8 +213,9 @@ type compressWriter struct {
 
 func (w *compressWriter) WriteHeader(status int) {
 	// Informational statuses precede the final header and decide nothing;
-	// net/http would keep the first final status.
-	if w.decided || status < http.StatusOK {
+	// net/http would keep the first final status. It rejects a code over 999
+	// with a panic, which holding the response would put off.
+	if w.decided || status < http.StatusOK || status > 999 {
 		if !w.holding() {
 			w.ResponseWriter.WriteHeader(status)
 		}
@@ -463,26 +464,30 @@ func (w *compressWriter) release() {
 		return
 	}
 	if w.holding() {
-		h := w.Header()
-		for _, k := range abandonedFields {
-			h.Del(k)
-		}
-		for k := range h {
-			if strings.HasPrefix(k, http.TrailerPrefix) {
-				delete(h, k)
-			}
-		}
+		DropBodyFields(w.Header())
 	}
 	w.held, w.header = nil, nil
 	releaseHeldBody(b)
 }
 
-// abandonedFields are the header fields release removes from a held response
-// that a panic abandoned.
+// DropBodyFields removes from h the fields that describe a body a panic left
+// unsent, so a recoverer's 500 does not claim them.
+func DropBodyFields(h http.Header) {
+	for _, k := range abandonedFields {
+		h.Del(k)
+	}
+	for k := range h {
+		if strings.HasPrefix(k, http.TrailerPrefix) {
+			delete(h, k)
+		}
+	}
+}
+
+// abandonedFields are the header fields DropBodyFields removes.
 var abandonedFields = [...]string{
-	"Cache-Control", "Content-Disposition", "Content-Encoding", "Content-Language",
-	"Content-Length", "Content-Location", "Content-Type", "ETag", "Expires",
-	"Last-Modified", "Trailer",
+	"Accept-Ranges", "Cache-Control", "Content-Disposition", "Content-Encoding",
+	"Content-Language", "Content-Length", "Content-Location", "Content-Range",
+	"Content-Type", "ETag", "Expires", "Last-Modified", "Location", "Trailer",
 }
 
 // releaseHeldBody returns b to its pool. The pooled encoder still points at b

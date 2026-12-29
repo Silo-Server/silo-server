@@ -13,7 +13,9 @@ import type { BrowseSelection } from "./BrowseShelf";
 export interface CandidateChoice {
   content_id: string;
   content_type: "movie" | "episode";
+  /** As stored; the suggestion sends it. */
   title: string;
+  episode_number?: number | null;
   subtitle: string;
   poster_url: string;
   library_id?: number;
@@ -109,6 +111,7 @@ function CandidateBody({
       content_id: choice.episode.content_id,
       content_type: "episode",
       title: choice.episode.title,
+      episode_number: choice.episode.episode_number,
       subtitle: `${choice.series.title} · ${episodeSubtitle(
         choice.series.episode_labels,
         choice.episode.air_date,

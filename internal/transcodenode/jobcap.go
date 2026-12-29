@@ -73,6 +73,12 @@ type jobSlot struct {
 func (s *Server) admitJob(kind nodepool.JobKind) (*jobSlot, bool) {
 	s.admission.Lock()
 	defer s.admission.Unlock()
+	return s.admitJobLocked(kind)
+}
+
+// admitJobLocked reserves a job slot under the cap. The caller holds
+// s.admission.
+func (s *Server) admitJobLocked(kind nodepool.JobKind) (*jobSlot, bool) {
 	if s.fullLocked() {
 		return nil, false
 	}
@@ -119,10 +125,18 @@ func (s *Server) countJob(slot *jobSlot, kind nodepool.JobKind) {
 	}
 	s.admission.Lock()
 	defer s.admission.Unlock()
-	if slot.done {
-		return
+	s.countJobLocked(slot, kind)
+}
+
+// countJobLocked moves slot (when non-nil) from admitted to activeJobs and
+// jobKinds. The caller holds s.admission.
+func (s *Server) countJobLocked(slot *jobSlot, kind nodepool.JobKind) {
+	if slot != nil {
+		if slot.done {
+			return
+		}
+		s.unadmitLocked(slot)
 	}
-	s.unadmitLocked(slot)
 	s.activeJobs.Add(1)
 	s.jobKinds.add(kind, 1)
 }
@@ -288,28 +302,11 @@ type continuation struct {
 	done              bool
 }
 
-// claimContinuation reports whether work for playbackSessionID continues a
-// job this node holds, and holds that allowance for the caller: an HLS
-// session or progressive remux the node runs for that playback session (a
-// quality switch or replan starts a new transport for the same session), or
-// a remux it served within continuationWindow. Such work is not refused at
-// the cap; the planner counts it as the same job.
-//
-// Only one transport may overlap the one it replaces. The transports the
-// node runs for the playback session and the allowances already granted and
-// not yet registered are counted together, under the admission lock, so
-// starts arriving together for one playback session cannot all pass: a
-// playback session with two is not continuing anything, and a third
-// transport is new work that needs a slot. Naming one playback session over
-// and over therefore cannot run the node past its cap by more than one
-// process per session. The caller releases the allowance once its transport
-// is registered, and on every other return.
-func (s *Server) claimContinuation(playbackSessionID string, now time.Time) (*continuation, bool) {
-	if playbackSessionID == "" {
-		return nil, false
-	}
+// runningTransportsLocked counts the HLS sessions and progressive remuxes
+// currently registered for playbackSessionID. The caller holds s.mu (read or
+// write).
+func (s *Server) runningTransportsLocked(playbackSessionID string) int {
 	running := 0
-	s.mu.RLock()
 	for _, identity := range s.identities {
 		if identity.playbackSessionID == playbackSessionID {
 			running++
@@ -320,17 +317,48 @@ func (s *Server) claimContinuation(playbackSessionID string, now time.Time) (*co
 			running++
 		}
 	}
-	s.mu.RUnlock()
+	return running
+}
+
+// continuesHeldJobLocked reports whether playbackSessionID currently has a
+// running transport on this node or a progressive remux served within
+// continuationWindow. The caller holds s.mu (read or write) and s.admission.
+func (s *Server) continuesHeldJobLocked(playbackSessionID string, now time.Time) bool {
+	if playbackSessionID == "" {
+		return false
+	}
+	if s.runningTransportsLocked(playbackSessionID) > 0 {
+		return true
+	}
+	last, ok := s.remuxSeen[playbackSessionID]
+	return ok && now.Sub(last) < continuationWindow
+}
+
+// claimContinuation reports whether work for playbackSessionID continues a
+// job this node holds, and holds that allowance for the caller: an HLS
+// session or progressive remux the node runs for that playback session (a
+// quality switch or replan starts a new transport for the same session), or
+// a remux it served within continuationWindow. Such work is not refused at
+// the cap; the planner counts it as the same job.
+//
+// Only one transport may overlap the one it replaces. Both s.mu and
+// s.admission are held together (always in that order) while counting
+// running transports and checking s.continuing, so a concurrent start cannot
+// read a stale running count before an in-flight continuation registers and
+// releases its allowance. An allowance is not itself a held job: once the
+// transport it was granted against has ended, it backs no other start.
+// Naming one playback session over and over therefore cannot run the node
+// past its cap by more than one process per session, or two when both
+// reconnect to a remux that has ended. The caller releases the allowance
+// once its transport is registered, and on every other return.
+func (s *Server) claimContinuation(playbackSessionID string, now time.Time) (*continuation, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	s.admission.Lock()
 	defer s.admission.Unlock()
-	held := running + s.continuing[playbackSessionID]
-	switch {
-	case held > 1:
+	if !s.continuesHeldJobLocked(playbackSessionID, now) ||
+		s.runningTransportsLocked(playbackSessionID)+s.continuing[playbackSessionID] > 1 {
 		return nil, false
-	case held == 0:
-		if last, ok := s.remuxSeen[playbackSessionID]; !ok || now.Sub(last) >= continuationWindow {
-			return nil, false
-		}
 	}
 	if s.continuing == nil {
 		s.continuing = make(map[string]int)
@@ -339,23 +367,89 @@ func (s *Server) claimContinuation(playbackSessionID string, now time.Time) (*co
 	return &continuation{s: s, playbackSessionID: playbackSessionID}, true
 }
 
+// startAdmission holds the job-cap state reserved for a /transcode/start
+// request until it registers its session or returns.
+type startAdmission struct {
+	slot     *jobSlot
+	overlap  *continuation
+	hostedID bool
+}
+
+func (a startAdmission) release() {
+	a.slot.release()
+	a.overlap.release()
+}
+
 // admitStart admits a start under the job cap. One that replaces a session
 // the node runs, or that holds the overlap allowance of its playback session,
-// continues a job and takes no slot; any other is new work. release gives
-// back whatever was held and is called once the start has registered its
-// session or failed. It reports false at the cap.
-func (s *Server) admitStart(req TranscodeStartRequest, now time.Time) (slot *jobSlot, release func(), ok bool) {
+// continues a job and takes no slot; any other is new work. When hostedID or
+// overlap is set, handleStart rechecks before spawning and atomically at
+// registration so a stale exemption takes a slot or is refused at capacity.
+func (s *Server) admitStart(req TranscodeStartRequest, now time.Time) (startAdmission, bool) {
 	if s.hostsSession(req.SessionID) {
-		return nil, func() {}, true
+		return startAdmission{hostedID: true}, true
 	}
+	return s.admitStartWithoutHost(req, now)
+}
+
+func (s *Server) admitStartWithoutHost(req TranscodeStartRequest, now time.Time) (startAdmission, bool) {
 	if overlap, continues := s.claimContinuation(req.PlaybackSessionID, now); continues {
-		return nil, overlap.release, true
+		return startAdmission{overlap: overlap}, true
 	}
-	slot, ok = s.admitJob(startJobKind(req))
+	slot, ok := s.admitJob(startJobKind(req))
 	if !ok {
-		return nil, nil, false
+		return startAdmission{}, false
 	}
-	return slot, slot.release, true
+	return startAdmission{slot: slot}, true
+}
+
+// recheckStartAdmission verifies, once handleStart holds the session
+// lifecycle lock and sees no existing session for req.SessionID, that a
+// continuation or same-ID exemption is still backed by a held job before
+// spawning FFmpeg. If the held job ended, it takes a normal job slot or
+// returns false at capacity.
+func (s *Server) recheckStartAdmission(admission startAdmission, req TranscodeStartRequest, now time.Time) (startAdmission, bool) {
+	if admission.slot != nil {
+		return admission, true
+	}
+	if admission.hostedID {
+		return s.admitStartWithoutHost(req, now)
+	}
+	if admission.overlap != nil {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		s.admission.Lock()
+		defer s.admission.Unlock()
+		if s.continuesHeldJobLocked(req.PlaybackSessionID, now) {
+			return admission, true
+		}
+		admission.overlap.releaseLocked()
+		slot, ok := s.admitJobLocked(startJobKind(req))
+		if !ok {
+			return startAdmission{}, false
+		}
+		return startAdmission{slot: slot}, true
+	}
+	return admission, true
+}
+
+// commitRegistrationLocked atomically hands off a start's or remux's
+// admission to activeJobs in the same critical section that registers the
+// transport. The caller holds s.mu.Lock() and s.admission.Lock().
+//
+// When admitted through an overlap continuation, it verifies that the job
+// being continued is still held; if that job ended before registration, it
+// consumes capacity under the cap or returns false when full.
+func (s *Server) commitRegistrationLocked(slot *jobSlot, overlap *continuation, playbackSessionID string, kind nodepool.JobKind, now time.Time) bool {
+	if slot == nil {
+		stillHeld := overlap != nil && s.continuesHeldJobLocked(playbackSessionID, now)
+		overlap.releaseLocked()
+		if !stillHeld && s.fullLocked() {
+			return false
+		}
+	}
+	s.countJobLocked(slot, kind)
+	return true
 }
 
 // release gives the allowance back; nil and repeated calls do nothing.
@@ -365,7 +459,12 @@ func (c *continuation) release() {
 	}
 	c.s.admission.Lock()
 	defer c.s.admission.Unlock()
-	if c.done {
+	c.releaseLocked()
+}
+
+// releaseLocked gives the allowance back. The caller holds c.s.admission.
+func (c *continuation) releaseLocked() {
+	if c == nil || c.done {
 		return
 	}
 	c.done = true
@@ -406,6 +505,11 @@ func jobCapRefusalHeaders() map[string]*huma.Param {
 		"Retry-After": {Schema: &huma.Schema{Type: huma.TypeString}, Description: "Seconds, with the refusal header."},
 	}
 }
+
+// continuedJobNote ends the sentence naming the starts or remuxes that continue
+// a job: claimContinuation lets them past the cap before the source opens, and
+// commitRegistrationLocked checks them again.
+const continuedJobNote = " continues a job the node holds and skips the cap on arrival; one transport may overlap another. A request that skipped the cap is checked again before registering: if the playback session has neither a running transport nor a progressive remux served in the last ten minutes, the request needs a free slot like other new work and is refused at the cap."
 
 // withJobCapRefusal adds the refusal headers to an operation's 503 and notes
 // the cap in its description.

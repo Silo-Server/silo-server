@@ -40,9 +40,12 @@ const (
 // submission settles. contributionSupersededReason is the skip reason for a
 // payload the file's current state no longer gives: a later save or
 // detection replaced the marker, or the file's duration or IDs changed.
+// contributionNotWholeReason tells an admin who asked to send the marker why
+// it was not sent.
 const (
 	contributionInFlightReason   = "another submission for this item is in flight"
 	contributionSupersededReason = "the file changed since this marker was read"
+	contributionNotWholeReason   = "markers can only be shared for a file containing one complete movie or episode"
 )
 
 // ContributeOptions scopes a contribution run.
@@ -586,6 +589,9 @@ func (s *ContributionService) contributeSegment(
 	}
 	if errors.Is(err, errContributionInFlight) {
 		return ContributionOutcome{Provider: providerID, Segment: seg.kind, Status: OutcomeStatusSkipped, Reason: contributionInFlightReason}, true
+	}
+	if errors.Is(err, errContributionNotWhole) {
+		return ContributionOutcome{Provider: providerID, Segment: seg.kind, Status: OutcomeStatusSkipped, Reason: contributionNotWholeReason}, true
 	}
 	if errors.Is(err, errContributionSuperseded) {
 		return ContributionOutcome{Provider: providerID, Segment: seg.kind, Status: OutcomeStatusSkipped, Reason: contributionSupersededReason}, true

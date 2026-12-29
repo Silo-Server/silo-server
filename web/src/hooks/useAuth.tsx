@@ -3,6 +3,7 @@ import { endSessionWithProvider } from "@/api/v2/providerLogout";
 import { clearSignedOut, markSignedOut, markSessionEnded } from "@/lib/externalSignIn";
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 import {
   ApiClientError,
   bootstrapAccessToken,
@@ -14,6 +15,7 @@ import {
   onProfileUnverified,
   onRoleChanged,
   onSessionRejected,
+  onSessionReplaced,
   refreshAuthentication,
   setAccessToken,
   setProfileId,
@@ -21,8 +23,9 @@ import {
   setRefreshToken,
   type SessionIdentitySnapshot,
 } from "@/api/client";
-import { endProfileEpoch, storage } from "@/utils/storage";
+import { endProfileEpoch, rereadProfileChoice, storage } from "@/utils/storage";
 import { forgetBandwidthEstimate } from "@/player/bandwidth-readings";
+import { forgetTVState } from "@/hooks/queries/tv";
 import { isProfileLaunchPending } from "@/lib/profileLaunch";
 import type { LoginResponse, Profile, User } from "@/api/types";
 import { v2, V2ProblemError, type V2Result } from "@/api/v2/request";
@@ -36,10 +39,11 @@ import {
 import { queryClient } from "@/lib/query-client";
 import { authProviderQueryOptions } from "@/hooks/queries/authProviders";
 import { homeLayoutQueryOptions } from "@/hooks/queries/sections";
+import { useFollowOtherTabs } from "@/hooks/useFollowOtherTabs";
 import {
   clearStoredImpersonationAdminSession,
   loadStoredImpersonationAdminSession,
-  saveStoredImpersonationAdminSession,
+  preserveImpersonationAdminSession,
   type StoredImpersonationAdminSession,
 } from "@/lib/impersonationSession";
 
@@ -54,10 +58,6 @@ interface AuthState {
   loading: boolean;
   setupLoading: boolean;
   setupRequired: boolean;
-  /** The first-run wizard was finished on this server; /setup must not reopen. */
-  setupCompleted: boolean;
-  /** Re-reads the public setup status, e.g. after the wizard records completion. */
-  refreshSetupStatus: () => Promise<void>;
   providers: AuthProviderOption[];
   /** Re-reads the server's current sign-in providers and local-password policy. */
   refreshSignInProviders: () => Promise<void>;
@@ -84,6 +84,7 @@ interface AuthState {
   completeLogin: (data: LoginResponse) => void;
   setupInitialUser: (username: string, email: string, password: string) => Promise<void>;
   signup: (username: string, email: string, password: string, inviteCode: string) => Promise<void>;
+  /** Throws, keeping this session, when another account is signed in to the browser. */
   beginImpersonation: (data: LoginResponse, returnPath: string) => void;
   /** Resolves false when a sign-out or another sign-in overtook it, leaving that session alone. */
   endImpersonation: () => Promise<boolean>;
@@ -111,6 +112,12 @@ const AuthContext = createContext<AuthState | null>(null);
 function prefetchStartupHome() {
   if (window.location.pathname !== "/" || !storage.get(storage.KEYS.PROFILE_ID)) return;
   void queryClient.prefetchQuery(homeLayoutQueryOptions(queryClient));
+}
+
+/** Empties the query cache for another account or profile, with what Live TV heard of the lineup in it. */
+function clearAccountCache() {
+  queryClient.clear();
+  forgetTVState(queryClient);
 }
 
 export function getBootstrapProfile(profiles: Profile[]): Profile | null {
@@ -319,7 +326,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [setupLoading, setSetupLoading] = useState(true);
   const [setupRequired, setSetupRequired] = useState(false);
-  const [setupCompleted, setSetupCompleted] = useState(false);
   // Public discovery is fetched explicitly at boot and when a sign-in surface
   // needs it. Clearing account caches must not start another public read.
   const providerQuery = useQuery({ ...authProviderQueryOptions(), enabled: false }, queryClient);
@@ -349,7 +355,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     try {
       const restoredProfile = JSON.parse(savedProfile) as Profile;
-      if (restoredProfile.id) {
+      // Restoring is not choosing: writing the id again would make it the
+      // remembered profile over one picked in another tab during this restore.
+      if (restoredProfile.id && restoredProfile.id !== storage.get(storage.KEYS.PROFILE_ID)) {
         setProfileId(restoredProfile.id);
       }
       setProfile(restoredProfile);
@@ -376,7 +384,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // cache before the new one renders, so the new account's reads start on
       // an empty cache instead of being thrown away a render later.
       if (signedInUserIdRef.current !== null && signedInUserIdRef.current !== data.user.id) {
-        queryClient.clear();
+        clearAccountCache();
         // The connection speed the server kept for the old account is not this one's.
         forgetBandwidthEstimate();
       }
@@ -401,7 +409,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessionRestoreUnavailable(false);
     endProfileEpoch();
     clearProfile();
-    queryClient.clear();
+    clearAccountCache();
     // A speed reading from before a sign-out is discarded.
     forgetBandwidthEstimate();
     setUser(null);
@@ -409,29 +417,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [clearProfile]);
 
   const clearAuthState = useCallback(() => {
-    clearActiveAuthState();
+    // Cleared first: clearActiveAuthState tells the other tabs, and one that
+    // still found the administrator's session would restore it.
     clearStoredImpersonationAdminSession();
+    clearActiveAuthState();
   }, [clearActiveAuthState]);
 
   // Bumped by each boot restore run; a run whose number is no longer current
   // stops applying results and does not end the loading state.
   const restoreRunRef = useRef(0);
   // Drops this tab's session from memory only and restores the browser's
-  // stored session, as a reload would. Used when another tab has taken over
-  // the stored session, which this tab must neither clear nor overwrite.
+  // stored session, as a reload would. Used when another tab has replaced or
+  // removed the stored session, which this tab must neither clear nor overwrite.
   const followBrowserSession = useCallback(() => {
     restoreRunRef.current += 1;
     setAccessToken(null);
-    // The profile proof in memory is this tab's; take the stored one, as a
-    // page load does. The stored value itself is left as it is.
+    // The profile and its proof in memory are this tab's; take the stored
+    // ones, as a page load does. The stored values are left as they are.
+    rereadProfileChoice();
     setProfileToken(storage.get(storage.KEYS.PROFILE_TOKEN));
-    queryClient.clear();
+    // With no session left to restore, the login page must not send this tab
+    // to the provider, which could undo a sign-out made in the other tab.
+    if (storage.get(storage.KEYS.REFRESH_TOKEN) || loadStoredImpersonationAdminSession()) {
+      clearSignedOut();
+    } else {
+      markSignedOut();
+    }
+    clearAccountCache();
+    // An open notice's Undo or Try again would run as the session followed here.
+    toast.dismiss();
     setProfile(null);
     setUser(null);
     setSessionRestoreUnavailable(false);
     setLoading(true);
     setRestoreAttempt((attempt) => attempt + 1);
   }, []);
+
+  useEffect(() => {
+    onSessionReplaced(followBrowserSession);
+    return () => onSessionReplaced(null);
+  }, [followBrowserSession]);
 
   // The preserved administrator tokens are a copy taken before the account
   // read, so a sign-out or sign-in during it does not reach them: isCurrent
@@ -476,12 +501,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           followBrowserSession();
           return true;
         }
-        endProfileEpoch();
-        clearProfile();
-        queryClient.clear();
         setAccessToken(restoredSession.accessToken);
         setRefreshToken(restoredSession.refreshToken);
         clearStoredImpersonationAdminSession();
+        endProfileEpoch();
+        clearProfile();
+        clearAccountCache();
         setUser(restoredSession.user);
         setSetupRequired(false);
         return true;
@@ -508,20 +533,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const beginImpersonation = useCallback(
     (data: LoginResponse, returnPath: string) => {
-      const accessToken = getAccessToken();
-      const refreshToken = storage.get(storage.KEYS.REFRESH_TOKEN);
-
-      if (accessToken && refreshToken) {
-        saveStoredImpersonationAdminSession({
-          accessToken,
-          refreshToken,
+      try {
+        preserveImpersonationAdminSession(
+          getAccessToken(),
+          storage.get(storage.KEYS.REFRESH_TOKEN),
           returnPath,
-        });
-      } else {
-        clearStoredImpersonationAdminSession();
+        );
+      } catch (error) {
+        // The server already opened the viewing session, which nothing will use.
+        void endSessionWithProvider(data.access_token, undefined, { withProvider: false });
+        throw error;
       }
 
-      queryClient.clear();
+      clearAccountCache();
       applyAuthenticatedUser(data, {
         preserveStoredImpersonationAdminSession: true,
       });
@@ -545,15 +569,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, [clearActiveAuthState, followBrowserSession, restoreAdminUser]);
 
-  const refreshSetupStatus = useCallback(async () => {
-    try {
-      const status = await v2("GET /api/v2/system/setup");
-      setSetupRequired(status.needs_setup);
-      setSetupCompleted(status.wizard_completed === true);
-    } catch {
-      // Keep the last known status; the next app load re-reads it.
-    }
-  }, []);
+  useFollowOtherTabs(followBrowserSession);
 
   const endSession = useCallback(
     (withProvider: boolean) => {
@@ -596,7 +612,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProfileId(p.id);
       setProfileToken(profileToken ?? null);
       if (profileChanged) {
-        queryClient.clear();
+        clearAccountCache();
       }
       storage.set(storage.KEYS.CURRENT_PROFILE, JSON.stringify(p));
       setProfile(p);
@@ -653,8 +669,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async function loadSetupStatus() {
       try {
         // Independent reads: a failed provider list must not blank the setup
-        // status, or an admin visiting /setup during that outage would see
-        // the finished wizard again.
+        // status, or a new server would open on sign-in.
         const [status] = await Promise.allSettled([
           v2("GET /api/v2/system/setup"),
           queryClient.fetchQuery(authProviderQueryOptions()),
@@ -664,10 +679,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         if (status.status === "fulfilled") {
           setSetupRequired(status.value.needs_setup);
-          setSetupCompleted(status.value.wizard_completed === true);
         } else {
           setSetupRequired(false);
-          setSetupCompleted(false);
         }
       } finally {
         if (!cancelled) {
@@ -736,6 +749,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             if (superseded()) {
               return;
             }
+            // Another tab signed out during the restore. As in
+            // followBrowserSession, the login page must not undo that.
+            if (!storage.get(storage.KEYS.REFRESH_TOKEN)) markSignedOut();
             setAccessToken(null);
             setRefreshToken(null);
           },
@@ -902,8 +918,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         setupLoading,
         setupRequired,
-        setupCompleted,
-        refreshSetupStatus,
         providers,
         refreshSignInProviders,
         sessionRestoreUnavailable,

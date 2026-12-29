@@ -159,3 +159,46 @@ func randomPoints(n int, seed, stream uint64) []uint32 {
 	}
 	return points
 }
+
+// A season with no shared theme exhausts both the neighbor and fallback
+// searches. Leave room for bookkeeping in unoptimized builds, but catch
+// a return to allocating histograms and distances for each pair.
+func TestUnmatchedSeasonReusesComparisonBuffers(t *testing.T) {
+	const files = 24
+	inputs := make([]fingerprintInput, files)
+	for i := range inputs {
+		inputs[i] = fingerprintInput{
+			Candidate: Candidate{FileID: i + 1, EpisodeID: fmt.Sprintf("ep%d", i+1), EpisodeNumber: i + 1, DurationSeconds: 1200},
+			Points:    randomPoints(500, uint64(i), 7),
+		}
+	}
+	profile := introProfile(DefaultConfig("ffmpeg"))
+	allocs := testing.AllocsPerRun(3, func() {
+		if votes := collectSeasonPairVotes(inputs, profile); len(votes) != 0 {
+			t.Fatal("unrelated fingerprints produced matches")
+		}
+	})
+	const pairs = files * (files - 1) / 2
+	if allocs >= 2*pairs {
+		t.Errorf("unmatched season took %.0f allocations for %d pairs, want fewer than two per pair", allocs, pairs)
+	}
+
+	// An unrelated target also exhausts the search through short intro anchors.
+	var anchors []introAnchor
+	for _, input := range inputs[:anchorMaximumAttempts] {
+		anchor, ok := newIntroAnchor(input, Segment{Start: 20, End: 30})
+		if !ok {
+			t.Fatal("anchor has no template")
+		}
+		anchors = append(anchors, anchor)
+	}
+	allocs = testing.AllocsPerRun(3, func() {
+		if placed := transferAnchorIntros(inputs, anchors, profile); len(placed) != 0 {
+			t.Fatal("unrelated fingerprints produced anchor placements")
+		}
+	})
+	attempts := len(anchors) * (files - len(anchors))
+	if allocs >= 2*float64(attempts) {
+		t.Errorf("anchor transfer took %.0f allocations for %d attempts, want fewer than two per attempt", allocs, attempts)
+	}
+}

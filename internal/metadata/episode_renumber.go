@@ -456,11 +456,19 @@ func (s *MetadataService) freeTakenEpisodeIDs(ctx context.Context, episodes []*m
 
 // renumberSeriesEpisodes moves the series' stored episode rows to the
 // numbers targets give them (planEpisodeRenumber, applyEpisodeRenumber), in
-// one transaction.
+// one transaction. A scan recording the same episodes' availability can
+// deadlock with it, and a failed renumber waits for the next refresh, so it is
+// retried.
 func (s *MetadataService) renumberSeriesEpisodes(ctx context.Context, seriesID string, seasons []SeasonResult, targets []EpisodeResult, structureKey string) error {
 	if s.dbPool == nil {
 		return nil
 	}
+	return catalog.RetryOnDeadlock(ctx, func() error {
+		return s.renumberSeriesEpisodesOnce(ctx, seriesID, seasons, targets, structureKey)
+	})
+}
+
+func (s *MetadataService) renumberSeriesEpisodesOnce(ctx context.Context, seriesID string, seasons []SeasonResult, targets []EpisodeResult, structureKey string) error {
 	tx, err := s.dbPool.BeginTx(ctx, episodeOrderTxOptions)
 	if err != nil {
 		return fmt.Errorf("renumber: begin: %w", err)
@@ -499,6 +507,14 @@ func (s *MetadataService) renumberSeriesEpisodes(ctx context.Context, seriesID s
 		return fmt.Errorf("renumber: list episodes of %s: %w", seriesID, err)
 	}
 	plan := planEpisodeRenumber(existing, targets, structureKey, episodeStructureOf(ctx).fileNumbers)
+	// A second merge can retire placeholders once the new numbers are
+	// known. Take both batches' session locks together, as a show removal does.
+	historyLocked := len(plan.Merges) > 0
+	if historyLocked {
+		if err := prepareEpisodeHistory(ctx, tx, seriesID, plan.Merges, existing); err != nil {
+			return err
+		}
+	}
 	// Duplicates go first: one may sit on the numbers a moving row takes.
 	if err := applyEpisodeMerges(ctx, tx, seriesID, plan.Merges); err != nil {
 		return err
@@ -525,7 +541,7 @@ func (s *MetadataService) renumberSeriesEpisodes(ctx context.Context, seriesID s
 	// Moved rows took their files along; files named by number go back to
 	// the episode their names give. This also runs when nothing moved, so a
 	// refresh repairs links an earlier order left behind.
-	relinked, retired, err := s.relinkSeriesFiles(ctx, tx, seriesID)
+	relinked, retired, err := s.relinkSeriesFiles(ctx, tx, seriesID, historyLocked)
 	if err != nil {
 		return err
 	}
@@ -552,32 +568,77 @@ func (s *MetadataService) renumberSeriesEpisodes(ctx context.Context, seriesID s
 	return nil
 }
 
+// prepareEpisodeHistory locks files before sessions, as a playback stop
+// does. A fresh statement then sees stops committed while we waited. A
+// series-only play can depend on its file's old episode cutoff alone, so
+// preserve that removal on the play before any file changes episode.
+func prepareEpisodeHistory(ctx context.Context, tx pgx.Tx, seriesID string, merges []episodeMerge, existing []existingEpisode) error {
+	sources := make([]string, 0, len(merges))
+	for _, merge := range merges {
+		sources = append(sources, merge.From)
+	}
+	for _, ep := range existing {
+		if ep.Fallback {
+			sources = append(sources, ep.ContentID)
+		}
+	}
+	if _, err := tx.Exec(ctx, `
+		SELECT 1 FROM media_files f
+		WHERE f.episode_id = ANY($1::text[]) OR (f.content_id = $2 AND f.id IN (
+			SELECT media_file_id FROM admin_playback_history
+			WHERE media_item_id = $2 AND NOT history_removed
+		))
+		ORDER BY f.id FOR NO KEY UPDATE`, sources, seriesID); err != nil {
+		return fmt.Errorf("renumber: lock episode files: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		WITH locked AS (
+			SELECT h.session_id, h.media_item_id
+			FROM admin_playback_history h
+			WHERE h.media_item_id = ANY($1::text[]) OR (
+				h.media_item_id = $2 AND NOT h.history_removed AND EXISTS (
+					SELECT 1 FROM media_files f
+					JOIN episodes e ON e.content_id = f.episode_id AND e.series_id = $2
+					JOIN user_history_hidden_items c ON c.media_item_id = e.content_id
+					WHERE f.id = h.media_file_id AND f.content_id = $2 AND f.extra_id IS NULL
+					  AND c.user_id = h.user_id AND c.profile_id = h.profile_id
+					  AND h.started_at <= COALESCE(c.removed_before, c.hidden_before)
+				)
+			)
+			ORDER BY h.session_id FOR NO KEY UPDATE OF h
+		)
+		UPDATE admin_playback_history h SET history_removed = true
+		FROM locked l WHERE l.session_id = h.session_id AND l.media_item_id = $2`, sources, seriesID); err != nil {
+		return fmt.Errorf("renumber: preserve episode removals: %w", err)
+	}
+	return nil
+}
+
 // applyEpisodeMerges folds each duplicate row into the row of the same
-// episode, inside tx: user state moves (reattribute.MovePairs, after the
-// history cutoffs merge), files and library memberships relink to the
-// surviving row (a file keeps the numbers its name gives), and the duplicate
-// row is deleted.
+// episode inside a READ COMMITTED transaction. Files keep the numbers their
+// names give, and the duplicate's state and memberships follow its files.
 func applyEpisodeMerges(ctx context.Context, tx pgx.Tx, seriesID string, merges []episodeMerge) error {
 	if len(merges) == 0 {
 		return nil
 	}
 	pairs := make([]reattribute.IDPair, len(merges))
+	from, into := make([]string, len(merges)), make([]string, len(merges))
 	for i, merge := range merges {
 		pairs[i] = reattribute.IDPair{From: merge.From, To: merge.Into}
+		from[i], into[i] = merge.From, merge.Into
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE media_files f SET episode_id = e.content_id
+		FROM unnest($1::text[], $2::text[]) AS p(from_id, to_id)
+		JOIN episodes e ON e.content_id = p.to_id AND e.series_id = $3
+		WHERE f.episode_id = p.from_id`, from, into, seriesID); err != nil {
+		return fmt.Errorf("renumber merge: relink files of %s: %w", seriesID, err)
 	}
 	// MovePairs merges the watched-state cutoffs too.
 	if _, err := reattribute.MovePairs(ctx, tx, pairs); err != nil {
 		return fmt.Errorf("renumber merge: move user state: %w", err)
 	}
 	for _, merge := range merges {
-		if _, err := tx.Exec(ctx, `
-			UPDATE media_files f
-			SET episode_id = e.content_id
-			FROM episodes e
-			WHERE f.episode_id = $1 AND e.content_id = $2 AND e.series_id = $3`,
-			merge.From, merge.Into, seriesID); err != nil {
-			return fmt.Errorf("renumber merge: relink files of %s: %w", merge.From, err)
-		}
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO episode_libraries (episode_id, media_folder_id)
 			SELECT $2, media_folder_id FROM episode_libraries WHERE episode_id = $1
@@ -801,7 +862,7 @@ func seriesFileTitle(path string, libraryRoots ...string) string {
 // numbers name them (as an episode the file order lacks does). A scanner
 // placeholder keeps its slot, since its file is what it stands in for, but a
 // real episode named by the same numbers takes the slot from it.
-func (s *MetadataService) relinkSeriesFiles(ctx context.Context, tx pgx.Tx, seriesID string) (int, int, error) {
+func (s *MetadataService) relinkSeriesFiles(ctx context.Context, tx pgx.Tx, seriesID string, historyLocked bool) (int, int, error) {
 	files, err := s.loadSeriesFileLinks(ctx, tx, seriesID)
 	if err != nil || len(files) == 0 {
 		return 0, 0, err
@@ -845,6 +906,11 @@ func (s *MetadataService) relinkSeriesFiles(ctx context.Context, tx pgx.Tx, seri
 		return 0, 0, fmt.Errorf("relink: list episodes of %s: %w", seriesID, err)
 	}
 	relinks, merges := planFileRelinks(files, slots, fallback, unplaced)
+	if !historyLocked && len(relinks) > 0 {
+		if err := prepareEpisodeHistory(ctx, tx, seriesID, merges, nil); err != nil {
+			return 0, 0, err
+		}
+	}
 	if err := applyFileRelinks(ctx, tx, seriesID, relinks); err != nil {
 		return 0, 0, err
 	}

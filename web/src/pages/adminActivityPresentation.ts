@@ -2,6 +2,7 @@ import type { AdminSession } from "@/api/types";
 import { codeNumber, englishText, t, type TextValues } from "@/i18n";
 import type { MessageKey } from "@/locales/keys";
 import { formatClientVersion } from "@/lib/appVersion";
+import { episodeOwnTitle } from "@/lib/episodeCardLabels";
 import { formatLanguage } from "@/lib/languageNames";
 import { formatCodecLabel, titleOnlyNamesAudioFormat } from "@/lib/mediaFormat";
 import { formatDecimal } from "@/lib/numberFormat";
@@ -200,24 +201,6 @@ export function decisionBadgeClass(decision: string): string {
  */
 export function isJellyfinSession(session: Pick<AdminSession, "is_jellyfin_client">): boolean {
   return session.is_jellyfin_client === true;
-}
-
-export function formatPlaybackDecisionSummary(session: AdminSession): string {
-  const videoDecision = normalizeStreamDecision(session.video_decision || session.play_method);
-  const audioDecision = normalizeStreamDecision(
-    session.audio_decision || (session.transcode_audio ? "transcode" : session.play_method),
-  );
-
-  if (videoDecision && videoDecision === audioDecision) {
-    return videoDecision;
-  }
-  if (videoDecision === "transcode" || audioDecision === "transcode") {
-    return "transcode";
-  }
-  if (videoDecision === "copy" || audioDecision === "copy") {
-    return "copy";
-  }
-  return videoDecision || audioDecision || session.play_method || "";
 }
 
 export function formatTranscodeModeSummary(session: AdminSession): string | null {
@@ -652,6 +635,11 @@ export function summarizeActivity(sessions: AdminSession[]): ActivityTotals {
   return totals;
 }
 
+/** True when the session's media travels over Silo Direct, which is not direct play. */
+export function isSiloDirectSession(session: { media_transport?: string | null }): boolean {
+  return session.media_transport === "direct";
+}
+
 /**
  * Whether the route column says anything a row's location doesn't: some
  * session runs on or streams through a proxy or transcode node, uses a
@@ -740,9 +728,8 @@ export function getPlaybackSessionSubtitle(session: AdminSession): string | null
       season: codeNumber(session.season_number),
       episode: codeNumber(session.episode_number),
     });
-    return session.media_title
-      ? t("web.common.activity.subtitle.episodeTitle", { code, title: session.media_title })
-      : code;
+    const title = episodeOwnTitle(session.episode_number, session.media_title);
+    return title ? t("web.common.activity.subtitle.episodeTitle", { code, title }) : code;
   }
   if (session.media_type === "series" || session.media_type === "episode") {
     return t("web.common.activity.subtitle.series");
