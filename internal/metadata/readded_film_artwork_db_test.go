@@ -39,6 +39,7 @@ func (p *filmProvider) GetImages(context.Context, metadata.ImageRequest) ([]meta
 // matched, so the match has to leave a record for the check after the scan to
 // put the local backdrop back and apply the NFO. That check must not change what
 // film the item is, nor text that another library or an admin may have chosen.
+// It takes about two seconds: each step runs a real match and check on PostgreSQL.
 func TestReaddedFilmKeepsLocalArtworkDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
