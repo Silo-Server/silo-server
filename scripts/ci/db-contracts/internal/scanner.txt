@@ -27,6 +27,12 @@
 # Two identical ebooks never share an item, though one joined it while the other was away.
 ./internal/scanner TestEbookBackBesideItsCopyDB
 
+# The slower of two scans that reach the same new files reports no error, unless they identified them differently.
+./internal/scanner TestOverlappingScansOfNewFilesDB
+
+# A scan that met such a file still checks that the library is there before it marks others missing.
+./internal/scanner TestOverlappingScanChecksLibraryAgainDB
+
 # Losing the inventory lock must stop a full scan before it sweeps missing files.
 ./internal/scanner TestFullScanStopsCleanupWhenInventoryLockDropsDB
 

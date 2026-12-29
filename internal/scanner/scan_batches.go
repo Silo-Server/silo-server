@@ -344,6 +344,10 @@ func (s *Scanner) processScanJob(ctx context.Context, run *scopeRun, job scanJob
 		slog.DebugContext(ctx, "scanner: file updated", "component", "scanner", "path", path, "reasons", updateReasons)
 	case actionUnchanged:
 		run.unchangedCount.Add(1)
+	case actionCataloged:
+		// This walk may be older than the other scan's groups.
+		run.conflicts.record(errScanIdentityChanged, batch.groupAssignments[path])
+		run.unchangedCount.Add(1)
 	case actionNoVideoRetired:
 		run.retiredCount.Add(1)
 		run.noVideoCount.Add(1)

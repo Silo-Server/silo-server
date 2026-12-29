@@ -15,7 +15,7 @@ func observeFile(action fileAction, err error) {
 			status = "new"
 		case actionUpdated:
 			status = "updated"
-		case actionUnchanged:
+		case actionUnchanged, actionCataloged:
 			status = "unchanged"
 		case actionNoVideo, actionNoVideoRetired:
 			// Not "skipped": the autoscan API's Skipped means an overlapping scan.

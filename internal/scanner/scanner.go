@@ -1265,6 +1265,10 @@ func (s *Scanner) scanPaths(
 			return
 		case actionUnchanged:
 			unchangedCount.Add(1)
+		case actionCataloged:
+			// This walk may be older than the other scan's groups.
+			conflicts.record(errScanIdentityChanged, groupInference.Assignments[path])
+			unchangedCount.Add(1)
 		case actionNoVideoRetired:
 			retiredCount.Add(1)
 			noVideoCount.Add(1)
@@ -2441,8 +2445,9 @@ func (s *Scanner) markMissingExcludingProtected(
 }
 
 // reprobeScopeRoots checks the configured children folded into a populated
-// root. A failed walk or file read can mean the root itself disappeared
-// after listing, even if the scanner already read some of its files.
+// root. A failed walk or file read, or a file another scan stored meanwhile,
+// can mean the root itself disappeared after listing, even if the scanner
+// already read some of its files.
 func (s *Scanner) reprobeScopeRoots(
 	ctx context.Context,
 	folderID int,
@@ -2451,7 +2456,7 @@ func (s *Scanner) reprobeScopeRoots(
 	cleanupArmed bool,
 ) (unreachable []string, suspect []string, err error) {
 	parent := firstScope(scope.reconcileRoots)
-	complete := scope.result.Errors == 0 && len(scope.walkFailures) == 0
+	complete := scope.result.Errors == 0 && len(scope.walkFailures) == 0 && len(scope.conflictedLocations) == 0
 	var recheck []string
 	for _, root := range configuredRoots {
 		if root == parent && complete {
@@ -3239,6 +3244,11 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 	if err != nil {
 		return err
 	}
+	if action == actionCataloged {
+		// The scan that stored the file records its group and queues it. This
+		// scan's view may already be older.
+		return nil
+	}
 	if action == actionNoVideo || action == actionNoVideoRetired {
 		// Nothing was cataloged, so no root or group is recorded for the path.
 		return s.reconcileRetiredNoVideoFile(ctx, folder, cleanFile, existingByPath[filePath])
@@ -3565,10 +3575,14 @@ const (
 	// actionNoVideoRetired is one whose present row was marked missing.
 	actionNoVideo
 	actionNoVideoRetired
+	// actionCataloged is a new file that an overlapping scan cataloged first,
+	// just as this one would have.
+	actionCataloged
 )
 
 // processFileWithRetry retries a stale metadata update once and counts
 // the file only when its last attempt finishes.
+// A new file that an overlapping scan cataloged first is no error.
 func (s *Scanner) processFileWithRetry(
 	ctx context.Context,
 	filePath string,
@@ -3590,10 +3604,34 @@ func (s *Scanner) processFileWithRetry(
 		action, reasons, err = s.processFile(ctx, filePath, folder, fresh, existingContentStatuses,
 			assignment, groupAssignment, newExternalSubtitleDirCache(folder.Type), scanID)
 	}
+	if existingByPath[filePath] == nil && errors.Is(err, errScanIdentityChanged) &&
+		s.catalogedMeanwhile(ctx, folder.ID, filePath, groupAssignment, err) {
+		action, reasons, err = actionCataloged, nil, nil
+	}
 	if action != actionConfirm {
 		observeFile(action, err)
 	}
 	return action, reasons, err
+}
+
+// catalogedMeanwhile reports whether scanErr means only that an overlapping scan
+// cataloged a new file first: the row describes the file on disk and identifies
+// it as this scan does. Another row in its place and a failed move stay errors.
+func (s *Scanner) catalogedMeanwhile(ctx context.Context, folderID int, filePath string, group fileGroupAssignment, scanErr error) bool {
+	if _, move := errors.AsType[*moveRecoveryError](scanErr); move {
+		return false
+	}
+	file, err := s.fileRepo.GetByPath(ctx, filePath)
+	if err != nil || file.MediaFolderID != folderID || file.MissingSince != nil || file.ExtraID != "" ||
+		scanStateGroupAssignmentChanged(scanStateFromMediaFile(file), group) {
+		return false
+	}
+	info, err := fspath.StatContext(ctx, filePath)
+	if err != nil || info.Size() != file.FileSize || !sameFileModifiedAt(file.FileModifiedAt, info.ModTime()) {
+		return false
+	}
+	slog.DebugContext(ctx, "scanner: an overlapping scan cataloged the file first", "component", "scanner", "path", filePath)
+	return true
 }
 
 // processFile handles a single file: checks if it changed, gathers hints,
