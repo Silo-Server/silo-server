@@ -2171,9 +2171,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if retryProviderOnly {
 			matchDecision.Outcome = MatchOutcomeProviderTransient
 		}
-		if contentType == matchContentTypeMovie {
-			matchDecision.localMovieDigest = movieIdentityDigest(allResults)
-		}
+		matchDecision.storedIDs, matchDecision.sidecars = req.durableProviderIDs, req.sidecarMatch
 		if trustedIDTypeMismatch {
 			matchDecision.Outcome = MatchOutcomeTrustedIDTypeMismatch
 		}

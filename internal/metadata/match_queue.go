@@ -18,9 +18,10 @@ import (
 // fingerprint in the same columns.
 type matchQueue struct {
 	pool *pgxpool.Pool
-	// table is an identifier chosen in this package, never user input.
-	table    string
-	revision int
+	// table and its column key are identifiers chosen in this package, never
+	// user input. filesSQL joins the files (mf) a row (q) covers.
+	table, key, keyType, filesSQL string
+	revision                      int
 }
 
 // queueFilter is a SQL condition and the arguments its placeholders number
@@ -80,17 +81,18 @@ var matchQueueFailureSQL = `last_error = CASE WHEN rerun_requested THEN last_err
 			updated_at = NOW()`
 
 // matchFailureArgs returns the arguments of matchQueueFailureSQL and, as $6,
-// the lease token. extra adds fields to the stored detail.
-func matchFailureArgs(failure MatchFailure, retryDelay time.Duration, leaseToken string, extra map[string]any) ([]any, error) {
+// the lease token.
+func matchFailureArgs(failure MatchFailure, retryDelay time.Duration, leaseToken string) ([]any, error) {
 	if err := requireLeaseToken(leaseToken); err != nil {
 		return nil, err
 	}
 	message := boundedMatchFailureMessage(failure.Message)
-	fields := map[string]any{"message": message, "decision": boundedMatchDecision(failure.Decision)}
-	for name, value := range extra {
-		fields[name] = value
-	}
-	detail, err := json.Marshal(fields)
+	detail, err := json.Marshal(map[string]any{
+		"message":  message,
+		"decision": boundedMatchDecision(failure.Decision),
+		// Internal: ListByFolder leaves it out.
+		"local_digest": failure.inputDigest,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("encoding match failure: %w", err)
 	}

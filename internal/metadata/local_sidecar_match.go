@@ -198,6 +198,16 @@ func (m *matchSidecars) stamp(ctx context.Context) (sidecarStamp, error) {
 	return stamp, nil
 }
 
+// itemChanged reports whether the item's files are no longer the ones the match
+// was about to read, or cannot be read.
+func (m *matchSidecars) itemChanged(ctx context.Context) bool {
+	if m == nil || len(m.itemSources) == 0 {
+		return false
+	}
+	now, err := itemSidecarFingerprint(ctx, m.itemSources, m.itemReq)
+	return err != nil || now != m.first.item
+}
+
 // settle takes the second stamp, after the match's last provider read, and
 // decides what to record. unreadable holds the levels whose local files the
 // match could not read.
