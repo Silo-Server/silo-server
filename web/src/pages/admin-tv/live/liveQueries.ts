@@ -253,12 +253,6 @@ export function useAdminTvPerformance() {
   });
 }
 
-/** Marks the live lists stale: a write or a finished refresh changed them. */
-export function useInvalidateAdminTvLive() {
-  const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: [...adminTvKeys.all(), "live"] });
-}
-
 type RefreshResult =
   | { phase: "done"; job: AdminTvJob }
   /** The server no longer knows the job. */

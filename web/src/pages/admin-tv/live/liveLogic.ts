@@ -324,14 +324,9 @@ export const guideScopeOf = (
 /** Whether every source a guide was limited to is gone. */
 export const servesNoSource = (guide: AdminTvGuideSource) => guideScopeOf(guide)?.length === 0;
 
-/** The guides that serve a source; all of them for a source that is not known. */
-export const guidesServing = (
-  guides: readonly AdminTvGuideSource[],
-  sourceId: string | undefined,
-) =>
-  guides.filter(
-    (guide) => sourceId === undefined || (guideScopeOf(guide)?.includes(sourceId) ?? true),
-  );
+/** Whether a guide serves a source. */
+export const servesSource = (guide: AdminTvGuideSource, sourceId: string) =>
+  guideScopeOf(guide)?.includes(sourceId) ?? true;
 
 /**
  * The guides a channel can be given a guide channel of: those that are on and
@@ -339,14 +334,12 @@ export const guidesServing = (
  */
 export const guidesForChannel = (
   guides: readonly AdminTvGuideSource[],
-  sourceId: string | undefined,
+  sourceId: string,
   channel: AdminTvSourceChannel,
-) => {
-  const serving = new Set(guidesServing(guides, sourceId));
-  return guides.filter(
-    (guide) => guide.enabled && (serving.has(guide) || isOverrideGuide(channel, guide)),
+) =>
+  guides.filter(
+    (guide) => guide.enabled && (servesSource(guide, sourceId) || isOverrideGuide(channel, guide)),
   );
-};
 
 /** Whether an administrator mapped the channel to this guide by hand. */
 export const isOverrideGuide = (channel: AdminTvSourceChannel, guide: AdminTvGuideSource) =>

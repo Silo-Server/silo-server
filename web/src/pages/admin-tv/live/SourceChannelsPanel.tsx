@@ -46,7 +46,7 @@ import { ChannelsOffConfirm } from "./LiveNotices";
 import {
   daysUntilRemoved,
   followJob,
-  guidesServing,
+  servesSource,
   SOURCE_CHANNEL_STATES,
   sourceChannelQuery,
   switchEdits,
@@ -240,8 +240,8 @@ export function SourceChannelsPanel({
 
   const withoutGuide = source.unmapped_count;
   // A guide limited to other sources has nothing for these channels.
-  const refreshable = guidesServing(guideSources, sourceId).filter(
-    (guide) => guide.enabled && guide.config_present,
+  const refreshable = guideSources.filter(
+    (guide) => guide.enabled && guide.config_present && servesSource(guide, sourceId),
   );
   const guideRefresh = useSingleFlight();
   // Channels turned on, matched or added here wait for a guide read; once it
