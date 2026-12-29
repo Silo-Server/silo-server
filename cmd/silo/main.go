@@ -2925,6 +2925,7 @@ func main() {
 	// resumed at startup cannot complete before the detector exists.
 	if libraryScanQueue != nil {
 		libraryScanQueue.Start(workQueues)
+		registerShutdownWork(libraryScanQueue.Done())
 		defer libraryScanQueue.Stop()
 	}
 
@@ -4984,7 +4985,7 @@ func main() {
 	if err := runShutdownWorkWithTimeout(30*time.Second, func(cleanupCtx context.Context) error {
 		return waitForShutdownWork(cleanupCtx, shutdownWork)
 	}); err != nil {
-		slog.Error("playback cleanup did not finish before shutdown deadline", "error", err)
+		slog.Error("running work did not finish before shutdown deadline", "error", err)
 	}
 	// The cleanup steps below get their own deadline each: when a request
 	// never finishes, the HTTP drain above uses all of shutdownCtx, and they

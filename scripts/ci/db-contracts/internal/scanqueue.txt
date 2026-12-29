@@ -4,3 +4,7 @@
 # A scan request still queues when the scope's active run ends twice before
 # the request can join it.
 ./internal/scanqueue TestCreateOutlastsRepeatedlyEndingRunsDB
+
+# A stopping server keeps its database open until a running scan has given back
+# what it claimed.
+./internal/scanqueue TestStoppedServiceIsDoneOnceItsScanHasEndedDB
