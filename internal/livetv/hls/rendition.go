@@ -264,12 +264,15 @@ type rendition struct {
 	loop       loopWatch    // the clock's jumps back, to explain a failure (loop.go)
 	// carried is the clock sample before a seam an epoch ended at with no
 	// sample of its own, -1 when none: the next epoch measures across it.
-	carried   int64
-	rides     []time.Time   // ride-throughs in the last restartWindow
-	newSets   []time.Time   // runs begun for a changed parameter set, in the last restartWindow
-	losses    []time.Time   // runs begun for lost pictures, in the last restartWindow
-	returns   []time.Time   // runs begun for a sound that was back, in the last restartWindow
-	lossy     bool          // no more runs are begun for those (takeLoss)
+	carried int64
+	rides   []time.Time // ride-throughs in the last restartWindow
+	newSets []time.Time // runs begun for a changed parameter set, in the last restartWindow
+	losses  []time.Time // runs begun for lost pictures, in the last restartWindow
+	returns []time.Time // runs begun for a sound that was back, in the last restartWindow
+	lossy   bool        // no more runs are begun for those (takeLoss)
+	// mend is what an H.264 copy goes through before that, nil for anything else. Only the
+	// feed has it.
+	mend      *mender
 	overCaps  []overCapAt   // runs whose copy needed a target past the cap, in the last overCapSpan
 	capWindow time.Duration // the sweeper's cut; 0 is none
 	ended     bool
@@ -290,6 +293,9 @@ func newRendition(ctx context.Context, p *Packager, req livetv.PackageRequest) *
 	r.captions = req.Info.Captions
 	r.logger = p.cfg.Logger.With("component", "tv", "ingest", req.IngestID, "rendition", r.id)
 	r.decide()
+	if req.Plan.VideoCopy && req.Plan.Output() != livetv.OutputHEVC {
+		r.mend = newMender()
+	}
 	return r
 }
 
@@ -531,6 +537,9 @@ func (r *rendition) run(first *epochState) {
 			reader.Close()
 			reader = r.req.Input()
 			carry = nil
+			if r.mend != nil {
+				r.mend.again()
+			}
 		}
 		next, err := r.newEpoch()
 		if err != nil {
@@ -1258,6 +1267,10 @@ func (r *rendition) feed(ctx context.Context, stdin io.WriteCloser, reader livet
 			return res
 		}
 	}
+	mended := 0
+	if r.mend != nil {
+		mended = r.mend.repairs
+	}
 	var pictured time.Time // when a picture last began
 	pictures := 0
 	for {
@@ -1270,9 +1283,21 @@ func (r *rendition) feed(ctx context.Context, stdin io.WriteCloser, reader livet
 		case errors.Is(err, livetv.ErrRingLapped):
 			return feedResult{out: outLapped}
 		case errors.Is(err, io.EOF):
+			if r.mend != nil {
+				if res, done := write(gate.pass(r.mend.flush(nil))); done {
+					return res
+				}
+			}
 			return feedResult{out: outEOF}
 		case err != nil:
 			return feedResult{out: outReadFailed, err: err}
+		}
+		if r.mend != nil {
+			block = r.mend.pass(block)
+			if r.mend.repairs != mended {
+				mended = r.mend.repairs
+				r.logger.InfoContext(r.ctx, "live channel's video lacks packets; its picture stands still until the next keyframe", "times", mended)
+			}
 		}
 		if gate.overdue(time.Now()) {
 			return feedResult{out: outCopyUnsafe, err: errKeyframesTooFar}

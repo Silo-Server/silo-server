@@ -74,7 +74,7 @@
 //     it (below). The next epoch starts at that packet, with the latest
 //     current tables in front of it;
 //   - a copied segment was longer than the epoch's target duration;
-//   - packets of a copied picture are missing (takeLoss);
+//   - packets of a copied picture are missing and could not be mended (mender, takeLoss);
 //   - FFmpeg exited, or ran on flowing input without finishing a segment
 //     for 20 seconds. The clock runs only while input arrives, so a pause of
 //     the upstream is not a stall.

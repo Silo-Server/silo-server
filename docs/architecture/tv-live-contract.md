@@ -1166,17 +1166,43 @@ begins a new run when it is back after more than nine seconds, at most thirteen 
 in two minutes, losing what FFmpeg held back.
 
 When packets of a copied picture are missing, by bad reception or because a
-source reconnected at once, a new run starts at the next keyframe, in the same
-epoch. The pictures between refer to what was lost. Chrome's decoder stops at some
-of them, more often the more pictures are missing: with one missing at up to one
-place in twenty, with five or more at about half. A lost keyframe would also make a
-segment longer than the epoch allows, and a new epoch costs viewers their place.
-The price is what lies between the last whole segment and that keyframe, about two
-seconds. The packets' own counter tells a loss, but for one in sixteen that goes on
-by chance. A source put together from segments may count anew at each keyframe,
-which is no loss. One with more than four losses in two minutes is bad, or counts
-wrong, and the copy then takes it as it comes. A conversion decodes what comes and
-needs none of this.
+source reconnected at once, the pictures up to the next keyframe can refer to what
+was lost. Decoders fail at those: Apple's hardware decoder at each of them, and
+Chrome's stops at some, more often the more pictures are missing.
+
+An H.264 copy is mended before FFmpeg reads it (`hls/mend.go`). The picture that
+lacks packets is left out. If no other picture refers to it, that is all. If others
+do, each picture up to the next keyframe is replaced, at its own time, by one in
+which every macroblock is skipped (`mpegts.RepeatH264`): some twenty bytes, written
+by the stream's own parameter sets, that show the last whole picture again. So the
+picture stands still until the next keyframe while the sound, the captions and the
+packager's run go on, for every player of the copy. No player loses any of what it
+has buffered, which matters most to one that began on parts and has a second or two.
+
+- **A lost keyframe** is replaced by the one before it, unchanged, because a segment
+  has to begin with one. The picture that stands still is then that older one. A
+  keyframe of which nothing arrived is noticed when it is overdue by the longest gap
+  measured between two.
+- **A long loss** is bridged by a few more such pictures, where the stream counts the
+  order its pictures are shown in so shortly that a decoder could not tell how often
+  the count began anew.
+- **The packets' counter** tells of a loss, but for one in sixteen that goes on by
+  chance. Then the pictures' own numbers can tell, or their length. Packets missing
+  from within one picture can still go unnoticed.
+
+The mender passes on what it can't mend, for the watcher to find: a loss before the
+first keyframe or longer than five seconds, a stream whose pictures number themselves
+in a way of their own or have fields, and a source that damages or miscounts more
+than half of its pictures. Then, as for any loss in an H.265 copy, a new run starts at
+the next keyframe, in the same epoch. The price is what lies between the last whole
+segment and that keyframe, sound included. A lost keyframe would otherwise also make a
+segment longer than the epoch allows, and a new epoch costs viewers their place. A
+source put together from segments may count anew at each keyframe, which is no loss.
+One with more than four such losses in two minutes is bad, or counts wrong, and the
+copy then takes it as it comes. A conversion decodes what comes and needs none of this.
+
+A copy passes each picture on once the next one begins, which is one picture later
+than it came.
 
 A run of an H.264 copy begins with its picture. FFmpeg starts at the first keyframe,
 but would pass through sound before it, up to a whole group of pictures. hls.js takes

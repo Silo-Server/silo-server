@@ -1,0 +1,181 @@
+package hls
+
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+const mendRate, mendGroup, mendSeconds = 25, 50, 8
+
+// mended is what goes on of a stream that comes in blocks.
+func mended(m *mender, stream []byte) (out []byte) {
+	for block := range slices.Chunk(stream, 50*188) {
+		out = append(out, m.pass(block)...)
+	}
+	return m.flush(out)
+}
+
+// begins are the packets each picture of a stream begins with.
+func begins(stream []byte) (at []int) {
+	for i := range len(stream) / 188 {
+		if pkt := stream[i*188:]; isOf(pkt, 0x100) && pkt[1]&0x40 != 0 {
+			at = append(at, i)
+		}
+	}
+	return at
+}
+
+// shown are the pictures of a stream, one line each that says what is in it. It fails on
+// anything a decoder complains of, and on what the packager's FFmpeg takes for damaged.
+func shown(t *testing.T, ffmpeg string, stream []byte) []string {
+	t.Helper()
+	in := filepath.Join(t.TempDir(), "in.ts")
+	if err := os.WriteFile(in, stream, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), ffmpeg, "-v", "warning", "-threads", "1", "-fflags", "+genpts+discardcorrupt", "-err_detect", "explode", "-f", "mpegts", "-i", in,
+		"-map", "0:v:0", "-fps_mode", "passthrough", "-f", "framemd5", "-")
+	var said bytes.Buffer
+	cmd.Stderr = &said
+	out, err := cmd.Output()
+	if err != nil || said.Len() > 0 {
+		t.Fatalf("%v\n%s", err, said.Bytes())
+	}
+	var pictures []string
+	for line := range strings.Lines(string(out)) {
+		if !strings.HasPrefix(line, "#") {
+			pictures = append(pictures, line[strings.LastIndexByte(line, ',')+1:])
+		}
+	}
+	return pictures
+}
+
+// Whatever a stream was made with, one that lacks packets of a picture has a decoder
+// nothing to stop at: the last whole picture stands still until the next keyframe, and
+// each other one is there. Nothing is changed of a stream that lacks none.
+func TestRealFFmpegALostPictureIsMended(t *testing.T) {
+	ffmpeg, _ := requireFFmpeg(t)
+	for name, args := range map[string][]string{
+		"baseline":           {"-profile:v", "baseline"},
+		"variable length":    {"-profile:v", "main", "-coder", "0", "-bf", "2"},
+		"in order":           {"-bf", "0"},
+		"weighted":           {"-x264-params", "weightp=2:ref=4:bframes=3"},
+		"slices":             {"-x264-params", "slices=4:bframes=3"},
+		"a pyramid":          {"-x264-params", "b-pyramid=strict:bframes=5:ref=5"},
+		"no deblocking":      {"-x264-params", "no-deblock=1:bframes=2"},
+		"monochrome":         {"-profile:v", "high", "-pix_fmt", "gray"},
+		"a coarse quantizer": {"-qp", "48"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			stream := syntheticStream(t, ffmpeg, slices.Concat([]string{"-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25", "-t", "8", "-vf", "noise=alls=8:allf=t",
+				"-threads", "1", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-g", "50", "-keyint_min", "50", "-sc_threshold", "0"}, args)...)
+			begin := begins(stream)
+			const all = mendRate * mendSeconds
+			if len(begin) != all {
+				t.Fatalf("%d pictures", len(begin))
+			}
+			m := newMender()
+			if !bytes.Equal(mended(m, stream), stream) || m.repairs != 0 {
+				t.Fatal("a stream that lacks nothing was changed")
+			}
+			third := 2 * mendGroup // the keyframe that begins the third group
+			for what, tc := range map[string]struct {
+				from, to    int // packets
+				lost, still int // pictures at most, that are not there and that repeat another
+			}{
+				"the end of a picture":      {begin[third+10] + 1, begin[third+11], 1, mendGroup - 10},
+				"the start of a picture":    {begin[third+10], begin[third+10] + 1, 2, mendGroup - 10},
+				"five pictures":             {begin[third+10], begin[third+15], 6, mendGroup - 10},
+				"twenty pictures":           {begin[third+10], begin[third+30], 21, mendGroup - 10},
+				"some of a keyframe":        {begin[third] + 2, begin[third] + 4, 0, mendGroup + 1},
+				"the start of a keyframe":   {begin[third], begin[third] + 2, 2, mendGroup + 1},
+				"a keyframe and what is by": {begin[third-2], begin[third+2], 5, mendGroup + 3},
+			} {
+				t.Run(what, func(t *testing.T) {
+					lossy := slices.Concat(stream[:tc.from*188], stream[tc.to*188:])
+					m := newMender()
+					got := shown(t, ffmpeg, mended(m, lossy))
+					again := len(got) - len(slices.Compact(slices.Clone(got)))
+					if lost := all - len(got); lost < 0 || lost > tc.lost || again > tc.still {
+						t.Errorf("%d pictures are missing and %d repeat another, want %d and %d at most", lost, again, tc.lost, tc.still)
+					}
+					// The last group is untouched, and the one after the loss as well.
+					whole := shown(t, ffmpeg, stream)
+					if n := all - third - mendGroup; !slices.Equal(got[len(got)-n:], whole[all-n:]) {
+						t.Error("it does not go on at the next keyframe")
+					}
+				})
+			}
+		})
+	}
+}
+
+// lossesSeen is how often the watcher finds pictures missing in what a mender passes on.
+func lossesSeen(m *mender, stream []byte) (losses int) {
+	w := newTSWatcher()
+	w.checkCopy, w.checkPictures = true, true
+	for block := mended(m, stream); len(block) > 0; {
+		ev, off := w.inspect(block)
+		if ev == tsNothing {
+			break
+		}
+		if ev == tsPicturesLost {
+			losses++
+		}
+		w.pass()
+		block = block[min(off+188, len(block)):]
+	}
+	return losses
+}
+
+// What can't be mended is left for the watcher to find, which begins a new run: a stream
+// joined between two keyframes, of whose pictures nothing is known yet. And a source that
+// counts its packets as it likes is left alone.
+func TestRealFFmpegWhatCannotBeMendedIsNotHidden(t *testing.T) {
+	ffmpeg, _ := requireFFmpeg(t)
+	stream := syntheticStream(t, ffmpeg, "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25", "-t", "8", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+		"-g", "50", "-keyint_min", "50", "-sc_threshold", "0")
+	begin := begins(stream)
+	tables := stream[:begin[0]*188]
+	lossy := slices.Concat(tables, stream[begin[5]*188:begin[20]*188], stream[(begin[20]+1)*188:])
+	if m := newMender(); lossesSeen(m, lossy) != 1 || m.repairs != 0 {
+		t.Errorf("a loss before the first keyframe: %d repairs", m.repairs)
+	}
+	twice := slices.Concat(stream[:(begin[60]+1)*188], stream[begin[60]*188:])
+	if m := newMender(); !bytes.Equal(mended(m, twice), twice) || m.repairs != 0 {
+		t.Error("a packet that is sent twice is taken for a loss")
+	}
+	if m := newMender(); lossesSeen(m, slices.Concat(stream[:begin[60]*188], stream[(begin[60]+1)*188:])) != 0 {
+		t.Error("the watcher finds a loss that was mended")
+	}
+
+	wrong := slices.Clone(stream)
+	for i := range len(wrong) / 188 {
+		if pkt := wrong[i*188:]; isOf(pkt, 0x100) {
+			pkt[3] = pkt[3]&0xF0 | byte(i*7)&0xF
+		}
+	}
+	m := newMender()
+	got := mended(m, wrong)
+	if n := len(begins(got)) - len(begins(wrong)); !m.given || n < -maxDamaged {
+		t.Errorf("of a source that counts wrongly %d pictures are left out", -n)
+	}
+}
+
+// Captions are in a picture's notes. They go on while it stands still.
+func TestCaptionsGoOnOverALostPicture(t *testing.T) {
+	note := []byte{0, 0, 1, suppliedNote, 4, 9, 'c', 'c', 0x80}
+	es := slices.Concat([]byte{0, 0, 0, 1, 9, 0xF0, 0}, note, []byte{0, 0, 1, 0x41, 1, 2, 3})
+	if got := notesOf(es); !bytes.Equal(got, note) {
+		t.Errorf("% x", got)
+	}
+	if got := withoutNotes(es); bytes.Contains(got, []byte{'c', 'c'}) || !bytes.Contains(got, []byte{0, 0, 1, 0x41, 1, 2, 3}) {
+		t.Errorf("a keyframe that stands in says again what was said: % x", got)
+	}
+}

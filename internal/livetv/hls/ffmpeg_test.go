@@ -469,12 +469,12 @@ func silencesIn(t *testing.T, ffmpeg, path string) (silent []float64) {
 	return silent
 }
 
-// Chrome's decoder can stop at a picture that refers to one that was lost, as
-// after a source that reconnects at once. So all that refers to it is left out,
-// and the copy goes on in a new run of the same epoch: viewers keep their place,
-// also when it was a keyframe that was lost. A source that merely counts anew at
-// each keyframe lacks nothing.
-func TestRealFFmpegLeavesOutPicturesThatLackAnother(t *testing.T) {
+// Decoders can stop at a picture that refers to one that was lost, as after a source
+// that reconnects at once. So all that refers to it is replaced by the last whole
+// picture (mender), and the copy goes on in the same run: nothing is missing of the
+// sound, also when it was a keyframe that was lost. A source that merely counts anew
+// at each keyframe lacks nothing.
+func TestRealFFmpegGoesOnWithoutPicturesThatLackAnother(t *testing.T) {
 	ffmpeg, ffprobe := requireFFmpeg(t)
 	const seconds, video = 20, 0x100
 	stream := h264Stream(t, ffmpeg, strconv.Itoa(seconds))
@@ -500,9 +500,9 @@ func TestRealFFmpegLeavesOutPicturesThatLackAnother(t *testing.T) {
 		input []byte
 		runs  int64
 	}{
-		{"three packets of a picture", withLoss(stream, 9*second), 2},
-		{"three packets of a keyframe", withLoss(stream, fifth+1), 2},
-		{"a source that is back at once", half(9 * second), 2},
+		{"three packets of a picture", withLoss(stream, 9*second), 1},
+		{"three packets of a keyframe", withLoss(stream, fifth+1), 1},
+		{"a source that is back at once", half(9 * second), 1},
 		{"it counts anew at each keyframe", anew, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

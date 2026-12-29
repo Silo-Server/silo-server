@@ -1,0 +1,564 @@
+package hls
+
+import (
+	"bytes"
+	"slices"
+
+	"github.com/Silo-Server/silo-server/internal/livetv/internal/mpegts"
+)
+
+// A mender keeps an H.264 copy going where packets of its picture are missing.
+//
+// A picture that lacks some is left out. When no other refers to it, that is all. When
+// others do, none of them can be shown right up to the next keyframe, and decoders fail
+// at them. Each is replaced by one that shows the last whole picture again, at its own
+// time (mpegts.RepeatH264). The picture stands still, the sound goes on, and so does the
+// packager's run: a new one would leave out the sound as well, and a player that began
+// just now has less in hand than that. The keyframe before stands in for one that is
+// lost, since a segment has to begin with one.
+//
+// What it can't mend it passes on as it came, and the watcher finds the loss there
+// (tsPicturesLost).
+type mender struct {
+	tables mpegts.Tables
+	pid    uint16
+	// counter is the last continuity counter that came, and sent the last that was passed
+	// on, -1 for none. What is passed on counts shift further. With step set, the next
+	// packet is counted that many after the last: one when what lies between was mended,
+	// and more for the watcher to see that it was not.
+	counter, sent, shift, step int
+	// last is what the last packet carried. One can be sent twice.
+	last []byte
+
+	// held are the packets since the start of a picture, which is judged once the next
+	// begins. damaged is one that lacks some.
+	held          []byte
+	open, damaged bool
+
+	sequence mpegts.H264Sequence
+	pictures map[uint32]mpegts.H264Picture
+	// known is set while each reference picture since the last keyframe was counted, and
+	// number is the last one's.
+	known  bool
+	number uint32
+	// key is the last keyframe, keyAt when it was shown, and gap the longest there was
+	// between two.
+	key        []byte
+	keyAt, gap int64
+	// shownAt and decodedAt are the last picture's times. order is when the last reference
+	// picture was shown by its own count, at orderAt, and each step of that takes tick.
+	shownAt, decodedAt int64
+	order              uint32
+	orderAt            int64
+	tick               float64
+	// steady is how many groups of pictures were numbered as they should be, and hidden how
+	// many losses only the numbers told of.
+	steady, hidden int
+	// lacks is set by a loss until it is known what it cost, and still while pictures are
+	// replaced.
+	lacks, still bool
+
+	// recent is which of the last pictures were damaged. A source that loses so many, or
+	// counts its packets wrongly, is not mended any more.
+	recent  uint64
+	given   bool
+	repairs int
+}
+
+// maxDamaged is how many of 64 pictures in a row may lack packets.
+const maxDamaged = 32
+
+// missedKeyframe is how much sooner than the longest gap a keyframe that is lost is
+// taken to have been due: less than a picture.
+const missedKeyframe = pcrHz / 100
+
+// longLoss is a loss in which more may be missing than the pictures' numbers can say, and
+// longestLoss one that is left to a new run.
+const (
+	longLoss    = pcrHz / 2
+	longestLoss = 5 * pcrHz
+)
+
+// maxHidden is how many losses are believed that only the numbers tell of. A stream that
+// has more numbers its pictures in a way of its own.
+const maxHidden = 4
+
+func newMender() *mender {
+	m := &mender{}
+	m.again()
+	return m
+}
+
+// again has the mender begin with another reader, somewhere else in the stream.
+func (m *mender) again() {
+	*m = mender{counter: -1, sent: -1, pictures: map[uint32]mpegts.H264Picture{}, keyAt: -1, shownAt: -1, decodedAt: -1, orderAt: -1,
+		given: m.given, repairs: m.repairs}
+}
+
+// pass takes a block of whole packets, and returns what goes on. A picture goes on once
+// the next begins.
+func (m *mender) pass(block []byte) []byte {
+	if m.given && !m.open && m.shift == 0 {
+		return block
+	}
+	out := make([]byte, 0, len(block)+len(m.held))
+	for off := 0; off+188 <= len(block); off += 188 {
+		pkt := block[off : off+188]
+		pid := uint16(pkt[1]&0x1F)<<8 | uint16(pkt[2])
+		start := payloadStart(pkt)
+		if pkt[0] == tsSync && start < 188 && m.tables.Read(pid, pkt[1]&0x40 != 0, pkt, pkt[start:]) {
+			video := m.tables.Current.Video
+			if m.tables.Current.Number == 0 || video.Codec != codecH264 {
+				video.PID = 0
+			}
+			if video.PID != m.pid {
+				// Another picture stream, about which nothing is known.
+				tables := m.tables
+				out = m.flush(out)
+				m.again()
+				m.tables, m.pid = tables, video.PID
+			}
+		}
+		if m.pid != 0 && pkt[0] == tsSync && pid == m.pid && start < 188 {
+			out = m.video(out, pkt)
+		}
+		if m.open {
+			m.held = append(m.held, pkt...)
+		} else {
+			out = m.send(out, pkt)
+		}
+	}
+	return out
+}
+
+func payloadStart(pkt []byte) int {
+	switch {
+	case pkt[3]&0x10 == 0:
+		return 188
+	case pkt[3]&0x20 != 0:
+		return min(5+int(pkt[4]), 188)
+	}
+	return 4
+}
+
+// video looks at a packet of the picture before it is held.
+func (m *mender) video(out, pkt []byte) []byte {
+	counter := int(pkt[3] & 0xF)
+	flagged := pkt[3]&0x20 != 0 && pkt[4] > 0 && pkt[5]&0x80 != 0
+	carries := pkt[payloadStart(pkt):]
+	twice := counter == m.counter && bytes.Equal(carries, m.last)
+	lost := m.counter >= 0 && !twice && counter != (m.counter+1)&0xF && !flagged
+	m.counter, m.last = counter, append(m.last[:0], carries...)
+	begins, broken := pkt[1]&0x40 != 0, pkt[1]&0x80 != 0
+	if twice {
+		return out
+	}
+	if !begins {
+		m.damaged = m.damaged || lost || broken
+		m.lacks = m.lacks || (lost || broken) && !m.open
+		return out
+	}
+	if lost && (broken || !startsGroup(codecH264, pkt[payloadStart(pkt):])) {
+		// The end of the picture before is missing, or whole ones are. A source put
+		// together from segments may count anew at each (startsGroup).
+		m.damaged, m.lacks = true, m.lacks || !m.open
+	}
+	out = m.flush(out)
+	m.open, m.damaged = true, broken
+	return out
+}
+
+// giveUp leaves the stream as it comes until the next keyframe. The watcher is to see
+// what is missing.
+func (m *mender) giveUp() {
+	if m.lacks {
+		m.step = 5
+	}
+	m.known, m.still = false, false
+}
+
+// flush judges the picture that is held.
+func (m *mender) flush(out []byte) []byte {
+	if !m.open {
+		return out
+	}
+	held := m.held
+	head, es := elementary(held, m.pid)
+	// A picture can say how long it is.
+	damaged := m.damaged || len(head) > 0 && isShort(head, es)
+	m.held, m.open, m.damaged = nil, false, false
+	m.recent <<= 1
+	if damaged {
+		m.recent |= 1
+	}
+	if m.given = m.given || tooMany(m.recent); m.given {
+		m.giveUp()
+		m.lacks = false
+		return m.send(out, held)
+	}
+	slice, ok := m.read(es, damaged)
+	at, decoded := pesTime(head), decodeTime(head)
+	if !damaged && at >= 0 {
+		defer func() { m.shownAt, m.decodedAt = at, decoded }()
+	}
+	switch {
+	case ok && slice.IDR && !damaged:
+		if m.keyAt >= 0 && at >= 0 && (!m.lacks || m.gap == 0) {
+			// With a loss between them there can have been another.
+			if gap := clockDelta(m.keyAt, at); gap > 0 && gap <= maxKeyframeGap {
+				m.gap = max(m.gap, gap)
+			}
+		}
+		if m.lacks {
+			m.step = 1 // what was lost before it is not missed any more
+		}
+		m.key, m.keyAt = withoutNotes(es), at
+		if m.steady++; !m.known {
+			m.steady = 0
+		}
+		m.known, m.number, m.lacks, m.still = !m.sequence.Gaps(), 0, false, false
+		m.order, m.orderAt = slice.Order, at
+		return m.send(out, held)
+	case !m.known:
+		return m.send(out, held)
+	case damaged && ok && slice.IDR:
+		return m.standIn(out, held, head, at)
+	case damaged:
+		m.lacks = true
+		return m.without(out, held)
+	case !ok:
+		// Nothing can be said of it: the next keyframe begins anew.
+		m.giveUp()
+		return m.send(out, held)
+	}
+	next := m.sequence.Next(m.number)
+	if !m.lacks && slice.Number != next && m.steady > 0 && m.hidden < maxHidden {
+		// One loss in sixteen leaves the counter as it should be.
+		m.hidden++
+		m.lacks = true
+	}
+	if m.lacks && !m.still {
+		if m.keyMissed(at) || slice.Number != next || m.shownAt >= 0 && at >= 0 && clockDelta(m.shownAt, at) > longLoss {
+			m.still = true
+			m.repairs++
+		} else {
+			m.lacks, m.step = false, 1
+		}
+	}
+	if !m.still {
+		if slice.Number != next {
+			m.giveUp() // it counts in a way of its own
+		} else if slice.Reference > 0 {
+			m.number = next
+			m.count(slice.Order, at)
+		}
+		return m.send(out, held)
+	}
+	picture, known := m.pictures[slice.Set]
+	if out, ok = m.bridge(out, head, slice, at, decoded); !ok || !known {
+		m.giveUp()
+		return m.send(out, held)
+	}
+	if m.keyMissed(at) {
+		return m.standIn(out, held, head, at)
+	}
+	next = m.sequence.Next(m.number)
+	if slice.Reference > 0 {
+		m.number = next
+		m.order, m.orderAt = slice.Order, at
+	}
+	return m.replaced(out, held, head, slices.Concat(notesOf(es), mpegts.RepeatH264(m.sequence, picture, slice, next)))
+}
+
+// count takes when a reference picture is shown, by its own count and by its time.
+func (m *mender) count(order uint32, at int64) {
+	if orders := m.sequence.Orders(); orders > 0 && at >= 0 && m.orderAt >= 0 {
+		steps, took := (int64(order)-int64(m.order)+orders)%orders, clockDelta(m.orderAt, at)
+		if steps > 0 && steps < orders/2 && took > 0 {
+			m.tick = float64(took) / float64(steps)
+		}
+	}
+	m.order, m.orderAt = order, at
+}
+
+// bridge puts pictures into a hole that is so long that a decoder could not tell how often
+// the count of when they are shown began anew in it: it takes the nearer. It reports
+// false for one that is not to be bridged.
+func (m *mender) bridge(out, head []byte, slice mpegts.H264Slice, at, decoded int64) ([]byte, bool) {
+	orders := m.sequence.Orders()
+	if at < 0 || m.shownAt < 0 || m.orderAt < 0 {
+		return out, orders == 0
+	}
+	if clockDelta(m.shownAt, at) > longestLoss {
+		return out, false
+	}
+	if orders == 0 {
+		return out, true
+	}
+	if m.tick == 0 {
+		return out, false
+	}
+	from := m.orderAt
+	if m.keyMissed(at) {
+		from = (m.keyAt + m.gap) % pcrWrap // it counts from the keyframe that is lost
+	}
+	// Pictures of two references further on may come first.
+	steps := int64(float64(clockDelta(from, at))/m.tick) + 1
+	if from != m.orderAt {
+		return out, steps < orders/2
+	}
+	picture, ok := m.pictures[slice.Set]
+	if !ok {
+		return out, false
+	}
+	// No more of them than it takes: pictures that come later can be shown before this one.
+	each, n := max(orders/4, 1), int64(0)
+	for steps-n*each >= orders/2-1 {
+		n++
+	}
+	sent := clockDelta(m.decodedAt, decoded)
+	for i := int64(1); i <= n; i++ {
+		between := mpegts.H264Slice{Reference: 1, Set: slice.Set, Order: uint32((int64(m.order) + each) % orders)}
+		m.number = m.sequence.Next(m.number)
+		show := (m.orderAt + int64(float64(each)*m.tick)) % pcrWrap
+		// Between the two in time, and never shown before it is decoded.
+		decode := (m.decodedAt + sent*i/(n+1)) % pcrWrap
+		if clockDelta(decode, show) < 0 {
+			show = decode
+		}
+		out = m.replaced(out, nil, timed(head, show, decode), mpegts.RepeatH264(m.sequence, picture, between, m.number))
+		m.order, m.orderAt = between.Order, show
+	}
+	return out, true
+}
+
+func tooMany(recent uint64) bool {
+	n := 0
+	for ; recent != 0; recent &= recent - 1 {
+		n++
+	}
+	return n > maxDamaged
+}
+
+// keyMissed reports that a keyframe was due by a picture's time.
+func (m *mender) keyMissed(at int64) bool {
+	return m.gap > 0 && m.keyAt >= 0 && at >= 0 && clockDelta(m.keyAt, at) >= m.gap-missedKeyframe
+}
+
+// standIn puts the last keyframe in the place of a picture.
+func (m *mender) standIn(out, held, head []byte, at int64) []byte {
+	if !m.still {
+		m.repairs++
+	}
+	m.lacks, m.still, m.number, m.keyAt = true, true, 0, at
+	m.order, m.orderAt = 0, at
+	// Pictures that follow can be shown before the one it is put in the place of.
+	return m.replaced(out, held, shownWhenDecoded(head), m.key)
+}
+
+// read takes a picture's parameter sets and the start of its first slice. Those of a
+// damaged one are not to be believed.
+func (m *mender) read(es []byte, damaged bool) (slice mpegts.H264Slice, ok bool) {
+	for unit := range units(es) {
+		switch unit[0] & 0x1F {
+		case 7:
+			if damaged {
+				continue
+			}
+			sequence, ok := mpegts.ParseH264Sequence(unit[1:])
+			if !ok {
+				m.known = false
+				return slice, false
+			}
+			m.sequence = sequence
+		case 8:
+			if damaged {
+				continue
+			}
+			if id, picture, ok := mpegts.ParseH264Picture(unit[1:]); ok {
+				m.pictures[id] = picture
+			} else {
+				delete(m.pictures, id)
+			}
+		case 1, 5:
+			if m.sequence == (mpegts.H264Sequence{}) {
+				return slice, false
+			}
+			return mpegts.ParseH264Slice(unit, m.sequence)
+		case 2, 3, 4:
+			return slice, false
+		}
+	}
+	return slice, false
+}
+
+// units are the units of a picture, from their headers on.
+func units(es []byte) func(func([]byte) bool) {
+	return func(yield func([]byte) bool) {
+		mark := []byte{0, 0, 1}
+		_, rest, found := bytes.Cut(es, mark)
+		for found {
+			var unit []byte
+			if unit, rest, found = bytes.Cut(rest, mark); len(unit) > 0 && !yield(unit) {
+				return
+			}
+		}
+	}
+}
+
+const suppliedNote = 6 // the unit type of SEI, which carries closed captions
+
+// notesOf are a picture's SEI units.
+func notesOf(es []byte) (out []byte) {
+	for unit := range units(es) {
+		if kind := unit[0] & 0x1F; kind == suppliedNote {
+			out = append(append(out, 0, 0, 1), bytes.TrimRight(unit, "\x00")...)
+		} else if kind >= 1 && kind <= 5 {
+			break
+		}
+	}
+	return out
+}
+
+// withoutNotes is a picture without them, and without its delimiter.
+func withoutNotes(es []byte) (out []byte) {
+	for unit := range units(es) {
+		if kind := unit[0] & 0x1F; kind != suppliedNote && kind != 9 {
+			out = append(append(out, 0, 0, 0, 1), unit...)
+		}
+	}
+	return out
+}
+
+// elementary is the PES header of a picture's packets, and what it is the header of.
+func elementary(held []byte, pid uint16) (head, es []byte) {
+	pes, counter := make([]byte, 0, len(held)), -1
+	for off := 0; off < len(held); off += 188 {
+		pkt := held[off : off+188]
+		// One that is sent twice counts once.
+		if start := payloadStart(pkt); isOf(pkt, pid) && start < 188 && int(pkt[3]&0xF) != counter {
+			pes, counter = append(pes, pkt[start:]...), int(pkt[3]&0xF)
+		}
+	}
+	if len(pes) < 9 || pes[0] != 0 || pes[1] != 0 || pes[2] != 1 || 9+int(pes[8]) > len(pes) {
+		return nil, nil
+	}
+	n := 9 + int(pes[8])
+	return pes[:n:n], pes[n:]
+}
+
+func isOf(pkt []byte, pid uint16) bool {
+	return pkt[0] == tsSync && uint16(pkt[1]&0x1F)<<8|uint16(pkt[2]) == pid
+}
+
+// send passes packets on, those of the picture counted on from what was sent.
+func (m *mender) send(out, packets []byte) []byte {
+	from := len(out)
+	out = append(out, packets...)
+	for off := from; off < len(out); off += 188 {
+		pkt := out[off : off+188]
+		if m.pid == 0 || !isOf(pkt, m.pid) {
+			continue
+		}
+		if payloadStart(pkt) < 188 {
+			counter := int(pkt[3] & 0xF)
+			if m.step > 0 && m.sent >= 0 {
+				m.shift = m.sent + m.step - counter
+			}
+			m.step, m.sent = 0, (counter+m.shift)&0xF
+		}
+		if m.sent >= 0 {
+			pkt[3] = pkt[3]&0xF0 | byte(m.sent)
+		}
+	}
+	return out
+}
+
+// without passes on what is held but for the picture: the rest, and the program's clock.
+func (m *mender) without(out, held []byte) []byte {
+	for off := 0; off < len(held); off += 188 {
+		pkt := held[off : off+188]
+		if !isOf(pkt, m.pid) {
+			out = append(out, pkt...)
+			continue
+		}
+		if pkt[1]&0x80 != 0 || pkt[3]&0x20 == 0 || pkt[4] < 7 || pkt[5]&0x10 == 0 {
+			continue
+		}
+		at := len(out)
+		out = append(out, pkt...)
+		clock := out[at:]
+		clock[1] &^= 0x40
+		clock[3] = 0x20 | byte(max(m.sent, 0))
+		clock[4], clock[5] = 183, pkt[5]&0x90 // the clock, and that it jumps
+		for i := 12; i < 188; i++ {
+			clock[i] = 0xFF
+		}
+	}
+	return out
+}
+
+// replaced puts another picture in the place of the one that is held.
+func (m *mender) replaced(out, held, head, picture []byte) []byte {
+	out = m.without(out, held)
+	pes := slices.Concat(head, []byte{0, 0, 0, 1, 9, 0xF0}, picture)
+	pes[4], pes[5] = 0, 0 // as long as it is
+	for first := true; len(pes) > 0; first = false {
+		at := len(out)
+		out = append(out, make([]byte, 188)...)
+		pkt := out[at:]
+		m.sent = (m.sent + 1) & 0xF
+		pkt[0], pkt[1], pkt[2], pkt[3] = tsSync, byte(m.pid>>8), byte(m.pid), 0x10|byte(m.sent)
+		if first {
+			pkt[1] |= 0x40
+		}
+		room := min(184, len(pes))
+		if pad := 184 - room; pad > 0 {
+			pkt[3] |= 0x20
+			pkt[4] = byte(pad - 1)
+			for i := 6; i < 4+pad; i++ {
+				pkt[i] = 0xFF
+			}
+		}
+		copy(pkt[188-room:], pes)
+		pes = pes[room:]
+	}
+	m.step = 1
+	return out
+}
+
+// isShort reports a picture that lacks some of what its PES header says it has.
+func isShort(head, es []byte) bool {
+	says := int(head[4])<<8 | int(head[5])
+	return says > 0 && len(head)-6+len(es) < says
+}
+
+func decodeTime(head []byte) int64 {
+	if len(head) >= 19 && head[7]&0xC0 == 0xC0 {
+		return pesTime(slices.Concat(head[:9], head[14:19]))
+	}
+	return pesTime(head)
+}
+
+// timed is a PES header with other times.
+func timed(head []byte, show, decode int64) []byte {
+	head = append(slices.Clone(head[:9]), make([]byte, 10)...)
+	head[7], head[8] = 0xC0, 10
+	for i, at := range []int64{show, decode} {
+		b := head[9+5*i:]
+		b[0] = byte(3-2*i)<<4 | byte(at>>29)&0x0E | 1
+		b[1], b[2] = byte(at>>22), byte(at>>14)|1
+		b[3], b[4] = byte(at>>7), byte(at<<1)|1
+	}
+	return head
+}
+
+// shownWhenDecoded is a PES header whose picture is shown as soon as it is decoded.
+func shownWhenDecoded(head []byte) []byte {
+	head = slices.Clone(head)
+	if len(head) >= 19 && head[7]&0xC0 == 0xC0 {
+		copy(head[9:14], head[14:19])
+		head[9] = head[9]&0x0F | 0x30
+	}
+	return head
+}
