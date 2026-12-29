@@ -42,7 +42,7 @@ VISIBLE = {"feat", "fix", "perf"}
 # Product names pull requests don't always use, and what is still in testing.
 # Keep both current: they go into every weekly summary.
 NAMES = "Silo Live (not Live TV), virtual channels (not scheduled channels), Understory (not Watch Companion), Silo Direct (not direct connections)"
-IN_TESTING = "Silo Direct, Silo Live, Understory and Watch Party"
+IN_TESTING = "Silo Direct, Silo Live and Watch Party"
 
 SYSTEM = f"""You write the "What's new" part of a release of Silo server, a self-hosted media server for movies and series. The readers run Silo at home and are deciding whether to upgrade. They know Silo by what's on screen, not by component names.
 
