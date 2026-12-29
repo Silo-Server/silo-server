@@ -798,6 +798,11 @@ func (s *MetadataService) checkLocalItemSidecarsWithSources(
 		Fingerprint:  emptySidecarFingerprint,
 		FolderDigest: folderDigest,
 	}
+	if folderDigest == matchedBeforeDigest {
+		// A check that did not list the whole folder keeps the stored digest,
+		// but the mark goes with the first check: a later change is an edit.
+		record.FolderDigest = ""
+	}
 	if len(sources) == 0 {
 		// Only the seasons or episodes take local metadata; the record keeps
 		// the folder digest, and no fingerprint or identity baseline, so a
@@ -821,7 +826,7 @@ func (s *MetadataService) checkLocalItemSidecarsWithSources(
 		// baseline replaces it under the item's lock, so concurrent checks
 		// store one, and the scheduled check stores it too.
 		return s.reapplyChangedLocalItem(ctx, item, sources, req, imageReq, record)
-	case previous.Fingerprint == record.Fingerprint:
+	case previous.Fingerprint == record.Fingerprint && previous.FolderDigest != matchedBeforeDigest:
 		record.ProviderIDs = previous.ProviderIDs
 		return record, localReapplyNone, nil
 	}
@@ -878,22 +883,21 @@ func (s *MetadataService) reapplyChangedLocalItem(
 		}
 		return record, localReapplyRecorded, s.storeLockedItemRecord(ctx, item, record, previous, localReapplyRecorded)
 	}
+	matchedBefore := previous.FolderDigest == matchedBeforeDigest
 	if previous.Fingerprint == record.Fingerprint {
 		record.ProviderIDs = previous.ProviderIDs
-		return record, localReapplyNone, nil
+		if !matchedBefore {
+			return record, localReapplyNone, nil
+		}
+		return record, localReapplyRecorded, s.storeLockedItemRecord(ctx, item, record, previous, localReapplyRecorded)
 	}
 	previousIDs, fillEmpty := previous.ProviderIDs, false
-	if previous.FolderDigest == matchedBeforeDigest {
+	if matchedBefore {
 		if previousIDs, err = s.localDeclaredProviderIDs(ctx, sources, req); err != nil {
 			return record, localReapplyNone, err
 		}
 		if fillEmpty, err = s.textFromElsewhere(ctx, item.ContentID, record.FolderID); err != nil {
 			return record, localReapplyNone, err
-		}
-		if record.FolderDigest == matchedBeforeDigest {
-			// The scheduled check keeps the stored digest. A later ID is a
-			// correction again.
-			record.FolderDigest = ""
 		}
 	}
 	outcome, declared, err := s.reapplyLocalItem(ctx, record.FolderID, item, sources, req, imageReq, previousIDs, fillEmpty)

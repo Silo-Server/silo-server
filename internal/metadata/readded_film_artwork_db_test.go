@@ -1,6 +1,7 @@
 package metadata_test
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -12,9 +13,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/metadata/nfo"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-// filmProvider knows one film and has a backdrop for it.
+// filmProvider finds one film, knows every ID and has a backdrop.
 type filmProvider struct{ id string }
 
 func (p *filmProvider) Slug() string { return "tmdb" }
@@ -23,8 +25,8 @@ func (p *filmProvider) Search(_ context.Context, query metadata.SearchQuery) ([]
 	return []metadata.SearchResult{{Name: query.Title, Year: query.Year, ProviderIDs: map[string]string{"tmdb": p.id}, Provider: "tmdb"}}, nil
 }
 
-func (p *filmProvider) GetMetadata(context.Context, metadata.MetadataRequest) (*metadata.MetadataResult, error) {
-	return &metadata.MetadataResult{HasMetadata: true, Title: "Readded Film", Year: 2020, ProviderIDs: map[string]string{"tmdb": p.id}}, nil
+func (p *filmProvider) GetMetadata(_ context.Context, req metadata.MetadataRequest) (*metadata.MetadataResult, error) {
+	return &metadata.MetadataResult{HasMetadata: true, Title: "Readded Film", Year: 2020, ProviderIDs: map[string]string{"tmdb": cmp.Or(req.ProviderIDs["tmdb"], p.id)}}, nil
 }
 
 func (p *filmProvider) GetImages(context.Context, metadata.ImageRequest) ([]metadata.RemoteImage, error) {
@@ -55,10 +57,10 @@ func TestReaddedFilmKeepsLocalArtworkDB(t *testing.T) {
 	film := filepath.Join(root, "Readded Film (2020)")
 	writeMovieFile(t, film, "Readded Film (2020).mkv")
 	writeMovieFile(t, film, "fanart.jpg")
-	contentID := "movie-tmdb-" + provider.id
+	contentID, otherID := "movie-tmdb-"+provider.id, fmt.Sprintf("movie-tmdb-%d", number+1)
 	t.Cleanup(func() {
-		_, _ = h.pool.Exec(context.Background(), `DELETE FROM metadata_image_cache_jobs WHERE series_id = $1`, contentID)
-		_, _ = h.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, contentID)
+		_, _ = h.pool.Exec(context.Background(), `DELETE FROM metadata_image_cache_jobs WHERE series_id = ANY($1)`, []string{contentID, otherID})
+		_, _ = h.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{contentID, otherID})
 	})
 	other, err := h.folders.Create(ctx, catalog.CreateFolderInput{Name: "Other " + provider.id, Type: "movies", Paths: []string{t.TempDir()}})
 	if err != nil {
@@ -78,6 +80,59 @@ func TestReaddedFilmKeepsLocalArtworkDB(t *testing.T) {
 			t.Errorf("%s: backdrop comes from %q, want %s", when, source, want)
 		}
 		return title
+	}
+
+	assertFilm := func(when string, folder *models.MediaFolder, want string) {
+		t.Helper()
+		var linked string
+		if err := h.pool.QueryRow(ctx, `SELECT content_id FROM media_files WHERE media_folder_id = $1`, folder.ID).Scan(&linked); err != nil || linked != want {
+			t.Errorf("%s: file linked to %q, %v; want %s", when, linked, err, want)
+		}
+	}
+	writeNFO := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(film, "movie.nfo"), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	removeLibrary := func(folder *models.MediaFolder) {
+		if _, err := h.pool.Exec(context.WithoutCancel(ctx), `DELETE FROM media_folders WHERE id = $1`, folder.ID); err != nil {
+			t.Error(err)
+		}
+	}
+	// addAndMatch adds the library and matches its film, if early before the
+	// scan has saved the film's folder.
+	addAndMatch := func(when string, early bool) *models.MediaFolder {
+		t.Helper()
+		folder, err := h.folders.Create(ctx, catalog.CreateFolderInput{Name: "Readded " + provider.id, Type: "movies", Paths: []string{root}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { removeLibrary(folder) })
+		if _, err := h.scan.ScanFolder(ctx, folder); err != nil {
+			t.Fatal(err)
+		}
+		if early {
+			if _, err := h.pool.Exec(ctx, `DELETE FROM observed_media_locations WHERE media_folder_id = $1`, folder.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if matched, err := h.worker.ProcessAllByFolderAndPathPrefix(ctx, folder.ID, root, time.Now()); err != nil || matched != 1 {
+			t.Fatalf("%s: matched %d files, %v; want 1", when, matched, err)
+		}
+		return folder
+	}
+	// scanAndCheck scans, which saves the film's folder, and runs the check that
+	// follows a scan.
+	scanAndCheck := func(folder *models.MediaFolder) {
+		t.Helper()
+		result, err := h.scan.ScanFolder(ctx, folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.service.CheckLocalSidecars(ctx, folder.ID, root, result.Sidecars); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	for _, tc := range []struct {
@@ -120,47 +175,28 @@ func TestReaddedFilmKeepsLocalArtworkDB(t *testing.T) {
 			}
 		}
 		if tc.nfo != "" {
-			if err := os.WriteFile(filepath.Join(film, "movie.nfo"), []byte(tc.nfo), 0o644); err != nil {
-				t.Fatal(err)
-			}
+			writeNFO(tc.nfo)
 		}
-		folder, err := h.folders.Create(ctx, catalog.CreateFolderInput{Name: "Readded " + provider.id, Type: "movies", Paths: []string{root}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		removeLibrary := func() {
-			if _, err := h.pool.Exec(context.WithoutCancel(ctx), `DELETE FROM media_folders WHERE id = $1`, folder.ID); err != nil {
-				t.Error(err)
-			}
-		}
-		t.Cleanup(removeLibrary)
-		if _, err := h.scan.ScanFolder(ctx, folder); err != nil {
-			t.Fatal(err)
-		}
-		if tc.early {
-			if _, err := h.pool.Exec(ctx, `DELETE FROM observed_media_locations WHERE media_folder_id = $1`, folder.ID); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if matched, err := h.worker.ProcessAllByFolderAndPathPrefix(ctx, folder.ID, root, time.Now()); err != nil || matched != 1 {
-			t.Fatalf("%s: matched %d files, %v; want 1", tc.when, matched, err)
-		}
+		folder := addAndMatch(tc.when, tc.early)
 		assertBackdrop(tc.when+", matched", tc.matched)
-		// This scan saves the folder. Then comes the check after a scan.
-		result, err := h.scan.ScanFolder(ctx, folder)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := h.service.CheckLocalSidecars(ctx, folder.ID, root, result.Sidecars); err != nil {
-			t.Fatal(err)
-		}
+		scanAndCheck(folder)
 		if title := assertBackdrop(tc.when+", checked", tc.checked); title != tc.title {
 			t.Errorf("%s: title is %q, want %q", tc.when, title, tc.title)
 		}
-		var linked string
-		if err := h.pool.QueryRow(ctx, `SELECT content_id FROM media_files WHERE media_folder_id = $1`, folder.ID).Scan(&linked); err != nil || linked != contentID {
-			t.Errorf("%s: file linked to %q, %v; want %s", tc.when, linked, err, contentID)
-		}
-		removeLibrary()
+		assertFilm(tc.when, folder, contentID)
+		removeLibrary(folder)
 	}
+
+	// Once a check has run, an ID somebody corrects in the NFO counts again.
+	if _, err := h.pool.Exec(ctx, `UPDATE media_items SET identity_chosen_at = NULL WHERE content_id = $1`, contentID); err != nil {
+		t.Fatal(err)
+	}
+	writeNFO(fmt.Sprintf("<movie><title>Readded Film</title><tmdbid>%d</tmdbid></movie>", number))
+	folder := addAndMatch("added again with its NFO", false)
+	if _, err := h.service.CheckLocalSidecarTarget(ctx, metadata.RefreshTargetItem, contentID); err != nil {
+		t.Fatal(err)
+	}
+	writeNFO(fmt.Sprintf("<movie><title>Other Film</title><tmdbid>%d</tmdbid></movie>", number+1))
+	scanAndCheck(folder)
+	assertFilm("NFO corrected", folder, otherID)
 }
