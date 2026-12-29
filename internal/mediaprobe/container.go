@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"os"
 	"strconv"
 	"sync"
+	"time"
 )
 
 const (
@@ -105,6 +107,21 @@ func (s byteSpan) readInto(ctx context.Context, r io.ReaderAt, buf []byte) bool 
 func readAt(r io.ReaderAt, dst []byte, at int64) bool {
 	n, err := r.ReadAt(dst, at)
 	return n == len(dst) && err == nil
+}
+
+// timedReader starts no read once its time is up. The zero time never is.
+type timedReader struct {
+	io.ReaderAt
+	until   time.Time
+	expired bool
+}
+
+func (r *timedReader) ReadAt(dst []byte, offset int64) (int, error) {
+	if !r.until.IsZero() && !time.Now().Before(r.until) {
+		r.expired = true
+		return 0, os.ErrDeadlineExceeded
+	}
+	return r.ReaderAt.ReadAt(dst, offset)
 }
 
 const probeReadWindow = 64 << 10
