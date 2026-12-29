@@ -277,6 +277,45 @@ func TestCollectionCollageSkipsMembersWithoutPostersDB(t *testing.T) {
 	if got, want := sources[c.ID], []string{"season-3.jpg", "movie.jpg", "season-2.jpg", "season-1.jpg"}; !slices.Equal(got, want) {
 		t.Errorf("collage sources = %v, want %v", got, want)
 	}
+
+	// Episodes sharing one poster can fill the first window; the collage still
+	// finds the posters behind them, and a collection beside it is unaffected.
+	if _, err := pool.Exec(ctx, `
+		WITH added AS (
+			INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title)
+			SELECT s.content_id || 'e' || n, s.series_id, s.content_id, s.season_number, n, 'Episode'
+			FROM seasons s, generate_series(2, $2) n WHERE s.content_id = $1
+			RETURNING content_id)
+		INSERT INTO episode_libraries (episode_id, media_folder_id) SELECT content_id, $3 FROM added`,
+		shown+"-s1", 2*collageSourceWindow, library); err != nil {
+		t.Fatal(err)
+	}
+	repeats, err := repo.Create(ctx, CreateLibraryCollectionInput{LibraryID: library, LibraryIDs: []int{library}, Slug: prefix + "-repeats", Title: "One season", CollectionType: "mdblist"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = repo.Delete(context.Background(), repeats.ID) })
+	members = nil
+	for n := 1; n <= 2*collageSourceWindow; n++ {
+		add(fmt.Sprintf("%s-s1e%d", shown, n), CollectionMemberEpisode)
+	}
+	add(movie, "")
+	add(shown+"-s2", CollectionMemberSeason)
+	add(shown+"-s3e1", CollectionMemberEpisode)
+	add(shown+"-s4", CollectionMemberSeason)
+	if err := repo.ReplaceItems(ctx, repeats.ID, members); err != nil {
+		t.Fatal(err)
+	}
+	sources, err = repo.ListCollectionCollageSources(ctx, []string{c.ID, repeats.ID}, AccessFilter{AllowedLibraryIDs: []int{library}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := sources[repeats.ID], []string{"season-1.jpg", "movie.jpg", "season-2.jpg", "season-3.jpg"}; !slices.Equal(got, want) {
+		t.Errorf("collage sources behind repeats = %v, want %v", got, want)
+	}
+	if got, want := sources[c.ID], []string{"season-3.jpg", "movie.jpg", "season-2.jpg", "season-1.jpg"}; !slices.Equal(got, want) {
+		t.Errorf("collage sources beside repeats = %v, want %v", got, want)
+	}
 }
 
 // The catalog pages a collection's episode and season members with its
@@ -373,44 +412,6 @@ func TestLibraryCollectionCatalogPagesEpisodeAndSeasonMembersDB(t *testing.T) {
 	}
 
 	checkShuffleDuringSync(t, pool, c.ID, viewer, episode, season, movie)
-}
-
-func checkShuffleDuringSync(t *testing.T, pool *pgxpool.Pool, id string, viewer AccessFilter, episode, season, movie string) {
-	t.Helper()
-	ctx := t.Context()
-	repo := NewLibraryCollectionRepository(pool)
-	// Replace one episode with two other members just as Shuffle reads
-	// the visible items. A prefix of the new collection is never valid.
-	if err := repo.ReplaceItems(ctx, id, []LibraryCollectionItemInput{{MediaItemID: episode, Kind: CollectionMemberEpisode}}); err != nil {
-		t.Fatal(err)
-	}
-	reader, sync := poolSyncingBefore(t, pool, "cursor_membership", func() error {
-		return repo.ReplaceItems(ctx, id, []LibraryCollectionItemInput{
-			{MediaItemID: season, Kind: CollectionMemberSeason}, {MediaItemID: movie},
-		})
-	}}
-	cfg.ConnConfig.Tracer = sync
-	reader, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer reader.Close()
-	resolver := NewCatalogResolver(NewBrowseRepository(reader), NewItemRepository(reader))
-	_, members, err := resolver.CollectionMembers(ctx, CatalogSourceLibraryCollection, id, viewer)
-	if err != nil || sync.err != nil || sync.replace != nil {
-		t.Fatalf("shuffle read %v, sync %v, pending %t", err, sync.err, sync.replace != nil)
-	}
-	if got := contentIDsFromMediaItems(members); !slices.Equal(got, []string{episode}) && !slices.Equal(got, []string{season, movie}) {
-		t.Errorf("shuffle read a partial collection: %v", got)
-	}
-}
-
-type collectionSyncTracer struct {
-	replace func() error
-	err     error
-}
-
-func (tr *collectionSyncTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, q pgx.TraceQueryStartData) context.Context {
 	checkPageDuringSync(t, pool, c, viewer, episode, movie)
 }
 
@@ -435,6 +436,54 @@ func checkPageDuringSync(t *testing.T, pool *pgxpool.Pool, c *models.LibraryColl
 	if total != 1 || (!slices.Equal(ids, []string{movie}) && !slices.Equal(ids, []string{episode})) {
 		t.Errorf("page during a sync = %v (total %d), want the movie or the episode", ids, total)
 	}
+}
+
+func checkShuffleDuringSync(t *testing.T, pool *pgxpool.Pool, id string, viewer AccessFilter, episode, season, movie string) {
+	t.Helper()
+	ctx := t.Context()
+	repo := NewLibraryCollectionRepository(pool)
+	// Replace one episode with two other members just as Shuffle reads
+	// the visible items. A prefix of the new collection is never valid.
+	if err := repo.ReplaceItems(ctx, id, []LibraryCollectionItemInput{{MediaItemID: episode, Kind: CollectionMemberEpisode}}); err != nil {
+		t.Fatal(err)
+	}
+	reader, sync := poolSyncingBefore(t, pool, "cursor_membership", func() error {
+		return repo.ReplaceItems(ctx, id, []LibraryCollectionItemInput{
+			{MediaItemID: season, Kind: CollectionMemberSeason}, {MediaItemID: movie},
+		})
+	})
+	resolver := NewCatalogResolver(NewBrowseRepository(reader), NewItemRepository(reader))
+	_, members, err := resolver.CollectionMembers(ctx, CatalogSourceLibraryCollection, id, viewer)
+	if err != nil || sync.err != nil || sync.replace != nil {
+		t.Fatalf("shuffle read %v, sync %v, pending %t", err, sync.err, sync.replace != nil)
+	}
+	if got := contentIDsFromMediaItems(members); !slices.Equal(got, []string{episode}) && !slices.Equal(got, []string{season, movie}) {
+		t.Errorf("shuffle read a partial collection: %v", got)
+	}
+}
+
+// collectionSyncTracer runs replace once, just before the first query whose
+// text contains before.
+type collectionSyncTracer struct {
+	before  string
+	replace func() error
+	err     error
+}
+
+func poolSyncingBefore(t *testing.T, pool *pgxpool.Pool, before string, replace func() error) (*pgxpool.Pool, *collectionSyncTracer) {
+	t.Helper()
+	cfg := pool.Config()
+	sync := &collectionSyncTracer{before: before, replace: replace}
+	cfg.ConnConfig.Tracer = sync
+	reader, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(reader.Close)
+	return reader, sync
+}
+
+func (tr *collectionSyncTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, q pgx.TraceQueryStartData) context.Context {
 	if tr.replace != nil && strings.Contains(q.SQL, tr.before) {
 		tr.err = tr.replace()
 		tr.replace = nil
@@ -465,24 +514,10 @@ func TestLibraryCollectionWatchedFilterJudgesEpisodeAndSeasonMembersDB(t *testin
 		_, _ = pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id = $1`, series)
 		_, _ = pool.Exec(cleanup, `DELETE FROM users WHERE id = $1`, userID)
 		_, _ = pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = $1`, tv)
-	before  string
 	})
 	for _, q := range []struct {
 		sql  string
 		args []any
-func poolSyncingBefore(t *testing.T, pool *pgxpool.Pool, before string, replace func() error) (*pgxpool.Pool, *collectionSyncTracer) {
-	t.Helper()
-	cfg := pool.Config()
-	sync := &collectionSyncTracer{before: before, replace: replace}
-	cfg.ConnConfig.Tracer = sync
-	reader, err := pgxpool.NewWithConfig(t.Context(), cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(reader.Close)
-	return reader, sync
-}
-
 	}{
 		{`INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'p')`, []any{profile, userID}},
 		{`INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'series', 'Show', 'matched', '{}'::text[])`, []any{series}},

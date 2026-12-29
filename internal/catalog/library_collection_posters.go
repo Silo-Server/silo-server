@@ -43,7 +43,7 @@ func AssignedCollectionPoster(c *models.LibraryCollection) (CollectionPoster, bo
 // member list, so a collage never shows a member that list leaves out. An
 // episode or season member lends its season's or series' poster, and a
 // poster already chosen is not repeated, so a list of one show's episodes
-// shows that show once. Collections with no such member are absent from the
+// shows that show once (collageSourceWideWindow bounds how far it looks). Collections with no such member are absent from the
 // result.
 func (r *LibraryCollectionRepository) ListCollectionCollageSources(ctx context.Context, collectionIDs []string, access AccessFilter) (map[string][]string, error) {
 	sources := make(map[string][]string, len(collectionIDs))
@@ -53,16 +53,39 @@ func (r *LibraryCollectionRepository) ListCollectionCollageSources(ctx context.C
 	// A repeated ID would repeat its rows and double its sources.
 	ids := slices.Clone(collectionIDs)
 	slices.Sort(ids)
-	sql, args := buildCollectionCollageSourcesSQL(slices.Compact(ids), access)
+	ids = slices.Compact(ids)
+	for _, window := range []int{collageSourceWindow, collageSourceWideWindow} {
+		full, err := r.addCollageSources(ctx, sources, ids, window, access)
+		if err != nil {
+			return nil, err
+		}
+		ids = slices.DeleteFunc(full, func(id string) bool { return len(sources[id]) >= CollectionCollageSourceLimit })
+		if len(ids) == 0 {
+			break
+		}
+	}
+	return sources, nil
+}
+
+// addCollageSources adds to sources the distinct posters among the first
+// window members of each collection, and returns the collections that filled
+// the window and so may hold more.
+func (r *LibraryCollectionRepository) addCollageSources(ctx context.Context, sources map[string][]string, collectionIDs []string, window int, access AccessFilter) ([]string, error) {
+	sql, args := buildCollectionCollageSourcesSQL(collectionIDs, window, access)
 	rows, err := r.pool.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, fmt.Errorf("listing collection collage sources: %w", err)
 	}
 	defer rows.Close()
+	read := make(map[string]int, len(collectionIDs))
+	var full []string
 	for rows.Next() {
 		var id, path string
 		if err := rows.Scan(&id, &path); err != nil {
 			return nil, fmt.Errorf("scanning collection collage source: %w", err)
+		}
+		if read[id]++; read[id] == window {
+			full = append(full, id)
 		}
 		if len(sources[id]) < CollectionCollageSourceLimit && !slices.Contains(sources[id], path) {
 			sources[id] = append(sources[id], path)
@@ -71,15 +94,21 @@ func (r *LibraryCollectionRepository) ListCollectionCollageSources(ctx context.C
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterating collection collage sources: %w", err)
 	}
-	return sources, nil
+	return full, nil
 }
 
-// collageSourceWindow is how many members' posters a collage is chosen from,
-// so repeats among the first members still leave it a full set.
-const collageSourceWindow = 4 * CollectionCollageSourceLimit
+const (
+	// collageSourceWindow is how many members' posters a collage is chosen
+	// from, so a few repeats still leave it a full set.
+	collageSourceWindow = 4 * CollectionCollageSourceLimit
+	// collageSourceWideWindow is how many are read when episodes sharing a
+	// poster fill the first window. It bounds the read for a long list of one
+	// show's episodes, whose posters behind it are left out.
+	collageSourceWideWindow = 512
+)
 
-func buildCollectionCollageSourcesSQL(collectionIDs []string, access AccessFilter) (string, []any) {
-	args := []any{collectionIDs, collageSourceWindow}
+func buildCollectionCollageSourcesSQL(collectionIDs []string, window int, access AccessFilter) (string, []any) {
+	args := []any{collectionIDs, window}
 	argIdx := 3
 	var members strings.Builder
 	// Each branch stops at the window in member order, as the collection's
