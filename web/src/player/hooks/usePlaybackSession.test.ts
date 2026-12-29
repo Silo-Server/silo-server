@@ -1104,6 +1104,42 @@ describe("usePlaybackSession version switches", () => {
 });
 
 describe("usePlaybackSession replans", () => {
+  it("returns to the original audio track when picked before the first change lands", async () => {
+    let release!: () => void;
+    const first = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const picks: number[] = [];
+    vi.stubGlobal(
+      "fetch",
+      sessionFetch(async (init) => {
+        const { selected_tracks } = JSON.parse(String(init?.body)) as {
+          selected_tracks: { audio: { index: number } };
+        };
+        const { index } = selected_tracks.audio;
+        picks.push(index);
+        if (picks.length === 1) await first;
+        const plan = fixturePlanV3({
+          plan_id: `plan:audio-${index}`,
+          selected_tracks: { audio: { id: `file:7:audio:${index}`, index } },
+        });
+        return jsonResponse(playable("session-1", plan));
+      }),
+    );
+    const { result, unmount } = renderSession();
+    await waitFor(() => expect(result.current.plan).not.toBeNull());
+    act(() => result.current.switchAudioTrack(1, 30));
+    await waitFor(() => expect(picks).toEqual([1]));
+    act(() => {
+      result.current.switchAudioTrack(0, 31);
+      release();
+    });
+    await waitFor(() => expect(result.current.plan?.plan_id).toBe("plan:audio-0"));
+    expect(picks).toEqual([1, 0]);
+    expect(result.current.audioTrackIndex).toBe(0);
+    unmount();
+  });
+
   it("coalesces reanchor seeks behind an in-flight replan and keeps the latest position", async () => {
     const initialPlan = fixturePlanV3();
     const firstReplannedPlan = fixturePlanV3({
