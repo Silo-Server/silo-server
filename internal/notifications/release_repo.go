@@ -423,7 +423,19 @@ type newAvailability struct {
 // transaction, so an event is never created without its availability fact.
 // Rows are marked released whenever the library is seeded, whether or not
 // release events are enabled: Next Up and Returning Shows read released_at too.
-func (r *ReleaseRepository) recordAvailability(ctx context.Context, libraryID int, emitEvents bool, query string, args []any) (int, int, error) {
+//
+// Overlapping scans and an episode renumber can write the same episodes in
+// another order and deadlock. The ingest does not run detection again, so the
+// transaction is retried here rather than losing its releases.
+func (r *ReleaseRepository) recordAvailability(ctx context.Context, libraryID int, emitEvents bool, query string, args []any) (inserted, events int, err error) {
+	err = catalog.RetryOnDeadlock(ctx, func() error {
+		inserted, events, err = r.recordAvailabilityOnce(ctx, libraryID, emitEvents, query, args)
+		return err
+	})
+	return inserted, events, err
+}
+
+func (r *ReleaseRepository) recordAvailabilityOnce(ctx context.Context, libraryID int, emitEvents bool, query string, args []any) (int, int, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return 0, 0, fmt.Errorf("begin availability tx: %w", err)

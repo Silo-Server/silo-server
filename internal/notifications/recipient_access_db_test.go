@@ -216,7 +216,8 @@ func TestFanoutSkipsSecondLibraryCopy(t *testing.T) {
 }
 
 // When a combined file arrives beside an existing E01, only E02 is news.
-// A file scan must deliver it now, without waiting for a full library scan.
+// A file scan must deliver it now, without waiting for a full library scan,
+// even when a concurrent writer makes its first attempt deadlock.
 func TestScopedReleaseOfSpannedEpisodeDB(t *testing.T) {
 	pool := inboxPageDB(t)
 	ctx := t.Context()
@@ -250,6 +251,20 @@ func TestScopedReleaseOfSpannedEpisodeDB(t *testing.T) {
 	}
 	if inserted, _, err := releases.RecordAvailabilityForPaths(ctx, c.library, []string{original}, false); err != nil || inserted != 1 {
 		t.Fatalf("seed E01 = %d, %v", inserted, err)
+	}
+	// The first write of E02 loses a deadlock to another scan or a renumber.
+	if _, err := pool.Exec(ctx, `
+		CREATE SEQUENCE e02_writes;
+		CREATE FUNCTION deadlock_once() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF nextval('e02_writes') = 1 THEN
+				RAISE EXCEPTION 'deadlock detected' USING ERRCODE = '40P01';
+			END IF;
+			RETURN NEW;
+		END $$;
+		CREATE TRIGGER deadlock_once BEFORE INSERT ON episode_availability
+			FOR EACH ROW WHEN (NEW.episode_number = 2) EXECUTE FUNCTION deadlock_once()`); err != nil {
+		t.Fatal(err)
 	}
 	combined := "/" + first + "-e2.mkv"
 	if _, err := pool.Exec(ctx, `INSERT INTO media_files (media_folder_id, file_path, episode_id, multi_episode_start, multi_episode_end)
