@@ -216,9 +216,11 @@ const scopeRootsQuery = `SELECT root FROM unnest($2::text[]) AS root WHERE EXIST
 
 // directoriesQuery bounds a subtree scope with file_path range conditions, so
 // the read stays on the (media_folder_id, file_path text_pattern_ops) index
-// under a generic plan instead of reading every file in the folder.
+// under a generic plan instead of reading every file in the folder. It cuts the
+// file name off without a regular expression, which took most of the query's time
+// in a large library.
 func directoriesQuery(folderID int, scope string) (string, []any) {
-	query := `SELECT DISTINCT regexp_replace(file_path, '/[^/]+$', ''), canonical_root_path FROM media_files
+	query := `SELECT DISTINCT left(file_path, -strpos(reverse(file_path), '/')), canonical_root_path FROM media_files
         WHERE media_folder_id=$1 AND missing_since IS NULL AND extra_id IS NULL`
 	if scope == "" {
 		return query, []any{folderID}
