@@ -115,3 +115,19 @@ describe("seek preview switch", () => {
     expect(saved.body).not.toHaveProperty("trickplay_enabled");
   });
 });
+
+it("promises no language refresh while the library is off, since the server skips it", () => {
+  const library = {
+    id: 1,
+    name: "Movies",
+    type: "movies",
+    paths: ["/media"],
+    enabled: true,
+    metadata_language: "en",
+  } as Library;
+  const { result } = renderHook(() => useLibraryForm({ library }));
+  act(() => result.current.setMetadataLanguage("fr"));
+  expect(result.current.metadataLanguageChanged).toBe(true);
+  act(() => result.current.setEnabled(false));
+  expect(result.current.metadataLanguageChanged).toBe(false);
+});

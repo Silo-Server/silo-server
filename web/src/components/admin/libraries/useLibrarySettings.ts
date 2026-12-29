@@ -196,11 +196,14 @@ export interface LibrarySettingsEdit {
 export function useLibrarySettings({
   library,
   type,
+  enabled = library?.enabled ?? true,
   edit,
   onEdit,
 }: {
   library: Library | null;
   type: string;
+  /** Whether the library will be on after saving; without it, as saved. */
+  enabled?: boolean;
   edit: LibrarySettingsEdit;
   onEdit: (edit: LibrarySettingsEdit) => void;
 }) {
@@ -349,9 +352,11 @@ export function useLibrarySettings({
     metadataLanguage,
     setMetadataLanguage: set("metadataLanguage"),
     // Whether saving queues a refresh for the language. The server compares the
-    // same way, and that refresh skips books, which have no TMDB, TVDB or IMDb ID.
+    // same way, and that refresh skips books, which have no TMDB, TVDB or IMDb ID,
+    // and fails for a library that is off.
     metadataLanguageChanged:
       !!library &&
+      enabled &&
       settingSupport.trailers &&
       metadataLanguage.trim().toLowerCase() !== savedMetadataLanguage.trim().toLowerCase(),
     autoTranslateMetadata,
