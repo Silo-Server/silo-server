@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/livetv"
 )
 
@@ -65,15 +66,31 @@ type coverage struct {
 	kept []string
 }
 
-// coveredBefore reads coverage.before for the shown channels: the index on
-// channel and start answers each from its last row.
+// coveredBefore reads coverage.before for the shown channels, at the cost of
+// this guide source rather than of every guide on the server. Nearly every
+// channel that has its rows is mapped to it, and is answered from its last
+// row by the index on channel and start: reading all the rows costs several
+// times more once a guide feeds tens of thousands of channels. A channel
+// mapped to another guide since, or to none, may still hold its rows. The
+// planner can start from those channels or from the source's rows; which is
+// cheaper depends on the source, so each run is planned for its arguments.
+//
+// OFFSET 0 keeps the source out of each channel's lookup: the planner takes
+// it to be independent of the channel, and would search the index on source,
+// which lists every row of the guide, once per channel.
 func (p *Publisher) coveredBefore(ctx context.Context, guideSourceID string, now time.Time) (map[string]time.Time, error) {
 	//nolint:rowserrcheck // pgx.ForEachRow answers the rows' error
 	rows, err := p.pool.Query(ctx, `
-		SELECT c.id, last.end_at FROM (SELECT id FROM tv_channels WHERE `+shownChannels+`) c CROSS JOIN LATERAL (
-			SELECT end_at FROM tv_epg_programs
-			WHERE channel_id = c.id AND start_at > $2 AND epg_source_id = $1 ORDER BY start_at DESC LIMIT 1) last`,
-		guideSourceID, now.Add(-livetv.GuidePast))
+		SELECT c.id, last.end_at FROM (SELECT id FROM tv_channels WHERE guide_source_id = $1 AND `+shownChannels+`) c CROSS JOIN LATERAL (
+			SELECT end_at FROM (SELECT end_at, epg_source_id FROM tv_epg_programs
+				WHERE channel_id = c.id AND start_at > $2 ORDER BY start_at DESC OFFSET 0) p
+			WHERE epg_source_id = $1 LIMIT 1) last
+		UNION ALL
+		(SELECT DISTINCT ON (channel_id) channel_id, end_at FROM tv_epg_programs
+			WHERE epg_source_id = $1 AND start_at > $2
+			  AND channel_id IN (SELECT id FROM tv_channels WHERE guide_source_id IS DISTINCT FROM $1 AND `+shownChannels+`)
+			ORDER BY channel_id, start_at DESC)`,
+		database.PlanPerRunArgs(p.pool, []any{guideSourceID, now.Add(-livetv.GuidePast)})...)
 	if err != nil {
 		return nil, storeError(err)
 	}

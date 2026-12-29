@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -271,5 +272,58 @@ func TestAdministratorsMatchDropsKeptListingsDB(t *testing.T) {
 	}
 	if got := m.ahead("id"); got != 0 {
 		t.Errorf("%d listings of the old match are left", got)
+	}
+}
+
+// TestCoverageBeforeAPublicationDB: a guide source's coverage is the end of
+// the last listing it gave each shown channel, one mapped elsewhere since
+// included, whatever another guide gave the channel.
+func TestCoverageBeforeAPublicationDB(t *testing.T) {
+	f := newGuideFixture(t)
+	guide, other := f.guideSource("covered", "guide.xml").ID, f.guideSource("other", "other.xml").ID
+	hour := f.now.Truncate(time.Hour)
+	list := func(channel, source string, startsIn ...int) {
+		for _, in := range startsIn {
+			start := hour.Add(time.Duration(in) * time.Hour)
+			f.exec(`INSERT INTO tv_epg_programs (id, channel_id, start_at, end_at, title, origin, epg_source_id)
+				VALUES ($1, $2, $3, $4, 'Listing', 'xmltv', $5)`, fmt.Sprintf("%s-%d", channel, in), channel, start, start.Add(time.Hour), source)
+		}
+	}
+	past := -int(livetv.GuidePast / time.Hour)
+	want := map[string]time.Time{}
+	for _, c := range []struct {
+		name, mappedTo, set string
+		guide, other        []int
+		// ends is in how many hours the guide's coverage ends; 0 for none.
+		ends int
+	}{
+		{name: "Mapped", mappedTo: guide, guide: []int{1, 5, 3}, ends: 6},
+		{name: "Mapped beside another", mappedTo: guide, guide: []int{1}, other: []int{4}, ends: 2},
+		{name: "Moved to another", mappedTo: other, guide: []int{1, 2}, other: []int{4}, ends: 3},
+		{name: "Unmapped", guide: []int{1}, ends: 2},
+		{name: "Past retention", mappedTo: guide, guide: []int{past - 1}},
+		{name: "Moved past retention", mappedTo: other, guide: []int{past - 1}},
+		{name: "Off", mappedTo: guide, set: "enabled = false", guide: []int{1}},
+		{name: "Moved and absent", mappedTo: other, set: "present = false", guide: []int{1}},
+	} {
+		id := f.channel(c.name, "")
+		if c.mappedTo != "" {
+			f.exec(`UPDATE tv_channels SET guide_match = 'override', guide_source_id = $2, guide_channel_key = 'key' WHERE id = $1`, id, c.mappedTo)
+		}
+		if c.set != "" {
+			f.exec(`UPDATE tv_channels SET `+c.set+` WHERE id = $1`, id)
+		}
+		list(id, guide, c.guide...)
+		list(id, other, c.other...)
+		if c.ends != 0 {
+			want[id] = hour.Add(time.Duration(c.ends) * time.Hour)
+		}
+	}
+	got, err := f.publisher.coveredBefore(context.Background(), guide, f.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !maps.EqualFunc(got, want, time.Time.Equal) {
+		t.Errorf("covered %v; want %v", got, want)
 	}
 }

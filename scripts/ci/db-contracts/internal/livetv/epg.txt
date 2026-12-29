@@ -65,6 +65,7 @@
 ./internal/livetv/epg TestAnAbsentChannelGetsNoGuideRowsDB
 ./internal/livetv/epg TestAnAddressSealedUnderAnOldKeyIsClearedDB
 ./internal/livetv/epg TestCountingMissesWaitsForADeleteDB
+./internal/livetv/epg TestCoverageBeforeAPublicationDB
 ./internal/livetv/epg TestDeclarationsAfterAProgramStillCountDB
 ./internal/livetv/epg TestFeedsOfAChannelNamedByANumberKeepTheirGuideDB
 ./internal/livetv/epg TestGuideChannelMissingFromAFileKeepsListingsDB
