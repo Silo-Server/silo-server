@@ -321,6 +321,12 @@ func (in *hlsInput) fetch(ctx context.Context) (*hlsPlaylist, error) {
 	if livetv.Downgraded(resp.Request) {
 		in.downgraded.Store(true)
 	}
+	if resp.Request.Response != nil {
+		// Reloads go where the redirect led: what is idle before it is let
+		// go, as openStream does. A segment's redirect is left alone, since
+		// the next segment asks the same host again.
+		in.client.CloseIdleConnections()
+	}
 	final := resp.Request.URL
 	body := bufio.NewReaderSize(resp.Body, manifestSniffBytes)
 	if err := sniffPlaylist(body); err != nil {

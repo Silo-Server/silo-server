@@ -239,3 +239,30 @@ func TestARedirectedStreamKeepsNoPortalConnection(t *testing.T) {
 		_ = s.Close()
 	}
 }
+
+// The same holds for a master playlist whose variant redirects elsewhere.
+func TestARedirectedVariantKeepsNoPortalConnection(t *testing.T) {
+	clock := newFakeClock()
+	l := newLiveHLS(t, clock)
+	portal := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/variant.m3u8" {
+			http.Redirect(w, r, l.url("/live/media.m3u8"), http.StatusFound)
+			return
+		}
+		_, _ = io.WriteString(w, "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nvariant.m3u8\n")
+	}))
+	conns := countConns(portal)
+	portal.Start()
+	defer portal.Close()
+	allow(t, portal)
+	s, err := openHLSChannel(t, hlsAdapter(clock), portal.URL+"/master.m3u8")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readMarkers(t, s, 2); err != nil {
+		t.Fatal(err)
+	}
+	if n := conns.settles(0); n != 0 {
+		t.Errorf("%d connections to the portal open while the channel plays", n)
+	}
+}
