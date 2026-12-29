@@ -54,6 +54,7 @@ const authExchangeOperations = new Set<V2OperationKey>([
 
 // Read operations sent as POST use the same deadline as GET.
 const readOnlyPostOperations = new Set<V2OperationKey>([
+  "POST /api/v2/catalog/items/batch",
   "POST /api/v2/catalog/query",
   "POST /api/v2/tv/channels/{channel_id}/tune",
   "POST /api/v2/admin/sections/preview",

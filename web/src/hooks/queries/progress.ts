@@ -2,9 +2,12 @@ import { useCallback } from "react";
 import { useMutation, useQuery, useQueries, useQueryClient } from "@tanstack/react-query";
 import type { ItemDetail } from "@/api/types";
 import { StaleApiRequestContextError, type ProfileRequestContextSnapshot } from "@/api/client";
-import { v2, type V2Result } from "@/api/v2/request";
+import { catalogItemFromV2, type CatalogCardItem } from "@/api/v2/catalog";
+import { v2, V2ProblemError, V2TransportError, type V2Result } from "@/api/v2/request";
+import { artworkQuery } from "@/lib/artworkWidths";
 import { catalogKeys, progressKeys } from "./keys";
 import { fetchCatalogItemDetail } from "./catalogRead";
+import { catalogSearchCapabilitiesQuery } from "./personSearch";
 
 interface ContinueWatchingOptions {
   enabled?: boolean;
@@ -17,8 +20,9 @@ export type ProgressListEntry = ProgressList["items"][number];
 export function useProgressList(libraryId?: number, options?: ContinueWatchingOptions) {
   return useQuery({
     queryKey: progressKeys.list("in_progress", libraryId),
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       v2("GET /api/v2/progress", {
+        signal,
         query: {
           status: "in_progress",
           limit: 20,
@@ -31,8 +35,46 @@ export function useProgressList(libraryId?: number, options?: ContinueWatchingOp
 
 export interface ContinueWatchingItem {
   progress: ProgressListEntry;
-  detail: ItemDetail | undefined;
+  detail: CatalogCardItem | ItemDetail | undefined;
   isLoading: boolean;
+}
+
+function unsupportedRoute(error: unknown) {
+  return (
+    (error instanceof V2ProblemError || error instanceof V2TransportError) &&
+    [404, 405, 501].includes(error.status)
+  );
+}
+
+// Search discovery can depend on ranking session storage even when
+// individual catalog reads work. Respect a busy server's retry hint.
+function searchUnavailable(error: unknown) {
+  return (
+    error instanceof V2ProblemError &&
+    error.status === 503 &&
+    error.problemType === "dependency_unavailable" &&
+    !error.headers.has("Retry-After")
+  );
+}
+
+async function fetchOnDeckCards(ids: string[], signal: AbortSignal) {
+  try {
+    const result = await v2("POST /api/v2/catalog/items/batch", {
+      body: { ids },
+      query: artworkQuery("onDeck"),
+      signal,
+    });
+    // On episode detail the series backdrop is backdrop_url. An episode
+    // card carries it separately, and its poster is a still.
+    return result.items.map((item) =>
+      catalogItemFromV2({ ...item, backdrop_url: item.series_backdrop_url ?? item.backdrop_url }),
+    );
+  } catch (error) {
+    // During an upgrade the node answering the read can predate the one
+    // advertising it. Don't turn overload or a timeout into 20 more reads.
+    if (unsupportedRoute(error)) return null;
+    throw error;
+  }
 }
 
 export function useContinueWatching(
@@ -43,34 +85,59 @@ export function useContinueWatching(
   isLoading: boolean;
 } {
   const enabled = options?.enabled ?? true;
-  const { data: progressData, isLoading: progressLoading } = useProgressList(libraryId, {
-    enabled,
+  const progress = useProgressList(libraryId, options);
+  // Stop observing the batch on leaving post-roll, so the request is
+  // cancelled even though the player stays mounted.
+  const entries = enabled ? (progress.data?.items ?? []) : [];
+  const ids = entries.map((entry) => entry.media_item_id);
+  const capabilities = useQuery({ ...catalogSearchCapabilitiesQuery(), enabled, retry: false });
+  const supportsBatch = capabilities.data?.items_batch === true;
+  // A stale list is still on screen while it refreshes. Wait for the
+  // current IDs before asking for their cards.
+  const loadCards = !progress.isFetching && ids.length > 0;
+  const cards = useQuery({
+    queryKey: [...catalogKeys.onDeck, ids],
+    queryFn: ({ signal }) => fetchOnDeckCards(ids, signal),
+    enabled: loadCards && supportsBatch,
+    staleTime: 2 * 60 * 1000,
   });
 
-  const entries = progressData?.items ?? [];
-
-  // The player's On Deck row draws these details as cards, so it keeps its own
-  // card-width copy under a longer key than the detail page's; invalidating the
-  // item's detail still reaches it.
+  // On older servers, or when search discovery is unavailable, retain
+  // individual reads. Never retry a missing batch ID as a detail.
+  const individual = supportsBatch
+    ? cards.data === null
+    : capabilities.isSuccess ||
+      unsupportedRoute(capabilities.error) ||
+      searchUnavailable(capabilities.error);
+  // A cached negative capability or unsupported response can be refreshing
+  // on a newer node. Don't start individual reads alongside that retry.
+  const loadDetails =
+    loadCards &&
+    !capabilities.isFetching &&
+    !cards.isFetching &&
+    (!supportsBatch || cards.isSuccess);
   const detailQueries = useQueries({
-    queries: entries.map((entry) => ({
+    queries: (individual ? entries : []).map((entry) => ({
       queryKey: [...catalogKeys.itemDetail(entry.media_item_id), "on-deck"],
       queryFn: ({ signal }) =>
         fetchCatalogItemDetail(entry.media_item_id, undefined, { signal }, "onDeck"),
-      enabled: enabled && !!entry.media_item_id,
+      enabled: loadDetails && !!entry.media_item_id,
       staleTime: 2 * 60 * 1000,
     })),
   });
 
+  const byId = new Map(cards.data?.map((card) => [card.content_id, card]));
   const items: ContinueWatchingItem[] = entries.map((entry, i) => ({
     progress: entry,
-    detail: detailQueries[i]?.data,
-    isLoading: detailQueries[i]?.isLoading ?? true,
+    detail: individual ? detailQueries[i]?.data : byId.get(entry.media_item_id),
+    isLoading: individual
+      ? !!detailQueries[i]?.isLoading
+      : capabilities.isLoading || cards.isLoading,
   }));
 
   return {
     items,
-    isLoading: enabled && progressLoading,
+    isLoading: enabled && progress.isLoading,
   };
 }
 

@@ -243,6 +243,7 @@ export function useRefreshItemMetadata() {
           queryKey: ["catalog", "items", item.content_id, "detail"],
         }),
         queryClient.invalidateQueries({ queryKey: ["items", "watchDetail", item.content_id] }),
+        queryClient.invalidateQueries({ queryKey: catalogKeys.onDeck }),
         refreshUnlinkedEpisodeFiles(queryClient),
       ]);
 
@@ -756,6 +757,7 @@ export function useApplyItemMatch() {
           queryKey: ["catalog", "items", item.content_id, "detail"],
         }),
         queryClient.invalidateQueries({ queryKey: ["items", "watchDetail", item.content_id] }),
+        queryClient.invalidateQueries({ queryKey: catalogKeys.onDeck }),
         adminLists,
       ]);
 
