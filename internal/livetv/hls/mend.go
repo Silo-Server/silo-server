@@ -55,6 +55,7 @@ type mender struct {
 	order              uint32
 	orderAt            int64
 	tick               float64
+	every              int64 // the shortest time from one picture to the next
 	// steady is how many groups of pictures were numbered as they should be, and hidden how
 	// many losses only the numbers told of.
 	steady, hidden int
@@ -81,12 +82,8 @@ const maxDamaged = 32
 // taken to have been due: less than a picture.
 const missedKeyframe = pcrHz / 100
 
-// longLoss is a loss in which more may be missing than the pictures' numbers can say, and
-// longestLoss one that is left to a new run.
-const (
-	longLoss    = pcrHz / 2
-	longestLoss = 5 * pcrHz
-)
+// longestLoss is one that is not left to a new run.
+const longestLoss = 5 * pcrHz
 
 // maxHidden is how many losses are believed that only the numbers tell of. A stream that
 // has more numbers its pictures in a way of its own.
@@ -249,9 +246,21 @@ func (m *mender) flush(out []byte) []byte {
 		return m.send(out, held)
 	}
 	slice, ok := m.read(es, damaged)
+	if ok && !damaged && !isOne(es, m.sequence) {
+		// More pictures than one, or a piece of one: they are counted another way.
+		if m.giveUp(); slice.IDR {
+			m.lacks = false
+		}
+		return m.send(out, held)
+	}
 	at, decoded := pesTime(head), decodeTime(head)
 	if !damaged && at >= 0 {
-		defer func() { m.shownAt, m.decodedAt = at, decoded }()
+		defer func() {
+			if took := clockDelta(m.decodedAt, decoded); m.decodedAt >= 0 && took > 0 && (m.every == 0 || took < m.every) {
+				m.every = took
+			}
+			m.shownAt, m.decodedAt = at, decoded
+		}()
 	}
 	switch {
 	case ok && slice.IDR && !damaged:
@@ -268,13 +277,13 @@ func (m *mender) flush(out []byte) []byte {
 		if m.steady++; !m.known {
 			m.steady = 0
 		}
-		m.known, m.number, m.lacks, m.still = !m.sequence.Gaps(), 0, false, false
+		m.known, m.number, m.lacks, m.still = !m.sequence.Gaps() && !m.keptForGood(es), 0, false, false
 		m.order, m.orderAt = slice.Order, at
 		return m.send(out, held)
 	case !m.known:
 		return m.send(out, held)
 	case damaged && ok && slice.IDR:
-		return m.standIn(out, held, head, at)
+		return m.standIn(out, held, head, at, true)
 	case damaged:
 		m.lacks = true
 		return m.without(out, held)
@@ -290,7 +299,7 @@ func (m *mender) flush(out []byte) []byte {
 		m.lacks = true
 	}
 	if m.lacks && !m.still {
-		if m.keyMissed(at) || slice.Number != next || m.shownAt >= 0 && at >= 0 && clockDelta(m.shownAt, at) > longLoss {
+		if m.keyMissed(at) || slice.Number != next || m.manyMissing(decoded) {
 			m.still = true
 			m.repairs++
 		} else {
@@ -312,7 +321,7 @@ func (m *mender) flush(out []byte) []byte {
 		return m.send(out, held)
 	}
 	if m.keyMissed(at) {
-		return m.standIn(out, held, head, at)
+		return m.standIn(out, held, head, at, false)
 	}
 	next = m.sequence.Next(m.number)
 	if slice.Reference > 0 {
@@ -392,20 +401,73 @@ func tooMany(recent uint64) bool {
 	return n > maxDamaged
 }
 
+// manyMissing reports a hole in which so many pictures are missing that their numbers can
+// have begun anew.
+func (m *mender) manyMissing(decoded int64) bool {
+	if m.decodedAt < 0 || decoded < 0 || m.every == 0 {
+		return true
+	}
+	return clockDelta(m.decodedAt, decoded)/m.every >= m.sequence.Numbers()/2
+}
+
+func (m *mender) keptForGood(es []byte) bool {
+	for unit := range units(es) {
+		if unit[0]&0x1F == 5 {
+			slice, _ := mpegts.ParseH264Slice(unit, m.sequence)
+			return mpegts.KeptForGood(unit, m.sequence, m.pictures[slice.Set])
+		}
+	}
+	return false
+}
+
+// isOne reports that what a PES packet has is one picture, whole.
+func isOne(es []byte, sequence mpegts.H264Sequence) bool {
+	pictures, begun := 0, false
+	for unit := range units(es) {
+		if kind := unit[0] & 0x1F; kind != 1 && kind != 5 {
+			continue
+		}
+		slice, _ := mpegts.ParseH264Slice(unit, sequence)
+		if slice.First {
+			pictures++
+		}
+		begun = begun || slice.First
+		if !begun {
+			return false
+		}
+	}
+	return pictures == 1
+}
+
 // keyMissed reports that a keyframe was due by a picture's time.
 func (m *mender) keyMissed(at int64) bool {
 	return m.gap > 0 && m.keyAt >= 0 && at >= 0 && clockDelta(m.keyAt, at) >= m.gap-missedKeyframe
 }
 
-// standIn puts the last keyframe in the place of a picture.
-func (m *mender) standIn(out, held, head []byte, at int64) []byte {
+// standIn puts the last keyframe in the place of a picture, ofKey when that is the one
+// that is lost.
+func (m *mender) standIn(out, held, head []byte, at int64, ofKey bool) []byte {
 	if !m.still {
 		m.repairs++
 	}
+	if !ofKey && at >= 0 {
+		// It is put in the place of a picture behind it, and others that follow can be shown
+		// before that one. A segment begins with it, no sooner than when it was due.
+		decoded := decodeTime(head)
+		due := (m.keyAt + m.gap) % pcrWrap
+		if clockDelta(due, at) < 0 {
+			due = at
+		}
+		if at = due; clockDelta(decoded, at) < 0 {
+			at = decoded
+		}
+		head = timed(head, at, decoded)
+	}
 	m.lacks, m.still, m.number, m.keyAt = true, true, 0, at
 	m.order, m.orderAt = 0, at
-	// Pictures that follow can be shown before the one it is put in the place of.
-	return m.replaced(out, held, shownWhenDecoded(head), m.key)
+	// It brings its own parameter sets again.
+	m.read(m.key, false)
+	return m.replaced(out, held, head, m.key)
 }
 
 // read takes a picture's parameter sets and the start of its first slice. Those of a
@@ -460,10 +522,10 @@ func units(es []byte) func(func([]byte) bool) {
 
 const suppliedNote = 6 // the unit type of SEI, which carries closed captions
 
-// notesOf are a picture's SEI units.
+// notesOf are a picture's SEI units, and the parameter sets it brings: others go by them.
 func notesOf(es []byte) (out []byte) {
 	for unit := range units(es) {
-		if kind := unit[0] & 0x1F; kind == suppliedNote {
+		if kind := unit[0] & 0x1F; kind == suppliedNote || kind == 7 || kind == 8 {
 			out = append(append(out, 0, 0, 1), bytes.TrimRight(unit, "\x00")...)
 		} else if kind >= 1 && kind <= 5 {
 			break
@@ -534,7 +596,8 @@ func (m *mender) without(out, held []byte) []byte {
 			out = append(out, pkt...)
 			continue
 		}
-		if pkt[1]&0x80 != 0 || pkt[3]&0x20 == 0 || pkt[4] < 7 || pkt[5]&0x10 == 0 {
+		// The clock, and that it jumps.
+		if pkt[1]&0x80 != 0 || pkt[3]&0x20 == 0 || pkt[4] < 1 || pkt[5]&0x90 == 0 || pkt[5]&0x10 != 0 && pkt[4] < 7 {
 			continue
 		}
 		at := len(out)
@@ -542,8 +605,12 @@ func (m *mender) without(out, held []byte) []byte {
 		clock := out[at:]
 		clock[1] &^= 0x40
 		clock[3] = 0x20 | byte(max(m.sent, 0))
-		clock[4], clock[5] = 183, pkt[5]&0x90 // the clock, and that it jumps
-		for i := 12; i < 188; i++ {
+		clock[4], clock[5] = 183, pkt[5]&0x90
+		from := 6
+		if pkt[5]&0x10 != 0 {
+			from = 12
+		}
+		for i := from; i < 188; i++ {
 			clock[i] = 0xFF
 		}
 	}
@@ -601,16 +668,6 @@ func timed(head []byte, show, decode int64) []byte {
 		b[0] = byte(3-2*i)<<4 | byte(at>>29)&0x0E | 1
 		b[1], b[2] = byte(at>>22), byte(at>>14)|1
 		b[3], b[4] = byte(at>>7), byte(at<<1)|1
-	}
-	return head
-}
-
-// shownWhenDecoded is a PES header whose picture is shown as soon as it is decoded.
-func shownWhenDecoded(head []byte) []byte {
-	head = slices.Clone(head)
-	if len(head) >= 19 && head[7]&0xC0 == 0xC0 {
-		copy(head[9:14], head[14:19])
-		head[9] = head[9]&0x0F | 0x30
 	}
 	return head
 }

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/livetv/internal/mpegts"
 )
 
 const mendRate, mendGroup, mendSeconds = 25, 50, 8
@@ -226,5 +228,107 @@ func TestRealFFmpegASlowPictureHoldsNothingUp(t *testing.T) {
 	}
 	if n := losses(slow(slices.Concat(stream[:begin[60]*188], stream[(begin[60]+1)*188:]))); n != 1 {
 		t.Errorf("the watcher finds %d losses of 1", n)
+	}
+}
+
+// repacked is a stream of the same pictures, in PES packets of as many as each says.
+func repacked(stream []byte, each func(picture int) int) []byte {
+	begin := append(begins(stream), len(stream)/188)
+	w := stillMender()
+	w.pid = 0x100
+	out := slices.Clone(stream[:begin[0]*188])
+	for i := 0; i+1 < len(begin); {
+		n := min(each(i), len(begin)-1-i)
+		head, es := elementary(stream[begin[i]*188:begin[i+1]*188], w.pid)
+		for j := 1; j < n; j++ {
+			_, more := elementary(stream[begin[i+j]*188:begin[i+j+1]*188], w.pid)
+			es = append(es, more...)
+		}
+		out = w.replaced(out, nil, head, es)
+		i += n
+	}
+	return out
+}
+
+// A stream can be odd and lack nothing.
+func TestRealFFmpegAnOddStreamIsNotMended(t *testing.T) {
+	ffmpeg, _ := requireFFmpeg(t)
+	stream := syntheticStream(t, ffmpeg, "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25", "-t", "8", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+		"-g", "50", "-keyint_min", "50", "-sc_threshold", "0", "-bf", "0")
+	for name, each := range map[string]func(int) int{
+		"two pictures in each packet":        func(int) int { return 2 },
+		"two in one now and then":            func(i int) int { return 1 + i%7/6 },
+		"two in one from some keyframe on":   func(i int) int { return 1 + min(1, i/120) },
+		"three in one, once":                 func(i int) int { return 1 + 2*(1-min(1, max(i-130, 130-i))) },
+		"one in each, as it was written now": func(int) int { return 1 },
+	} {
+		odd := repacked(stream, each)
+		m := stillMender()
+		if out := mended(m, odd); !bytes.Equal(out, odd) || m.repairs != 0 {
+			t.Errorf("%s: it was changed, with %d repairs", name, m.repairs)
+		}
+	}
+}
+
+// The numbers of reference pictures begin anew after sixteen, at the shortest. After a
+// hole that so many fit in, one that seems to follow says nothing.
+func TestALossOfAsManyPicturesAsAreCounted(t *testing.T) {
+	m := stillMender()
+	var ok bool
+	// Baseline, 320x192, numbers of four bits, shown in the order they come.
+	if m.sequence, ok = mpegts.ParseH264Sequence([]byte{66, 0, 30, 0xDA, 0x05, 0x06, 0x64}); !ok || m.sequence.Numbers() != 16 {
+		t.Fatalf("%+v, %t", m.sequence, ok)
+	}
+	const picture = pcrHz / 50
+	m.decodedAt, m.every = pcrHz, picture
+	for missing, many := range map[int64]bool{1: false, 5: false, 15: true, 16: true, 31: true} {
+		if got := m.manyMissing(pcrHz + (missing+1)*picture); got != many {
+			t.Errorf("%d pictures missing: %t", missing, got)
+		}
+	}
+}
+
+// What a replaced picture brings for others goes on: parameter sets, and that the
+// program's clock jumps.
+func TestWhatAReplacedPictureBringsGoesOn(t *testing.T) {
+	set := []byte{0, 0, 1, 0x68, 0xCE, 0x38, 0x80}
+	if got := notesOf(slices.Concat([]byte{0, 0, 1, 9, 0xF0}, set, []byte{0, 0, 1, 0x41, 1, 2, 3})); !bytes.Contains(got, set[:6]) {
+		t.Errorf("a parameter set is left out: % x", got)
+	}
+	m := stillMender()
+	m.pid = 0x100
+	jump := slices.Repeat([]byte{0xFF}, 188)
+	copy(jump, []byte{tsSync, 1, 0, 0x30, 1, 0x80})
+	if out := m.without(nil, jump); len(out) != 188 || out[5] != 0x80 || payloadStart(out) < 188 {
+		t.Error("a jump of the clock that is said without a time is left out")
+	}
+}
+
+// A keyframe that is lost altogether is no reason to begin a new run or a longer segment:
+// the one that stands in for it is where it was to be.
+func TestRealFFmpegALostKeyframeStillBeginsASegment(t *testing.T) {
+	ffmpeg, _ := requireFFmpeg(t)
+	stream := syntheticStream(t, ffmpeg, "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25", "-t", "14", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+		"-g", "50", "-keyint_min", "50", "-sc_threshold", "0", "-bf", "3")
+	begin := begins(stream)
+	for name, lossy := range map[string][]byte{
+		"some of it": slices.Concat(stream[:(begin[200]+2)*188], stream[(begin[200]+4)*188:]),
+		"all of it":  slices.Concat(stream[:begin[200]*188], stream[begin[201]*188:]),
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, ring := packageAsPlanned(t, ffmpeg, stream)
+			writePaced(t, ring, lossy, 14, 8)
+			waitSegments(t, r, 1, 5)
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			for _, s := range r.cur.segs {
+				if s.duration > 2.2 {
+					t.Errorf("segment %d lasts %.2f s", s.seq, s.duration)
+				}
+			}
+			if r.nextRun != 1 {
+				t.Errorf("%d runs", r.nextRun)
+			}
+		})
 	}
 }

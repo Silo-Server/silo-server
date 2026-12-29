@@ -1428,6 +1428,8 @@ func TestRealFFmpegAnEarlyPlayerSettlesNoTarget(t *testing.T) {
 	go func() {
 		<-r.Opened()
 		out, _ := r.QuickPlaylist(t.Context(), r.Epoch(), 0, livetv.Await{})
+		// And it loads the segment.
+		_, _ = livetv.Session{Quick: true}.Listing(t.Context(), r, r.Epoch())
 		early <- string(out.Body)
 	}()
 	writePaced(t, ring, stream, 17, 3)

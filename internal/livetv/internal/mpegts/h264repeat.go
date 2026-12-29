@@ -22,6 +22,8 @@ type H264Picture struct {
 // H264Slice is the start of a slice's header.
 type H264Slice struct {
 	IDR bool
+	// First is one that begins with the picture's first macroblock.
+	First bool
 	// Reference is nal_ref_idc: 0 for a picture that no other refers to.
 	Reference byte
 	Set       uint32
@@ -83,6 +85,9 @@ func (s H264Sequence) Orders() int64 {
 	return 1 << s.pocBits
 }
 
+// Numbers is how many values frame_num has.
+func (s H264Sequence) Numbers() int64 { return 1 << s.frameNumBits }
+
 // Gaps reports a stream whose frame_num may skip values with nothing lost.
 func (s H264Sequence) Gaps() bool { return s.gaps }
 
@@ -115,7 +120,7 @@ func ParseH264Slice(unit []byte, s H264Sequence) (h H264Slice, ok bool) {
 	}
 	r := &BitReader{b: Unescape(unit[1:min(len(unit), 64)])}
 	h.IDR, h.Reference = unit[0]&0x1F == 5, unit[0]>>5&3
-	r.ue()
+	h.First = r.ue() == 0
 	r.ue()
 	h.Set = r.ue()
 	h.Number = r.Bits(s.frameNumBits)
@@ -124,6 +129,28 @@ func ParseH264Slice(unit []byte, s H264Sequence) (h H264Slice, ok bool) {
 	}
 	h.Order = r.Bits(s.pocBits)
 	return h, r.err == nil
+}
+
+// KeptForGood reports a keyframe that is a long-term reference picture, from its first
+// slice. It stays where RepeatH264's pictures need room, until one says that it goes.
+func KeptForGood(unit []byte, s H264Sequence, p H264Picture) bool {
+	r := &BitReader{b: Unescape(unit[1:min(len(unit), 64)])}
+	r.ue()
+	r.ue()
+	r.ue()
+	r.Bits(s.frameNumBits)
+	r.ue()
+	if s.pocType == 0 {
+		r.Bits(s.pocBits)
+		if p.bottomField {
+			r.se()
+		}
+	}
+	if p.redundant {
+		r.ue()
+	}
+	r.Bit() // what is still to be shown
+	return r.Bit() == 1
 }
 
 // RepeatH264 is a picture in the place of another, shown when that was to be and referred

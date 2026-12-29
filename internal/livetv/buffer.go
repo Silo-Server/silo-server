@@ -52,7 +52,8 @@ func (s Session) Playlist(ctx context.Context, r Rendition, epoch int64, at Awai
 // Listing is a playlist that lists what the session's does. Where the player starts is not
 // put in, so that each segment that is asked for can be looked up in one the rendition keeps.
 func (s Session) Listing(ctx context.Context, r Rendition, epoch int64) (Playlist, error) {
-	if s.Quick && InParts(r) {
+	if _, quick := r.(QuickRendition); quick && s.Quick {
+		// Also of one without parts: what others are told is not settled by this.
 		return s.Playlist(ctx, r, epoch, Await{})
 	}
 	return r.Playlist(ctx, epoch, s.Timeshift)
