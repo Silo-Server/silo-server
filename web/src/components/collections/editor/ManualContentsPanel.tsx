@@ -590,6 +590,8 @@ export function ManualContentsPanel({
   const infoFor = useCallback(
     (id: string, title?: string): TitleInfo | undefined => {
       const info = known[id] ?? catalogInfo[id];
+      // The list names an episode or season with its series; the catalog doesn't.
+      if (title && (info?.type === "episode" || info?.type === "season")) return { ...info, title };
       return info ?? (title ? { title } : undefined);
     },
     [catalogInfo, known],

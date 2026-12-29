@@ -201,7 +201,10 @@ func (h *LibraryCollectionHandler) AdminCollectionItemsPage(ctx context.Context,
 	if err != nil {
 		return page, err
 	}
-	page.Titles = make(map[string]string, len(items))
+	// A converted list can hold episodes and seasons, which GetByIDs lacks.
+	if page.Titles, err = h.itemRepo.EpisodeAndSeasonNames(ctx, ids); err != nil {
+		return page, err
+	}
 	for _, item := range items {
 		page.Titles[item.ContentID] = item.Title
 	}

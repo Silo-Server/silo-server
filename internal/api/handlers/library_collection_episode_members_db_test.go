@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"testing"
@@ -317,5 +318,15 @@ func TestManualCollectionEditsKeepEpisodeAndSeasonMembersDB(t *testing.T) {
 	}
 	if err := h.AddAdminCollectionItem(ctx, f.collectionID, missing, 0); !errors.Is(err, catalog.ErrLibraryCollectionItemNotFound) {
 		t.Errorf("adding a season without a file: err = %v, want not found", err)
+	}
+
+	// The editor's list names each member with its series, as nothing else
+	// there tells two shows' seasons or episodes apart.
+	page, err := h.AdminCollectionItemsPage(ctx, f.collectionID, userstore.CollectionItemsPageOptions{Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]string{f.season: "The Series - Season 1", f.episode: "The Series - S01E02 - Two"}; !maps.Equal(page.Titles, want) {
+		t.Errorf("editor titles = %v, want %v", page.Titles, want)
 	}
 }

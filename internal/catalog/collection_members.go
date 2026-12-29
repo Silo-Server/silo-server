@@ -326,6 +326,45 @@ func (r *ItemRepository) GetListedMembersByIDsWithAccess(ctx context.Context, co
 	return items, nil
 }
 
+// EpisodeAndSeasonNames names each episode and season in contentIDs by its
+// series, as its card does: "Series - S01E02 - Title" ("Series - 2026-11-20 -
+// Title" when the series labels episodes by date) or "Series - Season 1".
+// Other IDs are left out. It judges no viewer's access, so it is for admins.
+func (r *ItemRepository) EpisodeAndSeasonNames(ctx context.Context, contentIDs []string) (map[string]string, error) {
+	names := make(map[string]string, len(contentIDs))
+	if len(contentIDs) == 0 {
+		return names, nil
+	}
+	rows, err := r.pool.Query(ctx, `
+		SELECT e.content_id, COALESCE(si.title, ''),
+			CASE WHEN si.episode_labels = $2 AND e.air_date IS NOT NULL THEN e.air_date::text
+			ELSE 'S' || LPAD(e.season_number::text, GREATEST(2, LENGTH(e.season_number::text)), '0') ||
+				'E' || LPAD(e.episode_number::text, GREATEST(2, LENGTH(e.episode_number::text)), '0') END,
+			COALESCE(e.title, '')
+		FROM episodes e LEFT JOIN media_items si ON si.content_id = e.series_id
+		WHERE e.content_id = ANY($1)
+		UNION ALL
+		SELECT s.content_id, COALESCE(si.title, ''), '', `+seasonTitleSQL+`
+		FROM seasons s LEFT JOIN media_items si ON si.content_id = s.series_id
+		WHERE s.content_id = ANY($1)`, contentIDs, models.EpisodeLabelsAirDate)
+	if err != nil {
+		return nil, fmt.Errorf("naming episodes and seasons: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, series, label, title string
+		if err := rows.Scan(&id, &series, &label, &title); err != nil {
+			return nil, fmt.Errorf("scanning episode or season name: %w", err)
+		}
+		parts := slices.DeleteFunc([]string{series, label, title}, func(part string) bool { return strings.TrimSpace(part) == "" })
+		names[id] = strings.Join(parts, " - ")
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("naming episodes and seasons: %w", err)
+	}
+	return names, nil
+}
+
 // applyMembersDisplay narrows executor, which reads a stored collection's
 // members, to those display (LibraryCollectionDisplayFor) admits for the
 // viewer in access.
