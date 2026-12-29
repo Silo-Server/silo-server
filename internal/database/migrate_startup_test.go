@@ -327,8 +327,15 @@ func TestBusyEpisodeSortStartupDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = p.Close() }()
-	if _, err := p.UpTo(ctx, 20261227083827); err != nil {
+	// Leave only the two deferrable migrations pending. Later required
+	// migrations can need the same writer lock and cannot be deferred.
+	if _, err := p.Up(ctx); err != nil {
 		t.Fatal(err)
+	}
+	for _, version := range []int64{episodeSortIndexesVersion, episodeSortKeysVersion} {
+		if _, err := p.ApplyVersion(ctx, version, false); err != nil {
+			t.Fatal(err)
+		}
 	}
 	t.Setenv(migrationTimeoutEnv, "5s")
 	boot := func(lock string, want int64, opts StartupOptions) {
