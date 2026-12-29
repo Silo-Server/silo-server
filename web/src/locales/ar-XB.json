@@ -78108,6 +78108,26 @@
       "value": "\u200F\u202EInvitations are not configured on this server.\u202C"
     }
   ],
+  "web.admin.settings.invitations.passwordsOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EInvitations can’t be created or accepted while password sign-in is off. Turn it on in \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202ESign-in settings\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
   "web.admin.settings.invitations.publicUrlMissing": [
     {
       "type": 0,
@@ -78472,6 +78492,40 @@
     {
       "type": 0,
       "value": "\u200F\u202ELoading invite codes...\u202C"
+    }
+  ],
+  "web.admin.settings.inviteCodes.passwordsOff": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 8,
+      "value": "b",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202ENobody can sign up\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E while password sign-in is off. Unused codes work again once \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202Epassword sign-in and public signups\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E are both on.\u202C"
     }
   ],
   "web.admin.settings.inviteCodes.signupsOff": [
@@ -92262,6 +92316,12 @@
       "value": "\u200F\u202ESign in\u202C"
     }
   ],
+  "web.admin.settings.security.endpoint.loginDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPassword and network sign-ins from one address, including Jellyfin apps.\u202C"
+    }
+  ],
   "web.admin.settings.security.endpoint.oauthStart": [
     {
       "type": 0,
@@ -93951,7 +94011,7 @@
   "web.admin.settings.signIn.page.passwordMinLengthDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202EFrom 8 to 72 characters. Rules apply when someone chooses or changes a password; passwords already set keep working.\u202C"
+      "value": "\u200F\u202EFrom 8 to 72 characters. A password can also be at most 72 bytes, and accented letters and emoji take more than one byte each, so a minimum near 72 can rule them out. Rules apply when someone chooses or changes a password; passwords already set keep working.\u202C"
     }
   ],
   "web.admin.settings.signIn.page.passwordMinLengthLabel": [
@@ -94006,6 +94066,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EPublic signups\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.page.publicSignupsNeedPasswords": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENobody can sign up while password sign-in is off. Unused invite codes work again once both are on.\u202C"
     }
   ],
   "web.admin.settings.signIn.page.ssoDescription": [
