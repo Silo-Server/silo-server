@@ -28,7 +28,7 @@ func TestCleanAndRelWithinMatchFilepath(t *testing.T) {
 		}
 		for _, path := range paths {
 			want, err := filepath.Rel(dir, path)
-			within := err == nil && want != ".." && !strings.HasPrefix(want, "../")
+			within := err == nil && want != ".." && !strings.HasPrefix(want, ".."+string(filepath.Separator))
 			if !within {
 				want = ""
 			}
