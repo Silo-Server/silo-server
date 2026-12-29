@@ -93,6 +93,20 @@ const EPISODES_FAILED = "Couldn't load episodes.";
 const count = () => screen.getByRole("status").textContent;
 const saysEmpty = () => screen.queryByText("No items found.") !== null;
 
+it("shows the episodes row while titles are ready and hides it once known empty", async () => {
+  let finish!: () => void;
+  titles = async () => list(1);
+  episodes = () => new Promise((resolve) => (finish = () => resolve(list(0))));
+  const client = openWatchlist();
+  await waitFor(() => expect(client.isFetching({ queryKey: catalogKeys.all })).toBe(1));
+  expect(await screen.findByRole("heading", { name: "Episodes" })).toBeInTheDocument();
+  expect(count()).toBe("");
+
+  await act(async () => finish());
+  await waitFor(() => expect(count()).toBe("1 result"));
+  expect(screen.queryByRole("heading", { name: "Episodes" })).not.toBeInTheDocument();
+});
+
 it("says the episodes failed, not that the watchlist is empty, and recovers", async () => {
   titles = async () => list(0);
   episodes = failed;

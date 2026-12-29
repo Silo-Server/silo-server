@@ -15,6 +15,7 @@ import { carouselCardWidthClasses } from "@/lib/uiCustomization";
  */
 export default function WatchlistEpisodesRow({
   items,
+  loading,
   hasMore,
   viewAllHref,
   failed,
@@ -23,6 +24,7 @@ export default function WatchlistEpisodesRow({
   onRetry,
 }: {
   items: BrowseItem[];
+  loading: boolean;
   hasMore: boolean;
   viewAllHref: string;
   failed: boolean;
@@ -44,9 +46,10 @@ export default function WatchlistEpisodesRow({
           retrying={retrying}
         />
       ) : null}
-      {items.length > 0 || hasMore ? (
+      {loading || items.length > 0 || hasMore ? (
         <MediaCarousel
           title={t("web.catalog.mediaType.episodes")}
+          loading={loading}
           viewAllHref={hasMore ? viewAllHref : undefined}
           edgePadding={false}
         >

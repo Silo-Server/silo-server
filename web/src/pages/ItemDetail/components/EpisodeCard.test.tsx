@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { setAccessToken, setProfileId } from "@/api/client";
 import type { EpisodeListItem, ItemDetail } from "@/api/types";
 import { catalogKeys } from "@/hooks/queries/keys";
 import { makeItemDetail } from "../itemDetail.test-support";
@@ -86,7 +87,11 @@ function renderCard(seed?: ItemDetail) {
 const toggleMenu = () => fireEvent.click(screen.getByRole("button", { name: "More actions" }));
 const entries = () => screen.getAllByRole("menuitem").map((entry) => entry.textContent);
 
-afterEach(() => mocks.v2.mockReset());
+afterEach(() => {
+  mocks.v2.mockReset();
+  setAccessToken(null);
+  setProfileId(null);
+});
 
 it("retries a failed list read in the open menu without moving its entries", async () => {
   const first = deferred<ItemDetail>();
@@ -116,6 +121,8 @@ it("retries a failed list read in the open menu without moving its entries", asy
 
 // The write's rejection must end in the menu: vitest fails on an unhandled one.
 it("still offers to add the episode after the write fails", async () => {
+  setAccessToken("token");
+  setProfileId("profile-a");
   const write = deferred<void>();
   serve({ [ADD]: [write.promise] });
   renderCard(detail({ is_favorite: false, in_watchlist: false }));

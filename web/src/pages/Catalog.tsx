@@ -565,6 +565,7 @@ function CatalogResults({
           {showWatchlistEpisodes ? (
             <WatchlistEpisodesRow
               items={watchlistEpisodes.data?.items ?? []}
+              loading={watchlistEpisodes.isLoading}
               hasMore={episodesHaveMore}
               viewAllHref={buildCatalogHref(episodesState)}
               failed={episodesFailed}
@@ -599,9 +600,7 @@ function CatalogResults({
                 stale={catalogQuery.isPlaceholderData}
                 pages={catalogQuery.data?.pages ?? new Map()}
                 pageSize={limit}
-                loading={
-                  catalogQuery.isLoading || (titleTotal === 0 && watchlistEpisodes.isLoading)
-                }
+                loading={catalogQuery.isLoading}
                 // Saved episodes above are results too, and a failed read of them
                 // leaves the result unknown, so an empty grid then says nothing.
                 emptyState={showWatchlistEpisodes && !noEpisodes ? <></> : undefined}
