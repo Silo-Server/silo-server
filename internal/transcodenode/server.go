@@ -919,13 +919,23 @@ const nodeCleanupRecoveryTimeout = 10 * time.Second
 
 // recoverCleanupLocked retries a failed stale-output cleanup on session under
 // the node's lifecycle lock so playlist-only retries recover once directory
-// permissions are restored.
+// permissions are restored. Callers whose ctx is canceled before or while
+// waiting for the lifecycle lock return ctx.Err() without launching FFmpeg.
 func (s *Server) recoverCleanupLocked(ctx context.Context, sessionID string, session *playback.TranscodeSession) error {
 	if !session.NeedsCleanupRecovery() {
 		return nil
 	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	unlock := s.lockSessionLifecycle(sessionID)
 	defer unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	s.mu.RLock()
 	live, ok := s.sessions[sessionID]
 	s.mu.RUnlock()

@@ -484,6 +484,7 @@ type TranscodeSession struct {
 	// uncleaned stale files and subsequent restarts retry cleanup until it
 	// succeeds.
 	staleCleanupPending  bool
+	pendingCleanupSince  time.Time
 	pendingCleanupTarget bool
 	pendingCleanupSeek   float64
 	pendingCleanupStart  int
@@ -6375,14 +6376,13 @@ func (s *TranscodeSession) cleanStaleOutputForRestartErr(previous, next Transcod
 		if os.IsNotExist(err) {
 			clear(s.segmentRecipes)
 			s.mu.Lock()
-			s.staleCleanupPending = false
-			s.pendingCleanupTarget = false
+			s.clearStaleCleanupPendingLocked()
 			s.mu.Unlock()
 			return needsCleanup, nil
 		}
 		if needsCleanup {
 			s.mu.Lock()
-			s.staleCleanupPending = true
+			s.markStaleCleanupPendingLocked()
 			s.mu.Unlock()
 			return false, fmt.Errorf("read transcode output directory: %w", err)
 		}
@@ -6421,13 +6421,12 @@ func (s *TranscodeSession) cleanStaleOutputForRestartErr(previous, next Transcod
 	if strings.EqualFold(next.TargetCodecVideo, "copy") {
 		if rmErr := s.cleanStaleSegmentsErr(startSegment); rmErr != nil {
 			s.mu.Lock()
-			s.staleCleanupPending = true
+			s.markStaleCleanupPendingLocked()
 			s.mu.Unlock()
 			return false, rmErr
 		}
 		s.mu.Lock()
-		s.staleCleanupPending = false
-		s.pendingCleanupTarget = false
+		s.clearStaleCleanupPendingLocked()
 		s.mu.Unlock()
 		return true, nil
 	}
@@ -6470,14 +6469,13 @@ func (s *TranscodeSession) cleanStaleOutputForRestartErr(previous, next Transcod
 	}
 	if firstErr != nil {
 		s.mu.Lock()
-		s.staleCleanupPending = true
+		s.markStaleCleanupPendingLocked()
 		s.mu.Unlock()
 		return false, firstErr
 	}
 	if pendingCleanup {
 		s.mu.Lock()
-		s.staleCleanupPending = false
-		s.pendingCleanupTarget = false
+		s.clearStaleCleanupPendingLocked()
 		s.mu.Unlock()
 	}
 	return cleaned || !prevRecipe.compatibleWith(nextRecipe) || pendingCleanup, nil
@@ -6500,16 +6498,43 @@ func (s *TranscodeSession) cleanSegmentsForAudioSwitch(next TranscodeOpts) (bool
 	}
 	if err := s.cleanStaleSegmentsErr(0); err != nil {
 		s.mu.Lock()
-		s.staleCleanupPending = true
+		s.markStaleCleanupPendingLocked()
 		s.mu.Unlock()
 		return false, err
 	}
 	s.segmentAudioRecipe = current
 	s.mu.Lock()
-	s.staleCleanupPending = false
-	s.pendingCleanupTarget = false
+	s.clearStaleCleanupPendingLocked()
 	s.mu.Unlock()
 	return true, nil
+}
+
+// pendingCleanupMaxAge bounds how long a stopped session with a pending
+// stale-output cleanup failure stays registered if its playback session is
+// never explicitly closed or expired.
+var pendingCleanupMaxAge = NoProgressSessionGrace
+
+func (s *TranscodeSession) markStaleCleanupPendingLocked() {
+	s.staleCleanupPending = true
+	if s.pendingCleanupSince.IsZero() {
+		s.pendingCleanupSince = time.Now()
+	}
+}
+
+func (s *TranscodeSession) clearStaleCleanupPendingLocked() {
+	s.staleCleanupPending = false
+	s.pendingCleanupSince = time.Time{}
+	s.pendingCleanupTarget = false
+}
+
+func (s *TranscodeSession) pendingCleanupExpired(now time.Time, maxAge time.Duration) bool {
+	if s == nil || maxAge <= 0 {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.staleCleanupPending && !s.running && s.restarting == nil && !s.closing &&
+		!s.pendingCleanupSince.IsZero() && !s.pendingCleanupSince.Add(maxAge).After(now)
 }
 
 // NeedsCleanupRecovery reports whether this session is stopped with a pending
@@ -6526,15 +6551,26 @@ func (s *TranscodeSession) NeedsCleanupRecovery() bool {
 // RecoverPendingCleanup retries the failed restart whose stale-output cleanup
 // was blocked, using the previously requested target position (or the current
 // session start position when unset). Callers hold the per-session lifecycle
-// lock around this call.
+// lock around this call. An already-canceled ctx returns before starting a
+// detached restart; once restart begins, in-flight completion is preserved.
 func (s *TranscodeSession) RecoverPendingCleanup(ctx context.Context) error {
 	if s == nil {
 		return nil
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	s.mu.Lock()
 	if !s.staleCleanupPending || s.running || s.restarting != nil || s.closing {
 		s.mu.Unlock()
 		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		s.mu.Unlock()
+		return err
 	}
 	seekSeconds := s.opts.SeekSeconds
 	startSegment := s.opts.StartSegmentNumber
@@ -6547,7 +6583,7 @@ func (s *TranscodeSession) RecoverPendingCleanup(ctx context.Context) error {
 		copyAnchor = s.pendingCleanupAnchor
 	}
 	s.mu.Unlock()
-	return s.restart(ctx, seekSeconds, startSegment, streamOrigin, copyAnchor)
+	return s.restart(context.WithoutCancel(ctx), seekSeconds, startSegment, streamOrigin, copyAnchor)
 }
 
 // Restart kills the current ffmpeg process and starts a new one seeking to
@@ -6706,11 +6742,14 @@ func (s *TranscodeSession) gpuSubtitleScaleFailedLocked() bool {
 
 // crashState reports, in one read, whether FFmpeg exited with an error and has
 // not been restarted, and whether the next restart can recover by changing
-// the decoder, subtitle compositor or scaler.
+// the decoder, subtitle compositor or scaler. A session stopped with a pending
+// stale-output cleanup failure is not a crashed encode: keeping it registered
+// preserves its pending restart target until a retry cleans up or the session
+// expires.
 func (s *TranscodeSession) crashState() (crashed, restartsOnCPU bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.running || s.waitErr == nil {
+	if s.running || s.waitErr == nil || s.staleCleanupPending || errors.Is(s.waitErr, ErrTranscodeCleanupFailed) {
 		return false, false
 	}
 	return true, s.gpuDecodeFailedFilterSetupLocked() || s.gpuCompositeFailedLocked() || s.gpuSubtitleScaleFailedLocked()
@@ -6900,6 +6939,7 @@ func (s *TranscodeSession) restart(
 	if cleanErr != nil {
 		wrapped := fmt.Errorf("%w: %w", ErrTranscodeCleanupFailed, cleanErr)
 		s.mu.Lock()
+		s.markStaleCleanupPendingLocked()
 		s.pendingCleanupTarget = true
 		s.pendingCleanupSeek = seekSeconds
 		s.pendingCleanupStart = startSegment

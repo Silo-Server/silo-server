@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -1127,4 +1128,308 @@ func TestCompatEnsureTranscodeManifestPropagatesCleanupErrorAndRecovers(t *testi
 			}
 		})
 	}
+}
+
+func TestEnsureTranscodeManifestPreservesPendingCleanupThroughExitMonitor(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses directory permission checks")
+	}
+
+	modes := []struct {
+		name string
+		perm os.FileMode
+	}{
+		{name: "dir_0500", perm: 0o500},
+		{name: "dir_0300", perm: 0o300},
+	}
+
+	for _, mode := range modes {
+		t.Run(mode.name, func(t *testing.T) {
+			binDir := t.TempDir()
+			ffmpegPath := filepath.Join(binDir, "ffmpeg")
+			ffprobePath := filepath.Join(binDir, "ffprobe")
+			launchLog := filepath.Join(binDir, "launches.log")
+
+			ffprobeScript := "#!/bin/sh\nprintf '{\"streams\":[{\"width\":720,\"height\":576}],\"frames\":[{}]}\\n'\n"
+			ffmpegScript := "#!/bin/sh\n" +
+				"start_num=0\n" +
+				"prev=''\n" +
+				"last=''\n" +
+				"for arg in \"$@\"; do\n" +
+				"  case \"$arg\" in\n" +
+				"    -h) exit 0;;\n" +
+				"    -hwaccels) printf 'Hardware acceleration methods:\\nvideotoolbox\\n'; exit 0;;\n" +
+				"    -encoders) printf ' V..... h264_videotoolbox\\n V..... libx264\\n'; exit 0;;\n" +
+				"    -filters) printf ' ... scale V->V\\n'; exit 0;;\n" +
+				"    null) printf 'Output #0, null, to pipe:\\n  Stream #0:0: Video: wrapped_avframe, yuv420p10le(progressive), 600x480 [SAR 64:45 DAR 16:9], q=2-31\\n' >&2; exit 0;;\n" +
+				"  esac\n" +
+				"  if [ \"$prev\" = \"-start_number\" ]; then start_num=\"$arg\"; fi\n" +
+				"  prev=\"$arg\"\n" +
+				"  last=\"$arg\"\n" +
+				"done\n" +
+				"printf 'launch:%s\\n' \"$start_num\" >> \"" + launchLog + "\"\n" +
+				"dir=$(dirname \"$last\")\n" +
+				"seg=$(printf 'seg_%05d.ts' \"$start_num\")\n" +
+				"printf 'clean-%s' \"$start_num\" > \"$dir/$seg\"\n" +
+				"printf '#EXTM3U\\n#EXT-X-VERSION:3\\n#EXT-X-TARGETDURATION:2\\n#EXT-X-MEDIA-SEQUENCE:%s\\n#EXTINF:2.0,\\n%s\\n' \"$start_num\" \"$seg\" > \"$dir/stream.m3u8\"\n" +
+				"exit 0\n"
+
+			if err := os.WriteFile(ffmpegPath, []byte(ffmpegScript), 0o755); err != nil {
+				t.Fatal(err)
+			}
+
+			mediaPath := filepath.Join(t.TempDir(), "high10.mkv")
+			if err := os.WriteFile(mediaPath, []byte("fixture"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			transcodeDir := t.TempDir()
+			const playSessionID = "play-monitor-pending"
+			upstreamSessionID := "upstream-monitor-pending-" + mode.name
+			outDir := filepath.Join(transcodeDir, upstreamSessionID)
+			if err := os.MkdirAll(outDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(outDir, 0o700) })
+
+			version := catalog.FileVersion{
+				FileID:   540,
+				FilePath: mediaPath,
+				Duration: 0, // unknown duration uses real on-disk manifest
+				VideoTracks: []models.VideoTrack{{
+					Codec:       "h264",
+					Profile:     "High 10",
+					BitDepth:    10,
+					Width:       720,
+					Height:      576,
+					AspectRatio: "16:9",
+				}},
+			}
+			source := PlaybackMediaSource{ID: "src-540", FileID: version.FileID, Version: version}
+			opts := playback.TranscodeOpts{
+				FFmpegPath:             ffmpegPath,
+				InputPath:              mediaPath,
+				OutputDir:              outDir,
+				SessionID:              upstreamSessionID,
+				SourceVideoCodec:       "h264",
+				SourceVideoProfile:     "High 10",
+				SourceVideoBitDepth:    10,
+				SourceVideoProgressive: true,
+				SourceVideoWidth:       720,
+				SourceVideoHeight:      576,
+				SourceVideoAspectRatio: "16:9",
+				TargetCodecVideo:       "h264",
+				TargetCodecAudio:       "aac",
+				TargetResolution:       "480p",
+				TargetBitrateKbps:      2000,
+				SegmentDuration:        2,
+				TotalDuration:          0,
+				StartSegmentNumber:     3,
+				HWAccel:                "videotoolbox",
+			}
+
+			// First generation starts at segment 3 with uncertain orientation
+			// (no ffprobe binary yet).
+			liveSession, err := playback.StartTranscode(context.Background(), opts)
+			if err != nil {
+				t.Fatalf("StartTranscode() error: %v", err)
+			}
+			<-liveSession.Done()
+			if err := os.Remove(launchLog); err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(outDir, "seg_00011.ts"), []byte("stale-no-sar"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(ffprobePath, []byte(ffprobeScript), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(outDir, mode.perm); err != nil {
+				t.Fatalf("chmod %o: %v", mode.perm, err)
+			}
+
+			sessions := playback.NewSessionManager(0, 0)
+			sessions.RegisterReconstructed(&playback.Session{
+				ID: upstreamSessionID, UserID: 7, ProfileID: "profile-1",
+				MediaFileID: version.FileID, PlayMethod: playback.PlayTranscode,
+				BasePlayMethod: playback.PlayTranscode, IsJellyfinCompat: true,
+			})
+			card := playback.NewRecipeCard(7, "profile-1", version.FileID, "", opts)
+			store := NewPlaybackSessionStore(time.Hour, nil)
+			store.Put(PlaybackSession{
+				ID:                 playSessionID,
+				CompatToken:        "tok",
+				UpstreamSessionID:  upstreamSessionID,
+				UpstreamPlayMethod: "transcode",
+				MediaSources:       []PlaybackMediaSource{source},
+				Recipe:             &card,
+			})
+			handler := NewPlaybackHandler(nil, nil, nil, nil, store, sessions, nil, nil)
+			handler.TranscodeDir = transcodeDir
+			handler.FFmpegPath = ffmpegPath
+			handler.HWAccel = "videotoolbox"
+			handler.tm.RegisterTranscodeSession(upstreamSessionID, liveSession)
+			t.Cleanup(func() {
+				_ = os.Chmod(outDir, 0o700)
+				handler.tm.CloseTranscodeSession(upstreamSessionID, "")
+			})
+
+			// Incompatible restart to segment 10 fails cleanup under restricted dir.
+			if err := liveSession.Restart(context.Background(), 20.0, 10); !errors.Is(err, playback.ErrTranscodeCleanupFailed) {
+				t.Fatalf("Restart(10) under %o = %v, want ErrTranscodeCleanupFailed", mode.perm, err)
+			}
+
+			// Production exit monitor runs past its 2s delay and must preserve
+			// the pending-cleanup session instead of dropping it to card start 3.
+			synctest.Test(t, func(t *testing.T) {
+				handler.tm.MonitorLocalTranscodeExit(upstreamSessionID, liveSession)
+				time.Sleep(3 * time.Second) //nolint:forbidigo // synctest advances virtual time past the monitor's two-second delay
+				synctest.Wait()
+			})
+			if got := handler.tm.GetTranscodeSession(upstreamSessionID); got != liveSession {
+				t.Fatalf("MonitorLocalTranscodeExit dropped pending-cleanup session under %o", mode.perm)
+			}
+
+			compatSession := &Session{Token: "tok", StreamAppUserID: 7, ProfileID: "profile-1"}
+
+			// Restore permissions, then verify an already-canceled playlist
+			// retry does not launch FFmpeg and preserves the play.
+			if err := os.Chmod(outDir, 0o700); err != nil {
+				t.Fatalf("restore chmod 0700: %v", err)
+			}
+			canceledCtx, cancel := context.WithCancel(context.Background())
+			cancel()
+			if _, err := handler.ensureTranscodeManifest(canceledCtx, compatSession, playSessionID, source); !errors.Is(err, context.Canceled) {
+				t.Fatalf("canceled ensureTranscodeManifest = %v, want context.Canceled", err)
+			}
+			if data, err := os.ReadFile(launchLog); !os.IsNotExist(err) {
+				t.Fatalf("canceled playlist retry launched FFmpeg: %q (err=%v)", string(data), err)
+			}
+			if ps, ok := store.Get(playSessionID); !ok || ps.Recipe == nil {
+				t.Fatalf("canceled playlist retry tore down play session: ok=%v recipe=%v", ok, ps.Recipe)
+			}
+
+			// Delayed playlist-only retry recovers at pending segment 10 (not
+			// recipe card start 3) and purges stale seg_00011.ts.
+			gotManifest, err := handler.ensureTranscodeManifest(context.Background(), compatSession, playSessionID, source)
+			if err != nil {
+				t.Fatalf("delayed playlist-only retry failed: %v", err)
+			}
+			if !strings.Contains(string(gotManifest), "seg_00010.ts") ||
+				strings.Contains(string(gotManifest), "seg_00003.ts") ||
+				strings.Contains(string(gotManifest), "seg_00011.ts") {
+				t.Fatalf("delayed playlist manifest = %q, want seg_00010.ts (not card start seg_00003.ts or stale seg_00011.ts)", string(gotManifest))
+			}
+			if _, statErr := os.Stat(filepath.Join(outDir, "seg_00011.ts")); !os.IsNotExist(statErr) {
+				t.Fatalf("stale seg_00011.ts survived delayed recovery, stat err = %v", statErr)
+			}
+		})
+	}
+
+	t.Run("abandoned_pending_cleanup_expires_via_session_manager", func(t *testing.T) {
+		binDir := t.TempDir()
+		ffmpegPath := filepath.Join(binDir, "ffmpeg")
+		ffprobePath := filepath.Join(binDir, "ffprobe")
+		ffprobeScript := "#!/bin/sh\nprintf '{\"streams\":[{\"width\":720,\"height\":576}],\"frames\":[{}]}\\n'\n"
+		ffmpegScript := "#!/bin/sh\n" +
+			"for arg in \"$@\"; do\n" +
+			"  case \"$arg\" in\n" +
+			"    -h) exit 0;;\n" +
+			"    -hwaccels) printf 'Hardware acceleration methods:\\nvideotoolbox\\n'; exit 0;;\n" +
+			"    -encoders) printf ' V..... h264_videotoolbox\\n V..... libx264\\n'; exit 0;;\n" +
+			"    -filters) printf ' ... scale V->V\\n'; exit 0;;\n" +
+			"    null) printf 'Output #0, null, to pipe:\\n  Stream #0:0: Video: wrapped_avframe, yuv420p10le(progressive), 600x480 [SAR 64:45 DAR 16:9], q=2-31\\n' >&2; exit 0;;\n" +
+			"  esac\n" +
+			"done\n" +
+			"exit 0\n"
+		if err := os.WriteFile(ffmpegPath, []byte(ffmpegScript), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		mediaPath := filepath.Join(t.TempDir(), "high10.mkv")
+		if err := os.WriteFile(mediaPath, []byte("fixture"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		transcodeDir := t.TempDir()
+		const upstreamID = "upstream-abandoned-pending"
+		outDir := filepath.Join(transcodeDir, upstreamID)
+		if err := os.MkdirAll(outDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(outDir, 0o700) })
+
+		opts := playback.TranscodeOpts{
+			FFmpegPath:             ffmpegPath,
+			InputPath:              mediaPath,
+			OutputDir:              outDir,
+			SessionID:              upstreamID,
+			SourceVideoCodec:       "h264",
+			SourceVideoProfile:     "High 10",
+			SourceVideoBitDepth:    10,
+			SourceVideoProgressive: true,
+			SourceVideoWidth:       720,
+			SourceVideoHeight:      576,
+			SourceVideoAspectRatio: "16:9",
+			TargetCodecVideo:       "h264",
+			TargetCodecAudio:       "aac",
+			TargetResolution:       "480p",
+			TargetBitrateKbps:      2000,
+			SegmentDuration:        2,
+			TotalDuration:          40000,
+			StartSegmentNumber:     3,
+			HWAccel:                "videotoolbox",
+		}
+		liveSession, err := playback.StartTranscode(context.Background(), opts)
+		if err != nil {
+			t.Fatalf("StartTranscode() error: %v", err)
+		}
+		<-liveSession.Done()
+		if err := os.WriteFile(filepath.Join(outDir, "seg_00011.ts"), []byte("stale-no-sar"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(ffprobePath, []byte(ffprobeScript), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(outDir, 0o500); err != nil {
+			t.Fatalf("chmod 0500: %v", err)
+		}
+
+		sessions := playback.NewSessionManager(0, 0)
+		sessions.RegisterReconstructed(&playback.Session{
+			ID: upstreamID, UserID: 7, ProfileID: "profile-1",
+			MediaFileID: 540, PlayMethod: playback.PlayTranscode,
+			BasePlayMethod: playback.PlayTranscode, IsJellyfinCompat: true,
+		})
+		store := NewPlaybackSessionStore(time.Hour, nil)
+		store.Put(PlaybackSession{
+			ID: "play-abandoned-pending", CompatToken: "tok",
+			UpstreamSessionID: upstreamID, UpstreamPlayMethod: "transcode",
+		})
+		handler := NewPlaybackHandler(nil, nil, nil, nil, store, sessions, nil, nil)
+		handler.TranscodeDir = transcodeDir
+		handler.tm.RegisterTranscodeSession(upstreamID, liveSession)
+		t.Cleanup(func() {
+			_ = os.Chmod(outDir, 0o700)
+			handler.tm.CloseTranscodeSession(upstreamID, "")
+		})
+
+		if err := liveSession.Restart(context.Background(), 20.0, 10); !errors.Is(err, playback.ErrTranscodeCleanupFailed) {
+			t.Fatalf("Restart(10) under 0500 = %v, want ErrTranscodeCleanupFailed", err)
+		}
+		if !liveSession.NeedsCleanupRecovery() {
+			t.Fatal("NeedsCleanupRecovery() = false before session expiration")
+		}
+
+		// Even while permissions remain 0500 and cleanup is still pending,
+		// expiring the upstream session removes and closes the transcode.
+		sessions.CleanExpired(0)
+		deadline := time.Now().Add(2 * time.Second)
+		for handler.tm.GetTranscodeSession(upstreamID) != nil {
+			if time.Now().After(deadline) {
+				t.Fatal("expired upstream session did not close pending-cleanup transcode")
+			}
+			waitTimer := time.NewTimer(10 * time.Millisecond)
+			<-waitTimer.C
+			waitTimer.Stop()
+		}
+	})
 }

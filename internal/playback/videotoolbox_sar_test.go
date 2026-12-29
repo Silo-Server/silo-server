@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -1927,6 +1928,456 @@ func TestSourceVideoAspectRatio(t *testing.T) {
 	if got := SourceVideoAspectRatio(file); got != "40:17" {
 		t.Fatalf("SourceVideoAspectRatio() = %q, want %q", got, "40:17")
 	}
+}
+
+func TestMonitorLocalTranscodeExitPreservesPendingCleanupAndExpires(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses directory permission checks")
+	}
+
+	modes := []struct {
+		name string
+		perm os.FileMode
+	}{
+		{name: "dir_0500", perm: 0o500},
+		{name: "dir_0300", perm: 0o300},
+	}
+
+	for _, mode := range modes {
+		t.Run(mode.name, func(t *testing.T) {
+			binDir := t.TempDir()
+			ffmpegPath := filepath.Join(binDir, "ffmpeg")
+			ffprobePath := filepath.Join(binDir, "ffprobe")
+			argsLog := filepath.Join(binDir, "restart-args.log")
+
+			ffprobeScript := "#!/bin/sh\nprintf '{\"streams\":[{\"width\":720,\"height\":576}],\"frames\":[{}]}\\n'\n"
+			ffmpegScript := "#!/bin/sh\n" +
+				"start_num=0\n" +
+				"prev=''\n" +
+				"last=''\n" +
+				"for arg in \"$@\"; do\n" +
+				"  case \"$arg\" in\n" +
+				"    -h) exit 0;;\n" +
+				"    -hwaccels) printf 'Hardware acceleration methods:\\nvideotoolbox\\n'; exit 0;;\n" +
+				"    -encoders) printf ' V..... h264_videotoolbox\\n V..... libx264\\n'; exit 0;;\n" +
+				"    -filters) printf ' ... scale V->V\\n'; exit 0;;\n" +
+				"    null) printf 'Output #0, null, to pipe:\\n  Stream #0:0: Video: wrapped_avframe, yuv420p10le(progressive), 600x480 [SAR 64:45 DAR 16:9], q=2-31\\n' >&2; exit 0;;\n" +
+				"  esac\n" +
+				"  if [ \"$prev\" = \"-start_number\" ]; then start_num=\"$arg\"; fi\n" +
+				"  prev=\"$arg\"\n" +
+				"  last=\"$arg\"\n" +
+				"done\n" +
+				"printf 'start=%s\\n' \"$start_num\" >> \"" + argsLog + "\"\n" +
+				"dir=$(dirname \"$last\")\n" +
+				"seg=$(printf 'seg_%05d.ts' \"$start_num\")\n" +
+				"printf 'recovered-%s' \"$start_num\" > \"$dir/$seg\"\n" +
+				"printf '#EXTM3U\\n#EXT-X-VERSION:3\\n#EXT-X-TARGETDURATION:2\\n#EXT-X-MEDIA-SEQUENCE:%s\\n#EXTINF:2.0,\\n%s\\n' \"$start_num\" \"$seg\" > \"$dir/stream.m3u8\"\n" +
+				"exit 0\n"
+
+			if err := os.WriteFile(ffmpegPath, []byte(ffmpegScript), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(ffprobePath, []byte(ffprobeScript), 0o755); err != nil {
+				t.Fatal(err)
+			}
+
+			mediaPath := filepath.Join(t.TempDir(), "high10.mkv")
+			if err := os.WriteFile(mediaPath, []byte("fixture"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			transcodeRoot := t.TempDir()
+			sessionID := "monitor-pending-cleanup-" + mode.name
+			outDir := filepath.Join(transcodeRoot, sessionID)
+			if err := os.MkdirAll(outDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(outDir, 0o700) })
+
+			opts := TranscodeOpts{
+				FFmpegPath:             ffmpegPath,
+				InputPath:              mediaPath,
+				OutputDir:              outDir,
+				SessionID:              sessionID,
+				SourceVideoCodec:       "h264",
+				SourceVideoProfile:     "High 10",
+				SourceVideoBitDepth:    10,
+				SourceVideoProgressive: true,
+				SourceVideoWidth:       720,
+				SourceVideoHeight:      576,
+				SourceVideoAspectRatio: "16:9",
+				TargetCodecVideo:       "h264",
+				TargetCodecAudio:       "aac",
+				TargetResolution:       "480p",
+				TargetBitrateKbps:      2000,
+				SegmentDuration:        2,
+				TotalDuration:          120,
+				StartSegmentNumber:     3,
+				HWAccel:                transcodeHWVideoToolbox,
+			}
+
+			session, err := StartTranscode(context.Background(), opts)
+			if err != nil {
+				t.Fatalf("StartTranscode() error: %v", err)
+			}
+			<-session.Done()
+
+			sessions := NewSessionManager(0, 0)
+			sessions.RegisterReconstructed(&Session{
+				ID: sessionID, UserID: 1, ProfileID: "profile-1", MediaFileID: 42,
+				PlayMethod: PlayTranscode, BasePlayMethod: PlayTranscode,
+			})
+			m := NewTranscodeManager()
+			m.Sessions = sessions
+			m.Config = func() TranscodeRuntimeConfig { return TranscodeRuntimeConfig{TranscodeDir: transcodeRoot} }
+			m.RegisterTranscodeSession(sessionID, session)
+			t.Cleanup(func() {
+				_ = os.Chmod(outDir, 0o700)
+				m.CloseTranscodeSession(sessionID, "")
+			})
+
+			var hookCalls atomic.Int32
+			session.SetRestartHook(func(context.Context) {
+				hookCalls.Add(1)
+			})
+
+			if err := os.WriteFile(filepath.Join(outDir, "seg_00004.ts"), []byte("stale-no-sar"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			// Simulate an unverified first generation followed by a verified
+			// incompatible restart targeting segment 10 under restricted permissions.
+			session.mu.Lock()
+			session.opts.vtOrientation = vtOrientationUncertain
+			session.mu.Unlock()
+			if err := os.Chmod(outDir, mode.perm); err != nil {
+				t.Fatalf("chmod %o: %v", mode.perm, err)
+			}
+			if err := session.Restart(context.Background(), 20.0, 10); !errors.Is(err, ErrTranscodeCleanupFailed) {
+				t.Fatalf("Restart(10) under %o = %v, want ErrTranscodeCleanupFailed", mode.perm, err)
+			}
+
+			// Production exit monitor runs past its 2s delay and must preserve
+			// the pending-cleanup session (and its target segment 10) while the
+			// parent playback session is live.
+			synctest.Test(t, func(t *testing.T) {
+				m.MonitorLocalTranscodeExit(sessionID, session)
+				time.Sleep(3 * time.Second) //nolint:forbidigo // synctest advances virtual time past the monitor's two-second delay
+				synctest.Wait()
+			})
+
+			if got := m.GetTranscodeSession(sessionID); got != session {
+				t.Fatalf("MonitorLocalTranscodeExit dropped pending-cleanup session under %o", mode.perm)
+			}
+			if !session.NeedsCleanupRecovery() {
+				t.Fatalf("NeedsCleanupRecovery() = false after monitor under %o, want true", mode.perm)
+			}
+
+			// Restore permissions and perform delayed recovery via
+			// RecoverCleanupLocked: it must recover at segment 10 (not 3).
+			if err := os.Chmod(outDir, 0o700); err != nil {
+				t.Fatalf("restore chmod 0700: %v", err)
+			}
+			if err := m.RecoverCleanupLocked(context.Background(), sessionID, session); err != nil {
+				t.Fatalf("RecoverCleanupLocked() error: %v", err)
+			}
+			<-session.Done()
+
+			if session.Opts().StartSegmentNumber != 10 {
+				t.Fatalf("recovered StartSegmentNumber = %d, want 10", session.Opts().StartSegmentNumber)
+			}
+			if hookCalls.Load() != 1 {
+				t.Fatalf("restart hook calls = %d, want 1", hookCalls.Load())
+			}
+			if _, statErr := os.Stat(filepath.Join(outDir, "seg_00004.ts")); !os.IsNotExist(statErr) {
+				t.Fatalf("stale seg_00004.ts survived delayed recovery, stat err = %v", statErr)
+			}
+			if _, statErr := os.Stat(filepath.Join(outDir, "seg_00010.ts")); statErr != nil {
+				t.Fatalf("recovered seg_00010.ts missing: %v", statErr)
+			}
+		})
+	}
+
+	t.Run("bounded_eventual_expiration_and_genuine_crash_control", func(t *testing.T) {
+		transcodeRoot := t.TempDir()
+		m := NewTranscodeManager()
+		m.Config = func() TranscodeRuntimeConfig { return TranscodeRuntimeConfig{TranscodeDir: transcodeRoot} }
+
+		// 1. If the parent playback session is already gone when the exit
+		// monitor runs, the pending-cleanup transcode is dropped immediately.
+		sessions := NewSessionManager(0, 0)
+		m.Sessions = sessions
+		goneDir := filepath.Join(transcodeRoot, "gone-parent")
+		if err := os.MkdirAll(goneDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		goneDone := make(chan struct{})
+		close(goneDone)
+		goneSession := &TranscodeSession{
+			outputDir:           goneDir,
+			done:                goneDone,
+			staleCleanupPending: true,
+			pendingCleanupSince: time.Now(),
+			waitErr:             fmt.Errorf("%w: permission denied", ErrTranscodeCleanupFailed),
+		}
+		m.RegisterTranscodeSession("gone-parent", goneSession)
+		synctest.Test(t, func(t *testing.T) {
+			m.MonitorLocalTranscodeExit("gone-parent", goneSession)
+			time.Sleep(3 * time.Second) //nolint:forbidigo // synctest advances virtual time past the monitor's two-second delay
+			synctest.Wait()
+		})
+		if m.GetTranscodeSession("gone-parent") != nil {
+			t.Fatal("pending-cleanup session whose parent session is gone stayed registered")
+		}
+
+		// 2. Even without SessionManager expiration, CleanupOrphanedTranscodes
+		// enforces bounded retention for aged pending-cleanup sessions.
+		m.Sessions = nil
+		agedDir := filepath.Join(transcodeRoot, "aged-pending")
+		if err := os.MkdirAll(agedDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		agedDone := make(chan struct{})
+		close(agedDone)
+		agedSession := &TranscodeSession{
+			outputDir:           agedDir,
+			done:                agedDone,
+			staleCleanupPending: true,
+			pendingCleanupSince: time.Now().Add(-pendingCleanupMaxAge - time.Minute),
+			waitErr:             fmt.Errorf("%w: permission denied", ErrTranscodeCleanupFailed),
+		}
+		m.RegisterTranscodeSession("aged-pending", agedSession)
+		if _, err := m.CleanupOrphanedTranscodes(); err != nil {
+			t.Fatalf("CleanupOrphanedTranscodes() error: %v", err)
+		}
+		if m.GetTranscodeSession("aged-pending") != nil {
+			t.Fatal("aged pending-cleanup session survived CleanupOrphanedTranscodes")
+		}
+
+		// 3. Control: a genuine FFmpeg crash is still dropped after 2s.
+		crashDir := filepath.Join(transcodeRoot, "genuine-crash")
+		if err := os.MkdirAll(crashDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		crashed := NewExitedTranscodeSessionForTest(crashDir, errors.New("signal: killed"))
+		m.RegisterTranscodeSession("genuine-crash", crashed)
+		synctest.Test(t, func(t *testing.T) {
+			m.MonitorLocalTranscodeExit("genuine-crash", crashed)
+			time.Sleep(3 * time.Second) //nolint:forbidigo // synctest advances virtual time past the monitor's two-second delay
+			synctest.Wait()
+		})
+		if m.GetTranscodeSession("genuine-crash") != nil {
+			t.Fatal("genuine crashed transcode stayed registered after monitor")
+		}
+	})
+}
+
+func TestRecoverCleanupLockedRespectsCancellationAndPreservesInFlight(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses directory permission checks")
+	}
+
+	setupPendingSession := func(t *testing.T, probeGate bool) (*TranscodeManager, *TranscodeSession, string, string, string, string) {
+		t.Helper()
+		binDir := t.TempDir()
+		ffmpegPath := filepath.Join(binDir, "ffmpeg")
+		ffprobePath := filepath.Join(binDir, "ffprobe")
+		launchLog := filepath.Join(binDir, "ffmpeg-launches.log")
+		probeEntered := filepath.Join(binDir, "probe-entered")
+		probeRelease := filepath.Join(binDir, "probe-release")
+
+		ffprobeScript := "#!/bin/sh\nprintf '{\"streams\":[{\"width\":720,\"height\":576}],\"frames\":[{}]}\\n'\n"
+		if probeGate {
+			ffprobeScript = "#!/bin/sh\n" +
+				"if [ -f \"" + filepath.Join(binDir, "enable-gate") + "\" ]; then\n" +
+				"  touch \"" + probeEntered + "\"\n" +
+				"  i=0\n" +
+				"  while [ ! -f \"" + probeRelease + "\" ] && [ $i -lt 200 ]; do sleep 0.02; i=$((i+1)); done\n" +
+				"fi\n" +
+				"printf '{\"streams\":[{\"width\":720,\"height\":576}],\"frames\":[{}]}\\n'\n"
+		}
+		ffmpegScript := "#!/bin/sh\n" +
+			"start_num=0\n" +
+			"prev=''\n" +
+			"last=''\n" +
+			"for arg in \"$@\"; do\n" +
+			"  case \"$arg\" in\n" +
+			"    -h) exit 0;;\n" +
+			"    -hwaccels) printf 'Hardware acceleration methods:\\nvideotoolbox\\n'; exit 0;;\n" +
+			"    -encoders) printf ' V..... h264_videotoolbox\\n V..... libx264\\n'; exit 0;;\n" +
+			"    -filters) printf ' ... scale V->V\\n'; exit 0;;\n" +
+			"    null) printf 'Output #0, null, to pipe:\\n  Stream #0:0: Video: wrapped_avframe, yuv420p10le(progressive), 600x480 [SAR 64:45 DAR 16:9], q=2-31\\n' >&2; exit 0;;\n" +
+			"  esac\n" +
+			"  if [ \"$prev\" = \"-start_number\" ]; then start_num=\"$arg\"; fi\n" +
+			"  prev=\"$arg\"\n" +
+			"  last=\"$arg\"\n" +
+			"done\n" +
+			"printf 'launch:%s\\n' \"$start_num\" >> \"" + launchLog + "\"\n" +
+			"dir=$(dirname \"$last\")\n" +
+			"seg=$(printf 'seg_%05d.ts' \"$start_num\")\n" +
+			"printf 'clean-%s' \"$start_num\" > \"$dir/$seg\"\n" +
+			"exit 0\n"
+
+		if err := os.WriteFile(ffmpegPath, []byte(ffmpegScript), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(ffprobePath, []byte(ffprobeScript), 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		mediaPath := filepath.Join(t.TempDir(), "high10.mkv")
+		if err := os.WriteFile(mediaPath, []byte("fixture"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		outDir := t.TempDir()
+		t.Cleanup(func() { _ = os.Chmod(outDir, 0o700) })
+
+		opts := TranscodeOpts{
+			FFmpegPath:             ffmpegPath,
+			InputPath:              mediaPath,
+			OutputDir:              outDir,
+			SessionID:              "cancel-cleanup-session",
+			SourceVideoCodec:       "h264",
+			SourceVideoProfile:     "High 10",
+			SourceVideoBitDepth:    10,
+			SourceVideoProgressive: true,
+			SourceVideoWidth:       720,
+			SourceVideoHeight:      576,
+			SourceVideoAspectRatio: "16:9",
+			TargetCodecVideo:       "h264",
+			TargetCodecAudio:       "aac",
+			TargetResolution:       "480p",
+			TargetBitrateKbps:      2000,
+			SegmentDuration:        2,
+			TotalDuration:          120,
+			StartSegmentNumber:     3,
+			HWAccel:                transcodeHWVideoToolbox,
+		}
+		session, err := StartTranscode(context.Background(), opts)
+		if err != nil {
+			t.Fatalf("StartTranscode() error: %v", err)
+		}
+		<-session.Done()
+		if err := os.Remove(launchLog); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(outDir, "seg_00004.ts"), []byte("stale-no-sar"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		session.mu.Lock()
+		session.opts.vtOrientation = vtOrientationUncertain
+		session.mu.Unlock()
+		if err := os.Chmod(outDir, 0o500); err != nil {
+			t.Fatalf("chmod 0500: %v", err)
+		}
+		if err := session.Restart(context.Background(), 20.0, 10); !errors.Is(err, ErrTranscodeCleanupFailed) {
+			t.Fatalf("Restart(10) under 0500 = %v, want ErrTranscodeCleanupFailed", err)
+		}
+		if err := os.Chmod(outDir, 0o700); err != nil {
+			t.Fatalf("restore chmod 0700: %v", err)
+		}
+
+		m := NewTranscodeManager()
+		m.RegisterTranscodeSession(opts.SessionID, session)
+		t.Cleanup(func() { m.CloseTranscodeSession(opts.SessionID, "") })
+		return m, session, launchLog, probeEntered, probeRelease, binDir
+	}
+
+	t.Run("already_canceled_before_and_after_lifecycle_lock", func(t *testing.T) {
+		m, session, launchLog, _, _, _ := setupPendingSession(t, false)
+		sessionID := session.Opts().SessionID
+
+		canceledCtx, cancel := context.WithCancel(context.Background())
+		cancel()
+
+		if err := m.RecoverCleanupLocked(canceledCtx, sessionID, session); !errors.Is(err, context.Canceled) {
+			t.Fatalf("RecoverCleanupLocked(canceled) = %v, want context.Canceled", err)
+		}
+		if err := session.RecoverPendingCleanup(canceledCtx); !errors.Is(err, context.Canceled) {
+			t.Fatalf("RecoverPendingCleanup(canceled) = %v, want context.Canceled", err)
+		}
+
+		// Canceled while blocked waiting for the per-session lifecycle lock:
+		// must check ctx.Err() after acquiring the lock and never launch FFmpeg.
+		unlock := m.LockSessionLifecycle(sessionID)
+		waitCtx, cancelWait := context.WithCancel(context.Background())
+		errCh := make(chan error, 1)
+		go func() {
+			errCh <- m.RecoverCleanupLocked(waitCtx, sessionID, session)
+		}()
+		waitTimer := time.NewTimer(30 * time.Millisecond)
+		<-waitTimer.C
+		waitTimer.Stop()
+		cancelWait()
+		unlock()
+
+		if err := <-errCh; !errors.Is(err, context.Canceled) {
+			t.Fatalf("RecoverCleanupLocked(canceled while waiting on lock) = %v, want context.Canceled", err)
+		}
+		if data, err := os.ReadFile(launchLog); !os.IsNotExist(err) {
+			t.Fatalf("canceled cleanup retry launched FFmpeg: %q (err=%v)", string(data), err)
+		}
+		if !session.NeedsCleanupRecovery() {
+			t.Fatal("NeedsCleanupRecovery() = false after canceled retries, want true")
+		}
+	})
+
+	t.Run("mid_flight_cancellation_preserves_completion", func(t *testing.T) {
+		m, session, launchLog, probeEntered, probeRelease, binDir := setupPendingSession(t, true)
+		sessionID := session.Opts().SessionID
+		// Bump source file size so the cached seek-20s orientation entry misses
+		// and RecoverCleanupLocked enters the gated ffprobe inside s.restart.
+		if err := os.WriteFile(session.Opts().InputPath, []byte("fixture-v2"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(binDir, "enable-gate"), []byte("1"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		ctx, cancel := context.WithCancel(context.Background())
+		errCh := make(chan error, 1)
+		go func() {
+			errCh <- m.RecoverCleanupLocked(ctx, sessionID, session)
+		}()
+
+		deadline := time.Now().Add(2 * time.Second)
+		for {
+			if _, err := os.Stat(probeEntered); err == nil {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("orientation probe did not enter during in-flight recovery")
+			}
+			waitTimer := time.NewTimer(10 * time.Millisecond)
+			<-waitTimer.C
+			waitTimer.Stop()
+		}
+
+		// Cancel caller after recovery has entered detached restart, then release probe.
+		cancel()
+		if err := os.WriteFile(probeRelease, []byte("go"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := <-errCh; err != nil {
+			t.Fatalf("in-flight RecoverCleanupLocked() error after mid-flight cancel: %v", err)
+		}
+		<-session.Done()
+
+		if session.NeedsCleanupRecovery() {
+			t.Fatal("NeedsCleanupRecovery() = true after in-flight recovery completed")
+		}
+		if session.Opts().StartSegmentNumber != 10 {
+			t.Fatalf("recovered StartSegmentNumber = %d, want 10", session.Opts().StartSegmentNumber)
+		}
+		data, err := os.ReadFile(launchLog)
+		if err != nil || !strings.Contains(string(data), "launch:10") {
+			t.Fatalf("expected FFmpeg launch at segment 10, log=%q err=%v", string(data), err)
+		}
+		if _, statErr := os.Stat(filepath.Join(session.Opts().OutputDir, "seg_00004.ts")); !os.IsNotExist(statErr) {
+			t.Fatalf("stale seg_00004.ts survived in-flight recovery, stat err = %v", statErr)
+		}
+	})
 }
 
 func findFlagValues(args []string, flag string) ([]string, int) {
