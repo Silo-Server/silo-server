@@ -941,7 +941,7 @@ func TestCanonicalizePreservesHistoryRemovalPostgres(t *testing.T) {
 	t.Run("during removal", testProviderMergeRemoval)
 }
 
-func seedProviderMergeHistory(t *testing.T, stop *pgxpool.Pool) (string, string, int) {
+func seedProviderMergeHistory(t *testing.T, stop *pgxpool.Pool) (string, string, int, conflictMerge) {
 	t.Helper()
 	ctx := t.Context()
 	source, canonical := "source-"+uuid.NewString(), "canonical-"+uuid.NewString()
@@ -955,17 +955,22 @@ func seedProviderMergeHistory(t *testing.T, stop *pgxpool.Pool) (string, string,
 		_, _ = stop.Exec(context.Background(), `DELETE FROM media_items WHERE content_id IN ($1, $2)`, source, canonical)
 	})
 	if _, err := stop.Exec(ctx, `
-		INSERT INTO media_items (content_id, type, title, status, created_at)
-		VALUES ($1, 'movie', 'Source', 'pending', now()), ($2, 'movie', 'Canonical', 'pending', now() - interval '1 day')`, source, canonical); err != nil {
+		INSERT INTO media_items (content_id, type, title, status, created_at, tmdb_id)
+		VALUES ($1, 'movie', 'Source', 'pending', now(), ''),
+		       ($2, 'movie', 'Canonical', 'matched', now() - interval '1 day', $3)`, source, canonical, "tmdb-"+canonical); err != nil {
 		t.Fatal(err)
 	}
-	return source, canonical, userID
+	return source, canonical, userID, conflictMerge{owner: providerOwnerRequest{
+		itemType:       "movie",
+		ids:            map[string]string{"tmdb": "tmdb-" + canonical},
+		columnFallback: true,
+	}}
 }
 
 func testProviderMergeStop(t *testing.T, chooseOwner bool) {
 	ctx := t.Context()
 	stop := chainBuiltinTestPool(t)
-	source, canonical, userID := seedProviderMergeHistory(t, stop)
+	source, canonical, userID, ownership := seedProviderMergeHistory(t, stop)
 	if _, err := stop.Exec(ctx, `
 		INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before)
 		VALUES ($1, 'viewer', $2, now())`, userID, source); err != nil {
@@ -994,7 +999,7 @@ func testProviderMergeStop(t *testing.T, chooseOwner bool) {
 	if chooseOwner {
 		mergeItems = canonicalizeProviderIDDuplicate
 	}
-	if _, err := mergeItems(ctx, merge, nil, source, canonical, false, conflictMerge{}); err != nil {
+	if _, err := mergeItems(ctx, merge, nil, source, canonical, false, ownership); err != nil {
 		t.Fatal(err)
 	}
 	var total int
@@ -1015,7 +1020,7 @@ func testProviderMergeRemoval(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	pool := chainBuiltinTestPool(t)
-	source, canonical, userID := seedProviderMergeHistory(t, pool)
+	source, canonical, userID, ownership := seedProviderMergeHistory(t, pool)
 	if _, err := pool.Exec(ctx, `
 		WITH play AS (
 			INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at)
@@ -1031,7 +1036,7 @@ func testProviderMergeRemoval(t *testing.T) {
 			return
 		}
 		go func() {
-			_, err := canonicalizeProviderIDDuplicateInto(ctx, pool, nil, source, canonical, false, conflictMerge{})
+			_, err := canonicalizeProviderIDDuplicateInto(ctx, pool, nil, source, canonical, false, ownership)
 			merged <- err
 		}()
 		waitForMediaItemLockWait(t, pool, merged)
