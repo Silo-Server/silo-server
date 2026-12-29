@@ -4,7 +4,8 @@
     release_notes.py numbers < generated.md
         The pull request numbers in GitHub's generated notes, one per line.
     release_notes.py summarize --generated FILE --bodies FILE --usage FILE
-        Claude's "What's new" bullets. --bodies is JSON, {"123": "body"}.
+        Claude's "What's new" bullets. --bodies is JSON, {"123": "body"},
+        with false for a pull request to leave out.
         Needs ANTHROPIC_API_KEY. Writes what the call used to --usage.
     release_notes.py check-summary < summary.md
         Check bullets somebody else wrote.
@@ -119,7 +120,10 @@ def prompt(generated, bodies):
     for entry in entries(generated):
         if entry["type"] not in VISIBLE and not entry["breaking"]:
             continue
-        text = problem(bodies.get(entry["number"]))
+        body = bodies.get(entry["number"])
+        if body is False:  # Renamed after its merge, so nobody may have seen this title.
+            continue
+        text = problem(body)
         parts.append(f"- {entry['title']}" + (f"\n  {text}" if text else ""))
     if not parts:
         raise NotesError("The release has no features, fixes or performance changes to summarize.")

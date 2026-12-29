@@ -246,8 +246,9 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" \
             -f target_commitish="$COMMIT" -f previous_tag_name="$NOTES_TAG" --jq .body > "$RUNNER_TEMP/generated.md"
           # Fifty descriptions a request. Without them the summary still has
-          # the titles. One edited after its merge is left out, since nobody
-          # may have looked at it since.
+          # the titles. Nobody may have looked at a pull request again after its
+          # merge, so a description edited since is left out, and one renamed
+          # since is marked false, which keeps it out of the summary.
           echo '{}' > "$RUNNER_TEMP/bodies.json"
           if [[ "$SUMMARIZE" != true ]]; then
             exit 0
@@ -256,15 +257,19 @@ jobs:
             while read -r -a numbers; do
               fields=""
               for number in "${numbers[@]}"; do
-                fields+="p${number}: pullRequest(number: ${number}) {number body mergedAt lastEditedAt} "
+                fields+="p${number}: pullRequest(number: ${number}) {number body mergedAt lastEditedAt timelineItems(itemTypes: RENAMED_TITLE_EVENT, last: 1) {nodes {... on RenamedTitleEvent {createdAt}}}} "
               done
-              if gh api graphql -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" \
+              # An answer can hold some pull requests and an error for others.
+              gh api graphql -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" \
                 -f query="query(\$owner: String!, \$name: String!) {repository(owner: \$owner, name: \$name) {${fields}}}" \
-                --jq '.data.repository | map(select(.lastEditedAt == null or .lastEditedAt <= .mergedAt) | {(.number | tostring): .body}) | add // {}' > "$RUNNER_TEMP/page.json" < /dev/null; then
-                jq -s add "$RUNNER_TEMP/bodies.json" "$RUNNER_TEMP/page.json" > "$RUNNER_TEMP/merged.json"
-                mv "$RUNNER_TEMP/merged.json" "$RUNNER_TEMP/bodies.json"
-              else
+                > "$RUNNER_TEMP/answer.json" < /dev/null ||
                 echo "::warning::Couldn't read some pull request descriptions, so the summary has only their titles."
+              if jq '[.data.repository[]? | select(. != null) | .mergedAt as $merged |
+                  if any(.timelineItems.nodes[]; .createdAt > $merged) then {(.number | tostring): false}
+                  elif .lastEditedAt == null or .lastEditedAt <= $merged then {(.number | tostring): .body}
+                  else empty end] | add // {}' "$RUNNER_TEMP/answer.json" > "$RUNNER_TEMP/page.json" &&
+                jq -s add "$RUNNER_TEMP/bodies.json" "$RUNNER_TEMP/page.json" > "$RUNNER_TEMP/merged.json"; then
+                mv "$RUNNER_TEMP/merged.json" "$RUNNER_TEMP/bodies.json"
               fi
             done || echo "::warning::Couldn't list the release's pull requests, so the summary has only titles."
 

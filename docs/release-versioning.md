@@ -101,7 +101,8 @@ notes start at the previous release.
 **The summary.** For an `X.Y.0` release, weekly or by hand, Release asks Claude
 for it. It sends the titles of the features, fixes, performance changes and
 breaking changes with each pull request's Problem section, nothing else. A
-description edited after its pull request merged is left out. For other
+description edited after its pull request merged is left out, and so is a pull
+request renamed since, though **All changes** still lists it. For other
 releases, pass the bullets in **summary**. The daily agent does that.
 Update the product names and the features still in testing in
 `release_notes.py` when they change.

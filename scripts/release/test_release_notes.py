@@ -96,6 +96,10 @@ class ReleaseNotesTest(unittest.TestCase):
             self.assertNotIn(text, sent)
         self.assertEqual(1, sent.count("</pull_requests"))
 
+    def test_a_pull_request_renamed_after_its_merge_is_only_listed(self):
+        self.assertNotIn("keep subtitles on", notes.prompt(GENERATED, {"2": False}))
+        self.assertIn("keep subtitles on", notes.compose("0.25.0", "i", GENERATED))
+
     def test_reports_the_cost_only_for_a_known_price(self):
         self.assertEqual("claude-opus-5-6, 50,000 input tokens, 5,000 output tokens, $0.30", notes.usage_line([response("")]))
         self.assertNotIn("$", notes.usage_line([{**response(""), "model": "claude-other"}]))
