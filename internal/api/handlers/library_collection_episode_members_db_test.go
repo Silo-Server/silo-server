@@ -329,4 +329,12 @@ func TestManualCollectionEditsKeepEpisodeAndSeasonMembersDB(t *testing.T) {
 	if want := map[string]string{f.season: "The Series - Season 1", f.episode: "The Series - S01E02 - Two"}; !maps.Equal(page.Titles, want) {
 		t.Errorf("editor titles = %v, want %v", page.Titles, want)
 	}
+	// An untitled episode shows its code alone, as its card does.
+	if _, err := f.pool.Exec(ctx, `UPDATE episodes SET title = 'Episode 2' WHERE content_id = $1`, f.episode); err != nil {
+		t.Fatal(err)
+	}
+	page, err = h.AdminCollectionItemsPage(ctx, f.collectionID, userstore.CollectionItemsPageOptions{Limit: 10})
+	if err != nil || page.Titles[f.episode] != "The Series - S01E02" {
+		t.Errorf("untitled episode = %q (%v), want The Series - S01E02", page.Titles[f.episode], err)
+	}
 }

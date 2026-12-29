@@ -331,7 +331,8 @@ func (r *ItemRepository) GetListedMembersByIDsWithAccess(ctx context.Context, co
 // EpisodeAndSeasonNames names each episode and season in contentIDs by its
 // series, as its card does: "Series - S01E02 - Title" ("Series - 2026-11-20 -
 // Title" when the series labels episodes by date) or "Series - Season 1".
-// Other IDs are left out. It judges no viewer's access, so it is for admins.
+// An untitled episode's placeholder title is dropped, and other IDs are left
+// out. It judges no viewer's access, so it is for admins.
 func (r *ItemRepository) EpisodeAndSeasonNames(ctx context.Context, contentIDs []string) (map[string]string, error) {
 	names := make(map[string]string, len(contentIDs))
 	if len(contentIDs) == 0 {
@@ -342,7 +343,7 @@ func (r *ItemRepository) EpisodeAndSeasonNames(ctx context.Context, contentIDs [
 			CASE WHEN si.episode_labels = $2 AND e.air_date IS NOT NULL THEN e.air_date::text
 			ELSE 'S' || LPAD(e.season_number::text, GREATEST(2, LENGTH(e.season_number::text)), '0') ||
 				'E' || LPAD(e.episode_number::text, GREATEST(2, LENGTH(e.episode_number::text)), '0') END,
-			COALESCE(e.title, '')
+			CASE WHEN e.title = `+sqlDefaultEpisodeTitle+` THEN '' ELSE COALESCE(e.title, '') END
 		FROM episodes e LEFT JOIN media_items si ON si.content_id = e.series_id
 		WHERE e.content_id = ANY($1)
 		UNION ALL
