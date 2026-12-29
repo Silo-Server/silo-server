@@ -23,7 +23,7 @@ import { useSubtitlePane } from "../hooks/useSubtitlePane";
 import { SUBTITLE_BLOCK, SubtitleLines } from "./SubtitleLines";
 import { SubtitleMoveBar } from "./SubtitleMoveBar";
 
-/** The device's safe area, as padding: what a place is measured in leaves it out. */
+/** The device's safe area, as padding: side shifts and the presets stay clear of it. */
 const PANE_STYLE: CSSProperties = {
   paddingTop: "env(safe-area-inset-top)",
   paddingRight: "env(safe-area-inset-right)",
@@ -181,15 +181,15 @@ export function SubtitleOverlay({
         {moving && dragging && x === 0 && (
           <div
             aria-hidden="true"
-            className="absolute w-px bg-white/60"
-            style={{ left: frame.left + frame.width / 2, top: frame.top, height: frame.height }}
+            className="absolute inset-y-0 w-px bg-white/60"
+            style={{ left: frame.left + frame.width / 2 }}
           />
         )}
         {moving && (
           <div
             aria-hidden="true"
-            className="absolute border border-white/30"
-            style={{ ...frame }}
+            className="absolute inset-y-0 border border-white/30"
+            style={frame}
           />
         )}
         {moving && isMoved(place) && (

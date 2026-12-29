@@ -18,7 +18,7 @@ export type SubtitlePreset = SubtitleAppearance["position"];
 export interface SubtitlePlace {
   /** Shift of the text's centre in percent of the frame's width, -20 to 20. */
   positionX?: number;
-  /** Height in the frame, from 0 (lowest) to 100 (highest). */
+  /** Height in the player, from 0 (its bottom edge) to 100 (its top edge). */
   positionY?: number;
 }
 
@@ -66,9 +66,9 @@ export function subtitlePlaceAt(x: number, y?: number): SubtitlePlace {
 
 /** Where the text on screen is drawn right now. */
 export interface DrawnSubtitle {
-  /** Its height on the 0-100 scale. Below 0 or above 100 is outside the frame. */
+  /** Its height on the 0-100 scale. Below 0 or above 100 is outside the player. */
   height: number;
-  /** Whether the frame leaves it room to go up and down. */
+  /** Whether the player leaves it room to go up and down. */
   travels: boolean;
 }
 
@@ -93,7 +93,7 @@ export function subtitleHeight(place: SubtitlePlace, drawn: DrawnSubtitle): numb
 
 /**
  * One step in a direction, or null when the text can go no further that way.
- * A sideways step leaves an unset height unset. Text drawn outside the frame
+ * A sideways step leaves an unset height unset. Text drawn outside the player
  * steps onto its nearest edge.
  */
 export function nudgeSubtitlePlace(
@@ -112,11 +112,10 @@ export function nudgeSubtitlePlace(
   return y <= 0 ? null : subtitlePlaceAt(x, y > 100 ? 100 : y - 1);
 }
 
-export interface Rect {
+/** The part of the player's width a side shift is measured in, in px. */
+export interface SubtitleFrame {
   left: number;
-  top: number;
   width: number;
-  height: number;
 }
 
 /** The player's area in px, and how much of each side is not safe to draw on. */
@@ -129,60 +128,36 @@ export interface SubtitlePane {
 export const NO_SAFE_AREA: SubtitlePane["safe"] = { top: 0, right: 0, bottom: 0, left: 0 };
 
 /**
- * What a place is measured in: the largest centred 16:9 rectangle in the
- * player, less what the device's safe area takes. The film's shape and zoom
- * play no part, so one value looks alike on every screen.
+ * What a side shift is measured in: the width of the largest centred 16:9
+ * rectangle in the player, less what the device's safe area takes. A height is
+ * measured over the whole player instead, from its bottom edge to its top edge.
  */
-export function subtitleFrame({ width, height, safe }: SubtitlePane): Rect {
-  const fitWidth = Math.min(width, (height * 16) / 9);
-  const fitHeight = Math.min(height, (width * 9) / 16);
-  const left = Math.max(safe.left, (width - fitWidth) / 2);
-  const top = Math.max(safe.top, (height - fitHeight) / 2);
-  return {
-    left,
-    top,
-    width: Math.max(0, width - Math.max(safe.right, (width - fitWidth) / 2) - left),
-    height: Math.max(0, height - Math.max(safe.bottom, (height - fitHeight) / 2) - top),
-  };
-}
-
-/**
- * The top and height text moves within. Text taller than the frame gets just
- * the room it needs, as much above as below where the safe area allows.
- */
-export function subtitleBounds(pane: SubtitlePane, stackHeight: number) {
-  const frame = subtitleFrame(pane);
-  if (stackHeight <= frame.height) return { top: frame.top, height: frame.height };
-  const safeHeight = pane.height - pane.safe.top - pane.safe.bottom;
-  const height = Math.min(stackHeight, safeHeight);
-  const top = frame.top - (height - frame.height) / 2;
-  return {
-    top: clamp(top, pane.safe.top, pane.height - pane.safe.bottom - height),
-    height,
-  };
+export function subtitleFrame({ width, height, safe }: SubtitlePane): SubtitleFrame {
+  const side = (width - Math.min(width, (height * 16) / 9)) / 2;
+  const left = Math.max(safe.left, side);
+  return { left, width: Math.max(0, width - Math.max(safe.right, side) - left) };
 }
 
 /** Where a block of text is, from its top edge and height: the drawing rule backwards. */
 export function drawnSubtitle(pane: SubtitlePane, top: number, stackHeight: number): DrawnSubtitle {
-  const bounds = subtitleBounds(pane, stackHeight);
-  const travel = bounds.height - stackHeight;
-  if (travel < 1) return { height: 0, travels: false };
-  const height = (1 - (top - bounds.top) / travel) * 100;
-  // Rounded away from the frame, so text just outside it still counts as outside.
+  const travel = pane.height - stackHeight;
+  if (travel <= 0) return { height: 0, travels: false };
+  const height = (1 - top / travel) * 100;
+  // Rounded away from the player, so text just outside it still counts as outside.
   if (height < 0) return { height: Math.floor(height), travels: true };
   if (height > 100) return { height: Math.ceil(height), travels: true };
   return { height: Math.round(height), travels: true };
 }
 
 /** The side shift that puts the text's centre at `centre` px of the player. */
-export function subtitleShiftFromCentre(frame: Rect, centre: number) {
+export function subtitleShiftFromCentre(frame: SubtitleFrame, centre: number) {
   if (frame.width <= 0) return 0;
   const x = Math.round(((centre - frame.left) / frame.width) * 100 - 50);
   return Math.abs(x) <= CENTRE_SNAP ? 0 : clamp(x, -SUBTITLE_MAX_X, SUBTITLE_MAX_X);
 }
 
 /** How wide lines may be in px before they wrap. */
-export function subtitleLineWidth(frame: Rect, x: number): number {
+export function subtitleLineWidth(frame: SubtitleFrame, x: number): number {
   return (frame.width * 2 * (50 - Math.abs(x) - SIDE_MARGIN)) / 100;
 }
 
@@ -190,14 +165,14 @@ export function subtitleLineWidth(frame: Rect, x: number): number {
  * Centred on its anchor with `translate`, apart from the `transform` that lifts
  * it: the player animates that one, and only up and down.
  */
-function shiftedStyle(frame: Rect, x: number, safeHeight: number): CSSProperties {
+function shiftedStyle(frame: SubtitleFrame, x: number, maxHeight: number): CSSProperties {
   return {
     translate: "-50% 0",
     left: `${frame.left + (frame.width * (50 + x)) / 100}px`,
     right: "auto",
     width: "max-content",
     maxWidth: `${subtitleLineWidth(frame, x)}px`,
-    maxHeight: `${safeHeight}px`,
+    maxHeight: `${maxHeight}px`,
     overflow: "hidden",
   };
 }
@@ -224,25 +199,21 @@ export function subtitleBlockStyle(
   const { height, safe } = pane;
   const x = place.positionX ?? 0;
   const frame = subtitleFrame(pane);
-  const safeHeight = height - safe.top - safe.bottom;
 
   if (place.positionY !== undefined) {
     // In the transform 100% is the block's own height, so nothing here waits
-    // for it to be measured. `room` is what the frame leaves free above and
-    // below the block; a block with none grows past the frame evenly.
-    const room = `max(0px, ${frame.height}px - 100%)`;
+    // for it to be measured. `room` is what the block leaves free in the player.
+    const room = `max(0px, ${height}px - 100%)`;
     const above = (100 - place.positionY) / 100;
-    const grown = `clamp(${safe.top - frame.top}px, min(0px, (${frame.height}px - 100%) / 2), ${height - safe.bottom - frame.top}px - 100%)`;
-    const covered = insetPx - (height - frame.top - frame.height);
     const lift =
       insetPx > 0
-        ? ` - clamp(0px, ${covered}px - ${place.positionY / 100} * ${room}, ${above} * ${room})`
+        ? ` - clamp(0px, ${insetPx}px - ${place.positionY / 100} * ${room}, ${above} * ${room})`
         : "";
     return {
-      ...shiftedStyle(frame, x, safeHeight),
-      top: `${frame.top}px`,
+      ...shiftedStyle(frame, x, height),
+      top: 0,
       bottom: "auto",
-      transform: `translateY(calc(${above} * ${room} + ${grown}${lift}))`,
+      transform: `translateY(calc(${above} * ${room}${lift}))`,
     };
   }
 
@@ -275,7 +246,7 @@ export function subtitleBlockStyle(
       ? `min(0px, max(${safe.top - topPx}px, ${height - safe.bottom - topPx}px - 100%))`
       : `max(-${liftPx}px, 100% - ${height - safe.top - bottomPx}px)`;
   return {
-    ...shiftedStyle(frame, x, safeHeight),
+    ...shiftedStyle(frame, x, height - safe.top - safe.bottom),
     ...positionStyle,
     transform: `translateY(${pushed})`,
   };

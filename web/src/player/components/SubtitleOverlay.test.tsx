@@ -161,7 +161,6 @@ describe("SubtitleOverlay", () => {
     expect(screen.getByTestId("blocked")).toHaveTextContent("undefined");
   });
 
-  // Its frame is 562.5 high from 68.75 down.
   describe("dragging in a 1000 by 700 player", () => {
     const pointer = (type: "Down" | "Move" | "Up", x: number, y: number, pointerId = 1) =>
       fireEvent[`pointer${type}`](screen.getByTestId("subtitle-stack"), {
@@ -217,24 +216,25 @@ describe("SubtitleOverlay", () => {
       render(<Harness place={{ positionY: 10 }} cues={["hello"]} />);
       pointer("Down", 500, 500);
       pointer("Move", 500, 300);
-      expect(value()).toBe("Height 61");
+      expect(value()).toBe("Height 58");
       pointer("Down", 540, 320, 2);
       pointer("Move", 700, 100, 2);
       pointer("Up", 700, 100, 2);
-      expect(value()).toBe("Height 61");
+      expect(value()).toBe("Height 58");
       pointer("Move", 500, 200);
-      expect(value()).toBe("Height 82");
+      expect(value()).toBe("Height 75");
     });
 
-    it("stops at the frame, and shows where it ends", () => {
+    it("goes from the top edge to the bottom edge, and shows where it ends", () => {
       const { container } = render(<Harness place={{ positionY: 10 }} cues={["hello"]} />);
-      expect(container.querySelector<HTMLElement>(".border-white\\/30")!.style).toMatchObject({
-        top: "68.75px",
-        height: "562.5px",
-      });
+      expect(container.querySelector(".border-white\\/30")).toHaveClass("inset-y-0");
       pointer("Down", 500, 500);
-      pointer("Move", 500, 60);
+      pointer("Move", 500, 56);
+      expect(value()).toBe("Height 99");
+      pointer("Move", 500, 20);
       expect(value()).toBe("Height 100");
+      pointer("Move", 500, 644);
+      expect(value()).toBe("Height 1");
       pointer("Move", 500, 690);
       expect(value()).toBe("Height 0");
     });
@@ -243,12 +243,12 @@ describe("SubtitleOverlay", () => {
       render(<Harness place={{ positionY: 10 }} cues={["hello"]} />);
       pointer("Down", 500, 500);
       pointer("Move", 500, 300);
-      expect(value()).toBe("Height 61");
+      expect(value()).toBe("Height 58");
       fireEvent.keyDown(document.activeElement!, { key: "Escape" });
       fireEvent.click(screen.getByText("open"));
       // The button came up while the mode was off, so this is only a hover.
       pointer("Move", 500, 200);
-      expect(value()).toBe("Height 61");
+      expect(value()).toBe("Height 58");
     });
   });
 

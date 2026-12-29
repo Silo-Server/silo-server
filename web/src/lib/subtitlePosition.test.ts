@@ -6,12 +6,12 @@ import {
   nudgeSubtitlePlace,
   parseSubtitlePlace,
   subtitleBlockStyle,
-  subtitleBounds,
   subtitleFrame,
   subtitleLineWidth,
   subtitlePlaceAt,
   subtitleShiftFromCentre,
   type SubtitlePane,
+  type SubtitlePlace,
 } from "./subtitlePosition";
 
 const pane = (width: number, height: number, safe = {}): SubtitlePane => ({
@@ -28,7 +28,7 @@ describe("subtitle place", () => {
     expect(nudgeSubtitlePlace({ positionX: -1 }, "right", at(91))).toEqual({});
   });
 
-  it("steps onto the frame's nearest edge from outside it, and no further out", () => {
+  it("steps onto the player's nearest edge from outside it, and no further out", () => {
     expect(nudgeSubtitlePlace({}, "up", at(-160))).toEqual({ positionY: 0 });
     expect(nudgeSubtitlePlace({}, "down", at(-160))).toBeNull();
     expect(nudgeSubtitlePlace({}, "down", at(130))).toEqual({ positionY: 100 });
@@ -71,52 +71,96 @@ describe("subtitle place", () => {
   });
 });
 
-describe("the frame a place is measured in", () => {
+/** Where the drawing rule puts the top of a block this tall, in px of the player. */
+function topOf(place: SubtitlePlace, player: SubtitlePane, stack: number, insetPx = 0): number {
+  const { top, transform } = subtitleBlockStyle(place, {}, player, { insetPx });
+  const sum = String(transform)
+    .replace(/^translateY\(/, "")
+    .replace(/\)$/, "")
+    .replaceAll("100%", `${stack}`)
+    .replaceAll("px", "")
+    .replaceAll("calc(", "(");
+  const scope = {
+    max: Math.max,
+    min: Math.min,
+    clamp: (low: number, value: number, high: number) => Math.max(low, Math.min(value, high)),
+  };
+  const lift = new Function(...Object.keys(scope), `return ${sum}`)(...Object.values(scope));
+  return (parseFloat(String(top)) || 0) + lift;
+}
+
+describe("where a place is drawn", () => {
+  const STACK = 100;
+  // Shared with the Apple and Android apps.
   it.each([
-    [1920, 1080, { left: 0, top: 0, width: 1920, height: 1080 }],
-    [3440, 1240, { left: 617.8, top: 0, width: 2204.4, height: 1240 }],
-    [390, 844, { left: 0, top: 312.3, width: 390, height: 219.4 }],
-    [1024, 768, { left: 0, top: 96, width: 1024, height: 576 }],
-  ])("is the centred 16:9 part of a %d by %d player", (width, height, expected) => {
-    const frame = subtitleFrame(pane(width, height));
-    for (const side of ["left", "top", "width", "height"] as const) {
-      expect(frame[side]).toBeCloseTo(expected[side], 1);
-    }
+    { player: [1920, 1080], insets: {}, across: [0, 1920], tops: [980, 490, 0] },
+    { player: [3440, 1240], insets: {}, across: [617.8, 2204.4], tops: [1140, 570, 0] },
+    { player: [390, 844], insets: {}, across: [0, 390], tops: [744, 372, 0] },
+    { player: [1024, 768], insets: {}, across: [0, 1024], tops: [668, 334, 0] },
+    { player: [768, 1024], insets: {}, across: [0, 768], tops: [924, 462, 0] },
+    {
+      player: [1920, 1080],
+      insets: { left: 96, right: 96, top: 54, bottom: 54 },
+      across: [96, 1728],
+      tops: [980, 490, 0],
+    },
+  ])("spans the height of a $player player with insets $insets", (example) => {
+    const [width, height] = example.player;
+    const player = pane(width!, height!, example.insets);
+    const frame = subtitleFrame(player);
+    expect(frame.left).toBeCloseTo(example.across[0]!, 1);
+    expect(frame.width).toBeCloseTo(example.across[1]!, 1);
+    [0, 50, 100].forEach((positionY, i) => {
+      const top = topOf({ positionY }, player, STACK);
+      expect(top).toBeCloseTo(example.tops[i]!, 5);
+      expect(drawnSubtitle(player, top, STACK)).toEqual(at(positionY));
+    });
   });
 
-  it("leaves out only the safe area that reaches into it", () => {
-    expect(subtitleFrame(pane(844, 390, { left: 100, right: 47, bottom: 21 }))).toEqual({
+  it("keeps side shifts clear of a cutout on one side, and heights as they are", () => {
+    const player = pane(844, 390, { left: 100, right: 47, top: 30, bottom: 21 });
+    expect(subtitleFrame(player)).toEqual({
       left: 100,
-      top: 0,
       width: 844 - 100 - (844 - (390 * 16) / 9) / 2,
-      height: 369,
     });
-    expect(subtitleFrame(pane(390, 844, { top: 47, bottom: 34 })).height).toBeCloseTo(219.4, 1);
+    expect(topOf({ positionY: 0 }, player, STACK)).toBe(290);
+    expect(topOf({ positionY: 100 }, player, STACK)).toBe(0);
   });
 
-  it("grows evenly for text taller than it, up to the safe area", () => {
-    const phone = pane(390, 844, { top: 300 });
-    const frame = subtitleFrame(phone);
-    expect(subtitleBounds(phone, 100)).toEqual({ top: frame.top, height: frame.height });
-    expect(subtitleBounds(phone, frame.height + 20)).toEqual({
-      top: frame.top - 10,
-      height: frame.height + 20,
-    });
-    expect(subtitleBounds(phone, frame.height + 100).top).toBe(300);
-    expect(subtitleBounds(phone, 2000)).toEqual({ top: 300, height: 544 });
-  });
-
-  it("reads a height back from the place it draws, whatever the text's size", () => {
-    const wide = pane(1280, 720);
-    for (const stack of [40, 300, 650]) {
-      for (const y of [0, 27, 100]) {
-        expect(drawnSubtitle(wide, (1 - y / 100) * (720 - stack), stack)).toEqual(at(y));
-      }
+  it("keeps heights the same on both sides of a square player", () => {
+    for (const width of [799, 800, 801]) {
+      expect(topOf({ positionY: 25 }, pane(width, 800), STACK)).toBe(525);
     }
-    expect(drawnSubtitle(wide, 0, 720)).toEqual(at(0, false));
-    // The normal bottom of an upright phone is far below the frame.
-    expect(drawnSubtitle(pane(390, 844), 760, 50).height).toBeLessThan(0);
-    expect(drawnSubtitle(pane(390, 844), 312, 50).height).toBeGreaterThan(100);
+  });
+
+  it("clips text taller than the player at its edges, with nowhere to go", () => {
+    const player = pane(844, 390, { top: 30, bottom: 21 });
+    for (const stack of [390, 500]) {
+      expect(topOf({ positionY: 40 }, player, stack)).toBe(0);
+      expect(drawnSubtitle(player, 0, stack)).toEqual(at(0, false));
+    }
+    expect(subtitleBlockStyle({ positionY: 40 }, {}, player)).toMatchObject({
+      maxHeight: "390px",
+      overflow: "hidden",
+    });
+  });
+
+  it("lifts only text the controls would cover, and never past the top", () => {
+    const player = pane(1920, 1080);
+    expect(topOf({ positionY: 0 }, player, STACK, 200)).toBe(780);
+    expect(topOf({ positionY: 50 }, player, STACK, 200)).toBe(490);
+    expect(topOf({ positionY: 0 }, player, STACK, 1050)).toBe(0);
+  });
+
+  it("starts the first step at the preset's own place, inside or outside the player", () => {
+    // Bottom on an upright phone: 50px up, 50px high.
+    const phone = pane(390, 844);
+    const drawn = drawnSubtitle(phone, 744, 50);
+    expect(drawn).toEqual(at(6));
+    expect(nudgeSubtitlePlace({}, "up", drawn)).toEqual({ positionY: 7 });
+    expect(Math.abs(topOf({ positionY: 6 }, phone, 50) - 744)).toBeLessThan(844 / 100);
+    // Long text that starts above the player.
+    expect(drawnSubtitle(phone, -6, 800).height).toBeGreaterThan(100);
   });
 
   it("snaps a drag to its centre and stops it at the side limit", () => {
@@ -126,7 +170,7 @@ describe("the frame a place is measured in", () => {
     expect(subtitleShiftFromCentre(frame, 3400)).toBe(20);
   });
 
-  it("wraps shifted lines before they reach its edge", () => {
+  it("wraps shifted lines before they reach the side", () => {
     const wide = pane(1000, 1000);
     for (const x of [-20, -7, 0, 20]) {
       const half = subtitleLineWidth(subtitleFrame(wide), x) / 20;

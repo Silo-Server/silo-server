@@ -856,11 +856,13 @@ A value is an object with at least one of two integers:
 | `positionX` | -20 to 20 | `0`, centred                                                          |
 | `positionY` | 0 to 100  | `position` in `playback.subtitle_appearance` still decides the height |
 
-Both are measured in the largest centred 16:9 rectangle that fits the player, less any part outside
-the device's safe area. The shape of the film, its zoom and the shape of the screen don't change
-what a value means. `positionX` shifts the centre of the text in percent of the rectangle's width.
-Positive is right, in right-to-left interfaces too. `positionY` `0` is the lowest place the whole
-text fits and `100` the highest. An empty object, another property, or a value that is out of range,
+The film's shape and zoom play no part in either. `positionX` shifts the centre of the text in
+percent of the width of the largest centred 16:9 rectangle that fits the player, less any part
+outside the device's safe area. Positive is right, in right-to-left interfaces too. `positionY`
+places the whole text over the full height of the player, black bars and safe area included: at `0`
+it touches the bottom edge and at `100` the top edge. After a turn of the phone or a resize the text
+keeps its place on the screen, not on the film. Controls that lift the text for a while don't change
+the value. An empty object, another property, or a value that is out of range,
 a fraction or a string is refused with `422` like any other invalid value.
 
 - Moving subtitles writes only this key, never `position`. Leave out a `positionX` of 0, and delete
