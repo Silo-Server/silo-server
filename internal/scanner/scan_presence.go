@@ -127,13 +127,13 @@ func (s *Scanner) scanInventoryTime(ctx context.Context) (time.Time, error) {
 }
 
 // ListScanPresenceWrittenBefore returns the presence rows of a folder subtree
-// that no write has touched at or after before. A scan passes the database
-// time it began walking, so rows another scan wrote since stay that scan's.
+// that no write has touched at or after before, in no particular order. A scan
+// passes the database time it began walking, so rows another scan wrote since
+// stay that scan's.
 func (r *FileRepository) ListScanPresenceWrittenBefore(ctx context.Context, folderID int, pathPrefix string, before time.Time) ([]scanPresence, error) {
 	clauses, args := pathscope.RangeCoverageClauses("file_path", []string{pathPrefix}, 3)
-	query := `SELECT ` + scanPresenceColumns + ` FROM media_files
-		WHERE media_folder_id = $1 AND updated_at < $2 AND (` + strings.Join(clauses, " OR ") + `)
-		ORDER BY file_path COLLATE "C"`
+	query := `SELECT id, file_path, missing_since FROM media_files
+		WHERE media_folder_id = $1 AND updated_at < $2 AND (` + strings.Join(clauses, " OR ") + `)`
 	rows, err := r.pool.Query(ctx, query, append([]any{folderID, before}, args...)...)
 	if err != nil {
 		return nil, fmt.Errorf("querying scan presence written before %s: %w", before, err)
