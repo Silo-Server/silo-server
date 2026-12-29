@@ -40,12 +40,38 @@ import { numberText, useT } from "@/i18n";
 import { episodeOwnTitle } from "@/lib/episodeCardLabels";
 import { formatDate } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
-import { EPISODES_PER_PAGE, episodePage, findEpisodes } from "@/pages/ItemDetail/seriesNavigation";
+import { EPISODES_PER_PAGE, findEpisodes } from "@/pages/ItemDetail/seriesNavigation";
 import { ClampedBidiParagraph, RefreshErrorNotice, SlotLockToggle } from "./metadataControls";
 
 const SEPARATOR = "·";
 const FADE_IN = "animate-in fade-in duration-300 motion-reduce:animate-none";
 const EMPTY_EPISODES: EpisodeListItem[] = [];
+
+interface EpisodeRowEntry {
+  content_id: string;
+  episode_number: number;
+  title: string;
+  overview: string;
+  still_url: string;
+}
+
+function expandEpisodeEntries(episodes: EpisodeListItem[]): EpisodeRowEntry[] {
+  if (!episodes.some((ep) => ep.spanned_episodes?.length)) return episodes;
+  const rows: EpisodeRowEntry[] = [];
+  for (const ep of episodes) {
+    rows.push(ep);
+    for (const part of ep.spanned_episodes ?? []) {
+      rows.push({
+        content_id: part.content_id,
+        episode_number: part.episode_number,
+        title: part.title,
+        overview: part.overview ?? "",
+        still_url: ep.still_url,
+      });
+    }
+  }
+  return rows;
+}
 
 export const SeasonsEditor = memo(function SeasonsEditor({
   libraryId,
@@ -367,24 +393,41 @@ function EpisodeList({
   const trimmedQuery = deferredQuery.trim();
   const hasQuery = query.trim().length > 0;
   const headerRef = useRef<HTMLDivElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const episodes = data?.episodes ?? EMPTY_EPISODES;
-  const isPaged = episodes.length > EPISODES_PER_PAGE;
-  const filteredEpisodes = useMemo(() => {
-    if (!isPaged || !trimmedQuery) return episodes;
+  const allEntries = useMemo(() => expandEpisodeEntries(episodes), [episodes]);
+  const isPaged = allEntries.length > EPISODES_PER_PAGE;
+  const filteredEpisodes = useMemo<EpisodeRowEntry[]>(() => {
+    if (!isPaged || !trimmedQuery) return allEntries;
     const seen = new Set<string>();
-    const rows: EpisodeListItem[] = [];
+    const rows: EpisodeRowEntry[] = [];
     for (const match of findEpisodes(episodes, trimmedQuery)) {
-      if (seen.has(match.row.content_id)) continue;
-      seen.add(match.row.content_id);
-      rows.push(match.row);
+      if (seen.has(match.content_id)) continue;
+      seen.add(match.content_id);
+      if (match.content_id === match.row.content_id) {
+        rows.push(match.row);
+      } else {
+        const spanned = match.row.spanned_episodes?.find(
+          (part) => part.content_id === match.content_id,
+        );
+        rows.push({
+          content_id: match.content_id,
+          episode_number: match.episode_number,
+          title: match.title,
+          overview: spanned?.overview ?? "",
+          still_url: match.row.still_url,
+        });
+      }
     }
     return rows;
-  }, [episodes, isPaged, trimmedQuery]);
-  const initialPage = useMemo(
-    () => (initialTargetId ? episodePage(episodes, initialTargetId) : 0),
-    [episodes, initialTargetId],
-  );
+  }, [allEntries, episodes, isPaged, trimmedQuery]);
+  const initialPage = useMemo(() => {
+    if (!initialTargetId) return 0;
+    const index = allEntries.findIndex((entry) => entry.content_id === initialTargetId);
+    return index >= 0 ? Math.floor(index / EPISODES_PER_PAGE) : 0;
+  }, [allEntries, initialTargetId]);
   const pageCount = Math.max(1, Math.ceil(filteredEpisodes.length / EPISODES_PER_PAGE));
   const activePage = Math.min(
     Math.max(hasQuery ? searchPage : (browsePage ?? initialPage), 0),
@@ -393,14 +436,15 @@ function EpisodeList({
   const start = isPaged ? activePage * EPISODES_PER_PAGE : 0;
   const visibleEpisodes = isPaged
     ? filteredEpisodes.slice(start, start + EPISODES_PER_PAGE)
-    : episodes;
+    : allEntries;
 
-  const handlePageChange = (next: number, scrollToTop = false) => {
+  const handlePageChange = (next: number, fromFooter = false) => {
     const clamped = Math.min(Math.max(next, 0), pageCount - 1);
     if (hasQuery) setSearchPage(clamped);
     else setBrowsePage(clamped);
-    if (scrollToTop) {
+    if (fromFooter) {
       headerRef.current?.scrollIntoView?.({ block: "start" });
+      headingRef.current?.focus?.({ preventScroll: true });
     }
   };
   const edit = (id: string, section?: Section) => {
@@ -416,7 +460,11 @@ function EpisodeList({
         ref={headerRef}
         className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
       >
-        <h3 className="text-muted-foreground px-1 text-xs font-semibold tracking-wide uppercase">
+        <h3
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-muted-foreground focus-visible:ring-ring/50 w-fit rounded-xs px-1 text-xs font-semibold tracking-wide uppercase outline-none focus-visible:ring-[3px]"
+        >
           {t("web.admin.metadata.episodes")}
         </h3>
         {isPaged && (
@@ -426,6 +474,7 @@ function EpisodeList({
               aria-hidden="true"
             />
             <Input
+              ref={searchInputRef}
               type="search"
               value={query}
               onChange={(event) => {
@@ -448,6 +497,7 @@ function EpisodeList({
                 onClick={() => {
                   setQuery("");
                   setSearchPage(0);
+                  searchInputRef.current?.focus();
                 }}
                 className="text-muted-foreground hover:text-foreground absolute end-0.5 top-1/2 size-7 -translate-y-1/2"
               >

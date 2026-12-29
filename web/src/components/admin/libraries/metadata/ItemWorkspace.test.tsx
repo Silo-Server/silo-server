@@ -44,33 +44,57 @@ function makeSeason(seasonNumber: number, episodeCount: number) {
   };
 }
 
-function makeEpisodes(seasonNumber: number, count: number) {
-  return Array.from({ length: count }, (_, index) => {
-    const number = index + 1;
-    return {
+function makeEpisodes(seasonNumber: number, count: number, combine51And52 = false) {
+  const items: Array<Record<string, unknown>> = [];
+  for (let number = 1; number <= count; number++) {
+    if (combine51And52 && seasonNumber === 1 && number === 52) continue;
+    if (combine51And52 && seasonNumber === 1 && number === 51) {
+      items.push({
+        content_id: `ep-s${seasonNumber}-51`,
+        season_number: seasonNumber,
+        episode_number: 51,
+        episode_number_end: 52,
+        title: "Combined Part One",
+        overview: "Overview for combined episode 51.",
+        files: [],
+        spanned_episodes: [
+          {
+            content_id: `ep-s${seasonNumber}-52`,
+            episode_number: 52,
+            title: "Combined Part Two",
+            overview: "Overview for combined episode 52.",
+          },
+        ],
+      });
+      continue;
+    }
+    items.push({
       content_id: `ep-s${seasonNumber}-${number}`,
       season_number: seasonNumber,
       episode_number: number,
       title: `Story Arc ${number}`,
       overview: `Description for episode ${number}.`,
       files: [],
-    };
-  });
+    });
+  }
+  return items;
 }
 
 function setupSeries({
   episodeCount = 120,
   includeSpecials = false,
   preloadSeasonCache = false,
+  combine51And52 = false,
 }: {
   episodeCount?: number;
   includeSpecials?: boolean;
   preloadSeasonCache?: boolean;
+  combine51And52?: boolean;
 } = {}) {
   const series = makeItemDetail();
   const seasons = [...(includeSpecials ? [makeSeason(0, 3)] : []), makeSeason(1, episodeCount)];
   const season0Episodes = makeEpisodes(0, 3);
-  const season1Episodes = makeEpisodes(1, episodeCount);
+  const season1Episodes = makeEpisodes(1, episodeCount, combine51And52);
 
   const itemsById: Record<string, ReturnType<typeof makeItemDetail>> = {
     "series-1": series,
@@ -96,14 +120,22 @@ function setupSeries({
     if (itemsById[id]) return itemsById[id];
     const match = /^ep-s(\d+)-(\d+)$/.exec(id);
     if (match) {
+      const seasonNumber = Number(match[1]);
+      const episodeNumber = Number(match[2]);
+      const customTitle =
+        combine51And52 && seasonNumber === 1 && episodeNumber === 51
+          ? "Combined Part One"
+          : combine51And52 && seasonNumber === 1 && episodeNumber === 52
+            ? "Combined Part Two"
+            : `Story Arc ${episodeNumber}`;
       return makeItemDetail({
         content_id: id,
         type: "episode",
-        title: `Story Arc ${match[2]}`,
-        overview: `Description for episode ${match[2]}.`,
+        title: customTitle,
+        overview: `Description for episode ${episodeNumber}.`,
         series_id: "series-1",
-        season_number: Number(match[1]),
-        episode_number: Number(match[2]),
+        season_number: seasonNumber,
+        episode_number: episodeNumber,
       });
     }
     throw new Error(`Unexpected item id: ${id}`);
@@ -273,5 +305,86 @@ describe("ItemWorkspace", () => {
     expect(screen.queryByText("Story Arc 100")).not.toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Edit episode" })).toHaveLength(20);
     expect(screen.getByRole("button", { name: "Lock still" })).toBeInTheDocument();
+  });
+
+  it("preserves matched spanned episode identity for search, editing, and still locks", async () => {
+    const { client } = setupSeries({
+      episodeCount: 120,
+      preloadSeasonCache: true,
+      combine51And52: true,
+    });
+    v2Recorder.answer("PATCH /api/v2/admin/items/{id}/metadata", (call: RecordedCall) =>
+      makeItemDetail({
+        content_id: call.path.split("/").at(-2),
+        type: "episode",
+        title: "Combined Part Two",
+        series_id: "series-1",
+        season_number: 1,
+        episode_number: 52,
+        locked_fields: [12],
+      }),
+    );
+
+    render(
+      <QueryClientProvider client={client}>
+        <ItemWorkspace id="series-1" initialSeason={1} />
+      </QueryClientProvider>,
+    );
+
+    const searchInput = await screen.findByRole("searchbox", { name: "Search" });
+    fireEvent.change(searchInput, { target: { value: "S01E52" } });
+
+    expect(await screen.findByText("E52")).toBeInTheDocument();
+    expect(screen.getByText("Combined Part Two")).toBeInTheDocument();
+    expect(screen.getByText("Overview for combined episode 52.")).toBeInTheDocument();
+    expect(screen.queryByText("Combined Part One")).not.toBeInTheDocument();
+
+    // Edit episode opens E52 (ep-s1-52), not E51 (ep-s1-51).
+    fireEvent.click(screen.getByRole("button", { name: "Edit episode" }));
+    expect(await screen.findByDisplayValue("Combined Part Two")).toBeInTheDocument();
+
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    // Still lock toggle targets ep-s1-52.
+    fireEvent.click(await screen.findByRole("button", { name: "Lock still" }));
+    await vi.waitFor(() =>
+      expect(v2Recorder.callsOf("PATCH /api/v2/admin/items/{id}/metadata")).toHaveLength(1),
+    );
+    expect(v2Recorder.callsOf("PATCH /api/v2/admin/items/{id}/metadata")[0]?.path).toBe(
+      "/api/v2/admin/items/ep-s1-52/metadata",
+    );
+  });
+
+  it("moves focus to the Episodes heading after footer paging and restores search focus on clear", async () => {
+    const { client } = setupSeries({ episodeCount: 120, preloadSeasonCache: true });
+
+    render(
+      <QueryClientProvider client={client}>
+        <ItemWorkspace id="series-1" initialSeason={1} />
+      </QueryClientProvider>,
+    );
+
+    const heading = await screen.findByRole("heading", { name: "Episodes" });
+    const nextButtons = screen.getAllByRole("button", { name: "Next page" });
+    expect(nextButtons).toHaveLength(2);
+    const footerNext = nextButtons[1]!;
+
+    footerNext.focus();
+    fireEvent.click(footerNext);
+
+    expect(screen.getByText("Story Arc 51")).toBeInTheDocument();
+    expect(heading).toHaveFocus();
+
+    const searchInput = screen.getByRole("searchbox", { name: "Search" });
+    fireEvent.change(searchInput, { target: { value: "115" } });
+    expect(await screen.findByText("Story Arc 115")).toBeInTheDocument();
+
+    const clearButton = screen.getByRole("button", { name: "Clear search" });
+    clearButton.focus();
+    fireEvent.click(clearButton);
+
+    expect(searchInput).toHaveValue("");
+    expect(searchInput).toHaveFocus();
   });
 });
