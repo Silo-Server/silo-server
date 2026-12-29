@@ -7,7 +7,13 @@ import {
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { toast } from "sonner";
-import { setAccessToken, setProfileId, setProfileToken } from "@/api/client";
+import {
+  captureProfileRequestContext,
+  reportProfileUnverified,
+  setAccessToken,
+  setProfileId,
+  setProfileToken,
+} from "@/api/client";
 import type { ItemDetail } from "@/api/types";
 import { V2TimeoutError } from "@/api/v2/request";
 import { useCatalogItemDetail } from "./catalogRead";
@@ -67,6 +73,7 @@ it("doesn't roll a failed removal back into another profile's detail", async () 
   await act(async () => fail());
   await waitFor(() => expect(result.current.card.isPending).toBe(false));
   expect(inWatchlist()).toBe(false);
+  expect(client.getQueryState(key)?.isInvalidated).toBe(false);
 });
 
 it("sends a removal from the page after the card's add, even when reported offline", async () => {
@@ -144,6 +151,36 @@ it("rolls back a failed removal after PIN reentry on the same profile", async ()
   await act(async () => fail());
   expect(inWatchlist()).toBe(true);
   expect(error).toHaveBeenCalledOnce();
+});
+
+it("marks a failed change stale during a PIN prompt without fetching until reentry", async () => {
+  const { client, result, inWatchlist } = setup(false);
+  const prompt = new AbortController();
+  const authority = captureProfileRequestContext()!;
+  let fail!: () => void;
+  request.mockReturnValueOnce(
+    new Promise((_, reject) => (fail = () => reject(new Error("offline")))),
+  );
+  await act(async () => result.current.card.mutate(false));
+  expect(inWatchlist()).toBe(true);
+  reportProfileUnverified("profile-a", null, authority, prompt.signal);
+  expect(captureProfileRequestContext()).toBeNull();
+  const read = vi.fn(async () => detail(false));
+  const options = { queryKey: key, queryFn: read, staleTime: Infinity };
+  const unsubscribe = new QueryObserver(client, options).subscribe(() => undefined);
+  try {
+    await act(async () => fail());
+    expect(read).not.toHaveBeenCalled();
+    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    setProfileId("profile-a");
+    setProfileToken("renewed");
+  } finally {
+    unsubscribe();
+    prompt.abort();
+  }
+  await client.fetchQuery(options);
+  expect(read).toHaveBeenCalledOnce();
+  expect(inWatchlist()).toBe(false);
 });
 
 it("reconciles detail reloaded after switching away and back during an add", async () => {

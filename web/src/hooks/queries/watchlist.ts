@@ -71,10 +71,9 @@ function queueToggle(client: QueryClient, itemId: string, saved: boolean, update
   if (updateMenu) queue.menus.add(updateMenu);
 
   // Re-entering a PIN changes the request token but keeps the profile's cache.
+  const latestInSession = () => queue.tail === result && isProfileRequestContextCurrent(authority);
   const current = () =>
-    queue.tail === result &&
-    isProfileRequestContextCurrent(authority) &&
-    captureProfileRequestContext()?.profileId === authority.profileId;
+    latestInSession() && captureProfileRequestContext()?.profileId === authority.profileId;
 
   const show = (value: boolean) => {
     updateCatalogItemDetail(client, itemId, (detail) => ({
@@ -124,24 +123,32 @@ function queueToggle(client: QueryClient, itemId: string, saved: boolean, update
 
   const settle = async (failed: boolean) => {
     stopWatching();
-    if (!current()) return;
     // A detail may have loaded (or been cleared and reloaded) during the write.
     // Only the last intent can replace it, including on rollback.
-    await cancelItemDetailQueries(client, itemId);
-    if (!current()) return;
+    if (current()) await cancelItemDetailQueries(client, itemId);
+    if (!latestInSession()) return;
+    const profile = captureProfileRequestContext();
+    if (!profile && failed) {
+      // A mounted PIN prompt can retain the cache without an active profile.
+      // Recheck it on the next read, never with the profile unset.
+      void client.invalidateQueries({
+        predicate: (query) => isItemDetailQueryKey(query.queryKey, itemId),
+        refetchType: "none",
+      });
+    }
+    if (profile?.profileId !== authority.profileId) return;
     show(queue.confirmed);
+    // Cancelling a first read leaves no detail to patch. Restart it even
+    // when another title's write delays the failure recovery below.
+    void client.refetchQueries({
+      type: "active",
+      predicate: (query) =>
+        query.state.status === "pending" && isItemDetailQueryKey(query.queryKey, itemId),
+    });
     if (failed) {
       // A lost response can hide a committed write. Recheck active details
       // after other writes finish and leave inactive copies stale.
       refetchDetailWhenWritesSettle(client, itemId);
-    } else {
-      // Cancelling a first read leaves no detail to patch. Restart it for a
-      // page that opened while the write was pending.
-      void client.refetchQueries({
-        type: "active",
-        predicate: (query) =>
-          query.state.status === "pending" && isItemDetailQueryKey(query.queryKey, itemId),
-      });
     }
     // Cards with their own list state must also follow the last choice.
     for (const update of queue.menus) update(queue.confirmed);

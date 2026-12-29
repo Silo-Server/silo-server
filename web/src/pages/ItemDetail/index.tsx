@@ -174,8 +174,9 @@ export default function ItemDetail() {
   const child = item?.type === "episode" || item?.type === "season" ? item : undefined;
   const parentId = child?.series_id && child.series_id !== id ? child.series_id : undefined;
   const parent = useCatalogItemDetail(parentId, libraryId);
+  const parentNotFound = isNotFoundProblem(parent.error);
   const series =
-    item?.type === "series" ? item : parentId && !parent.isError ? parent.data : undefined;
+    item?.type === "series" ? item : parentId && !parentNotFound ? parent.data : undefined;
   const itemDetailsReady = useSidebarItemDetailsReady();
   // Resolved once here rather than in each content component: the badge is a
   // display choice, and a leaf component should not have to fetch to render.
@@ -277,7 +278,7 @@ export default function ItemDetail() {
     case "series":
     case "season":
     case "episode":
-      if (parent.isError && !isNotFoundProblem(parent.error)) {
+      if (parent.isError && !parent.data && !parentNotFound) {
         return (
           <PageUnavailable
             title={t("web.detail.page.itemLoadFailed")}
@@ -287,7 +288,7 @@ export default function ItemDetail() {
           />
         );
       }
-      if (series?.type !== "series" || isNotFoundProblem(parent.error)) {
+      if (series?.type !== "series" || parentNotFound) {
         return <ItemUnavailable key={`${id}:${libraryId ?? ""}`} libraryId={libraryId} />;
       }
       content = (
