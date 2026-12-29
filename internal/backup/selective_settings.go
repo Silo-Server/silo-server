@@ -96,10 +96,10 @@ func (p *planner) planSettings(ctx context.Context) ([]settingPlan, error) {
 				have = false
 			}
 		}
-		// What the environment sets is the value in effect here, stored or
-		// not, and the write path refuses to change it.
+		// The write path refuses to change what the environment sets. An
+		// overriding value is the one in effect here, stored or not.
 		envValue, envSet := p.s.environmentValue(e.Key)
-		if envSet {
+		if envValue != "" {
 			current, have = envValue, true
 		}
 		live := current
@@ -152,8 +152,8 @@ func keepEnvironmentBundles(plans []settingPlan, setByEnvironment func(key strin
 	}
 }
 
-// environmentValue is the value this server's environment sets for key
-// (RestoreTargets.EnvironmentValue).
+// environmentValue reports whether this server's environment sets key, and
+// the value it overrides the stored one with (RestoreTargets.EnvironmentValue).
 func (s *Service) environmentValue(key string) (string, bool) {
 	if s.targets.EnvironmentValue == nil {
 		return "", false

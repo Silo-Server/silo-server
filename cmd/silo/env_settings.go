@@ -100,11 +100,15 @@ func applyEnvSettings(ctx context.Context, repo *serversettings.EncryptedSetting
 
 // addEnvSettingLocks records the settings the environment sets in the maps
 // the admin settings handlers read: the keys an admin cannot save here, the
-// values in effect, and the variable that sets each.
+// variable that sets each, and the values that override the stored ones. Only
+// process settings override: a stored setting runs on its shared row, which
+// another API server may have written since this one started.
 func addEnvSettingLocks(env config.EnvSettings, configured map[string]bool, values, vars map[string]string) {
 	for _, setting := range env {
 		configured[setting.Key] = true
-		values[setting.Key] = setting.Value
+		if setting.Scope == config.EnvScopeProcess {
+			values[setting.Key] = setting.Value
+		}
 		vars[setting.Key] = setting.Var
 	}
 }

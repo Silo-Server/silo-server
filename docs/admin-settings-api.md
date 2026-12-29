@@ -40,8 +40,11 @@ be read from the file its `_FILE` variant names, such as `REDIS_URL_FILE` or
   over the settings it will run on, the artwork root check, and the recorded
   storage location guard), writes the values that differ to `server_settings`
   in one batch, and publishes a settings-changed event for each. Stored
-  and effective settings then show the value; secrets are stored encrypted and,
-  like every secret, only appear in `configured`. An invalid value stops
+  and effective settings show the stored value, which is the one in effect on
+  every API server. If servers were started with different values, the last one
+  to start wins and all of them show its value; each still locks the keys its
+  own environment sets. Secrets are stored encrypted and, like every secret,
+  only appear in `configured`, while a value is stored. An invalid value stops
   startup with an error naming the variable.
 - Process: the value overlays this server's settings at startup and on every
   reload and is never stored, so effective settings show it on this server

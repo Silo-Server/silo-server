@@ -138,10 +138,11 @@ type RestoreTargets struct {
 	// runs under the settings lock with the stored values, before anything
 	// is written; its error refuses the write.
 	ApplySettings func(ctx context.Context, tx pgx.Tx, values map[string]string, check func(stored map[string]string) error) (restartKeys []string, after func(context.Context), err error)
-	// EnvironmentValue is the value this server's environment sets for key,
-	// which ApplySettings refuses to change (managed_by_environment). A
-	// restore compares the backup with that value and never writes the key.
-	// Nil: the environment sets no setting.
+	// EnvironmentValue reports whether this server's environment sets key,
+	// which ApplySettings then refuses to change (managed_by_environment),
+	// and the value it overrides the stored one with (empty: the stored value
+	// is in effect). A restore compares the backup with the value in effect
+	// and never writes the key. Nil: the environment sets no setting.
 	EnvironmentValue func(key string) (value string, ok bool)
 	Plugins          PluginRestorer
 	// LibraryCreated runs the library editor's follow-ups for a committed
