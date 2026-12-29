@@ -189,7 +189,7 @@ func TestRealFFmpegMakesTheRenditionEveryClientPlays(t *testing.T) {
 			}
 			p, _ := testPackager(t, ffmpeg, 0)
 			ring := newBoundedRing(len(stream) + 1)
-			if plan.VideoCopy != tc.copy {
+			if plan.VideoCopy != tc.copy || tc.late && info.Width != 0 {
 				t.Fatalf("unexpected plan %+v for %+v", plan, info)
 			}
 			got, err := p.Start(t.Context(), livetv.PackageRequest{IngestID: "ingest1", Plan: plan, Info: info, Input: ring.Reader, Window: time.Hour})

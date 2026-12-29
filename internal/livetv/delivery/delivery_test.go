@@ -1496,3 +1496,49 @@ func (s windowSegments) QuickPlaylist(ctx context.Context, epoch int64, window t
 	s.asked.last.Store(int64(window))
 	return s.waitingSegments.QuickPlaylist(ctx, epoch, window, at)
 }
+
+// A viewer can be moved to the channel's other output while a request of theirs is held.
+// The one they left can go on for others, and is not theirs any more.
+func TestARequestThatWasHeldIsNotAnsweredFromTheOutputTheViewerLeft(t *testing.T) {
+	for what, name := range map[string]string{"a playlist": livetv.MediaName + "?_HLS_msn=9&_HLS_part=2", "a part": "part_000009_02.ts"} {
+		t.Run(what, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				hub, master := w.startQuick(true)
+				close(hub.setUp)
+				close(hub.segments.opened)
+				moved := new(atomic.Bool)
+				w.parts.Hub = movingHub{waitingHub{hub, new(atomic.Int32), nil}, moved}
+				answered := make(chan *httptest.ResponseRecorder, 1)
+				go func() {
+					answered <- w.fetch(http.MethodGet, strings.TrimSuffix(master, livetv.MasterName)+"e/1/"+name)
+				}()
+				synctest.Wait()
+				moved.Store(true)
+				close(hub.segments.third)
+				got := <-answered
+				if why := got.Header().Get(livetv.DeliveryRefusalHeader); got.Code != http.StatusGone || why != livetv.RefusalEpochRetired {
+					t.Errorf("answered %d %s, want 410 to load the master again", got.Code, why)
+				}
+			})
+		})
+	}
+}
+
+// movingHub gives its sessions another rendition once they were moved.
+type movingHub struct {
+	waitingHub
+	moved *atomic.Bool
+}
+
+type otherRendition struct{ livetv.Rendition }
+
+func (otherRendition) ID() string { return "other" }
+
+func (h movingHub) SessionRendition(sessionID string) (livetv.Rendition, error) {
+	r, err := h.waitingHub.SessionRendition(sessionID)
+	if err == nil && h.moved.Load() {
+		return otherRendition{r}, nil
+	}
+	return r, err
+}

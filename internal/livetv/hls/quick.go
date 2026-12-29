@@ -181,9 +181,10 @@ func (r *rendition) quickTarget() int {
 
 // quickEdge is the least that such a playlist lists: three of the target durations it
 // names are left once its oldest segment goes (RFC 8216, 6.2.2), which can come to one
-// segment less than what a window is of.
+// segment less than what a window is of. A segment can last half a second more than the
+// target duration it is rounded to.
 func (r *rendition) quickEdge(ep *epochState) time.Duration {
-	return time.Duration(3*r.quickTarget()+2*max(ep.target, copyCut)) * time.Second
+	return time.Duration(3*r.quickTarget()+2*max(ep.target, copyCut)+1) * time.Second
 }
 
 // QuickPlaylist is livetv.QuickRendition.QuickPlaylist.

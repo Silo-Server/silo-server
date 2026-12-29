@@ -1304,8 +1304,8 @@ session is `ready`, a master request gets `503` at once. A session can have four
 playlist requests held at once; another is answered immediately. When a held
 request stops waiting, delivery checks the session again before answering
 (`FetchGuard.Recheck`), so a session that ended meanwhile gets `410` even when
-others still watch the channel, and one whose rewind window shrank gets the
-smaller window.
+others still watch the channel, one whose rewind window shrank gets the smaller
+window, and one that was moved to the other output loads the master again.
 
 The quick playlist follows five rules required by hls.js 1.7:
 
