@@ -69,7 +69,7 @@ func (t *LLMTranslator) Translate(ctx context.Context, req TranslateRequest, onB
 	copy(out, req.Cues)
 
 	groups := groupRepeats(req.Cues)
-	if err := checkWorkload(groups); err != nil {
+	if err := new(workload).add(groups); err != nil {
 		return nil, err
 	}
 	segments := make([]aitranslate.Segment, len(groups))

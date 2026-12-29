@@ -1,9 +1,11 @@
 package ai
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -12,13 +14,13 @@ import (
 const (
 	// repeatWindow is how close to its last appearance a repeated text must
 	// start to reuse that translation. Typeset signs and karaoke repeat a text
-	// many times within seconds. A short line of dialogue that comes back in a
-	// later scene can need another wording, so it is translated again.
-	repeatWindow = 30 * time.Second
+	// many times a second. A short line of dialogue that comes back later can
+	// need another wording, so it is translated again.
+	repeatWindow = 5 * time.Second
 
-	// maxTranslateTexts and maxTranslateChars bound what one translation sends
-	// to the provider, counted once repeats are merged. A feature film has
-	// about 2,000 lines and 80,000 characters.
+	// maxTranslateTexts and maxTranslateChars bound the source text one job
+	// translates, counted once repeats are merged. Context lines and retries
+	// come on top. A feature film has about 2,000 lines and 80,000 characters.
 	maxTranslateTexts = 10_000
 	maxTranslateChars = 500_000
 
@@ -58,41 +60,53 @@ func cueText(cue SubtitleCue) string {
 
 // textGroup is one text to translate and the indexes of the cues that show it.
 type textGroup struct {
-	text string
-	cues []int
+	text  string
+	first int // lowest index in cues
+	cues  []int
 }
 
 // groupRepeats merges cues that repeat a text within repeatWindow of its
-// previous appearance. Groups keep the order of their first cue.
+// previous appearance. It compares cues in time order, so cues rotated to the
+// playhead merge the same way, and returns groups in the order of their first
+// cue in the input.
 func groupRepeats(cues []SubtitleCue) []textGroup {
+	byStart := make([]int, len(cues))
+	for i := range cues {
+		byStart[i] = i
+	}
+	slices.SortStableFunc(byStart, func(a, b int) int { return cmp.Compare(cues[a].Start, cues[b].Start) })
+
 	groups := make([]textGroup, 0, len(cues))
 	latest := make(map[string]int, len(cues)) // text to its most recent group
-	for i, cue := range cues {
-		text := cueText(cue)
-		if g, ok := latest[text]; ok {
-			seen := groups[g].cues
-			if (cue.Start - cues[seen[len(seen)-1]].Start).Abs() <= repeatWindow {
-				groups[g].cues = append(seen, i)
+	for _, i := range byStart {
+		text := cueText(cues[i])
+		if at, ok := latest[text]; ok {
+			g := &groups[at]
+			if cues[i].Start-cues[g.cues[len(g.cues)-1]].Start <= repeatWindow {
+				g.cues = append(g.cues, i)
+				g.first = min(g.first, i)
 				continue
 			}
 		}
 		latest[text] = len(groups)
-		groups = append(groups, textGroup{text: text, cues: []int{i}})
+		groups = append(groups, textGroup{text: text, first: i, cues: []int{i}})
 	}
+	slices.SortFunc(groups, func(a, b textGroup) int { return cmp.Compare(a.first, b.first) })
 	return groups
 }
 
-// checkWorkload rejects a translation over the limits. A live
-// transcribe_translate job translates one audio chunk at a time, so there the
-// length of the audio bounds the total.
-func checkWorkload(groups []textGroup) error {
-	chars := 0
+// workload adds up the source text one job translates.
+type workload struct{ texts, chars int }
+
+// add counts groups and fails once the job is over the limits.
+func (w *workload) add(groups []textGroup) error {
+	w.texts += len(groups)
 	for _, g := range groups {
-		chars += utf8.RuneCountInString(g.text)
+		w.chars += utf8.RuneCountInString(g.text)
 	}
-	if len(groups) > maxTranslateTexts || chars > maxTranslateChars {
+	if w.texts > maxTranslateTexts || w.chars > maxTranslateChars {
 		return fmt.Errorf("%w: %d texts and %d characters, limits are %d and %d",
-			errTooMuchText, len(groups), chars, maxTranslateTexts, maxTranslateChars)
+			errTooMuchText, w.texts, w.chars, maxTranslateTexts, maxTranslateChars)
 	}
 	return nil
 }

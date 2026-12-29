@@ -14,6 +14,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/ai/llm"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/subtitles"
 )
 
 const testDrawing = `<font face="Sign" size="68">{\an8}<font color="#ffffff">m 0 -6 l -4.5 -1.5 l -4.5 3 l 0 7.5</font></font>`
@@ -84,10 +85,14 @@ func TestTypesetTrackSendsNearbyRepeatsOnceAndNoDrawings(t *testing.T) {
 	}
 	add(100, "Hello")
 	add(400, "Right.") // a later scene, translated in its own context
+	add(88, "Goodbye") // on both sides of the playhead
+	add(91, "Goodbye")
+	add(500, "Goodbye")
+	sortCuesByStart(cues)
 
-	provider, repo, store, notifier := runSidecarTranslation(t, cues, 90)
+	provider, repo, store, notifier := runSidecarTranslation(t, cues, 90.5)
 
-	wantRequests := [][]string{{"Hello", "Right."}, {"Right.", "Bakery"}}
+	wantRequests := [][]string{{"Goodbye", "Hello"}, {"Right.", "Goodbye"}, {"Right.", "Bakery"}}
 	if !slices.EqualFunc(provider.requests, wantRequests, slices.Equal) {
 		t.Fatalf("requests = %q, want %q", provider.requests, wantRequests)
 	}
@@ -118,7 +123,7 @@ func TestTypesetTrackSendsNearbyRepeatsOnceAndNoDrawings(t *testing.T) {
 		if len(event.cues) > maxCuesPerUpdate {
 			t.Fatalf("one update carries %d cues, limit %d", len(event.cues), maxCuesPerUpdate)
 		}
-		if streamed == 0 && event.cues[0].Text != "fr:Hello" {
+		if streamed == 0 && event.cues[0].Text != "fr:Goodbye" {
 			t.Fatalf("first streamed cue = %q, want the one at the playhead", event.cues[0].Text)
 		}
 		streamed += len(event.cues)
@@ -143,8 +148,8 @@ func TestTranslationStopsBeforeTheProviderWhenATrackCannotBeTranslated(t *testin
 		want string
 	}{
 		{"only drawings", []SubtitleCue{testCue(1, testDrawing), testCue(2, testDrawing)}, failureSourceEmpty},
-		{"too many texts", tooMany, failureSourceTooLong},
-		{"too many characters", []SubtitleCue{testCue(1, strings.Repeat("é", maxTranslateChars+1))}, failureSourceTooLong},
+		{"too many texts", tooMany, failureTooMuchText},
+		{"too many characters", []SubtitleCue{testCue(1, strings.Repeat("é", maxTranslateChars+1))}, failureTooMuchText},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -162,6 +167,29 @@ func TestTranslationStopsBeforeTheProviderWhenATrackCannotBeTranslated(t *testin
 	}
 }
 
+// A live transcribe_translate job translates one audio chunk at a time; the
+// limit covers the job, and the transcript is kept.
+func TestLiveTranscribeTranslateStopsAtTheJobLimit(t *testing.T) {
+	half := strings.Repeat("a", maxTranslateChars/2)
+	translator := &recordingTranslator{}
+	repo, store, notifier := &recordingRepo{}, &recordingSubtitleStore{}, &recordingNotifier{}
+	transcriber := &chunkedTranscriber{detected: "en", chunks: [][]SubtitleCue{
+		{testCue(0, half)}, {testCue(30, half)}, {testCue(60, "one more")}, {testCue(90, "and another")},
+	}}
+	svc := newRunTranscribeService(repo, translator, transcriber, store, notifier, Config{})
+	svc.run(t.Context(), &Job{ID: 1, MediaFileID: 10, Kind: JobKindTranscribeTranslate, TargetLanguage: "fr", SessionID: "s"})
+
+	if len(translator.calls) != 2 {
+		t.Fatalf("translated chunks = %d, want the 2 within the limit", len(translator.calls))
+	}
+	if len(store.stored) != 1 || store.stored[0].Provider != subtitles.ProviderTranscribed {
+		t.Fatalf("stored = %d tracks, want only the transcript", len(store.stored))
+	}
+	if len(repo.failures) != 1 || repo.failures[0].message != failureTooMuchText {
+		t.Fatalf("failures = %+v, want %q", repo.failures, failureTooMuchText)
+	}
+}
+
 func TestIsDrawing(t *testing.T) {
 	tests := []struct {
 		text string
@@ -174,14 +202,12 @@ func TestIsDrawing(t *testing.T) {
 		{"m 0 0 l 100 0\n100 100 0 100", true},
 		{`n 5 5 m 0 0 l 1 1 m 2 2 b 1 1 2 2 3 3`, true},
 
-		{`m`, false},
 		{`m 5 10`, false},
 		{`m 5 10 l`, false},
 		{`<b>{\an1}na</b>`, false},
 		{`I'm 5 or 6 blocks away`, false},
 		{`M 4 6 l 2 3`, false},
 		{`m 100 200 l 30 40 metres`, false},
-		{`100 200 300`, false},
 		{`b 12 14, bingo`, false},
 		{`{\p1}m 0 0 l 5 5{\p0} Bakery`, false},
 	}

@@ -626,6 +626,7 @@ type liveTranslateState struct {
 	err            error
 	failedNotified bool
 	cues           []SubtitleCue
+	work           workload // the whole job's, across chunks
 }
 
 func (s *Service) translateLiveChunk(
@@ -641,14 +642,18 @@ func (s *Service) translateLiveChunk(
 	if state.err != nil || len(chunk) == 0 {
 		return
 	}
-	translatedChunk, err := s.translator.Translate(ctx, TranslateRequest{
-		Cues:           chunk,
-		SourceLanguage: state.sourceLanguage,
-		TargetLanguage: job.TargetLanguage,
-	}, func(batch []SubtitleCue, _, _ int) {
-		s.notifierFor(job).TranslationCues(ctx, job.SessionID, job.MediaFileID, job.ID, trackKey,
-			toStreamCues(batch), done, total)
-	})
+	var translatedChunk []SubtitleCue
+	err := state.work.add(groupRepeats(chunk))
+	if err == nil {
+		translatedChunk, err = s.translator.Translate(ctx, TranslateRequest{
+			Cues:           chunk,
+			SourceLanguage: state.sourceLanguage,
+			TargetLanguage: job.TargetLanguage,
+		}, func(batch []SubtitleCue, _, _ int) {
+			s.notifierFor(job).TranslationCues(ctx, job.SessionID, job.MediaFileID, job.ID, trackKey,
+				toStreamCues(batch), done, total)
+		})
+	}
 	if err != nil {
 		state.err = err
 		if !state.failedNotified {
