@@ -544,8 +544,14 @@ not see, the card falls back to the edition's own title and cover.
   credit no director or actor, and publishers belong to editions.
 
 A new Books library gets a Continue row for each enabled format and one row of
-every other kind, so a book in both formats is not duplicated. Existing rows
-saved with scope `audiobook` or `ebook` stay as configured.
+every other kind, so a book in both formats is not duplicated. When an admin
+changes a Books library's formats, the rows on its page follow
+(`Repository.FollowBookFormats`): unmodified default rows take the name and
+scope for the new formats ("Recently Added Audiobooks" becomes "Recently Added
+Books"), and a newly enabled format gets its Continue row after the existing
+ones. Rows an admin renamed, changed, or removed stay as they are, along with
+other existing rows saved with scope `audiobook` or `ebook`; the Continue row
+of a switched-off format stays too and shows nothing.
 
 ### Cards
 
