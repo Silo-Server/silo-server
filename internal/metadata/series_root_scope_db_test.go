@@ -100,6 +100,36 @@ func TestSeriesRootSyncInScopeQueuesRootsUnderScopeDB(t *testing.T) {
 			if n, err := queue.FlushQuietWindow(t.Context(), folderID, tc.scope); err != nil || n != len(tc.want) {
 				t.Fatalf("flushed %d roots, want %d: %v", n, len(tc.want), err)
 			}
+			// Another sync finds nothing new. It must leave them due, and not
+			// write a library's whole backlog again.
+			versions := func() (xmins []string) {
+				t.Helper()
+				if err := pool.QueryRow(t.Context(), `SELECT array_agg(xmin::text ORDER BY observed_root_path)
+					FROM series_root_match_queue WHERE media_folder_id = $1`, folderID).Scan(&xmins); err != nil {
+					t.Fatal(err)
+				}
+				return xmins
+			}
+			before := versions()
+			if err := queue.SyncInScope(t.Context(), folderID, tc.scope); err != nil {
+				t.Fatal(err)
+			}
+			if after := versions(); !slices.Equal(after, before) {
+				t.Errorf("a sync with nothing new wrote the rows again: versions %v, then %v", before, after)
+			}
+			// A new episode gives a show the matcher gave up on another try, once
+			// no more files have arrived for a while.
+			if _, err := pool.Exec(t.Context(), `UPDATE series_root_match_queue
+				SET state = 'parked', parked_at = NOW() WHERE media_folder_id = $1 AND observed_root_path = $2`, folderID, showA); err != nil {
+				t.Fatal(err)
+			}
+			seedSeriesRootScopeFiles(t, pool, folderID, []seriesRootScopeFile{{showA, "Season 01/ep3.mkv"}})
+			if err := queue.SyncInScope(t.Context(), folderID, tc.scope); err != nil {
+				t.Fatal(err)
+			}
+			if n, err := queue.FlushQuietWindow(t.Context(), folderID, tc.scope); err != nil || n != 1 {
+				t.Fatalf("%d shows wait for more files after a new episode, want its own only: %v", n, err)
+			}
 			jobs, err := queue.ClaimByFolderAndPathPrefix(t.Context(), folderID, tc.scope, len(tc.want), time.Time{})
 			if err != nil || len(jobs) != len(tc.want) {
 				t.Fatalf("claimed %d roots, want %d: %v", len(jobs), len(tc.want), err)
