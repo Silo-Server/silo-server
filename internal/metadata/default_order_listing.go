@@ -319,9 +319,6 @@ func (s *MetadataService) unlistCreatedEpisodes(ctx context.Context, seriesID st
 	if current, err := episodeOrderRevision(ctx, tx, seriesID); err != nil || current != episodeStructureOf(ctx).order.Revision {
 		return err
 	}
-	if err := lockSeriesEpisodesAndCatalogEntries(ctx, tx, seriesID); err != nil {
-		return err
-	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE episodes e SET unlisted = true, updated_at = NOW()
 		WHERE e.series_id = $1
@@ -499,9 +496,6 @@ func (s *MetadataService) reconcileDefaultOrderListing(ctx context.Context, seri
 // season; a season it says nothing about keeps its marks. It returns how many
 // rows changed.
 func markDefaultListedEpisodes(ctx context.Context, tx pgx.Tx, seriesID string, listing defaultOrderListing) (int64, error) {
-	if err := lockSeriesEpisodesAndCatalogEntries(ctx, tx, seriesID); err != nil {
-		return 0, err
-	}
 	seasons, numbers, loaded := listing.numbers()
 	tag, err := tx.Exec(ctx, `
 		WITH listed AS (SELECT DISTINCT s, n FROM unnest($2::int[], $3::int[]) AS v(s, n)),

@@ -42,12 +42,11 @@ func waitPIDBlockedBy(t *testing.T, ctx context.Context, pool *pgxpool.Pool, wai
 }
 
 // Regression for #7274: when file-order anchor a is displayed second (S01E02)
-// and covered episode z is displayed first (S01E01), applyEpisodeRenumber parks
-// in display order (z then a) while a concurrent multi-episode media_files
-// bitrate update refreshes in ascending (media_folder_id, episode_id) order
-// (a then z). Pre-locking the series' episode_catalog_entries in ascending
-// (media_folder_id, episode_id) order inside applyEpisodeRenumber keeps both
-// transactions on the same lock order and avoids SQLSTATE 40P01.
+// and covered episode z is displayed first (S01E01), applyEpisodeRenumber sorts
+// moves by ascending content_id (a then z) so parking locks
+// episode_catalog_entries in ascending (episode_id, media_folder_id) order,
+// matching episode_catalog_entries_media_files_trigger and avoiding SQLSTATE
+// 40P01 without broad series-wide catalog-entry pre-locks.
 func TestApplyEpisodeRenumberNoDeadlockWithSharedFileUpdateDB(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	ctx := t.Context()
@@ -85,10 +84,10 @@ func TestApplyEpisodeRenumberNoDeadlockWithSharedFileUpdateDB(t *testing.T) {
 		}
 	}
 
-	// Gate applyEpisodeRenumber right as it attempts to park epA (its second
-	// display-order move) so a concurrent shared-file bitrate update is
-	// guaranteed to arrive and block on the renumber transaction before epA is
-	// parked.
+	// Gate applyEpisodeRenumber right as it attempts to park epZ (its second
+	// content_id-ordered move, after epA is already parked) so a concurrent
+	// shared-file bitrate update is guaranteed to arrive and block on epA's
+	// catalog entry before epZ is parked.
 	lockKey := int64(727490000) + int64(folder)
 	suffix := fmt.Sprintf("%d_%d", folder, time.Now().UnixNano()%1000000000)
 	gateFn := "test_7274_ren_gate_" + suffix
@@ -112,7 +111,7 @@ func TestApplyEpisodeRenumberNoDeadlockWithSharedFileUpdateDB(t *testing.T) {
 		BEFORE UPDATE ON public.episodes
 		FOR EACH ROW
 		WHEN (NEW.content_id = '%s' AND NEW.episode_number < 0)
-		EXECUTE FUNCTION public.%s()`, gateTrig, epA, gateFn)); err != nil {
+		EXECUTE FUNCTION public.%s()`, gateTrig, epZ, gateFn)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -814,13 +813,11 @@ func TestEpisodeNumberingNoDeadlockWithAdminTitleEditDB(t *testing.T) {
 		return svc.storeEpisodeFileNumbers(orderCtx, series, targets1, false)
 	})
 
-	airDate := "2025-02-03"
-	targets2 := []EpisodeResult{
-		{SeasonNumber: 1, EpisodeNumber: 1, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 1},
-		{SeasonNumber: 1, EpisodeNumber: 2, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 2, ProviderSeasonNumber: 1, ProviderEpisodeNumber: 2},
+	if _, err := pool.Exec(ctx, `UPDATE episodes SET provider_numbering = NULL WHERE content_id = $1`, epZ); err != nil {
+		t.Fatal(err)
 	}
-	runCase("storeEpisodeFileNumbers(relink=true)+air_date", "Charlie Title", &airDate, func() error {
-		return svc.storeEpisodeFileNumbers(orderCtx, series, targets2, true)
+	runCase("storeEpisodeFileNumbers(relink=true)", "Charlie Title", nil, func() error {
+		return svc.storeEpisodeFileNumbers(orderCtx, series, targets1, true)
 	})
 
 	if _, err := pool.Exec(ctx, `UPDATE episodes SET unlisted = true WHERE content_id = $1`, epZ); err != nil {

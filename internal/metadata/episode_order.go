@@ -476,79 +476,32 @@ func lockSeriesMediaFiles(ctx context.Context, tx pgx.Tx, seriesID string) error
 	return nil
 }
 
-// lockSeriesEpisodes locks every episode row of seriesID in ascending
-// content_id order FOR NO KEY UPDATE (matching catalog.EpisodeRepository bulk
-// upserts) so episode rows are always locked before media_items and
-// episode_catalog_entries, avoiding SQLSTATE 40P01 with concurrent admin
-// metadata edits (episodes -> episode_catalog_entries -> media_items).
-func lockSeriesEpisodes(ctx context.Context, tx pgx.Tx, seriesID string) error {
-	if _, err := tx.Exec(ctx, `
-		SELECT 1
-		FROM episodes
-		WHERE series_id = $1
-		ORDER BY content_id
-		FOR NO KEY UPDATE`, seriesID); err != nil {
-		return fmt.Errorf("renumber: lock episodes of %s: %w", seriesID, err)
-	}
-	return nil
-}
-
 // lockSeriesFilesAndParent locks all media_files of seriesID in ascending id
-// order, then its episodes in ascending content_id order, before locking the
-// parent series media_items row FOR UPDATE. That keeps files before parent
-// (matching scanner episode linking and split writers) and episodes before
-// parent and catalog entries (matching admin metadata edits).
+// order before locking the parent series media_items row FOR UPDATE. That keeps
+// files before parent (matching scanner episode linking and split writers) and
+// parent before episodes (matching show correction and order saves).
 func lockSeriesFilesAndParent(ctx context.Context, tx pgx.Tx, seriesID string) error {
 	if err := lockSeriesMediaFiles(ctx, tx, seriesID); err != nil {
 		return err
 	}
-	if err := lockSeriesEpisodes(ctx, tx, seriesID); err != nil {
-		return err
-	}
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
 		return fmt.Errorf("renumber: lock series %s: %w", seriesID, err)
 	}
 	return nil
 }
 
-// lockSeriesForEpisodeRenumber locks the series' episodes, parent row, and
-// episode_catalog_entries in canonical order for episode-only renumbering.
-func lockSeriesForEpisodeRenumber(ctx context.Context, tx pgx.Tx, seriesID string) error {
-	if err := lockSeriesEpisodes(ctx, tx, seriesID); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
-		return fmt.Errorf("renumber: lock series %s: %w", seriesID, err)
-	}
-	return lockSeriesEpisodeCatalogEntries(ctx, tx, seriesID)
-}
-
-// lockSeriesEpisodesAndCatalogEntries locks every episode row of seriesID in
-// ascending content_id order and then every episode_catalog_entries row of
-// seriesID in ascending (media_folder_id, episode_id) order. Locking episodes
-// before catalog entries matches concurrent admin episode edits (episodes then
-// trigger on episode_catalog_entries), while sorted catalog entry locks match
-// episode_catalog_entries_media_files_trigger and avoid SQLSTATE 40P01.
-func lockSeriesEpisodesAndCatalogEntries(ctx context.Context, tx pgx.Tx, seriesID string) error {
-	if err := lockSeriesEpisodes(ctx, tx, seriesID); err != nil {
-		return err
-	}
-	return lockSeriesEpisodeCatalogEntries(ctx, tx, seriesID)
-}
-
-// lockSeriesEpisodeCatalogEntries locks every episode_catalog_entries row of
-// seriesID in ascending (media_folder_id, episode_id) order. Callers must hold
-// the affected episodes locks first (see lockSeriesEpisodesAndCatalogEntries).
-func lockSeriesEpisodeCatalogEntries(ctx context.Context, tx pgx.Tx, seriesID string) error {
-	if _, err := tx.Exec(ctx, `
-		SELECT 1
-		FROM episode_catalog_entries ece
-		WHERE ece.episode_id IN (SELECT content_id FROM episodes WHERE series_id = $1)
-		ORDER BY ece.media_folder_id, ece.episode_id
-		FOR NO KEY UPDATE`, seriesID); err != nil {
-		return fmt.Errorf("renumber: lock episode catalog entries of %s: %w", seriesID, err)
-	}
-	return nil
+// orderMovesByContentID returns a copy of moves sorted by ascending ContentID
+// so applyEpisodeRenumber locks episodes and triggers episode_catalog_entries
+// refreshes in ascending (episode_id, media_folder_id) order, matching
+// episode_catalog_entries_media_files_trigger without pre-locking unrelated
+// catalog entries.
+func orderMovesByContentID(moves []episodeMove) []episodeMove {
+	ordered := make([]episodeMove, len(moves))
+	copy(ordered, moves)
+	sort.Slice(ordered, func(i, j int) bool {
+		return ordered[i].ContentID < ordered[j].ContentID
+	})
+	return ordered
 }
 
 // writeEpisodeFileNumbers stores each target's file numbers and provider
@@ -556,9 +509,6 @@ func lockSeriesEpisodeCatalogEntries(ctx context.Context, tx pgx.Tx, seriesID st
 // own numbers, and -1 file numbers when the file order lacks the episode.
 // structureSlug names the provider the provider numbers belong to.
 func writeEpisodeFileNumbers(ctx context.Context, tx pgx.Tx, seriesID, structureSlug string, targets []EpisodeResult) error {
-	if err := lockSeriesEpisodesAndCatalogEntries(ctx, tx, seriesID); err != nil {
-		return err
-	}
 	n := len(targets)
 	seasons, numbers := make([]int32, 0, n), make([]int32, 0, n)
 	fileSeasons, fileNumbers := make([]*int32, 0, n), make([]*int32, 0, n)
@@ -617,9 +567,6 @@ func writeEpisodeFileNumbers(ctx context.Context, tx pgx.Tx, seriesID, structure
 // such season. It runs before this refresh's provider numbers are written.
 // It returns how many rows changed.
 func markListedEpisodes(ctx context.Context, tx pgx.Tx, seriesID, structureSlug string, shownSeasons []int32, targets []EpisodeResult) (int64, error) {
-	if err := lockSeriesEpisodesAndCatalogEntries(ctx, tx, seriesID); err != nil {
-		return 0, err
-	}
 	n := len(targets)
 	seasons, numbers, providerSeasons := make([]int32, 0, n), make([]int32, 0, n), make([]int32, 0, n)
 	for _, target := range targets {

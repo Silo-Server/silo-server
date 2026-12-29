@@ -358,12 +358,13 @@ func applyEpisodeRenumber(ctx context.Context, tx pgx.Tx, seriesID string, moves
 	if len(moves) == 0 {
 		return nil
 	}
-	if err := lockSeriesForEpisodeRenumber(ctx, tx, seriesID); err != nil {
-		return err
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
+		return fmt.Errorf("renumber: lock series %s: %w", seriesID, err)
 	}
+	ordered := orderMovesByContentID(moves)
 
 	// Free every slot first: numbers go negative, which no episode uses.
-	for i, move := range moves {
+	for i, move := range ordered {
 		if _, err := tx.Exec(ctx, `
 			UPDATE episodes SET episode_number = $3
 			WHERE series_id = $1 AND content_id = $2`,
@@ -371,8 +372,8 @@ func applyEpisodeRenumber(ctx context.Context, tx pgx.Tx, seriesID string, moves
 			return fmt.Errorf("renumber: park %s: %w", move.ContentID, err)
 		}
 	}
-	moved := make([]string, len(moves))
-	for i, move := range moves {
+	moved := make([]string, len(ordered))
+	for i, move := range ordered {
 		moved[i] = move.ContentID
 		if _, err := tx.Exec(ctx, `
 			UPDATE episodes e
@@ -504,9 +505,6 @@ func (s *MetadataService) renumberSeriesEpisodes(ctx context.Context, seriesID s
 		if err := prepareEpisodeHistory(ctx, tx, seriesID, plan.Merges, existing); err != nil {
 			return err
 		}
-	}
-	if err := lockSeriesEpisodesAndCatalogEntries(ctx, tx, seriesID); err != nil {
-		return err
 	}
 	// Duplicates go first: one may sit on the numbers a moving row takes.
 	if err := applyEpisodeMerges(ctx, tx, seriesID, plan.Merges); err != nil {

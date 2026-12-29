@@ -41,9 +41,16 @@
 ./internal/metadata TestSeriesQueueGroupOverrideKeepsTheMatchedShowPostgres
 
 # Concurrent admin episode metadata edits lock episodes before catalog entries,
-# so episode numbering and default-order listing must lock episodes before
-# media_items and episode_catalog_entries without SQLSTATE 40P01.
+# so episode numbering and default-order listing must not pre-lock catalog
+# entries before episodes or cause SQLSTATE 40P01.
 ./internal/metadata TestEpisodeNumberingNoDeadlockWithAdminTitleEditDB
+# Unlisting fileless episodes in default-order listing must not pre-lock
+# unrelated catalog entries before RefreshSeriesAirDates locks media_items.
+./internal/metadata TestDefaultOrderListingNoDeadlockWithSeriesUpdateDB
+# Episode renumber and relink paths must keep parent media_items locked before
+# episodes so concurrent show correction (clearPreviousShowChildren) cannot
+# deadlock SQLSTATE 40P01.
+./internal/metadata TestEpisodeOrderNoDeadlockWithShowCorrectionDB
 # Storing episode file numbers with relink while a concurrent bitrate update
 # targets a mislinked multi-episode file must lock files before catalog entries
 # and avoid SQLSTATE 40P01.

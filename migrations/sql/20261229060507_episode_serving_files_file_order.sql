@@ -185,8 +185,10 @@ BEGIN
         END IF;
     END IF;
 
-    -- Refresh direct and spanned targets in ascending (media_folder_id, episode_id)
-    -- order so concurrent refreshes never take entry locks in opposite orders.
+    -- Refresh direct and spanned targets in ascending (episode_id, media_folder_id)
+    -- order, matching refresh_episode_catalog_entries_for_episode and
+    -- content_id-ordered episode updates so concurrent refreshes never take
+    -- entry locks in opposite orders.
     FOR rec IN
         SELECT DISTINCT target.episode_id, target.media_folder_id
         FROM (
@@ -220,7 +222,7 @@ BEGIN
               AND new_span_folder IS NOT NULL
               AND first.content_id = new_span_ep
         ) target
-        ORDER BY target.media_folder_id, target.episode_id
+        ORDER BY target.episode_id, target.media_folder_id
     LOOP
         PERFORM public.refresh_episode_catalog_entry(rec.episode_id, rec.media_folder_id);
     END LOOP;
@@ -327,7 +329,7 @@ BEGIN
                   AND e.metadata_source IS DISTINCT FROM 'scanner_fallback'
                   AND COALESCE(e.file_season_number, e.season_number) = old_file_season
                   AND COALESCE(e.file_episode_number, e.episode_number) = old_file_episode
-                ORDER BY el.media_folder_id, el.episode_id
+                ORDER BY el.episode_id, el.media_folder_id
             LOOP
                 PERFORM public.refresh_episode_catalog_entry(rec.episode_id, rec.media_folder_id);
             END LOOP;
@@ -352,7 +354,7 @@ BEGIN
                   AND e.metadata_source IS DISTINCT FROM 'scanner_fallback'
                   AND COALESCE(e.file_season_number, e.season_number) = new_file_season
                   AND COALESCE(e.file_episode_number, e.episode_number) = new_file_episode
-                ORDER BY el.media_folder_id, el.episode_id
+                ORDER BY el.episode_id, el.media_folder_id
             LOOP
                 PERFORM public.refresh_episode_catalog_entry(rec.episode_id, rec.media_folder_id);
             END LOOP;
@@ -444,7 +446,7 @@ BEGIN
                           AND COALESCE(e.file_episode_number, e.episode_number) = old_file_episode)
                   )
             ) target
-            ORDER BY target.media_folder_id, target.episode_id
+            ORDER BY target.episode_id, target.media_folder_id
         LOOP
             PERFORM public.refresh_episode_catalog_entry(rec.episode_id, rec.media_folder_id);
         END LOOP;
@@ -548,7 +550,7 @@ BEGIN
               OR covered.file_episode_number IS NOT NULL
               OR covered.unlisted
           )
-        ORDER BY mf.media_folder_id, covered.content_id
+        ORDER BY covered.content_id, mf.media_folder_id
     LOOP
         PERFORM public.refresh_episode_catalog_entry(rec.episode_id, rec.media_folder_id);
     END LOOP;
