@@ -492,11 +492,28 @@ function ProviderPanel({
     !installation.enabled || otherActive !== null || missing.length > 0 || unsaved > 0;
 
   const { data: testResult, error: testError, reset: resetTest } = testConnection;
-  const providerDraft = drafts.providerDraftOf(installation);
+  const configDraft = drafts.configDraftOf(installation);
   // Reset detaches the mutation observer, so a late reply cannot restore an old result.
   useLayoutEffect(() => {
     resetTest();
-  }, [resetTest, installation, providerDraft, shownTestUsername]);
+  }, [
+    resetTest,
+    configDraft,
+    shownTestUsername,
+    testUsernameManaged,
+    installation.enabled,
+    installation.version,
+    // A saved secret replacement changes the timestamp but stays redacted.
+    installation.updated_at,
+    installation.global_configs,
+    installation.global_config_schema,
+    installation.env_managed?.config_fields,
+    capability.id,
+    capability.callback_url,
+    binding?.callback_url,
+    callbackPending,
+    offersTest,
+  ]);
 
   useEffect(() => {
     if (testResult) testHeadingRef.current?.focus();

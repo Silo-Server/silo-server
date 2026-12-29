@@ -248,6 +248,9 @@ describe("SignInSettings saving provider changes", () => {
     await user.click(run);
     expect(await screen.findByText("Every check passed.")).toBeVisible();
 
+    await user.click(screen.getByRole("switch", { name: "Create accounts on first sign-in" }));
+    expect(screen.getByText("Every check passed.")).toBeVisible();
+
     const issuer = screen.getByLabelText("Issuer URL");
     await user.type(issuer, "a");
     expect(screen.queryByText("Every check passed.")).toBeNull();
