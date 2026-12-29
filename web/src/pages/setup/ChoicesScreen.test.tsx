@@ -59,9 +59,9 @@ beforeEach(() => {
   stored.current = FRESH;
 });
 
-const push = () => screen.getByRole("switch", { name: /phone and tablet notifications/ });
+const push = () => screen.getByRole("switch", { name: "Enable Push Notifications" });
 
-it("leaves phone notifications on until someone turns them off", async () => {
+it("leaves push notifications on until someone turns them off", async () => {
   render(<Screen />);
   expect(push()).toBeChecked();
   await userEvent.click(push());

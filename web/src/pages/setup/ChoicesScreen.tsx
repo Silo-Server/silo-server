@@ -200,7 +200,7 @@ export function ChoicesScreen({
                   </div>
                 }
               >
-                <p>{t("web.setup.choices.pushDescription")}</p>
+                <p className="italic">{t("web.setup.choices.pushDescription")}</p>
               </Choice>
             )}
           </ul>
