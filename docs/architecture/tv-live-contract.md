@@ -266,22 +266,21 @@ key if a colliding peer is later removed, assigns a host-qualified key
 whenever the base key has persisted collision history in the source, and
 reconciles any stored base or legacy row whose key coexists with persisted
 collision or legacy-supersession history before an absent host-qualified
-sibling can expire and erase that history. A verified legacy row moves
-to its base key unless that base has a current or recorded collision
-or the matching host-qualified row already exists. Sharing a legacy
+sibling can expire and erase that history. For a verified legacy row,
+the resolver selects the base key unless that base has a current or
+recorded collision or the matching host-qualified row already exists.
+In those cases it selects the host-qualified key. Sharing a legacy
 query-only key with another folder alone does not require host
-qualification. Unverified superseded rows are retired.
-Only a confirmed match can move the existing
-row, including its favorites and overrides. Confirmed current base rows move onto their
-host-qualified keys before stale legacy query-only rows are reconciled,
-independent of document order. A missing or unreadable locator gives no
-evidence for a move. When a stored base or legacy query-only key is
-superseded by a channel in the refresh, by persisted collision history or by
-a stored folder-scoped sibling, or when a stored base row's locator belongs
-to a host that already has a host-qualified row, and the existing row cannot
-be moved onto an unoccupied destination — because its locator is missing
-after a restore, unreadable, or its destination is already occupied —
-`resolveLegacyKeys` retires that row's key to an unmatchable key so it goes
+qualification.
+
+Only a confirmed match with a free destination can move a row together
+with its favorites and overrides. The resolver handles current base rows
+before legacy rows regardless of playlist order. If a legacy destination
+is occupied and an incoming station claims the old key as its current
+key, the refresh fails with `ErrUnsupportedSource`. Otherwise the resolver
+retires the duplicate row at the old key. It also retires superseded rows
+whose locators are missing or unreadable. Retirement assigns an
+unmatchable key so the row goes
 absent and neither this nor a later refresh can reuse its ID, enabled state
 or overrides for another station. A genuinely query-only row keeps its key when its intact locator confirms
 it or when neither the refresh nor persisted/stored folder history
