@@ -149,9 +149,22 @@ func TestCommitAddressFencedDB(t *testing.T) {
 
 	// An administrator sets the URL while another check is in flight.
 	seen, _ = observe()
-	adminURL := nodeKeyTestURL("paired-admin")
-	if _, _, err := admin.Update(ctx, nodeID, UpdateNodeInput{URL: &adminURL}, func(int64) error { return nil }); err != nil {
+	if err := repo.UpdateHealth(ctx, nodeID, checked, true, 0, 0, nil, nil); err != nil {
 		t.Fatal(err)
+	}
+	noGuard := func(int64) error { return nil }
+	sameURL := checked + "/"
+	if node, _, err := admin.Update(ctx, nodeID, UpdateNodeInput{URL: &sameURL}, noGuard); err != nil || node.LastHealthCheck == nil {
+		t.Fatalf("after an update that keeps the worker the node is %+v (%v), want its health check time kept", node, err)
+	}
+	if _, _, err := admin.Update(ctx, nodeID, UpdateNodeInput{URL: &checked}, noGuard); err != nil {
+		t.Fatal(err)
+	}
+	adminURL := nodeKeyTestURL("paired-admin")
+	// The old worker's job count must not pass for a report from the new one,
+	// and the node stays in rotation until its first check.
+	if node, _, err := admin.Update(ctx, nodeID, UpdateNodeInput{URL: &adminURL}, noGuard); err != nil || node.LastHealthCheck != nil || !node.Healthy {
+		t.Fatalf("after the URL changed the node is %+v (%v), want it healthy with no health check time", node, err)
 	}
 	if err := store.CommitAddress(ctx, AddressCommit{NodeID: nodeID, URL: nodeKeyTestURL("paired-late"), KeyCiphertext: key, Seen: seen}, now); !errors.Is(err, ErrNodeAddressChanged) {
 		t.Fatalf("commit after the URL changed during the check = %v, want ErrNodeAddressChanged", err)
