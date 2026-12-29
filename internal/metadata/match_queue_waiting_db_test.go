@@ -189,12 +189,19 @@ func TestScanSkipsWaitingTitlesDB(t *testing.T) {
 				h.worker.SetSeriesRootClaimer(queue, true)
 			}
 
-			document := fmt.Sprintf("<%[1]s><title>Waiting Title</title><year>2020</year><tmdbid>%[2]s</tmdbid></%[1]s>", tc.nfo, provider.id)
+			document := fmt.Sprintf("<%[1]s><title>Title of the NFO</title><year>2020</year><tmdbid>%[2]s</tmdbid></%[1]s>", tc.nfo, provider.id)
 			if err := os.WriteFile(nfoFile, []byte(document), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			provider.found = true
 			scan("new NFO", 1, "matched")
+			// The title is the NFO's, as if the NFO had been there from the start.
+			var name string
+			if err := h.pool.QueryRow(ctx, `
+				SELECT mi.title FROM media_items mi JOIN media_files mf ON mf.content_id = mi.content_id
+				WHERE mf.media_folder_id = $1`, folder.ID).Scan(&name); err != nil || name != "Title of the NFO" {
+				t.Errorf("title is %q, %v; want the NFO's", name, err)
+			}
 		})
 	}
 }
