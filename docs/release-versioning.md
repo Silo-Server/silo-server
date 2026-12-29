@@ -98,15 +98,15 @@ An `X.Y.0` release's notes start at the last `X.Y.0` release, so a weekly
 release covers the whole week, patch releases included. Any other release's
 notes start at the previous release.
 
-**The summary.** For a weekly release, and for a manual **bump** `minor`,
-Release asks Claude for it. It sends the titles of the features, fixes and
+**The summary.** For an `X.Y.0` release, weekly or by hand, Release asks Claude
+for it. It sends the titles of the features, fixes and
 performance changes with each pull request's Problem section, nothing else. For
 other releases, pass the bullets in **summary**. The daily agent does that.
 Update the product names and the features still in testing in
 `release_notes.py` when they change.
 
-A summary is published without review, so one with links, mentions or HTML is
-refused. If a summary is missing, refused or fails, the release goes out without
+A summary is published without review, so one with links, mentions, issue
+references or HTML is refused. If a summary is missing, refused or fails, the release goes out without
 one and the run shows a warning.
 
 **Key and cost.** The repository secret `ANTHROPIC_API_KEY` is optional. Without
@@ -140,8 +140,8 @@ still in progress. Neither makes the first release, a beta or release
 candidate, or any release from `v1.0.0` on. While a beta or release candidate is
 the newest release, both stop until the next release is made by hand.
 
-Scheduled releases are published with generated notes only, and `latest` moves
-to them straight away. Maintainers add upgrade, configuration, and
+Scheduled releases are published without review, including their What's new
+[summary](#release-notes), and `latest` moves to them straight away. Maintainers add upgrade, configuration, and
 compatibility notes to the published release afterwards when a change needs
 them. A release that needs those notes before anyone upgrades, such as one with
 a breaking change, is better made by hand as a draft.
@@ -166,16 +166,16 @@ a breaking change, is better made by hand as a draft.
    follows the new history, so check that the release can run on a database
    the old commit already migrated.
 
-With **publish** on, Release skips the draft: it publishes the release with
-generated notes and tags the image in the same run. A release with no earlier
+With **publish** on, Release skips the draft: it publishes the release and its
+notes unreviewed and tags the image in the same run. A release with no earlier
 release to start its notes from, such as the first one, can't be published this
 way, since its notes are written by hand.
 
 Release refuses an invalid version, a version that already exists or is older
 than the newest release, a run from a branch other than `main`, a run while
 another draft release exists, a commit with no new commits since the
-previous release, and a run while the previous release still has no image. Notes for a beta or release
-candidate start at the previous release of any kind. A stable release never
+previous release, and a run while the previous release still has no image.
+Notes for a beta or release candidate start at the previous release of any kind. A stable release never
 starts at a beta or release candidate, so `v1.0.0` covers everything since the
 last `0.x.0` release, or is written by hand when there is none. If
 tagging the image fails, run **Release published** again with the release's tag.

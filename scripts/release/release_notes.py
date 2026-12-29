@@ -34,7 +34,7 @@ MAX_PROBLEM = 1200
 # GitHub refuses a release body over 125,000 characters.
 MAX_BODY = 120_000
 
-ENTRY = re.compile(r"^\* (?P<title>.+) by @(?P<author>\S+) in (?P<url>https://\S+/pull/(?P<number>\d+))\s*$")
+ENTRY = re.compile(r"^\* (?P<title>.+) by @\S+ in https://\S+/pull/\d+\s*$")
 TITLE = re.compile(r"^(?P<type>[a-z]+)(?:\([^)]*\))?(?P<breaking>!)?: ")
 SECTIONS = [("Features", {"feat"}), ("Fixes", {"fix"}), ("Performance", {"perf"})]
 VISIBLE = {"feat", "fix", "perf"}
@@ -69,11 +69,16 @@ class NotesError(Exception):
 
 
 def entries(generated):
+    """The pull requests listed before GitHub's New Contributors section.
+
+    One GitHub words differently keeps its line, so it is never dropped.
+    """
     found = []
-    for line in generated.splitlines():
-        match = ENTRY.match(line)
-        if match:
-            entry = match.groupdict()
+    for line in generated.split("## New Contributors")[0].splitlines():
+        number = re.search(r"/pull/(\d+)", line)
+        if line.startswith("* ") and number:
+            match = ENTRY.match(line)
+            entry = {"line": line.rstrip(), "number": number[1], "title": match["title"] if match else line[2:]}
             title = TITLE.match(entry["title"])
             entry["type"] = title["type"] if title else ""
             entry["breaking"] = bool(title and title["breaking"])
@@ -83,7 +88,7 @@ def entries(generated):
 
 def problem(body):
     """The text of a pull request's Problem section, without the template's fields."""
-    body = re.sub(r"<!--.*?-->", "", body or "", flags=re.S)
+    body = re.sub(r"<!--.*?-->", "", (body or "").replace("\r\n", "\n"), flags=re.S)
     match = re.search(r"^## Problem[ \t]*$(.*?)(?=^## |\Z)", body, re.S | re.M)
     if not match:
         return ""
@@ -104,13 +109,14 @@ def prompt(generated, bodies):
         parts.append(f"- {entry['title']}" + (f"\n  {text}" if text else ""))
     if not parts:
         raise NotesError("The release has no features, fixes or performance changes to summarize.")
-    # Pull request text can't close the block it sits in.
-    listing = re.sub(r"</?pull_requests", "", "\n".join(parts), flags=re.I)
+    # Without the tag's name, pull request text can't close the block it sits in.
+    listing = re.sub("pull_requests", "pull requests", "\n".join(parts), flags=re.I)
     return f"<pull_requests>\n{listing}\n</pull_requests>"
 
 
 def check_summary(text):
-    text = text.strip()
+    # GitHub's Run workflow form joins pasted lines with spaces.
+    text = re.sub(r" +(?=- \*\*)", "\n", text.strip())
     if not text:
         raise NotesError("The summary is empty.")
     if len(text) > MAX_SUMMARY:
@@ -118,8 +124,10 @@ def check_summary(text):
     for line in text.splitlines():
         if line.strip() and not line.startswith("- "):
             raise NotesError("The summary has a line that isn't a bullet.")
-    if re.search(r"://|www\.|\]\s*[\(\[:]|<[a-z/!]|(?<!\w)@\w", text, re.I):
-        raise NotesError("The summary contains a link, a mention or HTML.")
+    # Whatever GitHub turns into a link or a notification: URLs, Markdown links,
+    # @names and email addresses, issue references, and HTML or its entities.
+    if re.search(r"://|www\.|\]\s*[\(\[:]|<[a-z/!]|@|#\d|\bGH-\d|&#?\w+;", text, re.I):
+        raise NotesError("The summary contains a link, a mention, a reference or HTML.")
     return text
 
 
@@ -178,7 +186,7 @@ def compose(version, image, generated, summary="", usage=""):
         raise NotesError("GitHub's generated notes list no pull requests.")
 
     def lines(chosen):
-        return [f"* {e['title']} by @{e['author']} in {e['url']}" for e in chosen]
+        return [e["line"] for e in chosen]
 
     out = [f"Docker image: `{image}:{version}`", ""]
     breaking = [e for e in listed if e["breaking"]]
@@ -197,10 +205,15 @@ def compose(version, image, generated, summary="", usage=""):
     other = [e for e in listed if e["type"] not in known]
     if other:
         out += ["### Other changes", "", *lines(other), ""]
-    tail = [line for line in generated.splitlines() if line.startswith("**Full Changelog**")]
+    # New Contributors and the Full Changelog link, as GitHub wrote them.
+    tail = []
+    if "## New Contributors" in generated:
+        tail = ("## New Contributors" + generated.split("## New Contributors", 1)[1]).strip().splitlines()
+    else:
+        tail = [line for line in generated.splitlines() if line.startswith("**Full Changelog**")]
     if usage:
         # A lasting record of what the summary cost: run logs expire.
-        tail += ["", f"<!-- What's new written by {usage} -->"]
+        tail += ["", f"<!-- What's new {'written by' if summary else 'was refused, from'} {usage} -->"]
     budget = MAX_BODY - len("\n".join(tail)) - 200
     body, size = [], 0
     for index, line in enumerate(out):

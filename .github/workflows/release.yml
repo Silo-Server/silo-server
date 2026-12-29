@@ -33,7 +33,7 @@ on:
         required: false
         type: string
       summary:
-        description: "Optional: the What's new bullets for the notes. A weekly or minor release without them gets Claude's."
+        description: "Optional: the What's new bullets, each starting with '- **Label:**'. An X.Y.0 release without them gets Claude's."
         required: false
         type: string
       publish:
@@ -235,11 +235,12 @@ jobs:
       # notes listing every pull request ever merged, so they are written by
       # hand.
       - name: Collect the release's pull requests
-        if: steps.drafts.outputs.skip != 'true' && steps.version.outputs.skip != 'true' && steps.version.outputs.notes_tag != ''
+        if: steps.drafts.outputs.skip != 'true' && steps.version.outputs.skip != 'true' && steps.version.outputs.previous_tag != ''
         env:
           COMMIT: ${{ steps.commit.outputs.commit }}
           TAG: ${{ steps.version.outputs.tag }}
-          NOTES_TAG: ${{ steps.version.outputs.notes_tag }}
+          # The scripts come from the release's commit, which can predate notes_tag.
+          NOTES_TAG: ${{ steps.version.outputs.notes_tag || steps.version.outputs.previous_tag }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" \
             -f target_commitish="$COMMIT" -f previous_tag_name="$NOTES_TAG" --jq .body > "$RUNNER_TEMP/generated.md"
@@ -260,17 +261,17 @@ jobs:
               else
                 echo "::warning::Couldn't read some pull request descriptions, so the summary has only their titles."
               fi
-            done
+            done || echo "::warning::Couldn't list the release's pull requests, so the summary has only titles."
 
       # The key exists only in this step. Nothing here can stop a release: when
       # the summary is missing or refused, the notes go out without one. The
       # daily patch releases pass their own summary, so they never use the key.
       - name: Write What's new
-        if: steps.drafts.outputs.skip != 'true' && steps.version.outputs.skip != 'true' && steps.version.outputs.notes_tag != ''
+        if: steps.drafts.outputs.skip != 'true' && steps.version.outputs.skip != 'true' && steps.version.outputs.previous_tag != ''
         env:
-          ANTHROPIC_API_KEY: ${{ (github.event_name == 'schedule' || inputs.bump == 'minor') && secrets.ANTHROPIC_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ endsWith(steps.version.outputs.version, '.0') && secrets.ANTHROPIC_API_KEY || '' }}
           SUMMARY: ${{ inputs.summary }}
-          WANTED: ${{ github.event_name == 'schedule' || inputs.bump == 'minor' }}
+          WANTED: ${{ endsWith(steps.version.outputs.version, '.0') }}
         run: |
           : > "$RUNNER_TEMP/usage.txt"
           written=""
@@ -311,7 +312,8 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
           VERSION: ${{ steps.version.outputs.version }}
           PRERELEASE: ${{ steps.version.outputs.prerelease }}
-          NOTES_TAG: ${{ steps.version.outputs.notes_tag }}
+          # The scripts come from the release's commit, which can predate notes_tag.
+          NOTES_TAG: ${{ steps.version.outputs.notes_tag || steps.version.outputs.previous_tag }}
         run: |
           args=(--repo "$GITHUB_REPOSITORY" --target "$COMMIT" --title "Silo $VERSION")
           if [[ "$PUBLISH" != true ]]; then
