@@ -1089,6 +1089,61 @@ func TestEpisodeRefsUseProviderNumbersDB(t *testing.T) {
 			}
 		}
 	}
+
+	t.Run("retained episode contradicts listed self match", func(t *testing.T) {
+		removed := "removed-" + suffix
+		dbExec(t, pool, `INSERT INTO media_items (content_id, type, title) VALUES ($1, 'series', 'Removed')`, removed)
+		t.Cleanup(func() {
+			_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, removed)
+		})
+		dbExec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, tmdb_id)
+			VALUES ($1, $2, 1, 1, $1)`, removed+"-1", removed)
+		for _, provider := range []string{third, ""} {
+			ref := ItemRef{ContentID: third, Kind: "episode", TVDBID: provider, TMDBID: removed + "-1"}
+			resolver, err := newItemResolver(ctx, pool, []ItemRef{ref}, nil, listedItems)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, ok, err := resolver.Resolve(ctx, third); err != nil || ok {
+				t.Errorf("listed match with TVDB %q = %q, %v, %v, want none", provider, got, ok, err)
+			}
+		}
+	})
+
+	t.Run("preview compares progress on the matched episode", func(t *testing.T) {
+		user := testAccount(t, pool, "pending-"+suffix, "h", nil, nil)
+		profile := "preview-" + suffix
+		testProfile(t, pool, user, profile, "Viewer", true, "")
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+		ref := ItemRef{ContentID: third, Kind: "episode", TVDBID: second}
+		known, err := newItemResolver(ctx, tx, []ItemRef{ref}, nil, includeRetainedItems)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan := &accountPlan{localID: user, doc: &UserDocument{}}
+		pp := &profilePlan{localID: profile, preview: PreviewProfile{DataTypes: []PreviewDataType{{ID: userdata.WatchHistory}}},
+			entry: &ProfileEntry{
+				Data:      map[string]json.RawMessage{userdata.WatchHistory: json.RawMessage(`{"progress":[{"item":"` + third + `","position_seconds":30,"duration_seconds":300,"updated_at":"2025-01-01T00:00:00Z"}]}`)},
+				validated: map[string]userdata.Summary{userdata.WatchHistory: {Items: []string{third}}},
+			}}
+		u := &userPlanner{pending: &pendingCompare{tx: tx, allowUnrated: true, phases: map[string]time.Duration{}, decodes: &pendingDecodes{}}}
+		// A newer position on the reused ID must not hide a missing
+		// position on the match. Once restored it must not be offered again.
+		for i, id := range []string{third, second} {
+			if _, err := tx.Exec(ctx, `INSERT INTO user_watch_progress (user_id,profile_id,media_item_id,position_seconds,updated_at)
+				VALUES ($1,$2,$3,30,'2025-01-02T00:00:00Z')`, user, profile, id); err != nil {
+				t.Fatal(err)
+			}
+			total, unmatched, err := u.profilePending(ctx, plan, pp, nil, known)
+			if err != nil || total+unmatched != 1-i {
+				t.Errorf("preview %d: got %d pending and %d unmatched, %v, want %d", i+1, total, unmatched, err, 1-i)
+			}
+		}
+	})
 }
 
 // A saved profile export may outlive a library. Neither a direct ID nor

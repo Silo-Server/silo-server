@@ -123,6 +123,9 @@ type Target struct {
 	SameServer bool
 	// Items maps content ids.
 	Items Items
+	// PendingEpisodes maps a reused episode id to the local episode
+	// selected for restore, or to "" when the providers disagree.
+	PendingEpisodes map[string]string
 	// Library maps a source library id; false drops the reference.
 	Library func(sourceID int) (int, bool)
 	// Profile maps another source profile of the same account; false drops
@@ -494,11 +497,19 @@ func RemapQueryLibraries(raw json.RawMessage, mapLibrary func(int) (int, bool)) 
 	return data, true
 }
 
+// PendingID names the row to compare before checking visibility. A
+// provider correction may swap two episode ids, so map each source once.
+func (t Target) PendingID(source string) string {
+	if local, conflict := t.PendingEpisodes[source]; conflict {
+		return local
+	}
+	return source
+}
+
 // SettleChanged counts the entries a Pending comparison found would change:
-// added and updated name each entry's item by its source content id, and
+// added and updated name each entry's item by its comparison id, and
 // an entry whose item target.Items does not resolve counts as left out
-// instead. Pending compares a document's content ids with this server's
-// rows directly (a content id names the same item on every server) and
+// instead. Pending compares local ids with this server's rows and
 // asks Items only about the few entries that would change, so a preview
 // never resolves a whole document.
 func SettleChanged(ctx context.Context, items Items, res *Result, added, updated []string) error {
@@ -533,6 +544,7 @@ func PendingMissing(ctx context.Context, tx pgx.Tx, target Target, res *Result, 
 	seen := map[string]bool{}
 	distinct := make([]string, 0, len(ids))
 	for _, id := range ids {
+		id = target.PendingID(id)
 		if seen[id] {
 			res.Unchanged++
 			continue

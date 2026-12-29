@@ -765,6 +765,7 @@ func changedRows(rows pgx.Rows, err error) (added, updated []string, _ error) {
 func pendingProgress(target userdata.Target, entries []watchProgressEntry, res *userdata.Result) pendingPart {
 	newest := map[string]time.Time{}
 	for _, e := range entries {
+		e.Item = target.PendingID(e.Item)
 		if prev, seen := newest[e.Item]; !seen || e.UpdatedAt.After(prev) {
 			newest[e.Item] = e.UpdatedAt
 		}
@@ -787,6 +788,7 @@ func pendingPlays(target userdata.Target, entries []watchPlayEntry, res *userdat
 	var times []time.Time
 	var completed []bool
 	for _, e := range entries {
+		e.Item = target.PendingID(e.Item)
 		at := e.WatchedAt.UTC().Truncate(time.Second)
 		key := playKey(e.Item, at, e.Completed)
 		if seen[key] {
@@ -809,6 +811,7 @@ func pendingHidden(target userdata.Target, entries []watchHiddenEntry) pendingPa
 	items := make([]string, 0, len(entries))
 	hidden, removed := make([]pgtype.Timestamptz, 0, len(entries)), make([]pgtype.Timestamptz, 0, len(entries))
 	for _, e := range entries {
+		e.Item = target.PendingID(e.Item)
 		items, hidden, removed = append(items, e.Item), append(hidden, e.HiddenBefore), append(removed, e.removedBefore())
 	}
 	return pendingPart{what: "history hides", n: len(items), args: []any{target.UserID, target.ProfileID, items, hidden, removed}, sql: `

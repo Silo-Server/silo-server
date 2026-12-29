@@ -119,26 +119,66 @@ func (r *itemResolver) checkEpisodeIDs(ctx context.Context, q queryer) error {
 			r.conflicts[id] = true
 		}
 	}
-	return rows.Err()
+	if err := rows.Err(); err != nil || len(r.conflicts) == 0 {
+		return err
+	}
+	return r.matchConflicts(ctx, q)
 }
 
+// Provider disagreement is about identity, even when one candidate is
+// outside all current libraries. Check eligibility only after matching.
+func (r *itemResolver) matchConflicts(ctx context.Context, q queryer) error {
+	var sources []string
+	var records []historyimport.Record
+	for source := range r.conflicts {
+		ref := r.refs[source]
+		for _, rec := range []historyimport.Record{{TVDBID: ref.TVDBID}, {TMDBID: ref.TMDBID}, {IMDbID: ref.IMDbID}} {
+			if rec.TVDBID != "" || rec.TMDBID != "" || rec.IMDbID != "" {
+				rec.Kind = historyimport.KindEpisode
+				sources, records = append(sources, source), append(records, rec)
+			}
+		}
+	}
+	matches, err := historyimport.MatchAllForRestore(ctx, q, records)
+	if err != nil {
+		return fmt.Errorf("matching items: %w", err)
+	}
+	ambiguous := map[string]bool{}
+	for i, source := range sources {
+		if matches[i] == nil {
+			continue
+		}
+		id := matches[i].MediaItemID
+		if previous := r.matched[source]; previous != "" && previous != id {
+			ambiguous[source] = true
+		}
+		r.matched[source] = id
+	}
+	for source := range ambiguous {
+		delete(r.matched, source)
+	}
+
+	if r.scope == listedItems && len(r.matched) != 0 {
+		listed, err := catalog.FilterListedContentIDs(ctx, q, slices.Collect(maps.Values(r.matched)), access.Scope{})
+		if err != nil {
+			return err
+		}
+		for source, id := range r.matched {
+			if !listed[id] {
+				delete(r.matched, source)
+			}
+		}
+	}
+	return nil
+}
+
+// matchAll handles missing ids. A conflicting episode already had its
+// provider check and must never fall back to a number match.
 func (r *itemResolver) matchAll(ctx context.Context, q queryer) error {
 	var sources []string
 	var records []historyimport.Record
 	for _, source := range slices.Sorted(maps.Keys(r.refs)) {
-		if r.conflicts[source] {
-			// Ask each provider separately so the matches must agree. Never
-			// fall back to the episode number that caused the collision.
-			ref := r.refs[source]
-			for _, rec := range []historyimport.Record{{TVDBID: ref.TVDBID}, {TMDBID: ref.TMDBID}, {IMDbID: ref.IMDbID}} {
-				if rec.TVDBID != "" || rec.TMDBID != "" || rec.IMDbID != "" {
-					rec.Kind = historyimport.KindEpisode
-					sources, records = append(sources, source), append(records, rec)
-				}
-			}
-			continue
-		}
-		if r.present[source] {
+		if r.present[source] || r.conflicts[source] {
 			continue
 		}
 		record, matchable := matchRecord(r.refs[source])
@@ -159,27 +199,10 @@ func (r *itemResolver) matchAll(ctx context.Context, q queryer) error {
 	if err != nil {
 		return fmt.Errorf("matching items: %w", err)
 	}
-	ambiguous := map[string]bool{}
 	for i, source := range sources {
-		if matches[i] == nil {
-			continue
-		}
-		id := matches[i].MediaItemID
-		if previous := r.matched[source]; previous != "" && previous != id {
-			ambiguous[source] = true
-		}
-		r.matched[source] = id
-	}
-	for source := range ambiguous {
-		delete(r.matched, source)
-	}
-	// An ID can be corrected in place. If the only provider match is the
-	// original episode, preview and restore can both use its local ID.
-	for source := range r.conflicts {
-		if r.matched[source] == source {
-			r.present[source] = true
-			delete(r.conflicts, source)
-			delete(r.matched, source)
+		r.matched[source] = ""
+		if matches[i] != nil {
+			r.matched[source] = matches[i].MediaItemID
 		}
 	}
 	return nil

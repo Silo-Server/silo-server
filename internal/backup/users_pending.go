@@ -25,9 +25,8 @@ import (
 // this catalog has its content id and the profile may see it, which the
 // canonical visibility query answers in one (it reads only items that
 // exist). Pending asks only about entries that would change, so a fresh
-// comparison asks about almost nothing. Unlike an import, it never falls
-// back to provider-id matching, so an item only that would find counts as
-// left out.
+// comparison asks about almost nothing. Conflicting episode ids are mapped
+// before comparing rows. Absent ids still count as left out.
 type pendingItems struct {
 	tx      pgx.Tx
 	filter  contentFilter
@@ -49,6 +48,9 @@ func (p *pendingItems) Resolve(ctx context.Context, id string) (string, bool, er
 func (p *pendingItems) ResolveAll(ctx context.Context, ids []string) (map[string]string, error) {
 	var todo []string
 	for _, id := range ids {
+		if id == "" {
+			continue
+		}
 		if _, known := p.visible[id]; !known {
 			p.visible[id] = false
 			todo = append(todo, id)
@@ -64,11 +66,9 @@ func (p *pendingItems) ResolveAll(ctx context.Context, ids []string) (map[string
 			}
 			return nil, fmt.Errorf("checking access to items: %w", err)
 		}
-		for id := range ok {
-			p.visible[id] = ok[id] && !p.known.conflicts[id]
-		}
+		maps.Copy(p.visible, ok)
 		for _, id := range todo {
-			if _, matchable := matchRecord(p.known.refs[id]); !p.visible[id] && !p.known.present[id] && matchable {
+			if _, matchable := matchRecord(p.known.refs[id]); !p.visible[id] && !p.known.present[id] && !p.known.conflicts[id] && matchable {
 				p.unmatched++
 			}
 		}
@@ -299,6 +299,14 @@ func (u *userPlanner) profilePending(ctx context.Context, plan *accountPlan, pp 
 		Library: mapIn(u.libMap),
 		Profile: func(id string) (string, bool) { local, ok := profiles[id]; return local, ok },
 	}
+	// Compare against the same episode that a restore would write. An
+	// unresolved conflict has no target, even if its original id exists.
+	if len(known.conflicts) != 0 {
+		target.PendingEpisodes = make(map[string]string, len(known.conflicts))
+		for id := range known.conflicts {
+			target.PendingEpisodes[id] = known.matched[id]
+		}
+	}
 	target.Collections = newCollectionMap(p.planner, p.tx, u.libMap, u.sameServer, p.adminCollections, plan.doc).previewLookup(target)
 	for j := range pp.preview.DataTypes {
 		dt := &pp.preview.DataTypes[j]
@@ -323,17 +331,6 @@ func (u *userPlanner) profilePending(ctx context.Context, plan *accountPlan, pp 
 		n := res.Changes()
 		dt.Pending = &n
 		total += n
-	}
-	// A direct comparison can find newer progress on the wrong episode
-	// and skip ResolveAll. Keep the profile selectable for the actual match.
-	if total == 0 && items.unmatched == 0 && len(known.conflicts) > 0 {
-		for _, sum := range pp.entry.validated {
-			for _, id := range sum.Items {
-				if known.conflicts[id] && known.matched[id] != "" {
-					return 0, 1, nil
-				}
-			}
-		}
 	}
 	return total, items.unmatched, nil
 }

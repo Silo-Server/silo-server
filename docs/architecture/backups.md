@@ -1616,11 +1616,12 @@ document with its rows in set-based queries (watch history's three in one
 round trip, a profile's settings read at once), by content id, and only the
 entries that would change are resolved through the profile's visibility
 (`userdata.SettleChanged`), so a comparison that finds nothing to change
-asks the catalog about nothing. Items resolve by content id and visibility
-only, without the provider-id fallback an import has, so on another server
-an item only that fallback finds counts as not here. When a conflicting
-episode id maps to another episode, the profile stays selectable even if
-the episode at the original id already has newer progress. A setting here is
+asks the catalog about nothing. Missing content ids count as absent in
+preview even when a restore might match them by provider id. When an
+episode id conflicts, preview compares the matching episode instead. Once
+its progress is current, preview no longer offers the same change.
+
+A setting here is
 compared as the settings contract normalizes it, as the backup's value is
 (a stored `"eng"` and a normalized `"en"` are the same value, and the import
 does not rewrite it either), and a page layout here is compared without the
