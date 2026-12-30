@@ -17,8 +17,8 @@ const (
 )
 
 // RefreshStatistics analyzes the tables a large import fills, while it fills
-// them, until the returned stop is called. files reports how many files the
-// import has added so far.
+// them, until the returned stop is called: each time the number of files it has
+// added or matched, which files reports, has doubled, and at the end.
 //
 // Postgres records an index created on an empty table as holding no rows, and
 // keeps planning that way until the table is analyzed. A first scan therefore
@@ -28,24 +28,21 @@ const (
 // minute later.
 func (r *FileRepository) RefreshStatistics(ctx context.Context, folderID int, files func() int64) (stop func()) {
 	var analyzedAt int64
-	refresh := func() {
+	refresh := func(minFiles int64) {
 		added := files()
-		if added-analyzedAt < scanStatisticsMinFiles || ctx.Err() != nil {
+		if added-analyzedAt < minFiles || ctx.Err() != nil {
 			return
 		}
 		refreshCtx, cancel := context.WithTimeout(ctx, scanStatisticsTimeout)
 		defer cancel()
-		analyzed, err := r.analyzeAfterGrowth(refreshCtx, added-analyzedAt)
-		if err != nil {
+		if err := r.analyzeSmallTables(refreshCtx, added); err != nil {
 			if ctx.Err() == nil {
 				slog.WarnContext(ctx, "scanner: refreshing planner statistics failed", "component", "scanner",
 					"folder_id", folderID, "error", err)
 			}
 			return
 		}
-		if analyzed {
-			analyzedAt = added
-		}
+		analyzedAt = added
 	}
 
 	stopCh := make(chan struct{})
@@ -58,11 +55,11 @@ func (r *FileRepository) RefreshStatistics(ctx context.Context, folderID int, fi
 			case <-ctx.Done():
 				return
 			case <-stopCh:
-				// Matching usually has a backlog left when the scan ends.
-				refresh()
+				// Whatever follows plans with these numbers.
+				refresh(scanStatisticsMinFiles)
 				return
 			case <-ticker.C:
-				refresh()
+				refresh(max(scanStatisticsMinFiles, analyzedAt))
 			}
 		}
 	})
@@ -72,29 +69,35 @@ func (r *FileRepository) RefreshStatistics(ctx context.Context, folderID int, fi
 	}
 }
 
-// analyzeAfterGrowth analyzes the tables scanning and matching fill once added
-// files at least match what Postgres last counted in media_files. An import of
-// any size then analyzes a handful of times, and adding to a library that is
-// already large analyzes nothing. A table another session is vacuuming or
+// importTables are the tables scanning and matching fill and then look up or
+// join for every file or title.
+var importTables = []string{
+	"media_files", "media_items", "media_item_libraries", "media_item_provider_ids",
+	"movie_match_queue", "series_root_match_queue", "skipped_media_roots",
+	"scanned_media_groups", "seasons", "episodes", "episode_libraries",
+	"episode_catalog_entries", "people", "metadata_refresh_debt",
+}
+
+// analyzeSmallTables analyzes the import tables whose row estimate is no higher
+// than the number of files the import has handled. Once Postgres has seen rows in
+// a table, it scales their number as the table grows, so the tables of a large
+// library are left to autovacuum. A table that another session is vacuuming or
 // analyzing is skipped.
-func (r *FileRepository) analyzeAfterGrowth(ctx context.Context, added int64) (bool, error) {
-	var grown bool
+func (r *FileRepository) analyzeSmallTables(ctx context.Context, files int64) error {
+	var tables string
 	if err := r.pool.QueryRow(ctx, `
-		SELECT $1::float8 >= reltuples FROM pg_class WHERE oid = 'media_files'::regclass
-	`, added).Scan(&grown); err != nil {
-		return false, fmt.Errorf("reading media file row estimate: %w", err)
+		SELECT coalesce(string_agg(name, ', ' ORDER BY relpages), '')
+		FROM unnest($1::text[]) name
+		JOIN pg_class ON oid = to_regclass(name)
+		WHERE reltuples <= $2::float8
+	`, importTables, files).Scan(&tables); err != nil {
+		return fmt.Errorf("reading row estimates of import tables: %w", err)
 	}
-	if !grown {
-		return false, nil
+	if tables == "" {
+		return nil
 	}
-	if _, err := r.pool.Exec(ctx, `
-		ANALYZE (SKIP_LOCKED) media_files, media_items, media_item_libraries,
-			media_item_provider_ids, movie_match_queue, series_root_match_queue,
-			skipped_media_roots, scanned_media_groups, seasons, episodes,
-			episode_libraries, episode_catalog_entries, people,
-			metadata_refresh_debt
-	`); err != nil {
-		return false, fmt.Errorf("analyzing import tables: %w", err)
+	if _, err := r.pool.Exec(ctx, `ANALYZE (SKIP_LOCKED) `+tables); err != nil {
+		return fmt.Errorf("analyzing import tables: %w", err)
 	}
-	return true, nil
+	return nil
 }

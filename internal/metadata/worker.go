@@ -35,6 +35,9 @@ type MatchWorker struct {
 	workers   atomic.Int32
 	batchSize atomic.Int32
 	interval  time.Duration
+
+	// matchedFiles counts the files of finished match attempts for statistics.
+	matchedFiles atomic.Int64
 }
 
 // SetConcurrency updates the worker pool size and claim batch size. Safe for
@@ -636,12 +639,10 @@ func (w *MatchWorker) ProcessAllByFolderAndPathPrefix(ctx context.Context, folde
 	)
 
 	// Matching fills the title tables, mostly after the scan last analyzed them.
-	var matched atomic.Int64
 	if w.service != nil && w.service.dbPool != nil {
-		// The scan had these files counted already, so waiting for as many again
-		// would come too late. A quarter of them is enough.
+		before := w.matchedFiles.Load()
 		stopStatistics := scanner.NewFileRepository(w.service.dbPool).RefreshStatistics(ctx, folderID,
-			func() int64 { return 4 * matched.Load() })
+			func() int64 { return w.matchedFiles.Load() - before })
 		defer stopStatistics()
 	}
 
@@ -649,7 +650,6 @@ func (w *MatchWorker) ProcessAllByFolderAndPathPrefix(ctx context.Context, folde
 		if ctx.Err() != nil {
 			return processed, ctx.Err()
 		}
-		matched.Store(int64(processed))
 
 		if useSeriesQueue {
 			jobs, err := w.seriesClaimer.ClaimByFolderAndPathPrefix(ctx, folderID, pathPrefix, w.queueClaimSize(), attemptBefore)
@@ -725,6 +725,7 @@ func (w *MatchWorker) processFiles(ctx context.Context, files []*models.MediaFil
 				}
 				w.processFileWithFolderCache(ctx, file, &folders, &deferredSeriesLinks)
 				processed.Add(1)
+				w.matchedFiles.Add(1)
 			}
 		})
 	}
@@ -802,6 +803,7 @@ func (w *MatchWorker) processQueuedMovieFiles(ctx context.Context, jobs []models
 				if w.processQueuedMovieFile(ctx, job, &folders) {
 					processed.Add(1)
 				}
+				w.matchedFiles.Add(1)
 			}
 		})
 	}
@@ -1338,6 +1340,9 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 		)
 		return 0, nil
 	}
+
+	// A show without a match gets its episodes from its files, so it counts too.
+	defer w.matchedFiles.Add(int64(len(groupFiles)))
 
 	representative := selectRepresentativeGroupFile(groupFiles)
 	if representative == nil {

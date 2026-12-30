@@ -125,16 +125,16 @@ func TestMatchingRefreshesStatisticsDB(t *testing.T) {
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id LIKE $1 || '%'`, prefix)
 	})
-	if _, err := pool.Exec(ctx, `ANALYZE media_files, media_items`); err != nil {
+	if _, err := pool.Exec(ctx, `ANALYZE media_items`); err != nil {
 		t.Fatal(err)
 	}
-	var files, titles int
-	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM media_files), (SELECT count(*) FROM media_items)`).Scan(&files, &titles); err != nil {
+	var before int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM media_items`).Scan(&before); err != nil {
 		t.Fatal(err)
 	}
 	// The import adds more titles than there were, in one last burst that the
 	// session has not reported to Postgres when matching ends.
-	titles += 500
+	titles := before + 500
 	if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title) SELECT $1 || n, 'movie', 'Title' FROM generate_series(1, $2::int) n`, prefix, titles); err != nil {
 		t.Fatal(err)
 	}
@@ -145,19 +145,20 @@ func TestMatchingRefreshesStatisticsDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folderID) })
-	lister := newFakeFileRepo()
-	for i := range max(200, files) {
-		lister.groupFiles[prefix] = append(lister.groupFiles[prefix], &models.MediaFile{ID: i + 1, MediaFolderID: folderID})
+	files := make([]*models.MediaFile, titles)
+	for i := range files {
+		files[i] = &models.MediaFile{ID: i + 1, MediaFolderID: folderID}
 	}
-	worker := NewMatchWorker(&MetadataService{dbPool: pool, folderRepo: catalog.NewFolderRepository(pool)}, lister, 4, 100, 0)
+	worker := NewMatchWorker(&MetadataService{dbPool: pool, folderRepo: catalog.NewFolderRepository(pool)}, nil, 4, 100, 0)
+	worker.SetMovieFileClaimer(newFakeMovieQueueRepo(files...))
 	if _, err := worker.ProcessAllByFolderAndPathPrefix(ctx, folderID, "", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	var counted int
+	var counted float64
 	if err := pool.QueryRow(ctx, `SELECT reltuples FROM pg_class WHERE oid = 'media_items'::regclass`).Scan(&counted); err != nil {
 		t.Fatal(err)
 	}
-	if counted < titles {
-		t.Errorf("Postgres counts %d titles after matching, want at least %d", counted, titles)
+	if counted < float64(titles) {
+		t.Errorf("Postgres counts %.0f titles after matching, want at least %d", counted, titles)
 	}
 }
