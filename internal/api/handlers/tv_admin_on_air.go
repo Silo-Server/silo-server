@@ -17,8 +17,9 @@ import (
 )
 
 const (
-	// tvEndViewersBudget is how long the plays of a replaced program are waited for, and
-	// tvEndViewersAtOnce how many are ended at a time: one held by another
+	// tvEndViewersBudget is how long the plays of a replaced program are
+	// waited for, and how long ending one may take;
+	// tvEndViewersAtOnce is how many are ended at a time: one held by another
 	// server waits for its answer.
 	tvEndViewersBudget = 15 * time.Second
 	tvEndViewersAtOnce = 8
@@ -167,7 +168,9 @@ func (h *TVAdminHandler) endPlaysOf(ctx context.Context, program tv.Program, at 
 		defer close(done)
 		for _, id := range sessions {
 			ending.Go(func() error {
-				err := h.endPlay(ctx, id, actorID)
+				one, cancel := context.WithTimeout(ctx, tvEndViewersBudget)
+				defer cancel()
+				err := h.endPlay(one, id, actorID)
 				switch {
 				case err == nil:
 					ended.Add(1)
@@ -183,7 +186,7 @@ func (h *TVAdminHandler) endPlaysOf(ctx context.Context, program tv.Program, at 
 	select {
 	case <-done:
 	case <-wait.Done():
-		// Each ending is bounded by itself, and goes on: a server that does not
+		// Each ending has its own limit, and goes on: a server that does not
 		// answer holds up neither the save nor the other viewers.
 		slog.WarnContext(ctx, "still ending the plays of a replaced TV program", "component", "tv", "tv_channel_id", program.ChannelID,
 			"viewers", len(sessions), "ended", ended.Load())
