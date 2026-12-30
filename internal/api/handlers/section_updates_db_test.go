@@ -1180,6 +1180,37 @@ func TestSendingBackALostHeroLocksNothingDB(t *testing.T) {
 	}
 }
 
+// The web sends only what the profile changed, and with it a value saved before.
+// Turning off the hero that another row held until this save is then a choice,
+// also on a row with a saved item limit.
+func TestTurningOffTheHeroAfterASwapDB(t *testing.T) {
+	f := newSectionUpdatesFixture(t)
+	first, second := f.admin(t, "First", 1, 0), f.admin(t, "Second", 2, 0)
+	f.edit(t, first, func(r *sections.PageSection) { r.Featured = true })
+	for name, saved := range map[string]SectionOverrideWrite{
+		"nothing saved":    {SectionID: first.ID, Position: new(0)},
+		"saved item limit": {SectionID: first.ID, ItemLimit: new(33)},
+		"saved title":      {SectionID: first.ID, ItemLimit: new(33), Title: "Mine"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f.saveRows(t, "home", "")
+			f.save(t, 0, nil, saved)
+			f.save(t, 0, nil, saved, SectionOverrideWrite{SectionID: second.ID, Featured: new(true)})
+			off := saved
+			off.Featured = new(false)
+			f.save(t, 0, nil, off, SectionOverrideWrite{SectionID: second.ID, Featured: new(false)})
+			for _, row := range []*sections.PageSection{first, second} {
+				if f.settings(t, 0)[row.ID].Featured {
+					t.Errorf("%s is the hero", f.rows[row.ID])
+				}
+			}
+			if !f.settings(t, 0)[first.ID].Locked {
+				t.Error("the row the profile turned off is not locked")
+			}
+		})
+	}
+}
+
 func equalOverrides(a, b []userstore.SectionOverride) bool {
 	left, _ := json.Marshal(a)
 	right, _ := json.Marshal(b)

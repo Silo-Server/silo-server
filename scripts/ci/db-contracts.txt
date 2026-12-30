@@ -2739,6 +2739,7 @@
 ./internal/api/handlers TestScheduledCleanupFollowsLockedRowsDB
 ./internal/api/handlers TestLockOutOfReachCanBeUndoneDB
 ./internal/api/handlers TestSendingBackALostHeroLocksNothingDB
+./internal/api/handlers TestTurningOffTheHeroAfterASwapDB
 ./internal/api/handlers TestWidenedRowFollowsItsServerLibraryDB
 ./internal/api/handlers TestProfileResetKeepsFrozenPagesDB
 ./internal/api/handlers TestUnreadableFreezeFailsClosedDB

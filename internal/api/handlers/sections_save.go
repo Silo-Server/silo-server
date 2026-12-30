@@ -188,23 +188,24 @@ func (s *sectionSave) storedWrites() []userstore.SectionOverride {
 	return overrides
 }
 
-// dropShownHeroes clears featured false from a whole row sent back (one always
-// has its item limit) that the page already showed without the banner because
-// another row had it. The other row may give it up in this very save. A row the
-// profile turned off itself in an earlier save stays off.
+// dropShownHeroes clears featured false from a row that is not locked and was
+// sent back whole, as the page showed it: without the banner, which another row
+// had. That row may give it up in this very save. The title and item limit tell
+// a whole row from one that holds only what the profile changed.
 func (s *sectionSave) dropShownHeroes(page sections.SelectedPage, saved, written []userstore.SectionOverride) {
 	_, savedByRow := indexOverrides(saved)
-	turnedOff := func(o userstore.SectionOverride) bool { return o.Featured != nil && !*o.Featured }
 	var shown []sections.ResolvedSection
 	for i := range written {
 		o := &written[i]
-		if o.SectionID == "" || !turnedOff(*o) || o.ItemLimit == nil || turnedOff(savedByRow[o.SectionID]) {
+		if o.SectionID == "" || o.Featured == nil || *o.Featured || o.ItemLimit == nil || savedByRow[o.SectionID].Lock != nil {
 			continue
 		}
 		if shown == nil {
 			shown = newProfilePage(page, saved).withRevokedLocks(s.editor).settingsRows(s.editor)
 		}
-		if slices.ContainsFunc(shown, func(row sections.ResolvedSection) bool { return row.ID == o.SectionID && !row.Featured }) {
+		if slices.ContainsFunc(shown, func(row sections.ResolvedSection) bool {
+			return row.ID == o.SectionID && !row.Featured && row.Title == o.Title && row.ItemLimit == *o.ItemLimit
+		}) {
 			o.Featured = nil
 		}
 	}
