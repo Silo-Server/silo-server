@@ -13,7 +13,7 @@ import (
 func (f *mkvProbeFile) readCluster(ctx context.Context, body byteSpan, cues []mkvCue, needFirst bool, tailBuf []byte) bool {
 	var clock int64 = -1
 	for at, count := body.start, 0; at < body.end; count++ {
-		if count == 8192 {
+		if count == 8192 || ctx.Err() != nil {
 			return false
 		}
 		id, element, ok := f.readSpan(at, body.end)
