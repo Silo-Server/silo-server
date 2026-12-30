@@ -36,7 +36,8 @@ type Source interface {
 
 // PageInput asks a source for one page.
 type PageInput struct {
-	Page int
+	Page     int
+	Language string
 	// ViewerCertification returns the viewer's rating ceiling as the
 	// certification.lte TMDB takes for its media type ("movie" or "tv"), ""
 	// for none. A discover row sends the stricter of it and the row's own.
@@ -51,7 +52,8 @@ type chartSource struct {
 
 func (s chartSource) Page(ctx context.Context, in PageInput) (*tmdb.MediaPage, error) {
 	return s.env.TMDB.ChartPage(ctx, tmdb.ChartParams{
-		Preset: s.spec.Preset, MediaType: tmdbMediaType(s.spec.MediaType), TimeWindow: s.spec.TimeWindow,
+		Language: in.Language,
+		Preset:   s.spec.Preset, MediaType: tmdbMediaType(s.spec.MediaType), TimeWindow: s.spec.TimeWindow,
 	}, in.Page)
 }
 
@@ -72,6 +74,7 @@ func (s discoverSource) Page(ctx context.Context, in PageInput) (*tmdb.MediaPage
 func (s discoverSource) params(mediaType string, in PageInput) tmdb.DiscoverParams {
 	d := s.spec
 	params := tmdb.DiscoverParams{
+		Language:   in.Language,
 		WithGenres: d.GenreIDs, WithoutGenres: d.ExcludeGenreIDs, WithCompanies: d.CompanyIDs, WithNetworks: d.NetworkIDs,
 		SortBy: d.SortBy, VoteCountGte: d.VoteCountGte, VoteAverageGte: d.VoteAverageGte,
 		CertificationLte: d.CertificationLte, WithRuntimeGte: d.RuntimeGte, WithRuntimeLte: d.RuntimeLte,

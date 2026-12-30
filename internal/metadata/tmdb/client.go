@@ -66,6 +66,7 @@ type Client struct {
 	seriesCastCache      *cache.TTLCache[*[]MediaCastMember]
 	certificationCache   *cache.TTLCache[string]
 	mediaDetailCache     *cache.TTLCache[*MediaDetail]
+	mediaCardCache       *cache.TTLCache[MediaResult]
 	cacheGroup           singleflight.Group
 	flightsMu            sync.Mutex
 	flights              map[string]*sharedFlight
@@ -107,6 +108,7 @@ func NewClientWithLimiter(apiKey string, limiter Limiter) *Client {
 		seriesCastCache:      cache.NewTTLCache[*[]MediaCastMember](),
 		certificationCache:   cache.NewTTLCache[string](),
 		mediaDetailCache:     cache.NewTTLCache[*MediaDetail](),
+		mediaCardCache:       cache.NewBoundedTTLCache[MediaResult](4096),
 		responseCacheTTL:     defaultResponseCacheTTL,
 	}
 }
@@ -141,6 +143,9 @@ func (c *Client) Close() {
 	}
 	if c.mediaDetailCache != nil {
 		c.mediaDetailCache.Close()
+	}
+	if c.mediaCardCache != nil {
+		c.mediaCardCache.Close()
 	}
 }
 
@@ -250,7 +255,7 @@ func retryAfterOrDefault(resp *http.Response, attempt int) time.Duration {
 // SearchMedia searches TMDB directly for movies, TV series, or both. mediaType
 // accepts Silo-facing "movie", "series", or "all" values, plus TMDB-facing
 // "tv" for callers already working at the provider boundary.
-func (c *Client) SearchMedia(ctx context.Context, mediaType, query string, page int) (*MediaPage, error) {
+func (c *Client) SearchMedia(ctx context.Context, mediaType, query string, page int, language string) (*MediaPage, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
 		return nil, fmt.Errorf("tmdb: search query is required")
@@ -259,40 +264,20 @@ func (c *Client) SearchMedia(ctx context.Context, mediaType, query string, page 
 		page = 1
 	}
 
+	values := url.Values{}
+	values.Set("query", query)
+	values.Set("include_adult", "false")
+	values.Set("page", strconv.Itoa(page))
 	switch mediaType {
 	case "movie":
-		values := url.Values{}
-		values.Set("query", query)
-		values.Set("include_adult", "false")
-		values.Set("page", strconv.Itoa(page))
-		var resp paginatedResponse[mediaMovieResponse]
-		if err := c.doGet(ctx, "/search/movie?"+values.Encode(), &resp); err != nil {
-			return nil, err
-		}
-		return normalizeMoviePage(resp), nil
 	case "series", "tv":
-		values := url.Values{}
-		values.Set("query", query)
-		values.Set("include_adult", "false")
-		values.Set("page", strconv.Itoa(page))
-		var resp paginatedResponse[mediaTVResponse]
-		if err := c.doGet(ctx, "/search/tv?"+values.Encode(), &resp); err != nil {
-			return nil, err
-		}
-		return normalizeTVPage(resp), nil
+		mediaType = "tv"
 	case "all":
-		values := url.Values{}
-		values.Set("query", query)
-		values.Set("include_adult", "false")
-		values.Set("page", strconv.Itoa(page))
-		var resp paginatedResponse[mediaMultiSearchResponse]
-		if err := c.doGet(ctx, "/search/multi?"+values.Encode(), &resp); err != nil {
-			return nil, err
-		}
-		return normalizeMultiSearchPage(resp), nil
+		mediaType = "multi"
 	default:
 		return nil, fmt.Errorf("tmdb: invalid media type for search: %q", mediaType)
 	}
+	return c.localizedPage(ctx, mediaType, "/search/"+mediaType+"?"+values.Encode(), language)
 }
 
 // ChartParams names one of TMDB's charts, in the vocabulary of
@@ -303,6 +288,7 @@ type ChartParams struct {
 	Preset     string
 	MediaType  string
 	TimeWindow string
+	Language   string
 }
 
 // ChartPage fetches one page of a TMDB chart with full results for the
@@ -317,7 +303,7 @@ func (c *Client) ChartPage(ctx context.Context, params ChartParams, page int) (*
 		page = 1
 	}
 	path := basePath + "?page=" + strconv.Itoa(page)
-	cacheKey := "chart:" + path
+	cacheKey := "chart:" + path + languageSuffix(params.Language)
 	if c.discoverSectionCache != nil {
 		if cached, ok := c.discoverSectionCache.Get(cacheKey); ok {
 			return cloneMediaPage(cached), nil
@@ -330,7 +316,7 @@ func (c *Client) ChartPage(ctx context.Context, params ChartParams, page int) (*
 				return cached, nil
 			}
 		}
-		page, err := c.fetchChartPage(ctx, mediaType, path)
+		page, err := c.localizedPage(ctx, mediaType, path, params.Language)
 		if err != nil {
 			return nil, err
 		}
@@ -350,7 +336,7 @@ func (c *Client) ChartPage(ctx context.Context, params ChartParams, page int) (*
 	return cloneMediaPage(pageValue), nil
 }
 
-func (c *Client) fetchChartPage(ctx context.Context, mediaType, path string) (*MediaPage, error) {
+func (c *Client) fetchMediaPage(ctx context.Context, mediaType, path string) (*MediaPage, error) {
 	switch mediaType {
 	case "movie":
 		var resp paginatedResponse[mediaMovieResponse]
@@ -708,7 +694,7 @@ func (c *Client) DiscoverPage(ctx context.Context, mediaType string, params Disc
 
 	query := buildDiscoverQuery(mediaType, params) + "&page=" + strconv.Itoa(page)
 	path := "/discover/" + mediaType + "?" + query
-	cacheKey := "discover_page:" + path
+	cacheKey := "discover_page:" + path + languageSuffix(params.Language)
 	if c.discoverPageCache != nil {
 		if cached, ok := c.discoverPageCache.Get(cacheKey); ok {
 			return cloneMediaPage(cached), nil
@@ -721,7 +707,7 @@ func (c *Client) DiscoverPage(ctx context.Context, mediaType string, params Disc
 				return cached, nil
 			}
 		}
-		page, err := c.fetchDiscoverPage(ctx, mediaType, path)
+		page, err := c.localizedPage(ctx, mediaType, path, params.Language)
 		if err != nil {
 			return nil, err
 		}
@@ -739,21 +725,6 @@ func (c *Client) DiscoverPage(ctx context.Context, mediaType string, params Disc
 		return nil, fmt.Errorf("tmdb: invalid cached discover page response")
 	}
 	return cloneMediaPage(pageValue), nil
-}
-
-func (c *Client) fetchDiscoverPage(ctx context.Context, mediaType, path string) (*MediaPage, error) {
-	if mediaType == "tv" {
-		var resp paginatedResponse[mediaTVResponse]
-		if err := c.doGet(ctx, path, &resp); err != nil {
-			return nil, err
-		}
-		return normalizeTVPage(resp), nil
-	}
-	var resp paginatedResponse[mediaMovieResponse]
-	if err := c.doGet(ctx, path, &resp); err != nil {
-		return nil, err
-	}
-	return normalizeMoviePage(resp), nil
 }
 
 // buildDiscoverQuery composes the TMDB discover query string (without the
@@ -1011,19 +982,27 @@ func truncateMedia(results []MediaResult, limit int) []MediaResult {
 // accepts Silo-facing "movie" or "series". A title TMDB does not have wraps
 // ErrNotFound.
 func (c *Client) MediaCard(ctx context.Context, mediaType string, id int) (*MediaResult, error) {
+	return c.mediaCard(ctx, mediaType, id, "")
+}
+
+func (c *Client) mediaCard(ctx context.Context, mediaType string, id int, language string) (*MediaResult, error) {
 	if id <= 0 {
 		return nil, fmt.Errorf("tmdb: media id must be > 0 (got %d)", id)
+	}
+	var suffix string
+	if language != "" {
+		suffix = "?language=" + url.QueryEscape(language)
 	}
 	switch mediaType {
 	case "movie":
 		var resp mediaMovieResponse
-		if err := c.doGet(ctx, fmt.Sprintf("/movie/%d", id), &resp); err != nil {
+		if err := c.doGet(ctx, fmt.Sprintf("/movie/%d", id)+suffix, &resp); err != nil {
 			return nil, err
 		}
 		return new(movieResult(resp)), nil
 	case "series", "tv":
 		var resp mediaTVResponse
-		if err := c.doGet(ctx, fmt.Sprintf("/tv/%d", id), &resp); err != nil {
+		if err := c.doGet(ctx, fmt.Sprintf("/tv/%d", id)+suffix, &resp); err != nil {
 			return nil, err
 		}
 		return new(tvResult(resp)), nil
@@ -1083,16 +1062,23 @@ func (c *Client) WatchProviders(ctx context.Context, mediaType, region string) (
 // A detail is cached for mediaDetailCacheTTL, and concurrent callers for one
 // title share a fetch. Each caller gets its own copy.
 func (c *Client) GetMediaDetail(ctx context.Context, mediaType string, id int) (*MediaDetail, error) {
+	return c.GetMediaDetailInLanguage(ctx, mediaType, id, "")
+}
+
+// GetMediaDetailInLanguage keeps both the in-flight fetch and its cached
+// result separate from the default detail used for routing and watchlists.
+func (c *Client) GetMediaDetailInLanguage(ctx context.Context, mediaType string, id int, language string) (*MediaDetail, error) {
 	if id <= 0 {
 		return nil, fmt.Errorf("tmdb: media id must be > 0 (got %d)", id)
 	}
+	suffix := languageSuffix(language)
 	var fetch func(context.Context) (*MediaDetail, error)
 	switch mediaType {
 	case "movie":
 		fetch = func(fetchCtx context.Context) (*MediaDetail, error) {
 			path := fmt.Sprintf("/movie/%d?append_to_response=credits,external_ids,recommendations,release_dates,keywords", id)
 			var resp movieDetailResponse
-			if err := c.doGet(fetchCtx, path, &resp); err != nil {
+			if err := c.doGet(fetchCtx, path+suffix, &resp); err != nil {
 				return nil, err
 			}
 			return normalizeMovieDetail(&resp), nil
@@ -1102,7 +1088,7 @@ func (c *Client) GetMediaDetail(ctx context.Context, mediaType string, id int) (
 		fetch = func(fetchCtx context.Context) (*MediaDetail, error) {
 			path := fmt.Sprintf("/tv/%d?append_to_response=credits,external_ids,recommendations,content_ratings,keywords", id)
 			var resp tvDetailResponse
-			if err := c.doGet(fetchCtx, path, &resp); err != nil {
+			if err := c.doGet(fetchCtx, path+suffix, &resp); err != nil {
 				return nil, err
 			}
 			return normalizeTVDetail(&resp), nil
@@ -1111,7 +1097,7 @@ func (c *Client) GetMediaDetail(ctx context.Context, mediaType string, id int) (
 		return nil, fmt.Errorf("tmdb: invalid media type for detail: %q", mediaType)
 	}
 
-	cacheKey := "media_detail:" + mediaType + ":" + strconv.Itoa(id)
+	cacheKey := "media_detail:" + mediaType + ":" + strconv.Itoa(id) + suffix
 	if c.mediaDetailCache != nil {
 		if cached, ok := c.mediaDetailCache.Get(cacheKey); ok {
 			return cloneMediaDetail(cached), nil
@@ -1131,6 +1117,12 @@ func (c *Client) GetMediaDetail(ctx context.Context, mediaType string, id int) (
 		detail, err := fetch(fetchCtx)
 		if err != nil {
 			return nil, err
+		}
+		if language != "" && detail.ID == id {
+			c.rememberCard(language, MediaResult{
+				MediaType: detail.MediaType, ID: id, Title: detail.Title, Overview: detail.Overview,
+				PosterPath: detail.PosterPath, BackdropPath: detail.BackdropPath,
+			})
 		}
 		if c.mediaDetailCache != nil {
 			c.mediaDetailCache.Set(cacheKey, detail, mediaDetailCacheTTL)

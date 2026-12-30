@@ -118,6 +118,7 @@ func (s *Service) DiscoverRows(ctx context.Context, viewer Viewer) (*DiscoverLay
 	_ = group.Wait()
 
 	failed := 0
+	var lists [][]MediaResult
 	for i, section := range sections {
 		if errs[i] != nil {
 			failed++
@@ -127,11 +128,15 @@ func (s *Service) DiscoverRows(ctx context.Context, viewer Viewer) (*DiscoverLay
 		// Shipped clients cannot draw a row without titles.
 		if len(section.Results) > 0 {
 			out.Sections = append(out.Sections, *section)
+			if titleRows[i].row.List != nil {
+				lists = append(lists, section.Results)
+			}
 		}
 	}
 	if failed > 0 && failed == len(titleRows) {
 		return nil, errs[0]
 	}
+	s.localizeLists(ctx, lists...)
 	return out, nil
 }
 
@@ -196,6 +201,9 @@ func (s *Service) DiscoverRow(ctx context.Context, viewer Viewer, rowID string, 
 	if err != nil {
 		return nil, err
 	}
+	if row.List != nil {
+		s.localizeLists(ctx, result.Results)
+	}
 	return discoverySectionOf(row, result, nextPage), nil
 }
 
@@ -232,7 +240,7 @@ type rowPageRequest struct {
 func (s *Service) fillRowPage(ctx context.Context, viewer Viewer, req rowPageRequest) (*MediaPage, int, error) {
 	page := max(req.page, 1)
 	budget := max(req.budget, 1)
-	in := discoverrows.PageInput{ViewerCertification: func(tmdbMediaType string) string {
+	in := discoverrows.PageInput{Language: viewerLanguage(ctx), ViewerCertification: func(tmdbMediaType string) string {
 		return certificationCeilingFor(req.ceiling, tmdbMediaType)
 	}}
 	out := &MediaPage{Page: page, Results: []MediaResult{}}

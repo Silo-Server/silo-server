@@ -338,6 +338,7 @@ func (s *Service) browseDiscoverParams(ctx context.Context, viewer Viewer, tmdbM
 		return tmdb.DiscoverParams{}, "", err
 	}
 	params.CertificationLte = certificationCeilingFor(ceiling, tmdbMediaType)
+	params.Language = viewerLanguage(ctx)
 	return params, ceiling, nil
 }
 

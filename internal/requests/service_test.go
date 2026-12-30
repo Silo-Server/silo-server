@@ -1278,7 +1278,7 @@ type fakeTMDBClient struct {
 	gotDiscoverParams tmdb.DiscoverParams
 }
 
-func (f *fakeTMDBClient) SearchMedia(_ context.Context, mediaType, _ string, _ int) (*tmdb.MediaPage, error) {
+func (f *fakeTMDBClient) SearchMedia(_ context.Context, mediaType, _ string, _ int, _ string) (*tmdb.MediaPage, error) {
 	f.searchMediaType = mediaType
 	return f.page, nil
 }

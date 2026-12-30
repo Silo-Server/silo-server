@@ -71,6 +71,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 	metadatatranslation "github.com/Silo-Server/silo-server/internal/metadata/translation"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
@@ -1299,6 +1300,14 @@ func newChiRouter(deps Dependencies) chi.Router {
 			mediarequests.NewCatalogPresence(itemRepo, providerIDRepo),
 		)
 		requestSvc.SetTitleObserver(watchlistTitles)
+		requestSvc.SetCatalogMetadata(func(ctx context.Context, scope access.Scope, ids []string) ([]*models.MediaItem, error) {
+			filter := handlers.AccessFilterForScope(scope, scope.UserID, scope.ProfileID, "")
+			items, err := itemRepo.GetListedByIDsWithAccess(ctx, ids, filter)
+			if err != nil {
+				return nil, err
+			}
+			return detailSvc.LocalizeItemModels(ctx, items, filter)
+		})
 		discoverLists := discoverrows.NewSnapshotRepository(deps.DB)
 		requestSvc.SetDiscoverLists(discoverLists, discoverrows.NewRefresher(requestsRepo, discoverLists, deps.TMDB))
 		watchlistRequestWithdrawer = requestSvc
