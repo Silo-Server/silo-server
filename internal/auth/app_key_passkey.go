@@ -44,6 +44,12 @@ func (a *AppKeySignIn) PutPasskeyApproval(ctx context.Context, claims *Claims, c
 		if err := recheckActingProfile(ctx, tx, user.ID, acting); err != nil {
 			return err
 		}
+		// Retiring a passkey takes access away, so it needs no fresh step.
+		if change.Key != nil {
+			if err := requireFreshSecondFactor(WithRequestClaims(ctx, claims), tx, user.ID); err != nil {
+				return err
+			}
+		}
 		if err := lockPasskeyChange(ctx, tx, change.Key == nil); err != nil {
 			return err
 		}

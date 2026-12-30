@@ -33,6 +33,48 @@ func absAdminTestAccount(t *testing.T, pool *pgxpool.Pool, users *auth.UserRepos
 	return user
 }
 
+// TestABSAccountEmailNeedsSecondFactorDB: an Audiobookshelf sign-in cannot
+// prove a second step, so an administrator with two-step sign-in moves no
+// other account's email address there. Every other change still goes through.
+func TestABSAccountEmailNeedsSecondFactorDB(t *testing.T) {
+	pool := multinodeTestPool(t)
+	ctx := t.Context()
+	users := auth.NewUserRepository(pool)
+	admin := absAdminTestAccount(t, pool, users)
+	name := "absmember-" + uuid.NewString()[:12]
+	member, err := users.Create(ctx, models.CreateUserInput{Username: name, Email: name + "@example.test", Password: absAdminTestPassword, Role: models.RoleUser})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, member.ID) })
+	accounts := handlers.NewAdminHandler(users, pool, pgstore.NewPostgresProvider(pool))
+	accounts.AccessGroups = access.NewGroupStore(pool)
+	m := &absAccountManager{admin: accounts, pool: pool}
+	move := func(user *models.User, prefix string) error {
+		email := prefix + user.Email
+		return m.UpdateAccount(ctx, strconv.Itoa(admin.ID), strconv.Itoa(user.ID), abs.AccountChanges{Email: &email})
+	}
+	if err := move(member, "a-"); err != nil {
+		t.Fatalf("an administrator without two-step sign-in: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO auth_second_factor_accounts (user_id, enrolled) VALUES ($1, true)`, admin.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := move(member, "b-"); !errors.Is(err, abs.ErrAdminSecondFactor) {
+		t.Fatalf("an enrolled administrator: %v, want the two-step refusal", err)
+	}
+	if after, err := users.GetByID(ctx, member.ID); err != nil || after.Email != "a-"+member.Email {
+		t.Fatalf("after the refusal: %+v, %v", after, err)
+	}
+	no := false
+	if err := m.UpdateAccount(ctx, strconv.Itoa(admin.ID), strconv.Itoa(member.ID), abs.AccountChanges{DownloadAllowed: &no}); err != nil {
+		t.Fatalf("another change: %v", err)
+	}
+	if err := move(admin, "own-"); err != nil {
+		t.Fatalf("the administrator's own address: %v", err)
+	}
+}
+
 // TestABSAccountManagerAppliesAccountRulesDB: accounts the user routes create
 // get a default profile and a placeholder email, start disabled when asked,
 // and take library and download changes; an admin other than the Owner may

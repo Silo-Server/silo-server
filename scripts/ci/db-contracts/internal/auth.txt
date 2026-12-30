@@ -11,9 +11,11 @@
 # Turning it on ends every other way in at once, and an enrolled account hands
 # out no access without a second step from the last ten minutes.
 ./internal/auth TestConcurrentEnrollmentDB
+./internal/auth TestEnrollmentEndsAudiobookshelfRefreshDB
 ./internal/auth TestEnrollmentEndsOtherSignInsDB
 ./internal/auth TestEnrollmentIsOneTransactionDB
 ./internal/auth TestFreshSecondFactorGuardsActionsDB
 ./internal/auth TestResetSecondFactorDB
 ./internal/auth TestSecondFactorClosesSideDoorsDB
+./internal/auth TestStaleSecondFactorAllowsOtherChangesDB
 ./internal/auth TestVerifySecondFactorDB

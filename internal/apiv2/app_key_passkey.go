@@ -21,7 +21,7 @@ type PasskeyApprovalInput struct {
 func registerPasskeyApproval(reg *Registry) {
 	put := humaOp(http.MethodPut, Prefix+"/auth/keys/passkey-approval", "putPasskeyApproval", "app-keys",
 		"Authorize a Silo Sync passkey to approve new devices for this administrator account, or retire it.")
-	put.Description = pendingSessionRule + " An enabled administrator binds a passkey to the current person key. The same binding can be sent again. A different key for a bound tag, a retired tag, a stale person key or a seventeenth active passkey returns 409 conflict. Omitting key retires a tag without ending existing sessions. New bindings require app key sign-in and enrollment. Retirement remains available with either switch off. A demo server refuses both operations." + mainProfileRule
+	put.Description = pendingSessionRule + " An enabled administrator binds a passkey to the current person key. The same binding can be sent again. A different key for a bound tag, a retired tag, a stale person key or a seventeenth active passkey returns 409 conflict. Omitting key retires a tag without ending existing sessions. New bindings require app key sign-in and enrollment. Retirement remains available with either switch off. A demo server refuses both operations. An administrator with two-step sign-in needs a recent second step to bind a passkey (403 recent_second_factor_required, see verifySecondFactor), not to retire one." + mainProfileRule
 	put.DefaultStatus = http.StatusNoContent
 	put.Errors = []int{http.StatusForbidden, http.StatusConflict}
 	Register(reg, withOrigins(mainProfileOnly(Operation{Operation: put, RetrySafety: RetrySafetyNaturalIdempotent,

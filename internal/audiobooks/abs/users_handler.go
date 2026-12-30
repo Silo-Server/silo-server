@@ -384,6 +384,8 @@ func writeAccountError(w http.ResponseWriter, r *http.Request, op string, err er
 		writeABSText(w, http.StatusBadRequest, "Username or email already taken")
 	case errors.Is(err, ErrAdminForbidden):
 		writeABSStatus(w, http.StatusForbidden)
+	case errors.Is(err, ErrAdminSecondFactor):
+		writeABSText(w, http.StatusForbidden, "Your account uses two-step sign-in. Make this change in Silo instead")
 	case errors.Is(err, ErrNotFound):
 		writeABSStatus(w, http.StatusNotFound)
 	case errors.As(err, &input):

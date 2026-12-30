@@ -86,6 +86,10 @@ context. A caller without them, such as an Audiobookshelf admin route, has no
 session to prove a step in and is refused if the account uses two-step sign-in, so
 a path that forgets the claims fails closed.
 
+Another account's email address counts as access, because its password reset links go
+there. An account's own address does not. Enrolling app keys counts too: a device key
+opens sessions without a password or a code.
+
 The callback of a browser linking flow has no claims. It is trusted because the
 flow could only start with a fresh step, and turning two-step sign-in on deletes
 flows under way.

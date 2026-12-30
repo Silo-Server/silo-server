@@ -259,6 +259,11 @@ account has an address.
 any account, the Owner's included. It needs only the server's `DATABASE_URL`. It sends no
 email, and its audit row has the method `CLI`.
 
+An administrator who uses two-step sign-in also needs a recent second step to set a password,
+to change the break-glass flag, or to change another account's email address through
+`updateAdminUser`. An Audiobookshelf sign-in cannot prove one, so there the same changes are
+403 and nothing changes.
+
 ### View as user
 
 `POST /api/v2/admin/users/{id}/impersonate` returns the shared token-pair contract.

@@ -90,7 +90,7 @@ func (r *UserRepository) MutateAdminAccountIn(ctx context.Context, session pgloc
 	if err != nil {
 		return current, err
 	}
-	if input != nil && (input.Password != nil || (input.BreakGlass != nil && *input.BreakGlass != before.BreakGlass)) {
+	if input != nil && changesAccess(ctx, before, input) {
 		if err = requireFreshSecondFactor(ctx, tx, 0); err != nil {
 			return current, err
 		}
@@ -147,6 +147,20 @@ func (r *UserRepository) MutateAdminAccountIn(ctx context.Context, session pgloc
 	}
 	auditmutation.CommitMutation(ctx, audit)
 	return current, nil
+}
+
+// changesAccess reports whether input changes how someone gets into the
+// account: its password, its break-glass flag, or the address of an account
+// that is not the caller's own, which receives its password reset links.
+func changesAccess(ctx context.Context, before *models.User, input *models.UpdateUserInput) bool {
+	if input.Password != nil || (input.BreakGlass != nil && *input.BreakGlass != before.BreakGlass) {
+		return true
+	}
+	if input.Email == nil || NormalizeEmail(*input.Email) == before.Email {
+		return false
+	}
+	claims := requestClaims(ctx)
+	return claims == nil || claims.UserID != before.ID || claims.ImpersonatorUserID != nil
 }
 
 // promotes reports whether input makes a non-admin an admin.

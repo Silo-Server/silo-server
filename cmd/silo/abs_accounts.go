@@ -246,6 +246,9 @@ func (m *absAccountManager) accountError(ctx context.Context, username string, e
 		}
 		return abs.ErrAccountTaken
 	}
+	if auth.NeedsSecondFactor(err) {
+		return abs.ErrAdminSecondFactor
+	}
 	if absOwnerRefusal(err) {
 		return abs.ErrAdminForbidden
 	}

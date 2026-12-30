@@ -348,6 +348,7 @@ func registerAdminAccounts(reg *Registry) {
 	Register(reg, create, reg.createAdminAccount)
 	update := adminAccountOperation(http.MethodPut, "/{id}", "updateAdminUser", true)
 	update.DefaultStatus = 204
+	update.Description = "An administrator with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor) to set a password, to change the break-glass flag, or to change another account's email address, which receives its password reset links. One request that carries any of them is refused whole."
 	// A taken username or email is 409 conflict; demoting, disabling or
 	// clearing the last usable break-glass admin while local password
 	// sign-in is off is 409 break_glass_required.

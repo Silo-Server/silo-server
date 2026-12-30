@@ -12,8 +12,8 @@ import (
 )
 
 // SecondFactorFreshness is how long a session's proved second step lets an
-// enrolled account hand out access: API keys, linked sign-ins, device
-// approvals, app codes, and other accounts' credentials.
+// enrolled account hand out access: API keys, app keys, linked sign-ins,
+// device approvals, app codes, and other accounts' credentials and email.
 const SecondFactorFreshness = 10 * time.Minute
 
 // FreshSecondFactorRequiredError refuses an action of an account with

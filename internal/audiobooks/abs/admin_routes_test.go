@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -73,6 +74,7 @@ type recordingAccounts struct {
 	updated   []AccountChanges
 	deleted   []string
 	createErr error
+	updateErr error
 	deleteErr error
 }
 
@@ -86,6 +88,9 @@ func (r *recordingAccounts) CreateAccount(_ context.Context, _ string, in NewAcc
 }
 
 func (r *recordingAccounts) UpdateAccount(_ context.Context, _, _ string, ch AccountChanges) error {
+	if r.updateErr != nil {
+		return r.updateErr
+	}
 	r.updated = append(r.updated, ch)
 	return nil
 }
@@ -209,6 +214,10 @@ func TestABSUpdateAndDeleteUserRules(t *testing.T) {
 	}
 	if code, text := ax.do("1", http.MethodPatch, "/api/users/2", `{"token":null}`); code != http.StatusBadRequest || text != `Key "token" cannot be updated` {
 		t.Errorf("token update = %d %q", code, text)
+	}
+	ax.accounts.updateErr = ErrAdminSecondFactor
+	if code, text := ax.do("1", http.MethodPatch, "/api/users/2", `{"email":"moved@example.test"}`); code != http.StatusForbidden || !strings.Contains(text, "two-step sign-in") {
+		t.Errorf("a change that needs a second step = %d %q, want 403 naming two-step sign-in", code, text)
 	}
 	if code, _ := ax.do("1", http.MethodDelete, "/api/users/1", ""); code != http.StatusBadRequest {
 		t.Errorf("deleting self = %d, want 400", code)

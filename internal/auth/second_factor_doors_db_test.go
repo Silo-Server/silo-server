@@ -178,6 +178,30 @@ func TestFreshSecondFactorGuardsActionsDB(t *testing.T) {
 				return err
 			}
 		}},
+		{"enroll app keys", func(t *testing.T, _, _ *models.User, _ *Claims) func(context.Context) error {
+			person, device := newTestKey(t), newTestKey(t)
+			return func(ctx context.Context) error {
+				_, err := env.signIn.Enroll(ctx, KeyEnrollRequest{
+					KeyRequest: env.request(t, message{purpose: appkeys.PurposeEnroll, signer: person, device: &device}),
+					PersonKey:  person.pub, Claims: requestClaims(ctx),
+				})
+				return err
+			}
+		}},
+		{"replace the person key", func(t *testing.T, actor, _ *models.User, _ *Claims) func(context.Context) error {
+			env.personKey(t, actor)
+			next := newTestKey(t).pub
+			return func(ctx context.Context) error {
+				return env.signIn.ReplacePersonKey(ctx, requestClaims(ctx), next, ActingProfile{})
+			}
+		}},
+		{"bind a passkey", func(t *testing.T, actor, _ *models.User, _ *Claims) func(context.Context) error {
+			key := newTestKey(t).pub
+			binding := appkeys.PasskeyBinding{PersonKeyID: env.personKey(t, actor).KeyID(), Tag: newTestKey(t).pub.String(), Key: &key}
+			return func(ctx context.Context) error {
+				return env.signIn.PutPasskeyApproval(ctx, requestClaims(ctx), binding, ActingProfile{})
+			}
+		}},
 		{"make an app code", func(_ *testing.T, _, _ *models.User, claims *Claims) func(context.Context) error {
 			return func(ctx context.Context) error {
 				_, err := env.signIn.IssueSessionAppCode(ctx, claims, ActingProfile{})
@@ -200,6 +224,13 @@ func TestFreshSecondFactorGuardsActionsDB(t *testing.T) {
 		{"set another account's password", func(_ *testing.T, _, other *models.User, _ *Claims) func(context.Context) error {
 			return func(ctx context.Context) error {
 				_, err := env.users.MutateAdminAccount(ctx, other.ID, -1, &models.UpdateUserInput{Password: &password}, allow)
+				return err
+			}
+		}},
+		{"change another account's email address", func(_ *testing.T, _, other *models.User, _ *Claims) func(context.Context) error {
+			email := "moved-" + other.Email
+			return func(ctx context.Context) error {
+				_, err := env.users.MutateAdminAccount(ctx, other.ID, -1, &models.UpdateUserInput{Email: &email}, allow)
 				return err
 			}
 		}},
@@ -273,6 +304,55 @@ func TestFreshSecondFactorGuardsActionsDB(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// personKey gives the account a person key, as an earlier enrollment left it.
+func (e *doorsEnv) personKey(t *testing.T, user *models.User) appkeys.PublicKey {
+	t.Helper()
+	key := newTestKey(t).pub
+	if _, err := NewAppKeyRepository(e.pool).InsertPersonKey(t.Context(), NewPersonKey{
+		UserID: user.ID, PublicKey: key, EnrolledVia: models.AppKeyEnrolledSession,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
+
+// Without a fresh step, an enrolled administrator still retires a passkey,
+// changes their own email address, and edits another account whose email
+// address stays the same. A request that also moves that address changes
+// nothing at all.
+func TestStaleSecondFactorAllowsOtherChangesDB(t *testing.T) {
+	env := newDoorsEnv(t)
+	actor := env.ownerAccount(t, "stale-actor")
+	other := env.localAccount(t, "stale-other", models.RoleUser)
+	claims := env.loginSession(t, actor, models.SessionOpenedPassword, nil)
+	env.enrollIn(t, claims)
+	env.ageStep(t, claims, SecondFactorFreshness)
+	ctx := WithClaims(t.Context(), claims)
+
+	if err := env.signIn.PutPasskeyApproval(ctx, claims, appkeys.PasskeyBinding{
+		PersonKeyID: env.personKey(t, actor).KeyID(), Tag: newTestKey(t).pub.String(),
+	}, ActingProfile{}); err != nil {
+		t.Errorf("retiring a passkey: %v", err)
+	}
+	update := func(user *models.User, input models.UpdateUserInput) error {
+		_, err := env.users.MutateAdminAccount(ctx, user.ID, -1, &input, func(*models.User, pgx.Tx) (bool, error) { return false, nil })
+		return err
+	}
+	own, moved, name := "own-"+actor.Email, "moved-"+other.Email, "renamed-"+other.Username
+	if err := update(actor, models.UpdateUserInput{Email: &own}); err != nil {
+		t.Errorf("changing the own address: %v", err)
+	}
+	if _, stale := errors.AsType[*FreshSecondFactorRequiredError](update(other, models.UpdateUserInput{Email: &moved, Username: &name})); !stale {
+		t.Error("moving another account's address was not refused")
+	}
+	if n := env.count(t, `SELECT count(*) FROM users WHERE id = $1 AND email = $2 AND username = $3`, other.ID, other.Email, other.Username); n != 1 {
+		t.Error("a refused update changed the account")
+	}
+	if err := update(other, models.UpdateUserInput{Email: &other.Email, Username: &name}); err != nil {
+		t.Errorf("an update that keeps the address: %v", err)
 	}
 }
 

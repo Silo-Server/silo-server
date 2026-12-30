@@ -1107,17 +1107,22 @@ last 10 minutes to:
 - link or unlink a sign-in, its own or another account's;
 - approve a device sign-in, a Quick Connect code or a waiting app device, or approve a device
   in advance;
+- enroll app keys, replace the person key, or bind a passkey that approves app devices.
+  Retiring a passkey needs no such step;
 - make an app code;
 - transfer ownership or view the server as another account;
 - set another account's password or break-glass flag, make it a password reset or sign-in
   link, or reset its two-step sign-in. Setting its own password through `updateAdminUser`
-  counts too.
+  counts too;
+- change another account's email address, which receives its password reset links. Changing
+  its own through `updateAdminUser` needs no such step.
 
 Otherwise the operation answers 403 `recent_second_factor_required` and changes nothing. The
 problem's `second_factor` member lists the `methods` and has no `challenge`. Send
 `{"method", "code"}` to `POST /account/second-factor/verify` (`verifySecondFactor`), then send
-the refused request again. It answers `second_factor_at` and `fresh_until`. Any profile of the
-account may call it.
+the refused request again. `enrollAppKeys` spends its challenge before the refusal, so it
+needs a fresh challenge and a newly signed envelope. `verifySecondFactor` answers
+`second_factor_at` and `fresh_until`. Any profile of the account may call it.
 
 | Answer from `verifySecondFactor` | Meaning |
 | --- | --- |
