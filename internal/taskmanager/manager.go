@@ -491,8 +491,9 @@ var (
 // reserveFiring serializes the claim and local reservation with schedule
 // edits, retirement, and manual admission. Any retirement after admission
 // cancels a reserved run, which still records an execution result. alsoFired
-// holds the triggers that fired at the same moment. A run covers them all, but
-// when another server claimed trigger's firing, it need not have claimed theirs.
+// holds the triggers that fired at the same moment. A run covers them all, also
+// one on the server that claimed trigger's firing, except those that claim
+// nothing: this server owes them a run of its own.
 func (m *TaskManager) reserveFiring(ctx context.Context, w *taskWorker, gen uint64, trigger Trigger, alsoFired <-chan Trigger) (context.Context, context.CancelFunc, error) {
 	w.scheduleMu.Lock()
 	defer w.scheduleMu.Unlock()
@@ -508,11 +509,13 @@ func (m *TaskManager) reserveFiring(ctx context.Context, w *taskWorker, gen uint
 	if !idle {
 		return nil, nil, ErrTaskAlreadyRunning
 	}
-	for !m.claimFiring(ctx, w, trigger) {
-		if len(alsoFired) == 0 {
-			return nil, nil, errFiringNotClaimed
-		}
+	due := m.claimFiring(ctx, w, trigger)
+	for !due && len(alsoFired) > 0 {
 		trigger = <-alsoFired
+		due = !claimsFiring(w.task, trigger.Config())
+	}
+	if !due {
+		return nil, nil, errFiringNotClaimed
 	}
 	return w.reserve(ctx, trigger.Config().MaxRuntime())
 }

@@ -2,6 +2,7 @@ package taskmanager
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -236,6 +237,21 @@ func TestStartupRunSurvivesALostClaimBesideIt(t *testing.T) {
 		if !startupRuns() {
 			t.Fatal("the startup run was lost")
 		}
+	}
+}
+
+// Two triggers of one moment that both claim are one run in the cluster: the
+// server that lost the first claim must not go on to win the second.
+func TestLostClaimCoversTheFiringBesideIt(t *testing.T) {
+	claims := &recordingClaims{}
+	m := New(claimTestTriggers{}, claimTestExecutions{}, nil, nil)
+	m.SetFiringClaims(claims)
+	w := newTaskWorker(claimingTask{}, m)
+	hourly := configuredTrigger{newTestTrigger(), TriggerConfig{Type: TriggerTypeInterval, IntervalMs: time.Hour.Milliseconds()}}
+	alsoFired := make(chan Trigger, 1)
+	alsoFired <- configuredTrigger{newTestTrigger(), TriggerConfig{Type: TriggerTypeDaily, TimeOfDay: "02:00"}}
+	if _, _, err := m.reserveFiring(t.Context(), w, w.triggerGen, hourly, alsoFired); !errors.Is(err, errFiringNotClaimed) || len(claims.slots) != 1 {
+		t.Fatalf("reserveFiring = %v after %d claims, want one lost claim", err, len(claims.slots))
 	}
 }
 
