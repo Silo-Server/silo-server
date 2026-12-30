@@ -172,6 +172,121 @@ func TestEpisodeAnchorMoveConcurrentSpanPostgres(t *testing.T) {
 	}
 }
 
+// Restoring a missing E01-E02 file refreshes E02 first by ID. Without an
+// E01 entry in this library the refresh must then update E01 itself. A move
+// must not hold E01 while waiting behind the restore on E02.
+func TestEpisodePlacementDuringSharedFileRestoreDB(t *testing.T) {
+	for _, setup := range []string{"one library", "two libraries", "missing covered entry"} {
+		t.Run(setup, func(t *testing.T) {
+			f := newEpisodeCatalogRaceFixture(t)
+			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+			defer cancel()
+			exec := func(sql string, args ...any) {
+				t.Helper()
+				if _, err := f.pool.Exec(ctx, sql, args...); err != nil {
+					t.Fatal(err)
+				}
+			}
+			covered := "a-" + f.series
+			exec(`DELETE FROM media_files WHERE episode_id=$1`, f.episode)
+			exec(`DELETE FROM episode_libraries WHERE episode_id=$1`, f.episode)
+			exec(`INSERT INTO episodes(content_id,series_id,season_number,episode_number,title) VALUES($1,$2,1,2,'Two')`, covered, f.series)
+			exec(`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, f.series, f.folder)
+			if setup == "two libraries" {
+				var other int
+				if err := f.pool.QueryRow(ctx, `INSERT INTO media_folders(type,name,enabled) VALUES('series',$1,true) RETURNING id`, f.series).Scan(&other); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), "DELETE FROM media_folders WHERE id=$1", other) })
+				exec(`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, f.series, other)
+				exec(`INSERT INTO episode_libraries(episode_id,media_folder_id) VALUES($1,$3),($2,$3)`, f.episode, covered, other)
+				exec(`INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,bitrate)
+					VALUES($1,$2,$3,$1||'/other/1',500)`, f.series, f.episode, other)
+				// The shared file only serves the first folder. The move
+				// must finish even while the other E02 entry is busy.
+				unrelated, _ := f.begin(t)
+				tag, err := unrelated.Exec(ctx, `SELECT 1 FROM episode_catalog_entries
+					WHERE episode_id=$1 AND media_folder_id=$2 FOR UPDATE`, covered, other)
+				if err != nil || tag.RowsAffected() != 1 {
+					t.Fatalf("unrelated entry: %v, err %v", tag, err)
+				}
+			}
+			lock := "SELECT 1 FROM episode_catalog_entries WHERE episode_id=$1 AND media_folder_id=$2 FOR UPDATE"
+			lockArgs := []any{covered, f.folder}
+			if setup == "missing covered entry" {
+				lock = "SELECT 1 FROM episodes WHERE content_id=$1 FOR UPDATE"
+				lockArgs = []any{covered}
+			} else {
+				exec(`INSERT INTO episode_libraries(episode_id,media_folder_id) VALUES($1,$2)`, covered, f.folder)
+				exec(`INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,bitrate)
+					VALUES($1,$2,$3,$1||'/2',800)`, f.series, covered, f.folder)
+			}
+			var fileID int
+			if err := f.pool.QueryRow(ctx, `INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,bitrate,
+				multi_episode_start,multi_episode_end,missing_since) VALUES($1,$2,$3,$1||'/S01E01-E02.mkv',2000,1,2,now()) RETURNING id`,
+				f.series, f.episode, f.folder).Scan(&fileID); err != nil {
+				t.Fatal(err)
+			}
+			gate, _ := f.begin(t)
+			if tag, err := gate.Exec(ctx, lock, lockArgs...); err != nil || tag.RowsAffected() != 1 {
+				t.Fatalf("gate: %v, err %v", tag, err)
+			}
+			restored, edited := make(chan error, 1), make(chan error, 1)
+			go func() {
+				_, err := f.pool.Exec(ctx, "UPDATE media_files SET missing_since=NULL WHERE id=$1", fileID)
+				restored <- err
+			}()
+			restorer := waitForLockWaiter(t, f.pool, gate.Conn().PgConn().PID())
+			go func() {
+				four := 4
+				edited <- NewEpisodeRepository(f.pool).UpdateMetadata(ctx, f.episode, &MetadataUpdate{EpisodeNumber: &four})
+			}()
+			waitForLockWaiter(t, f.pool, restorer)
+			if err := gate.Rollback(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if restoreErr, editErr := <-restored, <-edited; restoreErr != nil || editErr != nil {
+				t.Fatalf("restore = %v, move = %v", restoreErr, editErr)
+			}
+			var moved bool
+			if err := f.pool.QueryRow(ctx, `SELECT e.episode_number=4 AND mf.missing_since IS NULL
+				FROM media_files mf JOIN episodes e ON e.content_id=mf.episode_id WHERE mf.id=$1`, fileID).Scan(&moved); err != nil || !moved {
+				t.Fatalf("expected restored file and moved anchor, err %v", err)
+			}
+			f.checkBitratePages(ctx, t)
+		})
+	}
+}
+
+// E08 is within ten positions of both E01 and E04, but the file ends
+// at E02. A placement-only save needs neither E08 nor the parent series.
+func TestEpisodePlacementIgnoresUnrelatedLocksDB(t *testing.T) {
+	f := newEpisodeCatalogRaceFixture(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	other := f.series + "-eight"
+	if _, err := f.pool.Exec(ctx, `INSERT INTO episodes(content_id,series_id,season_number,episode_number,title)
+		VALUES($1,$2,1,8,'Eight')`, other, f.series); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `INSERT INTO episode_libraries(episode_id,media_folder_id) VALUES($1,$2)`, other, f.folder); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE media_files SET multi_episode_start=1,multi_episode_end=2 WHERE id=$1`, f.files[0]); err != nil {
+		t.Fatal(err)
+	}
+	held, _ := f.begin(t)
+	tag, err := held.Exec(ctx, `SELECT 1 FROM media_items m JOIN episodes e ON e.series_id=m.content_id
+		JOIN episode_catalog_entries c ON c.episode_id=e.content_id WHERE e.content_id=$1 FOR UPDATE`, other)
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("unrelated locks: %v, err %v", tag, err)
+	}
+	four := 4
+	if err := NewEpisodeRepository(f.pool).UpdateMetadata(ctx, f.episode, &MetadataUpdate{EpisodeNumber: &four}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // An admin removes a library path while another corrects the episode number
 // of its shared file. Episode 2 sorts before the anchor by ID, so the edit
 // can refresh it with the uncommitted deletion still invisible.

@@ -20,6 +20,9 @@
 ./internal/catalog TestEpisodeCorrectionDuringMembershipScanDB
 # Removing a shared file during an episode correction can leave stale bitrate ordering.
 ./internal/catalog TestEpisodeEditDuringLibraryFileRemovalDB
+# A placement-only correction can deadlock a shared-file restore when the anchor lacks a library entry.
+./internal/catalog TestEpisodePlacementDuringSharedFileRestoreDB
+./internal/catalog TestEpisodePlacementIgnoresUnrelatedLocksDB
 # A restore may finish while its covered episode is still being created.
 ./internal/catalog TestEpisodeCreationDuringSpanRestorePostgres
 # A provider's answer, a reset or an Identify replaces the work id a book's own
