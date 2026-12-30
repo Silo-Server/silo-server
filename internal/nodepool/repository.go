@@ -790,7 +790,10 @@ func (r *Repository) Update(ctx context.Context, id int, input UpdateNodeInput) 
 			capability_drift = CASE WHEN `+sameURL+` THEN capability_drift END,
 			capability_drift_baseline = CASE WHEN `+sameURL+` THEN capability_drift_baseline END,
 			network_access = CASE WHEN `+sameURL+` THEN network_access ELSE '{}'::jsonb END,
-			drain_state = CASE WHEN `+sameURL+` THEN drain_state ELSE 'none' END
+			drain_state = CASE WHEN `+sameURL+` THEN drain_state ELSE 'none' END,
+			-- Without a check time, active_jobs reads as unknown. healthy stays,
+			-- so the node keeps taking work until its first check.
+			last_health_check = CASE WHEN `+sameURL+` THEN last_health_check END
 		 WHERE id = $1
 		 RETURNING `+nodeColumns,
 		id, input.Name, input.URL, input.Enabled,

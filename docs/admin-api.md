@@ -512,11 +512,12 @@ denominator. A homogeneous deployment should leave both unset and configure
 
 Repointing a node's `url` to a different machine clears the identity-bound
 state on that row — `capabilities`, `capabilities_hash`,
-`capabilities_refreshed_at`, `last_stats`, `network_access`, and the drift note
-with its baseline — because all of it describes the worker the old address
-reached, and the pools are reloaded from the row immediately. The replacement
-is treated as newly registered until its first health check and capability
-fetch.
+`capabilities_refreshed_at`, `last_stats`, `network_access`, `drain_state`,
+`last_health_check`, and the drift note with its baseline — because all of it
+describes the worker the old address reached, and the pools are reloaded from
+the row immediately. `healthy` and `active_jobs` keep their old values until the
+first health check of the new address, so while `last_health_check` is null,
+treat the job count as unknown.
 
 ### Proxy origins by access path
 

@@ -12,6 +12,7 @@ import type {
   UpdateNodeRequest,
 } from "@/api/types";
 import {
+  isNodeWriteAuthorityActive,
   useAdminNodeCapabilities,
   useAdminNodes,
   useCreateNode,
@@ -23,6 +24,8 @@ import {
   useSetNodeDrain,
   useToggleNode,
 } from "@/hooks/queries/admin/nodes";
+import { useServerNow } from "@/hooks/useServerNow";
+import { isPrivateHost, parseURL } from "@/lib/addMacAddresses";
 import { PageHeader } from "@/components/page/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -78,6 +81,7 @@ import type {
 } from "./adminNodesPresentation";
 import {
   HW_ACCEL_INHERIT,
+  NODE_HEALTH_MAX_AGE_MS,
   buildNodeHWDeviceRows,
   describeCapabilityDrift,
   describeEffectiveAcceleration,
@@ -625,7 +629,46 @@ function NodeFoldersLine({
   );
 }
 
+// The client uses the proxy's Public URL, falling back to its server-facing URL.
+// Recognize local names (including Docker services) without resolving them.
+function isLocalNodeHost(hostname: string) {
+  let host = hostname.replace(/\.$/, "");
+  // URL serializes mapped IPv4 addresses as two hexadecimal IPv6 groups.
+  const mapped = /^\[::ffff:([\da-f]+):([\da-f]+)\]$/.exec(host);
+  if (mapped?.[1] && mapped[2]) {
+    const high = parseInt(mapped[1], 16);
+    const low = parseInt(mapped[2], 16);
+    host = `${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`;
+  }
+  return (
+    isPrivateHost(host) ||
+    (!host.includes(".") && !host.includes(":")) ||
+    /\.(localhost|lan|localdomain|home|home\.arpa|internal)$/.test(host) ||
+    host === "0.0.0.0" ||
+    /^169\.254\.\d+\.\d+$/.test(host) ||
+    host === "[::1]" ||
+    host === "[::]" ||
+    /^\[fe[89ab][0-9a-f]:/.test(host)
+  );
+}
+
+function shouldWarnPrivateProxy(
+  serverUrl: string | undefined,
+  url: string,
+  publicUrl?: string | null,
+) {
+  const server = parseURL(serverUrl ?? "");
+  const proxy = parseURL(publicUrl?.trim() || url);
+  return (
+    server !== null &&
+    !isLocalNodeHost(server.hostname) &&
+    proxy !== null &&
+    isLocalNodeHost(proxy.hostname)
+  );
+}
+
 interface NodeUnitProps {
+  serverUrl?: string;
   node: StreamNode;
   /**
    * Every node of both types. Shared-GPU detection needs it: a proxy and a
@@ -659,6 +702,7 @@ interface NodeUnitProps {
  * under it, and it reflows on a narrow screen instead of scrolling off one.
  */
 function NodeUnit({
+  serverUrl,
   node,
   allNodes,
   showEgress,
@@ -839,6 +883,12 @@ function NodeUnit({
         </div>
       </div>
 
+      {node.type === "proxy" &&
+        node.enabled &&
+        shouldWarnPrivateProxy(serverUrl, node.url, node.public_url) && (
+          <p className="text-warning mt-3 text-sm">{t("web.admin.nodes.privateProxy")}</p>
+        )}
+
       {!node.enabled && (
         <p className="text-muted-foreground mt-3 text-xs">
           {t("web.admin.nodes.unit.disabledNote")}
@@ -926,6 +976,7 @@ function NodeSection({
   onKey,
 }: NodeSectionProps) {
   const t = useT();
+  const { data: settings } = useAdminServerSettings({ enabled: type === "proxy" });
   const addLabel =
     type === "proxy"
       ? t("web.admin.nodes.section.addProxy")
@@ -981,6 +1032,7 @@ function NodeSection({
         <div className="space-y-3">
           {nodes.map((node) => (
             <NodeUnit
+              serverUrl={settings?.["server.public_url"]}
               key={node.id}
               node={node}
               allNodes={allNodes}
@@ -1324,6 +1376,12 @@ function NodeForm({
             <p className="text-muted-foreground text-sm">
               {t("web.admin.nodes.form.publicUrlHelp")}
             </p>
+            {node?.enabled !== false &&
+              shouldWarnPrivateProxy(serverSettings?.["server.public_url"], url, publicUrl) && (
+                <p role="status" className="text-warning text-sm">
+                  {t("web.admin.nodes.privateProxy")}
+                </p>
+              )}
           </div>
         )}
 
@@ -1772,15 +1830,43 @@ function TranscodeNodeKindPicker({
   );
 }
 
+function DeleteJobCount({ worker }: { worker?: StreamNode }) {
+  const t = useT();
+  const now = useServerNow(10_000);
+  const checkedAt = Date.parse(worker?.last_health_check ?? "");
+  if (
+    !worker?.enabled ||
+    !worker.healthy ||
+    !Number.isInteger(worker.active_jobs) ||
+    !Number.isFinite(checkedAt) ||
+    Math.abs(now - checkedAt) > NODE_HEALTH_MAX_AGE_MS
+  ) {
+    return t("web.admin.nodes.deleteDialog.unknown");
+  }
+  if (worker.drain_state === "drained" && worker.active_jobs === 0) {
+    return t("web.admin.nodes.drain.noWorkLabel");
+  }
+  return t("web.admin.nodes.deleteDialog.jobs", {
+    count: worker.active_jobs,
+    count_text: worker.active_jobs,
+  });
+}
+
 export default function AdminNodes() {
   const t = useT();
-  const { data: nodes = [], isLoading } = useAdminNodes();
+  const { data: nodes = [], isLoading, isError } = useAdminNodes();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [formVersion, setFormVersion] = useState(0);
   const [editingNode, setEditingNode] = useState<StreamNode | null>(null);
   const [addingNodeType, setAddingNodeType] = useState<NodeType | null>(null);
   const [deleteIntent, setDeleteIntent] = useState<NodeDeleteIntent | null>(null);
   const confirmDeleteNode = deleteIntent?.node ?? null;
+  // Keep the original delete validator, but follow health polls while the dialog is open.
+  const worker =
+    confirmDeleteNode?.type === "transcode"
+      ? nodes.find((node) => node.id === confirmDeleteNode.id && node.type === "transcode")
+      : undefined;
+
   const renderedAuthority = captureProfileRequestContext();
   const [groupFilter, setGroupFilter] = useState<string | null>(null);
   const deleteMutation = useDeleteNode();
@@ -1793,6 +1879,11 @@ export default function AdminNodes() {
   const [transcodeKind, setTranscodeKind] = useState<TranscodeNodeKind>("container");
   const [macStage, setMacStage] = useState<AddMacStage>("form");
   const [formSaving, setFormSaving] = useState(false);
+  const offerDrain =
+    nodeCapabilities?.drain &&
+    worker?.enabled &&
+    !worker.drain_requested &&
+    (worker.drain_state ?? "none") === "none";
   const canPairMac = nodeCapabilities?.mac_pairing === true;
   // Key controls appear only against a server that can issue keys.
   const canIssueKeys = nodeCapabilities?.node_keys === true;
@@ -1893,9 +1984,35 @@ export default function AdminNodes() {
           if (!open) setDeleteIntent(null);
         }}
         title={t("web.admin.nodes.deleteDialog.title")}
-        description={t("web.admin.nodes.deleteDialog.description", {
-          name: confirmDeleteNode?.name ?? "",
-        })}
+        description={
+          <>
+            {t("web.admin.nodes.deleteDialog.description", { name: confirmDeleteNode?.name ?? "" })}
+            {confirmDeleteNode?.type === "transcode" && (
+              <span className="mt-2 block" aria-live="polite">
+                <DeleteJobCount worker={isError ? undefined : worker} />
+              </span>
+            )}
+            {offerDrain && (
+              <span className="mt-2 block">{t("web.admin.nodes.deleteDialog.drainHelp")}</span>
+            )}
+          </>
+        }
+        alternativeAction={
+          offerDrain && (
+            <Button
+              variant="secondary"
+              disabled={settingDrainId === worker.id}
+              onClick={() => {
+                if (deleteIntent?.authority && isNodeWriteAuthorityActive(deleteIntent.authority)) {
+                  drainMutation.mutate(worker, true);
+                }
+                setDeleteIntent(null);
+              }}
+            >
+              {t("web.admin.nodes.deleteDialog.drain")}
+            </Button>
+          )
+        }
         confirmLabel={t("web.admin.nodes.deleteDialog.confirm")}
         variant="destructive"
         onConfirm={() => {

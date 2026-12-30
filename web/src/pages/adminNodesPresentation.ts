@@ -25,6 +25,7 @@ import { formatDecimal } from "@/lib/numberFormat";
  * of before saying so.
  */
 const CAPABILITY_STALE_AFTER_MS = 10 * 60 * 1000;
+export const NODE_HEALTH_MAX_AGE_MS = 90_000;
 
 /** Verification state of the backend a node resolved to. */
 export type NodeGPUBackendState = "verified" | "failed" | "unverified" | "none";
@@ -987,7 +988,7 @@ function nodeSampleIsStale(node: StreamNode, now: number): boolean {
   return (
     Number.isFinite(sampledAt) &&
     Number.isFinite(checkedAt) &&
-    (checkedAt - sampledAt > interval * 3000 || now - checkedAt > 90_000)
+    (checkedAt - sampledAt > interval * 3000 || now - checkedAt > NODE_HEALTH_MAX_AGE_MS)
   );
 }
 
