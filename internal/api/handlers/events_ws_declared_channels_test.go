@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"net/http/httptest"
 	"strconv"
@@ -11,6 +12,8 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/auth"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/taskmanager"
 )
@@ -220,5 +223,72 @@ func TestResolveChannelSelectionRefusesPluginsChannel(t *testing.T) {
 				t.Errorf("rejected = %v, want a single unknown_channel entry", rejected)
 			}
 		})
+	}
+}
+
+// The two selection paths must report the same point in the profile's
+// user_state stream, even when no socket was open during a change.
+func TestUserStateMarkerOnSubscription(t *testing.T) {
+	h, _ := socketTestHandler()
+	scope := access.Scope{UserID: 7, ProfileID: "a", LibrariesRestricted: true, AllowedLibraryIDs: []int{1, 2}}
+	validate := h.Validate
+	h.Validate = func(ctx context.Context, proof evt.SocketIdentity) (context.Context, *auth.Claims, error) {
+		return validate(access.SetScope(ctx, scope), proof)
+	}
+	conn, read := dialEventsSocketV2(t, h, "user", "?channels=catalog")
+	read("hello")
+	if _, ok := read("subscribed")["user_state_marker"]; ok {
+		t.Fatal("a catalog-only subscriber learned about profile changes")
+	}
+	read("snapshot")
+	if err := conn.WriteJSON(evt.EventsSubscribeMessage{Type: "subscribe", Channels: []evt.EventChannel{evt.ChannelUserState}}); err != nil {
+		t.Fatal(err)
+	}
+	readMarker := func(next func(string) map[string]json.RawMessage) string {
+		t.Helper()
+		var marker string
+		if err := json.Unmarshal(next("subscribed")["user_state_marker"], &marker); err != nil || marker == "" {
+			t.Fatalf("expected a nonempty user state marker, decode error: %v", err)
+		}
+		return marker
+	}
+	initial := readMarker(read)
+	declared := func() string {
+		_, next := dialEventsSocketV2(t, h, "user", "?channels=user_state")
+		next("hello")
+		return readMarker(next)
+	}
+	for _, event := range []evt.Envelope{
+		{Channel: evt.ChannelUserState, UserID: 7, ProfileID: "b"},
+		{Channel: evt.ChannelUserState, UserID: 8, ProfileID: "a"},
+		{Channel: evt.ChannelJobs, UserID: 7, ProfileID: "a"},
+	} {
+		if err := h.Events.hub.Publish(t.Context(), event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if declared() != initial {
+		t.Fatal("a different viewer or channel invalidated Home")
+	}
+	publishUserStateEvent(t.Context(), h.Events.hub, 7, "a", "movie-1", "", "progress", userStateEventState{})
+	if h.Events.HomeMarker(access.SetScope(t.Context(), scope), 7, "a") != declared() {
+		t.Fatal("Home and the socket disagree while nothing changed")
+	}
+	progressed := declared()
+	if progressed == initial {
+		t.Fatal("a progress change left the opening layout current")
+	}
+	// Home lists the catalog, and a socket gets no snapshot of what it missed.
+	if err := h.Events.hub.Publish(t.Context(), evt.Envelope{Channel: evt.ChannelCatalog, Event: "library.item_added"}); err != nil {
+		t.Fatal(err)
+	}
+	if declared() == progressed {
+		t.Fatal("a title added to a library left the opening layout current")
+	}
+	// The ticket already carries the new access, so no access_changed follows.
+	before := scope
+	scope.AllowedLibraryIDs = []int{1}
+	if h.Events.HomeMarker(access.SetScope(t.Context(), before), 7, "a") == declared() {
+		t.Fatal("a Home read before losing a library stayed current")
 	}
 }

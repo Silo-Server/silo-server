@@ -170071,6 +170071,7 @@ export interface operations {
       /** @description OK */
       200: {
         headers: {
+          "X-Silo-User-State-Marker"?: string;
           [name: string]: unknown;
         };
         content: {

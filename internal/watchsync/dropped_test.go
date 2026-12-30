@@ -74,6 +74,24 @@ func TestSyncDroppedDistrustsAnEmptyCompleteRead(t *testing.T) {
 	}
 }
 
+// Home hides a dropped show from Continue Watching, so a run that imports
+// nothing but a drop still has to announce the change.
+func TestSyncRunAnnouncesAnImportedDrop(t *testing.T) {
+	h := newDroppedHarness(t)
+	signals := &recordingSignalsNotifier{}
+	h.service.WithSignalsChangedNotifier(signals)
+	h.provider.batch = DroppedImportBatch{Rows: []RemoteDropped{h.remoteRow(droppedTestSeriesA, h.at(1))}, Complete: true}
+	// The second run reads the same list and changes nothing.
+	for range 2 {
+		if err := h.service.SyncConnection(t.Context(), h.conn, "manual"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !h.store.active(droppedTestSeriesA) || signals.calls != 1 {
+		t.Fatalf("drop imported = %v, announced %d times; want once", h.store.active(droppedTestSeriesA), signals.calls)
+	}
+}
+
 type droppedHarness struct {
 	t        *testing.T
 	repo     *serviceFakeRepo
