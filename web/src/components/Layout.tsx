@@ -132,9 +132,8 @@ export default function Layout({ children }: LayoutProps) {
   const [mobileHeaderHidden, setMobileHeaderHidden] = useState(false);
   const { user } = useAuth();
   const { profile } = useCurrentProfile();
-  const criticalContentLoaded = useCriticalContentLoaded();
-  // The indicator's four requests wait for Home's first rows (see startupPriority).
-  const showAdminActivity = useIsActingAdmin() && criticalContentLoaded;
+  const rowsSettled = useCriticalContentLoaded("rows-settled");
+  const showAdminActivity = useIsActingAdmin() && rowsSettled;
   const { isBackgroundBarVisible } = useWatchPlaybackController();
   const audiobookPlayback = useAudiobookPlaybackController();
   const hasBackgroundBar = isBackgroundBarVisible || audiobookPlayback?.isBackgroundBarVisible;
@@ -145,7 +144,7 @@ export default function Layout({ children }: LayoutProps) {
   // Only Home marks its own first content; every other page releases the
   // deferred widgets as soon as it mounts.
   useEffect(() => {
-    if (!isHomePath) markCriticalContentLoaded();
+    if (!isHomePath) markCriticalContentLoaded("rows-settled");
   }, [isHomePath]);
   const isLibraryRoute = location.pathname.startsWith("/library/");
   const isItemRoute = location.pathname.startsWith("/item/");

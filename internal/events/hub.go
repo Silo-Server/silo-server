@@ -2,6 +2,7 @@ package events
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"sync"
 	"sync/atomic"
@@ -10,6 +11,11 @@ import (
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/oklog/ulid/v2"
 )
+
+type viewer struct {
+	account int
+	profile string
+}
 
 type subscriber struct {
 	ch chan Envelope
@@ -22,11 +28,12 @@ type subscriber struct {
 
 // Hub fans out multiplexed events locally and across nodes.
 type Hub struct {
-	mu          sync.RWMutex
-	subscribers map[*subscriber]struct{}
-	sourceID    string
-	eventBus    cache.EventBus
-	drops       map[EventChannel]uint64
+	mu               sync.RWMutex
+	subscribers      map[*subscriber]struct{}
+	sourceID         string
+	eventBus         cache.EventBus
+	drops            map[EventChannel]uint64
+	userStateMarkers map[viewer]string
 	// pluginSubscribers reports whether a plugin event has subscribers. It
 	// is nil until the plugin event dispatcher installs it.
 	pluginSubscribers atomic.Pointer[func(event string) bool]
@@ -34,10 +41,11 @@ type Hub struct {
 
 func NewHub(sourceID string, eventBus cache.EventBus) *Hub {
 	return &Hub{
-		subscribers: make(map[*subscriber]struct{}),
-		sourceID:    sourceID,
-		eventBus:    eventBus,
-		drops:       make(map[EventChannel]uint64),
+		subscribers:      make(map[*subscriber]struct{}),
+		sourceID:         sourceID,
+		eventBus:         eventBus,
+		drops:            make(map[EventChannel]uint64),
+		userStateMarkers: make(map[viewer]string),
 	}
 }
 
@@ -181,9 +189,44 @@ func (h *Hub) Dropped(channel EventChannel) uint64 {
 	return h.drops[channel]
 }
 
+// UserStateMarker lets the opening Home read and the first subscription
+// compare what this hub has observed for one viewer. No rows are stored.
+// Eviction, restart or a different server can only force a fresh read.
+func (h *Hub) UserStateMarker(userID int, profileID string) string {
+	if h == nil || userID <= 0 || profileID == "" {
+		return ""
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	key := viewer{userID, profileID}
+	if marker := h.userStateMarkers[key]; marker != "" {
+		return marker
+	}
+	const maxMarkers = 4096
+	if len(h.userStateMarkers) >= maxMarkers {
+		for k := range h.userStateMarkers {
+			delete(h.userStateMarkers, k)
+			break
+		}
+	}
+	marker := rand.Text()
+	h.userStateMarkers[key] = marker
+	return marker
+}
+
 func (h *Hub) publishLocal(env Envelope) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	// Both locally published and relayed events pass here, including events
+	// that arrive before a socket opens or while its buffer is full.
+	switch env.Channel {
+	case ChannelUserState:
+		delete(h.userStateMarkers, viewer{env.UserID, env.ProfileID})
+	case ChannelCatalog:
+		// Any Home can list the changed title, and the catalog channel sends
+		// no snapshot to a socket that opens after the event.
+		clear(h.userStateMarkers)
+	}
 	for sub := range h.subscribers {
 		select {
 		case sub.ch <- env:

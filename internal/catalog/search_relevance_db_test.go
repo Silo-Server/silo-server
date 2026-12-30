@@ -110,8 +110,12 @@ func TestSearchRelevancePostgres(t *testing.T) {
 		if got := search(t, "river"); !slices.Equal(got, want) {
 			t.Errorf("results = %v, want %v", got, want)
 		}
-		if got := searchPages(t, repo, "river", []string{"movie"}, filter); !slices.Equal(got, want) {
-			t.Errorf("one movie per page = %v, want %v", got, want)
+		// Without item types, the first page takes its own path, which skips
+		// episodes. Later pages must continue from its cursor.
+		for _, itemTypes := range [][]string{{"movie"}, nil} {
+			if got := searchPages(t, repo, "river", itemTypes, filter); !slices.Equal(got, want) {
+				t.Errorf("one row per page of types %v = %v, want %v", itemTypes, got, want)
+			}
 		}
 	})
 	t.Run("pages match one page", func(t *testing.T) {

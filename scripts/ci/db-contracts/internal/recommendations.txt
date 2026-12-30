@@ -1,3 +1,5 @@
+# Home reads every episode of each long-running show a cached row names.
+./internal/recommendations TestCachedRowExclusionsSkipLongShowEpisodesPostgres
 # Removed and inaccessible titles must not displace playable Similar results.
 ./internal/recommendations TestFindSimilarAppliesAccessLimitsInSQLPostgres
 # Recommendations must respect viewing limits and fill a new profile's rows.
