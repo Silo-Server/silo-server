@@ -31,7 +31,13 @@ func newEpisodeCatalogRaceFixture(t *testing.T) episodeCatalogRaceFixture {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
 	}
 	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, dsn)
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Exercise the same four-connection limit even on larger builders.
+	cfg.MaxConns = 4
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -354,12 +360,14 @@ func TestEpisodePlacementDuringSharedFileRestoreDB(t *testing.T) {
 				_, err := f.pool.Exec(ctx, "UPDATE media_files SET missing_since=NULL WHERE id=$1", fileID)
 				restored <- err
 			}()
-			restorer := waitForLockWaiter(t, f.pool, gate.Conn().PgConn().PID())
+			// In the two-library case the unrelated lock, gate, restore and
+			// move use all four connections. Observe both waits on the gate.
+			restorer := waitForLockWaiter(t, gate, gate.Conn().PgConn().PID())
 			go func() {
 				four := 4
 				edited <- NewEpisodeRepository(f.pool).UpdateMetadata(ctx, f.episode, &MetadataUpdate{EpisodeNumber: &four})
 			}()
-			waitForLockWaiter(t, f.pool, restorer)
+			waitForLockWaiter(t, gate, restorer)
 			if err := gate.Rollback(ctx); err != nil {
 				t.Fatal(err)
 			}
