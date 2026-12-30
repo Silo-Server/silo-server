@@ -3649,7 +3649,7 @@ func (s *Scanner) processFile(
 		trustWalk = trustWalk && stored != nil && stored.MissingSince == nil && len(stored.ExternalSubtitlePaths) == 0 &&
 			stored.FileSize == fileSize && sameFileModifiedAt(stored.FileModifiedAt, fileModifiedAt)
 		if trustWalk {
-			detect = subtitleCache.DetectNew
+			detect = subtitleCache.DetectUnchanged
 		}
 		var subErr error
 		externalSubs, subErr = detect(filePath)

@@ -40,10 +40,10 @@ func TestVideoSubtitleFolderKeepsTagsOfAMoreSpecificName(t *testing.T) {
 	}
 }
 
-// The walk notes which folders hold no subtitles, so a new video there is not
-// looked up again. A folder whose only subtitles are in a Subs/ folder is not
-// one of them, and a video with stored subtitles always gets another look: the
-// walk may have listed its folder while a download replaced the file.
+// The walk notes which folders hold no subtitles, so an unchanged video there is
+// not looked up again. A folder whose only subtitles are in a Subs/ folder is not
+// one of them, and any other video gets another look: the walk may have listed
+// its folder while a download replaced the file.
 func TestDetectAfterAWalkThatEvictedTheListing(t *testing.T) {
 	root := t.TempDir()
 	plain, inFolder := filepath.Join(root, "Plain", "Plain.mkv"), filepath.Join(root, "Film", "Film.mkv")
@@ -65,9 +65,9 @@ func TestDetectAfterAWalkThatEvictedTheListing(t *testing.T) {
 		video  string
 		want   int
 	}{
-		{"new video in a folder without subtitles", cache.DetectNew, plain, 0},
-		{"new video with a subtitle folder", cache.DetectNew, inFolder, 1},
-		{"video with stored subtitles", cache.Detect, plain, 1},
+		{"unchanged video in a folder without subtitles", cache.DetectUnchanged, plain, 0},
+		{"unchanged video with a subtitle folder", cache.DetectUnchanged, inFolder, 1},
+		{"any other video", cache.Detect, plain, 1},
 	} {
 		if got, err := tc.detect(tc.video); err != nil || len(got) != tc.want {
 			t.Errorf("%s: %v, %v; want %d", tc.name, got, err, tc.want)

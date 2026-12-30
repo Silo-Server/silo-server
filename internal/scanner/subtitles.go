@@ -256,11 +256,10 @@ func (c *externalSubtitleDirCache) Detect(mediaFilePath string) ([]ExternalSubti
 	return results, nil
 }
 
-// DetectNew is Detect for a video without stored subtitles. It takes the
-// walk's word that the video's folder holds none instead of listing it again.
-// A stored subtitle is only given up after another look, because the walk may
-// have listed the folder just as the file was being replaced.
-func (c *externalSubtitleDirCache) DetectNew(mediaFilePath string) ([]ExternalSubtitleInfo, error) {
+// DetectUnchanged is Detect for an unchanged video without stored subtitles. It
+// takes the walk's word that the video's folder holds none instead of listing it
+// again. Anything the scan writes needs Detect: the walk may be hours old.
+func (c *externalSubtitleDirCache) DetectUnchanged(mediaFilePath string) ([]ExternalSubtitleInfo, error) {
 	if c.walk.listedWithout(filepath.Dir(mediaFilePath), lacksSubtitles) {
 		return nil, nil
 	}
