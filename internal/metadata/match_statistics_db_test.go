@@ -31,7 +31,9 @@ func (q *oneFileQueue) ClaimByFolderAndPathPrefix(_ context.Context, folderID in
 // tell Postgres about them, and the next scan joins them.
 func TestMatchingRefreshesStatisticsDB(t *testing.T) {
 	ctx := t.Context()
-	pool, err := pgxpool.NewWithConfig(ctx, scanCostClone(t))
+	config := scanCostClone(t)
+	config.MaxConns = 1 // one session, so the test can have it report its changes
+	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,24 +49,45 @@ func TestMatchingRefreshesStatisticsDB(t *testing.T) {
 	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', 'Movies', false) RETURNING id`).Scan(&folderID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `ALTER TABLE media_items SET (autovacuum_enabled = false)`); err != nil {
-		t.Fatal(err)
-	}
-	// The second time, Postgres has already counted the titles of an import.
-	for _, titles := range []float64{2000, 10000} {
-		if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title)
-			SELECT 'title-' || n, 'movie', 'Title' FROM generate_series((SELECT count(*) + 1 FROM media_items), $1::int) n`, titles); err != nil {
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
 			t.Fatal(err)
 		}
+	}
+	exec(`ALTER TABLE media_items SET (autovacuum_enabled = false)`)
+	addTitles := func(total int) {
+		t.Helper()
+		exec(`INSERT INTO media_items (content_id, type, title)
+			SELECT 'title-' || n, 'movie', 'Title' FROM generate_series((SELECT count(*) + 1 FROM media_items), $1::int) n`, total)
+	}
+	countedAfterMatching := func() (titles float64) {
+		t.Helper()
 		if _, err := worker.ProcessAllByFolderAndPathPrefix(ctx, folderID, "/movies", time.Now()); err != nil {
 			t.Fatal(err)
 		}
-		var counted float64
-		if err := pool.QueryRow(ctx, `SELECT reltuples FROM pg_class WHERE oid = 'media_items'::regclass`).Scan(&counted); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT reltuples FROM pg_class WHERE oid = 'media_items'::regclass`).Scan(&titles); err != nil {
 			t.Fatal(err)
 		}
-		if counted < titles {
-			t.Errorf("Postgres counts %.0f titles after matching, want %.0f", counted, titles)
+		return titles
+	}
+
+	// The second time, Postgres has already counted the titles of an import.
+	for _, titles := range []int{2000, 10000} {
+		addTitles(titles)
+		if counted := countedAfterMatching(); counted < float64(titles) {
+			t.Errorf("Postgres counts %.0f titles after matching, want %d", counted, titles)
 		}
+	}
+
+	// Matching updates every title. The next import fills the space that frees,
+	// and Postgres only hears of it from the session's report.
+	exec(`UPDATE media_items SET title = 'Matched'`)
+	countedAfterMatching()
+	exec(`VACUUM media_items`)
+	addTitles(20500)
+	exec(`SELECT pg_stat_force_next_flush()`)
+	if counted := countedAfterMatching(); counted < 20500 {
+		t.Errorf("Postgres counts %.0f titles after refilling freed space, want 20500", counted)
 	}
 }

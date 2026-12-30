@@ -10,8 +10,10 @@ import (
 
 const (
 	scanStatisticsInterval = 2 * time.Second
-	// In a smaller table a bad plan costs too little to matter.
-	scanStatisticsMinBytes = 64 << 10
+	// In a smaller table, or after fewer changes, a bad plan costs too little to
+	// matter.
+	scanStatisticsMinBytes   = 64 << 10
+	scanStatisticsMinChanges = 200
 	// The scan waits for its last refresh, so slow storage must not hold it up.
 	scanStatisticsTimeout = 30 * time.Second
 )
@@ -74,22 +76,26 @@ func (r *FileRepository) RefreshStatistics(ctx context.Context, folderID int, st
 	}
 }
 
-// analyzeGrownTables analyzes the import tables that are at least twice the size
-// they had when Postgres last counted them, smallest first. An import of any
-// size then analyzes each a handful of times, and adding to a library that is
-// already large analyzes nothing. A table another session is vacuuming or
-// analyzing is skipped.
+// analyzeGrownTables analyzes the import tables that have doubled since Postgres
+// last counted them, smallest first. An import of any size then analyzes each a
+// handful of times, and adding a few files to a large library analyzes nothing.
+//
+// A table's size shows rows that sessions have yet to report as changes, so the
+// last burst of a pass counts. The changes show rows that went into space freed
+// by updates, where the size stays the same. A table another session is
+// vacuuming or analyzing is skipped.
 func (r *FileRepository) analyzeGrownTables(ctx context.Context) error {
 	var tables string
 	if err := r.pool.QueryRow(ctx, `
 		SELECT coalesce(string_agg(name, ', ' ORDER BY size), '')
 		FROM unnest($1::text[]) name
-		JOIN pg_class ON oid = to_regclass(name)
+		JOIN pg_class ON oid = name::regclass
 		CROSS JOIN LATERAL pg_relation_size(oid) size
 		WHERE size >= $2
-			AND size >= 2 * relpages::bigint * current_setting('block_size')::bigint
-	`, importTables, scanStatisticsMinBytes).Scan(&tables); err != nil {
-		return fmt.Errorf("reading the size of import tables: %w", err)
+			AND (size >= 2 * relpages::bigint * current_setting('block_size')::bigint
+				OR pg_stat_get_mod_since_analyze(oid) >= greatest(reltuples, $3))
+	`, importTables, scanStatisticsMinBytes, scanStatisticsMinChanges).Scan(&tables); err != nil {
+		return fmt.Errorf("reading the growth of import tables: %w", err)
 	}
 	if tables == "" {
 		return nil
