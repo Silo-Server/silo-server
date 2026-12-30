@@ -176,8 +176,8 @@ func NewExecutor(
 }
 
 // SetAvailabilityDetector wires episode-availability detection for release
-// notifications. Optional; runs after matching completes and never blocks or
-// fails the ingest.
+// notifications. Optional; detection runs after matching completes and never
+// blocks or fails the ingest. Only storing when a full scan ended can fail it.
 func (e *Executor) SetAvailabilityDetector(detector *notifications.AvailabilityDetector) {
 	if e != nil {
 		e.availability = detector
@@ -499,27 +499,31 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 	e.checkLocalSidecars(scanCtx, folder, matchScopes, scanResult, result)
 	e.checkTrickplaySidecars(scanCtx, folder, scanResult)
 
-	if mode == scopeModeLibrary && e.folders != nil {
-		if err := e.folders.UpdateLastScanned(scanCtx, folder.ID, e.now().UTC()); err != nil {
-			return result, fmt.Errorf("update last scanned: %w", err)
+	lk := librarykind.Of(folder.Type)
+	// Audiobook/ebook are dedicated library types, never part of "mixed"
+	// (the scanner routes mixed folders through the video pipeline only).
+	availabilityKinds := notifications.AvailabilityKinds{
+		Episodes:   lk.TV || lk.Mixed,
+		Movies:     lk.Movie || lk.Mixed,
+		Audiobooks: lk.Audiobook,
+		Ebooks:     lk.Ebook,
+	}
+	if mode == scopeModeLibrary {
+		// First, so that no library counts as scanned without this mark.
+		if err := e.availability.MarkFullScan(scanCtx, folder.ID, availabilityKinds); err != nil {
+			return result, fmt.Errorf("mark full scan for availability: %w", err)
+		}
+		if e.folders != nil {
+			if err := e.folders.UpdateLastScanned(scanCtx, folder.ID, e.now().UTC()); err != nil {
+				return result, fmt.Errorf("update last scanned: %w", err)
+			}
 		}
 	}
 
 	// Check availability after matching so releases have resolved items.
 	// The detector detaches from scanCtx and uses its own deadline.
-	if e.availability != nil {
-		lk := librarykind.Of(folder.Type)
-		// Audiobook/ebook are dedicated library types, never part of "mixed"
-		// (the scanner routes mixed folders through the video pipeline only).
-		kinds := notifications.AvailabilityKinds{
-			Episodes:   lk.TV || lk.Mixed,
-			Movies:     lk.Movie || lk.Mixed,
-			Audiobooks: lk.Audiobook,
-			Ebooks:     lk.Ebook,
-		}
-		if kinds.Any() {
-			go e.availability.HandleIngestCompleted(scanCtx, folder.ID, mode == scopeModeLibrary, matchScopes, kinds)
-		}
+	if e.availability != nil && availabilityKinds.Any() {
+		go e.availability.HandleIngestCompleted(scanCtx, folder.ID, mode == scopeModeLibrary, matchScopes, availabilityKinds)
 	}
 
 	if e.shouldPublish(scanCtx, folder.ID, changeBefore, result) {

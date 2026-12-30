@@ -17,6 +17,9 @@
 # Titles waiting in a library without its own providers stay unmatched after a
 # plugin that knows them is installed or updated.
 ./internal/metadata TestMatchQueueFingerprintFollowsFallbackProvidersDB
+# A manual refresh during a storage outage runs until storage is back, and blocks
+# the server's other admin jobs.
+./internal/metadata TestManualRefreshTriesWaitingArtworkOnceDB
 # Two passes matching one new show at once leave an empty copy that holds its
 # episodes' provider IDs, so the real show keeps titles like "Episode 1".
 ./internal/metadata TestRebindDeletesSourceMatchedMeanwhileDB
