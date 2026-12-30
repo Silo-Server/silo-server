@@ -99,6 +99,8 @@ func TestMixedSearchFirstPageDB(t *testing.T) {
 	t.Cleanup(func() { batchEquivExec(t, pool, "DELETE FROM media_folders WHERE id=$1", second) })
 	batchEquivExec(t, pool, "INSERT INTO episode_libraries(episode_id,media_folder_id) VALUES ($1,$2)", id("bts-pilot"), second)
 	batchEquivExec(t, pool, "UPDATE episode_catalog_entries SET title='BTS Zulu' WHERE episode_id=$1 AND media_folder_id=$2", id("bts-pilot"), second)
+	// This title matches "BTS" by name and by alias. It must appear once.
+	batchEquivExec(t, pool, "INSERT INTO media_item_aliases(content_id,title,kind,provider) VALUES($1,'BTS World','alternate','fixture')", id("bts"))
 	repo := NewItemRepository(pool)
 	filter := AccessFilter{AllowedLibraryIDs: []int{library, second}}
 	// A short final page and a walk by cursor must list the same best
