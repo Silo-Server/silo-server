@@ -247,6 +247,41 @@ func TestBrowseLibraryAllowanceListsEachTitleOnceDB(t *testing.T) {
 	}
 }
 
+// A date-added page of one library takes its library check from the sort
+// join. Every other order still needs the check, so read each through the
+// cursor page and expect only that library's titles.
+func TestSingleLibraryCursorPagesStayInLibraryDB(t *testing.T) {
+	f := seedLibraryAllowanceCatalog(t)
+	executor := &QueryExecutor{Pool: f.repo.Pool()}
+	want := []string{f.prefix + "-m2", f.prefix + "-m5"}
+	for _, field := range []string{"added_at", "title", "year", "rating_imdb", "resolution", "release_date"} {
+		for _, order := range []string{"asc", "desc"} {
+			def := QueryDefinition{LibraryIDs: f.libraries[1:2], Match: "all", Sort: QuerySort{Field: field, Order: order}}
+			var got []string
+			var after *QueryCursor
+			for {
+				page, err := executor.PreviewCursorPage(t.Context(), def, AccessFilter{}, 1, after, true)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if page.Total != len(want) {
+					t.Errorf("%s %s: total %d, want %d", field, order, page.Total, len(want))
+				}
+				for _, item := range page.Items {
+					got = append(got, item.ContentID)
+				}
+				if after = page.Next; after == nil || len(got) > 10 {
+					break
+				}
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, want) {
+				t.Errorf("%s %s: titles %v, want %v", field, order, got, want)
+			}
+		}
+	}
+}
+
 // libraryAllowanceCatalog is the fixture of
 // TestBrowseLibraryAllowanceListsEachTitleOnceDB: libraries A and B are
 // allowed, C never is, and D is allowed or disabled per case.

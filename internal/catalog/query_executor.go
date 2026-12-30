@@ -604,8 +604,10 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		// The single-library date sort inner joins this membership. Repeating
 		// it as an EXISTS makes PostgreSQL underestimate the matches and sort
 		// the library. Counts omit the sort join and still need the test.
+		// Keep it for a title filter too: without it, a filter few titles
+		// match, such as one year, walks the library in date order.
 		sortScopesPage := baseRelation == mediaItemsBaseRelation && !isEpisodeCatalogScope(def.MediaScope) &&
-			e.pagesByDateAdded(def, libraryIDs) && len(access.DisabledLibraryIDs) == 0
+			filterWhere == "" && e.pagesByDateAdded(def, libraryIDs) && len(access.DisabledLibraryIDs) == 0
 		if !sortScopesPage {
 			conditions = append(conditions, libScopeWhere)
 			args = append(args, libScopeArgs...)

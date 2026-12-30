@@ -25,6 +25,20 @@ func TestAddedCursorChecksLibraryOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A filter few titles match must keep its own test on the page. Without
+	// it PostgreSQL walks the library by date looking for them.
+	filtered := def
+	filtered.Groups = []QueryGroup{{Match: "all", Rules: []QueryRule{{Field: "year", Op: "is", Value: 1995}}}}
+	if plan, err = executor.forCursorPage().buildPreviewPagePlan(filtered, access, 100, 0); err != nil {
+		t.Fatal(err)
+	}
+	filteredPage, _, err := plan.cursorSQL(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checks := strings.Count(filteredPage, "media_item_libraries"); checks != 2 {
+		t.Errorf("a page filtered by year names library membership %d times, want the sort join and the test", checks)
+	}
 	// The filter can first list candidate IDs for each arm of an OR.
 	// The title arm, like the count, has no sort join to scope it.
 	def.Match = "any"
