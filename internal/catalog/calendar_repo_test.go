@@ -51,17 +51,22 @@ func TestCalendarMarksFinaleOnlyInFinishedSeasonDB(t *testing.T) {
 		inLibrary      bool
 		synthetic      bool
 		undated        bool
-		date           time.Time
+		date           *time.Time // nil airs on airDate unless undated
 	}
 	type season struct {
 		number int
 		date   *time.Time
 	}
-	var today time.Time
-	if err := pool.QueryRow(ctx, `SELECT CURRENT_DATE`).Scan(&today); err != nil {
-		t.Fatalf("read CURRENT_DATE: %v", err)
+	currentDate := func(t *testing.T) time.Time {
+		t.Helper()
+		var date time.Time
+		if err := pool.QueryRow(ctx, `SELECT CURRENT_DATE`).Scan(&date); err != nil {
+			t.Fatalf("read CURRENT_DATE: %v", err)
+		}
+		return date
 	}
-	tomorrow := today.AddDate(0, 0, 1)
+	// Cases point at these, and each attempt sets them before seeding.
+	var today, tomorrow time.Time
 	airDate := time.Date(2020, time.January, 6, 0, 0, 0, 0, time.UTC)
 	past := airDate.AddDate(1, 0, 0)
 	future := time.Date(2999, time.January, 6, 0, 0, 0, 0, time.UTC)
@@ -74,28 +79,30 @@ func TestCalendarMarksFinaleOnlyInFinishedSeasonDB(t *testing.T) {
 	}{
 		{"running season with one known episode", showstatus.Returning, []episode{{season: 2, number: 1}}, nil, "S2E1 premiere"},
 		{"special season does not end a season", showstatus.Returning, []episode{{season: 1, number: 2}}, []season{{0, &past}}, "S1E2"},
-		{"later episode aired outside the window", showstatus.Returning, []episode{{season: 1, number: 1}, {season: 1, number: 2}, {season: 2, number: 1, date: past}}, nil, "S1E1 premiere, S1E2 finale"},
+		{"later episode aired outside the window", showstatus.Returning, []episode{{season: 1, number: 1}, {season: 1, number: 2}, {season: 2, number: 1, date: &past}}, nil, "S1E1 premiere, S1E2 finale"},
 		{"undated renewal", showstatus.Returning, []episode{{season: 2, number: 1}}, []season{{3, nil}}, "S2E1 premiere"},
 		{"future season premiere", showstatus.Returning, []episode{{season: 1, number: 7}}, []season{{2, &future}}, "S1E7"},
 		{"past season premiere without episodes", showstatus.Returning, []episode{{season: 1, number: 2}}, []season{{2, &past}}, "S1E2 finale"},
-		{"only unlisted episodes have aired in the later season", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, date: past, unlisted: true}, {season: 2, number: 2, date: future}}, []season{{2, &past}}, "S1E7"},
+		{"only unlisted episodes have aired in the later season", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, date: &past, unlisted: true}, {season: 2, number: 2, date: &future}}, []season{{2, &past}}, "S1E7"},
 		{"later season is unlisted", showstatus.Returning, []episode{{season: 1, number: 2}, {season: 2, number: 1, unlisted: true}}, nil, "S1E2"},
 		{"synthetic later season visible via episode_libraries", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, unlisted: true, inLibrary: true, synthetic: true}}, nil, "S1E7 finale, S2E1 premiere"},
-		{"synthetic later season listed episode aired outside window", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, synthetic: true, date: past}}, nil, "S1E7 finale"},
-		{"synthetic later season unlisted without file", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, unlisted: true, synthetic: true, date: past}}, nil, "S1E7"},
-		{"later season unlisted episode visible via episode_libraries", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, unlisted: true, inLibrary: true, date: past}}, nil, "S1E7 finale"},
-		{"synthetic later season airs today", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, synthetic: true, date: today}}, nil, "S1E7 finale"},
-		{"synthetic later season airs tomorrow", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, synthetic: true, date: tomorrow}}, nil, "S1E7"},
-		{"synthetic later season visible via episode_libraries but future", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, unlisted: true, inLibrary: true, synthetic: true, date: tomorrow}}, nil, "S1E7"},
+		{"synthetic later season listed episode aired outside window", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, synthetic: true, date: &past}}, nil, "S1E7 finale"},
+		{"synthetic later season unlisted without file", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, unlisted: true, synthetic: true, date: &past}}, nil, "S1E7"},
+		{"later season unlisted episode visible via episode_libraries", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, unlisted: true, inLibrary: true, date: &past}}, nil, "S1E7 finale"},
+		{"synthetic later season airs today", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, synthetic: true, date: &today}}, nil, "S1E7 finale"},
+		{"synthetic later season airs tomorrow", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, synthetic: true, date: &tomorrow}}, nil, "S1E7"},
+		{"synthetic later season visible via episode_libraries but future", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, unlisted: true, inLibrary: true, synthetic: true, date: &tomorrow}}, nil, "S1E7"},
 		{"synthetic later season undated", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, synthetic: true, undated: true}}, nil, "S1E7"},
 		{"empty later season premieres today", showstatus.Returning, []episode{{season: 1, number: 7}}, []season{{2, &today}}, "S1E7 finale"},
 		{"empty later season premieres tomorrow", showstatus.Returning, []episode{{season: 1, number: 7}}, []season{{2, &tomorrow}}, "S1E7"},
-		{"past season date ignored when season has only future episode", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, date: tomorrow}}, []season{{2, &past}}, "S1E7"},
+		{"past season date ignored when season has only future episode", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, date: &tomorrow}}, []season{{2, &past}}, "S1E7"},
 		{"past season date ignored when season has only undated episode", showstatus.Returning, []episode{{season: 1, number: 7}, {season: 2, number: 1, undated: true}}, []season{{2, &past}}, "S1E7"},
 		{"ended series", showstatus.Ended, []episode{{season: 1, number: 1}, {season: 1, number: 2}}, nil, "S1E1 premiere, S1E2 finale"},
 		{"canceled series", showstatus.Canceled, []episode{{season: 1, number: 2}}, nil, "S1E2 finale"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		attempt := func(t *testing.T) string {
+			today = currentDate(t)
+			tomorrow = today.AddDate(0, 0, 1)
 			seriesID := fmt.Sprintf("calendar-finale-%d", time.Now().UnixNano())
 			var folderID int
 			if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`, seriesID).Scan(&folderID); err != nil {
@@ -125,11 +132,10 @@ func TestCalendarMarksFinaleOnlyInFinishedSeasonDB(t *testing.T) {
 				}
 				var dateArg any
 				if !ep.undated {
-					d := ep.date
-					if d.IsZero() {
-						d = airDate
+					dateArg = airDate
+					if ep.date != nil {
+						dateArg = *ep.date
 					}
-					dateArg = d
 				}
 				exec(t, `INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title, air_date, unlisted)
 					VALUES ($1, $2, $3, $4, $5, $1, $6, $7)`,
@@ -154,8 +160,17 @@ func TestCalendarMarksFinaleOnlyInFinishedSeasonDB(t *testing.T) {
 				}
 				got = append(got, badges)
 			}
-			if joined := strings.Join(got, ", "); joined != tc.want {
-				t.Fatalf("calendar = %q, want %q", joined, tc.want)
+			return strings.Join(got, ", ")
+		}
+		t.Run(tc.name, func(t *testing.T) {
+			got := attempt(t)
+			// ListEvents reads CURRENT_DATE itself. If midnight passed after
+			// seeding, the fixtures were a day old, so seed again.
+			if !currentDate(t).Equal(today) {
+				got = attempt(t)
+			}
+			if got != tc.want {
+				t.Fatalf("calendar = %q, want %q", got, tc.want)
 			}
 		})
 	}
