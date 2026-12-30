@@ -288,8 +288,9 @@ or not the match is also as long as the chapter. Another chapter that became
 the file's intro since, as when a peer's `Opening` leaves, is not restored.
 
 The marker does not record which chapter it rejected. When `Intro` and
-`Opening Credits` are both displaced from the stored timing, either may be
-the one, so the scanner restores neither. A later match revises that
+`Opening Credits` both lie in the audio sample and are both displaced from
+the stored timing, either may be the one, so the scanner restores neither.
+A chapter past the sample was never compared. A later match revises that
 timing only if it is displaced from both as well, because a match can snap
 onto one of the two chapters and place it that way.
 

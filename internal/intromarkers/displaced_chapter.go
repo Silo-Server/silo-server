@@ -46,7 +46,7 @@ func (a *Analyzer) reconcileUnmatchedIntro(ctx context.Context, c Candidate, ope
 		if !ok && c.correctsCopy() {
 			return nil
 		}
-		if own, present, _ := c.correctionChapter(openingNamed); present && c.audioContradicts(own, a.config) {
+		if own, present := c.correctionChapter(openingNamed); present && c.audioContradicts(own, a.config) {
 			return nil
 		}
 	}
@@ -84,23 +84,29 @@ func (c Candidate) correctsCopy() bool {
 
 // A peer's Opening can come and go. Check both readings of the same
 // chapter list so a change in peers cannot hide a rejected chapter.
-// ambiguous reports that the readings give two chapters and the stored
-// timing is displaced from both, so either may be the one it rejected.
-func (c Candidate) correctionChapter(openingNamed bool) (chapter Segment, ok, ambiguous bool) {
+func (c Candidate) correctionChapter(openingNamed bool) (Segment, bool) {
 	audio := Segment{Start: *c.IntroStart, End: *c.IntroEnd}
 	own, ok := DetectChapterIntro(c.Chapters, false)
-	if !ok {
-		return own, false, false
+	if !ok || displacedChapter(own, audio) {
+		return own, ok
 	}
 	opening, found := DetectChapterIntro(c.Chapters, true)
-	openingDisplaced := found && displacedChapter(opening, audio)
-	if displacedChapter(own, audio) {
-		return own, true, openingDisplaced && opening != own
+	if found && (openingNamed || displacedChapter(opening, audio)) {
+		return opening, true
 	}
-	if found && (openingNamed || openingDisplaced) {
-		return opening, true, false
-	}
-	return own, true, false
+	return own, true
+}
+
+// mayCorrectEither reports whether a correction to audio may have rejected
+// either of two chapters: the readings correctionChapter checks differ, and
+// audio is displaced from both. A chapter outside the window was never
+// compared, so no correction rejected it.
+func (input fingerprintInput) mayCorrectEither(audio Segment) bool {
+	own, ok := DetectChapterIntro(input.Candidate.Chapters, false)
+	opening, found := DetectChapterIntro(input.Candidate.Chapters, true)
+	return ok && found && own != opening &&
+		windowCovers(input, own) && displacedChapter(own, audio) &&
+		windowCovers(input, opening) && displacedChapter(opening, audio)
 }
 
 // A forced refresh can run without Chromaprint. Keep a strong season match
@@ -121,21 +127,17 @@ func (input fingerprintInput) canCorrectChapter(shared Segment, openingNamed boo
 	}
 	chapter := Segment{Start: *c.IntroStart, End: *c.IntroEnd}
 	if c.holdsDisplacedCorrection() {
+		// A match can snap onto one of two chapters. Storing it would place a
+		// chapter the correction may have rejected, and hide that from the
+		// next run.
+		if input.mayCorrectEither(chapter) && !input.mayCorrectEither(shared) {
+			return false
+		}
 		// A later comparison can match only part of the theme. Check the
 		// duration against the authored chapter, or the last verified match
 		// when the original marker was a copy.
-		own, ok, ambiguous := c.correctionChapter(openingNamed)
-		if ok {
+		if own, ok := c.correctionChapter(openingNamed); ok {
 			chapter = own
-		}
-		if ambiguous {
-			// A match can snap onto one of the two chapters. Storing it would
-			// place a chapter the correction may have rejected, and hide that
-			// from the next run.
-			c.IntroStart, c.IntroEnd = &shared.Start, &shared.End
-			if _, _, ambiguous = c.correctionChapter(openingNamed); !ambiguous {
-				return false
-			}
 		}
 		return comparisonMayContradictChapter(input, chapter, shared) &&
 			math.Abs((shared.End-shared.Start)-(chapter.End-chapter.Start)) <= introClusterEdgeTolSeconds
@@ -165,9 +167,12 @@ func (input fingerprintInput) confirmedChapter(shared Segment, openingNamed bool
 	if !input.SilencesRead || !c.holdsDisplacedCorrection() || !c.marker(kindIntro).present() {
 		return Segment{}, false
 	}
+	if input.mayCorrectEither(Segment{Start: *c.IntroStart, End: *c.IntroEnd}) {
+		return Segment{}, false
+	}
 	chapter, ok := DetectChapterIntro(c.Chapters, openingNamed)
-	rejected, _, ambiguous := c.correctionChapter(openingNamed)
-	return chapter, ok && !ambiguous && chapter == rejected && comparisonMayContradictChapter(input, chapter, shared) &&
+	rejected, _ := c.correctionChapter(openingNamed)
+	return chapter, ok && chapter == rejected && comparisonMayContradictChapter(input, chapter, shared) &&
 		math.Abs(shared.Start-chapter.Start) <= anchorDisplacedSeconds
 }
 

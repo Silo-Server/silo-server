@@ -1030,7 +1030,7 @@ func (a *Analyzer) chapterMayPlaceIntro(ctx context.Context, candidate Candidate
 	}
 	if hasIntro && candidate.holdsDisplacedCorrection() {
 		// A refresh without audio must not reinstate a rejected copy.
-		own, _, _ := candidate.correctionChapter(opts.openingNamed[seasonGroupKey(candidate)])
+		own, _ := candidate.correctionChapter(opts.openingNamed[seasonGroupKey(candidate)])
 		return ok && !candidate.audioContradicts(own, a.config)
 	}
 	return !hasIntro || opts.forceExistingScanner

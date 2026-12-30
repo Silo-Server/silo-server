@@ -81,11 +81,15 @@ func TestOldFingerprintsDoNotReplaceAChapter(t *testing.T) {
 		{name: "a chapter that hides a rejected one does not return", stored: displaced(0, 60.2), reads: 4,
 			chapters: []models.MediaChapter{chapter("Intro", 6.5, 75), chapter("Part A", 75, 90), chapter("Opening Credits", 90, 152), chapter("Part B", 152, 1422)}},
 		{name: "the only chapter the correction can have rejected returns", stored: displaced(0, 60.2), want: placed(7, 67.3), reads: 4,
-			chapters: []models.MediaChapter{chapter("Intro", 7, 67.3), chapter("Part A", 67.3, 90), chapter("Opening Credits", 90, 170), chapter("Part B", 170, 1422)}},
+			chapters: []models.MediaChapter{chapter("Intro", 7, 67.3), chapter("Part A", 67.3, 85), chapter("Opening Credits", 85, 155), chapter("Part B", 155, 1422)}},
+		{name: "a chapter past the window cannot be the rejected one", stored: displaced(0, 58.733), want: placed(7, 67.3), reads: 4,
+			chapters: []models.MediaChapter{chapter("Intro", 7, 67.3), chapter("Part A", 67.3, 400), chapter("Opening Credits", 400, 459), chapter("Part B", 459, 1422)}},
 		// The theme snaps onto the Intro chapter, so storing it as a revised
 		// correction would place that chapter too.
 		{name: "a correction that may have rejected either of two chapters stays", stored: displaced(0, 55), reads: 4,
 			chapters: []models.MediaChapter{chapter("Intro", 7, 61), chapter("Part A", 61, 80), chapter("Opening Credits", 80, 139), chapter("Part B", 139, 1422)}},
+		{name: "a match displaced from both of two chapters revises the correction", stored: displaced(0, 56.5), want: theme, reads: 4,
+			chapters: []models.MediaChapter{chapter("Intro", 20, 76), chapter("Part A", 76, 80), chapter("Opening Credits", 80, 136), chapter("Part B", 136, 1422)}},
 
 		{name: "the chapter's file cannot be read", chapters: otherCut, stored: placed(30, 88), unreadable: map[int]error{2: offline}, want: theme, reads: 4},
 		{name: "half the season cannot be read", chapters: otherCut, stored: placed(30, 88), unreadable: map[int]error{3: offline, 4: offline}, want: theme, reads: 4},
