@@ -536,7 +536,7 @@ var adminSettingDefaults = map[string]string{
 	MetadataImageWorkersSettingKey:         "0",
 	"scanner.max_concurrent_libraries":     "1",
 	"scanner.max_concurrent_scoped":        "2",
-	"scanner.file_removal_grace":           "24h",
+	"scanner.file_removal_grace":           "7d",
 	"scanner.empty_trash_after_scan":       "true",
 	"scanner.realtime_monitoring":          "true",
 	"matcher.workers":                      "8",

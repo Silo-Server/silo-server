@@ -34,9 +34,11 @@ the membership: the video scan re-inserts memberships from present files, and
 the ebook and manga scans do not skip an unchanged file whose item has no
 membership in its library.
 
-The scanner's file removal grace (`scanner.file_removal_grace`, 24 hours by
-default) is how long a removal stays reversible. A replacement file, or the
-same file returning, within the grace restores the title as it was:
+The scanner's file removal grace (`scanner.file_removal_grace`) is how long a
+removal stays reversible. New servers start with 7 days. Servers set up before
+that default keep their stored value, 24 hours unless it was changed. Admins set
+it under Library & Metadata > Scanning. A replacement file, or the same file
+returning, within the grace restores the title as it was:
 
 - **Item hold.** Reconciliation does not delete an orphaned movie, series,
   audiobook, or ebook while any of its files was marked missing within the
@@ -98,6 +100,13 @@ dropped when the row is relinked to another title or library, and when the
 item is deleted: a later item with the same content ID is a new arrival. Only
 removals that leave a missing file behind are held, so relinking a present
 file to another title does not carry the old date over.
+
+`scanner.empty_trash_after_scan` (default `true`) controls whether a scan
+deletes missing file rows once the grace has passed. It also widens a scan of
+one folder, except in ebook libraries: when on, that scan checks every missing
+file in the library, so it can delete an expired title from another folder.
+When off, it checks only the titles in its own folder. Turning it off does not keep titles: a full library scan still deletes an
+orphaned item after the grace.
 
 The trash sweep (`FileRepository.DeleteMissingByFolder`) keeps the rows of an
 item that exists without any membership, whatever their age, except for movies

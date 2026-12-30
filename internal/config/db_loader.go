@@ -282,7 +282,7 @@ func LoadFromDB(m map[string]string) (*Config, error) {
 		return nil, err
 	}
 	cfg.Scanner.EmptyTrashAfterScan = emptyTrash
-	fileRemovalGrace, err := durationOr(m, "scanner.file_removal_grace", 24*time.Hour)
+	fileRemovalGrace, err := durationOr(m, "scanner.file_removal_grace", 7*24*time.Hour)
 	if err != nil {
 		return nil, err
 	}

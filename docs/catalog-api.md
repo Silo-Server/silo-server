@@ -948,7 +948,8 @@ cards exist. The catalog view reports the exact count.
 Replacing a title's file keeps its added date. A quality upgrade deletes the
 old release before importing the new one under a new name, so the title is
 briefly absent; if the replacement arrives within the server's file removal
-grace (24 hours by default), the title returns with its original added date
+grace (7 days on new servers; servers set up before that default keep their
+stored value, usually 24 hours), the title returns with its original added date
 and does not reappear at the top of recently added. See
 [missing files](architecture/missing-files.md).
 

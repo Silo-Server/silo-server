@@ -1192,6 +1192,16 @@ change. A library is monitored only while this setting, the library's own
 `realtime_monitoring` switch (see [libraries-api.md](libraries-api.md)), and the
 library itself are all on. The setting applies without a restart.
 
+`scanner.file_removal_grace` (default `7d`; servers set up before that default
+keep their stored value, usually `24h`) is how long a title whose files are
+missing can still come back with its collections and edits. It is hidden at once,
+and a scan after this time can delete it. The limit covers movies, series,
+audiobooks and ebooks; manga chapters and podcasts are deleted by the scan that
+finds their files missing. Movies and series with playback history in PostgreSQL
+are kept. The value is a duration such as `36h` or `7d`; `0`
+deletes in the same scan that finds the files missing. The setting applies after
+a restart. See [missing-files.md](architecture/missing-files.md).
+
 `access.unrated_content` (`hide` or `allow`, default `hide`) decides whether a
 profile with a content-rating ceiling sees titles that have no rating: an empty
 rating or an explicit marker such as `NR` or `Not Rated`. A rating the server

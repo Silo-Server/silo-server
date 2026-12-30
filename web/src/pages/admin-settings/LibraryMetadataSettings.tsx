@@ -24,6 +24,7 @@ import {
   undeclaredRatingSources,
 } from "./ratingSources";
 import { SaveBar } from "@/components/SaveBar";
+import { missingTitleGraceOptions } from "./missingTitleGrace";
 import {
   SUBTITLE_SYNC_EXECUTION_DEFAULT,
   hasUsableTranscodeNode,
@@ -84,7 +85,9 @@ const SCANNER_KEYS = [
 // admin here to turn it back on.
 const REALTIME_MONITORING_KEY = "scanner.realtime_monitoring";
 
-const SCANNING_GROUP_KEYS = [REALTIME_MONITORING_KEY, ...SCANNER_KEYS];
+const MISSING_TITLE_GRACE_KEY = "scanner.file_removal_grace";
+
+const SCANNING_GROUP_KEYS = [REALTIME_MONITORING_KEY, MISSING_TITLE_GRACE_KEY, ...SCANNER_KEYS];
 
 // Subtitle sync aligns a subtitle file that is already there, so it sits with
 // the other per-file analysis here rather than with the subtitle providers that
@@ -263,6 +266,16 @@ export default function LibraryMetadataSettings() {
               managedByEnv={form.envVar(REALTIME_MONITORING_KEY)}
             />
           )}
+          <SettingField
+            label={t("web.admin.settings.libraryMetadata.scanning.missingTitles.label")}
+            type="select"
+            description={t("web.admin.settings.libraryMetadata.scanning.missingTitles.description")}
+            value={form.getValue(MISSING_TITLE_GRACE_KEY) || "7d"}
+            onChange={(value) => form.setValue(MISSING_TITLE_GRACE_KEY, value)}
+            options={missingTitleGraceOptions(form.getPersistedValue(MISSING_TITLE_GRACE_KEY))}
+            restartRequired={restartKeys.has(MISSING_TITLE_GRACE_KEY)}
+            managedByEnv={form.envVar(MISSING_TITLE_GRACE_KEY)}
+          />
           <SettingField
             label={t("web.admin.settings.libraryMetadata.scanning.scannerWorkers.label")}
             type="number"

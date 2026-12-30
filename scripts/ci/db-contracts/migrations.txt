@@ -7,6 +7,10 @@
 ./migrations TestClearRetiredScannedMediaRootsPostgres
 ./migrations TestClearRetiredScannedMediaRootsSkipsWhenInUsePostgres
 
+# A new server keeps missing titles for 7 days. Raising the limit on a server
+# already set up would override its admin's choice.
+./migrations TestFileRemovalGraceNewInstallDefaultPostgres
+
 # Profile 10 Dolby Vision tracks scanned before profile 10 was mapped get the
 # range type a fresh scan stores; other tracks keep their values and order.
 ./migrations TestProfile10RangeTypeBackfillPostgres
