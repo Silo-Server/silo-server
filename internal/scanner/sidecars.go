@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
+	"github.com/Silo-Server/silo-server/internal/scanignore"
 )
 
 type walkListingsKey struct{}
@@ -229,6 +230,20 @@ func (l *walkListings) readAndRemember(dir string) ([]os.DirEntry, error) {
 	}
 	entries, err := fspath.ReadDir(dir)
 	if err == nil && l != nil {
+		l.set(dir, entries)
+	}
+	return entries, err
+}
+
+// readAncestor is readAndRemember for a directory whose ignore files are all
+// the caller needs. Of a large directory it returns nothing else
+// (scanignore.ListAncestor), and doesn't remember that as its listing.
+func (l *walkListings) readAncestor(dir string) ([]os.DirEntry, error) {
+	if entries, ok := l.get(dir); ok {
+		return entries, nil
+	}
+	entries, complete, err := scanignore.ListAncestor(dir)
+	if err == nil && complete {
 		l.set(dir, entries)
 	}
 	return entries, err
