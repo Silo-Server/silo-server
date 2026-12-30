@@ -1256,10 +1256,12 @@ func TestSendingBackALostHeroLocksNothingDB(t *testing.T) {
 			}
 		}
 	}
-	f.save(t, 0, nil, SectionOverrideWrite{SectionID: second.ID, Featured: new(true)})
-	check("second picked", second, second)
-	f.save(t, 0, nil, whole(first), off(second))
-	check("second gives the banner up", nil, first)
+	for what, others := range map[string][]SectionOverrideWrite{"": nil, "first moved, ": {{SectionID: first.ID, Position: new(5)}}} {
+		f.save(t, 0, nil, append(others, SectionOverrideWrite{SectionID: second.ID, Featured: new(true)})...)
+		check(what+"second picked", second, second)
+		f.save(t, 0, nil, whole(first), off(second))
+		check(what+"second gives the banner up", nil, first)
+	}
 
 	// First stays the hero by its own copy once the administrator picks second.
 	f.save(t, 0, nil, SectionOverrideWrite{SectionID: first.ID, Title: "Mine"})

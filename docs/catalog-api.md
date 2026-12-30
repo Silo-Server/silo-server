@@ -180,6 +180,7 @@ do not reach it. Its titles keep refreshing, and a collection row still follows 
 - Moving a row never locks it, and neither does losing the hero to another row.
 - A saved field equal to the row it changes is no change, so a client may send back every value it
   was shown. Undoing every change unlocks the row, and it then shows the server's current version.
+  On a row that is locked already, `featured: false` is a choice, also when another row had the hero.
 - If the administrator deletes or turns off a row, it leaves the page, locked or not.
 - Rows the profile built are never locked.
 

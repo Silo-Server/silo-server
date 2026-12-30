@@ -194,10 +194,12 @@ func (s *sectionSave) storedWrites() []userstore.SectionOverride {
 // a whole row from one that holds only what the profile changed.
 func (s *sectionSave) dropShownHeroes(page sections.SelectedPage, saved, written []userstore.SectionOverride) {
 	_, savedByRow := indexOverrides(saved)
+	// A row that was only moved has a lock without a copy: it is not locked.
+	locked := func(o userstore.SectionOverride) bool { return o.Lock != nil && o.Lock.Base != nil }
 	var shown []sections.ResolvedSection
 	for i := range written {
 		o := &written[i]
-		if o.SectionID == "" || o.Featured == nil || *o.Featured || o.ItemLimit == nil || savedByRow[o.SectionID].Lock != nil {
+		if o.SectionID == "" || o.Featured == nil || *o.Featured || o.ItemLimit == nil || locked(savedByRow[o.SectionID]) {
 			continue
 		}
 		if shown == nil {
