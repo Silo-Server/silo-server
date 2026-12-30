@@ -46,7 +46,7 @@ func (a *Analyzer) reconcileUnmatchedIntro(ctx context.Context, c Candidate, ope
 		if !ok && c.correctsCopy() {
 			return nil
 		}
-		if own, present := c.correctionChapter(openingNamed); present && c.audioContradicts(own, a.config) {
+		if own, present, _ := c.correctionChapter(openingNamed); present && c.audioContradicts(own, a.config) {
 			return nil
 		}
 	}
@@ -84,17 +84,23 @@ func (c Candidate) correctsCopy() bool {
 
 // A peer's Opening can come and go. Check both readings of the same
 // chapter list so a change in peers cannot hide a rejected chapter.
-func (c Candidate) correctionChapter(openingNamed bool) (Segment, bool) {
+// ambiguous reports that the readings give two chapters and the stored
+// timing is displaced from both, so either may be the one it rejected.
+func (c Candidate) correctionChapter(openingNamed bool) (chapter Segment, ok, ambiguous bool) {
 	audio := Segment{Start: *c.IntroStart, End: *c.IntroEnd}
 	own, ok := DetectChapterIntro(c.Chapters, false)
-	if !ok || displacedChapter(own, audio) {
-		return own, ok
+	if !ok {
+		return own, false, false
 	}
 	opening, found := DetectChapterIntro(c.Chapters, true)
-	if found && (openingNamed || displacedChapter(opening, audio)) {
-		return opening, true
+	openingDisplaced := found && displacedChapter(opening, audio)
+	if displacedChapter(own, audio) {
+		return own, true, openingDisplaced && opening != own
 	}
-	return own, true
+	if found && (openingNamed || openingDisplaced) {
+		return opening, true, false
+	}
+	return own, true, false
 }
 
 // A forced refresh can run without Chromaprint. Keep a strong season match
@@ -118,8 +124,18 @@ func (input fingerprintInput) canCorrectChapter(shared Segment, openingNamed boo
 		// A later comparison can match only part of the theme. Check the
 		// duration against the authored chapter, or the last verified match
 		// when the original marker was a copy.
-		if own, ok := c.correctionChapter(openingNamed); ok {
+		own, ok, ambiguous := c.correctionChapter(openingNamed)
+		if ok {
 			chapter = own
+		}
+		if ambiguous {
+			// A match can snap onto one of the two chapters. Storing it would
+			// place a chapter the correction may have rejected, and hide that
+			// from the next run.
+			c.IntroStart, c.IntroEnd = &shared.Start, &shared.End
+			if _, _, ambiguous = c.correctionChapter(openingNamed); !ambiguous {
+				return false
+			}
 		}
 		return comparisonMayContradictChapter(input, chapter, shared) &&
 			math.Abs((shared.End-shared.Start)-(chapter.End-chapter.Start)) <= introClusterEdgeTolSeconds
@@ -142,15 +158,16 @@ func (input fingerprintInput) canCorrectChapter(shared Segment, openingNamed boo
 // when shared starts where that chapter does. The correction is then wrong, as
 // when it was made on a fingerprint cached without silences: a studio logo
 // joined to the theme moves the match early at both ends. A chapter that is not
-// the one the correction rejected proves nothing about it.
+// the one the correction rejected proves nothing about it, so neither chapter is
+// restored when either may be that one.
 func (input fingerprintInput) confirmedChapter(shared Segment, openingNamed bool) (Segment, bool) {
 	c := input.Candidate
 	if !input.SilencesRead || !c.holdsDisplacedCorrection() || !c.marker(kindIntro).present() {
 		return Segment{}, false
 	}
 	chapter, ok := DetectChapterIntro(c.Chapters, openingNamed)
-	rejected, _ := c.correctionChapter(openingNamed)
-	return chapter, ok && chapter == rejected && comparisonMayContradictChapter(input, chapter, shared) &&
+	rejected, _, ambiguous := c.correctionChapter(openingNamed)
+	return chapter, ok && !ambiguous && chapter == rejected && comparisonMayContradictChapter(input, chapter, shared) &&
 		math.Abs(shared.Start-chapter.Start) <= anchorDisplacedSeconds
 }
 

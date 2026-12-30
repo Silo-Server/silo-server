@@ -287,6 +287,12 @@ correction rejected, the chapter fits, and the scanner restores it, whether
 or not the match is also as long as the chapter. Another chapter that became
 the file's intro since, as when a peer's `Opening` leaves, is not restored.
 
+The marker does not record which chapter it rejected. When `Intro` and
+`Opening Credits` are both displaced from the stored timing, either may be
+the one, so the scanner restores neither. A later match revises that
+timing only if it is displaced from both as well, because a match can snap
+onto one of the two chapters and place it that way.
+
 Both fallback and correction replace the observed scanner marker in one
 transaction. Under a row lock the writer checks the
 file identity, the previous marker and the chapter titles and bounds in
