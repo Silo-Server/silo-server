@@ -1873,7 +1873,8 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		// The files the match is about to read, fingerprinted now and again once
 		// it has read them (settle), so the record it stores describes what it
 		// read and not what a later edit left.
-		req.sidecarMatch = s.snapshotMatchSidecars(ctx, req, contentType, scopeFolderID, libraryRoots)
+		var sidecarsSeen *matchSidecars
+		req.sidecarMatch, sidecarsSeen = s.snapshotMatchSidecars(ctx, req, contentType, scopeFolderID, libraryRoots)
 		localHints := collectLocalIdentityHints(ctx, itemChain, searchQuery, req.recordedStaleProviderIDs)
 		if len(req.durableProviderIDs) > 0 {
 			// A stored item keeps its durable identity; local metadata for
@@ -1913,11 +1914,13 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			selectionHints = &hintsCopy
 		}
 		searchQuery = suppressTitleYearFallbackForTrustedIDs(searchQuery)
+		searchChain := itemChain
+		failedSearches := make(map[string]bool)
 		searchProviders := func(query SearchQuery, skipLocal bool) ([]SearchResult, bool) {
 			resultsForQuery := make([]SearchResult, 0)
 			remoteTransientError := false
-			prefetched, sentIDs := prefetchSearches(ctx, s.providerRPCLimiter(), itemChain, skipLocal, query)
-			for i, p := range itemChain {
+			prefetched, sentIDs := prefetchSearches(ctx, s.providerRPCLimiter(), searchChain, skipLocal, query)
+			for i, p := range searchChain {
 				sp, ok := eligibleSearchProvider(p, skipLocal)
 				if !ok {
 					continue
@@ -1939,6 +1942,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 					continue
 				}
 				if searchErr != nil {
+					failedSearches[p.Slug()] = !isProvider404(searchErr)
 					if !local && hasTransientMatchError([]error{searchErr}) {
 						remoteTransientError = true
 					}
@@ -2183,6 +2187,33 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				tryEnglishTitles(attempt)
 			}
 		}
+		// Every search so far sent the file's path and hash with the IDs. A
+		// provider that takes any of them for an ID to look up never gets to the
+		// title, so ask once more by title alone. Providers that just failed are
+		// left for the item's retry; one that doesn't know the file has not.
+		if titleIDs := withoutEphemeralProviderIDs(accumulatedIDs); !matched && titleSearchFallback && len(titleIDs) < len(accumulatedIDs) {
+			fileIDs := accumulatedIDs
+			accumulatedIDs = titleIDs
+			titleQuery := searchQuery
+			titleQuery.ProviderIDs = accumulatedIDs
+			searchChain = slices.DeleteFunc(slices.Clone(itemChain), func(p Provider) bool { return failedSearches[p.Slug()] })
+			titleResults, titleTransientErr := searchProviders(titleQuery, true)
+			remoteTransientErr = remoteTransientErr || titleTransientErr
+			if len(titleResults) > 0 {
+				tryAttempt(&matchAttempt{
+					hints: selectionHints, results: titleResults,
+					candidates: NormalizeCandidatesForLanguage(titleResults, contentType, searchQuery.Language),
+				}, searchQuery.Language)
+			}
+			if !matched {
+				// A provider may still look details up by the file.
+				for key, value := range fileIDs {
+					if isEphemeralProviderIDKey(key) {
+						accumulatedIDs[key] = value
+					}
+				}
+			}
+		}
 		// Retry when the episodes of such a result could not be checked, or when a
 		// provider that failed may have the preferred match. Any error but a 404
 		// counts: plugins can report an outage in words hasTransientMatchError
@@ -2209,9 +2240,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if retryProviderOnly {
 			matchDecision.Outcome = MatchOutcomeProviderTransient
 		}
-		if contentType == matchContentTypeMovie {
-			matchDecision.localMovieDigest = movieIdentityDigest(allResults)
-		}
+		matchDecision.storedIDs, matchDecision.sidecars = req.durableProviderIDs, sidecarsSeen
 		if trustedIDTypeMismatch {
 			matchDecision.Outcome = MatchOutcomeTrustedIDTypeMismatch
 		}
@@ -11425,6 +11454,13 @@ var ephemeralProviderIDKeys = map[string]struct{}{
 func isEphemeralProviderIDKey(key string) bool {
 	_, ok := ephemeralProviderIDKeys[strings.ToLower(strings.TrimSpace(key))]
 	return ok
+}
+
+// withoutEphemeralProviderIDs returns a copy of ids without the query-only keys.
+func withoutEphemeralProviderIDs(ids map[string]string) map[string]string {
+	external := copyMap(ids)
+	maps.DeleteFunc(external, func(key, _ string) bool { return isEphemeralProviderIDKey(key) })
+	return external
 }
 
 func copyMap(m map[string]string) map[string]string {

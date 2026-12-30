@@ -171,8 +171,10 @@ type MatchDecision struct {
 	// sidecar (NFO) the server could not read rather than by a provider, so
 	// the queue's message points at the share instead of a provider outage.
 	localSidecarUnreadable bool
-	// Local evidence from the search that produced this movie decision.
-	localMovieDigest string
+	// storedIDs are the provider IDs the item had when the match began, and
+	// sidecars the files the match was about to read (failedMatchDigest).
+	storedIDs map[string]string
+	sidecars  *matchSidecars
 }
 
 type MatchDecisionCandidate struct {
@@ -189,6 +191,8 @@ type MatchFailure struct {
 	Kind     MatchOutcome
 	Message  string
 	Decision *MatchDecision
+	// inputDigest is the matchInputDigest of the failed match.
+	inputDigest string
 }
 
 // MatchOutcome is the stable matcher/queue failure taxonomy exposed in
