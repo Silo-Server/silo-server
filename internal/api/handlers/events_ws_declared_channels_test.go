@@ -253,7 +253,7 @@ func TestUserStateMarkerOnSubscription(t *testing.T) {
 	for _, event := range []evt.Envelope{
 		{Channel: evt.ChannelUserState, UserID: 7, ProfileID: "b"},
 		{Channel: evt.ChannelUserState, UserID: 8, ProfileID: "a"},
-		{Channel: evt.ChannelCatalog, UserID: 7, ProfileID: "a"},
+		{Channel: evt.ChannelJobs, UserID: 7, ProfileID: "a"},
 	} {
 		if err := h.Events.hub.Publish(t.Context(), event); err != nil {
 			t.Fatal(err)
@@ -263,7 +263,15 @@ func TestUserStateMarkerOnSubscription(t *testing.T) {
 		t.Fatal("a different viewer or channel invalidated Home")
 	}
 	publishUserStateEvent(t.Context(), h.Events.hub, 7, "a", "movie-1", "", "progress", userStateEventState{})
-	if declared() == initial {
+	progressed := declared()
+	if progressed == initial {
 		t.Fatal("a progress change left the opening layout current")
+	}
+	// Home lists the catalog, and a socket gets no snapshot of what it missed.
+	if err := h.Events.hub.Publish(t.Context(), evt.Envelope{Channel: evt.ChannelCatalog, Event: "library.item_added"}); err != nil {
+		t.Fatal(err)
+	}
+	if declared() == progressed {
+		t.Fatal("a title added to a library left the opening layout current")
 	}
 }

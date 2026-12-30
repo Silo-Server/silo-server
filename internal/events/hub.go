@@ -219,8 +219,13 @@ func (h *Hub) publishLocal(env Envelope) {
 	defer h.mu.Unlock()
 	// Both locally published and relayed events pass here, including events
 	// that arrive before a socket opens or while its buffer is full.
-	if env.Channel == ChannelUserState {
+	switch env.Channel {
+	case ChannelUserState:
 		delete(h.userStateMarkers, viewer{env.UserID, env.ProfileID})
+	case ChannelCatalog:
+		// Any Home can list the changed title, and the catalog channel sends
+		// no snapshot to a socket that opens after the event.
+		clear(h.userStateMarkers)
 	}
 	for sub := range h.subscribers {
 		select {
