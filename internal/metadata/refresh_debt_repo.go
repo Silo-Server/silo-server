@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -455,13 +456,20 @@ func (r *RefreshDebtRepository) RestartTerminalEpisodeDebt(
 	return nil
 }
 
-// ResetItemAttempts starts an item's attempt count over. The debt sync that
-// follows the write sets the row's schedule from the new count.
+// ResetItemAttempts is resetItemAttemptsTx on its own.
 func (r *RefreshDebtRepository) ResetItemAttempts(ctx context.Context, contentID string) error {
 	if err := r.requireConfigured(); err != nil {
 		return err
 	}
-	if _, err := r.pool.Exec(ctx, `
+	return resetItemAttemptsTx(ctx, r.pool, contentID)
+}
+
+// resetItemAttemptsTx starts an item's attempt count over. The debt sync that
+// follows the write sets the row's schedule from the new count.
+func resetItemAttemptsTx(ctx context.Context, db interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}, contentID string) error {
+	if _, err := db.Exec(ctx, `
 		UPDATE metadata_refresh_debt SET attempt_count = 0, updated_at = NOW()
 		WHERE target_type = 'item' AND content_id = $1 AND attempt_count > 0
 	`, contentID); err != nil {

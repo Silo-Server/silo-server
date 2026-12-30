@@ -3808,15 +3808,6 @@ func (s *MetadataService) mergeAndPersist(
 	// answers it fetches supply the claims again. Ids read from the book's own
 	// files are not the match's and stay (DeleteWorkClaimsTx).
 	clearsWorkClaims := resetsRow || corrected || (req.Mode == ModeIdentify && bookid.HasWorkIDs(item.Type))
-	// Refresh attempts spent on the previous match must not park the new one.
-	// They go before the new identity is stored, because a retry afterwards is
-	// no correction. A correction covers only TMDB, TVDB and IMDb IDs, so any
-	// Identify counts, which includes books.
-	if (req.Mode == ModeIdentify || req.identityCorrection) && s.refreshDebtRepo != nil {
-		if err := s.refreshDebtRepo.ResetItemAttempts(ctx, contentID); err != nil {
-			return nil, err
-		}
-	}
 	// A correction empties what it keeps outside the item row. The credits go
 	// before the new identity is stored: afterwards a retry is no correction,
 	// and nothing would clear them. Credits the new match does list replace the
@@ -3844,10 +3835,13 @@ func (s *MetadataService) mergeAndPersist(
 		len(durableIDs) == 0,
 		contentType,
 		itemWriteSteps{
-			sidecar:            sidecarRecord,
-			movieFileID:        req.movieFileID,
-			fieldsOnly:         req.writesFieldsOnly(),
-			identityChosen:     req.Mode == ModeIdentify,
+			sidecar:        sidecarRecord,
+			movieFileID:    req.movieFileID,
+			fieldsOnly:     req.writesFieldsOnly(),
+			identityChosen: req.Mode == ModeIdentify,
+			// A correction covers only TMDB, TVDB and IMDb IDs, so any Identify
+			// counts, which includes books.
+			resetAttempts:      (req.Mode == ModeIdentify || req.identityCorrection) && s.refreshDebtRepo != nil,
 			clearLocalizations: clearLocalizations,
 			clearChildEdits:    replacesShow,
 			resetLocks:         resetsRow,
@@ -4204,6 +4198,9 @@ type itemWriteSteps struct {
 	// absent or a skeleton (writeItemWithMatchRecord).
 	sidecar        *matchSidecars
 	identityChosen bool
+	// resetAttempts starts the refresh attempts over, on whichever row the
+	// write lands: those spent on the previous match must not park the new one.
+	resetAttempts bool
 	// clearLocalizations empties the localized text and artwork a correction
 	// replaces (ClearMatchText); nil leaves them.
 	clearLocalizations *localizationClear
@@ -4261,6 +4258,11 @@ func (s *MetadataService) persistItemAndProviderIDs(
 	// stays as it was and a retry is still a correction that clears.
 	if lc := steps.clearLocalizations; lc != nil && s.itemLocalizationRepo != nil {
 		if err := s.itemLocalizationRepo.ClearMatchText(ctx, item.ContentID, lc.keepText); err != nil {
+			return "", err
+		}
+	}
+	if steps.resetAttempts {
+		if err := s.refreshDebtRepo.ResetItemAttempts(ctx, item.ContentID); err != nil {
 			return "", err
 		}
 	}
@@ -4424,6 +4426,11 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 	// (identify_sticky.go).
 	if steps.identityChosen {
 		if err := catalog.MarkIdentityChosenTx(ctx, tx, item.ContentID); err != nil {
+			return err
+		}
+	}
+	if steps.resetAttempts {
+		if err := resetItemAttemptsTx(ctx, tx, item.ContentID); err != nil {
 			return err
 		}
 	}

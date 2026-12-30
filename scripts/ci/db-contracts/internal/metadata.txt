@@ -31,3 +31,6 @@
 
 # A live TV image missing from storage is fetched again.
 ./internal/metadata TestArtworkReconcileClearsAMissingTVImageDB
+# A new match restarts the refresh attempts only if it is saved, on the item
+# that keeps the row.
+./internal/metadata TestPersistMarksIdentityWithTheIdentityWritePostgres
