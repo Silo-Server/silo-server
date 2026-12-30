@@ -390,7 +390,9 @@ func (h *TVAdminHandler) PutAdminTVScheduleRule(ctx context.Context, channelID s
 	h.events.ScheduleChanged(ctx, changedTVSchedules([]string{channelID}, rebuilt))
 	warnings := outcome.warnings()
 	if replacement.ProgramID != "" && slices.Contains(warnings, tv.WarningScheduleNotBuilt) {
-		warnings = append(warnings, tv.WarningOnAirKept)
+		if _, err := h.repo.ProgramOnAir(ctx, channelID, h.now()); err == nil {
+			warnings = append(warnings, tv.WarningOnAirKept)
+		}
 	}
 	if outcome.result.Replaced != nil {
 		h.endViewers(ctx, *outcome.result.Replaced, edit.ActorID)

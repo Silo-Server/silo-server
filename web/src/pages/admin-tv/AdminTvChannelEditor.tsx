@@ -224,17 +224,18 @@ function ChannelBuilder({
   // order the save stores.
   const [firstSeed] = useState(randomSeed);
   // Libraries the rule names that no longer exist. Only a list read since the
-  // page opened says so: an older one may lack a library that is merely new.
+  // rule was says so: an older one may lack a library that is merely new.
+  const [ruleReadAt, setRuleReadAt] = useState(() => Date.now());
+  const listIsNewer = libraries.isSuccess && libraries.dataUpdatedAt >= ruleReadAt;
   const unlisted = libraries.data
     ? rule.filter.library_ids.filter((id) => !libraries.data.some((library) => library.id === id))
     : [];
-  const mustReread = unlisted.length > 0 && !libraries.isFetchedAfterMount;
+  const mustReread = unlisted.length > 0 && !listIsNewer;
   const rereadLibraries = libraries.refetch;
   useEffect(() => {
-    // The read under way as the page opens will do.
-    if (mustReread) void rereadLibraries({ cancelRefetch: false });
+    if (mustReread) void rereadLibraries();
   }, [mustReread, rereadLibraries]);
-  const goneLibraries = libraries.isFetchedAfterMount && libraries.isSuccess ? unlisted : [];
+  const goneLibraries = listIsNewer ? unlisted : [];
   const allLibrariesGone =
     goneLibraries.length > 0 && goneLibraries.length === rule.filter.library_ids.length;
   const [warnings, setWarnings] = useState<AdminTvWarning[]>([]);
@@ -250,6 +251,8 @@ function ChannelBuilder({
     null,
   );
   const asking = useSingleFlight();
+  // Counts the questions asked, and moves on when the edits one is about are discarded.
+  const asked = useRef(0);
   // An edit made while a save runs, or asks what is on, would be lost.
   const locked = busy || asking.pending;
   // Edits are discarded with the page: nothing is saved once it is left.
@@ -446,7 +449,9 @@ function ChannelBuilder({
   /** After a conflict: the latest record, with the admin's own edits kept. */
   async function reloadLatest() {
     const moved = await reload();
-    if (moved) setReloaded(carryOver(moved.previous, moved.latest));
+    if (!moved) return;
+    setRuleReadAt(Date.now());
+    setReloaded(carryOver(moved.previous, moved.latest));
   }
 
   function resetTo(saved: AdminTvChannel) {
@@ -477,11 +482,12 @@ function ChannelBuilder({
   }
 
   async function askAboutOnAir(id: string) {
+    const ask = ++asked.current;
     const now = await asking.run(() =>
       // Not known, the program stays on, as it does without an answer.
       getAdminTvChannelOnAir(id, { profileContext: authority }).catch(() => null),
     );
-    if (now === undefined || !onPage.current) return;
+    if (now === undefined || !onPage.current || ask !== asked.current) return;
     if (now?.program) setOnAir({ program: now.program, viewers: now.viewer_count });
     else await write();
   }
@@ -729,6 +735,7 @@ function ChannelBuilder({
           label={t("web.admin.tv.builder.save.label")}
           onSave={save}
           onDiscard={() => {
+            asked.current += 1;
             resetTo(channel);
             clearError();
             topRef.current?.focus();

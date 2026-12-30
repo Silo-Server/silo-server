@@ -34,7 +34,7 @@ vi.mock("@/hooks/queries/admin/libraries", () => ({
     data: [{ id: 3, name: "Films", type: "movies" }],
     isError: false,
     isSuccess: true,
-    isFetchedAfterMount: true,
+    dataUpdatedAt: Number.MAX_SAFE_INTEGER,
   }),
 }));
 const library = vi.hoisted(() => ({ failed: false, refetch: vi.fn() }));
