@@ -32,9 +32,20 @@ import (
 // computed fingerprint.
 const unsettledSidecarFingerprint = "unsettled"
 
+// matchedBeforeDigest is the folder digest of the record a match leaves for a
+// film that was already matched. The next check then applies files nobody has
+// edited, so it keeps what such a match keeps: the film's identity, whatever ID
+// the files declare, and text that can come from another library or an admin
+// (textFromElsewhere). It is not a hex digest, so it never equals a folder's.
+const matchedBeforeDigest = "matched-before"
+
 // sidecarRecheckMark precedes the mark recheckJoinedMovie adds to a movie's
 // stored fingerprint. No computed fingerprint contains it.
 const sidecarRecheckMark = "+"
+
+// sidecarReapplyMark is that mark when the version's match also wrote to the
+// movie, so the check applies the files even if they are the same ones.
+const sidecarReapplyMark = sidecarRecheckMark + "reapply:"
 
 // appliedFingerprint is the stored fingerprint without a mark.
 func (r localSidecarRecord) appliedFingerprint() string {

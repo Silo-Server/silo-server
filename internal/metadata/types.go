@@ -115,6 +115,9 @@ type ProcessRequest struct {
 	// ones, and like an enrichment write it leaves identity, refresh
 	// bookkeeping, videos, seasons and episodes alone.
 	localReapply bool
+	// localFillEmpty makes a local re-apply fill only the item's empty fields,
+	// like the match of an already matched item. Local artwork still applies.
+	localFillEmpty bool
 	// fallback is the fallback-language text processInternal fetched for the
 	// gaps its providers left; mergeAndPersist applies it to a base-row write.
 	fallback *fallbackText

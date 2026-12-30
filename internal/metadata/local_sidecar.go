@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanner"
@@ -322,7 +323,9 @@ func (s *MetadataService) CheckLocalSidecarTarget(ctx context.Context, targetTyp
 			return currentID, err
 		}
 		previous, ok := stored[contentID]
-		if !ok || !localMediaReachable(content) {
+		// A film matched before its folder was saved waits for the scan's
+		// check: until then its files are incomplete and prove no edit.
+		if !ok || previous.FolderDigest == matchedBeforeDigest || !localMediaReachable(content) {
 			continue
 		}
 		item, err := s.itemRepo.GetByID(ctx, contentID)
@@ -798,6 +801,11 @@ func (s *MetadataService) checkLocalItemSidecarsWithSources(
 		Fingerprint:  emptySidecarFingerprint,
 		FolderDigest: folderDigest,
 	}
+	if folderDigest == matchedBeforeDigest {
+		// A check that did not list the whole folder keeps the stored digest,
+		// but the mark goes with the first check: a later change is an edit.
+		record.FolderDigest = ""
+	}
 	if len(sources) == 0 {
 		// Only the seasons or episodes take local metadata; the record keeps
 		// the folder digest, and no fingerprint or identity baseline, so a
@@ -821,7 +829,7 @@ func (s *MetadataService) checkLocalItemSidecarsWithSources(
 		// baseline replaces it under the item's lock, so concurrent checks
 		// store one, and the scheduled check stores it too.
 		return s.reapplyChangedLocalItem(ctx, item, sources, record)
-	case previous.appliedFingerprint() == record.Fingerprint:
+	case previous.appliedFingerprint() == record.Fingerprint && previous.FolderDigest != matchedBeforeDigest && !strings.Contains(previous.Fingerprint, sidecarReapplyMark):
 		record.ProviderIDs = previous.ProviderIDs
 		return record, localReapplyNone, nil
 	}
@@ -881,11 +889,32 @@ func (s *MetadataService) reapplyChangedLocalItem(
 		}
 		return record, localReapplyRecorded, s.storeLockedItemRecord(ctx, item, record, previous, localReapplyRecorded)
 	}
-	if previous.appliedFingerprint() == record.Fingerprint {
-		record.ProviderIDs = previous.ProviderIDs
-		return record, localReapplyNone, nil
+	matchedBefore := previous.FolderDigest == matchedBeforeDigest
+	joined := strings.Contains(previous.Fingerprint, sidecarRecheckMark)
+	unchanged := previous.appliedFingerprint() == record.Fingerprint
+	elsewhere := false
+	if matchedBefore || joined {
+		if elsewhere, err = s.textFromElsewhere(ctx, item.ContentID, record.FolderID); err != nil {
+			return record, localReapplyNone, err
+		}
 	}
-	outcome, declared, err := s.reapplyLocalItem(ctx, record.FolderID, item, sources, req, imageReq, previous.ProviderIDs)
+	reapply := strings.Contains(previous.Fingerprint, sidecarReapplyMark) && record.Fingerprint != emptySidecarFingerprint && !elsewhere
+	if unchanged && !reapply {
+		record.ProviderIDs = previous.ProviderIDs
+		if !matchedBefore {
+			return record, localReapplyNone, nil
+		}
+		return record, localReapplyRecorded, s.storeLockedItemRecord(ctx, item, record, previous, localReapplyRecorded)
+	}
+	// Files that came into view because a version joined are no edit, so an ID
+	// they declare does not make the film another one.
+	previousIDs, fillEmpty := previous.ProviderIDs, matchedBefore && elsewhere
+	if matchedBefore || (joined && !contentid.IsLocal(item.ContentID)) {
+		if previousIDs, err = s.localDeclaredProviderIDs(ctx, sources, req); err != nil {
+			return record, localReapplyNone, err
+		}
+	}
+	outcome, declared, err := s.reapplyLocalItem(ctx, record.FolderID, item, sources, req, imageReq, previousIDs, fillEmpty)
 	if err != nil {
 		return record, localReapplyNone, err
 	}
@@ -909,6 +938,19 @@ func (s *MetadataService) reapplyChangedLocalItem(
 		}
 	}
 	return record, outcome, s.storeLockedItemRecord(ctx, item, record, previous, outcome)
+}
+
+// textFromElsewhere reports whether a matched item's text can come from
+// another library's files or from an admin's Identify choice.
+func (s *MetadataService) textFromElsewhere(ctx context.Context, contentID string, folderID int) (bool, error) {
+	libraries, _, err := s.localSidecars.ItemArtworkState(ctx, contentID)
+	if err != nil {
+		return false, err
+	}
+	if slices.ContainsFunc(libraries, func(id int) bool { return id != folderID }) {
+		return true, nil
+	}
+	return s.identityChosen(ctx, contentID)
 }
 
 // storeLockedItemRecord stores an item's record under its lock. Until

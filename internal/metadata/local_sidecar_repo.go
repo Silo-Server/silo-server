@@ -345,16 +345,21 @@ func writeItemWithMatchRecord(ctx context.Context, tx pgx.Tx, record localSideca
 	if err := upsert(); err != nil {
 		return false, err
 	}
+	onConflict := localSidecarReplace
 	if !provisional {
 		if isSeries {
 			return false, nil
 		}
-		return false, recheckJoinedMovie(ctx, tx, record.FolderID, record.ContentID, true)
+		if err := recheckJoinedMovie(ctx, tx, record.FolderID, record.ContentID, true); err != nil {
+			return false, err
+		}
+		record.FolderDigest = matchedBeforeDigest
+		onConflict = `DO NOTHING`
 	}
-	if err := storeRecords(ctx, tx, []localSidecarRecord{record}, localSidecarReplace); err != nil {
+	if err := storeRecords(ctx, tx, []localSidecarRecord{record}, onConflict); err != nil {
 		return false, err
 	}
-	return true, nil
+	return provisional, nil
 }
 
 // recheckJoinedMovie makes a library's next check look at a matched movie's
@@ -365,9 +370,8 @@ func writeItemWithMatchRecord(ctx context.Context, tx pgx.Tx, record localSideca
 // When the version's match also wrote to the movie (matched), the check applies
 // the files even if they are the same ones. The match read only its own
 // version's files, so it can have added the providers' lists to those of an NFO
-// beside another version, or replaced that version's artwork. An admin's
-// Identify or the files of another library can have chosen other text over the
-// same files, so for such a movie only changed files apply.
+// beside another version, or replaced that version's artwork. The check itself
+// asks whether other text was chosen meanwhile (textFromElsewhere).
 //
 // The mark is part of the fingerprint and differs each time, so a check that
 // read the record before the version joined does not replace it.
@@ -376,19 +380,12 @@ func recheckJoinedMovie(ctx context.Context, db interface {
 }, folderID int, contentID string, matched bool) error {
 	_, err := db.Exec(ctx, `
 		UPDATE local_sidecar_fingerprints l SET
-			folder_digest = '',
-			fingerprint = CASE
-				WHEN $3 AND split_part(l.fingerprint, $6, 1) <> $4 AND mi.identity_chosen_at IS NULL AND NOT EXISTS (
-					SELECT 1 FROM local_sidecar_fingerprints o
-					WHERE o.content_id = l.content_id AND o.target_type = 'item' AND o.media_folder_id <> l.media_folder_id
-					  AND split_part(o.fingerprint, $6, 1) NOT IN ('', $4)
-				) THEN $5
-				ELSE split_part(l.fingerprint, $6, 1)
-			END || $6 || gen_random_uuid()
-		FROM media_items mi
-		WHERE mi.content_id = l.content_id AND l.fingerprint <> ''
+			folder_digest = CASE WHEN l.folder_digest = $6 THEN l.folder_digest ELSE '' END,
+			fingerprint = split_part(l.fingerprint, $4, 1)
+				|| CASE WHEN $3 OR strpos(l.fingerprint, $5) > 0 THEN $5 ELSE $4 END || gen_random_uuid()
+		WHERE l.fingerprint <> ''
 		  AND l.content_id = $1 AND l.target_type = 'item' AND l.media_folder_id = $2`,
-		contentID, folderID, matched, emptySidecarFingerprint, unsettledSidecarFingerprint, sidecarRecheckMark)
+		contentID, folderID, matched, sidecarRecheckMark, sidecarReapplyMark, matchedBeforeDigest)
 	if err != nil {
 		return fmt.Errorf("marking the local files of %s for a check: %w", contentID, err)
 	}
