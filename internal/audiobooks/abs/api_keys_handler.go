@@ -141,6 +141,9 @@ func (h *Handler) handleCreateAPIKey(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, ErrAdminForbidden):
 		writeABSStatus(w, http.StatusForbidden)
 		return
+	case errors.Is(err, ErrAdminSecondFactor):
+		http.Error(w, "this account uses two-step sign-in; create the API key in Silo instead", http.StatusForbidden)
+		return
 	case errors.Is(err, ErrCallerSignedOut):
 		unauthorized(w)
 		return

@@ -223,6 +223,9 @@ var (
 	ErrAdminForbidden = errors.New("refused by the owner rules")
 	// ErrCurrentPassword: the current password given is wrong.
 	ErrCurrentPassword = errors.New("current password incorrect")
+	// ErrAdminSecondFactor: the actor uses two-step sign-in, which an
+	// Audiobookshelf sign-in cannot prove, so it hands out no access.
+	ErrAdminSecondFactor = errors.New("the acting account uses two-step sign-in")
 	// ErrCallerSignedOut: the request's own sign-in was revoked while it ran.
 	ErrCallerSignedOut = errors.New("the request's sign-in was revoked")
 )

@@ -68,6 +68,18 @@ func TestABSAdminAPIKeysDB(t *testing.T) {
 		t.Fatalf("deleting it again: err %v, want not found", err)
 	}
 
+	// An administrator with two-step sign-in cannot prove its second step
+	// here, so this surface mints them nothing, for anybody.
+	stepped := adminTestAccount(t, pool, users, models.RoleAdmin, "")
+	if _, err := pool.Exec(ctx, `INSERT INTO auth_second_factor_accounts (user_id, enrolled) VALUES ($1, true)`, stepped.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []int{stepped.ID, member.ID} {
+		if _, secret, err := store.CreateAPIKey(ctx, strconv.Itoa(stepped.ID), strconv.Itoa(target), "x"); !errors.Is(err, abs.ErrAdminSecondFactor) || secret != "" {
+			t.Fatalf("an enrolled administrator minting for %d: %v", target, err)
+		}
+	}
+
 	// Minting re-checks the request's own sign-in in its transaction: the
 	// admin's access token, or the API key it used, revoked after the
 	// request authenticated refuses the key.

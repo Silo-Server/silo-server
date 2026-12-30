@@ -530,6 +530,9 @@ func mapAuthError(err error) error {
 		return err
 	}
 	switch {
+	case errors.Is(err, auth.ErrSecondFactorRequired):
+		return &HTTPError{StatusCode: http.StatusUnauthorized,
+			Message: "This account uses two-step sign-in. Sign in with Quick Connect instead of your password."}
 	case errors.Is(err, passwordhash.ErrBusy):
 		// Never a wrong password: mapLoginError answers 503.
 		return err
