@@ -244,7 +244,7 @@ func (s *Service) openKeySessionTx(ctx context.Context, tx pgx.Tx, user *models.
 		session.DeviceName = clientmetadata.GrantedAppLabel(key.Name)
 		session.DevicePlatform = ""
 	}
-	if err := s.sessions.createWithQuerier(ctx, tx, session); err != nil {
+	if err := s.sessions.createWithQuerier(ctx, tx, proofOf(EvidenceAppKey), session); err != nil {
 		return nil, fmt.Errorf("creating key session: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE auth_device_keys SET last_used_at = clock_timestamp() WHERE id = $1`, key.ID); err != nil {

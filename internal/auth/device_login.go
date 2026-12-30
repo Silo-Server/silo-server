@@ -1180,7 +1180,12 @@ func (s *DeviceLoginService) poll(ctx context.Context, deviceCode, bindingSecret
 		}
 	}
 	sessionID, sessionExpiresAt := session.ID, session.ExpiresAt
-	if err := s.sessions.createWithQuerier(ctx, tx, session); err != nil {
+	evidence := EvidenceDeviceLogin
+	if session.OpenedVia == models.SessionOpenedDemo {
+		// Approved from a demo session, so it is one too.
+		evidence = EvidenceDemo
+	}
+	if err := s.sessions.createWithQuerier(ctx, tx, proofOf(evidence), session); err != nil {
 		return nil, err
 	}
 	// The session keeps whether its approver may manage the account's keys;

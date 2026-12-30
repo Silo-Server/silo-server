@@ -359,6 +359,10 @@ const (
 	ActionPasswordResetCompleted   = "user.password_reset_completed"
 	ActionPasswordChanged          = "user.password_changed"
 	ActionPasswordAdded            = "user.password_added"
+	ActionSecondFactorAdded        = "user.second_factor_added"
+	ActionSecondFactorRemoved      = "user.second_factor_removed"
+	ActionRecoveryCodesRegenerated = "user.recovery_codes_regenerated"
+	ActionRecoveryCodeUsed         = "user.recovery_code_used"
 	ActionLoginSessionRevoked      = "user.login_session_revoked"
 	ActionLoginSessionsRevoked     = "user.login_sessions_revoked"
 	ActionDeviceKeyApproved        = "user.device_key_approved"
@@ -464,6 +468,7 @@ func Actions() []string {
 	return []string{"user.created", "user.updated", "user.deleted", "access_group.created", "access_group.updated", "access_group.deleted",
 		ActionImpersonationStarted, ActionImpersonationEnded, ActionOwnershipTransferred,
 		ActionPasswordResetLinkCreated, ActionPasswordResetCompleted, ActionPasswordChanged, ActionPasswordAdded,
+		ActionSecondFactorAdded, ActionSecondFactorRemoved, ActionRecoveryCodesRegenerated, ActionRecoveryCodeUsed,
 		ActionLoginSessionRevoked, ActionLoginSessionsRevoked, ActionDeviceKeyApproved, ActionDeviceKeyDenied,
 		ActionDeviceKeyRevoked, ActionPersonKeyRevoked, ActionApprovalBindingChanged,
 		ActionAppKeysEnrolled, ActionPersonKeyReplaced, ActionAppCodeIssued, ActionDeviceSignInPreapproved,

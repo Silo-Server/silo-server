@@ -132,14 +132,22 @@ func (r *SessionRepository) Create(ctx context.Context, session models.AuthSessi
 // provided exec-capable database handle so callers can participate in an
 // existing transaction (insertSession). The session must record how it was
 // opened (OpenedVia); one that does not is errSessionOriginMissing and is not
-// written.
+// written. proof states what proved the person and must fit it (errSignInProof).
 func (r *SessionRepository) createWithQuerier(
 	ctx context.Context,
 	db sessionExecQuerier,
+	proof SignInProof,
 	session models.AuthSession,
 ) error {
 	if session.OpenedVia == "" {
 		return errSessionOriginMissing
+	}
+	if err := proof.check(session.OpenedVia); err != nil {
+		return err
+	}
+	session.SignInEvidence = string(proof.Evidence)
+	if !proof.SecondFactorAt.IsZero() {
+		session.SecondFactorAt = &proof.SecondFactorAt
 	}
 	return r.insertSession(ctx, db, session)
 }
@@ -172,8 +180,8 @@ func (r *SessionRepository) insertSession(
 	}
 
 	query := `INSERT INTO auth_sessions
-		(id, user_id, device_name, ip_address, expires_at, impersonator_user_id, impersonation_started_at, identity_id, provider_since, device_id, device_platform, purpose, bound_profile_id, absolute_expires_at, device_key_id, opened_via, via_device_sign_in)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''), NULLIF($11, ''), $12, NULLIF($13, ''), $14, $15::uuid, NULLIF($16, ''), $17)`
+		(id, user_id, device_name, ip_address, expires_at, impersonator_user_id, impersonation_started_at, identity_id, provider_since, device_id, device_platform, purpose, bound_profile_id, absolute_expires_at, device_key_id, opened_via, via_device_sign_in, sign_in_evidence, second_factor_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''), NULLIF($11, ''), $12, NULLIF($13, ''), $14, $15::uuid, NULLIF($16, ''), $17, NULLIF($18, ''), $19)`
 
 	// ip_address is a Postgres inet column; an empty string fails the
 	// inet input parser (SQLSTATE 22P02). Pass NULL when the caller
@@ -204,6 +212,8 @@ func (r *SessionRepository) insertSession(
 		// via_device_sign_in is derived, never set on its own: see
 		// models.AuthSession.OpenedVia.
 		session.OpenedVia == models.SessionOpenedDeviceLogin,
+		session.SignInEvidence,
+		session.SecondFactorAt,
 	)
 	if err != nil {
 		return fmt.Errorf("creating session: %w", err)

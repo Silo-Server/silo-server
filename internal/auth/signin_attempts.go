@@ -260,11 +260,13 @@ func signInSource(ctx context.Context) string {
 // Roles of a password in a sign-in, kept apart in its attempt ID: a
 // compatibility sign-in's fallback goes to the local provider only, while
 // its full password may go to a directory, and linking checks a directory
-// password for an account that is already signed in.
+// password for an account that is already signed in, as confirming a change
+// to its second step does.
 const (
 	signInPasswordRole = "password"
 	signInFallbackRole = "fallback"
 	signInLinkRole     = "link"
+	signInConfirmRole  = "confirm"
 )
 
 // signInAttemptIDLabel derives the attempt ID key from the token signing
@@ -327,8 +329,8 @@ func (s *Service) reserveSignIn(ctx context.Context, spend *signInSpend, attempt
 }
 
 // finishSignIn clears the counts once the password matched (the sign-in
-// succeeded, or a compatibility sign-in found a temporary password it cannot
-// change), and records the address as one the name and user's own names
+// succeeded, or stopped at what follows the password: passwordMatched), and
+// records the address as one the name and user's own names
 // sign in from. The address's own count is cleared whichever lane the
 // sign-in spent, so a later lock of the name does not find it used up. The
 // name's count is cleared only when the sign-in spent it: a success from a
@@ -337,7 +339,7 @@ func (s *Service) reserveSignIn(ctx context.Context, spend *signInSpend, attempt
 // attempts counted. The counts are cleared even when the client has already
 // hung up.
 func (s *Service) finishSignIn(ctx context.Context, spend *signInSpend, user *models.User, err error) {
-	if s.signInAttempts == nil || (err != nil && !errors.Is(err, ErrPasswordChangeRequired)) {
+	if s.signInAttempts == nil || (err != nil && !passwordMatched(err)) {
 		return
 	}
 	ctx = context.WithoutCancel(ctx)
@@ -361,6 +363,14 @@ func (s *Service) finishSignIn(ctx context.Context, spend *signInSpend, user *mo
 		own = append(own, spend.key)
 	}
 	s.trustSignIn(ctx, own, spend.source)
+}
+
+// passwordMatched reports whether a sign-in that ended in err had the right
+// password: it only could not go on, since the account holds a temporary
+// password or waits for its second step, whose answers have a budget of
+// their own.
+func passwordMatched(err error) bool {
+	return errors.Is(err, ErrPasswordChangeRequired) || errors.Is(err, ErrSecondFactorRequired)
 }
 
 // signInRefusedMessage is the server log message of every refused password
@@ -391,6 +401,10 @@ func (e *signInRefusalError) Unwrap() error { return e.err }
 // nobody to tell.
 func logRefusedSignIn(ctx context.Context, user *models.User, err error) {
 	if err == nil || ctx.Err() != nil {
+		return
+	}
+	if _, waiting := errors.AsType[*SecondFactorRequiredError](err); waiting {
+		// Not refused: the sign-in goes on with the second step.
 		return
 	}
 	reason, matched, unexpected := signInRefusalReason(err)
@@ -435,6 +449,8 @@ func signInRefusalReason(err error) (reason string, user *models.User, unexpecte
 		return "account disabled", nil, false
 	case errors.Is(err, ErrPasswordChangeRequired):
 		return "temporary password must be replaced first", nil, false
+	case errors.Is(err, ErrSecondFactorUnsupported):
+		return "two-step sign-in the app does not support, or whose factors are lost", nil, false
 	case errors.Is(err, ErrLocalLoginDisabled):
 		return "local password sign-in turned off", nil, false
 	case errors.Is(err, ErrAccountRequired):

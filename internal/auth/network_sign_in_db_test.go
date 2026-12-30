@@ -278,7 +278,7 @@ func TestNetworkIdentityDefersToPrimaryProviderDB(t *testing.T) {
 		t.Fatalf("network sign-in after the primary provider's refusal = %v, want ErrNotPermitted", err)
 	}
 	// A refusal committed after account resolution still stops the session.
-	if _, err := overlay.OpenIdentitySession(ctx, nil, IdentitySession{UserID: env.user.ID, IdentityID: networkIdentity.ID, Network: true}); !errors.Is(err, ErrNotPermitted) {
+	if _, err := overlay.OpenIdentitySession(ctx, nil, IdentitySession{UserID: env.user.ID, IdentityID: networkIdentity.ID, Evidence: EvidenceNetwork}); !errors.Is(err, ErrNotPermitted) {
 		t.Fatalf("network session opened after the primary provider's refusal = %v, want ErrNotPermitted", err)
 	}
 	// So does a refusal whose revocation rolled back: it waits in
@@ -288,7 +288,7 @@ func TestNetworkIdentityDefersToPrimaryProviderDB(t *testing.T) {
 	if err := signIn(); !errors.Is(err, ErrNotPermitted) {
 		t.Fatalf("network sign-in during the primary provider's pending refusal = %v, want ErrNotPermitted", err)
 	}
-	if _, err := overlay.OpenIdentitySession(ctx, nil, IdentitySession{UserID: env.user.ID, IdentityID: networkIdentity.ID, Network: true}); !errors.Is(err, ErrNotPermitted) {
+	if _, err := overlay.OpenIdentitySession(ctx, nil, IdentitySession{UserID: env.user.ID, IdentityID: networkIdentity.ID, Evidence: EvidenceNetwork}); !errors.Is(err, ErrNotPermitted) {
 		t.Fatalf("network session opened during the primary provider's pending refusal = %v, want ErrNotPermitted", err)
 	}
 	exec(`UPDATE plugin_auth_identities SET pending_refusal = '' WHERE id = $1`, env.identityID)

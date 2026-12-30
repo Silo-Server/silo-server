@@ -1,0 +1,542 @@
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base32"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/auditmutation"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/secret"
+)
+
+// Two-step sign-in (docs/auth-api.md, "Two-step sign-in"). An account that
+// set up an authenticator app needs a code from it, or a recovery code,
+// after its Silo or directory (LDAP) password. Sign-ins that use no password
+// (OIDC, a network identity, app keys, an approved device) are not asked.
+
+// secondFactorEnrollmentEnabled turns setting up an authenticator app on. It
+// stays off until every sign-in surface can ask for the second step or says
+// why it cannot. Accounts that are already enrolled keep needing their
+// second step, and can manage it, whichever way this is set.
+const secondFactorEnrollmentEnabled = false
+
+// SecondFactorMethod is a way to answer the second step.
+type SecondFactorMethod string
+
+const (
+	SecondFactorTOTP         SecondFactorMethod = "totp"
+	SecondFactorRecoveryCode SecondFactorMethod = "recovery_code"
+)
+
+const (
+	// SecondFactorChallengeLifetime is how long a sign-in waits for its
+	// second step.
+	SecondFactorChallengeLifetime = 5 * time.Minute
+	// secondFactorChallengeAnswers is how many wrong answers end a challenge.
+	secondFactorChallengeAnswers = 5
+	// secondFactorOpenChallenges bounds the challenges an account has at
+	// once; a newer one replaces the oldest.
+	secondFactorOpenChallenges = 5
+
+	secondFactorPurposeSignIn = "sign_in"
+
+	recoveryCodeCount  = 10
+	recoveryCodeBytes  = 10
+	recoveryCodeLength = 16
+)
+
+// secondFactorBudget bounds an account's wrong answers of one kind. Only a
+// right answer of the same kind clears it: a correct password does not, since
+// whoever is guessing codes already has the password.
+type secondFactorBudget struct {
+	lane     string
+	failures int
+	window   time.Duration
+}
+
+var secondFactorBudgets = map[SecondFactorMethod]secondFactorBudget{
+	SecondFactorTOTP:         {lane: "code", failures: 10, window: time.Hour},
+	SecondFactorRecoveryCode: {lane: "recovery_code", failures: 5, window: time.Hour},
+}
+
+var (
+	// ErrSecondFactorRequired: the password was right and the account needs
+	// its second step. *SecondFactorRequiredError and
+	// ErrSecondFactorUnsupported both match it.
+	ErrSecondFactorRequired = errors.New("a second sign-in step is required")
+	// ErrSecondFactorUnsupported is ErrSecondFactorRequired for a sign-in that
+	// cannot ask for the step: a client that did not say it can, the
+	// Jellyfin and Audiobookshelf surfaces, or an account whose factors are
+	// lost. It also matches ErrLocalLoginDisabled, whose refusal every
+	// client already shows.
+	ErrSecondFactorUnsupported error = secondFactorUnsupportedError{}
+	// ErrSecondFactorChallengeInvalid: the challenge is unknown, used,
+	// expired or answered wrongly too often, or the account changed since.
+	// The person starts again with the password.
+	ErrSecondFactorChallengeInvalid = errors.New("the sign-in challenge is no longer valid")
+	// ErrSecondFactorCodeInvalid: the code is wrong or was already used.
+	ErrSecondFactorCodeInvalid = errors.New("the code is not valid")
+	// ErrSecondFactorEnrollmentOff: this server does not offer setting up an
+	// authenticator app.
+	ErrSecondFactorEnrollmentOff = errors.New("setting up two-step sign-in is not available")
+	// ErrSecondFactorNotEnrolled: the account has no second factor to change.
+	ErrSecondFactorNotEnrolled = errors.New("the account does not use two-step sign-in")
+	// ErrSecondFactorEnrollmentGone: the enrollment is unknown, expired or
+	// replaced, belongs to another session, or the account changed since.
+	ErrSecondFactorEnrollmentGone = errors.New("the authenticator setup is no longer valid")
+)
+
+type secondFactorUnsupportedError struct{}
+
+func (secondFactorUnsupportedError) Error() string {
+	return "this account uses two-step sign-in, which this app does not support"
+}
+
+func (secondFactorUnsupportedError) Is(target error) bool {
+	return target == ErrSecondFactorRequired || target == ErrLocalLoginDisabled //nolint:errorlint // Is compares the target itself
+}
+
+// SecondFactorRequiredError is a password sign-in that waits for its second
+// step, answered with SecondFactors.CompleteSignIn. An account operation
+// that needs the step returns it with Methods alone.
+type SecondFactorRequiredError struct {
+	Challenge string
+	Methods   []SecondFactorMethod
+	ExpiresAt time.Time
+}
+
+func (*SecondFactorRequiredError) Error() string        { return ErrSecondFactorRequired.Error() }
+func (*SecondFactorRequiredError) Is(target error) bool { return target == ErrSecondFactorRequired } //nolint:errorlint // Is compares the target itself
+
+// SecondFactorThrottledError refuses an answer unchecked: the account has
+// used its budget of wrong answers of this kind.
+type SecondFactorThrottledError struct{ RetryAfter time.Duration }
+
+func (*SecondFactorThrottledError) Error() string { return "too many wrong codes for this account" }
+
+// SecondFactorAnswer is what a person gives as the second step.
+type SecondFactorAnswer struct {
+	Method SecondFactorMethod
+	Code   string
+}
+
+// normalize drops the spaces and dashes codes are shown with, and reports
+// whether the answer has the shape of its method. One that does not is
+// refused without costing an attempt.
+func (a SecondFactorAnswer) normalize() (SecondFactorAnswer, bool) {
+	a.Code = strings.ToUpper(strings.NewReplacer(" ", "", "-", "").Replace(a.Code))
+	switch a.Method {
+	case SecondFactorTOTP:
+		return a, len(a.Code) == totpDigits && strings.Trim(a.Code, "0123456789") == ""
+	case SecondFactorRecoveryCode:
+		return a, len(a.Code) == recoveryCodeLength && strings.Trim(a.Code, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") == ""
+	}
+	return a, false
+}
+
+// SecondFactors owns the second step: the accounts' factors, the sign-ins
+// that wait for one, and the changes a person makes to their own.
+type SecondFactors struct {
+	service    *Service
+	cipher     *secret.Cipher
+	now        func() time.Time
+	enrollment bool
+}
+
+// NewSecondFactors returns the second-step half of service, sealing secrets
+// with cipher.
+func NewSecondFactors(service *Service, cipher *secret.Cipher) *SecondFactors {
+	return &SecondFactors{service: service, cipher: cipher, now: time.Now, enrollment: secondFactorEnrollmentEnabled}
+}
+
+// EnrollmentEnabled reports whether an account can set up an authenticator
+// app.
+func (f *SecondFactors) EnrollmentEnabled() bool { return f.enrollment }
+
+// SetSecondFactors lets password sign-ins wait for their second step.
+// Without it an account that needs one is refused.
+func (s *Service) SetSecondFactors(f *SecondFactors) { s.secondFactors = f }
+
+// secondFactorState is an account's stored second-step state.
+type secondFactorState struct {
+	enrolled   bool
+	generation int64
+	totp       bool
+	recovery   int
+}
+
+func (s secondFactorState) methods() []SecondFactorMethod {
+	methods := []SecondFactorMethod{}
+	if s.totp {
+		methods = append(methods, SecondFactorTOTP)
+	}
+	if s.recovery > 0 {
+		methods = append(methods, SecondFactorRecoveryCode)
+	}
+	return methods
+}
+
+func readSecondFactorState(ctx context.Context, db rowQuerier, userID int) (secondFactorState, error) {
+	var state secondFactorState
+	err := db.QueryRow(ctx, `SELECT a.enrolled, a.generation,
+			EXISTS (SELECT 1 FROM auth_second_factors f WHERE f.user_id = a.user_id AND f.kind = 'totp' AND f.confirmed_at IS NOT NULL),
+			(SELECT count(*) FROM auth_recovery_codes r WHERE r.user_id = a.user_id AND r.used_at IS NULL)
+		FROM auth_second_factor_accounts a WHERE a.user_id = $1`, userID).
+		Scan(&state.enrolled, &state.generation, &state.totp, &state.recovery)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return secondFactorState{}, nil
+	}
+	if err != nil {
+		return secondFactorState{}, fmt.Errorf("reading the account's second factors: %w", err)
+	}
+	return state, nil
+}
+
+// passwordSignIn is a password sign-in that passed every other check.
+type passwordSignIn struct {
+	evidence SignInEvidence
+	// identityID is the directory identity the password was checked for; 0
+	// for a Silo password.
+	identityID int64
+	// canAnswer: the client said it can ask for the second step.
+	canAnswer bool
+}
+
+// gatePasswordSignIn is the one decision between opening a session on a
+// password and asking for the second step. db holds the account's row lock,
+// which every factor change takes too. It returns the proof to open the
+// session with, or a challenge: the caller then opens nothing, commits, and
+// returns the challenge as its error.
+func (s *Service) gatePasswordSignIn(ctx context.Context, db OAuthSessionDB, user *models.User, in passwordSignIn) (SignInProof, *SecondFactorRequiredError, error) {
+	state, err := readSecondFactorState(ctx, db, user.ID)
+	if err != nil {
+		return SignInProof{}, nil, err
+	}
+	if !state.enrolled {
+		return proofOf(in.evidence), nil, nil
+	}
+	methods := state.methods()
+	if !in.canAnswer || s.secondFactors == nil || len(methods) == 0 {
+		return SignInProof{}, nil, ErrSecondFactorUnsupported
+	}
+	token, tokenHash, err := NewLinkToken()
+	if err != nil {
+		return SignInProof{}, nil, err
+	}
+	// The account keeps its newest open challenges, so sign-ins that never
+	// finish leave a bounded number of rows.
+	if _, err := db.Exec(ctx, `DELETE FROM auth_sign_in_challenges WHERE user_id = $1 AND (expires_at <= clock_timestamp()
+		OR id NOT IN (SELECT id FROM auth_sign_in_challenges WHERE user_id = $1 ORDER BY created_at DESC, id LIMIT $2))`,
+		user.ID, secondFactorOpenChallenges-1); err != nil {
+		return SignInProof{}, nil, fmt.Errorf("clearing old sign-in challenges: %w", err)
+	}
+	required := &SecondFactorRequiredError{Challenge: token, Methods: methods}
+	if err := db.QueryRow(ctx, `INSERT INTO auth_sign_in_challenges
+			(id, token_hash, user_id, purpose, evidence, password_mark, identity_id, generation, expires_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, clock_timestamp() + make_interval(secs => $9)) RETURNING expires_at`,
+		uuid.New(), tokenHash, user.ID, secondFactorPurposeSignIn, string(in.evidence), passwordMark(user), identityRef(in.identityID),
+		state.generation, SecondFactorChallengeLifetime.Seconds()).Scan(&required.ExpiresAt); err != nil {
+		return SignInProof{}, nil, fmt.Errorf("issuing the sign-in challenge: %w", err)
+	}
+	return SignInProof{}, required, nil
+}
+
+// passwordMark identifies the account's stored password without holding it:
+// it changes whenever the password does.
+func passwordMark(user *models.User) []byte {
+	sum := sha256.Sum256([]byte("silo password mark v1\x00" + strconv.Itoa(user.ID) + "\x00" + user.PasswordHash))
+	return sum[:]
+}
+
+// SecondFactorSignIn completes a password sign-in that waits for its second
+// step.
+type SecondFactorSignIn struct {
+	Challenge  string
+	Answer     SecondFactorAnswer
+	DeviceName string
+	IP         string
+}
+
+type signInChallenge struct {
+	id         uuid.UUID
+	userID     int
+	evidence   SignInEvidence
+	mark       []byte
+	identityID int64
+	generation int64
+}
+
+// CompleteSignIn answers a sign-in challenge and opens the login session.
+// Everything the password sign-in checked is checked again under the account
+// lock before the answer is judged, so a disabled account, a changed
+// password, a removed or refused directory identity, or changed factors end
+// the challenge whatever the answer. The challenge is spent in the
+// transaction that opens the session. A wrong answer is counted against the
+// challenge and the account, and that count is committed.
+func (f *SecondFactors) CompleteSignIn(ctx context.Context, in SecondFactorSignIn) (*TokenPair, *models.User, error) {
+	answer, ok := in.Answer.normalize()
+	if !ok {
+		return nil, nil, ErrSecondFactorCodeInvalid
+	}
+	tokenHash := HashLinkToken(in.Challenge)
+	pool := f.service.sessions.pool
+	seen, err := readSignInChallenge(ctx, pool, tokenHash, false)
+	if err != nil {
+		return nil, nil, err
+	}
+	var (
+		pair    *TokenPair
+		user    *models.User
+		audit   *auditmutation.Entry
+		refusal error
+	)
+	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		var err error
+		user, err = lockEnabledUser(ctx, tx, seen.userID)
+		if IsNotFound(err) {
+			return ErrSecondFactorChallengeInvalid
+		}
+		if err != nil {
+			return err
+		}
+		if err := f.recheckPasswordSignIn(ctx, tx, user, seen); err != nil {
+			return err
+		}
+		// Identities, then challenges: removing an identity deletes its
+		// challenges in that order.
+		challenge, err := readSignInChallenge(ctx, tx, tokenHash, true)
+		if err != nil {
+			return err
+		}
+		accepted, entry, err := f.judge(ctx, tx, user.ID, answer)
+		if err != nil {
+			return err
+		}
+		if !accepted {
+			refusal = ErrSecondFactorCodeInvalid
+			return countWrongAnswer(ctx, tx, challenge.id)
+		}
+		audit = entry
+		if _, err := tx.Exec(ctx, `DELETE FROM auth_sign_in_challenges WHERE id = $1`, challenge.id); err != nil {
+			return fmt.Errorf("spending the sign-in challenge: %w", err)
+		}
+		pair, err = f.service.openAccountSession(ctx, tx, user,
+			SignInProof{Evidence: challenge.evidence.withSecondFactor(), SecondFactorAt: time.Now()},
+			models.AuthSession{DeviceName: in.DeviceName, IPAddress: in.IP, IdentityID: identityRef(challenge.identityID), OpenedVia: evidenceOrigins[challenge.evidence]})
+		return err
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	if refusal != nil {
+		return nil, nil, refusal
+	}
+	auditmutation.CommitMutation(ctx, audit)
+	f.service.trustSignInSource(ctx, user)
+	return pair, user, nil
+}
+
+// readSignInChallenge reads an open challenge, locking it with lock.
+func readSignInChallenge(ctx context.Context, db rowQuerier, tokenHash string, lock bool) (signInChallenge, error) {
+	query := `SELECT id, user_id, evidence, password_mark, COALESCE(identity_id, 0), generation FROM auth_sign_in_challenges
+		WHERE token_hash = $1 AND purpose = $2 AND expires_at > clock_timestamp() AND wrong_answers < $3`
+	if lock {
+		query += ` FOR UPDATE`
+	}
+	var c signInChallenge
+	err := db.QueryRow(ctx, query, tokenHash, secondFactorPurposeSignIn, secondFactorChallengeAnswers).
+		Scan(&c.id, &c.userID, &c.evidence, &c.mark, &c.identityID, &c.generation)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return c, ErrSecondFactorChallengeInvalid
+	}
+	if err != nil {
+		return c, fmt.Errorf("reading the sign-in challenge: %w", err)
+	}
+	return c, nil
+}
+
+// recheckPasswordSignIn repeats, for the locked account, what let the
+// password sign-in through.
+func (f *SecondFactors) recheckPasswordSignIn(ctx context.Context, tx pgx.Tx, user *models.User, c signInChallenge) error {
+	state, err := readSecondFactorState(ctx, tx, user.ID)
+	if err != nil {
+		return err
+	}
+	if !state.enrolled || state.generation != c.generation || string(c.mark) != string(passwordMark(user)) {
+		return ErrSecondFactorChallengeInvalid
+	}
+	if c.evidence == EvidenceDirectoryPassword {
+		_, err := lockOAuthIdentity(ctx, tx, user.ID, c.identityID)
+		return err
+	}
+	if !user.LocalPasswordLoginEnabled {
+		return ErrSecondFactorChallengeInvalid
+	}
+	if !user.BreakGlass {
+		if err := lockServerSettings(ctx, tx); err != nil {
+			return err
+		}
+	}
+	return localPasswordPolicy(ctx, tx, user)
+}
+
+func countWrongAnswer(ctx context.Context, tx pgx.Tx, challengeID uuid.UUID) error {
+	if _, err := tx.Exec(ctx, `UPDATE auth_sign_in_challenges SET wrong_answers = wrong_answers + 1 WHERE id = $1`, challengeID); err != nil {
+		return fmt.Errorf("counting a wrong second-step answer: %w", err)
+	}
+	return nil
+}
+
+// judge checks a normalized answer against the locked account's factors and
+// uses it up when it is right. A wrong answer is counted against the
+// account; the caller commits that. An account out of attempts gets
+// *SecondFactorThrottledError and no check. The entry is the audit record of
+// a used recovery code, for the caller to publish after its commit.
+func (f *SecondFactors) judge(ctx context.Context, tx pgx.Tx, userID int, answer SecondFactorAnswer) (bool, *auditmutation.Entry, error) {
+	budget := secondFactorBudgets[answer.Method]
+	if err := budget.check(ctx, tx, userID); err != nil {
+		return false, nil, err
+	}
+	var (
+		accepted bool
+		audit    *auditmutation.Entry
+		err      error
+	)
+	if answer.Method == SecondFactorTOTP {
+		accepted, err = f.useTOTP(ctx, tx, userID, answer.Code)
+	} else {
+		accepted, audit, err = useRecoveryCode(ctx, tx, userID, answer.Code)
+	}
+	if err != nil {
+		return false, nil, err
+	}
+	if !accepted {
+		return false, nil, budget.charge(ctx, tx, userID)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM auth_second_factor_attempts WHERE user_id = $1 AND lane = $2`, userID, budget.lane); err != nil {
+		return false, nil, fmt.Errorf("clearing second-step attempts: %w", err)
+	}
+	return true, audit, nil
+}
+
+func (b secondFactorBudget) check(ctx context.Context, tx pgx.Tx, userID int) error {
+	var left float64
+	err := tx.QueryRow(ctx, `SELECT extract(epoch FROM window_started_at + make_interval(secs => $3) - clock_timestamp())::float8
+		FROM auth_second_factor_attempts WHERE user_id = $1 AND lane = $2 AND failures >= $4`,
+		userID, b.lane, b.window.Seconds(), b.failures).Scan(&left)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("reading second-step attempts: %w", err)
+	}
+	if left <= 0 {
+		return nil
+	}
+	return &SecondFactorThrottledError{RetryAfter: time.Duration(left * float64(time.Second))}
+}
+
+func (b secondFactorBudget) charge(ctx context.Context, tx pgx.Tx, userID int) error {
+	if _, err := tx.Exec(ctx, `INSERT INTO auth_second_factor_attempts AS a (user_id, lane, window_started_at, failures)
+		VALUES ($1, $2, clock_timestamp(), 1)
+		ON CONFLICT (user_id, lane) DO UPDATE SET
+			failures = CASE WHEN a.window_started_at + make_interval(secs => $3) <= clock_timestamp() THEN 1 ELSE a.failures + 1 END,
+			window_started_at = CASE WHEN a.window_started_at + make_interval(secs => $3) <= clock_timestamp()
+				THEN clock_timestamp() ELSE a.window_started_at END`,
+		userID, b.lane, b.window.Seconds()); err != nil {
+		return fmt.Errorf("counting a wrong second-step answer: %w", err)
+	}
+	return nil
+}
+
+// totpSecretAAD binds a stored secret to its factor's row.
+func totpSecretAAD(factorID uuid.UUID) string {
+	return secret.RowAAD("auth_second_factors", "totp_secret", factorID.String())
+}
+
+func (f *SecondFactors) useTOTP(ctx context.Context, tx pgx.Tx, userID int, code string) (bool, error) {
+	var (
+		id       uuid.UUID
+		sealed   string
+		lastStep int64
+	)
+	err := tx.QueryRow(ctx, `SELECT id, totp_secret, totp_last_step FROM auth_second_factors
+		WHERE user_id = $1 AND kind = 'totp' AND confirmed_at IS NOT NULL`, userID).Scan(&id, &sealed, &lastStep)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("reading the authenticator: %w", err)
+	}
+	step, ok, err := f.matchSealedTOTP(id, sealed, code, lastStep)
+	if err != nil || !ok {
+		return false, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE auth_second_factors SET totp_last_step = $2, last_used_at = clock_timestamp() WHERE id = $1`, id, step); err != nil {
+		return false, fmt.Errorf("recording the authenticator's use: %w", err)
+	}
+	return true, nil
+}
+
+func (f *SecondFactors) matchSealedTOTP(id uuid.UUID, sealed, code string, lastStep int64) (int64, bool, error) {
+	plain, err := f.cipher.Decrypt(sealed, totpSecretAAD(id))
+	if err != nil {
+		return 0, false, fmt.Errorf("opening the authenticator secret: %w", err)
+	}
+	return matchTOTP(plain, code, f.now(), lastStep)
+}
+
+func useRecoveryCode(ctx context.Context, tx pgx.Tx, userID int, code string) (bool, *auditmutation.Entry, error) {
+	tag, err := tx.Exec(ctx, `UPDATE auth_recovery_codes SET used_at = clock_timestamp()
+		WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL`, userID, recoveryCodeHash(userID, code))
+	if err != nil {
+		return false, nil, fmt.Errorf("using a recovery code: %w", err)
+	}
+	if tag.RowsAffected() != 1 {
+		return false, nil, nil
+	}
+	audit, err := auditmutation.RecordMutation(ctx, tx, auditmutation.ActionRecoveryCodeUsed, auditmutation.TargetUser,
+		strconv.Itoa(userID), http.StatusOK, auditmutation.SecretChanged(auditFieldRecoveryCodes))
+	return err == nil, audit, err
+}
+
+// recoveryCodeHash is a plain hash: a code is 80 random bits, which cannot
+// be guessed from it.
+func recoveryCodeHash(userID int, code string) []byte {
+	sum := sha256.Sum256([]byte("silo recovery code v1\x00" + strconv.Itoa(userID) + "\x00" + code))
+	return sum[:]
+}
+
+// replaceRecoveryCodes gives the account a new set of recovery codes and
+// returns them as shown to the person, in groups of four.
+func replaceRecoveryCodes(ctx context.Context, tx pgx.Tx, userID int) ([]string, error) {
+	if _, err := tx.Exec(ctx, `DELETE FROM auth_recovery_codes WHERE user_id = $1`, userID); err != nil {
+		return nil, fmt.Errorf("removing the old recovery codes: %w", err)
+	}
+	shown := make([]string, recoveryCodeCount)
+	ids := make([]uuid.UUID, recoveryCodeCount)
+	hashes := make([][]byte, recoveryCodeCount)
+	for i := range shown {
+		raw := make([]byte, recoveryCodeBytes)
+		_, _ = rand.Read(raw) // never fails (crypto/rand)
+		code := base32.StdEncoding.EncodeToString(raw)
+		shown[i] = code[:4] + "-" + code[4:8] + "-" + code[8:12] + "-" + code[12:]
+		ids[i], hashes[i] = uuid.New(), recoveryCodeHash(userID, code)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO auth_recovery_codes (id, user_id, code_hash)
+		SELECT id, $1, hash FROM unnest($2::uuid[], $3::bytea[]) AS c(id, hash)`, userID, ids, hashes); err != nil {
+		return nil, fmt.Errorf("storing recovery codes: %w", err)
+	}
+	return shown, nil
+}

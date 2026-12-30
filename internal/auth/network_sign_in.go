@@ -156,7 +156,7 @@ func (s *Service) NetworkSignIn(ctx context.Context, in NetworkSignInInput) (*To
 		return nil, err
 	}
 	return s.OpenIdentitySession(ctx, nil, IdentitySession{
-		UserID: user.ID, IdentityID: identityID, DeviceName: in.DeviceName, IP: in.IP, Network: true,
+		UserID: user.ID, IdentityID: identityID, DeviceName: in.DeviceName, IP: in.IP, Evidence: EvidenceNetwork,
 	})
 }
 

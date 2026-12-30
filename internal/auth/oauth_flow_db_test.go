@@ -172,7 +172,7 @@ func dbSessionOpener(sessions *SessionRepository) OAuthSessionOpener {
 			exec = db
 		}
 		id := uuid.NewString()
-		if err := sessions.createWithQuerier(ctx, exec, models.AuthSession{ID: id, UserID: c.UserID, DeviceName: c.DeviceName,
+		if err := sessions.createWithQuerier(ctx, exec, proofOf(EvidenceProvider), models.AuthSession{ID: id, UserID: c.UserID, DeviceName: c.DeviceName,
 			IPAddress: c.IP, ExpiresAt: time.Now().Add(time.Hour), OpenedVia: models.SessionOpenedProvider}); err != nil {
 			return nil, err
 		}

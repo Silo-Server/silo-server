@@ -17,7 +17,7 @@ func TestProviderRecheckRefusalStopsSessionOfResolvedSignInDB(t *testing.T) {
 	if checkStatus, _, err := env.recheck.recheck(ctx, env.identityState(t), 0, false); err != nil || checkStatus != CheckStatusNotPermitted {
 		t.Fatalf("re-check = %q, %v", checkStatus, err)
 	}
-	_, err := env.svc.OpenIdentitySession(ctx, nil, IdentitySession{UserID: env.user.ID, IdentityID: env.identityID, DeviceName: "refused-test"})
+	_, err := env.svc.OpenIdentitySession(ctx, nil, IdentitySession{UserID: env.user.ID, IdentityID: env.identityID, DeviceName: "refused-test", Evidence: EvidenceProvider})
 	if !errors.Is(err, ErrNotPermitted) {
 		t.Fatalf("session after the refusal = %v, want ErrNotPermitted", err)
 	}

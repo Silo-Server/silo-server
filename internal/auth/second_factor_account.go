@@ -1,0 +1,443 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/auditmutation"
+	"github.com/Silo-Server/silo-server/internal/models"
+)
+
+// totpEnrollmentLifetime is how long a started authenticator setup waits for
+// its first code.
+const totpEnrollmentLifetime = 10 * time.Minute
+
+// Audit field names. They never carry a value.
+const (
+	auditFieldTOTP          = "totp"
+	auditFieldRecoveryCodes = "recovery_codes"
+)
+
+// SecondFactorStatus is what an account sees of its own second step.
+type SecondFactorStatus struct {
+	Enrolled bool
+	// TOTPConfirmedAt is when the authenticator app was set up; nil without
+	// one.
+	TOTPConfirmedAt        *time.Time
+	TOTPLastUsedAt         *time.Time
+	RecoveryCodesRemaining int
+	RecoveryCodesCreatedAt *time.Time
+}
+
+// Status reads an account's second-step state.
+func (f *SecondFactors) Status(ctx context.Context, userID int) (SecondFactorStatus, error) {
+	var out SecondFactorStatus
+	err := f.service.sessions.pool.QueryRow(ctx, `SELECT a.enrolled, a.recovery_codes_created_at, f.confirmed_at, f.last_used_at,
+			(SELECT count(*) FROM auth_recovery_codes r WHERE r.user_id = a.user_id AND r.used_at IS NULL)
+		FROM auth_second_factor_accounts a
+		LEFT JOIN auth_second_factors f ON f.user_id = a.user_id AND f.kind = 'totp' AND f.confirmed_at IS NOT NULL
+		WHERE a.user_id = $1`, userID).
+		Scan(&out.Enrolled, &out.RecoveryCodesCreatedAt, &out.TOTPConfirmedAt, &out.TOTPLastUsedAt, &out.RecoveryCodesRemaining)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return SecondFactorStatus{}, fmt.Errorf("reading the account's second factors: %w", err)
+	}
+	return out, nil
+}
+
+// SecondFactorChange is the proof every change to an account's own second
+// step needs: the session making it, the main profile it acts as (checked by
+// the route, and again under the account lock), the current password, and
+// the second factor while one is on.
+type SecondFactorChange struct {
+	Claims   *Claims
+	Acting   ActingProfile
+	Password string
+	// Answer is nil when the caller gave no second factor.
+	Answer *SecondFactorAnswer
+}
+
+// TOTPEnrollment is a started authenticator setup, shown to the person once.
+type TOTPEnrollment struct {
+	ID        string
+	Secret    string
+	URI       string
+	ExpiresAt time.Time
+}
+
+// BeginTOTP starts setting up an authenticator app, in place of the current
+// one when the account has one. Nothing about signing in changes until
+// ConfirmTOTP gets a code from the app.
+func (f *SecondFactors) BeginTOTP(ctx context.Context, in SecondFactorChange) (TOTPEnrollment, error) {
+	if !f.enrollment {
+		return TOTPEnrollment{}, ErrSecondFactorEnrollmentOff
+	}
+	issuer, err := f.serverName(ctx)
+	if err != nil {
+		return TOTPEnrollment{}, err
+	}
+	id := uuid.New()
+	out := TOTPEnrollment{ID: id.String(), Secret: newTOTPSecret()}
+	sealed, err := f.cipher.Encrypt(out.Secret, totpSecretAAD(id))
+	if err != nil {
+		return TOTPEnrollment{}, fmt.Errorf("sealing the authenticator secret: %w", err)
+	}
+	err = f.change(ctx, in, false, func(tx pgx.Tx, user *models.User, state secondFactorState) (*auditmutation.Entry, error) {
+		name := user.Username
+		if name == "" {
+			name = user.Email
+		}
+		out.URI = totpURI(out.Secret, issuer, name)
+		if _, err := tx.Exec(ctx, `DELETE FROM auth_second_factors WHERE user_id = $1 AND kind = 'totp' AND confirmed_at IS NULL`, user.ID); err != nil {
+			return nil, fmt.Errorf("replacing the authenticator setup: %w", err)
+		}
+		if err := tx.QueryRow(ctx, `INSERT INTO auth_second_factors
+				(id, user_id, kind, totp_secret, pending_session_id, pending_generation, pending_password_mark, pending_expires_at)
+			VALUES ($1, $2, 'totp', $3, $4, $5, $6, clock_timestamp() + make_interval(secs => $7)) RETURNING pending_expires_at`,
+			id, user.ID, sealed, in.Claims.SessionID, state.generation, passwordMark(user), totpEnrollmentLifetime.Seconds()).
+			Scan(&out.ExpiresAt); err != nil {
+			return nil, fmt.Errorf("starting the authenticator setup: %w", err)
+		}
+		return nil, nil
+	})
+	if err != nil {
+		return TOTPEnrollment{}, err
+	}
+	return out, nil
+}
+
+func (f *SecondFactors) serverName(ctx context.Context) (string, error) {
+	const fallback = "Silo"
+	if f.service.settings == nil {
+		return fallback, nil
+	}
+	name, err := f.service.settings.Get(ctx, "branding.server_name")
+	if err != nil {
+		return "", fmt.Errorf("reading the server name: %w", err)
+	}
+	// A colon separates the issuer from the account in an otpauth label.
+	if name = strings.TrimSpace(strings.ReplaceAll(name, ":", " ")); name == "" {
+		return fallback, nil
+	}
+	return name, nil
+}
+
+// ConfirmTOTP turns the authenticator app of a started setup on once a code
+// from it matches. It takes no password: the setup belongs to the session,
+// password and factors that BeginTOTP proved, and a change to any of them
+// ends it. It returns the recovery codes when this is the account's first
+// factor, and none when it replaced another app.
+func (f *SecondFactors) ConfirmTOTP(ctx context.Context, claims *Claims, acting ActingProfile, enrollmentID, code string) ([]string, error) {
+	if !f.enrollment {
+		return nil, ErrSecondFactorEnrollmentOff
+	}
+	id, err := uuid.Parse(enrollmentID)
+	if err != nil {
+		return nil, ErrSecondFactorEnrollmentGone
+	}
+	answer, ok := SecondFactorAnswer{Method: SecondFactorTOTP, Code: code}.normalize()
+	if !ok {
+		return nil, ErrSecondFactorCodeInvalid
+	}
+	var codes []string
+	var audit *auditmutation.Entry
+	err = pgx.BeginFunc(ctx, f.service.sessions.pool, func(tx pgx.Tx) error {
+		user, err := f.lockChange(ctx, tx, claims, acting, 0)
+		if err != nil {
+			return err
+		}
+		state, err := readSecondFactorState(ctx, tx, user.ID)
+		if err != nil {
+			return err
+		}
+		var sealed string
+		err = tx.QueryRow(ctx, `SELECT totp_secret FROM auth_second_factors
+			WHERE id = $1 AND user_id = $2 AND confirmed_at IS NULL AND pending_session_id = $3 AND pending_generation = $4
+				AND pending_password_mark = $5 AND pending_expires_at > clock_timestamp()`,
+			id, user.ID, claims.SessionID, state.generation, passwordMark(user)).Scan(&sealed)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrSecondFactorEnrollmentGone
+		}
+		if err != nil {
+			return fmt.Errorf("reading the authenticator setup: %w", err)
+		}
+		step, ok, err := f.matchSealedTOTP(id, sealed, answer.Code, 0)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			// Whoever holds the setup was shown its secret, so there is
+			// nothing to guess and nothing to count.
+			return ErrSecondFactorCodeInvalid
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM auth_second_factors WHERE user_id = $1 AND kind = 'totp' AND confirmed_at IS NOT NULL`, user.ID); err != nil {
+			return fmt.Errorf("removing the replaced authenticator: %w", err)
+		}
+		// The code just used cannot also sign in.
+		if _, err := tx.Exec(ctx, `UPDATE auth_second_factors SET confirmed_at = clock_timestamp(), last_used_at = clock_timestamp(),
+				totp_last_step = $2, pending_session_id = NULL, pending_generation = NULL, pending_password_mark = NULL, pending_expires_at = NULL
+			WHERE id = $1`, id, step); err != nil {
+			return fmt.Errorf("turning the authenticator on: %w", err)
+		}
+		if !state.enrolled {
+			if codes, err = replaceRecoveryCodes(ctx, tx, user.ID); err != nil {
+				return err
+			}
+		}
+		if err := bumpSecondFactors(ctx, tx, user.ID, true, len(codes) > 0); err != nil {
+			return err
+		}
+		if err := markSessionStepped(ctx, tx, claims.SessionID); err != nil {
+			return err
+		}
+		audit, err = recordSecondFactorChange(ctx, tx, user.ID, auditmutation.ActionSecondFactorAdded, http.StatusOK, auditFieldTOTP)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	auditmutation.CommitMutation(ctx, audit)
+	return codes, nil
+}
+
+// RemoveTOTP takes the authenticator app off the account. It is the only
+// kind of factor, so the recovery codes go too and the password alone signs
+// in again.
+func (f *SecondFactors) RemoveTOTP(ctx context.Context, in SecondFactorChange) error {
+	return f.change(ctx, in, true, func(tx pgx.Tx, user *models.User, _ secondFactorState) (*auditmutation.Entry, error) {
+		if err := clearSecondFactors(ctx, tx, user.ID); err != nil {
+			return nil, err
+		}
+		return recordSecondFactorChange(ctx, tx, user.ID, auditmutation.ActionSecondFactorRemoved, http.StatusNoContent, auditFieldTOTP)
+	})
+}
+
+// RegenerateRecoveryCodes replaces the account's recovery codes, used and
+// unused, and returns the new ones.
+func (f *SecondFactors) RegenerateRecoveryCodes(ctx context.Context, in SecondFactorChange) ([]string, error) {
+	var codes []string
+	err := f.change(ctx, in, true, func(tx pgx.Tx, user *models.User, _ secondFactorState) (*auditmutation.Entry, error) {
+		var err error
+		if codes, err = replaceRecoveryCodes(ctx, tx, user.ID); err != nil {
+			return nil, err
+		}
+		if err := bumpSecondFactors(ctx, tx, user.ID, true, true); err != nil {
+			return nil, err
+		}
+		return recordSecondFactorChange(ctx, tx, user.ID, auditmutation.ActionRecoveryCodesRegenerated, http.StatusOK, auditFieldRecoveryCodes)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return codes, nil
+}
+
+// change runs apply under the account lock once in's proof holds there. The
+// password is checked before the transaction, so no hash or directory call
+// runs under the lock, and must still be the account's inside it. A wrong
+// second factor commits its count and nothing else. enrolledOnly refuses an
+// account without a second factor.
+func (f *SecondFactors) change(ctx context.Context, in SecondFactorChange, enrolledOnly bool,
+	apply func(pgx.Tx, *models.User, secondFactorState) (*auditmutation.Entry, error),
+) error {
+	if !in.Claims.IsOwnLoginSession() {
+		return NotOwnSessionError(in.Claims)
+	}
+	mark, identityID, err := f.confirmPassword(ctx, in.Claims.UserID, in.Password)
+	if err != nil {
+		return err
+	}
+	var (
+		audits  []*auditmutation.Entry
+		refusal error
+	)
+	err = pgx.BeginFunc(ctx, f.service.sessions.pool, func(tx pgx.Tx) error {
+		user, err := f.lockChange(ctx, tx, in.Claims, in.Acting, identityID)
+		if err != nil {
+			return err
+		}
+		if string(mark) != string(passwordMark(user)) {
+			return ErrCurrentPasswordInvalid
+		}
+		state, err := readSecondFactorState(ctx, tx, user.ID)
+		if err != nil {
+			return err
+		}
+		if !state.enrolled && enrolledOnly {
+			return ErrSecondFactorNotEnrolled
+		}
+		if state.enrolled {
+			if in.Answer == nil {
+				return &SecondFactorRequiredError{Methods: state.methods()}
+			}
+			answer, ok := in.Answer.normalize()
+			if !ok {
+				return ErrSecondFactorCodeInvalid
+			}
+			accepted, entry, err := f.judge(ctx, tx, user.ID, answer)
+			if err != nil {
+				return err
+			}
+			if !accepted {
+				refusal = ErrSecondFactorCodeInvalid
+				return nil
+			}
+			audits = append(audits, entry)
+			if err := markSessionStepped(ctx, tx, in.Claims.SessionID); err != nil {
+				return err
+			}
+		}
+		entry, err := apply(tx, user, state)
+		audits = append(audits, entry)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if refusal != nil {
+		return refusal
+	}
+	for _, entry := range audits {
+		auditmutation.CommitMutation(ctx, entry)
+	}
+	return nil
+}
+
+// lockChange locks the account, the directory identity its password was
+// checked for (0: none), and the caller's session, and checks the acting
+// profile again. The account is the audit rows' only actor, so its lock
+// covers theirs (AppKeySignIn.AddPassword).
+func (f *SecondFactors) lockChange(ctx context.Context, tx pgx.Tx, claims *Claims, acting ActingProfile, identityID int64) (*models.User, error) {
+	if !claims.IsOwnLoginSession() {
+		return nil, NotOwnSessionError(claims)
+	}
+	user, err := lockEnabledUser(ctx, tx, claims.UserID)
+	if err != nil {
+		return nil, err
+	}
+	if identityID != 0 {
+		if _, err := lockOAuthIdentity(ctx, tx, user.ID, identityID); err != nil {
+			return nil, err
+		}
+	}
+	if err := recheckActingProfile(ctx, tx, user.ID, acting); err != nil {
+		return nil, err
+	}
+	if _, err := sessionProviderChainOf(ctx, tx, claims.SessionID, user.ID); err != nil {
+		return nil, err
+	}
+	return user, nil
+}
+
+// confirmPassword checks the password the account signs in with: its Silo
+// password, or for an account without one its directory (LDAP) password. It
+// returns the mark the account must still have when the change is made, and
+// the directory identity that answered. ErrPasswordLoginDisabled is an
+// account that signs in with no password: a second step would never be
+// asked for.
+func (f *SecondFactors) confirmPassword(ctx context.Context, userID int, password string) ([]byte, int64, error) {
+	s := f.service
+	user, err := s.users.GetByID(ctx, userID)
+	if err != nil {
+		return nil, 0, err
+	}
+	if user.HasLocalPassword() {
+		ok, err := CheckPassword(ctx, user, password)
+		if err != nil {
+			return nil, 0, err
+		}
+		if !ok {
+			return nil, 0, ErrCurrentPasswordInvalid
+		}
+		return passwordMark(user), 0, nil
+	}
+	directory, ok := s.directoryProvider()
+	if !ok {
+		return nil, 0, ErrPasswordLoginDisabled
+	}
+	provider, ok := directory.Provider.(*PluginProvider)
+	if !ok {
+		return nil, 0, ErrPasswordLoginDisabled
+	}
+	signIn, err := s.directorySignIn(ctx, userID, directory)
+	if err != nil {
+		return nil, 0, err
+	}
+	if !signIn.Directory {
+		return nil, 0, ErrPasswordLoginDisabled
+	}
+	identityID, err := s.confirmDirectoryPassword(ctx, provider, user, signIn.DirectoryUsername, password)
+	if err != nil {
+		return nil, 0, err
+	}
+	return passwordMark(user), identityID, nil
+}
+
+// confirmDirectoryPassword asks the directory about the password of an
+// account that is signed in. It spends the directory username's sign-in
+// budget, as signing in would.
+func (s *Service) confirmDirectoryPassword(ctx context.Context, provider *PluginProvider, user *models.User, username, password string) (_ int64, err error) {
+	spend := s.newSignInSpend(ctx, username, "")
+	if err = s.reserveSignIn(ctx, spend, s.signInAttemptID(spend, signInConfirmRole, strconv.Itoa(provider.InstallationID()), password)); err != nil {
+		return 0, err
+	}
+	defer func() { s.finishSignIn(ctx, spend, user, err) }()
+	answered, identityID, err := provider.authenticateCredentials(ctx, Credentials{Username: username, Password: password}, 0)
+	if errors.Is(err, ErrInvalidCredentials) {
+		return 0, ErrCurrentPasswordInvalid
+	}
+	if err != nil {
+		return 0, err
+	}
+	if answered.ID != user.ID {
+		return 0, ErrCurrentPasswordInvalid
+	}
+	return identityID, nil
+}
+
+// bumpSecondFactors records a factor change: the new generation ends every
+// open challenge and authenticator setup made before it.
+func bumpSecondFactors(ctx context.Context, tx pgx.Tx, userID int, enrolled, newCodes bool) error {
+	if _, err := tx.Exec(ctx, `INSERT INTO auth_second_factor_accounts AS a (user_id, enrolled, recovery_codes_created_at)
+		VALUES ($1, $2, CASE WHEN $3 THEN clock_timestamp() END)
+		ON CONFLICT (user_id) DO UPDATE SET enrolled = excluded.enrolled, generation = a.generation + 1, updated_at = clock_timestamp(),
+			recovery_codes_created_at = CASE WHEN NOT excluded.enrolled THEN NULL
+				ELSE COALESCE(excluded.recovery_codes_created_at, a.recovery_codes_created_at) END`,
+		userID, enrolled, newCodes); err != nil {
+		return fmt.Errorf("recording the second-factor change: %w", err)
+	}
+	return nil
+}
+
+// clearSecondFactors turns two-step sign-in off for the locked account and
+// removes everything it left. The generation stays, so nothing issued before
+// is ever valid again.
+func clearSecondFactors(ctx context.Context, tx pgx.Tx, userID int) error {
+	if _, err := tx.Exec(ctx, `WITH factors AS (DELETE FROM auth_second_factors WHERE user_id = $1),
+			codes AS (DELETE FROM auth_recovery_codes WHERE user_id = $1),
+			challenges AS (DELETE FROM auth_sign_in_challenges WHERE user_id = $1)
+		DELETE FROM auth_second_factor_attempts WHERE user_id = $1`, userID); err != nil {
+		return fmt.Errorf("removing the account's second factors: %w", err)
+	}
+	return bumpSecondFactors(ctx, tx, userID, false, false)
+}
+
+// markSessionStepped records that the person behind a session proved a
+// second factor just now.
+func markSessionStepped(ctx context.Context, tx pgx.Tx, sessionID string) error {
+	if _, err := tx.Exec(ctx, `UPDATE auth_sessions SET second_factor_at = clock_timestamp() WHERE id = $1`, sessionID); err != nil {
+		return fmt.Errorf("recording the session's second step: %w", err)
+	}
+	return nil
+}
+
+func recordSecondFactorChange(ctx context.Context, tx pgx.Tx, userID int, action string, status int, field string) (*auditmutation.Entry, error) {
+	return auditmutation.RecordMutation(ctx, tx, action, auditmutation.TargetUser, strconv.Itoa(userID), status, auditmutation.SecretChanged(field))
+}
