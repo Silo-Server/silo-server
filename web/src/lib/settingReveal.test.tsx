@@ -118,7 +118,7 @@ describe("revealSetting", () => {
     expect(marked()).toContainElement(screen.getByLabelText("Provider"));
   });
 
-  it("scrolls to the closest setting above one that is hidden, without marking it", () => {
+  it("goes to the closest setting above one that is hidden, without marking it", () => {
     vi.useFakeTimers();
     const { container } = render(<>{["Section", "Engine"].map(row)}</>);
 
@@ -127,6 +127,7 @@ describe("revealSetting", () => {
 
     expect(scrolledTo).toHaveBeenCalledOnce();
     expect(scrolledTo.mock.calls[0]![0]).toContainElement(screen.getByLabelText("Engine"));
+    expect(document.activeElement).toContainElement(screen.getByLabelText("Engine"));
     expect(marked()).toBeNull();
   });
 });

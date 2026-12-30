@@ -9,7 +9,7 @@
  *
  * Some rows show only while another setting is on. The registries list a page's
  * settings in page order, so the closest listed one above a missing row is
- * its switch or its section: the page scrolls there, without marking it.
+ * its switch or its section: the page goes there, without marking it.
  */
 import type { SettingsSearchEntry, SettingsSearchItem } from "@/components/settings/settingsSearch";
 import { motionScrollBehavior } from "@/hooks/usePrefersReducedMotion";
@@ -106,7 +106,6 @@ function showRow(label: Element, exact: boolean) {
   requestAnimationFrame(() => {
     row.scrollIntoView?.({ block: "center", behavior: motionScrollBehavior() });
   });
-  if (!exact) return;
 
   // Focus follows, so a screen reader reads the row and Tab reaches its control next.
   if (!row.hasAttribute("tabindex")) {
@@ -114,6 +113,7 @@ function showRow(label: Element, exact: boolean) {
     row.addEventListener("blur", () => row.removeAttribute("tabindex"), { once: true });
   }
   row.focus({ preventScroll: true });
+  if (!exact) return;
   row.dataset.settingRevealed = "";
   window.setTimeout(() => delete row.dataset.settingRevealed, MARK_MS);
 }
@@ -158,7 +158,13 @@ export function revealSetting(root: Element, labels: readonly string[]): () => v
   }
 
   const observer = new MutationObserver(look);
-  const giveUpTimer = window.setTimeout(stop, GIVE_UP_MS);
+  const giveUpTimer = window.setTimeout(() => {
+    stop();
+    // The search dialog that had the focus is gone, so the page takes it.
+    if (root instanceof HTMLElement && document.activeElement === document.body) {
+      root.focus({ preventScroll: true });
+    }
+  }, GIVE_UP_MS);
   for (const type of ["wheel", "touchmove", "pointerdown", "keydown"]) {
     window.addEventListener(type, stop, { capture: true, passive: true });
   }

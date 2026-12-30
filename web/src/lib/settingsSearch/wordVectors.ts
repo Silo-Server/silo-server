@@ -32,6 +32,8 @@ export function parseWordVectors(buffer: ArrayBuffer): WordVectors {
       .map((piece, index) => [piece, index]),
   );
 
+  const longestPiece = Math.max(...Array.from(pieces.keys(), (piece) => piece.length));
+
   function addPiece(piece: number, out: Float32Array, offset: number) {
     const scale = scales[piece]! * scaleUnit;
     const start = piece * rowBytes;
@@ -47,7 +49,7 @@ export function parseWordVectors(buffer: ArrayBuffer): WordVectors {
     const found: number[] = [];
     let start = 0;
     while (start < word.length) {
-      let end = word.length;
+      let end = Math.min(word.length, start + longestPiece);
       let piece: number | undefined;
       for (; end > start; end -= 1) {
         piece = pieces.get((start > 0 ? "##" : "") + word.slice(start, end));
