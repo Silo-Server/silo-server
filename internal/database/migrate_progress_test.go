@@ -100,7 +100,7 @@ func TestApplyMigrationsLoggedStopsWhenAnotherNodeFinished(t *testing.T) {
 		},
 	}
 	logger, out := newMigrationTestLogger()
-	if err := applyMigrationsLogged(t.Context(), stepper, logger, 0); err != nil {
+	if err := applyMigrationsLogged(t.Context(), stepper, logger, 0, false); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), `msg="database migrations finished" applied=1`) {
