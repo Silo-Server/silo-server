@@ -230,7 +230,7 @@ function ChannelBuilder({
   const unlisted = libraries.data
     ? rule.filter.library_ids.filter((id) => !libraries.data.some((library) => library.id === id))
     : [];
-  const mustCheck = unlisted.length > 0 && checkedRead !== ruleRead;
+  const mustCheck = rule.filter.library_ids.length > 0 && checkedRead !== ruleRead;
   const rereadLibraries = libraries.refetch;
   useEffect(() => {
     if (!mustCheck) return;

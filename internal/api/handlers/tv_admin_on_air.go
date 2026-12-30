@@ -22,6 +22,8 @@ const (
 	// server waits for its answer.
 	tvEndViewersBudget = 15 * time.Second
 	tvEndViewersAtOnce = 8
+	// tvAuditBudget bounds the audit row of a replaced program.
+	tvAuditBudget = 5 * time.Second
 	// tvLateViewersAfter gives a player that tuned just before a program was
 	// replaced the time to start its play, and tvStartSkew is how far the
 	// clocks of two servers may disagree about when a play started.
@@ -89,11 +91,15 @@ func (h *TVAdminHandler) viewersOf(ctx context.Context, program tv.Program, now 
 		), playing AS (
 			SELECT s.session_id, COALESCE(s.position_seconds, 0) AS position, mf.duration,
 				COALESCE(s.started_at, s.updated_at) AS started_at,
-				COALESCE(s.position_updated_at, s.updated_at, $5::timestamptz) AS reported_at
+				-- A row that lifecycleOnlySessions made (it names no node) has the position of
+				-- the player's last report, or where it started: a replan moves updated_at alone.
+				CASE WHEN s.reporting_node = '' THEN COALESCE((a.last_sample->>'accepted_at')::timestamptz, s.started_at, s.updated_at)
+				     ELSE COALESCE(s.position_updated_at, s.updated_at, $5::timestamptz) END AS reported_at
 			FROM (SELECT * FROM playback_sessions_sync UNION ALL `+lifecycleOnlySessions+`) s
 			JOIN media_files mf ON mf.id = s.media_file_id
 			JOIN slot ON slot.title = COALESCE(mf.episode_id, mf.content_id)
 			LEFT JOIN playback_session_lifecycle lc ON lc.session_id::text = s.session_id
+			LEFT JOIN playback_v3_attempts a ON a.session_id = lc.session_id AND a.stopped_at IS NULL
 			WHERE s.origin = $2 AND lc.state IS DISTINCT FROM 'stopped'
 			  AND COALESCE(s.started_at, s.updated_at) BETWEEN $8 AND $6
 		)
@@ -119,20 +125,21 @@ func (h *TVAdminHandler) endViewers(ctx context.Context, program tv.Program, act
 	at := h.now()
 	ended := h.endPlaysOf(ctx, program, at, actorID)
 	slog.InfoContext(ctx, "TV program on air replaced", "component", "tv", "tv_channel_id", program.ChannelID, "viewers", ended)
-	if err := h.write(ctx, func(_ *tv.Repository, tx pgx.Tx) ([]*auditmutation.Entry, error) {
-		return tvAuditEntries(auditmutation.RecordMutation(ctx, tx, auditmutation.ActionTVProgramReplaced, auditmutation.TargetTVChannel,
+	if h.endPlay != nil {
+		time.AfterFunc(h.lateViewersAfter, func() {
+			if late := h.endPlaysOf(ctx, program, at, actorID); late > 0 {
+				slog.InfoContext(ctx, "viewers of a replaced TV program ended in the second pass", "component", "tv", "tv_channel_id", program.ChannelID, "viewers", late)
+			}
+		})
+	}
+	auditCtx, cancel := context.WithTimeout(ctx, tvAuditBudget)
+	defer cancel()
+	if err := h.write(auditCtx, func(_ *tv.Repository, tx pgx.Tx) ([]*auditmutation.Entry, error) {
+		return tvAuditEntries(auditmutation.RecordMutation(auditCtx, tx, auditmutation.ActionTVProgramReplaced, auditmutation.TargetTVChannel,
 			program.ChannelID, http.StatusOK, auditmutation.Changes(nil, map[string]any{"replaced": true, "program_id": program.ID, "viewers": ended})))
 	}); err != nil {
 		slog.WarnContext(ctx, "replaced TV program not recorded in the audit log", "component", "tv", "tv_channel_id", program.ChannelID, "error", err)
 	}
-	if h.endPlay == nil {
-		return
-	}
-	time.AfterFunc(h.lateViewersAfter, func() {
-		if late := h.endPlaysOf(ctx, program, at, actorID); late > 0 {
-			slog.InfoContext(ctx, "late viewers of a replaced TV program ended", "component", "tv", "tv_channel_id", program.ChannelID, "viewers", late)
-		}
-	})
 }
 
 // endPlaysOf ends the plays of program, on air until at, and says how many.
