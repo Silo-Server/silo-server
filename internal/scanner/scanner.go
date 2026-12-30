@@ -3172,8 +3172,11 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 	// Look up only this specific file instead of loading the entire folder.
 	existingByPath := make(map[string]*scanStateFile, 1)
 	existing, err := s.fileRepo.GetByPath(ctx, filePath)
-	if err == nil {
+	switch {
+	case err == nil:
 		existingByPath[filePath] = scanStateFromMediaFile(existing)
+	case !errors.Is(err, ErrFileNotFound):
+		return fmt.Errorf("reading the stored row of %s: %w", cleanFile, err)
 	}
 
 	// A local extra (Trailers/ dir, -trailer suffix, ...) bypasses identity

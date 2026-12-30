@@ -39,6 +39,9 @@
 # A failed probe does not let an older full scan hide a file that is there.
 ./internal/scanner TestFailedProbeKeepsFileFromOlderFullScanDB
 
+# A single-file scan that can't read the file's row says so instead of reporting success.
+./internal/scanner TestScanFileReportsFailedLookupDB
+
 # Losing the inventory lock must stop a full scan before it sweeps missing files.
 ./internal/scanner TestFullScanStopsCleanupWhenInventoryLockDropsDB
 
