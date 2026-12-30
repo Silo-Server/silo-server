@@ -151,7 +151,10 @@ included, stop reaching it. `getProfileSectionSettings` returns the merged confi
 include keys, and `listProfileSectionOverrides` the saved one. `getProfileSectionSettings` also keeps
 a row that the profile itself limited to libraries it can no longer open, so the profile can change
 it. A row the administrator limited to such libraries stays out, on Home and in the settings, also
-when the profile pointed it at other libraries: it still carries the administrator's title.
+when the profile pointed it at other libraries: it still carries the administrator's title. A locked
+row whose own copy is limited to such libraries is off Home as well, but the settings list it while the
+server's current version is within reach, so the profile can unlock it. Such a row is described by the
+current version under the profile's changes, never by the copy.
 
 The separate Next Up row follows the choice of the page's first Continue Watching row, also while
 the profile hides or removes that row, so a client keeps `library_choice` on the hidden or removed
@@ -181,7 +184,8 @@ do not reach it. Its titles keep refreshing, and a collection row still follows 
 - Rows the profile built are never locked.
 
 `getProfileSectionSettings` and `getAdminUserProfileSectionSettings` mark such a row `locked: true`.
-Its `default_title` is the title from when it was locked. `server_version` is what unlocking gives:
+Its `default_title` is the title from when it was locked, unless that copy is out of the profile's reach
+(see above). `server_version` is what unlocking gives:
 `section_type`, `title` with its key, `featured`, `item_limit` and `config`. Its `section_type`
 differs from the row's when the administrator changed the row's kind. It is absent when the profile may not see
 that version, because the administrator has since limited the row to libraries the profile cannot

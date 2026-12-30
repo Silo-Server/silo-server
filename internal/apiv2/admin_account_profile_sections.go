@@ -63,7 +63,7 @@ type AdminProfileSectionPreviewInput struct {
 // The member is the admin read's own, so the profile's schema stays as it is.
 type AdminProfileSectionSetting struct {
 	ProfileSectionSetting
-	VisibleToProfile bool `json:"visible_to_profile" doc:"Whether the profile sees this row under its library access, the libraries it hid from its own browsing included: false for a row that filters to libraries the profile cannot open, and for every row of a library page the profile cannot open. getProfileSectionSettings lists such a row only when the profile chose its libraries itself; this read lists them all so listed_ids stays complete. Libraries that library_choice or ui.home_libraries only leaves out do not affect it." example:"true"`
+	VisibleToProfile bool `json:"visible_to_profile" doc:"Whether the profile sees this row under its library access, the libraries it hid from its own browsing included: false for a row that filters to libraries the profile cannot open, also when only the administrator's version under the profile's changes does, and for every row of a library page the profile cannot open. getProfileSectionSettings lists such a row only when the profile chose its libraries itself; this read lists them all so listed_ids stays complete. Libraries that library_choice or ui.home_libraries only leaves out do not affect it." example:"true"`
 }
 
 // AdminProfileSectionSettingCollection is the getAdminUserProfileSectionSettings envelope.

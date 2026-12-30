@@ -950,7 +950,7 @@ func (h *SectionHandler) resetProfileOverrides(ctx context.Context, q SectionOve
 }
 
 // ResolveProfileSectionSettings merges the admin sections of one page with
-// the profile's overrides, less the rows settingsRowsByAccess leaves out: the
+// the profile's overrides, less the rows rowsWithinReach leaves out: the
 // settings view a profile customizes from. v1 GET
 // /profile/sections/settings and v2 getProfileSectionSettings both call it;
 // a failure is an *APIError carrying the v1 status, code and message.
@@ -975,30 +975,26 @@ func (h *SectionHandler) resolveProfileSectionSettings(ctx context.Context, user
 	if err != nil {
 		return nil, false, err
 	}
+	page = page.withRevokedLocks(filter)
 	rows = page.settingsRows(filter)
 	page.addServerVersions(rows, filter)
 	return rows, page.updatesOff, nil
 }
 
-// settingsRowsByAccess is filterResolvedSectionsByAccess for the page a profile
-// customizes. It also keeps a row that only the profile's own library choice
-// puts out of its reach, so the profile can change that choice; such a row is
-// not on the page, so it is never the hero.
-func settingsRowsByAccess(resolved []sections.ResolvedSection, admin []*sections.PageSection, filter catalog.AccessFilter) []sections.ResolvedSection {
-	resolved = rowsWithinReach(resolved, admin, filter)
-	visible := filterResolvedSectionsByAccess(slices.Clone(resolved), filter)
-	if len(visible) == len(resolved) {
-		return visible
-	}
-	for i := range resolved {
-		if len(visible) > 0 && visible[0].ID == resolved[i].ID {
-			resolved[i] = visible[0]
-			visible = visible[1:]
-		} else {
-			resolved[i].Featured = false
+// pickShownHero picks the hero among the editor's rows that are on the page. The
+// editor also lists a row that only the profile's own changes keep off it, such
+// as a library choice out of its reach, so the profile can change that.
+func pickShownHero(rows []sections.ResolvedSection, onPage func(sections.ResolvedSection) bool) []sections.ResolvedSection {
+	shown := slices.DeleteFunc(slices.Clone(rows), func(s sections.ResolvedSection) bool { return !onPage(s) })
+	sections.PickHero(shown)
+	for i := range rows {
+		rows[i].Featured = false
+		if len(shown) > 0 && shown[0].ID == rows[i].ID {
+			rows[i] = shown[0]
+			shown = shown[1:]
 		}
 	}
-	return resolved
+	return rows
 }
 
 // rowsWithinReach leaves out the rows the administrator limited to libraries

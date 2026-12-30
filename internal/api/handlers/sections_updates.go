@@ -27,6 +27,8 @@ type profilePage struct {
 	// updatesOff is true for a profile that turned off the server's updates,
 	// also on the live page of a library newer than its freeze.
 	updatesOff bool
+	// offPage holds the rows only the editor lists; see withRevokedLocks.
+	offPage map[string]bool
 }
 
 func newProfilePage(server sections.SelectedPage, saved []userstore.SectionOverride) profilePage {
@@ -40,7 +42,26 @@ func newProfilePage(server sections.SelectedPage, saved []userstore.SectionOverr
 
 // settingsRows are the page's rows as the profile customizes them.
 func (p profilePage) settingsRows(filter catalog.AccessFilter) []sections.ResolvedSection {
-	return settingsRowsByAccess(sections.ResolveForSettings(p.rows, p.overrides), p.rows, filter)
+	resolved := rowsWithinReach(sections.ResolveForSettings(p.rows, p.overrides), p.rows, filter)
+	return pickShownHero(resolved, func(s sections.ResolvedSection) bool {
+		return !p.offPage[s.ID] && sectionAllowedByAccess(s, filter)
+	})
+}
+
+// withRevokedLocks is the page for the editor alone: a locked row whose own
+// copy names only libraries out of the profile's reach is off the page, and
+// nobody could unlock it if the editor did not list it either. While the
+// server's current version is within reach, the row is described by that one,
+// under the profile's changes. The copy itself, its title included, stays
+// unseen.
+func (p profilePage) withRevokedLocks(filter catalog.AccessFilter) profilePage {
+	p.rows, p.offPage = slices.Clone(p.rows), map[string]bool{}
+	for i, current := range p.server.Rows {
+		if p.rows[i] != current && !pageSectionAllowed(p.rows[i], filter) && pageSectionAllowed(current, filter) {
+			p.rows[i], p.offPage[current.ID] = current, true
+		}
+	}
+	return p
 }
 
 // addServerVersions sets each locked row's ServerVersion: the row this page
@@ -67,10 +88,10 @@ func (p profilePage) addServerVersions(rows []sections.ResolvedSection, filter c
 		}
 	}
 	// The hero is the one thing a row's version takes from the rest of the
-	// page, which stays locked. A row out of the profile's reach is never it.
+	// page, which stays locked. A row that is not on the page is never it.
 	candidates := slices.Clone(rows)
 	for i := range candidates {
-		candidates[i].Hidden = candidates[i].Hidden || !sectionAllowedByAccess(candidates[i], filter)
+		candidates[i].Hidden = candidates[i].Hidden || p.offPage[candidates[i].ID] || !sectionAllowedByAccess(candidates[i], filter)
 	}
 	for _, version := range unlocked.settingsRows(filter) {
 		i := locked[version.ID]

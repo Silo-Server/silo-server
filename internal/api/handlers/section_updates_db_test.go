@@ -785,8 +785,50 @@ func TestWidenedRowFollowsItsServerLibraryDB(t *testing.T) {
 		if got, ok := f.settings(t, 0)[row.ID]; ok {
 			t.Errorf("frozen %v, without access the editor lists %+v", frozen, got)
 		}
+		// An administrator's list has every row, and says the profile sees it
+		// only while it does.
+		all, _, err := f.handler.ResolveAccountProfileSectionSettings(t.Context(), f.query(0), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(all, func(s sections.ResolvedSection) bool { return s.ID == row.ID })
+		for want, allowed := range map[bool][]int{false: {f.a}, true: {f.a, f.b}} {
+			if got := SectionVisibleUnder(all[i], catalog.AccessFilter{AllowedLibraryIDs: allowed}); got != want {
+				t.Errorf("frozen %v, visible with libraries %v = %v, want %v", frozen, allowed, got, want)
+			}
+		}
 		wantRows(t, fmt.Sprintf("Home without access, frozen %v", frozen), f.shown(t, 0))
 	}
+}
+
+// A profile that lost the library a locked row was limited to can still unlock
+// the row once the administrator points it at one it has. The editor then shows
+// the server's current version, never the copy, and Home shows neither.
+func TestLockOutOfReachCanBeUndoneDB(t *testing.T) {
+	f := newSectionUpdatesFixture(t)
+	row, other := f.admin(t, "Secret", 1, 0), f.admin(t, "Other", 2, 0)
+	limit := func(title string, library int) func(*sections.PageSection) {
+		return func(r *sections.PageSection) {
+			r.Title, r.Featured, r.Config = title, true, json.RawMessage(fmt.Sprintf(`{"filter_library_ids":[%d]}`, library))
+		}
+	}
+	f.edit(t, row, limit("Secret", f.b))
+	f.save(t, 0, []string{row.ID}, SectionOverrideWrite{SectionID: row.ID, ItemLimit: new(7)})
+	f.edit(t, row, limit("Open", f.a))
+	f.edit(t, other, func(r *sections.PageSection) { r.Featured = true })
+	f.allowed = []int{f.a}
+
+	wantRows(t, "Home with the lock out of reach", f.shown(t, 0), "Other")
+	listed := f.settings(t, 0)
+	got := listed[row.ID]
+	if got.Title != "Open" || got.DefaultTitle != "Open" || !got.Locked || got.ItemLimit != 7 || got.ServerVersion == nil || got.ServerVersion.Title != "Open" {
+		t.Errorf("the editor lists %+v, server version %+v; want the current row under the profile's change", got, got.ServerVersion)
+	}
+	if strings.Contains(string(got.Config), strconv.Itoa(f.b)) || got.Featured || !listed[other.ID].Featured {
+		t.Errorf("row %+v, other row the hero %v; want no lost library, and the hero on the row Home shows", got, listed[other.ID].Featured)
+	}
+	f.save(t, 0, []string{row.ID}, SectionOverrideWrite{SectionID: row.ID, Position: new(1)})
+	wantRows(t, "Home after unlocking", f.shown(t, 0), "Secret", "Other")
 }
 
 // Restoring a page's defaults with every profile's changes reset clears locks

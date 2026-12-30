@@ -162,6 +162,7 @@ func ResolveForSettings(admin []*PageSection, overrides []ProfileSectionOverride
 		// profile has no title override.
 		rs.DefaultTitle = readableTitle(rs.SectionType, s.Title, rs.Config)
 		rs.DefaultTitleKey, rs.DefaultTitleArgs = s.TitleKey, s.TitleArgs
+		rs.DefaultConfig = s.Config
 		rs.Title = readableTitle(rs.SectionType, rs.Title, rs.Config)
 		result = append(result, rs)
 	}

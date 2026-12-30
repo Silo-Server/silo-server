@@ -194,11 +194,15 @@ func allowedLibrariesFilterOf(filter catalog.AccessFilter, hidden []int) catalog
 func allowedPageSections(rows []*sections.PageSection, filter catalog.AccessFilter) []*sections.PageSection {
 	out := make([]*sections.PageSection, 0, len(rows))
 	for _, s := range rows {
-		if s != nil && sectionAllowedByAccess(sections.ResolvedSection{Config: s.Config}, filter) {
+		if s != nil && pageSectionAllowed(s, filter) {
 			out = append(out, s)
 		}
 	}
 	return out
+}
+
+func pageSectionAllowed(s *sections.PageSection, filter catalog.AccessFilter) bool {
+	return sectionAllowedByAccess(sections.ResolvedSection{Config: s.Config}, filter)
 }
 
 func (h *SectionHandler) sectionBaselineAccessFilter(ctx context.Context, userID int) (catalog.AccessFilter, error) {

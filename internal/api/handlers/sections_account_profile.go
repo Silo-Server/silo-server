@@ -222,11 +222,13 @@ func (h *SectionHandler) localizePreviewItems(ctx context.Context, items []*mode
 	return out
 }
 
-// SectionVisibleUnder reports whether a page row's own library filter leaves a
-// viewer whose access filter is filter any library. Home also drops a row that
+// SectionVisibleUnder reports whether a row of ResolveForSettings leaves a
+// viewer whose access filter is filter any library: in its own library filter,
+// and in the server row's under the profile's changes (rowsWithinReach). Home also drops a row that
 // its library choice or Libraries on Home leaves with nothing (scopeHomeRows).
 func SectionVisibleUnder(section sections.ResolvedSection, filter catalog.AccessFilter) bool {
-	return sectionAllowedByAccess(section, filter)
+	server := sections.ResolvedSection{Config: section.DefaultConfig}
+	return sectionAllowedByAccess(section, filter) && sectionAllowedByAccess(server, filter)
 }
 
 // ResetAccountProfileOverrides is ResetProfileOverrides for a profile of any

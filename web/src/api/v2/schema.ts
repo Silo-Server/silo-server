@@ -27585,7 +27585,7 @@ export interface components {
        */
       item_limit: number;
       /**
-       * @description Whether the profile's changes to this admin section keep the administrator's later edits of it away: any change but a move locks it, and undoing every change unlocks it. A locked section shows the administrator's version from when it was locked, with the profile's changes, and default_title is that version's title. Saving it with only id, section_id and position unlocks it. A section the profile only moved is customized but not locked, and one the profile built is never locked. Absent when false
+       * @description Whether the profile's changes to this admin section keep the administrator's later edits of it away: any change but a move locks it, and undoing every change unlocks it. A locked section shows the administrator's version from when it was locked, with the profile's changes, and default_title is that version's title. A section whose locked version is limited to libraries the profile can no longer open is not on the page; it is listed with the administrator's current version, while that is within reach, so it can be unlocked. Saving it with only id, section_id and position unlocks it. A section the profile only moved is customized but not locked, and one the profile built is never locked. Absent when false
        * @example false
        */
       locked?: boolean;
@@ -27621,7 +27621,7 @@ export interface components {
        */
       title_key?: string;
       /**
-       * @description Whether the profile sees this row under its library access, the libraries it hid from its own browsing included: false for a row that filters to libraries the profile cannot open, and for every row of a library page the profile cannot open. getProfileSectionSettings lists such a row only when the profile chose its libraries itself; this read lists them all so listed_ids stays complete. Libraries that library_choice or ui.home_libraries only leaves out do not affect it.
+       * @description Whether the profile sees this row under its library access, the libraries it hid from its own browsing included: false for a row that filters to libraries the profile cannot open, also when only the administrator's version under the profile's changes does, and for every row of a library page the profile cannot open. getProfileSectionSettings lists such a row only when the profile chose its libraries itself; this read lists them all so listed_ids stays complete. Libraries that library_choice or ui.home_libraries only leaves out do not affect it.
        * @example true
        */
       visible_to_profile: boolean;
@@ -42436,7 +42436,7 @@ export interface components {
        */
       item_limit: number;
       /**
-       * @description Whether the profile's changes to this admin section keep the administrator's later edits of it away: any change but a move locks it, and undoing every change unlocks it. A locked section shows the administrator's version from when it was locked, with the profile's changes, and default_title is that version's title. Saving it with only id, section_id and position unlocks it. A section the profile only moved is customized but not locked, and one the profile built is never locked. Absent when false
+       * @description Whether the profile's changes to this admin section keep the administrator's later edits of it away: any change but a move locks it, and undoing every change unlocks it. A locked section shows the administrator's version from when it was locked, with the profile's changes, and default_title is that version's title. A section whose locked version is limited to libraries the profile can no longer open is not on the page; it is listed with the administrator's current version, while that is within reach, so it can be unlocked. Saving it with only id, section_id and position unlocks it. A section the profile only moved is customized but not locked, and one the profile built is never locked. Absent when false
        * @example false
        */
       locked?: boolean;

@@ -192,6 +192,9 @@ type ResolvedSection struct {
 	// ResolveForSettings fills them, with DefaultTitle.
 	DefaultTitleKey  string            `json:"-"`
 	DefaultTitleArgs map[string]string `json:"-"`
+	// DefaultConfig is the admin section's own config, before the profile's
+	// changes. Only ResolveForSettings fills it, with DefaultTitle.
+	DefaultConfig json.RawMessage `json:"-"`
 	// Locked is whether the profile's changes keep the administrator's later
 	// edits of this row from reaching it. Only ResolveForSettings fills it.
 	Locked bool `json:"-"`
