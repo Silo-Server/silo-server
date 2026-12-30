@@ -75,7 +75,8 @@ type MovieFileClaimer interface {
 	Discard(ctx context.Context, mediaFileID int, leaseToken string) error
 	UpdateError(ctx context.Context, mediaFileID int, leaseToken, errText string) error
 	UpdateFailure(ctx context.Context, mediaFileID int, leaseToken string, failure MatchFailure) error
-	ReleaseLease(ctx context.Context, leaseToken string) (int, error)
+	// Release gives up what is left of one claim's lease.
+	Release(ctx context.Context, jobs []models.MovieMatchJob) error
 }
 
 type SeriesRootClaimer interface {
@@ -84,7 +85,8 @@ type SeriesRootClaimer interface {
 	Delete(ctx context.Context, folderID int, observedRootPath, leaseToken string) error
 	UpdateError(ctx context.Context, folderID int, observedRootPath, leaseToken, errText string) error
 	UpdateFailure(ctx context.Context, folderID int, observedRootPath, leaseToken string, failure MatchFailure) error
-	ReleaseLease(ctx context.Context, leaseToken string) (int, error)
+	// Release gives up what is left of one claim's lease.
+	Release(ctx context.Context, jobs []models.SeriesRootMatchJob) error
 }
 
 // NewMatchWorker creates a new background match worker.
@@ -663,8 +665,7 @@ func (w *MatchWorker) isMatchSuppressed(ctx context.Context, file *models.MediaF
 }
 
 // drainMatchJobs matches a queue's jobs until it is empty, limit were claimed or
-// ctx ends, and returns ctx's error then. match returns how many files it
-// matched. It has given the job's lease up unless that is 0. Titles take very different times, so a worker that finds every
+// scanCtx ends, and returns its error then. Titles take very different times, so a worker that finds every
 // claimed job taken claims refill more, instead of waiting for the slowest title
 // of the last claim.
 func drainMatchJobs[J any](
@@ -673,13 +674,11 @@ func drainMatchJobs[J any](
 	release func([]J),
 	match func(ctx context.Context, job J, folders *sync.Map) (int, error),
 ) (claimed, processed int, err error) {
-	// The jobs of one claim share a lease. Giving it up reads the whole queue, so
-	// that is left out when every job did so itself.
+	// The jobs of one claim share a lease, given up once all are done.
 	type batch struct {
-		jobs       []J
-		left       int
-		unfinished bool
-		folders    sync.Map
+		jobs    []J
+		left    int
+		folders sync.Map
 	}
 	ctx, cancel := context.WithCancel(scanCtx)
 	defer cancel()
@@ -720,10 +719,9 @@ func drainMatchJobs[J any](
 				cancel()
 			}
 			from.left--
-			from.unfinished = from.unfinished || n == 0
-			giveUp := from.left == 0 && from.unfinished
+			done := from.left == 0
 			mu.Unlock()
-			if giveUp {
+			if done {
 				release(from.jobs)
 			}
 			job, from = next(refill)
@@ -778,19 +776,10 @@ func (w *MatchWorker) releaseMovieLeases(jobs []models.MovieMatchJob) {
 	if w == nil || w.movieClaimer == nil {
 		return
 	}
-	tokens := make(map[string]struct{})
-	for _, job := range jobs {
-		if token := strings.TrimSpace(job.LeaseToken); token != "" {
-			tokens[token] = struct{}{}
-		}
-	}
-	for token := range tokens {
-		releaseCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		_, err := w.movieClaimer.ReleaseLease(releaseCtx, token)
-		cancel()
-		if err != nil {
-			slog.Warn("metadata: failed to release unfinished movie match lease", "component", "metadata", "error", err)
-		}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := w.movieClaimer.Release(ctx, jobs); err != nil {
+		slog.Warn("metadata: failed to release unfinished movie match lease", "component", "metadata", "error", err)
 	}
 }
 
@@ -1214,19 +1203,10 @@ func (w *MatchWorker) releaseSeriesLeases(jobs []models.SeriesRootMatchJob) {
 	if w == nil || w.seriesClaimer == nil {
 		return
 	}
-	tokens := make(map[string]struct{})
-	for _, job := range jobs {
-		if token := strings.TrimSpace(job.LeaseToken); token != "" {
-			tokens[token] = struct{}{}
-		}
-	}
-	for token := range tokens {
-		releaseCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		_, err := w.seriesClaimer.ReleaseLease(releaseCtx, token)
-		cancel()
-		if err != nil {
-			slog.Warn("metadata: failed to release unfinished series match lease", "component", "metadata", "error", err)
-		}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := w.seriesClaimer.Release(ctx, jobs); err != nil {
+		slog.Warn("metadata: failed to release unfinished series match lease", "component", "metadata", "error", err)
 	}
 }
 

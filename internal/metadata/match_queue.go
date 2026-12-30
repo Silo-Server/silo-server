@@ -195,6 +195,19 @@ func (q matchQueue) leaseSQL(token int) string {
 // Rows completed, failed, expired, or explicitly retried no longer carry this
 // token and are therefore untouched.
 func (q matchQueue) ReleaseLease(ctx context.Context, leaseToken string) (int, error) {
+	return q.releaseLease(ctx, leaseToken, "")
+}
+
+// releaseRows is ReleaseLease for a claim whose rows are known. No index holds
+// the token, so ReleaseLease reads the whole queue, which is too much to do for
+// each title of a scan.
+func (q matchQueue) releaseRows(ctx context.Context, leaseToken string, folderIDs []int, keys []string) error {
+	_, err := q.releaseLease(ctx, leaseToken,
+		` AND media_folder_id = ANY($2) AND `+q.key+` = ANY($3::text[]::`+q.keyType+`[])`, folderIDs, keys)
+	return err
+}
+
+func (q matchQueue) releaseLease(ctx context.Context, leaseToken, rows string, args ...any) (int, error) {
 	if err := requireLeaseToken(leaseToken); err != nil {
 		return 0, err
 	}
@@ -202,8 +215,7 @@ func (q matchQueue) ReleaseLease(ctx context.Context, leaseToken string) (int, e
 		UPDATE `+q.table+`
 		SET rerun_requested = rerun_requested OR lease_forced_rerun,
 			attempt_count = GREATEST(attempt_count - 1, 0), `+matchQueueHandBackSQL+`
-		WHERE lease_token = $1 AND state = 'pending'
-	`, leaseToken)
+		WHERE lease_token = $1 AND state = 'pending'`+rows, append([]any{leaseToken}, args...)...)
 }
 
 // releaseClaimAfterError hands back a claim whose rows could not be loaded.

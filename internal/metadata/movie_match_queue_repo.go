@@ -424,3 +424,15 @@ func (r *MovieMatchQueueRepository) ListByFolder(ctx context.Context, folderID, 
 			q.deterministic_attempt_count, q.input_fingerprint, q.matcher_revision, q.parked_at, q.updated_at`,
 		`LEFT JOIN media_files mf ON mf.id = q.media_file_id`, `q.media_file_id`)
 }
+
+// Release gives up what is left of the lease that one claim's jobs share.
+func (r *MovieMatchQueueRepository) Release(ctx context.Context, jobs []models.MovieMatchJob) error {
+	if len(jobs) == 0 {
+		return nil
+	}
+	folderIDs, fileIDs := make([]int, len(jobs)), make([]string, len(jobs))
+	for i, job := range jobs {
+		folderIDs[i], fileIDs[i] = job.File.MediaFolderID, strconv.Itoa(job.File.ID)
+	}
+	return r.releaseRows(ctx, jobs[0].LeaseToken, folderIDs, fileIDs)
+}

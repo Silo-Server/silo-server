@@ -126,9 +126,9 @@ func (r *fakeSeriesQueueRepo) UpdateFailure(ctx context.Context, folderID int, o
 	return r.UpdateError(ctx, folderID, observedRootPath, leaseToken, failure.Message)
 }
 
-func (r *fakeSeriesQueueRepo) ReleaseLease(_ context.Context, leaseToken string) (int, error) {
-	r.releasedLeases = append(r.releasedLeases, leaseToken)
-	return 1, nil
+func (r *fakeSeriesQueueRepo) Release(_ context.Context, jobs []models.SeriesRootMatchJob) error {
+	r.releasedLeases = append(r.releasedLeases, jobs[0].LeaseToken)
+	return nil
 }
 
 type fakeMovieQueueRepo struct {
@@ -223,9 +223,9 @@ func (r *fakeMovieQueueRepo) UpdateFailure(ctx context.Context, mediaFileID int,
 	return r.UpdateError(ctx, mediaFileID, leaseToken, failure.Message)
 }
 
-func (r *fakeMovieQueueRepo) ReleaseLease(_ context.Context, leaseToken string) (int, error) {
-	r.releasedLeases = append(r.releasedLeases, leaseToken)
-	return 1, nil
+func (r *fakeMovieQueueRepo) Release(_ context.Context, jobs []models.MovieMatchJob) error {
+	r.releasedLeases = append(r.releasedLeases, jobs[0].LeaseToken)
+	return nil
 }
 
 func TestDrainMovies_ReleasesUnfinishedBatchOnCancellation(t *testing.T) {
@@ -262,8 +262,6 @@ type timedMovieQueue struct {
 	leases map[string]int // unfinished films by lease token
 	peak   int
 	claims int
-	// releases counts how often a whole lease was given up.
-	releases int
 }
 
 func (q *timedMovieQueue) Claim(ctx context.Context, limit int) ([]models.MovieMatchJob, error) {
@@ -300,12 +298,11 @@ func (q *timedMovieQueue) Delete(_ context.Context, _ int, token string) error {
 	return nil
 }
 
-func (q *timedMovieQueue) ReleaseLease(_ context.Context, token string) (int, error) {
+func (q *timedMovieQueue) Release(_ context.Context, jobs []models.MovieMatchJob) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	delete(q.leases, token)
-	q.releases++
-	return 0, nil
+	delete(q.leases, jobs[0].LeaseToken)
+	return nil
 }
 
 // timedMovieWorker returns a worker that takes queue's times to match its films.
@@ -346,12 +343,8 @@ func TestMatchWorkerDoesNotWaitForTheSlowestTitle(t *testing.T) {
 		if took := time.Since(start); took != 10*time.Second {
 			t.Errorf("matching took %v, want 10s: the time of the slowest title", took)
 		}
-		if queue.peak > 2 {
-			t.Errorf("leased up to %d titles for 2 workers", queue.peak)
-		}
-		// Each reads the whole queue, once per title it would be all of it squared.
-		if queue.releases > 0 {
-			t.Errorf("gave up the leases of matched titles %d times", queue.releases)
+		if queue.peak > 2 || len(queue.leases) > 0 {
+			t.Errorf("leased up to %d titles for 2 workers and kept %d", queue.peak, len(queue.leases))
 		}
 	})
 }
