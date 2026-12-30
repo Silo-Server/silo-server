@@ -324,6 +324,10 @@ func TestReadRestoreSetRefusesHostileUserDocuments(t *testing.T) {
 		"users in a version 1 set":                     func(i *RestoreSetIndex, _ *[]testEntry) { i.Version = 1 },
 		"Live TV targets in an older set":              func(i *RestoreSetIndex, _ *[]testEntry) { i.Version = 8 },
 		"a current account missing its Live TV limits": userCase(func(d *UserDocument) { d.Account.LiveTVTargets = nil }),
+		"two-step sign-in in an older set": func(i *RestoreSetIndex, e *[]testEntry) {
+			i.Version = 10
+			userCase(func(d *UserDocument) { d.Account.SecondFactor = &SecondFactorEntry{} })(i, e)
+		},
 		"an owner flag in a user document": replace("users/5.json", func(e *testEntry) {
 			e.data = bytes.Replace(e.data, []byte(`"role":"user"`), []byte(`"role":"user","is_owner":true`), 1)
 		}),
@@ -334,6 +338,12 @@ func TestReadRestoreSetRefusesHostileUserDocuments(t *testing.T) {
 	for name, edit := range map[string]func(*RestoreSetIndex, *[]testEntry){
 		"user document of another account": replace("users/5.json", func(e *testEntry) {
 			e.data = mustJSON(testUserDocument(6, "upload:profile-avatars/5/p1/original.webp"))
+		}),
+		"a malformed authenticator app": userCase(func(d *UserDocument) {
+			d.Account.SecondFactor = &SecondFactorEntry{App: &AuthenticatorEntry{ID: "1", Secret: "plain"}}
+		}),
+		"a malformed recovery code": userCase(func(d *UserDocument) {
+			d.Account.SecondFactor = &SecondFactorEntry{RecoveryCodes: []RecoveryCodeEntry{{Hash: []byte("short")}}}
 		}),
 		"a malformed Live TV target": userCase(func(d *UserDocument) { d.Account.LiveTVTargets = []string{"invalid"} }),
 		"an unknown role":            userCase(func(d *UserDocument) { d.Account.Role = "owner" }),

@@ -32,11 +32,12 @@ import (
 // in place of its whole stars; version 8 a library's episode_order_provider,
 // and an episode's season and episode numbers in the provider's default
 // order. Version 9 added library trickplay generation. Version 10
-// adds the account's Live TV targets. Readers refuse unknown fields and
+// adds the account's Live TV targets. Version 11 adds the account's two-step
+// sign-in. Readers refuse unknown fields and
 // sections, so each addition requires a new version.
 const (
 	restoreSetFormat  = "silo-restore-set"
-	restoreSetVersion = 10
+	restoreSetVersion = 11
 	// restoreSetSmartRulesOwnLibraries is the first version whose smart
 	// collection rules keep their own libraries.
 	restoreSetSmartRulesOwnLibraries = 5
@@ -52,6 +53,9 @@ const (
 	// An empty list in version 10 means no Live TV targets. Only older
 	// accounts may omit the field and inherit unrestricted access.
 	restoreSetLiveTVTargets = 10
+	// restoreSetSecondFactor is the first version whose accounts may carry
+	// second_factor.
+	restoreSetSecondFactor = 11
 
 	restoreSetIndexName = "restore-set.json"
 	restoreSetBlobDir   = "blobs/"

@@ -3,12 +3,16 @@
 -- enrolled flag is on needs a second factor beside its Silo or directory
 -- (LDAP) password. No account is enrolled by this migration, and existing
 -- sessions are unchanged.
+--
+-- The first three tables may exist already: a full restore of an older backup
+-- creates them to keep this server's enrolled accounts protected
+-- (secondFactorSchema in internal/backup, which must match them).
 
 -- One row per account that ever set a factor up. enrolled is kept apart from
 -- the factors, so an account whose factor rows are lost stays refused rather
 -- than falling back to its password. generation changes with every factor
 -- change, which ends the challenges issued before it.
-CREATE TABLE public.auth_second_factor_accounts (
+CREATE TABLE IF NOT EXISTS public.auth_second_factor_accounts (
     user_id bigint PRIMARY KEY REFERENCES public.users(id) ON DELETE CASCADE,
     enrolled boolean NOT NULL DEFAULT false,
     generation bigint NOT NULL DEFAULT 1,
@@ -19,7 +23,7 @@ CREATE TABLE public.auth_second_factor_accounts (
 -- totp_secret is encrypted with the row's id as its context. A row without
 -- confirmed_at is an enrollment still waiting for its first code: it counts
 -- for nothing, and only the session that began it can confirm it.
-CREATE TABLE public.auth_second_factors (
+CREATE TABLE IF NOT EXISTS public.auth_second_factors (
     id uuid PRIMARY KEY,
     user_id bigint NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
     kind text NOT NULL CONSTRAINT auth_second_factors_kind_check CHECK (kind IN ('totp')),
@@ -44,7 +48,7 @@ CREATE UNIQUE INDEX auth_second_factors_pending_totp_idx ON public.auth_second_f
     WHERE kind = 'totp' AND confirmed_at IS NULL;
 
 -- Only the hash of a recovery code is stored. A used code keeps its row.
-CREATE TABLE public.auth_recovery_codes (
+CREATE TABLE IF NOT EXISTS public.auth_recovery_codes (
     id uuid PRIMARY KEY,
     user_id bigint NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
     code_hash bytea NOT NULL,

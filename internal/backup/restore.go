@@ -366,6 +366,7 @@ const (
 )
 
 // carry replaces the restored database's credentials, outbound settings,
+// two-step sign-in (carrySecondFactors),
 // plugin releases, and policies with those of carryFrom, or with none when
 // carryFrom is empty. destination is the live database that will be replaced,
 // even if the backup came from another deployment. keys says what happens to
@@ -392,6 +393,9 @@ func (p postLoad) carry(ctx context.Context, loader DatabaseLoader, dbURL, carry
 		return SettledAppKeys{}, err
 	}
 	keysDone := carried.AppKeys
+	if err := carrySecondFactors(ctx, loader, dbURL, destination, cipher, p.out); err != nil {
+		return keysDone, err
+	}
 	if err := p.step("carrying the outbound settings", carryOutboundSettings(ctx, loader, dbURL, carryFrom, cipher, p.liveOwn, p.out)); err != nil {
 		return keysDone, err
 	}
@@ -616,6 +620,10 @@ type DatabaseLoader interface {
 	// credentials (secretTables, secretCarried) with liveURL's, or deletes them when
 	// liveURL is "". keys says what happens to the backup's app keys.
 	CarryCredentials(ctx context.Context, dbURL, liveURL string, keys AppKeyCarry) (CarriedCredentials, error)
+	// CarrySecondFactors gives each account of dbURL that is the same account
+	// on liveURL ("" for none) its two-step sign-in there, and checks that
+	// cipher (nil for none) opens the authenticator app of every other.
+	CarrySecondFactors(ctx context.Context, dbURL, liveURL string, cipher *secret.Cipher) (SettledSecondFactors, error)
 	// KeepStricterSettings writes into dbURL the live server's (liveURL)
 	// value of each access setting the restored data would widen, and
 	// returns those keys.

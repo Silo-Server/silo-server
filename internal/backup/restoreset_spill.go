@@ -212,6 +212,9 @@ func decodeUserDocument(data []byte, version int) (*UserDocument, error) {
 	if (doc.Account.LiveTVTargets != nil) != (version >= restoreSetLiveTVTargets) {
 		return nil, fmt.Errorf("live_tv_targets does not match restore set version %d", version)
 	}
+	if doc.Account.SecondFactor != nil && version < restoreSetSecondFactor {
+		return nil, fmt.Errorf("second_factor is not part of restore set version %d", version)
+	}
 	return &doc, nil
 }
 

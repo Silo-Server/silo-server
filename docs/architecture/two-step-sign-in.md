@@ -101,3 +101,11 @@ enrolled account. An administrator can reset another account's two-step sign-in
 under the Owner rules, never their own, since that would skip the proof. The
 server's command line resets any account and decrypts nothing, so it also works
 after the encryption key is lost.
+
+## Backups
+
+A restore never opens an enrolled account on its password alone. An account
+that is still on the live server keeps its live state, and any other gets the
+backup's. See [Backups](backups.md#two-step-sign-in-on-a-full-restore).
+Recovery code hashes leave the account id out, so they still work when a
+restore set brings the account back under a new id.
