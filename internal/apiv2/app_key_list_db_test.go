@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"net/http"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -184,5 +185,27 @@ func TestKeyRoutesRefuseSessionsDB(t *testing.T) {
 	}
 	if got := status(); got != auth.DeviceLoginStatusDenied {
 		t.Fatalf("the password session's withdraw left the approval %s", got)
+	}
+}
+
+// TestDeviceApprovalWithAStaleStepSaysWhereDB: released apps show the refusal
+// as it is and cannot ask for the code, so it names the website, where the
+// device can still be approved. The web app asks for the code by the problem's
+// type and methods.
+func TestDeviceApprovalWithAStaleStepSaysWhereDB(t *testing.T) {
+	d := newKeyRoutesDB(t)
+	if _, err := d.pool.Exec(t.Context(), `INSERT INTO auth_second_factor_accounts (user_id, enrolled) VALUES ($1, true)`, d.userID); err != nil {
+		t.Fatal(err)
+	}
+	start, err := d.devices.Start(t.Context(), auth.DeviceLoginStartInput{DeviceName: "Living room TV"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := requireProblem(t, do(t, d.handler, http.MethodPost, Prefix+"/auth/device/approve", `{"code":"`+start.UserCode+`"}`, bearer("tok-phone")), TypeRecentSecondFactorRequired)
+	if !strings.HasSuffix(p.Detail, "Approve this device on this server's website in your browser instead.") {
+		t.Errorf("detail = %q, want where to approve the device", p.Detail)
+	}
+	if p.SecondFactor == nil {
+		t.Error("the problem lacks the methods")
 	}
 }

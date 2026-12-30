@@ -56,6 +56,7 @@
 ./internal/apiv2 TestAskSplitMovieCitesTheEarlierPartDB
 # A provider that fails until the deadline, a store that cannot be read and an answer that does not parse each answer 503 with Retry-After.
 ./internal/apiv2 TestAskTemporaryFailuresDB
+./internal/apiv2 TestDeviceApprovalWithAStaleStepSaysWhereDB
 # An off library has no earlier items, and the earlier page skips an episode the profile may not play.
 ./internal/apiv2 TestEarlierIsOffWithTheLibraryDB
 ./internal/apiv2 TestEarlierListsOnlyTheViewersEligibleEpisodesDB

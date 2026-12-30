@@ -610,7 +610,9 @@ func decisionCodes(in *DecideDeviceLoginInput) *Problem {
 // its 410 under the domain's own type (the status default,
 // client_upgrade_required, means something else), as does a binding
 // mismatch its 403; a rejected purpose or binding is a validation problem at
-// the member; everything else follows the v1 status.
+// the member; everything else follows the v1 status. An approval that needs a
+// recent second step keeps the handler's text, which released apps show as it
+// is: it says where else the device can be approved.
 func deviceProblem(err error) *Problem {
 	var apiErr *handlers.APIError
 	if errors.As(err, &apiErr) {
@@ -622,6 +624,11 @@ func deviceProblem(err error) *Problem {
 				WithErrors(ProblemError{Location: locationBody + "." + apiErr.Field, Code: codeInvalid, Detail: apiErr.Message})
 		case apiErr.Status == http.StatusGone:
 			return NewProblem(TypeDeviceLoginExpired, apiErr.Message+".")
+		case apiErr.Status == http.StatusForbidden:
+			if p := freshStepProblem(err); p != nil {
+				p.Detail = apiErr.Message + "."
+				return p
+			}
 		}
 	}
 	return serviceProblem(err)
