@@ -23,9 +23,12 @@ func TestIntroChapterWithColdOpen(t *testing.T) {
 		legacy       bool
 		versions     bool
 		copyFirst    bool
+		extension    float64
 		want         int
 	}{
 		{name: "different cold opens", starts: varied, want: 4},
+		{name: "refined end survives rescans", starts: varied, extension: 2, want: 4},
+		{name: "extension beyond the refinement limit", starts: varied, extension: 6, want: 3},
 		{name: "fixed opening with a recurring ending", starts: []int{44, 44, 44, 44}},
 		{name: "two cuts of one opening", starts: []int{44, 44, 109, 109}},
 		{name: "shared opening before the theme", starts: varied, sharedPrefix: true},
@@ -43,6 +46,9 @@ func TestIntroChapterWithColdOpen(t *testing.T) {
 				c := Candidate{FileID: i + 1, EpisodeID: fmt.Sprint(i), EpisodeNumber: i + 1, DurationSeconds: 1400,
 					Chapters: []models.MediaChapter{chapter("Intro", 0, end), chapter("Part 1", end, 1400)}}
 				c.applyIntroPatch(introPatch(c, Segment{End: end, Confidence: 0.95, Algorithm: ChapterAlgorithm}))
+				if i == 0 && tc.extension > 0 {
+					c.applyIntroPatch(introPatch(c, Segment{End: end + tc.extension, Confidence: 0.98, Algorithm: ChapterSilenceAlgorithm}))
+				}
 				if tc.versions {
 					c.EpisodeID = fmt.Sprint(i % 2)
 				}
@@ -74,7 +80,7 @@ func TestIntroChapterWithColdOpen(t *testing.T) {
 				if !patch.ReplaceScannerIntro {
 					continue
 				}
-				c := files[patch.FileID-1]
+				c := &files[patch.FileID-1]
 				if c.correctsCopy() || c.providerIntro() {
 					t.Fatalf("replaced a copy or provider marker on file %d", c.FileID)
 				}
@@ -82,9 +88,20 @@ func TestIntroChapterWithColdOpen(t *testing.T) {
 					t.Fatalf("wrong title bounds: %+v", patch)
 				}
 				c.applyIntroPatch(patch)
-				refresh, _, _ := a.processChapterCandidates(t.Context(), []Candidate{c}, chapterProcessingOptions{forceExistingScanner: true})
+				refresh, _, _ := a.processChapterCandidates(t.Context(), []Candidate{*c}, chapterProcessingOptions{forceExistingScanner: true})
 				if refresh.ChapterMarkersWritten != 0 {
 					t.Fatal("a chapter refresh put the cold open back")
+				}
+			}
+			if tc.extension == 2 {
+				repo.patches = nil
+				if _, err := a.analyzeGroup(t.Context(), newCandidateGroup(files, kindIntro), analyzeGroupOptions{force: true}); err != nil {
+					t.Fatal(err)
+				}
+				for _, patch := range repo.patches {
+					if patch.FileID == 1 && patch.End != 135 {
+						t.Fatalf("repeat comparison moved the refined end to %.3f", patch.End)
+					}
 				}
 			}
 		})

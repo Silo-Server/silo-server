@@ -100,7 +100,7 @@ func (g candidateGroup) seasonIntros(inputs, manualInputs []fingerprintInput, cf
 	}
 	profile := introProfile(cfg)
 	segments, pairs := compareFingerprints(inputs, profile)
-	g.correctColdOpens(pairs, segments)
+	g.correctColdOpens(pairs, segments, cfg)
 	anchors := append(chapterIntroAnchors(inputs, g.OpeningNamed, segments), manualIntroAnchors(manualInputs, profile)...)
 	placed := transferAnchorIntros(inputs, anchors, profile)
 	for i, chapters := range hidden {
@@ -157,7 +157,7 @@ func (g candidateGroup) introReviewSignature(corrected map[int]bool) string {
 		} else if chapterClassIntro(c) {
 			add("chapter:", c.FileID)
 			if !g.OpeningNamed && c.leadingIntro() {
-				add("cold-open:", c.FileID, float64(g.episodeCount))
+				add("cold-open:"+*c.IntroMarkersAlgorithm+":", c.FileID, float64(g.episodeCount), *c.IntroEnd)
 			}
 		}
 		if c.providerIntro() {

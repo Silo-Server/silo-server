@@ -13,15 +13,40 @@ func (c Candidate) leadingIntro() bool {
 		strings.EqualFold(normalizeChapterTitle(c.Chapters[0].Title), "Intro")
 }
 
-// Leave at least as much unique material as music and keep the authored cut.
-func (c Candidate) introIncludesColdOpen(chapter, theme Segment) bool {
-	return c.leadingIntro() && chapter.Start == 0 && theme.End == chapter.End &&
-		theme.Start >= theme.End-theme.Start && theme.End-theme.Start >= shortIntroSeconds
+// The music must fit the authored chapter. A valid silence refinement
+// moves only the skip destination. Remember which end we kept so a later
+// probe cannot turn a changed chapter cut into a supposed refinement.
+func (c Candidate) coldOpenTiming(chapter, theme Segment, cfg Config) (Segment, bool) {
+	duration := chapter.End - theme.Start
+	if !c.leadingIntro() || chapter.Start != 0 || theme.Start < duration || duration < shortIntroSeconds {
+		return Segment{}, false
+	}
+	stored, current := currentChapterIntro(c, chapter, true)
+	if !current {
+		if !c.holdsColdOpenCorrection() || !c.marker(kindIntro).present() {
+			return Segment{}, false
+		}
+		stored = Segment{End: *c.IntroEnd, Algorithm: *c.IntroMarkersAlgorithm}
+	}
+	switch stored.Algorithm {
+	case ChapterAlgorithm, markers.ChromaprintColdOpenAlgorithm:
+		theme.Algorithm = markers.ChromaprintColdOpenAlgorithm
+		return theme, stored.End == chapter.End
+	case ChapterSilenceAlgorithm, markers.ChromaprintColdOpenSilenceAlgorithm:
+		cfg = cfg.normalized()
+		extension := stored.End - chapter.End
+		theme.End = stored.End
+		theme.Algorithm = markers.ChromaprintColdOpenSilenceAlgorithm
+		return theme, extension >= cfg.SilenceMinimumExtensionSeconds && extension <= cfg.SilenceMaximumExtensionSeconds &&
+			stored.End <= 180 && stored.End <= c.DurationSeconds && validAdjustedSegment(theme, introProfile(cfg))
+	default:
+		return Segment{}, false
+	}
 }
 
 // Check the actual pair alignments before chapter snapping. Equal-length
 // matches elsewhere in the season need not be the same music.
-func (g candidateGroup) correctColdOpens(pairs *seasonPairCollector, segments map[int]Segment) {
+func (g candidateGroup) correctColdOpens(pairs *seasonPairCollector, segments map[int]Segment, cfg Config) {
 	if g.OpeningNamed || len(g.ManualAnchors) != 0 || len(pairs.ordered) != len(g.Candidates) || g.episodeCount < 3 {
 		return
 	}
@@ -33,11 +58,11 @@ func (g candidateGroup) correctColdOpens(pairs *seasonPairCollector, segments ma
 		c := input.Candidate
 		theme := segments[c.FileID]
 		chapter, ok := DetectChapterIntro(c.Chapters, false)
-		if !ok || !c.introIncludesColdOpen(chapter, theme) || !comparisonMayContradictChapter(input, chapter, theme) {
+		if !ok || theme.End != chapter.End || !comparisonMayContradictChapter(input, chapter, theme) {
 			continue
 		}
-		if _, current := currentChapterIntro(c, chapter, true); current || c.holdsColdOpenCorrection() {
-			themes[i] = theme
+		if timing, valid := c.coldOpenTiming(chapter, theme, cfg); valid && windowCovers(input, timing) {
+			themes[i] = timing
 		}
 	}
 	if len(themes) < 3 {
@@ -48,9 +73,16 @@ func (g candidateGroup) correctColdOpens(pairs *seasonPairCollector, segments ma
 	// the latter wins the comparison, keep the full chapter.
 	partners := make(map[int][]int)
 	ambiguous := make(map[int]bool)
+	// Compare each pair against the music, before the silence extension.
+	music := func(i int) Segment {
+		if _, eligible := themes[i]; !eligible {
+			return Segment{}
+		}
+		return segments[pairs.ordered[i].Candidate.FileID]
+	}
 	for pair, runs := range pairs.pairCache {
 		i, j := pair[0], pair[1]
-		left, right := themes[i], themes[j]
+		left, right := music(i), music(j)
 		for _, run := range runs {
 			if run.Left.Start < left.Start-introClusterEdgeTolSeconds {
 				ambiguous[i] = true
@@ -72,9 +104,7 @@ func (g candidateGroup) correctColdOpens(pairs *seasonPairCollector, segments ma
 		}
 		c := pairs.ordered[i].Candidate
 		episodes[c.EpisodeID] = true
-		theme := themes[i]
-		theme.Algorithm = markers.ChromaprintColdOpenAlgorithm
-		confirmed[c.FileID] = theme
+		confirmed[c.FileID] = themes[i]
 	}
 	// Provider answers can leave some files out. They count in the
 	// denominator but never supply evidence or receive a correction.

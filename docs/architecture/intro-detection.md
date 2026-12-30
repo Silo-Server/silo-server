@@ -181,7 +181,12 @@ for a single item does not take the lock.
      at least 20 seconds and take up at most half the chapter. Two other
      episodes must match that audio within 2 seconds of both edges before
      chapter snapping. All three starts must differ by at least 10 seconds.
-     An earlier shared passage leaves the chapter in doubt.
+     An earlier shared passage leaves the chapter in doubt. If silence
+     refinement already extended the chapter, the match still uses the
+     authored cut. The corrected intro keeps the refined end
+     (`chromaprint:cold-open-silence:v5`) when the extension fits the
+     refinement limits and the sample covers it. Otherwise the detector
+     leaves the stored chapter alone.
    - This pattern must hold in at least three episodes and at least half
      the group. Provider-held episodes count toward the group size and
      keep their markers. A manual anchor, a missing local fingerprint or
