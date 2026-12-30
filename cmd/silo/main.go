@@ -2676,6 +2676,7 @@ func main() {
 		personRefreshConfig := worker.DefaultPersonRefreshWorkerConfig()
 		personRefreshConfig.OnDemandOnly = quietSandbox
 		personRefreshConfig.ClaimLease = catalog.PersonRefreshAttemptLease
+		personRefreshConfig.Matching = metadataService.Matching
 		personRefreshQueue := worker.NewPersonRefreshWorker(personRefreshService, personRefreshConfig)
 		personRefreshQueue.SetRatePerMinute(cfg.Metadata.PersonRefreshPerMinute)
 		configWatcher.OnChange(func(_, updated *config.Config) {

@@ -588,9 +588,11 @@ fails before the first segment, the packager retries in software.
 
 `hls.Planner` sets video bitrate ceilings of 2.5 Mbit/s through 576 lines,
 5 Mbit/s through 720 lines and 8 Mbit/s above that or with size unknown.
-A late join can miss the sequence header during the bounded probe. FFmpeg
-then scales using the decoded dimensions. The master playlist reports the
-size read from the epoch's first output segment.
+The probe reads up to 16 MiB of H.264 or HEVC for the sequence header, H.264 for at
+most six seconds, and 1 MiB of other video, which is converted anyway. If the header
+does not appear within that limit, the video
+is converted and FFmpeg scales using the decoded dimensions. The master playlist
+reports the size read from the epoch's first output segment.
 
 ATSC 3.0 channels with AC-4 audio remain unsupported, whatever their video. A
 tuner can flag a channel in the lineup. A refusal found while opening or
@@ -612,20 +614,23 @@ Each ingest has a 32 MiB packet ring, about 14 seconds of a 19.39 Mbit/s
 broadcast multiplex. A new reader starts at the newest decodable picture
 with its current tables. The packager launches FFmpeg with
 `fspath.CommandContext` and reads the ring through standard input. The key
-muxer options in `internal/livetv/hls/args.go` are
+options in `internal/livetv/hls/args.go` are
 
 ```text
 -protocol_whitelist pipe -fflags +genpts+discardcorrupt -f mpegts -i pipe:0
-... -f hls -hls_segment_type mpegts -hls_time 2 -hls_list_size 10
--hls_flags temp_file+omit_endlist
+... -f mpegts -flush_packets 1 -pes_payload_size 0 pipe:1
 ```
 
-FFmpeg's short playlist tells the packager which segments are complete.
-The packager maintains its own rolling index for viewers. A transcode
-forces a keyframe every two seconds. A copy cuts at source keyframes and
-learns a target duration for each epoch, up to six seconds. Keyframes too
-far apart can force a transcode. The first rendition becomes ready after
-two segments.
+The packager cuts FFmpeg's output into segments itself and splits each
+unfinished segment into parts of a quarter to half a second (`hls/cutter.go`). It
+maintains a rolling index for viewers. A transcode forces a keyframe every two
+seconds. A copy cuts at source keyframes and learns a target duration for each
+epoch, up to six seconds. Keyframes too far apart can force a transcode. The
+HEVC output is the exception: FFmpeg's HLS muxer writes it in whole segments.
+
+A channel is ready after two segments, or after its first part for a player that
+declares `quick_start`. See
+[Starting on parts](tv-live-contract.md#starting-on-parts).
 
 - **Epochs.** A process restart, as after a source drop, continues the
   same playlist after a discontinuity while the output keeps its codecs,
