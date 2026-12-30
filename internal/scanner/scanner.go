@@ -3636,14 +3636,20 @@ func (s *Scanner) processFile(
 	var externalSubs []ExternalSubtitleInfo
 	externalSubsLoaded := false
 	externalSubsChecked := false
+	trustWalk := true
 	loadExternalSubs := func() []ExternalSubtitleInfo {
 		if externalSubsLoaded {
 			return externalSubs
 		}
 		externalSubsLoaded = true
-		detect := subtitleCache.DetectNew
-		if stored := existingByPath[filePath]; stored != nil && len(stored.ExternalSubtitlePaths) > 0 {
-			detect = subtitleCache.Detect
+		// Only an unchanged video without stored subtitles takes the walk's
+		// word that it still has none.
+		detect := subtitleCache.Detect
+		stored := existingByPath[filePath]
+		trustWalk = trustWalk && stored != nil && stored.MissingSince == nil && len(stored.ExternalSubtitlePaths) == 0 &&
+			stored.FileSize == fileSize && sameFileModifiedAt(stored.FileModifiedAt, fileModifiedAt)
+		if trustWalk {
+			detect = subtitleCache.DetectNew
 		}
 		var subErr error
 		externalSubs, subErr = detect(filePath)
@@ -3662,6 +3668,10 @@ func (s *Scanner) processFile(
 	// stores. After a failed listing it keeps the stored sidecars the scan
 	// could not see instead of storing only the ones it found.
 	externalSubsToStore := func() ([]models.ExternalSubtitle, error) {
+		if trustWalk {
+			// Another scan may have stored a subtitle since the walk.
+			trustWalk, externalSubsLoaded = false, false
+		}
 		found := externalSubtitleModels(loadExternalSubs())
 		if externalSubsChecked {
 			return found, nil

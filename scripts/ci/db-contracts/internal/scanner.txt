@@ -33,6 +33,9 @@
 # A failed probe does not let an older full scan hide a file that is there.
 ./internal/scanner TestFailedProbeKeepsFileFromOlderFullScanDB
 
+# A subtitle that a folder scan stored during a full scan stays in the catalog.
+./internal/scanner TestFullScanKeepsSubtitleStoredSinceItsWalkDB
+
 # Losing the inventory lock must stop a full scan before it sweeps missing files.
 ./internal/scanner TestFullScanStopsCleanupWhenInventoryLockDropsDB
 
