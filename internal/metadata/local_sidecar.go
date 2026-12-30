@@ -1,7 +1,6 @@
 package metadata
 
 import (
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -940,8 +939,12 @@ func (s *MetadataService) reapplyChangedLocalItem(
 		if foreign {
 			record.ProviderIDs = previousIDs
 			if len(previousIDs) > 0 {
-				if same, err := s.localItemIdentityOutcome(ctx, record.FolderID, item, previousIDs, previousIDs); err != nil || same != localReapplyMerged {
-					return record, localReapplyRecorded, cmp.Or(err, s.storeLockedItemRecord(ctx, item, record, previous, localReapplyRecorded))
+				same, err := s.localItemIdentityOutcome(ctx, record.FolderID, item, previousIDs, previousIDs)
+				if err != nil {
+					return record, localReapplyNone, err
+				}
+				if same != localReapplyMerged {
+					return record, localReapplyRecorded, s.storeLockedItemRecord(ctx, item, record, previous, localReapplyRecorded)
 				}
 			}
 			apply = withArtworkOnly(ctx)
