@@ -154,9 +154,10 @@ func (h *AdminHandler) CreateAdminAccount(ctx context.Context, input auth.Create
 	if apimw.IsScopedAPIKey(ctx) && input.User.Role == roleAdmin {
 		return 0, apiError(403, "insufficient_scope", "A scoped API key may not create an admin account")
 	}
+	var actor auth.OwnerActor
 	if input.User.Role == roleAdmin {
-		actor, err := requestOwnerActor(ctx, h.userRepo)
-		if err != nil {
+		var err error
+		if actor, err = requestOwnerActor(ctx, h.userRepo); err != nil {
 			return 0, err
 		}
 		if err := auth.CheckGrantAdmin(actor, input.User.Role); err != nil {
@@ -195,6 +196,11 @@ func (h *AdminHandler) CreateAdminAccount(ctx context.Context, input auth.Create
 	}
 	if err = h.validateAdminGroup(ctx, tx, input.User.AccessGroupID, input.User.Role); err != nil {
 		return 0, err
+	}
+	if input.User.Role == roleAdmin {
+		if err = auth.RequireFreshSecondFactor(ctx, tx, actor.ID); err != nil {
+			return 0, err
+		}
 	}
 	user, err := h.accountProvisioner.CreateAccountInTransaction(ctx, tx, input)
 	if err != nil {
