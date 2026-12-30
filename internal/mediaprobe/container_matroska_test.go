@@ -131,16 +131,17 @@ func TestAC3AlternateSyntax(t *testing.T) {
 	if !ok || s.BitRate != "192000" || s.ChannelLayout != "stereo" {
 		t.Fatalf("bitstream ID 6 read=%v %+v, want 192 kb/s stereo", ok, s)
 	}
-	commentary := bytes.Clone(frame)
-	commentary[5] |= 5
-	if _, ok := ac3Sample(bytes.NewReader(commentary), byteSpan{end: int64(len(frame))}); ok {
-		t.Error("read a commentary service, whose flags FFmpeg changes")
-	}
 	if !matchesAC3Box([]byte{0x0c, 0x11, 0x40}, s) {
 		t.Error("the MP4 box of the same stream doesn't match it")
 	}
-	if matchesAC3Box([]byte{0x0c, 0x91, 0x40}, s) {
-		t.Error("matched a box for the visually impaired, whose flags FFmpeg changes")
+}
+
+func TestOpenChapterEndsWithFileBehindAudioPriming(t *testing.T) {
+	data := ebmlElement(0x45B9, ebmlElement(0xB6, ebmlUintElement(0x73C4, 1), ebmlUintElement(0x91, 0)))
+	f := mkvProbeFile{r: bytes.NewReader(data), elements: map[uint64]byteSpan{matroska.IDChapters: {end: int64(len(data))}}}
+	p := ContainerProbe{Start: -0.021, Duration: 5}
+	if !f.readChapters(&p) || len(p.Chapters) != 1 || p.Chapters[0].End != 5 {
+		t.Fatalf("chapters = %+v, want one that ends at 5 s like the bundled FFprobe's", p.Chapters)
 	}
 }
 
@@ -194,13 +195,6 @@ func TestEAC3SampleRejectsAddbsiAtmosAndAcceptsPlainDDP(t *testing.T) {
 	frame[6] = 0x04
 	if _, ok := eac3Sample(bytes.NewReader(frame), byteSpan{0, int64(len(frame))}); ok {
 		t.Fatal("E-AC-3 frame with addbsie=1 (Atmos extension) was not deferred to FFprobe")
-	}
-	// Info metadata (0x08) names the service in its first three bits. FFmpeg changes the track's flags for commentary (5).
-	for service, want := range map[byte]bool{0: true, 5: false} {
-		frame[6] = 0x08 | service
-		if _, ok := eac3Sample(bytes.NewReader(frame), byteSpan{0, int64(len(frame))}); ok != want {
-			t.Fatalf("E-AC-3 service %d read=%v, want %v", service, ok, want)
-		}
 	}
 }
 

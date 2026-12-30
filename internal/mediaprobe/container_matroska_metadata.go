@@ -213,13 +213,14 @@ func (f *mkvProbeFile) readChapters(p *ContainerProbe) bool {
 		return false
 	}
 	// Like FFmpeg, end a chapter without an end time where the next one
-	// starts, or with the file.
+	// starts, or with the file. FFmpeg 8.1 starts a file at zero when audio
+	// priming comes before it.
 	for i := range p.Chapters {
 		c := &p.Chapters[i]
 		if !math.IsInf(c.End, 1) {
 			continue
 		}
-		c.End = p.Start + p.Duration
+		c.End = max(p.Start, 0) + p.Duration
 		if i+1 < len(p.Chapters) {
 			c.End = min(c.End, p.Chapters[i+1].Start)
 		}

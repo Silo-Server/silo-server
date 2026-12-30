@@ -196631,6 +196631,44 @@
       "value": "Funcionalidades de IA"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Corre às 04:00 no fuso horário do servidor, mantém 7 cópias e faz uma cópia de segurança antes das atualizações."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "O Silo faz cópias de segurança da base de dados e das imagens, avatares e legendas carregados, mas não dos seus ficheiros multimédia. Pode alterar o agendamento mais tarde em Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Não foi possível carregar as definições de cópia de segurança do servidor."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "A usar o bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Mantenha cópias de segurança do seu servidor"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -196683,6 +196721,12 @@
       "value": "Não foi possível carregar as definições do servidor."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Introduza um endereço completo, como http://192.168.1.20:8080, sem caminho."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -196710,7 +196754,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Para chegar às apps de iOS e Android, o Silo envia um pedido através do serviço de retransmissão de notificações push do projeto Silo e, depois, da Apple ou da Google. O serviço de retransmissão nunca recebe títulos, texto de mensagens nem nomes. A app obtém o conteúdo a partir do seu próprio servidor."
+      "value": "Usa o serviço Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -196722,7 +196766,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Permitir notificações no telemóvel e no tablet?"
+      "value": "Notificações push"
     }
   ],
   "web.setup.choices.reload": [
@@ -197173,10 +197217,40 @@
       "value": "As suas bibliotecas"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Títulos e imagens"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Que fornecedores o Silo consulta, por que ordem e se deve ler os ficheiros guardados junto aos seus conteúdos."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Nova biblioteca"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Não é possível monitorizar alterações"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Pré-visualizações e deteção de partes a saltar"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Miniaturas de capítulos, pré-visualizações da barra de progresso e deteção de partes a saltar. Estas tarefas são executadas no processador em segundo plano."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -197255,6 +197329,12 @@
     {
       "type": 0,
       "value": "Adicione os seus conteúdos"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "A monitorizar alterações"
     }
   ],
   "web.setup.media.addFailed": [
@@ -197361,6 +197441,18 @@
     {
       "type": 0,
       "value": "Não foi encontrada nenhuma pasta de multimédia"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Outros idiomas"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Idioma alternativo quando falta um título e idiomas adicionais a guardar durante a primeira análise."
     }
   ],
   "web.setup.media.overlaps": [
@@ -197911,6 +198003,12 @@
       "value": "IA"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Backups"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -198103,6 +198201,24 @@
     {
       "type": 0,
       "value": "À procura dos seus títulos…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Configurar o Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Permita que o Sonarr, o Radarr e outras apps avisem o Silo quando chegam ficheiros novos"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Confirmar a chave das cópias de segurança"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -198935,6 +199051,176 @@
     {
       "type": 0,
       "value": "Deixe em branco para manter o nome de utilizador guardado."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "A verificar se o Silo consegue monitorizar estas pastas…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "O Silo atualiza esta biblioteca em poucos segundos sempre que são adicionados, renomeados ou removidos ficheiros."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "O Silo não consegue monitorizar a pasta "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "A análise noturna continuará a encontrar ficheiros novos. Para os detetar mais cedo, configure o Autoscan depois da configuração inicial, para que o Sonarr, o Radarr e outras apps avisem o Silo quando chegam ficheiros."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Este servidor atingiu o limite de pastas monitorizadas, por isso o Silo não consegue monitorizar a pasta "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "A pasta "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " está numa unidade de rede ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), que não informa o Silo sobre alterações, por isso o Silo não a consegue monitorizar."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Passou um minuto e o Silo não detetou nenhuma alteração na pasta "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Só a análise noturna, o Autoscan ou «Analisar agora» vão encontrar ficheiros novos."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Este servidor permite que o Silo monitorize estas pastas. Teste para ter a certeza de que as alterações chegam."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Monitorização de alterações"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Testar monitorização"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Testar novamente"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Qualquer alteração feita diretamente nessa pasta conta. O Silo vai esperar um minuto e atualizar esta informação assim que detetar uma."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "O Silo não conseguiu executar o teste."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Crie uma nova pasta dentro de "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "A pasta "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " está numa unidade agrupada ou partilhada ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). As alterações feitas fora deste ponto de montagem podem não chegar ao Silo, por isso teste para ter a certeza."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "O Silo detetou a alteração na pasta "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", por isso a monitorização funciona. Se criou uma pasta de teste, já a pode eliminar."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

@@ -24,6 +24,8 @@ interface FolderBrowserProps {
   onOpenChange: (open: boolean) => void;
   onSelect: (paths: string[]) => void;
   existingPaths?: string[];
+  /** The folder to open in; the file system root without one. */
+  initialPath?: string;
 }
 
 const ROOT_PATH = "/";
@@ -35,10 +37,11 @@ export default function FolderBrowser({
   onOpenChange,
   onSelect,
   existingPaths = [],
+  initialPath = ROOT_PATH,
 }: FolderBrowserProps) {
   const t = useT();
-  const [currentPath, setCurrentPath] = useState(ROOT_PATH);
-  const [draftPath, setDraftPath] = useState(ROOT_PATH);
+  const [currentPath, setCurrentPath] = useState(initialPath);
+  const [draftPath, setDraftPath] = useState(initialPath);
   // A validation failure: the server's text, or a catalog message of the dialog's own.
   const [validationError, setValidationError] = useState<string | { key: MessageKey }>("");
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
@@ -198,7 +201,10 @@ export default function FolderBrowser({
             </p>
           ) : null}
 
-          <div className="border-border/60 overflow-hidden rounded-md border">
+          <div
+            data-slot="folder-list"
+            className="border-border/60 overflow-hidden rounded-md border"
+          >
             <div className="border-border/60 flex items-center justify-between border-b px-3 py-2 text-sm">
               <div className="min-w-0 overflow-x-auto">
                 <p className="font-medium">{t("web.admin.common.folderBrowser.currentFolder")}</p>
@@ -259,6 +265,8 @@ export default function FolderBrowser({
                     return (
                       <div
                         key={entry.path}
+                        data-slot="folder-row"
+                        data-selected={isSelected || undefined}
                         className={`flex items-center gap-0 rounded-md transition-colors ${
                           isSelected ? "bg-primary/10 ring-primary/30 ring-1" : "hover:bg-muted/60"
                         }`}
@@ -278,6 +286,7 @@ export default function FolderBrowser({
                           }
                         >
                           <div
+                            data-slot="folder-check"
                             className={`flex h-4 w-4 items-center justify-center rounded border transition-colors ${
                               isSelected
                                 ? "border-primary bg-primary text-primary-foreground"

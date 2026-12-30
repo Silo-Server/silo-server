@@ -661,6 +661,7 @@ function AppRoutes() {
       <Route path="/login/oauth-complete" element={<OAuthComplete />} />
       <Route path="/activate" element={<ActivateDevice />} />
       <Route path="/setup" element={<SetupWizard />} />
+      <Route path="/setup/ready" element={<SetupWizard ready />} />
       <Route path="/signup" element={<Signup />} />
       {/* The link's token is out of the address by now; see lib/linkToken. */}
       <Route path="/invite" element={<InviteClaim />} />

@@ -180112,6 +180112,44 @@
       "value": "AI-functies"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Draait om 04:00 in de tijdzone van de server, bewaart 7 kopieën en maakt een back-up vóór upgrades."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo maakt een back-up van de database en van geüploade afbeeldingen, avatars en ondertitels, niet van je mediabestanden. Wijzig de planning later in Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kan de back-upinstellingen van de server niet laden."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": " wordt gebruikt."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Zorg voor back-ups van je server"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -180164,6 +180202,12 @@
       "value": "Kan de instellingen van de server niet laden."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Voer een volledig adres in, zoals http://192.168.1.20:8080, zonder pad."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -180191,7 +180235,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Om de iOS- en Android-apps te bereiken, stuurt Silo een verzoek via de pushrelay van het Silo-project en daarna via Apple of Google. De relay ontvangt nooit titels, berichttekst of namen. De app haalt de inhoud op van je eigen server."
+      "value": "Gebruikt de dienst Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -180203,7 +180247,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Meldingen op telefoon en tablet toestaan?"
+      "value": "Pushmeldingen inschakelen"
     }
   ],
   "web.setup.choices.reload": [
@@ -180650,10 +180694,40 @@
       "value": "Je bibliotheken"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Titels en artwork"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Welke providers Silo raadpleegt, in welke volgorde, en of bestanden naast je media worden gelezen."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Nieuwe bibliotheek"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Kan wijzigingen niet volgen"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Voorvertoningen en overslaandetectie"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Hoofdstukminiaturen, voorvertoningen bij het spoelen en het vinden van delen om over te slaan. Dit draait op de achtergrond op de processor."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -180720,6 +180794,12 @@
     {
       "type": 0,
       "value": "Voeg je media toe"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Volgt wijzigingen"
     }
   ],
   "web.setup.media.addFailed": [
@@ -180826,6 +180906,18 @@
     {
       "type": 0,
       "value": "Geen mediamap gevonden"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Andere talen"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Reservetaal als een titel ontbreekt, en extra talen om op te slaan tijdens de eerste scan."
     }
   ],
   "web.setup.media.overlaps": [
@@ -181384,6 +181476,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Back-ups"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -181576,6 +181674,24 @@
     {
       "type": 0,
       "value": "Op zoek naar je titels…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Autoscan instellen"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Laat Sonarr, Radarr en andere apps aan Silo doorgeven wanneer er nieuwe bestanden binnenkomen"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Je back-upsleutel bevestigen"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -182396,6 +182512,168 @@
     {
       "type": 0,
       "value": "Laat leeg om de opgeslagen gebruikersnaam te behouden."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Controleren of Silo deze mappen kan volgen…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo werkt deze bibliotheek binnen enkele seconden bij wanneer bestanden worden toegevoegd, hernoemd of verwijderd."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo kan "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " niet volgen."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "De nachtelijke scan vindt nieuwe bestanden nog steeds. Wil je ze sneller oppikken, stel dan na het instellen Autoscan in, zodat Sonarr, Radarr en andere apps Silo laten weten wanneer er bestanden binnenkomen."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Deze server heeft de limiet voor gevolgde mappen bereikt, dus Silo kan "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " niet volgen."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " staat op een netwerkschijf ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ") die Silo geen wijzigingen doorgeeft, dus Silo kan deze map niet volgen."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Er is een minuut verstreken en Silo heeft geen wijziging in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " gezien."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Alleen de nachtelijke scan, Autoscan of “Nu scannen” vindt nieuwe bestanden."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Deze server laat Silo deze mappen volgen. Test het om zeker te weten dat wijzigingen doorkomen."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Wijzigingen volgen"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Volgen testen"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Opnieuw testen"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Elke wijziging direct in die map telt. Silo wacht één minuut en werkt dit bij zodra er een wijziging is gezien."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo kon de test niet uitvoeren."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Maak een nieuwe map in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " staat op een gepoolde of gedeelde schijf ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Wijzigingen buiten dit koppelpunt bereiken Silo mogelijk niet, dus test het om zeker te zijn."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo heeft de wijziging in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " gezien, dus volgen werkt. Als je een testmap hebt gemaakt, kun je die nu verwijderen."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
