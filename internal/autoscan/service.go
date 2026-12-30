@@ -334,6 +334,20 @@ func (s *Service) recordPollError(ctx context.Context, failure PollFailure) (sou
 	return !recorded
 }
 
+// recordPollDeadline records err on the source when the poll reached its
+// deadline while queuing scans or storing its marker, and returns the message
+// for its event. Without the record the source would stay first in line and
+// could use up the next cycle too. Any other failure in those steps leaves the
+// source alone, so the next cycle retries it.
+func (s *Service) recordPollDeadline(ctx context.Context, src Source, opts consumeOptions, err error) string {
+	msg := err.Error()
+	if opts.AdvanceMarker && errors.Is(ctx.Err(), context.DeadlineExceeded) &&
+		s.recordPollError(ctx, PollFailure{Source: src, Connection: opts.Connection, Message: msg}) {
+		msg += "; " + errorNotStoredMessage
+	}
+	return msg
+}
+
 // sourceIdentity is the (plugin, capability) pair a source is created against.
 type sourceIdentity struct {
 	pluginID     string
@@ -421,6 +435,7 @@ func (s *Service) consumeSourceChanges(ctx context.Context, src Source, changes 
 		if eerr != nil {
 			failPending(records)
 			slog.WarnContext(ctx, "autoscan: enqueue failed", "component", "autoscan", "source_id", src.ID, "err", eerr)
+			msg := s.recordPollDeadline(ctx, src, opts, eerr)
 			result.Status = EventStatusError
 			finish(EventFinish{
 				Status:          EventStatusError,
@@ -428,7 +443,7 @@ func (s *Service) consumeSourceChanges(ctx context.Context, src Source, changes 
 				ChangesResolved: stats.ChangesResolved,
 				TargetsClaimed:  stats.TargetsClaimed,
 				ScansSuppressed: stats.Suppressed,
-				ErrorMessage:    eerr.Error(),
+				ErrorMessage:    msg,
 				MarkerAfter:     opts.Marker,
 			})
 			return result, eerr // do NOT advance marker
@@ -523,6 +538,7 @@ func (s *Service) consumeSourceChanges(ctx context.Context, src Source, changes 
 		})
 		if aerr != nil {
 			slog.WarnContext(ctx, "autoscan: advance marker failed", "component", "autoscan", "source_id", src.ID, "err", aerr)
+			msg := s.recordPollDeadline(ctx, src, opts, aerr)
 			result.Status = EventStatusError
 			finish(EventFinish{
 				Status:          EventStatusError,
@@ -532,7 +548,7 @@ func (s *Service) consumeSourceChanges(ctx context.Context, src Source, changes 
 				ScansCreated:    result.Enqueue.Created,
 				ScansReused:     result.Enqueue.Reused,
 				ScansSuppressed: stats.Suppressed,
-				ErrorMessage:    aerr.Error(),
+				ErrorMessage:    msg,
 				MarkerAfter:     opts.Marker,
 			})
 			return result, aerr
