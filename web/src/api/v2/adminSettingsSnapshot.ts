@@ -14,6 +14,8 @@ export type ChatGPTSettingsChange = {
   beforeETag: string;
   afterETag: string;
   firstConnection?: boolean;
+  /** The saved settings before the change, when the loaded copy is proven to be them. */
+  previousSettings?: SettingsValues;
   settingsSnapshot?: SettingsValues;
 };
 const baselines = new WeakMap<SettingsValues, SettingsBaseline>();

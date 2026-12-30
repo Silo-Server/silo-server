@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   captureProfileRequestContext,
   isCapturedProfileAuthorityActive,
@@ -83,23 +83,36 @@ function useConnectionWrite<TInput, TResult>(
   request: (input: TInput, context: ProfileRequestContextSnapshot) => Promise<TResult>,
   options: {
     changesReadiness?: boolean;
-    afterSettingsRefresh?: (result: TResult, settings: SettingsValues | undefined) => void;
+    afterSettingsRefresh?: (
+      result: TResult,
+      settings: SettingsValues | undefined,
+      previous: SettingsValues | undefined,
+    ) => void;
   } = {},
 ) {
   const qc = useQueryClient();
   const context = captureProfileRequestContext();
+  // Invalidating restarts only the reads on screen. Cancel first, or a panel
+  // reopened later joins a read from before the write and trusts its old answer.
+  async function refreshConnection() {
+    const queryKey = scopedConnectionKey(context);
+    await qc.cancelQueries({ queryKey });
+    await qc.invalidateQueries({ queryKey });
+  }
   return useMutation({
+    mutationKey: scopedConnectionKey(context),
     gcTime: 0,
     retry: false,
     mutationFn: async (input: TInput) => {
       if (!context || !isCapturedProfileAuthorityActive(context))
         throw new StaleApiRequestContextError();
+      const previous = qc.getQueryData<SettingsValues>(adminSettingsKey(context));
       let result: TResult;
       try {
         result = await request(input, context);
       } catch (error) {
         if (isCapturedProfileAuthorityActive(context)) {
-          await qc.invalidateQueries({ queryKey: scopedConnectionKey(context) }).catch(() => {
+          await refreshConnection().catch(() => {
             // Preserve the request error if the connection refresh fails.
           });
         }
@@ -119,17 +132,26 @@ function useConnectionWrite<TInput, TResult>(
         }
       }
       if (!isCapturedProfileAuthorityActive(context)) throw new StaleApiRequestContextError();
-      await qc.invalidateQueries({ queryKey: scopedConnectionKey(context) });
+      await refreshConnection();
       if (options.afterSettingsRefresh && isCapturedProfileAuthorityActive(context)) {
         await qc.invalidateQueries({ queryKey: adminSettingsKey(context), exact: true });
         if (isCapturedProfileAuthorityActive(context)) {
-          options.afterSettingsRefresh(result, qc.getQueryData(adminSettingsKey(context)));
+          options.afterSettingsRefresh(
+            result,
+            qc.getQueryData(adminSettingsKey(context)),
+            previous,
+          );
         }
       }
       if (!isCapturedProfileAuthorityActive(context)) throw new StaleApiRequestContextError();
       return result;
     },
   });
+}
+
+/** An account change is under way, even one started by a panel that has since closed. */
+export function useChatGPTAccountsChanging() {
+  return useIsMutating({ mutationKey: scopedConnectionKey(captureProfileRequestContext()) }) > 0;
 }
 
 export function useStartChatGPTLogin() {
@@ -184,11 +206,14 @@ async function captureActivationChange(
 function retainActivationSnapshot(
   change: ChatGPTSettingsChange,
   settings: SettingsValues | undefined,
+  previous: SettingsValues | undefined,
 ) {
   if (!change.beforeETag || !change.afterETag || !settings) return;
   try {
-    if (captureSettingsBaseline(settings).etag === change.afterETag)
-      change.settingsSnapshot = settings;
+    if (captureSettingsBaseline(settings).etag !== change.afterETag) return;
+    change.settingsSnapshot = settings;
+    if (captureSettingsBaseline(previous).etag === change.beforeETag)
+      change.previousSettings = previous;
   } catch {
     // A missing or stale refresh cannot acknowledge a settings transition.
   }

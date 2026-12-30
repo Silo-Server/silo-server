@@ -409,6 +409,7 @@ function JobModel({
         <ChatGPTConnection
           model={job.model}
           onModelChange={job.setModel}
+          inUse={form.getPersistedValue(AUTH_MODE_KEY) === "chatgpt"}
           onConnectionConfirmed={() => void form.retryLoad()}
           onSettingsTransitionStarted={form.beginSettingsTransition}
         />

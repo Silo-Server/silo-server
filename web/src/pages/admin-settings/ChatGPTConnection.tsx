@@ -4,6 +4,7 @@ import { useOptionalAuth } from "@/hooks/useAuth";
 import { captureProfileRequestContext, isCapturedProfileAuthorityActive } from "@/api/client";
 import type { ChatGPTSettingsChange } from "@/api/v2/adminSettingsSnapshot";
 import {
+  useChatGPTAccountsChanging,
   useChatGPTModels,
   useChatGPTStatus,
   useCompleteChatGPTLogin,
@@ -11,6 +12,7 @@ import {
   useSelectChatGPTAccount,
   useStartChatGPTLogin,
 } from "@/hooks/queries/admin/chatgpt";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -52,9 +54,35 @@ function accountState(account: {
   return "ok";
 }
 
+/**
+ * What an account change did to the saved model settings, one message each, or
+ * undefined when the settings around it couldn't be compared.
+ */
+function modelChanges(
+  { previousSettings: before, settingsSnapshot: after }: ChatGPTSettingsChange,
+  t: ReturnType<typeof useT>,
+): string[] | undefined {
+  if (!before || !after) return undefined;
+  const changed = (key: string) => (before[key] ?? "") !== (after[key] ?? "");
+  const messages: string[] = [];
+  if (changed("ai.chat_model"))
+    messages.push(
+      t("web.admin.settings.ai.chatgptConnection.modelChanged", {
+        model: after["ai.chat_model"] ?? "",
+      }),
+    );
+  if (changed("ai.reasoning_effort"))
+    messages.push(t("web.admin.settings.ai.chatgptConnection.reasoningReset"));
+  if (changed("understory.chat_model"))
+    messages.push(t("web.admin.settings.ai.chatgptConnection.understoryReset"));
+  return messages;
+}
+
 export function ChatGPTConnection(props: {
   model: string;
   onModelChange: (model: string) => void;
+  /** The saved text provider is the plan, so disconnecting its account asks first. */
+  inUse?: boolean;
   onConnectionConfirmed?: () => void;
   onSettingsTransitionStarted?: () => (change: ChatGPTSettingsChange) => void;
 }) {
@@ -72,11 +100,13 @@ export function ChatGPTConnection(props: {
 function ChatGPTConnectionPanel({
   model,
   onModelChange,
+  inUse = true,
   onConnectionConfirmed,
   onSettingsTransitionStarted,
 }: {
   model: string;
   onModelChange: (model: string) => void;
+  inUse?: boolean;
   onConnectionConfirmed?: () => void;
   onSettingsTransitionStarted?: () => (change: ChatGPTSettingsChange) => void;
 }) {
@@ -88,7 +118,9 @@ function ChatGPTConnectionPanel({
   const [callbackURL, setCallbackURL] = useState("");
   const [callbackError, setCallbackError] = useState("");
   const loginAttempt = useRef<LoginAttempt | null>(null);
+  const [disconnecting, setDisconnecting] = useState("");
   const callbackID = useId();
+  const connectedToastID = useId();
   const start = useStartChatGPTLogin();
   const complete = useCompleteChatGPTLogin();
 
@@ -112,12 +144,22 @@ function ChatGPTConnectionPanel({
     resetLoginDialog();
   }
 
+  // One toast per panel: polling can confirm a sign-in before its response
+  // says what changed, which then updates the toast.
+  function showConnected(changes: string[] = []) {
+    toast.success(t("web.admin.settings.ai.chatgptConnection.connectedToast"), {
+      id: connectedToastID,
+      description: changes.length > 0 ? changes.join(" ") : undefined,
+      duration: changes.length > 0 ? 10_000 : undefined,
+    });
+  }
+
   function confirmLogin(attempt: LoginAttempt, firstConnection: boolean) {
     if (!authorityActive() || loginAttempt.current !== attempt || attempt.confirmed) return;
     attempt.confirmed = true;
     resetLoginDialog();
     onConnectionConfirmed?.();
-    toast.success(t("web.admin.settings.ai.chatgptConnection.connectedToast"));
+    showConnected();
     if (firstConnection) setWelcomeOpen(true);
   }
 
@@ -155,6 +197,12 @@ function ChatGPTConnectionPanel({
   const active = status.data?.accounts.find(
     (account) => account.client_id === status.data.active_client_id,
   );
+  // The confirmation is about the account in use, so it closes when that changes.
+  if (disconnecting && disconnecting !== active?.client_id) setDisconnecting("");
+  const accountsChanging = useChatGPTAccountsChanging();
+  // A list from before a switch shows the account now in use as an idle one,
+  // which disconnects without a question. A reopened panel starts on that list.
+  const disconnectBlocked = accountsChanging || status.isError || !status.isFetchedAfterMount;
   const connected = active?.connected === true;
   const authenticated =
     !!active &&
@@ -217,6 +265,8 @@ function ChatGPTConnectionPanel({
       if (!authorityActive() || loginAttempt.current !== attempt) return;
       acceptTransition?.(change);
       confirmLogin(attempt, change.firstConnection === true);
+      const changes = modelChanges(change, t);
+      if (changes?.length) showConnected(changes);
     } catch {
       if (!authorityActive() || loginAttempt.current !== attempt || attempt.confirmed) return;
       setCallbackError(t("web.admin.settings.ai.chatgptConnection.completeFailed"));
@@ -230,6 +280,8 @@ function ChatGPTConnectionPanel({
       const change = await select.mutateAsync(clientID);
       if (!authorityActive()) return;
       acceptTransition?.(change);
+      const changes = modelChanges(change, t);
+      if (!changes || changes.length > 0) showConnected(changes);
       if (change.firstConnection) setWelcomeOpen(true);
     } catch {
       if (!authorityActive()) return;
@@ -305,7 +357,7 @@ function ChatGPTConnectionPanel({
               };
             }),
           ]}
-          disabled={select.isPending || disconnect.isPending}
+          disabled={accountsChanging}
           onChange={(value) => void choose(value)}
         />
       ) : null}
@@ -388,7 +440,7 @@ function ChatGPTConnectionPanel({
                 size="sm"
                 variant="outline"
                 className={WRAPPING_BUTTON}
-                disabled={disconnect.isPending}
+                disabled={disconnectBlocked}
                 onClick={() => void signOut(account.client_id)}
               >
                 {account.email
@@ -416,8 +468,10 @@ function ChatGPTConnectionPanel({
             type="button"
             size="sm"
             variant="outline"
-            disabled={disconnect.isPending}
-            onClick={() => void signOut(active.client_id)}
+            disabled={disconnectBlocked}
+            onClick={() =>
+              inUse ? setDisconnecting(active.client_id) : void signOut(active.client_id)
+            }
           >
             {t("web.admin.settings.ai.chatgptConnection.disconnect")}
           </Button>
@@ -431,6 +485,19 @@ function ChatGPTConnectionPanel({
           {t("web.admin.settings.ai.chatgptConnection.manageUsage")}
         </a>
       </div>
+      <ConfirmDialog
+        open={disconnecting !== ""}
+        onOpenChange={(open) => {
+          if (!open) setDisconnecting("");
+        }}
+        title={t("web.admin.settings.ai.chatgptConnection.disconnectTitle")}
+        description={t("web.admin.settings.ai.chatgptConnection.disconnectDescription")}
+        confirmLabel={t("web.admin.settings.ai.chatgptConnection.disconnect")}
+        variant="destructive"
+        confirmDisabled={disconnectBlocked}
+        error={status.isError ? t("web.admin.settings.ai.chatgptConnection.loadFailed") : null}
+        onConfirm={() => void signOut(disconnecting)}
+      />
       <Dialog
         open={loginOpen}
         onOpenChange={(open) => {
