@@ -2011,6 +2011,7 @@ server, except the preview.
 | `bulkCreateAdminTVChannels` | POST `/api/v2/admin/tv/channels/bulk-create` |
 | `replaceAdminTVChannelCollections` | PUT `/api/v2/admin/tv/channels/{channel_id}/collections` |
 | `getAdminTVChannelNumbers` | GET `/api/v2/admin/tv/channel-numbers` |
+| `getAdminTVChannelOnAir` | GET `/api/v2/admin/tv/channels/{channel_id}/on-air` |
 | `putAdminTVScheduleRule` | PUT `/api/v2/admin/tv/channels/{channel_id}/schedule-rule` |
 | `previewAdminTVScheduleRule` | POST `/api/v2/admin/tv/schedule-rule-preview` |
 | `listAdminTVCollections`, `createAdminTVCollection` | GET, POST `/api/v2/admin/tv/collections` |
@@ -2790,7 +2791,18 @@ A rule write rebuilds the channel's timeline before it answers, within about
 including the one on air. Later programs follow the new rule. Writing a
 rule while the channel is off replaces any earlier draft's timeline.
 Turning a channel on also rebuilds it, with about 45 seconds in all for a
-bulk edit. The response can include these `warnings` values.
+bulk edit.
+
+Send `replace_on_air: true` with the rule to end the program on air instead: it
+stops at that moment, the new rule's first program starts in its place, and the
+playback of everyone watching it is ended as by an administrator's terminate.
+Their players close and say so, and they can open the channel again.
+`getAdminTVChannelOnAir` answers the `program` on air (absent when nothing is)
+and its `viewer_count`, to say beforehand how many that is. A play does not
+name its channel, so when two channels have the same title on, a viewer counts
+for the one nearer to where they are in it, and for both at the same position.
+
+The response can include these `warnings` values.
 
 | Warning | Meaning |
 | --- | --- |
@@ -2798,6 +2810,7 @@ bulk edit. The response can include these `warnings` values.
 | `schedule_not_built` | The rebuild failed, ran out of time, or the server was busy. A background run builds it once TV channels and the channel are on. |
 | `selector_truncated` | The rule matches more than 50,000 files; the rest are left out: the titles the catalog has had longest are kept. |
 | `schedule_capped` | The files are so short that the timeline stops 20,000 slots ahead, before the end of its 14 days. Later runs move it on. |
+| `on_air_kept` | `replace_on_air` was sent and the program on air stays until it ends, because no file matches or the timeline was not rebuilt. Nobody's playback was ended. |
 
 `AdminTVChannel.schedule` reports `built_at`, `candidate_count` and
 `horizon_at`, each absent until known.

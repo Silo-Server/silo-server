@@ -54108,7 +54108,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Busca y abre secciones de administración."
+      "value": "Escribe un nombre o una pregunta para abrir un ajuste o una página."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -54157,25 +54157,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "No hay secciones de administración que coincidan"
+      "value": "No hay ajustes ni páginas que coincidan"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Tu configuración"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Secciones de administración"
+      "value": "Ajustes y páginas de administración"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Buscar secciones de administración"
+      "value": "Buscar ajustes y páginas de administración"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Buscar secciones de administración..."
+      "value": "Busca ajustes o escribe una pregunta…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -54224,7 +54230,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Buscar secciones de administración"
+      "value": "Buscar ajustes y páginas de administración"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -100194,13 +100200,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Buscar secciones de administración"
+      "value": "Buscar ajustes y páginas de administración"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Buscar secciones de administración ("
+      "value": "Buscar ajustes y páginas de administración ("
     },
     {
       "type": 1,
@@ -187126,7 +187132,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Prueba con el nombre de una categoría, función o ajuste."
+      "value": "Prueba con el nombre de un ajuste o describe lo que quieres cambiar."
     }
   ],
   "web.settings.interface.addLink": [

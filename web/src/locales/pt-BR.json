@@ -54236,7 +54236,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Pesquise e abra seções de administração."
+      "value": "Digite um nome ou uma pergunta para abrir uma configuração ou página."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -54285,25 +54285,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Nenhuma seção de administração encontrada"
+      "value": "Nenhuma configuração ou página encontrada"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Suas configurações"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Seções de administração"
+      "value": "Configurações e páginas de administração"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Pesquisar seções de administração"
+      "value": "Pesquisar configurações e páginas de administração"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Pesquisar seções de administração…"
+      "value": "Pesquise configurações ou digite uma pergunta…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -54352,7 +54358,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Pesquisar seções de administração"
+      "value": "Pesquisar configurações e páginas de administração"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -100226,13 +100232,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Pesquisar seções do admin"
+      "value": "Pesquisar configurações e páginas de administração"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Pesquisar seções do admin ("
+      "value": "Pesquisar configurações e páginas de administração ("
     },
     {
       "type": 1,
@@ -186907,7 +186913,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Tente o nome de uma categoria, recurso ou configuração."
+      "value": "Tente o nome de uma configuração ou descreva o que você quer alterar."
     }
   ],
   "web.settings.interface.addLink": [

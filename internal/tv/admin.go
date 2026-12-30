@@ -678,6 +678,11 @@ type RuleEdit struct {
 	Ordering RuleOrdering
 	Seed     *int64
 	AnchorAt *time.Time
+	// ReplaceOnAir ends the program on air for the new rule's first one, and
+	// the plays of whoever is watching it, in the name of the administrator
+	// ActorID. Off, that program plays out.
+	ReplaceOnAir bool
+	ActorID      int
 }
 
 // ScheduleWarning is something a write found about a channel's timeline that
@@ -700,7 +705,18 @@ const (
 	// timeline stops at the slot limit, before the window's end. Each later
 	// run moves it on.
 	WarningScheduleCapped ScheduleWarning = "schedule_capped"
+	// WarningOnAirKept means the write asked to replace the program on air
+	// and it stays on until it ends: nothing matches the rule to follow it,
+	// or the timeline was not rebuilt.
+	WarningOnAirKept ScheduleWarning = "on_air_kept"
 )
+
+// ChannelOnAir is what a scheduled channel has on now, nil for nothing, and
+// how many are watching it.
+type ChannelOnAir struct {
+	Program *Program
+	Viewers int
+}
 
 // ScheduleWarnings are the warnings a finished build gives rise to.
 func (r MaterializeResult) ScheduleWarnings() []ScheduleWarning {
@@ -713,6 +729,9 @@ func (r MaterializeResult) ScheduleWarnings() []ScheduleWarning {
 	}
 	if r.Capped {
 		out = append(out, WarningScheduleCapped)
+	}
+	if r.OnAirKept {
+		out = append(out, WarningOnAirKept)
 	}
 	return out
 }

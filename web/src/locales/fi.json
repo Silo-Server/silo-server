@@ -48656,7 +48656,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Hae ja avaa ylläpito-osioita."
+      "value": "Avaa asetus tai sivu kirjoittamalla nimi tai kysymys."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48694,25 +48694,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Ei vastaavia ylläpito-osioita"
+      "value": "Ei vastaavia asetuksia tai sivuja"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Omat asetuksesi"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Ylläpito-osiot"
+      "value": "Asetukset ja ylläpitosivut"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Hae ylläpito-osioita"
+      "value": "Hae asetuksia ja ylläpitosivuja"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Hae ylläpito-osioita…"
+      "value": "Hae asetuksia tai kirjoita kysymys…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48750,7 +48756,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Hae ylläpito-osioita"
+      "value": "Hae asetuksia ja ylläpitosivuja"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -92411,13 +92417,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Hae ylläpidon osioista"
+      "value": "Hae asetuksia ja ylläpitosivuja"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Hae ylläpidon osioista ("
+      "value": "Hae asetuksia ja ylläpitosivuja ("
     },
     {
       "type": 1,
@@ -172777,7 +172783,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Kokeile luokan, ominaisuuden tai asetuksen nimeä."
+      "value": "Kokeile asetuksen nimeä tai kuvaile, mitä haluat muuttaa."
     }
   ],
   "web.settings.interface.addLink": [

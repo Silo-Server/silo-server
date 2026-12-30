@@ -43717,7 +43717,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "搜尋並開啟管理區塊。"
+      "value": "輸入名稱或問題，即可開啟設定項目或頁面。"
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -43744,25 +43744,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "沒有相符的管理區塊"
+      "value": "沒有相符的設定項目或頁面"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "你的設定"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "管理區塊"
+      "value": "設定項目與管理頁面"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "搜尋管理區塊"
+      "value": "搜尋設定項目與管理頁面"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "搜尋管理區塊……"
+      "value": "搜尋設定項目或輸入問題……"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -43789,7 +43795,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "搜尋管理區塊"
+      "value": "搜尋設定項目與管理頁面"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -85343,13 +85349,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "搜尋管理區塊"
+      "value": "搜尋設定項目與管理頁面"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "搜尋管理區塊（"
+      "value": "搜尋設定項目與管理頁面（"
     },
     {
       "type": 1,
@@ -159347,7 +159353,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "請試試類別、功能或設定名稱。"
+      "value": "請試試設定項目名稱，或描述你想變更的內容。"
     }
   ],
   "web.settings.interface.addLink": [

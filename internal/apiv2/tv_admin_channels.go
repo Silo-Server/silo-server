@@ -46,6 +46,22 @@ type AdminTVChannel struct {
 	UpdatedAt               Instant                `json:"updated_at"`
 }
 
+// AdminTVChannelOnAir is what a scheduled channel has on now.
+type AdminTVChannelOnAir struct {
+	Program     *AdminTVOnAirProgram `json:"program,omitempty" doc:"The program on air; absent when nothing is"`
+	ViewerCount int                  `json:"viewer_count" doc:"How many playback sessions are playing the program on this channel, on every server. A play does not name its channel: with the same title on another channel at the same time it counts for the one whose position is nearer, and for both when they are at the same position"`
+}
+
+// AdminTVOnAirProgram is a scheduled channel's program on air.
+type AdminTVOnAirProgram struct {
+	ID       ID      `json:"id"`
+	Title    string  `json:"title"`
+	Subtitle string  `json:"subtitle,omitempty" doc:"An episode's own title"`
+	StartAt  Instant `json:"start_at"`
+	EndAt    Instant `json:"end_at"`
+}
+type AdminTVChannelOnAirOutput struct{ Body AdminTVChannelOnAir }
+
 // AdminTVChannelLive is where a live channel comes from, and which of its
 // values an administrator set over the source's.
 type AdminTVChannelLive struct {
@@ -245,6 +261,26 @@ func registerAdminTVChannels(reg *Registry) {
 		}
 		body := adminTVChannelOf(ctx, channel)
 		return &AdminTVChannelOutput{ETag: body.ETag, Body: body}, nil
+	})
+
+	onAir := adminTVOperation(http.MethodGet, "/channels/{channel_id}/on-air", "getAdminTVChannelOnAir",
+		"Read what a scheduled channel has on now and how many are watching it: what replace_on_air of putAdminTVScheduleRule would end. A live channel answers without a program; listAdminTVStreams has its viewers.")
+	onAir.Errors = append(onAir.Errors, http.StatusNotFound)
+	Register(reg, onAir, func(ctx context.Context, in *AdminTVChannelGetInput) (*AdminTVChannelOnAirOutput, error) {
+		svc, p := reg.adminTV()
+		if p != nil {
+			return nil, p
+		}
+		now, err := svc.AdminTVChannelOnAir(ctx, in.ChannelID)
+		if err != nil {
+			return nil, adminTVProblem(err, adminTVChannelNoun, locationBody)
+		}
+		body := AdminTVChannelOnAir{ViewerCount: now.Viewers}
+		if program := now.Program; program != nil {
+			body.Program = &AdminTVOnAirProgram{ID: ID(program.ID), Title: program.Title, Subtitle: program.Subtitle,
+				StartAt: NewInstant(program.StartAt), EndAt: NewInstant(program.EndAt)}
+		}
+		return &AdminTVChannelOnAirOutput{Body: body}, nil
 	})
 
 	registerAdminTVChannelWrites(reg)

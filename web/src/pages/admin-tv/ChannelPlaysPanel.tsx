@@ -17,6 +17,7 @@ import {
   sourceCollections,
   TV_MEDIA_SCOPES,
   unfinishedRuleCount,
+  withoutGoneLibraries,
   type RuleDraft,
 } from "./channelRule";
 import { ChannelSourcesField, type SourceCollectionsRead } from "./ChannelSourcesField";
@@ -59,6 +60,7 @@ export function ChannelPlaysPanel({
   guideMinSeconds,
   channel,
   libraries,
+  goneLibraries,
   collections,
   listsFirst,
   refusals,
@@ -77,6 +79,8 @@ export function ChannelPlaysPanel({
   channel: PreviewChannel;
   /** The libraries that hold video, and any the rule already names. */
   libraries: Array<{ id: number; name: string; type: string }>;
+  /** Libraries the rule names that were deleted. The picker cannot show them. */
+  goneLibraries: readonly number[];
   collections: SourceCollectionsRead;
   listsFirst: boolean;
   /** The server's refusals of the last save, and the page's own, keyed by the member they name. */
@@ -87,6 +91,8 @@ export function ChannelPlaysPanel({
   const t = useT();
   const headingId = useId();
   const refusalId = useId();
+  const allLibrariesGone =
+    goneLibraries.length > 0 && goneLibraries.length === draft.filter.library_ids.length;
   const known = sourceCollections(collections.data);
   const resaving = playsNothingUntilSaved(stored, known);
   const unfinished = unfinishedRuleCount(draft.filter);
@@ -104,7 +110,8 @@ export function ChannelPlaysPanel({
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
       <ChannelPreviewPane
-        draft={draft}
+        draft={withoutGoneLibraries(draft, goneLibraries)}
+        librariesGone={allLibrariesGone}
         channelId={channelId}
         stored={stored}
         firstSeed={firstSeed}
@@ -151,13 +158,39 @@ export function ChannelPlaysPanel({
                     : t("web.admin.tv.builder.what.filtersAll")}
               </p>
             </div>
+            {goneLibraries.length > 0 ? (
+              <p
+                role="status"
+                className="border-warning/40 bg-warning/10 rounded-xl border p-3 text-sm"
+              >
+                {t(
+                  allLibrariesGone
+                    ? "web.admin.tv.builder.plays.librariesGone"
+                    : "web.admin.tv.builder.plays.someLibrariesGone",
+                )}
+              </p>
+            ) : null}
             <RuleBuilder
               words={CHANNEL_WORDS}
               value={draft.filter}
               libraries={libraries}
               librariesId={ids.libraries}
               allLibrariesLabel={t("web.admin.tv.builder.plays.allLibraries")}
-              onChange={(filter) => onChange({ ...draft, filter })}
+              onChange={(filter) =>
+                onChange({
+                  ...draft,
+                  // Any choice of libraries replaces the deleted ones, "all" included.
+                  filter:
+                    filter.library_ids === draft.filter.library_ids
+                      ? filter
+                      : {
+                          ...filter,
+                          library_ids: filter.library_ids.filter(
+                            (id) => !goneLibraries.includes(id),
+                          ),
+                        },
+                })
+              }
             />
             {unfinished > 0 ? (
               <p role="status" className="text-muted-foreground text-xs">

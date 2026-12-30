@@ -54136,7 +54136,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Cerca i obre seccions d’administració."
+      "value": "Escriu un nom o una pregunta per obrir una opció o una pàgina."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -54185,25 +54185,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "No hi ha cap secció d’administració que coincideixi"
+      "value": "No hi ha cap opció ni pàgina que coincideixi"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "La teva configuració"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Seccions d’administració"
+      "value": "Opcions i pàgines d’administració"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Cerca seccions d’administració"
+      "value": "Cerca opcions i pàgines d’administració"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Cerca seccions d’administració…"
+      "value": "Cerca opcions o escriu una pregunta…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -54252,7 +54258,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Cerca seccions d’administració"
+      "value": "Cerca opcions i pàgines d’administració"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -100334,13 +100340,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Cerca seccions d’administració"
+      "value": "Cerca opcions i pàgines d’administració"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Cerca seccions d’administració ("
+      "value": "Cerca opcions i pàgines d’administració ("
     },
     {
       "type": 1,
@@ -187623,7 +187629,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Prova amb el nom d’una categoria, d’una funció o d’una opció."
+      "value": "Prova amb el nom d’una opció o descriu què vols canviar."
     }
   ],
   "web.settings.interface.addLink": [

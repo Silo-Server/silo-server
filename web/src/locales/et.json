@@ -49056,7 +49056,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Otsige ja avage halduse jaotisi."
+      "value": "Sisestage nimi või küsimus, et avada seadistus või leht."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -49094,25 +49094,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Sobivaid halduse jaotisi pole"
+      "value": "Sobivaid seadistusi ega lehti pole"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Teie seaded"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Halduse jaotised"
+      "value": "Seadistused ja halduse lehed"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Otsi halduse jaotisi"
+      "value": "Otsi seadistusi ja halduse lehti"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Otsi halduse jaotisi…"
+      "value": "Otsige seadistusi või sisestage küsimus…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -49150,7 +49156,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Otsi halduse jaotisi"
+      "value": "Otsi seadistusi ja halduse lehti"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -93043,13 +93049,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Otsi haldusjaotisi"
+      "value": "Otsi seadistusi ja halduse lehti"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Otsi haldusjaotisi ("
+      "value": "Otsi seadistusi ja halduse lehti ("
     },
     {
       "type": 1,
@@ -173575,7 +173581,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Proovige kategooria, funktsiooni või seadistuse nime."
+      "value": "Proovige seadistuse nime või kirjeldage, mida soovite muuta."
     }
   ],
   "web.settings.interface.addLink": [

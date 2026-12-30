@@ -23,7 +23,7 @@ export type AdminTvChannel = Schemas["AdminTVChannel"];
 export type AdminTvScheduleRule = Schemas["AdminTVScheduleRule"];
 export type AdminTvScheduleRuleBody = Schemas["AdminTVScheduleRuleBody"];
 export type AdminTvSchedulePreview = Schemas["AdminTVSchedulePreview"];
-export type AdminTvWarning = Schemas["AdminTVChannelWritten"]["warnings"][number];
+export type AdminTvWarning = Schemas["AdminTVScheduleRuleResult"]["warnings"][number];
 export type AdminTvChannelPatch = Schemas["AdminTVChannelPatch"];
 export type AdminTvChannelCreate = Schemas["AdminTVChannelCreate"];
 export type AdminTvBulkItem = Schemas["AdminTVChannelBulkItem"];
@@ -32,6 +32,7 @@ export type AdminTvCollectionBody = Schemas["AdminTVCollectionBody"];
 export type AdminTvCollectionCreateBody = Schemas["AdminTVCollectionCreateBody"];
 export type AdminTvChannelRef = Schemas["AdminTVChannelRef"];
 export type AdminTvChannelNumbers = Schemas["AdminTVChannelNumbers"];
+export type AdminTvChannelOnAir = Schemas["AdminTVChannelOnAir"];
 export type AdminTvBulkCreateItem = Schemas["AdminTVChannelBulkCreateItem"];
 export type AdminTvGrantedProfile = Schemas["AdminTVGrantedProfile"];
 export type AdminTvProfileRef = Schemas["AdminTVProfileRef"];
@@ -481,6 +482,18 @@ export function getAdminTvChannelNumbers(
   });
 }
 
+/** What a scheduled channel has on now, and how many are watching it. */
+export function getAdminTvChannelOnAir(
+  id: string,
+  options: { signal?: AbortSignal; profileContext?: AdminAuthority } = {},
+): Promise<AdminTvChannelOnAir> {
+  return v2("GET /api/v2/admin/tv/channels/{channel_id}/on-air", {
+    path: { channel_id: id },
+    signal: options.signal,
+    profileContext: options.profileContext,
+  });
+}
+
 /**
  * Replaces the set of TV collections that list the channel. It takes no
  * validator (the channel's does not cover its collections) and answers the
@@ -522,6 +535,7 @@ export async function updateAdminTvChannel(
 export async function putAdminTvScheduleRule(
   editor: Guarded<AdminTvChannel>,
   rule: AdminTvScheduleRuleBody,
+  replaceOnAir = false,
 ): Promise<TvChannelWrite> {
   const { profileContext } = editor;
   requireAdminAuthority(profileContext);
@@ -529,7 +543,7 @@ export async function putAdminTvScheduleRule(
     "PUT /api/v2/admin/tv/channels/{channel_id}/schedule-rule",
     {
       path: { channel_id: editor.value.id },
-      body: rule,
+      body: replaceOnAir ? { ...rule, replace_on_air: true } : rule,
       headers: { "If-Match": requiredETag(editor.etag) },
       profileContext,
       retryAuthentication: false,

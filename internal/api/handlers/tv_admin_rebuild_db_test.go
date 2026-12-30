@@ -77,6 +77,90 @@ func TestTVAdminRebuildLeftToTheBackgroundDB(t *testing.T) {
 	}
 }
 
+// TestTVAdminReplaceOnAirDB pins a rule write that replaces the program on
+// air: it ends then, the new rule's first program starts in its place, and
+// only the plays of it on this channel are ended: not a library play of the
+// title, and not one of another channel that has it on at another position. A
+// rule that matches nothing, and a rebuild that did not run, leave the program
+// and its viewers alone.
+func TestTVAdminReplaceOnAirDB(t *testing.T) {
+	f := newTVAdminFixture(t)
+	f.backgroundBuilds()
+	old, oldFiles := f.library("old", "Drama", 120)
+	next, nextFiles := f.library("next", "Drama", 60)
+	empty, _ := f.library("empty", "Drama")
+	other, channel := f.channel("other"), f.channel("main")
+	f.rule(other.ID, tv.Selector{LibraryIDs: []int{old}})
+	f.clock = f.clock.Add(40 * time.Minute)
+	f.rule(channel.ID, tv.Selector{LibraryIDs: []int{old}})
+	f.clock = f.clock.Add(10 * time.Minute)
+
+	account := f.account()
+	play := func(name, origin string, file int, position time.Duration) string {
+		id := f.prefix + name
+		f.exec(`INSERT INTO playback_sessions_sync (session_id, user_id, media_file_id, origin, position_seconds, started_at, updated_at, last_sync_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $6, $6)`, id, account, file, origin, position.Seconds(), f.clock.Add(-5*time.Minute))
+		return id
+	}
+	watching := play("here", "tv", oldFiles[0], 10*time.Minute)
+	play("elsewhere", "tv", oldFiles[0], 50*time.Minute)
+	play("library", "library", oldFiles[0], 10*time.Minute)
+	var ended []string
+	f.h.endPlay = func(_ context.Context, id string, actor int) error {
+		if actor != account {
+			t.Errorf("ended by %d, want %d", actor, account)
+		}
+		ended = append(ended, id)
+		return nil
+	}
+	replace := func(library int) []tv.ScheduleWarning {
+		t.Helper()
+		current, err := f.h.GetAdminTVChannel(t.Context(), channel.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, warnings, err := f.h.PutAdminTVScheduleRule(t.Context(), channel.ID, current.Revision, tv.RuleEdit{
+			Selector: tv.Selector{LibraryIDs: []int{library}}, Ordering: tv.RuleOrderingShuffle, ReplaceOnAir: true, ActorID: account})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return warnings
+	}
+
+	before, err := f.h.AdminTVChannelOnAir(t.Context(), channel.ID)
+	if err != nil || before.Program == nil || *before.Program.FileID != oldFiles[0] || before.Viewers != 1 {
+		t.Fatalf("on air before = %+v, %v; want the old file with 1 viewer", before, err)
+	}
+	if warnings := replace(empty); !slices.Contains(warnings, tv.WarningOnAirKept) {
+		t.Errorf("a rule that matches nothing: warnings %v, want %s", warnings, tv.WarningOnAirKept)
+	}
+	budget := f.h.rebuildBudget
+	f.h.rebuildBudget = time.Nanosecond
+	if warnings := replace(next); !slices.Contains(warnings, tv.WarningOnAirKept) {
+		t.Errorf("a rebuild that did not run: warnings %v, want %s", warnings, tv.WarningOnAirKept)
+	}
+	f.h.rebuildBudget = budget
+	if kept, err := f.onAir(channel.ID, f.clock); err != nil || kept.ID != before.Program.ID || !kept.EndAt.Equal(before.Program.EndAt) || len(ended) != 0 {
+		t.Fatalf("on air after both = %+v, %v, ended %v; want the program untouched and nobody ended", kept, err, ended)
+	}
+
+	if warnings := replace(next); len(warnings) != 0 {
+		t.Errorf("replacing: warnings %v", warnings)
+	}
+	slots := f.slots(channel.ID)
+	i := slices.IndexFunc(slots, func(p tv.Program) bool { return p.ID == before.Program.ID })
+	if i < 0 || i+1 >= len(slots) {
+		t.Fatalf("the replaced program is slot %d of %d", i, len(slots))
+	}
+	was, now := slots[i], slots[i+1]
+	if was.EndAt.Before(f.clock) || was.EndAt.Sub(f.clock) > time.Minute || !now.StartAt.Equal(was.EndAt) || *now.FileID != nextFiles[0] || now.EndAt.Sub(now.StartAt) != time.Hour {
+		t.Errorf("replaced at %v by file %d from %v to %v; want at %v by file %d, whole", was.EndAt, *now.FileID, now.StartAt, now.EndAt, f.clock, nextFiles[0])
+	}
+	if !slices.Equal(ended, []string{watching}) {
+		t.Errorf("ended %v, want only %s", ended, watching)
+	}
+}
+
 // TestTVAdminTurningChannelsOnSharesOneBudgetDB pins the bound on an edit
 // that turns several channels on: they are rebuilt one after the other
 // within one budget, and every channel the budget did not reach says so in

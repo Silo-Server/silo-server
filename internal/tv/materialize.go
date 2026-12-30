@@ -84,6 +84,11 @@ type MaterializeResult struct {
 	// Capped reports a timeline that stops at the slot limit, before the
 	// window's end.
 	Capped bool
+	// Replaced is the program a ReplaceOnAir run took off the air, as it was
+	// before, and OnAirKept reports one it left on because the rule matches
+	// nothing to put in its place.
+	Replaced  *Program
+	OnAirKept bool
 
 	changed bool
 }
@@ -124,12 +129,21 @@ func (r MaterializeResult) Changed() bool { return r.changed }
 // ErrNotFound for a channel without a rule.
 func (m *Materializer) Materialize(ctx context.Context, channelID string, now time.Time) (MaterializeResult, error) {
 	called := time.Now()
-	return m.materialize(ctx, channelID, func() time.Time { return now.Add(time.Since(called)) })
+	return m.materialize(ctx, channelID, false, func() time.Time { return now.Add(time.Since(called)) })
 }
 
-func (m *Materializer) materialize(ctx context.Context, channelID string, clock func() time.Time) (MaterializeResult, error) {
+// ReplaceOnAir is Materialize, but the slot on air ends now and the rule's
+// next file starts in its place. All of it is one transaction: a run that
+// fails leaves the slot on air as it was, and so does a rule that matches no
+// file. It does not end the plays of the replaced slot.
+func (m *Materializer) ReplaceOnAir(ctx context.Context, channelID string, now time.Time) (MaterializeResult, error) {
+	called := time.Now()
+	return m.materialize(ctx, channelID, true, func() time.Time { return now.Add(time.Since(called)) })
+}
+
+func (m *Materializer) materialize(ctx context.Context, channelID string, replaceOnAir bool, clock func() time.Time) (MaterializeResult, error) {
 	for attempt := 1; ; attempt++ {
-		result, err := m.materializeOnce(ctx, channelID, clock)
+		result, err := m.materializeOnce(ctx, channelID, replaceOnAir, clock)
 		if !retryable(err) {
 			return result, err
 		}
@@ -146,7 +160,7 @@ func retryable(err error) bool {
 	return errors.Is(err, errSlotStarted) || errors.Is(err, errFilesChanged) || errors.As(err, &pgErr) && pgErr.Code == "40P01" // deadlock_detected
 }
 
-func (m *Materializer) materializeOnce(ctx context.Context, channelID string, clock func() time.Time) (MaterializeResult, error) {
+func (m *Materializer) materializeOnce(ctx context.Context, channelID string, replaceOnAir bool, clock func() time.Time) (MaterializeResult, error) {
 	var result MaterializeResult
 	err := m.repo.inTx(ctx, func(tx *Repository) error {
 		if err := tx.lockSchedule(ctx, channelID); err != nil {
@@ -178,7 +192,7 @@ func (m *Materializer) materializeOnce(ctx context.Context, channelID string, cl
 				return err
 			}
 		}
-		written, firstChange, err := tx.writeSchedule(ctx, rule, content.Content, candidates, now)
+		written, firstChange, err := tx.writeSchedule(ctx, rule, content.Content, candidates, now, replaceOnAir)
 		if err != nil {
 			return err
 		}
@@ -249,8 +263,9 @@ func (r *Repository) copyScheduleHistory(ctx context.Context, rule Rule, now tim
 }
 
 // writeSchedule makes the stored timeline match the rule at now and
-// returns the first future start whose existing slot it changes.
-func (r *Repository) writeSchedule(ctx context.Context, rule Rule, content Content, candidates []Candidate, now time.Time) (result MaterializeResult, firstChange time.Time, err error) {
+// returns the first future start whose existing slot it changes. With
+// replaceOnAir the slot on air ends at now.
+func (r *Repository) writeSchedule(ctx context.Context, rule Rule, content Content, candidates []Candidate, now time.Time, replaceOnAir bool) (result MaterializeResult, firstChange time.Time, err error) {
 	byFile := make(map[int]*Candidate, len(candidates))
 	for i := range candidates {
 		byFile[candidates[i].FileID] = &candidates[i]
@@ -265,6 +280,11 @@ func (r *Repository) writeSchedule(ctx context.Context, rule Rule, content Conte
 		shownFromNow = stored[n-1].EndAt.After(now)
 		if stored[n-1].EndAt.After(window.End) {
 			window.End = stored[n-1].EndAt
+		}
+	}
+	if replaceOnAir {
+		if stored, err = r.endSlotOnAir(ctx, stored, len(candidates) > 0, now, &result); err != nil {
+			return result, firstChange, err
 		}
 	}
 	slots, err := r.playableSlots(ctx, stored, byFile, now)
@@ -320,9 +340,44 @@ func (r *Repository) writeSchedule(ctx context.Context, rule Rule, content Conte
 		}
 	}
 	result.Inserted, result.Relabeled = len(add), len(relabel)
-	result.changed = result.Deleted > 0 || result.Relabeled > 0 || result.Inserted > 0 && !shownFromNow
+	result.changed = result.Replaced != nil || result.Deleted > 0 || result.Relabeled > 0 || result.Inserted > 0 && !shownFromNow
 	result.Capped = capped
 	return result, firstChange, nil
+}
+
+// endSlotOnAir ends the stored slot on air at now, in whole seconds as every
+// slot is, and says so in result. One that has aired for less than a second is
+// deleted. Without something to follow it stays on.
+func (r *Repository) endSlotOnAir(ctx context.Context, stored []Program, followed bool, now time.Time, result *MaterializeResult) ([]Program, error) {
+	i := slices.IndexFunc(stored, func(p Program) bool { return p.Slot().OnAir(now) })
+	if i < 0 {
+		return stored, nil
+	}
+	if !followed {
+		result.OnAirKept = true
+		return stored, nil
+	}
+	replaced := stored[i]
+	result.Replaced = &replaced
+	end := now.UTC().Truncate(time.Second)
+	if !end.After(replaced.StartAt) {
+		return slices.Delete(stored, i, i+1), exec(ctx, r.db, `DELETE FROM tv_epg_programs WHERE id = $1`, replaced.ID)
+	}
+	stored[i].EndAt = end
+	return stored, exec(ctx, r.db, `UPDATE tv_epg_programs SET end_at = $2 WHERE id = $1`, replaced.ID, end)
+}
+
+// ProgramOnAir is the scheduled slot a channel has on air at now, or
+// ErrNotFound.
+func (r *Repository) ProgramOnAir(ctx context.Context, channelID string, now time.Time) (Program, error) {
+	stored, err := r.listScheduledPrograms(ctx, channelID, now)
+	if err != nil {
+		return Program{}, err
+	}
+	if len(stored) == 0 || !stored[0].Slot().OnAir(now) {
+		return Program{}, ErrNotFound
+	}
+	return stored[0], nil
 }
 
 // playableSlots is the slots of stored programs, without one on air whose

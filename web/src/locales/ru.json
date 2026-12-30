@@ -60421,7 +60421,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Найдите и откройте разделы администрирования."
+      "value": "Введите название или вопрос, чтобы открыть настройку или страницу."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -60481,25 +60481,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Нет подходящих разделов администрирования"
+      "value": "Нет подходящих настроек или страниц"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Ваши настройки"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Разделы администрирования"
+      "value": "Настройки и страницы администрирования"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Поиск по разделам администрирования"
+      "value": "Поиск по настройкам и страницам администрирования"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Поиск по разделам администрирования…"
+      "value": "Найдите настройку или задайте вопрос…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -60559,7 +60565,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Поиск по разделам администрирования"
+      "value": "Поиск по настройкам и страницам администрирования"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -109532,13 +109538,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Поиск по разделам администрирования"
+      "value": "Поиск по настройкам и страницам администрирования"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Поиск по разделам администрирования ("
+      "value": "Поиск по настройкам и страницам администрирования ("
     },
     {
       "type": 1,
@@ -204110,7 +204116,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Попробуйте название категории, функции или параметра."
+      "value": "Введите название настройки или опишите, что вы хотите изменить."
     }
   ],
   "web.settings.interface.addLink": [

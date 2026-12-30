@@ -68,6 +68,10 @@ type TVAdminHandler struct {
 	// switchBudget is how long one switch by filter may run in all.
 	switchBudget time.Duration
 
+	// endPlay, when set, ends one playback session for an administrator, on
+	// whichever server holds it (SetPlaybackEnder).
+	endPlay func(ctx context.Context, sessionID string, actorID int) error
+
 	// artwork holds channel logos and logoURLs signs their URLs; see
 	// tv_logo.go. Without the store a logo cannot be uploaded.
 	artwork  blobstore.Store
@@ -344,6 +348,9 @@ func (h *TVAdminHandler) DeleteAdminTVChannel(ctx context.Context, id string, re
 // not exist is refused. One that matches no file is stored, and answers
 // tv.WarningSelectorMatchesNothing. A channel deleted before its timeline was
 // rebuilt answers tv.ErrNotFound.
+//
+// With edit.ReplaceOnAir the program on air ends for the new rule's first one,
+// and so do the plays of it; tv.WarningOnAirKept says when it stayed on.
 func (h *TVAdminHandler) PutAdminTVScheduleRule(ctx context.Context, channelID string, revision int64, edit tv.RuleEdit) (tv.AdminChannel, []tv.ScheduleWarning, error) {
 	current, err := h.repo.GetAdminChannel(ctx, channelID)
 	if err != nil {
@@ -369,9 +376,22 @@ func (h *TVAdminHandler) PutAdminTVScheduleRule(ctx context.Context, channelID s
 	}
 	slog.InfoContext(ctx, "TV channel schedule rule saved", "component", "tv", "tv_channel_id", channelID)
 
-	rebuilt := h.rebuildAll(ctx, []string{channelID}, h.rebuildBudget)
+	build := (*tv.Materializer).Materialize
+	// A channel that is off has nothing on air: its timeline starts over.
+	replace := edit.ReplaceOnAir && current.Enabled
+	if replace {
+		build = (*tv.Materializer).ReplaceOnAir
+	}
+	rebuilt := h.rebuildWith(ctx, []string{channelID}, h.rebuildBudget, build)
 	outcome := rebuilt[channelID]
 	h.events.ScheduleChanged(ctx, changedTVSchedules([]string{channelID}, rebuilt))
+	warnings := outcome.warnings()
+	if replace && slices.Contains(warnings, tv.WarningScheduleNotBuilt) {
+		warnings = append(warnings, tv.WarningOnAirKept)
+	}
+	if outcome.result.Replaced != nil {
+		h.endViewers(ctx, *outcome.result.Replaced, edit.ActorID)
+	}
 	// Read after the build, whose facts the representation reports. A
 	// channel deleted since the rule was stored is not found here: the write
 	// does not answer for a channel that is gone, least of all that its rule
@@ -380,7 +400,7 @@ func (h *TVAdminHandler) PutAdminTVScheduleRule(ctx context.Context, channelID s
 	if err != nil {
 		return tv.AdminChannel{}, nil, err
 	}
-	return h.withAdminLogo(ctx, out), outcome.warnings(), nil
+	return h.withAdminLogo(ctx, out), warnings, nil
 }
 
 // ruleContentOf is the stored form of what edit plays, validated. An edit

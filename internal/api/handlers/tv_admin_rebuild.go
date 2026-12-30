@@ -86,6 +86,12 @@ func (h *TVAdminHandler) acquireRebuild() (release func(), ok bool) {
 // rebuilding as many timelines as it does at once, or the build failed, is
 // left to a background run, which is started.
 func (h *TVAdminHandler) rebuildAll(ctx context.Context, channelIDs []string, budget time.Duration) map[string]tvRebuildOutcome {
+	return h.rebuildWith(ctx, channelIDs, budget, (*tv.Materializer).Materialize)
+}
+
+// rebuildWith is rebuildAll with the build that brings each timeline in line.
+func (h *TVAdminHandler) rebuildWith(ctx context.Context, channelIDs []string, budget time.Duration,
+	build func(*tv.Materializer, context.Context, string, time.Time) (tv.MaterializeResult, error)) map[string]tvRebuildOutcome {
 	out := make(map[string]tvRebuildOutcome, len(channelIDs))
 	if len(channelIDs) == 0 {
 		return out
@@ -120,7 +126,7 @@ func (h *TVAdminHandler) rebuildAll(ctx context.Context, channelIDs []string, bu
 			continue
 		}
 		one, cancelOne := context.WithTimeout(all, h.rebuildBudget)
-		result, err := h.materializer.Materialize(one, id, h.now())
+		result, err := build(h.materializer, one, id, h.now())
 		cancelOne()
 		out[id] = tvRebuildOutcome{result: result, err: err}
 		if err != nil && !errors.Is(err, tv.ErrNotFound) {
