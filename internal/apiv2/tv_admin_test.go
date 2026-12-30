@@ -1000,7 +1000,6 @@ func TestAdminTVScheduleRuleBody(t *testing.T) {
 	if want := `put rule ch-2 {"series_id":"series-9"} replacing what is on by 2`; !slices.Equal(lineup.writes, []string{want}) {
 		t.Fatalf("replacing what is on, the service was given %q, want %q", lineup.writes, want)
 	}
-	lineup.writes = nil
 
 	for name, body := range map[string]string{
 		"unknown selector member": `{"selector":{"studio":"x"},"ordering":"aired"}`,
