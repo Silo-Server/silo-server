@@ -15,6 +15,8 @@ const (
 	scanStatisticsMinRows  = 200
 	// The scan waits for its last refresh, so slow storage must not hold it up.
 	scanStatisticsTimeout = 30 * time.Second
+	// A table locked just after the check for locks still holds up reading its size.
+	scanStatisticsReadTimeout = 5 * time.Second
 )
 
 // importTables are the tables scanning and matching fill and then look up or
@@ -85,15 +87,19 @@ func (r *FileRepository) RefreshStatistics(ctx context.Context, folderID int, st
 // without the table growing. A table another session is vacuuming, analyzing or
 // has locked exclusively is skipped.
 func (r *FileRepository) analyzeGrownTables(ctx context.Context) error {
+	readCtx, cancel := context.WithTimeout(ctx, scanStatisticsReadTimeout)
+	defer cancel()
 	var tables string
-	if err := r.pool.QueryRow(ctx, `
+	if err := r.pool.QueryRow(readCtx, `
 		SELECT coalesce(string_agg(name, ', ' ORDER BY size), '')
 		FROM unnest($1::text[]) name
 		JOIN pg_class ON oid = name::regclass
 		CROSS JOIN LATERAL (
 			-- Reading the size of a table waits for an exclusive lock on it.
 			SELECT CASE WHEN oid NOT IN (
-				SELECT relation FROM pg_locks WHERE mode = 'AccessExclusiveLock' AND relation IS NOT NULL
+				SELECT relation FROM pg_locks
+				WHERE locktype = 'relation' AND mode = 'AccessExclusiveLock'
+					AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
 			) THEN pg_relation_size(oid) END AS size
 		) AS unlocked
 		WHERE size >= $2

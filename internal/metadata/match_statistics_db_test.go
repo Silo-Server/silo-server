@@ -92,22 +92,30 @@ func TestMatchingRefreshesStatisticsDB(t *testing.T) {
 		t.Errorf("Postgres counts %.0f titles after refilling freed space, want 20500", counted)
 	}
 
-	// A table someone has locked exclusively doesn't hold up the others.
-	locker, err := pgx.ConnectConfig(ctx, config.ConnConfig)
-	if err != nil {
-		t.Fatal(err)
+	// A table someone has locked exclusively doesn't hold up the others. Nor does
+	// a lock in another database, where a copy of a table has the same OID.
+	lock := func(config *pgx.ConnConfig, table string) (unlock func()) {
+		t.Helper()
+		conn, err := pgx.ConnectConfig(ctx, config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		unlock = func() { _ = conn.Close(context.Background()) }
+		t.Cleanup(unlock)
+		if _, err := conn.Exec(ctx, `BEGIN; LOCK TABLE `+table+` IN ACCESS EXCLUSIVE MODE`); err != nil {
+			t.Fatal(err)
+		}
+		return unlock
 	}
-	if _, err := locker.Exec(ctx, `BEGIN; LOCK TABLE seasons IN ACCESS EXCLUSIVE MODE`); err != nil {
-		t.Fatal(err)
-	}
-	addTitles(41000)
+	unlockSeasons := lock(config.ConnConfig, "seasons")
+	unlockCopy := lock(scanCostClone(t).ConnConfig, "media_items")
+	addTitles(42000)
 	exec(`SELECT pg_stat_force_next_flush()`)
-	if counted := countedAfterMatching(); counted < 40000 {
-		t.Errorf("Postgres counts %.0f titles while seasons is locked, want about 41000", counted)
+	if counted := countedAfterMatching(); counted < 41000 {
+		t.Errorf("Postgres counts %.0f titles while other tables are locked, want about 42000", counted)
 	}
-	if err := locker.Close(ctx); err != nil {
-		t.Fatal(err)
-	}
+	unlockSeasons()
+	unlockCopy()
 
 	// A queue fills and drains all the time and stays small. Analyzing it for
 	// that would never end.
