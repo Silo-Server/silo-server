@@ -56,3 +56,48 @@ abandoning the second step does not lock the name.
 
 An accepted authenticator time step is stored, and only a later one is accepted
 after it. A code seen in transit cannot be used again.
+
+## Turning it on ends what came before
+
+Someone who already got in would otherwise stay in. The transaction that confirms
+the first app therefore also ends every other sign-in, app key, link and code of
+the account (`endSignInsTx`). Only the confirming session stays; it loses its app
+key binding, so revoking the key does not end it. A failure at any write leaves
+the account as it was. After the commit, the hook a password change uses drops
+the ended sessions from the memory of every node.
+
+API keys are the exception. They run automations whose owner is not watching, so
+the person chooses which to delete.
+
+The order extends the one above: account, identities, app keys, sessions in id
+order, device sign-in requests, then links and codes. API keys go before the
+identities.
+
+## The fresh step
+
+A stolen session must not become lasting access. `auth.RequireFreshSecondFactor`
+is the one rule for actions that hand out or change access, and it runs inside the
+service and transaction that make the change, so every surface gets it. The list
+is in [Authentication API](../auth-api.md#actions-that-need-a-recent-second-step).
+
+It judges the acting account, the request's account, and an administrator acting
+as another account. The authentication middleware puts the request's claims in the
+context. A caller without them, such as an Audiobookshelf admin route, has no
+session to prove a step in and is refused if the account uses two-step sign-in, so
+a path that forgets the claims fails closed.
+
+The callback of a browser linking flow has no claims. It is trusted because the
+flow could only start with a fresh step, and turning two-step sign-in on deletes
+flows under way.
+
+`auth_sessions.second_factor_at` holds the time. Only a completed two-step sign-in,
+a confirmed app and `verifySecondFactor` write it, so no session inherits it from
+the session that approved it.
+
+## Ways back in
+
+A password reset or a sign-in link sets a password and opens nothing for an
+enrolled account. An administrator can reset another account's two-step sign-in
+under the Owner rules, never their own, since that would skip the proof. The
+server's command line resets any account and decrypts nothing, so it also works
+after the encryption key is lost.

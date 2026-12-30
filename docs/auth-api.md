@@ -403,7 +403,8 @@ password, and revokes every login session of the account, including administrato
 sessions impersonating it, in one transaction. The response then signs the caller
 in, using the same shape as invitation acceptance: `status: "completed"`, `username`, and
 `login_status`. With `signed_in`, `tokens` carries the new token pair. With
-`sign_in_required`, the password is set but no session was opened; sign in normally.
+`sign_in_required`, the password is set but no session was opened; sign in normally. An
+account with [two-step sign-in](#two-step-sign-in) always gets `sign_in_required`.
 Never replay a completion, since the link is already spent.
 
 Links are stored only as SHA-256 digests, and the request log redacts the `{token}`
@@ -453,7 +454,8 @@ only, as a reset link's does. The architecture is in
   the server offers app codes, allows app key sign-in and is outside demo
   mode, for accounts without administrator rights. Otherwise the response
   contains only `set_password_token` and `no_code_reason`. The reason is
-  `administrator` for an administrator at redemption time. For other
+  `administrator` for an administrator at redemption time, and `second_factor`
+  for an account with two-step sign-in. For other
   accounts, `app_keys_off` means that the link cannot issue a code.
   Read the sign-in capability separately for devices that already have a key. `set_password_token` comes with every successful redeem, which
   happens only for an account that may sign in with a local password on this
@@ -1045,7 +1047,9 @@ server supports:
 
 A client that leaves `second_factor` out gets 403 `local_login_disabled` for such an
 account, which apps from before two-step sign-in already handle. Jellyfin and Audiobookshelf
-apps cannot send a code, so their password sign-in is refused.
+apps cannot send a code, so their password sign-in is refused with a message that names
+two-step sign-in; Jellyfin apps can use Quick Connect. That refusal is not counted as a wrong
+password. The connection details Silo shows for those apps offer such an account no password.
 
 | Answer to step 3 | Meaning |
 | --- | --- |
@@ -1068,9 +1072,12 @@ opened are 403 `permission_denied`.
 | --- | --- | --- |
 | `GET /account/second-factor` (`getAccountSecondFactor`) | none | `enrolled`, the app's `totp.confirmed_at` and `totp.last_used_at`, `recovery_codes_remaining`, `recovery_codes_created_at` |
 | `POST /account/second-factor/totp` (`beginTOTPEnrollment`) | `current_password`, `second_factor` when the account already has two-step sign-in | `enrollment_id`, `secret`, `otpauth_uri`, `expires_at` (10 minutes) |
-| `POST /account/second-factor/totp/confirm` (`confirmTOTPEnrollment`) | `enrollment_id`, `code` | `recovery_codes`, empty when the new app replaced another |
+| `POST /account/second-factor/totp/confirm` (`confirmTOTPEnrollment`) | `enrollment_id`, `code`, optional `revoke_api_keys` | `recovery_codes`, empty when the new app replaced another; `sign_ins_ended` |
 | `POST /account/second-factor/totp/remove` (`removeTOTP`) | `current_password`, `second_factor` | 204; the recovery codes go too |
 | `POST /account/second-factor/recovery-codes` (`regenerateRecoveryCodes`) | `current_password`, `second_factor` | `recovery_codes`; the old ones stop working |
+
+Together with `verifySecondFactor` below, the changes spend the `second_factor` rate-limit
+budget (`ratelimit.auth.second_factor.*`, 20 requests a minute with a burst of 10 per address).
 
 `second_factor` is `{"method": "totp" or "recovery_code", "code": "..."}`. Left out where it
 is needed, the answer is 403 `second_factor_required` with `methods` and no `challenge`; send
@@ -1082,6 +1089,60 @@ Setting up changes nothing until a code confirms it. The setup belongs to the se
 started it, and ends when the password or two-step sign-in changes; it is then 404
 `not_found`. The key and the recovery codes are answered once and cannot be read again. While
 `enrollment` is false, starting and confirming a setup are 409 `capability_disabled`.
+
+Confirming the account's first app ends every other way into the account in the same step:
+login sessions, Jellyfin and Audiobookshelf sign-ins, device sign-ins not collected yet and
+approvals made in advance, sign-in links, password reset links, app codes, app keys and
+linking flows under way. The session that confirmed stays, and `sign_ins_ended` is true.
+Replacing an app ends nothing. API keys keep working, so show the person their keys and send
+the ids of those to delete in `revoke_api_keys`. An id that is not one of the account's own
+keys is 422 at `body.revoke_api_keys`, and nothing changes.
+
+### Actions that need a recent second step
+
+An account with two-step sign-in must have proved its second step in this session within the
+last 10 minutes to:
+
+- create an API key;
+- link or unlink a sign-in, its own or another account's;
+- approve a device sign-in, a Quick Connect code or a waiting app device, or approve a device
+  in advance;
+- make an app code;
+- transfer ownership or view the server as another account;
+- set another account's password or break-glass flag, make it a password reset or sign-in
+  link, or reset its two-step sign-in. Setting its own password through `updateAdminUser`
+  counts too.
+
+Otherwise the operation answers 403 `recent_second_factor_required` and changes nothing. The
+problem's `second_factor` member lists the `methods` and has no `challenge`. Send
+`{"method", "code"}` to `POST /account/second-factor/verify` (`verifySecondFactor`), then send
+the refused request again. It answers `second_factor_at` and `fresh_until`. Any profile of the
+account may call it.
+
+| Answer from `verifySecondFactor` | Meaning |
+| --- | --- |
+| 422 at `body.code` | The code is wrong or was used before. It counts as a wrong code at sign-in does. |
+| 429 `rate_limited` | Too many wrong codes, or the `second_factor` budget is spent. |
+| 409 `conflict` | The account does not use two-step sign-in, so it needs no such step. |
+
+A two-step sign-in counts as proved when it completes. A session opened by a device sign-in,
+an app key or a provider starts without one. API keys, Audiobookshelf sign-ins and an
+administrator acting as an account cannot prove a second step. Where the account, or that
+administrator, uses two-step sign-in, those callers get 403 `permission_denied`.
+
+### Password resets and lost authenticators
+
+A completed [password reset](#password-reset-links) of an account with two-step sign-in sets
+the password and opens no session: `login_status` is `sign_in_required`, and the person signs
+in with both steps. A [sign-in link](#sign-in-links) gives such an account no app code
+(`no_code_reason: second_factor`).
+
+A verified provider email never connects itself to an account with two-step sign-in. The
+sign-in is refused with `email_in_use`, as for an administrator's account.
+
+A person who lost the app and the recovery codes needs an administrator:
+[`resetAdminUserSecondFactor`](admin-users-api.md#two-step-sign-in), or
+`silo auth second-factor reset -user <name or email>` on the server.
 
 ## Authenticated account allowance
 

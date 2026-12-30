@@ -236,6 +236,31 @@ otherwise the rule is the one for setting the account's password. It works for
 an account with no password, and it is refused for an account that may not sign
 in with a local password on this server (`local_password_allowed` false). See [sign-in links](auth-api.md#sign-in-links).
 
+### Two-step sign-in
+
+Account rows and the editor carry `second_factor_enrolled`: a password sign-in to the account
+asks for a second step.
+
+`POST /api/v2/admin/users/{user_id}/second-factor/reset` (`resetAdminUserSecondFactor`) turns
+it off for a person who lost their authenticator app and recovery codes. It removes the app,
+the codes and the wrong-code counts, and signs the account out everywhere, app keys and links
+included. The password stays, and signs in alone again. It answers 204, is audited as
+`user.second_factor_reset`, and the person gets an email when the server sends mail and the
+account has an address.
+
+| Condition | Result |
+|-----------|--------|
+| No such account | `404 not_found` |
+| The account does not use two-step sign-in | `409 conflict` |
+| The caller's own account, the Owner's, or another administrator's for a caller who is not the Owner | `403 permission_denied` |
+| The caller uses two-step sign-in and proved no second step in the last 10 minutes | `403 recent_second_factor_required`; see [Actions that need a recent second step](auth-api.md#actions-that-need-a-recent-second-step) |
+
+`silo auth second-factor reset -user <name or email>` does the same from a node's shell, for
+any account, the Owner's included. It needs only the server's `DATABASE_URL`. It sends no
+email, and its audit row has the method `CLI`.
+
+### View as user
+
 `POST /api/v2/admin/users/{id}/impersonate` returns the shared token-pair contract.
 It creates a login session and has no replay identity. Clients must not retry an
 uncertain response automatically. The web client checks its captured authority
