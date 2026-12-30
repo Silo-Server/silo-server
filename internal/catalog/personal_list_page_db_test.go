@@ -374,7 +374,7 @@ func TestHistoryCursorWidensForBingesDB(t *testing.T) {
 	}
 	resolver := NewCatalogResolver(NewBrowseRepository(traced), NewItemRepository(traced)).WithUserStoreProvider(postgresCatalogStateProvider{})
 	isPage := func(sql string) bool {
-		return strings.Contains(sql, "FROM user_watch_history h") && strings.Contains(sql, "LIMIT")
+		return strings.Contains(sql, "FROM user_watch_history h") && strings.Contains(sql, "LIMIT $")
 	}
 
 	// The first read already holds every play, so reading more finds nothing.

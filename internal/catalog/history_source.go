@@ -218,7 +218,9 @@ func historyPlaysQuery(access AccessFilter, snapshot *time.Time, limit int) (str
 // historyPlayCount counts the viewer's plays, stopping past historyWiderPlays.
 func (e *QueryExecutor) historyPlayCount(ctx context.Context, q rowQuerier, access AccessFilter) (int, error) {
 	plays, args := historyPlaysQuery(access, e.SnapshotAt, historyWiderPlays+1)
-	rows, err := e.query(ctx, q, "SELECT COUNT(*) FROM ("+plays+") plays", args)
+	// The outer limit also stops inside a tie, such as a whole import.
+	sql := fmt.Sprintf("SELECT COUNT(*) FROM (SELECT 1 FROM (%s) plays LIMIT %d) counted", plays, historyWiderPlays+1)
+	rows, err := e.query(ctx, q, sql, args)
 	if err != nil {
 		return 0, fmt.Errorf("counting history plays: %w", err)
 	}

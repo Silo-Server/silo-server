@@ -287,11 +287,12 @@ func (e *QueryExecutor) executeCursorPage(ctx context.Context, def QueryDefiniti
 	if estimateTotal {
 		includeTotal = false
 	}
-	// A lone page statement already reads one snapshot; only the count needs
-	// a transaction to share it.
+	// A lone page statement already reads one snapshot. The count, and the
+	// further reads a short history page needs, take a transaction to share it.
+	read := e.recentHistoryLimit(def, consumed, plan.limit)
 	var q rowQuerier = e.Pool
 	var tx pgx.Tx
-	if includeTotal {
+	if includeTotal || read > 0 {
 		if tx, err = e.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}); err != nil {
 			return QueryCursorPage{}, err
 		}
@@ -320,7 +321,7 @@ func (e *QueryExecutor) executeCursorPage(ctx context.Context, def QueryDefiniti
 	complete := func() bool {
 		return len(items) > plan.limit || includeTotal && after == nil && len(items) == total
 	}
-	if read := e.recentHistoryLimit(def, consumed, plan.limit); read > 0 && !complete() {
+	if read > 0 && !complete() {
 		// Most viewers have few plays, and the prefix already read them all.
 		played, err := e.historyPlayCount(ctx, q, access)
 		if err != nil {
@@ -369,7 +370,7 @@ func (e *QueryExecutor) executeCursorPage(ctx context.Context, def QueryDefiniti
 		}
 		result.TotalExact = after == nil && !result.HasMore
 	}
-	if includeTotal {
+	if tx != nil {
 		if err := tx.Commit(ctx); err != nil {
 			return QueryCursorPage{}, err
 		}
