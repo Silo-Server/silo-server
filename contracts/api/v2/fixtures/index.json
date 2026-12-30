@@ -4741,7 +4741,7 @@
     {
       "name": "admin_tv_channel_on_air",
       "operation_id": "getAdminTVChannelOnAir",
-      "scenario": "What a scheduled channel has on now and how many are watching it, read before a rule is saved with replace_on_air.",
+      "scenario": "What a scheduled channel has on now and how many are watching it, read before a rule is saved with replace_program_id.",
       "request": {
         "method": "GET",
         "path": "/api/v2/admin/tv/channels/ch-1/on-air",

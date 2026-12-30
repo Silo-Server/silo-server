@@ -7075,7 +7075,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Read what a scheduled channel has on now and how many are watching it: what replace_on_air of putAdminTVScheduleRule would end. A live channel answers without a program; listAdminTVStreams has its viewers. */
+    /** Read what a scheduled channel has on now and how many are watching it: what replace_program_id of putAdminTVScheduleRule would end. A server without this operation does not take that member. A live channel answers without a program; listAdminTVStreams has its viewers. */
     get: operations["getAdminTVChannelOnAir"];
     put?: never;
     post?: never;
@@ -7111,7 +7111,7 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** Give a scheduled channel its schedule rule, replacing the one it has, and rebuild its timeline before the answer, within about 20 seconds. An enabled channel keeps programs that already started, unless replace_on_air ends the one on air. Every later slot follows the new rule. A disabled channel starts a fresh timeline with the new rule. The channel plays the titles of its sources, or of the whole catalog when it names none, that its filter keeps. A rule that names no source, no library and no complete filter rule, or names a library, series or library collection that does not exist, is refused, as is a filter rule on a field that is different for each viewer. shuffle: every file in one fixed order per seed, repeated. shuffle_shows: movies and series shuffled per seed, each series' episodes in order and spread evenly through one pass, so a series comes up one episode at a time; every file plays once a pass. oldest_first: oldest release or air date first. newest_first: newest first. added: newest file first. collection_order: the order of the one manual or synced library collection that is the rule's only source. A rule that matches no file is stored and reported in warnings, as is a rebuild left to a background run. A channel whose rule names a library collection synced from a list is rebuilt within about a minute of each sync; other changes to what a rule matches reach the channel with the hourly run. A channel deleted before its timeline was rebuilt answers 404. If-Match takes the channel's validator. Works while TV channels are turned off; previewAdminTVScheduleRule shows what a rule would schedule without storing it. */
+    /** Give a scheduled channel its schedule rule, replacing the one it has, and rebuild its timeline before the answer, within about 20 seconds. An enabled channel keeps programs that already started, unless replace_program_id ends the one on air. Every later slot follows the new rule. A disabled channel starts a fresh timeline with the new rule. The channel plays the titles of its sources, or of the whole catalog when it names none, that its filter keeps. A rule that names no source, no library and no complete filter rule, or names a library, series or library collection that does not exist, is refused, as is a filter rule on a field that is different for each viewer. shuffle: every file in one fixed order per seed, repeated. shuffle_shows: movies and series shuffled per seed, each series' episodes in order and spread evenly through one pass, so a series comes up one episode at a time; every file plays once a pass. oldest_first: oldest release or air date first. newest_first: newest first. added: newest file first. collection_order: the order of the one manual or synced library collection that is the rule's only source. A rule that matches no file is stored and reported in warnings, as is a rebuild left to a background run. A channel whose rule names a library collection synced from a list is rebuilt within about a minute of each sync; other changes to what a rule matches reach the channel with the hourly run. A channel deleted before its timeline was rebuilt answers 404. If-Match takes the channel's validator. Works while TV channels are turned off; previewAdminTVScheduleRule shows what a rule would schedule without storing it. */
     put: operations["putAdminTVScheduleRule"];
     post?: never;
     delete?: never;
@@ -34508,8 +34508,11 @@ export interface components {
         | "added"
         | "collection_order"
         | "aired";
-      /** @description What becomes of the program on air on a channel that is on. Omitted or false, it plays to its end and the new rule follows it. True, it ends now, the new rule's first program starts in its place, and the playback of everyone watching it is ended as by terminateAdminPlaybackSession; they can open the channel again. getAdminTVChannelOnAir says how many that is */
-      replace_on_air?: boolean;
+      /**
+       * @description The program on air, as getAdminTVChannelOnAir names it, to end now. The new rule's first program starts in its place, and the playback of everyone watching it is ended as by terminateAdminPlaybackSession; they can open the channel again. Omitted, the program on air plays to its end and the new rule follows it. So does one other than the program named: a request sent again, or answered after that program ended, ends nothing else
+       * @example 1
+       */
+      replace_program_id?: string;
       /** @description Take turns: a new order each round, the parts of one story together, and each series going on from its last episode aired. Its members are for shuffle_shows; send an empty object with shuffle. Omitted, the shuffle repeats one fixed order. Refused with any other ordering */
       rotation?: components["schemas"]["AdminTVScheduleRotation"];
       /**
@@ -34529,7 +34532,7 @@ export interface components {
     };
     AdminTVScheduleRuleResult: {
       channel: components["schemas"]["AdminTVChannel"];
-      /** @description What the write found about the channel's timeline that is not an error; empty, never null. selector_matches_nothing: no file in the library matches the rule now, so the channel has nothing on air. schedule_not_built: the timeline was not rebuilt before the answer, because the rebuild failed, ran out of time, or the server was already rebuilding as many timelines as it does at once; a background run builds it once TV channels and the channel are turned on. selector_truncated: the rule matches more than 50,000 files, and the rest are left out. schedule_capped: the files are so short that the timeline stops 20,000 slots ahead, before the end of its 14-day window; later runs move it on. on_air_kept: replace_on_air was true and the program on air stays until it ends, because the rule matches nothing to follow it or the timeline was not rebuilt; nobody's playback was ended */
+      /** @description What the write found about the channel's timeline that is not an error; empty, never null. selector_matches_nothing: no file in the library matches the rule now, so the channel has nothing on air. schedule_not_built: the timeline was not rebuilt before the answer, because the rebuild failed, ran out of time, or the server was already rebuilding as many timelines as it does at once; a background run builds it once TV channels and the channel are turned on. selector_truncated: the rule matches more than 50,000 files, and the rest are left out. schedule_capped: the files are so short that the timeline stops 20,000 slots ahead, before the end of its 14-day window; later runs move it on. on_air_kept: replace_program_id was sent and the program on air stays until it ends, because the rule matches nothing to follow it, the timeline was not rebuilt, another program is on by now, or another administrator wrote the rule meanwhile; nobody's playback was ended */
       warnings: (
         | "selector_matches_nothing"
         | "schedule_not_built"
