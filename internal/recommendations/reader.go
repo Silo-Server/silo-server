@@ -669,25 +669,9 @@ func (rr *rowRead) candidateRepo() *Repo {
 // defaultRows reads the live default rows of up to limit items each,
 // dropping empty ones. Like the cached rows, they are not yet filtered.
 func (rr *rowRead) defaultRows(ctx context.Context, limit int) ([]ForYouRow, error) {
-	read := rr.defaultRow
-	// A long history is checked title by title in the query instead of being
-	// read and sent back whole. Both leave out the same titles.
-	if repo := rr.candidateRepo(); repo != nil {
-		long, err := repo.hasLongWatchHistory(ctx, rr.userID, rr.profileID)
-		if err != nil {
-			return nil, err
-		}
-		if long {
-			read = func(ctx context.Context, kind string, limit int) (ForYouRow, error) {
-				items, err := repo.listDefaultRowItems(ctx, rr.access, kind, nil, &rowViewer{rr.userID, rr.profileID}, limit)
-				return defaultRowOf(kind, items), err
-			}
-		}
-	}
-
 	rows := make([]ForYouRow, 0, len(defaultRowKinds))
 	for _, kind := range defaultRowKinds {
-		row, err := read(ctx, kind, limit)
+		row, err := rr.defaultRow(ctx, kind, limit)
 		if err != nil {
 			return nil, err
 		}
@@ -703,7 +687,26 @@ func (rr *rowRead) defaultRows(ctx context.Context, limit int) ([]ForYouRow, err
 // title it rated in the query, so the row fills past them rather than losing
 // them to the filter afterwards. The row holds series, so a rated episode
 // leaves out its series, as it does from the rows the worker builds.
+//
+// A long history is checked title by title in the query instead of being read
+// and sent back whole. Both leave out the same titles.
 func (rr *rowRead) defaultRow(ctx context.Context, kind string, limit int) (ForYouRow, error) {
+	if repo := rr.candidateRepo(); repo != nil {
+		if !rr.longHistory {
+			long, err := repo.hasLongWatchHistory(ctx, rr.userID, rr.profileID)
+			if err != nil {
+				return ForYouRow{}, err
+			}
+			rr.longHistory = long
+		}
+		if rr.longHistory {
+			items, err := repo.listDefaultRowItems(ctx, rr.access, kind, nil, &rowViewer{rr.userID, rr.profileID}, limit)
+			if err != nil {
+				return ForYouRow{}, err
+			}
+			return defaultRowOf(kind, items), nil
+		}
+	}
 	excluded, err := rr.exclusionSet(ctx)
 	if err != nil {
 		return ForYouRow{}, err
@@ -954,6 +957,9 @@ type rowRead struct {
 	// excludedIDs is what a live row leaves out as a list, built when one
 	// needs it.
 	excludedIDs []string
+	// longHistory is set once the profile is found to have a long history
+	// (see hasLongWatchHistory). A short one loads excluded instead.
+	longHistory bool
 }
 
 func (r *Reader) newRowRead(userID int, profileID string, access catalog.AccessFilter) *rowRead {

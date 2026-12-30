@@ -2436,7 +2436,9 @@ func (r *Repo) listDefaultRowItems(ctx context.Context, filter catalog.AccessFil
 // planner price a title so high on a long history that the other joins no
 // longer matter to it, and it rescans whole tables for them. Each OFFSET 0
 // keeps a lookup a lookup: without it, the planner may hash every play of the
-// profile, which is the read this query replaces.
+// profile, which is the read this query replaces. The ARRAY prices the lookup
+// of the few episodes for all its rows. NOT EXISTS wants only the first, and
+// for that the planner may scan every episode in the catalog.
 const unseenByViewerSQL = `NOT EXISTS (
 			SELECT 1 FROM user_not_interested
 			WHERE user_id = $%[1]d AND profile_id = $%[2]d AND media_item_id = mi.content_id
@@ -2465,10 +2467,11 @@ const unseenByViewerSQL = `NOT EXISTS (
 				) current
 				WHERE mi.type = 'series'
 				UNION ALL
-				(SELECT e.content_id FROM episodes e
-				WHERE mi.type = 'series' AND e.series_id = mi.content_id
-				  AND NOT starts_with(e.content_id, 'episode-' || substr(e.series_id, 8) || '-')
-				OFFSET 0)
+				SELECT unnest(ARRAY(
+					SELECT e.content_id FROM episodes e
+					WHERE mi.type = 'series' AND e.series_id = mi.content_id
+					  AND NOT starts_with(e.content_id, 'episode-' || substr(e.series_id, 8) || '-')
+				))
 			) leaf
 			WHERE EXISTS (SELECT 1 FROM watched_activity WHERE user_id = $%[1]d AND profile_id = $%[2]d AND leaf_item_id = leaf.id OFFSET 0)
 			   OR EXISTS (SELECT 1 FROM user_favorites WHERE user_id = $%[1]d AND profile_id = $%[2]d AND media_item_id = leaf.id OFFSET 0)

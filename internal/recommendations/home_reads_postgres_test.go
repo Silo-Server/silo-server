@@ -290,6 +290,12 @@ func TestCachedRowExclusionsSkipLongShowEpisodesPostgres(t *testing.T) {
 		SELECT $1::int, $2::text, id, true, NOW() FROM unnest($3::text[]) id
 		UNION ALL SELECT $1::int, $2::text, 'other-' || n, true, NOW() FROM generate_series(1, $4::int) n`,
 		userID, profile, []string{"episode-tvdb-" + key + "1-1-7", key + "-legacy"}, signalPageSize+1)
+	// Plays whose IDs fall in the unseen show's range do not count for it: one
+	// episode is gone, the other now belongs to a show already watched.
+	gone, moved := "episode-tvdb-"+key+"3-9-1", "episode-tvdb-"+key+"3-9-2"
+	exec(`INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES ($1, $2, 9, 2, 'Moved')`, moved, seen)
+	exec(`INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, completed, updated_at)
+		SELECT $1::int, $2::text, id, true, NOW() FROM unnest($3::text[]) id`, userID, profile, []string{gone, moved})
 	// Hundreds of marks, two of them on candidates' episodes.
 	exec(`INSERT INTO user_favorites (user_id, profile_id, media_item_id)
 		SELECT $1::int, $2::text, 'liked-' || n FROM generate_series(1, 1000) n UNION ALL SELECT $1::int, $2::text, $3`,
@@ -348,29 +354,31 @@ func TestCachedRowExclusionsSkipLongShowEpisodesPostgres(t *testing.T) {
 	if err != nil || !slices.Equal(itemIDs(added), []string{unseen}) {
 		t.Fatalf("recently added %v, %v, want only the unseen show", itemIDs(added), err)
 	}
-	read := 0.0
-	for i, sent := range log.sent {
-		if i == len(log.sent)-1 {
-			// These five shows are the whole table, so to find one episode of a
-			// show the planner expects a scan to end at once.
-			if _, err := counted.Exec(ctx, "SET enable_seqscan=off"); err != nil {
-				t.Fatal(err)
-			}
-		}
-		var plan []byte
-		if err := counted.QueryRow(ctx, "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) "+sent.sql, sent.args...).Scan(&plan); err != nil {
-			t.Fatal(err)
-		}
+	rowsRead := func(plan []byte, table string) float64 {
+		t.Helper()
 		var rows float64
 		if err := counted.QueryRow(ctx, `SELECT COALESCE(SUM((
 				(node->>'Actual Rows')::float8 + COALESCE((node->>'Rows Removed by Filter')::float8, 0)
 			) * (node->>'Actual Loops')::float8), 0)
-			FROM jsonb_path_query($1::jsonb, 'strict $.** ? (@."Relation Name" == "episodes")') node`, plan).Scan(&rows); err != nil {
+			FROM jsonb_path_query($1::jsonb, 'strict $.** ? (@."Relation Name" == $table)', jsonb_build_object('table', $2::text)) node`, plan, table).Scan(&rows); err != nil {
 			t.Fatal(err)
 		}
-		read += rows
+		return rows
+	}
+	read, plays := 0.0, 0.0
+	for _, sent := range log.sent {
+		var plan []byte
+		if err := counted.QueryRow(ctx, "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) "+sent.sql, sent.args...).Scan(&plan); err != nil {
+			t.Fatal(err)
+		}
+		read += rowsRead(plan, "episodes")
+		// The live row, read last, looks up plays and never lists them.
+		plays = rowsRead(plan, "user_watch_progress")
 	}
 	if len(log.sent) == 0 || read >= episodes/10 {
 		t.Fatalf("%d statements read %.0f episodes for five shows with %d each", len(log.sent), read, episodes)
+	}
+	if plays >= signalPageSize/10 {
+		t.Fatalf("the live row read %.0f plays for five shows", plays)
 	}
 }
