@@ -520,7 +520,7 @@ func retryBusyNumbering(ctx context.Context, pool *pgxpool.Pool, write func() er
 			return err
 		}
 		if _, err := pool.Exec(ctx, `SELECT 1 FROM episodes WHERE content_id = $1 FOR NO KEY UPDATE`, string(busy)); err != nil {
-			return fmt.Errorf("waiting for episode %s before numbering: %w", busy, err)
+			return fmt.Errorf("waiting for episode %s before numbering: %w", string(busy), err)
 		}
 	}
 }
