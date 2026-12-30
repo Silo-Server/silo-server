@@ -85,10 +85,10 @@ func (s *ImportStatistics) Watch(ctx context.Context) (stop func()) {
 				return
 			case <-stopCh:
 				// Whatever follows the import plans with these numbers.
-				s.refresh(ctx)
+				s.refresh(ctx, true)
 				return
 			case <-ticker.C:
-				s.refresh(ctx)
+				s.refresh(ctx, false)
 				// After a long refresh a stop goes before the next tick.
 				ticker.Reset(importStatisticsInterval)
 			}
@@ -100,8 +100,13 @@ func (s *ImportStatistics) Watch(ctx context.Context) (stop func()) {
 	}
 }
 
-func (s *ImportStatistics) refresh(ctx context.Context) {
-	if !s.mu.TryLock() {
+// refresh analyzes what changed enough, once enough files were added since the
+// last refresh of a pass. One during a pass misses rows that busy sessions have
+// not reported yet, so it doesn't count.
+func (s *ImportStatistics) refresh(ctx context.Context, last bool) {
+	if last {
+		s.mu.Lock()
+	} else if !s.mu.TryLock() {
 		return
 	}
 	defer s.mu.Unlock()
@@ -111,6 +116,9 @@ func (s *ImportStatistics) refresh(ctx context.Context) {
 	}
 	refreshCtx, cancel := context.WithTimeout(ctx, importStatisticsTimeout)
 	defer cancel()
+	if last {
+		s.reportChanges(refreshCtx)
+	}
 	checked, err := s.analyzeChanged(refreshCtx)
 	if ctx.Err() != nil {
 		// Another pass can share s, so a canceled one leaves the check to it.
@@ -119,28 +127,37 @@ func (s *ImportStatistics) refresh(ctx context.Context) {
 	if err != nil {
 		slog.WarnContext(ctx, "scanner: refreshing planner statistics failed", "component", "scanner", "error", err)
 	}
-	if checked {
+	if checked && last {
 		s.checkedAt = files
 	}
 }
 
+// reportChanges has the pool's idle sessions report the rows they changed. Each
+// keeps its counts to itself for up to a second, or ten once it is idle.
+func (s *ImportStatistics) reportChanges(ctx context.Context) {
+	for _, conn := range s.pool.AcquireAllIdle(ctx) {
+		_, _ = conn.Exec(ctx, `SELECT pg_stat_force_next_flush()`)
+		conn.Release()
+	}
+}
+
 // analyzeChanged analyzes the import tables that changed enough. It reports
-// false when another server is doing that, or when the time ran out before the
-// last table.
+// false when another server is doing that, when the changes or the lock could not
+// be read, or when the time ran out before the last table.
 func (s *ImportStatistics) analyzeChanged(ctx context.Context) (bool, error) {
 	if tables, err := s.changedTables(ctx); err != nil || len(tables) == 0 {
-		return true, err
+		return err == nil, err
 	}
 	// Pages and matching need the pool's connections while the tables are read.
 	lock, acquired, err := pglock.TryAcquireSession(ctx, s.pool, importStatisticsLock)
 	if err != nil || !acquired {
-		return err != nil, err
+		return false, err
 	}
 	defer lock.Release(ctx) //nolint:errcheck // Closing the session frees the lock.
 	// Another server may have analyzed them since.
 	tables, err := s.changedTables(ctx)
 	if err != nil {
-		return true, err
+		return false, err
 	}
 	var failed error
 	for _, table := range tables {

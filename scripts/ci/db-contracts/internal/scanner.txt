@@ -71,3 +71,8 @@
 # The scan after an import reads a whole index per file while Postgres plans with
 # the numbers from before it, and one server at a time corrects them.
 ./internal/scanner TestImportStatisticsFollowChangesDB
+
+# An import that ends in a burst leaves the next scan planning for empty tables.
+./internal/scanner TestImportStatisticsCountTheLastBurstDB
+# One stall while reading the statistics leaves them old for 200 more files.
+./internal/scanner TestImportStatisticsRetryWithoutAConnectionDB

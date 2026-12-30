@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -134,4 +136,68 @@ func TestImportStatisticsFollowChangesDB(t *testing.T) {
 	}
 	add(before + 2*importStatisticsMin)
 	refresh(true, before+2*(before+2*importStatisticsMin), "with twice the changes")
+}
+
+// Without a connection the refresh learns nothing about the tables, so the next
+// one must not wait for 200 more files.
+func TestImportStatisticsRetryWithoutAConnectionDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	statistics := NewImportStatistics(pool, nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if checked, err := statistics.analyzeChanged(ctx); err == nil || checked {
+		t.Fatalf("a refresh that could not read the tables: checked = %t, err = %v", checked, err)
+	}
+}
+
+// A session keeps its row counts to itself for up to a second, so the last
+// refresh of an import that ends in a burst has to ask for them. A check in the
+// middle of that burst must not take the last one's turn either.
+func TestImportStatisticsCountTheLastBurstDB(t *testing.T) {
+	ctx := t.Context()
+	pool := newScannerTestPool(t)
+	folderID := seedDeadRootTestFolder(t, pool, "movies", "Last burst")
+	writer, err := pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := sync.OnceFunc(writer.Release)
+	defer release()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := writer.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`ALTER TABLE media_files SET (autovacuum_enabled = false)`)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.WithoutCancel(ctx), `ALTER TABLE media_files RESET (autovacuum_enabled)`)
+	})
+	exec(`SELECT pg_stat_force_next_flush()`)
+	exec(`ANALYZE media_files`)
+	// This report starts the second in which the session stays silent.
+	exec(`SELECT pg_stat_force_next_flush()`)
+	count := func(query string) (rows int) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, query).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	want := 2*count(`SELECT count(*) FROM media_files`) + 300
+
+	var files atomic.Int64
+	statistics := NewImportStatistics(pool, files.Load)
+	stop := statistics.Watch(ctx)
+	exec(`INSERT INTO media_files (media_folder_id, file_path, file_size)
+		SELECT $1, $2 || n || '.mkv', n FROM generate_series(1, $3::int - (SELECT count(*) FROM media_files)) n`,
+		folderID, fmt.Sprintf("/test/last-burst-%d/", time.Now().UnixNano()), want)
+	files.Store(200)
+	statistics.refresh(ctx, false)
+	files.Store(300)
+	release()
+	stop()
+	if got := count(`SELECT reltuples FROM pg_class WHERE oid = 'media_files'::regclass`); got != want {
+		t.Errorf("Postgres counts %d files after the import, want %d", got, want)
+	}
 }
