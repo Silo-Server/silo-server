@@ -87,6 +87,9 @@ func (f *mkvProbeFile) canFullProbe() bool {
 	}
 	hasVideo := false
 	for _, t := range f.tracks {
+		if t.entry.CodecDelay != 0 && t.entry.Type != matroska.TrackTypeAudio {
+			return false // FFmpeg starts the file before zero.
+		}
 		switch t.entry.Type {
 		case matroska.TrackTypeVideo:
 			if t.entry.CodecID != "V_MPEG4/ISO/AVC" && t.entry.CodecID != "V_MPEGH/ISO/HEVC" {
@@ -100,7 +103,7 @@ func (f *mkvProbeFile) canFullProbe() bool {
 				return false
 			}
 		case matroska.TrackTypeSubtitle:
-			if mkvTextCodec(t.entry) == "" || t.entry.CodecDelay != 0 { // A delay moves the start of the file.
+			if mkvTextCodec(t.entry) == "" {
 				return false
 			}
 		default:
