@@ -97,7 +97,7 @@ func (f *mkvProbeFile) canFullProbe() bool {
 				return false
 			}
 		case matroska.TrackTypeSubtitle:
-			if mkvTextCodec(t.entry) == "" {
+			if mkvTextCodec(t.entry) == "" || t.entry.CodecDelay != 0 { // A delay moves the start of the file.
 				return false
 			}
 		default:
