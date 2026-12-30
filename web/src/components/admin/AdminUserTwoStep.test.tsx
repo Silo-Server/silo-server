@@ -77,7 +77,11 @@ it("resets only after a confirmation, and reports it once the dialog has let go 
   const dialog = screen.getByRole("alertdialog");
   expect(v2).not.toHaveBeenCalled();
   fireEvent.click(within(dialog).getByRole("button", RESET));
-  await waitFor(() => expect(onDone).toHaveBeenCalledWith("Two-step sign-in was reset for alice."));
+  await waitFor(() =>
+    expect(onDone).toHaveBeenCalledWith(
+      "Two-step sign-in was reset for alice. Silo emailed them about it.",
+    ),
+  );
   expect(v2).toHaveBeenCalledTimes(1);
   expect(v2).toHaveBeenCalledWith(
     "POST /api/v2/admin/users/{user_id}/second-factor/reset",
