@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Silo-Server/silo-server/internal/database/episodequery"
 	"github.com/Silo-Server/silo-server/internal/database/readtx"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -22,8 +23,8 @@ import (
 // of episode_libraries, of the progress primary key, and of the completed
 // history index. Every other episode of a series (a generated ID, one kept
 // from before the series matched, every episode of a local series) comes from
-// idx_episodes_series_unanchored, whose predicate is the NOT starts_with
-// below and must stay identical to it, and is looked up by key. The two sets
+// idx_episodes_series_unanchored. Sparse local series look up the few links
+// in their ID range before checking episode ownership. The two sets
 // cover every episode of any series, anchored or not; catalog's dropped-series
 // read splits them the same way.
 //
@@ -51,18 +52,37 @@ import (
 //     over 100k.
 //
 // Series without available episodes produce no row.
-const seriesWatchCountsSQL = `
+var seriesWatchCountsSQL = `
 	WITH series AS MATERIALIZED (
 		SELECT s.series_id COLLATE "C" AS series_key,
 			('episode-' || substr(s.series_id, 8) || '-') COLLATE "C" AS id_from,
 			('episode-' || substr(s.series_id, 8) || '.') COLLATE "C" AS id_to
 		FROM (SELECT DISTINCT unnest($3::text[]) AS series_id) s
-	), unanchored AS MATERIALIZED (
+	), ` + episodequery.SparseSeries("series", `
+			SELECT el.episode_id FROM episode_libraries el
+			WHERE el.episode_id BETWEEN bounds.lo AND bounds.hi
+			ORDER BY el.episode_id`) + `, unanchored AS MATERIALIZED (
+		SELECT sparse.series_key, owner.content_id AS episode_id
+		FROM sparse
+		CROSS JOIN LATERAL (
+			SELECT e.content_id, e.series_id FROM episodes e
+			WHERE e.content_id = ANY(sparse.ids)
+			OFFSET 0
+		) owner
+		WHERE owner.series_id = sparse.series_key
+		  AND NOT starts_with(owner.content_id, 'episode-' || substr(owner.series_id, 8) || '-')
+		UNION ALL
 		SELECT series.series_key, e.content_id AS episode_id
 		FROM series
-		JOIN episodes e ON e.series_id = series.series_key
-		 AND NOT starts_with(e.content_id, 'episode-' || substr(e.series_id, 8) || '-')
-		WHERE EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = e.content_id)
+		CROSS JOIN LATERAL (
+			SELECT e.content_id FROM episodes e
+			WHERE e.series_id = series.series_key
+			  AND NOT starts_with(e.content_id, 'episode-' || substr(e.series_id, 8) || '-')
+			  -- Keep a key probe instead of hashing all memberships for every series.
+			  AND EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = e.content_id OFFSET 0)
+			OFFSET 0
+		) e
+		WHERE NOT EXISTS (SELECT 1 FROM sparse WHERE sparse.series_key = series.series_key)
 	), available AS (
 		SELECT series.series_key, linked.episode_id
 		FROM series

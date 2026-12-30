@@ -119,8 +119,9 @@ const seriesKeyRangeFixtureSQL = `
 			season_number integer, episode_number integer);
 		CREATE INDEX ON episodes (series_id, season_number, episode_number);
 		CREATE INDEX ON episodes (content_id) INCLUDE (series_id);
-		CREATE INDEX ON episodes (series_id) INCLUDE (content_id)
-			WHERE NOT starts_with(content_id, 'episode-' || substr(series_id, 8) || '-');
+		CREATE INDEX ON episodes (series_id, content_id)
+			WHERE NOT starts_with(series_id, 'series-')
+			   OR NOT starts_with(content_id, 'episode-' || substr(series_id, 8) || '-');
 		CREATE TEMP TABLE episode_libraries (episode_id text COLLATE "C", media_folder_id integer,
 			PRIMARY KEY (episode_id, media_folder_id));
 		CREATE TEMP TABLE user_watch_progress (user_id integer, profile_id text, media_item_id text COLLATE "C",
@@ -199,6 +200,51 @@ const seriesKeyRangeFixtureSQL = `
 		ANALYZE episodes; ANALYZE episode_libraries; ANALYZE user_watch_progress;
 		ANALYZE user_history_hidden_items; ANALYZE user_watch_history;
 `
+
+// Membership, not the presence of a file, drives the watch badges. Even a
+// very long schedule with a few such links should need few membership probes.
+func TestSparseSeriesWatchCountsDB(t *testing.T) {
+	cfg := testPool(t).Config()
+	cfg.MaxConns = 1
+	capture := &rollupCapture{match: "WITH series AS MATERIALIZED"}
+	cfg.ConnConfig.Tracer = capture
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if _, err := pool.Exec(t.Context(), seriesKeyRangeFixtureSQL+`
+		INSERT INTO episodes SELECT 'id-' || lpad(n::text, 5, '0'), 'local-sparse', 1, n
+			FROM generate_series(1, 4000) n;
+		INSERT INTO episodes VALUES ('id-00010-other', 'other', 1, 1);
+		INSERT INTO episode_libraries VALUES
+			('id-00001', 1), ('id-00001', 2), ('id-00010-other', 1), ('id-04000', 1);
+		INSERT INTO user_watch_progress VALUES (1, 'p', 'id-04000', 45, FALSE, now());
+		INSERT INTO user_watch_history VALUES (1, 'p', 'id-00001', TRUE, now());
+		ANALYZE episodes; ANALYZE episode_libraries;`); err != nil {
+		t.Fatal(err)
+	}
+	got, err := newStore(pool, 1).SeriesEpisodeWatchCounts(t.Context(), "p", []string{"local-sparse", "local-abc"})
+	want := userstore.SeriesWatchCounts{TotalEpisodes: 2, WatchedCount: 1, InProgressCount: 1}
+	if err != nil || got["local-sparse"] != want {
+		t.Fatalf("sparse watch counts = %+v, %v, want %+v", got, err, want)
+	}
+	_, plan := explainGenericRollup(t, pool, capture.statements[0])
+	var rows float64
+	var countEpisodes func(rollupPlanNode)
+	countEpisodes = func(n rollupPlanNode) {
+		if n.Relation == "episodes" {
+			rows += (n.Rows + n.FilterRows) * n.Loops
+		}
+		for _, child := range n.Children {
+			countEpisodes(child)
+		}
+	}
+	countEpisodes(plan)
+	if rows > 512 {
+		t.Fatalf("read %.0f episode rows for two series with six available episodes", rows)
+	}
+}
 
 // A page of series reads the profile's rows by each series' key range rather
 // than walking every episode. Its counts must match the per-episode rollup of

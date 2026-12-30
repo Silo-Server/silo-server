@@ -196,6 +196,30 @@ describe("the live player", () => {
     expect(video.playbackRate).toBe(1);
   });
 
+  it("skips nothing of a source that sent a lot at once: with enough loaded it catches up faster, unless it is much too far", async () => {
+    vi.useFakeTimers();
+    const { video } = show();
+    await tick(10);
+    const loadedTo = (end: number) =>
+      Object.defineProperty(video, "buffered", {
+        configurable: true,
+        value: { length: 1, start: () => 300, end: () => end },
+      });
+    loadedTo(580);
+    stream(video, 300, 600, 550);
+    await tick();
+    expect(video.currentTime).toBe(550);
+    expect(video.playbackRate).toBeGreaterThan(1);
+    // It runs out, and the rest is too far off to come in time.
+    loadedTo(551);
+    await tick();
+    expect(video.currentTime).toBe(594);
+    loadedTo(530);
+    stream(video, 300, 600, 500);
+    await tick();
+    expect(video.currentTime).toBe(594);
+  });
+
   it("does not flip the speed as each new segment moves the playlist's end", async () => {
     vi.useFakeTimers();
     const { video } = show();

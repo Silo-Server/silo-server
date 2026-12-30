@@ -266,6 +266,67 @@ func TestPlayableTargetResolverAnchoredCompletedRangePlan(t *testing.T) {
 	}
 }
 
+// A sparse series can have years of metadata before its first playable file.
+// IDs interleave with other series, and a file can precede library membership.
+func TestPlayableTargetSparseSeriesDB(t *testing.T) {
+	pool, capture := openPlayableTargetPlanDB(t)
+	matchProductionProgressSchema(t, pool)
+	if _, err := pool.Exec(t.Context(), `
+		CREATE INDEX ON episodes (series_id, content_id)
+			WHERE NOT starts_with(series_id, 'series-')
+			   OR NOT starts_with(content_id, 'episode-' || substr(series_id, 8) || '-');
+		INSERT INTO episodes SELECT 'id-' || lpad(n::text, 5, '0'), 'local-sparse', 1, n
+			FROM generate_series(1, 4000) n;
+		INSERT INTO episodes VALUES ('id-00010-other', 'other', 1, 1), ('id-00100-special', 'local-sparse', 0, 1);
+		INSERT INTO media_folders VALUES (2, TRUE);
+		INSERT INTO media_files (id, episode_id, media_folder_id, missing_since) VALUES
+			(1, 'id-00010-other', 1, NULL), (2, 'id-00100-special', 1, NULL),
+			(3, 'id-02000', 2, NULL), (4, 'id-03000', 1, now()),
+			(5, 'id-03999', 1, NULL), (6, 'id-04000', 1, NULL);
+		INSERT INTO user_watch_progress VALUES (1, 'p', 'id-03999', 0, TRUE, now());
+		ANALYZE episodes; ANALYZE media_files; ANALYZE user_watch_progress`); err != nil {
+		t.Fatal(err)
+	}
+	store, err := pgstore.NewPostgresProvider(pool).ForUser(t.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	card := PlayableTargetInput{ContentID: "local-sparse", Type: "series"}
+	query := PlayableTargetQuery{UserID: 1, ProfileID: "p", ProgressStore: store,
+		Access: AccessFilter{AllowedLibraryIDs: []int{1}}, Items: []PlayableTargetInput{card}}
+	resolver := NewPlayableTargetResolver(pool)
+	check := func(want string) {
+		t.Helper()
+		got, err := resolver.Resolve(t.Context(), query)
+		if err != nil || got[card.Key()] != want {
+			t.Fatalf("sparse target = %v, %v, want %s", got, err, want)
+		}
+	}
+	check("id-04000")
+	plan, _ := explainOnePlayableTargetPlan(t, pool, capture, "sparse")
+	var probes float64
+	var countProbes func(playableTargetPlan)
+	countProbes = func(p playableTargetPlan) {
+		if p.Relation == "user_watch_progress" {
+			probes += p.Loops
+		}
+		for _, c := range p.Children {
+			countProbes(c)
+		}
+	}
+	countProbes(plan)
+	if probes > 32 {
+		t.Fatalf("checked progress %.0f times for six files", probes)
+	}
+	// An overfull ID range must never cut off the winning file.
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO media_files (id, episode_id, media_folder_id)
+		SELECT n+10, 'id-00010-other', 1 FROM generate_series(1, 300) n`); err != nil {
+		t.Fatal(err)
+	}
+	check("id-04000")
+}
+
 // matchProductionProgressSchema gives the plan fixture the production schema
 // where these plans depend on it: content IDs compare bytewise, completed is
 // NOT NULL, progress has the extended user and profile statistics, and the

@@ -116,7 +116,7 @@ func SourceUnusable(err error, data []byte) bool {
 // GenerateVariantsWithThumbhash, which callers that also need the thumbhash
 // should use instead of calling Thumbhash separately.
 func GenerateVariants(data []byte, widths []int) (*VariantResult, error) {
-	result, _, err := generateLadder(data, widths, false)
+	result, _, err := generateLadder(data, widths, false, false)
 	return result, err
 }
 

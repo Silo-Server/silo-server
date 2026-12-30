@@ -2900,8 +2900,32 @@ func (r *Repo) cachedRowExclusions(ctx context.Context, userID int, profileID st
 			UNION ALL
 			SELECT media_item_id FROM probe WHERE (SELECT count(*) FROM probe) <= $5
 			UNION ALL
-			SELECT content_id FROM episodes
-			WHERE series_id = ANY($3) AND (SELECT count(*) FROM probe) > $5
+			-- A long history: read each candidate series' marks by its episode
+			-- ID range, and look up the few IDs outside it
+			-- (idx_episodes_series_unanchored). Listing the series' episodes
+			-- instead costs their number, which is thousands for a daily show.
+			SELECT leaf.id
+			FROM unnest($3::text[]) series(id)
+			CROSS JOIN LATERAL (
+				SELECT ('episode-' || substr(series.id, 8) || '-') COLLATE "C" AS lo,
+				       ('episode-' || substr(series.id, 8) || '.') COLLATE "C" AS hi
+			) k
+			CROSS JOIN LATERAL (
+				SELECT media_item_id AS id FROM user_watch_progress
+				WHERE user_id = $1 AND profile_id = $2 AND media_item_id >= k.lo AND media_item_id < k.hi
+				UNION ALL
+				SELECT media_item_id FROM user_favorites
+				WHERE user_id = $1 AND profile_id = $2 AND media_item_id >= k.lo AND media_item_id < k.hi
+				UNION ALL
+				SELECT media_item_id FROM user_ratings
+				WHERE $4 AND user_id = $1 AND profile_id = $2 AND media_item_id >= k.lo AND media_item_id < k.hi
+				UNION ALL
+				SELECT e.content_id FROM episodes e
+				WHERE e.series_id = series.id
+				  AND NOT starts_with(e.content_id, 'episode-' || substr(e.series_id, 8) || '-')
+				OFFSET 0
+			) leaf
+			WHERE (SELECT count(*) FROM probe) > $5
 		)
 		SELECT item_id FROM watched_activity
 		WHERE user_id = $1 AND profile_id = $2

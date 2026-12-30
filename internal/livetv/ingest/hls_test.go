@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -1240,6 +1241,84 @@ func TestHLSHeadersNeverFollowASchemeChange(t *testing.T) {
 		t.Errorf("an http request on an https channel's host and port carried the source's header %q", v)
 	}
 }
+
+// A playlist that came by a redirect from https to http cannot lead the server
+// into its private networks, though the source allows them: each address it
+// lists is a request of its own, which no redirect led to. Being on the
+// channel's own host makes no difference.
+func TestAPlaylistReachedInClearListsNoPrivateAddress(t *testing.T) {
+	first := httptest.NewRequest(http.MethodGet, "https://10.255.255.1/live.m3u8", nil)
+	redirected := httptest.NewRequest(http.MethodGet, "http://edge.test/live.m3u8", nil)
+	redirected.Response = &http.Response{Request: first}
+	src := &hlsSource{origin: first.URL, timeout: time.Second}
+	client := makeClients(livetv.AddressPolicy{AllowPrivate: true}, time.Second).stream
+	for _, segment := range []string{"http://10.255.255.2/1.ts", "https://10.255.255.1/1.ts"} {
+		playlist := "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\n" + segment + "\n"
+		r, err := src.openHLS(t.Context(), client, &http.Response{Request: redirected, Body: http.NoBody}, bufio.NewReader(strings.NewReader(playlist)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, r)
+		if err := r.failure(); !errors.Is(err, livetv.ErrBlockedAddress) {
+			t.Errorf("a segment at %s: %v, want it refused", segment, err)
+		}
+		_ = r.Close()
+	}
+}
+
+// The same holds when the redirect to http is a later one: that of the variant
+// a master playlist, itself read over https, leads to.
+func TestAVariantReachedInClearListsNoPrivateAddress(t *testing.T) {
+	origin, _ := url.Parse("https://provider.test/live.m3u8")
+	client := makeClients(livetv.AddressPolicy{AllowPrivate: true}, time.Second).stream
+	guarded := client.Transport
+	client.Transport = roundTrip(func(req *http.Request) (*http.Response, error) {
+		answer := &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Request: req}
+		switch req.URL.String() {
+		case "https://provider.test/variant.m3u8":
+			answer.StatusCode, answer.Body = http.StatusFound, http.NoBody
+			answer.Header.Set("Location", "http://edge.test/variant.m3u8")
+		case "http://edge.test/variant.m3u8":
+			answer.Body = io.NopCloser(strings.NewReader("#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nhttp://10.255.255.2/1.ts\n"))
+		default:
+			return guarded.RoundTrip(req)
+		}
+		return answer, nil
+	})
+	src := &hlsSource{origin: origin, timeout: time.Second}
+	master := "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nvariant.m3u8\n"
+	r, err := src.openHLS(t.Context(), client, &http.Response{Request: &http.Request{URL: origin}, Body: http.NoBody}, bufio.NewReader(strings.NewReader(master)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = r.Close() }()
+	_, _ = io.Copy(io.Discard, r)
+	if err := r.failure(); !errors.Is(err, livetv.ErrBlockedAddress) {
+		t.Errorf("a private segment of a variant reached over http: %v, want it refused", err)
+	}
+}
+
+// A renewed session starts over at the administrator's own address: when that
+// answers without a redirect to http, the session before it does not hold the
+// new one to public addresses.
+func TestARenewedSessionStartsWithItsOwnReach(t *testing.T) {
+	origin, _ := url.Parse("https://10.255.255.1/live.m3u8")
+	in := &hlsInput{src: &hlsSource{origin: origin}, client: &http.Client{Transport: roundTrip(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Request: req,
+			Body: io.NopCloser(strings.NewReader("#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\n1.ts\n"))}, nil
+	})}}
+	in.downgraded.Store(true)
+	if _, err := in.renew(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if in.downgraded.Load() {
+		t.Error("the renewed session is still held to public addresses")
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
 
 func livetvtestClient(t *testing.T, srv *httptest.Server) *http.Client {
 	t.Helper()

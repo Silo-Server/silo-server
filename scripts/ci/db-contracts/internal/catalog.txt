@@ -2,11 +2,19 @@
 ./internal/catalog TestEarlierSeriesEpisodes
 # Removing the last file or library must leave playback history with a title.
 ./internal/catalog TestCleanupKeepsPlaybackTitlesDB
+# Restoring an episode can deadlock a file edit or leave the episode in the wrong sort order.
+./internal/catalog TestEpisodeFileSortConcurrentFirstLinkPostgres
+./internal/catalog TestEpisodeFileSortDuringMembershipRestorePostgres
+./internal/catalog TestEpisodeFileSortHeldDateRestorePostgres
+# Lowering the top bitrate after another file changes can leave the cursor key stale.
+./internal/catalog TestEpisodeFileSortUnchangedExtremaPostgres
 # A provider's answer, a reset or an Identify replaces the work id a book's own
 # files name.
 ./internal/catalog TestFileWorkIDOutranksProviderDB
 # Deleting the last library to scan a shared movie loses its playable file and subtitles.
 ./internal/catalog TestFolderDeleteKeepsOverlappingLibraryFilesDB
+# Hidden Gems reads every episode of each long-running show it considers.
+./internal/catalog TestHiddenGemsSkipsLongShowEpisodesDB
 # The History page loses removed titles or shows them to a restricted profile.
 ./internal/catalog TestHistoryWithoutLibraryDB
 # A matching refresh stops scheduling localized artwork or a corrected
@@ -23,6 +31,9 @@
 ./internal/catalog TestPageBookmarksReadTheListDB
 # The Watch Companion's catalog reads for a recap: the episodes of the playing season and the nearest earlier one, with specials, unlisted and unheld episodes left out, and the episodes each file serves, a file that holds two episodes serving both and a missing file serving none.
 ./internal/catalog TestRecapEpisodeQueriesDB
+# While a long scan adds people faster than they are looked up, older cast
+# members never get their bio and portrait, and failed lookups never retry.
+./internal/catalog TestPeopleRefreshReachesWaitingPeopleUnderSteadyArrivalsDB
 # A title's cast, ratings and episode edits stop saving because a credit names
 # an ID that another stored person holds.
 ./internal/catalog TestPersonEnrichmentSkipsHeldProviderIDsPostgres
