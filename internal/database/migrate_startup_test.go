@@ -316,6 +316,62 @@ func TestStartupMigrationsStopWhenALockSessionEndsDB(t *testing.T) {
 	})
 }
 
+// Before file-order serving, moving an ordinary anchor refreshed the anchor
+// alone. An upgrade must repair siblings that lost or gained the span even
+// when there is no alternate numbering or unlisted episode.
+func TestEpisodeSpanUpgradeDB(t *testing.T) {
+	ctx := t.Context()
+	pool := startupTestDatabase(t)
+	p, err := newMigrationProvider(pool, migrations.FS, "sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = p.Close() }()
+	if _, err := p.UpTo(ctx, 20261228181333); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO media_folders(id,type,name,enabled) VALUES(1,'series','Shows',true);
+		INSERT INTO media_items(content_id,type,title,status) VALUES('show','series','Show','matched');
+		INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES('show',1);
+		INSERT INTO episodes(content_id,series_id,season_number,episode_number,title)
+		SELECT 'anchor'||s,'show',s,CASE WHEN s=2 THEN 4 ELSE 1 END,'Anchor' FROM generate_series(1,3) s
+		UNION ALL SELECT 'second'||s,'show',s,2,'Second' FROM generate_series(1,3) s;
+		INSERT INTO episode_libraries(episode_id,media_folder_id) SELECT content_id,1 FROM episodes;
+		INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,bitrate)
+		SELECT 'show','second'||s,1,'/second'||s,800 FROM generate_series(1,3) s;
+		INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,bitrate,multi_episode_start,multi_episode_end)
+		SELECT 'show','anchor'||s,1,'/anchor'||s,2000,1,2 FROM generate_series(1,3) s;
+		UPDATE episodes SET episode_number=5-episode_number WHERE content_id IN ('anchor1','anchor2')`); err != nil {
+		t.Fatal(err)
+	}
+	check := func(lost, gained int) string {
+		t.Helper()
+		var unchanged string
+		for i, want := range []struct{ cached, live int }{{lost, 800}, {gained, 2000}, {2000, 2000}} {
+			id := fmt.Sprintf("second%d", i+1)
+			var cached, live int
+			var override bool
+			if err := pool.QueryRow(ctx, `SELECT max_bitrate,file_sort_override,xmin::text,
+				(SELECT max(bitrate) FROM episode_serving_files(episode_id,media_folder_id))
+				FROM episode_catalog_entries WHERE episode_id=$1`, id).Scan(&cached, &override, &unchanged, &live); err != nil {
+				t.Fatal(err)
+			}
+			if cached != want.cached || override != (want.cached == 2000) || live != want.live {
+				t.Errorf("%s: cached %d (override %t), live %d, want cached %d and live %d", id, cached, override, live, want.cached, want.live)
+			}
+		}
+		return unchanged // The third season's span never moved.
+	}
+	before := check(2000, 800)
+	if _, err := p.UpTo(ctx, 20261229060507); err != nil {
+		t.Fatal(err)
+	}
+	if check(800, 2000) != before {
+		t.Error("migration rewrote a correct span")
+	}
+}
+
 // Upgrade the two real migrations in an isolated database. Holding a writer
 // through startup must leave both pending, while holding an index build
 // must leave just that version pending. The next startup finishes the work.

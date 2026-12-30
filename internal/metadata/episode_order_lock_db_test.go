@@ -163,6 +163,79 @@ func TestEpisodeLinkDuringFileNumberingDB(t *testing.T) {
 	}
 }
 
+// A missing span can arrive between the file and episode reservations.
+// Restoring it refreshes the covered entry before it needs the anchor
+// (which has no membership). Numbering needs the same rows in reverse.
+func TestLateSpanRestoreDuringNumberingDB(t *testing.T) {
+	for _, phase := range []string{"after episode reservation", "at first write"} {
+		t.Run(phase, func(t *testing.T) {
+			pool := chainBuiltinTestPool(t)
+			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+			defer cancel()
+			series, _, _ := insertRenumberTestSeries(t, pool, 685_500_000, "Late restore")
+			folder := addToLibrary(t, pool, series, "", 1, true)
+			covered, anchor := "a-"+series, "z-"+series
+			if _, err := pool.Exec(ctx, `INSERT INTO episodes(content_id,series_id,season_number,episode_number,title)
+				VALUES($1,$3,1,2,'Covered'),($2,$3,1,1,'Anchor')`, covered, anchor, series); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `INSERT INTO episode_libraries(episode_id,media_folder_id) VALUES($1,$2)`, covered, folder); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,bitrate)
+				VALUES($1,$2,$3,$1||'/2',800)`, series, covered, folder); err != nil {
+				t.Fatal(err)
+			}
+			var pid, fileID int
+			var reserved, started bool
+			restored := make(chan error, 1)
+			writer := smallPool(t, 1, queryHook(func(sql string, _ []any) {
+				if started {
+					return
+				}
+				if strings.Contains(sql, "FROM media_items WHERE content_id = $1 FOR UPDATE") {
+					if err := pool.QueryRow(ctx, `INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,
+						bitrate,multi_episode_start,multi_episode_end,missing_since)
+						VALUES($1,$2,$3,$1||'/1-2',2000,1,2,now()) RETURNING id`, series, anchor, folder).Scan(&fileID); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if strings.Contains(sql, "FROM episodes WHERE series_id = $1 FOR UPDATE SKIP LOCKED") {
+					reserved = true
+					return
+				}
+				if !reserved || (phase == "at first write" && !strings.Contains(sql, "UPDATE episodes e")) {
+					return
+				}
+				started = true
+				go func() {
+					_, err := pool.Exec(ctx, "UPDATE media_files SET missing_since=NULL WHERE id=$1", fileID)
+					restored <- err
+				}()
+				waitAnyPIDBlockedBy(t, ctx, pool, pid, "restore", restored)
+			}))
+			if err := writer.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&pid); err != nil {
+				t.Fatal(err)
+			}
+			target := EpisodeResult{SeasonNumber: 1, EpisodeNumber: 1, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 7}
+			err := (&MetadataService{dbPool: writer}).storeEpisodeFileNumbers(ctx, series, []EpisodeResult{target}, false)
+			if !started {
+				t.Fatalf("numbering ended before restore gate: %v", err)
+			}
+			if restoreErr := <-restored; restoreErr != nil || err != nil {
+				t.Fatalf("restore = %v, numbering = %v", restoreErr, err)
+			}
+			var ok bool
+			if err := pool.QueryRow(ctx, `SELECT e.file_episode_number=7 AND mf.missing_since IS NULL AND c.max_bitrate=800
+				FROM media_files mf JOIN episodes e ON e.content_id=mf.episode_id
+				JOIN episode_catalog_entries c ON c.media_folder_id=mf.media_folder_id AND c.episode_id=$2
+				WHERE mf.id=$1`, fileID, covered).Scan(&ok); err != nil || !ok {
+				t.Fatalf("expected restored span, moved anchor and direct E02 bitrate, err %v", err)
+			}
+		})
+	}
+}
+
 // A file linked after the first file pass can become a merge source.
 // Reconfirming its existing link needs the series but no new episode FK.
 func testLateFileDuringMerge(t *testing.T) {

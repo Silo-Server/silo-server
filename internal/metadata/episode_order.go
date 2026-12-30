@@ -502,6 +502,19 @@ func lockSeriesForNumbering(ctx context.Context, tx pgx.Tx, seriesID string) err
 	if busy != nil {
 		return busyNumberingEpisode(*busy)
 	}
+
+	// A file linked after the first pass can already be in a restore
+	// that holds a sibling's catalog entry and needs an episode lock.
+	// Recheck even missing files in a fresh snapshot, without waiting
+	// under the episode locks. FOR UPDATE above blocks subsequent links
+	// at their episode foreign key until this transaction ends.
+	if _, err := tx.Exec(ctx, `
+		SELECT 1 FROM media_files f
+		JOIN episodes e ON e.content_id = f.episode_id
+		WHERE e.series_id = $1
+		ORDER BY f.id FOR NO KEY UPDATE OF f NOWAIT`, seriesID); err != nil {
+		return numberingFileError(err, true)
+	}
 	return nil
 }
 

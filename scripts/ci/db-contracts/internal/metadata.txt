@@ -5,6 +5,8 @@
 ./internal/metadata TestEpisodePlacementConcurrentCatalogRefreshDB
 # A scanner can link a new file to an anchor or an unchanged covered episode.
 ./internal/metadata TestEpisodeLinkDuringFileNumberingDB
+# Restore a missing span that arrived after the series file reservation.
+./internal/metadata TestLateSpanRestoreDuringNumberingDB
 # A scanner can own a sibling touched by an air-date edit and anchor move.
 ./internal/metadata TestEpisodeLinkDuringAirDateEditDB
 # Restore missing membership during merges, moves, listing and span changes.

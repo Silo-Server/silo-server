@@ -676,47 +676,58 @@ ON public.episodes FOR EACH ROW
 EXECUTE FUNCTION public.episode_catalog_entries_episodes_trigger();
 -- +goose StatementEnd
 
--- Recompute catalog entries only for episodes that sit in either the old
--- display span or the new file span of a present multi-episode file where
--- alternate file numbering or parked (unlisted) state could change serving.
+-- An earlier anchor move refreshed only the anchor. Its siblings may have
+-- gained coverage (look in today's spans) or lost it (the direct-file key
+-- migration records differences from direct files even for vanished spans).
+-- Check ordinary sort keys only for these candidates. Alternate numbering
+-- and parked episodes can also change other file attributes at equal keys.
 -- +goose StatementBegin
 DO $$
 DECLARE
     rec record;
 BEGIN
     FOR rec IN
-        SELECT DISTINCT covered.content_id AS episode_id, mf.media_folder_id
-        FROM public.media_files mf
-        JOIN public.episodes first ON first.content_id = mf.episode_id
-        JOIN public.episodes covered ON covered.series_id = first.series_id
-             AND (
-                 (covered.season_number = first.season_number
-                  AND covered.episode_number BETWEEN first.episode_number + 1 AND first.episode_number + 10
-                  AND covered.episode_number BETWEEN mf.multi_episode_start AND mf.multi_episode_end)
-                 OR
-                 (COALESCE(covered.file_season_number, covered.season_number) = COALESCE(first.file_season_number, first.season_number)
-                  AND COALESCE(covered.file_episode_number, covered.episode_number)
-                      BETWEEN COALESCE(first.file_episode_number, first.episode_number) + 1
-                          AND COALESCE(first.file_episode_number, first.episode_number) + 10
-                  AND COALESCE(covered.file_episode_number, covered.episode_number)
-                      BETWEEN mf.multi_episode_start AND mf.multi_episode_end)
-             )
-        JOIN public.episode_libraries el
-          ON el.episode_id = covered.content_id
-         AND el.media_folder_id = mf.media_folder_id
-        WHERE mf.episode_id IS NOT NULL
-          AND mf.missing_since IS NULL
-          AND mf.multi_episode_end > mf.multi_episode_start
-          AND (
-              first.file_season_number IS NOT NULL
-              OR first.file_episode_number IS NOT NULL
-              OR covered.file_season_number IS NOT NULL
-              OR covered.file_episode_number IS NOT NULL
-              OR covered.unlisted
-          )
-        ORDER BY covered.content_id, mf.media_folder_id
+        WITH candidates AS (
+            SELECT covered.content_id AS episode_id, mf.media_folder_id,
+                   first.file_season_number IS NOT NULL
+                   OR first.file_episode_number IS NOT NULL
+                   OR covered.file_season_number IS NOT NULL
+                   OR covered.file_episode_number IS NOT NULL
+                   OR covered.unlisted AS placement_changed
+            FROM public.media_files mf
+            JOIN public.episodes first ON first.content_id = mf.episode_id
+            JOIN public.episodes covered ON covered.series_id = first.series_id
+                 AND (
+                     (covered.season_number = first.season_number
+                      AND covered.episode_number BETWEEN first.episode_number + 1 AND first.episode_number + 10
+                      AND covered.episode_number BETWEEN mf.multi_episode_start AND mf.multi_episode_end)
+                     OR
+                     (COALESCE(covered.file_season_number, covered.season_number) = COALESCE(first.file_season_number, first.season_number)
+                      AND COALESCE(covered.file_episode_number, covered.episode_number)
+                          BETWEEN COALESCE(first.file_episode_number, first.episode_number) + 1
+                              AND COALESCE(first.file_episode_number, first.episode_number) + 10
+                      AND COALESCE(covered.file_episode_number, covered.episode_number)
+                          BETWEEN mf.multi_episode_start AND mf.multi_episode_end)
+                 )
+            JOIN public.episode_libraries el
+              ON el.episode_id = covered.content_id
+             AND el.media_folder_id = mf.media_folder_id
+            WHERE mf.episode_id IS NOT NULL
+              AND mf.missing_since IS NULL
+              AND mf.multi_episode_end > mf.multi_episode_start
+            UNION ALL
+            SELECT episode_id, media_folder_id, false
+            FROM public.episode_catalog_entries
+            WHERE file_sort_override
+        )
+        SELECT episode_id, media_folder_id, bool_or(placement_changed) AS rebuild
+        FROM candidates
+        GROUP BY episode_id, media_folder_id
+        ORDER BY episode_id, media_folder_id
     LOOP
-        PERFORM public.refresh_episode_catalog_entry(rec.episode_id, rec.media_folder_id);
+        IF rec.rebuild OR public.episode_catalog_entry_stale(rec.episode_id, rec.media_folder_id) THEN
+            PERFORM public.refresh_episode_catalog_entry(rec.episode_id, rec.media_folder_id);
+        END IF;
     END LOOP;
 END;
 $$;
