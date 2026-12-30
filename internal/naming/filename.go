@@ -123,8 +123,7 @@ func resolvePathContext(filePath string, libraryType string, libraryRoots ...str
 			ctx.SeasonNum = episode.season
 			ctx.SeasonKnown = episode.seasonKnown
 			ctx.EpisodeNum = episode.episode
-			ctx.IdentifiesEpisode = episode.episode > 0 && (episode.hasCode ||
-				(episode.seriesTitle != "" && strings.EqualFold(episode.seriesTitle, ctx.Title)))
+			ctx.IdentifiesEpisode = episode.episode > 0 && (episode.hasCode || episode.namesSeries(nameNoExt, ctx.Title))
 			if !ctx.SeasonKnown && rootSeasonKnown && path.Dir(normalized) == ctx.RootPath {
 				ctx.SeasonNum, ctx.SeasonKnown = rootSeason, true
 			}

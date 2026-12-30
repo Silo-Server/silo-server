@@ -703,6 +703,17 @@ func finishEpisodeToken(name string, token episodeToken) episodeToken {
 	return token
 }
 
+func (token episodeToken) namesSeries(stem, folderTitle string) bool {
+	title := token.seriesTitle
+	// Read years and provider tags from the original prefix. The cleaned
+	// title can lose the closing bracket of a tag like [tvdb-12345].
+	if prefix := stem[:token.start]; strings.ContainsAny(prefix, "([{") {
+		name, _ := parseTitleYearCandidate(prefix)
+		title = cleanEpisodeSeriesTitle(name)
+	}
+	return title != "" && strings.EqualFold(title, folderTitle)
+}
+
 func cleanEpisodeSeriesTitle(prefix string) string {
 	prefix = strings.Trim(prefix, " ._-")
 	// Release-group prefixes are not part of the series identity. Retain a
