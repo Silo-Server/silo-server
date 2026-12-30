@@ -317,12 +317,14 @@ func (e *QueryExecutor) executeCursorPage(ctx context.Context, def QueryDefiniti
 	}
 	// The extra row proves no older play can affect the page or has_more.
 	// An exact count can also prove the first page holds the whole result.
-	complete := includeTotal && after == nil && len(items) == total
-	if !complete && e.recentHistoryLimit(def, consumed, plan.limit) > 0 {
+	complete := func() bool {
+		return len(items) > plan.limit || includeTotal && after == nil && len(items) == total
+	}
+	if e.recentHistoryLimit(def, consumed, plan.limit) > 0 {
 		// A viewer who binges a few shows needs more plays than the prefix,
 		// but rarely all of them. Widen once before reading everything.
 		for _, plays := range []int{historyWiderPlays, 0} {
-			if len(items) > plan.limit {
+			if complete() {
 				break
 			}
 			wider := *e

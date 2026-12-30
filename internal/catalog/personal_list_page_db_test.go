@@ -375,9 +375,16 @@ func TestHistoryCursorWidensForBingesDB(t *testing.T) {
 	if got := contentIDsFromMediaItems(page.Items); !slices.Equal(got, want) || !page.HasMore {
 		t.Fatalf("got %v, more=%t, want %v and more", got, page.HasMore, want)
 	}
+	// The exact total proves the widened read holds every title.
+	req := CatalogRequest{Source: CatalogSourceHistory, Limit: 20, UseSourceOrder: true, CursorPaging: true, SnapshotAt: &snapshot}
+	all, err := resolver.Resolve(ctx, req, AccessFilter{UserID: user, ProfileID: "p"})
+	if err != nil || len(all.Items) != 10 || all.HasMore || all.Total != 10 {
+		t.Fatalf("whole history = %d titles, more=%t, total %d, %v", len(all.Items), all.HasMore, all.Total, err)
+	}
 	var reads float64
 	for _, sent := range slices.Clone(tracer.sent) {
-		if !strings.Contains(sent.SQL, "FROM user_watch_history h") {
+		// The exact count reads the whole history by definition.
+		if !strings.Contains(sent.SQL, "FROM user_watch_history h") || !strings.Contains(sent.SQL, "LIMIT") {
 			continue
 		}
 		var plan []byte
@@ -393,8 +400,8 @@ func TestHistoryCursorWidensForBingesDB(t *testing.T) {
 		}
 		reads += rows
 	}
-	if reads == 0 || reads > plays/4 {
-		t.Fatalf("a binge page read %.0f of %d plays", reads, plays)
+	if reads == 0 || reads > plays/2 {
+		t.Fatalf("two binge pages read %.0f of %d plays", reads, plays)
 	}
 }
 
