@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -557,6 +558,8 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 		progressTotal = 4
 	}
 
+	// The scan or the metadata refresh can merge the item into another one.
+	ctx, moves := metadata.WithContentMoves(ctx)
 	refreshContentID := req.RefreshContentID
 	detailContentID := req.RequestedContentID
 	audiobook := req.RequestedType == itemTypeAudiobook
@@ -706,6 +709,8 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 		}
 		refreshErr = refreshTarget(refreshCtx, refreshTargetType, refreshContentID, req.ScanFolderID)
 	}
+	// The refresh queued its artwork under the ID the item has now.
+	currentContentID := moves.Current(refreshContentID)
 	artworkWarning := ""
 	if cacheArtwork && refreshErr == nil {
 		if progress != nil {
@@ -715,11 +720,11 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 		// that fails to cache is reported as a warning on the result. Aborting
 		// here would skip the cache invalidation and the rebuilt content IDs
 		// below, leaving clients pointed at an item that no longer exists.
-		if err := e.artworkCacher.CacheTargetArtwork(ctx, refreshContentID); err != nil {
+		if err := e.artworkCacher.CacheTargetArtwork(ctx, currentContentID); err != nil {
 			artworkWarning = err.Error()
 			slog.WarnContext(ctx, "item refresh: artwork caching did not complete",
 				"component", "adminjob",
-				"content_id", refreshContentID,
+				"content_id", currentContentID,
 				"error", err,
 			)
 		}
@@ -735,10 +740,15 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 	// manual edits a Reset to Provider just replaced. Evict this node's rails
 	// directly as well: without Redis the bus is a no-op, and a failed publish
 	// must not leave the node that ran the refresh serving stale rails.
-	changed := []string{refreshContentID}
-	if req.RequestedContentID != "" && req.RequestedContentID != refreshContentID {
-		changed = append(changed, req.RequestedContentID)
+	// A rail can list only the item this one was merged into, so a moved item
+	// (or the moved series of a season or episode) is announced under both IDs.
+	var moved []string
+	for _, contentID := range []string{refreshContentID, req.RequestedSeriesID} {
+		if current := moves.Current(contentID); current != contentID {
+			moved = append(moved, contentID, current)
+		}
 	}
+	changed := distinctIDs(append([]string{refreshContentID, req.RequestedContentID}, moved...))
 	if e.evictRails != nil {
 		e.evictRails(changed...)
 	}
@@ -756,11 +766,13 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 				MatchedFiles: matched,
 			})
 		}
-		_ = e.realtimeHub.PublishCatalogItemChanged(ctx, notifications.MetadataUpdateEvent{
-			LibraryID: req.ScanFolderID,
-			ContentID: refreshContentID,
-			Change:    metadataUpdatedChange,
-		})
+		for _, contentID := range distinctIDs(append([]string{refreshContentID}, moved...)) {
+			_ = e.realtimeHub.PublishCatalogItemChanged(ctx, notifications.MetadataUpdateEvent{
+				LibraryID: req.ScanFolderID,
+				ContentID: contentID,
+				Change:    metadataUpdatedChange,
+			})
+		}
 	}
 
 	if err := cmp.Or(refreshErr, audiobookErr); err != nil {
@@ -775,6 +787,17 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 		MatchedFiles:        matched,
 		ArtworkCacheWarning: artworkWarning,
 	}, nil
+}
+
+// distinctIDs returns the non-empty IDs in order, each once.
+func distinctIDs(ids []string) []string {
+	var out []string
+	for _, id := range ids {
+		if id != "" && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // media_items.type of an audiobook and an ebook.
