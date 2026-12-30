@@ -77755,7 +77755,7 @@
   "web.admin.settings.notifications.relay.applyUrl": [
     {
       "type": 0,
-      "value": "Register or rotate the credential above to apply the new relay URL."
+      "value": "Register the relay above to apply the new URL."
     }
   ],
   "web.admin.settings.notifications.relay.chipConfigured": [
@@ -77804,6 +77804,36 @@
     {
       "type": 0,
       "value": "Clear the push relay credential?"
+    }
+  ],
+  "web.admin.settings.notifications.relay.clearToSwitch": [
+    {
+      "type": 0,
+      "value": "This credential works only with "
+    },
+    {
+      "type": 1,
+      "value": "url"
+    },
+    {
+      "type": 0,
+      "value": ". Keep it unless the new URL is "
+    },
+    {
+      "type": 1,
+      "value": "official_url"
+    },
+    {
+      "type": 0,
+      "value": " or the one set in "
+    },
+    {
+      "type": 1,
+      "value": "variable"
+    },
+    {
+      "type": 0,
+      "value": " on this server. To switch, clear the credential, then re-register. Mobile push stops until you re-register."
     }
   ],
   "web.admin.settings.notifications.relay.cleared": [
@@ -78014,10 +78044,38 @@
       "value": "Relay URL"
     }
   ],
+  "web.admin.settings.notifications.relay.urlAllowed": [
+    {
+      "type": 0,
+      "value": "The server accepts only "
+    },
+    {
+      "type": 1,
+      "value": "url"
+    },
+    {
+      "type": 0,
+      "value": " or the relay set in its environment. Applied when you register the relay below."
+    }
+  ],
   "web.admin.settings.notifications.relay.urlDescription": [
     {
       "type": 0,
       "value": "Applied when you register or rotate the credential below."
+    }
+  ],
+  "web.admin.settings.notifications.relay.urlInvalid": [
+    {
+      "type": 0,
+      "value": "Enter an HTTPS address with nothing after the host name, such as "
+    },
+    {
+      "type": 1,
+      "value": "url"
+    },
+    {
+      "type": 0,
+      "value": "."
     }
   ],
   "web.admin.settings.notifications.reload": [
@@ -78835,7 +78893,7 @@
   "web.admin.settings.notifications.webPush.description": [
     {
       "type": 0,
-      "value": "Browser push to subscribed devices."
+      "value": "Browser push to subscribed devices. Browsers allow it only over a secure connection, usually HTTPS."
     }
   ],
   "web.admin.settings.notifications.webPush.title": [

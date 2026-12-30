@@ -84487,7 +84487,7 @@
   "web.admin.settings.notifications.relay.applyUrl": [
     {
       "type": 0,
-      "value": "⟦Ŕéĝîšţéŕ öŕ ŕöţåţé ţĥé çŕéđéñţîåļ åƀöṽé ţö åþþļý ţĥé ñéŵ ŕéļåý ÛŔĻ.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ŕéĝîšţéŕ ţĥé ŕéļåý åƀöṽé ţö åþþļý ţĥé ñéŵ ÛŔĻ.~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.notifications.relay.chipConfigured": [
@@ -84536,6 +84536,36 @@
     {
       "type": 0,
       "value": "⟦Çļéåŕ ţĥé þûšĥ ŕéļåý çŕéđéñţîåļ?~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.relay.clearToSwitch": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš çŕéđéñţîåļ ŵöŕķš öñļý ŵîţĥ "
+    },
+    {
+      "type": 1,
+      "value": "url"
+    },
+    {
+      "type": 0,
+      "value": ". Ķééþ îţ ûñļéšš ţĥé ñéŵ ÛŔĻ îš "
+    },
+    {
+      "type": 1,
+      "value": "official_url"
+    },
+    {
+      "type": 0,
+      "value": " öŕ ţĥé öñé šéţ îñ "
+    },
+    {
+      "type": 1,
+      "value": "variable"
+    },
+    {
+      "type": 0,
+      "value": " öñ ţĥîš šéŕṽéŕ. Ţö šŵîţçĥ, çļéåŕ ţĥé çŕéđéñţîåļ, ţĥéñ ŕé-ŕéĝîšţéŕ. Ṁöƀîļé þûšĥ šţöþš ûñţîļ ýöû ŕé-ŕéĝîšţéŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.notifications.relay.cleared": [
@@ -84750,10 +84780,38 @@
       "value": "⟦Ŕéļåý ÛŔĻ~~~~⟧"
     }
   ],
+  "web.admin.settings.notifications.relay.urlAllowed": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé šéŕṽéŕ åççéþţš öñļý "
+    },
+    {
+      "type": 1,
+      "value": "url"
+    },
+    {
+      "type": 0,
+      "value": " öŕ ţĥé ŕéļåý šéţ îñ îţš éñṽîŕöñɱéñţ. Åþþļîéđ ŵĥéñ ýöû ŕéĝîšţéŕ ţĥé ŕéļåý ƀéļöŵ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.notifications.relay.urlDescription": [
     {
       "type": 0,
       "value": "⟦Åþþļîéđ ŵĥéñ ýöû ŕéĝîšţéŕ öŕ ŕöţåţé ţĥé çŕéđéñţîåļ ƀéļöŵ.~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.relay.urlInvalid": [
+    {
+      "type": 0,
+      "value": "⟦Éñţéŕ åñ ĤŢŢÞŠ åđđŕéšš ŵîţĥ ñöţĥîñĝ åƒţéŕ ţĥé ĥöšţ ñåɱé, šûçĥ åš "
+    },
+    {
+      "type": 1,
+      "value": "url"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.notifications.reload": [
@@ -85615,7 +85673,7 @@
   "web.admin.settings.notifications.webPush.description": [
     {
       "type": 0,
-      "value": "⟦Ɓŕöŵšéŕ þûšĥ ţö šûƀšçŕîƀéđ đéṽîçéš.~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ɓŕöŵšéŕ þûšĥ ţö šûƀšçŕîƀéđ đéṽîçéš. Ɓŕöŵšéŕš åļļöŵ îţ öñļý öṽéŕ å šéçûŕé çöññéçţîöñ, ûšûåļļý ĤŢŢÞŠ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.notifications.webPush.title": [
