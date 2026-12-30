@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,6 +16,125 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 )
+
+// The scanner holds the series while restoring E02 from an E01-E02 file.
+// An older, missing copy of E02 holds the membership's first-seen date.
+// Numbering must release that file before it waits for the series.
+func TestEpisodeNumberingDuringHeldDateRestoreDB(t *testing.T) {
+	for _, operation := range []string{"store", "relink", "renumber", "scanner link", "cancel"} {
+		t.Run(operation, func(t *testing.T) { testNumberingDuringHeldDateRestore(t, operation) })
+	}
+}
+
+func testNumberingDuringHeldDateRestore(t *testing.T, operation string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	pool := chainBuiltinTestPool(t)
+	series, _, _ := insertRenumberTestSeries(t, pool, 685_600_000, "Held date")
+	folder := addToLibrary(t, pool, series, "", 1, true)
+	anchor, covered, other := series+"-1", series+"-2", series+"-3"
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO episodes(content_id,series_id,season_number,episode_number,title) VALUES
+		($1,$4,1,1,'Anchor'),($2,$4,1,2,'Covered'),($3,$4,1,3,'Other')`, anchor, covered, other, series)
+	exec(`INSERT INTO episode_libraries(episode_id,media_folder_id,first_seen_at)
+		VALUES ($1,$3,now()),($2,$3,'2001-01-01')`, anchor, covered, folder)
+	exec(`INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,missing_since)
+		VALUES($1,$2,$3,$1||'/S01E02.mkv',now())`, series, covered, folder)
+	exec(`DELETE FROM episode_libraries WHERE episode_id=$1`, covered)
+	// Insert the span last. A scanner confirming its link already holds
+	// the higher file ID before it needs the missing file's retained date.
+	path := series + "/S01E01-E02.mkv"
+	var fileID int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,bitrate,multi_episode_start,multi_episode_end)
+		VALUES($1,$2,$3,$4,2000,1,2) RETURNING id`, series, anchor, folder, path).Scan(&fileID); err != nil {
+		t.Fatal(err)
+	}
+
+	ready, resume := make(chan struct{}), make(chan struct{})
+	scanPool := smallPool(t, 1, queryHook(func(sql string, _ []any) {
+		if strings.Contains(sql, "INSERT INTO episode_libraries") && strings.Contains(sql, "SELECT covered.content_id") {
+			close(ready)
+			select {
+			case <-resume:
+			case <-ctx.Done():
+			}
+		}
+	}))
+	var pid int
+	if err := scanPool.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	scanned := make(chan error, 1)
+	go func() {
+		repo := scanner.NewFileRepository(scanPool)
+		if operation == "scanner link" {
+			scanned <- repo.UpdateEpisodeLink(ctx, fileID, path, anchor, 1, 1)
+			return
+		}
+		_, err := repo.BulkLinkEpisodesBySeries(ctx, series)
+		scanned <- err
+	}()
+	select {
+	case <-ready:
+	case err := <-scanned:
+		t.Fatalf("scan ended before restoring E02: %v", err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+
+	// E03 changes file number without changing the restored span.
+	targets := []EpisodeResult{
+		{SeasonNumber: 1, EpisodeNumber: 1, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 1},
+		{SeasonNumber: 1, EpisodeNumber: 2, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 2},
+		{SeasonNumber: 1, EpisodeNumber: 3, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 7},
+	}
+	s := &MetadataService{dbPool: smallPool(t, 1, nil)}
+	writeCtx, stop := context.WithCancel(withEpisodeStructure(ctx, episodeStructure{provider: "tvdb", fileNumbers: true}))
+	defer stop()
+	written := make(chan error, 1)
+	go func() {
+		if operation == "renumber" {
+			written <- s.renumberSeriesEpisodes(writeCtx, series, []SeasonResult{{SeasonNumber: 1}}, targets, "tvdb")
+			return
+		}
+		written <- s.storeEpisodeFileNumbers(writeCtx, series, targets, operation == "relink")
+	}()
+	waitAnyPIDBlockedBy(t, ctx, pool, pid, "numbering", written)
+	if tag, err := pool.Exec(ctx, `SELECT 1 FROM media_files WHERE episode_id=$1 FOR NO KEY UPDATE NOWAIT`, covered); err != nil || tag.RowsAffected() != 1 {
+		t.Errorf("missing file unavailable during numbering wait: %v, err %v", tag, err)
+	}
+	want := 7
+	if operation == "cancel" {
+		stop()
+		if err := <-written; !errors.Is(err, context.Canceled) {
+			t.Fatalf("cancelled numbering: %v", err)
+		}
+		want = 3
+	}
+	close(resume)
+	if err := <-scanned; err != nil {
+		t.Fatal(err)
+	}
+	if operation != "cancel" {
+		if err := <-written; err != nil {
+			t.Fatal(err)
+		}
+	}
+	var ok bool
+	if err := pool.QueryRow(ctx, `SELECT l.first_seen_at='2001-01-01' AND f.held_episode_first_seen_at IS NULL
+		AND c.max_bitrate=2000 AND COALESCE(e.file_episode_number,e.episode_number)=$3
+		FROM episode_libraries l JOIN episode_catalog_entries c USING(episode_id,media_folder_id)
+		JOIN media_files f USING(episode_id,media_folder_id) JOIN episodes e ON e.content_id=$2
+		WHERE l.episode_id=$1`, covered, other, want).Scan(&ok); err != nil || !ok {
+		t.Fatalf("expected restored first-seen date, shared bitrate and E03 file number %d, err %v", want, err)
+	}
+}
 
 // A scan restoring a missing link reserves the episode before it can
 // refresh the series. Numbering must let the scan finish with both locks.

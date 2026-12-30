@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -453,39 +454,50 @@ func rowIsStructureEpisode(row *models.Episode, ep EpisodeResult, structureKey s
 // noFileNumber is the file number of an episode the file order lacks.
 var noFileNumber int32 = -1
 
-// lockSeriesMediaFiles locks every media_files row of seriesID (whether linked
-// by content_id or episode_id, including missing, extra, and mismatched-
-// content_id rows) in ascending id order so transactions that both update
-// episodes and relink/merge files acquire media_files locks before parent
-// media_items, admin_playback_history, and episode_catalog_entries locks.
+// Include missing files, extras and files linked by episode alone. A scanner
+// can hold a higher ID while it restores a membership using a lower ID's
+// first-seen date. Compare both sets in one snapshot so we never wait for
+// one file while holding another.
 func lockSeriesMediaFiles(ctx context.Context, tx pgx.Tx, seriesID string) error {
-	if _, err := tx.Exec(ctx, `
-		SELECT 1
-		FROM media_files f
-		WHERE f.id IN (
+	var busy int64
+	err := tx.QueryRow(ctx, `
+		WITH files AS (
 			SELECT id FROM media_files WHERE content_id = $1
 			UNION
 			SELECT mf.id
 			FROM media_files mf
 			JOIN episodes e ON e.content_id = mf.episode_id
 			WHERE e.series_id = $1
+		), locked AS (
+			SELECT f.id FROM media_files f JOIN files ON files.id = f.id
+			ORDER BY f.id FOR NO KEY UPDATE OF f SKIP LOCKED
 		)
-		ORDER BY f.id
-		FOR NO KEY UPDATE OF f`, seriesID); err != nil {
+		SELECT id FROM files
+		EXCEPT SELECT id FROM locked
+		LIMIT 1`, seriesID).Scan(&busy)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
 		return fmt.Errorf("renumber: lock series files of %s: %w", seriesID, err)
 	}
-	return nil
+	return busyNumberingRow{`SELECT 1 FROM media_files WHERE id = $1 FOR NO KEY UPDATE`, busy}
 }
 
-// lockSeriesForNumbering locks all media_files of seriesID in ascending id
-// order before locking the parent series media_items row FOR UPDATE. That keeps
-// files before parent (matching scanner episode linking and split writers) and
-// parent before episodes (matching show correction and order saves).
+const lockNumberingSeriesSQL = `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`
+
+// Reserve files before the parent (as in scanner linking and splits), and
+// the parent before episodes (as in show correction and order saves).
 func lockSeriesForNumbering(ctx context.Context, tx pgx.Tx, seriesID string) error {
 	if err := lockSeriesMediaFiles(ctx, tx, seriesID); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
+	// Restoring a shared file's memberships can already hold the series
+	// and need a missing file to recover the original first-seen date.
+	if _, err := tx.Exec(ctx, lockNumberingSeriesSQL+" NOWAIT", seriesID); err != nil {
+		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "55P03" {
+			return busyNumberingRow{lockNumberingSeriesSQL, seriesID}
+		}
 		return fmt.Errorf("renumber: lock series %s: %w", seriesID, err)
 	}
 
@@ -500,7 +512,7 @@ func lockSeriesForNumbering(ctx context.Context, tx pgx.Tx, seriesID string) err
 		return fmt.Errorf("renumber: lock episodes of %s: %w", seriesID, err)
 	}
 	if busy != nil {
-		return busyNumberingEpisode(*busy)
+		return busyNumberingRow{`SELECT 1 FROM episodes WHERE content_id = $1 FOR UPDATE`, *busy}
 	}
 
 	// A file linked after the first pass can already be in a restore
@@ -532,29 +544,34 @@ func orderMovesByContentID(moves []episodeMove) []episodeMove {
 	return ordered
 }
 
-type busyNumberingEpisode string
+type busyNumberingRow struct {
+	lockSQL string
+	id      any
+}
 
-func (id busyNumberingEpisode) Error() string { return "episode busy during numbering: " + string(id) }
+func (busyNumberingRow) Error() string { return "row busy during numbering" }
 
 var errNumberingFileBusy = errors.New("file arrived during numbering and is busy")
 
-// A scan can reserve an episode before locking the series to restore its
-// membership. Let the transaction release all file, series and episode locks
-// before waiting for that one episode. Rebuild the change set on retry.
+// Let the transaction release all file, series and episode locks before
+// waiting for the busy row alone. Rebuild the change set on retry.
 func retryBusyNumbering(ctx context.Context, pool *pgxpool.Pool, write func() error) error {
 	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		err := write()
 		if errors.Is(err, errNumberingFileBusy) {
-			// The next attempt waits for the newly visible file in the
-			// initial ordered file pass, before taking the series lock.
+			// The next file pass can identify the late file and return
+			// its ID if it is still busy.
 			continue
 		}
-		busy, ok := errors.AsType[busyNumberingEpisode](err)
+		busy, ok := errors.AsType[busyNumberingRow](err)
 		if !ok {
 			return err
 		}
-		if _, err := pool.Exec(ctx, `SELECT 1 FROM episodes WHERE content_id = $1 FOR UPDATE`, string(busy)); err != nil {
-			return fmt.Errorf("waiting for episode %s before numbering: %w", string(busy), err)
+		if _, err := pool.Exec(ctx, busy.lockSQL, busy.id); err != nil {
+			return fmt.Errorf("waiting for row %v before numbering: %w", busy.id, err)
 		}
 	}
 }
