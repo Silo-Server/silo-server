@@ -330,6 +330,24 @@ func TestEpisodeSpanUpgradeDB(t *testing.T) {
 	if _, err := p.UpTo(ctx, 20261228181333); err != nil {
 		t.Fatal(err)
 	}
+	seedEpisodeSpanMoves(t, pool)
+	before := checkEpisodeSpanMoves(t, pool, 2000, 800)
+	if _, err := p.UpTo(ctx, 20261229060507); err != nil {
+		t.Fatal(err)
+	}
+	if checkEpisodeSpanMoves(t, pool, 800, 2000) != before {
+		t.Error("migration rewrote a correct span")
+	}
+	var mismatches int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM episode_catalog_entries
+		WHERE episode_id LIKE 'second%' AND file_sort_override IS DISTINCT FROM (max_bitrate=2000)`).Scan(&mismatches); err != nil || mismatches != 0 {
+		t.Fatalf("wrong direct-file overrides: %d, err %v", mismatches, err)
+	}
+}
+
+func seedEpisodeSpanMoves(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	ctx := t.Context()
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO media_folders(id,type,name,enabled) VALUES(1,'series','Shows',true);
 		INSERT INTO media_items(content_id,type,title,status) VALUES('show','series','Show','matched');
@@ -345,31 +363,24 @@ func TestEpisodeSpanUpgradeDB(t *testing.T) {
 		UPDATE episodes SET episode_number=5-episode_number WHERE content_id IN ('anchor1','anchor2')`); err != nil {
 		t.Fatal(err)
 	}
-	check := func(lost, gained int) string {
-		t.Helper()
-		var unchanged string
-		for i, want := range []struct{ cached, live int }{{lost, 800}, {gained, 2000}, {2000, 2000}} {
-			id := fmt.Sprintf("second%d", i+1)
-			var cached, live int
-			var override bool
-			if err := pool.QueryRow(ctx, `SELECT max_bitrate,file_sort_override,xmin::text,
-				(SELECT max(bitrate) FROM episode_serving_files(episode_id,media_folder_id))
-				FROM episode_catalog_entries WHERE episode_id=$1`, id).Scan(&cached, &override, &unchanged, &live); err != nil {
-				t.Fatal(err)
-			}
-			if cached != want.cached || override != (want.cached == 2000) || live != want.live {
-				t.Errorf("%s: cached %d (override %t), live %d, want cached %d and live %d", id, cached, override, live, want.cached, want.live)
-			}
+}
+
+func checkEpisodeSpanMoves(t *testing.T, pool *pgxpool.Pool, lost, gained int) string {
+	t.Helper()
+	var unchanged string
+	for i, want := range []struct{ cached, live int }{{lost, 800}, {gained, 2000}, {2000, 2000}} {
+		id := fmt.Sprintf("second%d", i+1)
+		var cached, live int
+		if err := pool.QueryRow(t.Context(), `SELECT max_bitrate,xmin::text,
+			(SELECT max(bitrate) FROM episode_serving_files(episode_id,media_folder_id))
+			FROM episode_catalog_entries WHERE episode_id=$1`, id).Scan(&cached, &unchanged, &live); err != nil {
+			t.Fatal(err)
 		}
-		return unchanged // The third season's span never moved.
+		if cached != want.cached || live != want.live {
+			t.Errorf("%s: cached %d, live %d, want cached %d and live %d", id, cached, live, want.cached, want.live)
+		}
 	}
-	before := check(2000, 800)
-	if _, err := p.UpTo(ctx, 20261229060507); err != nil {
-		t.Fatal(err)
-	}
-	if check(800, 2000) != before {
-		t.Error("migration rewrote a correct span")
-	}
+	return unchanged // The third season's span never moved.
 }
 
 // Upgrade the two real migrations in an isolated database. Holding a writer
@@ -411,7 +422,10 @@ func TestBusyEpisodeSortStartupDB(t *testing.T) {
 	// An entry writer defers the optional direct sort keys while allowing
 	// the required migrations on media_files and media_items to finish.
 	// Then exercise the file writer with only the sort pending.
+	seedEpisodeSpanMoves(t, pool)
+	checkEpisodeSpanMoves(t, pool, 2000, 800)
 	boot("LOCK episode_catalog_entries IN ROW EXCLUSIVE MODE", 0, StartupOptions{})
+	checkEpisodeSpanMoves(t, pool, 800, 2000)
 	const writer = "LOCK media_files IN ROW EXCLUSIVE MODE"
 	boot(writer, 0, StartupOptions{})
 	// On another busy boot, avoid a redundant pre-upgrade backup.

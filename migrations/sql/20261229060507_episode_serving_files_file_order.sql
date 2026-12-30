@@ -677,8 +677,9 @@ EXECUTE FUNCTION public.episode_catalog_entries_episodes_trigger();
 -- +goose StatementEnd
 
 -- An earlier anchor move refreshed only the anchor. Its siblings may have
--- gained coverage (look in today's spans) or lost it (the direct-file key
--- migration records differences from direct files even for vanished spans).
+-- gained coverage (look in today's spans) or lost it (compare stored keys
+-- with direct files even for vanished spans). Busy startup can defer the
+-- direct-file columns, so compute the comparison in one grouped pass.
 -- Check ordinary sort keys only for these candidates. Alternate numbering
 -- and parked episodes can also change other file attributes at equal keys.
 -- +goose StatementBegin
@@ -687,7 +688,14 @@ DECLARE
     rec record;
 BEGIN
     FOR rec IN
-        WITH candidates AS (
+        WITH direct AS (
+            SELECT episode_id, media_folder_id,
+                   MAX(public.episode_catalog_resolution_rank(resolution)) AS rank,
+                   MAX(bitrate) FILTER (WHERE bitrate > 0) AS bitrate
+            FROM public.media_files
+            WHERE episode_id IS NOT NULL AND missing_since IS NULL
+            GROUP BY episode_id, media_folder_id
+        ), candidates AS (
             SELECT covered.content_id AS episode_id, mf.media_folder_id,
                    first.file_season_number IS NOT NULL
                    OR first.file_episode_number IS NOT NULL
@@ -717,8 +725,9 @@ BEGIN
               AND mf.multi_episode_end > mf.multi_episode_start
             UNION ALL
             SELECT episode_id, media_folder_id, false
-            FROM public.episode_catalog_entries
-            WHERE file_sort_override
+            FROM public.episode_catalog_entries c
+            LEFT JOIN direct d USING (episode_id, media_folder_id)
+            WHERE ROW(c.max_resolution_rank, c.max_bitrate) IS DISTINCT FROM ROW(d.rank, d.bitrate)
         )
         SELECT episode_id, media_folder_id, bool_or(placement_changed) AS rebuild
         FROM candidates
