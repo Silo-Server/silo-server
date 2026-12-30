@@ -220,7 +220,13 @@ export function RestoreDialog({
               ? t("web.home.rows.restore.resetHelpOn", target)
               : t("web.home.rows.restore.resetHelpOff")
           }
-          note={resetSupported ? undefined : t("web.home.rows.restore.resetUnsupported")}
+          note={
+            !resetSupported
+              ? t("web.home.rows.restore.resetUnsupported")
+              : reset
+                ? t("web.home.rows.restore.resetHelpKept")
+                : undefined
+          }
           checked={reset}
           disabled={!resetSupported || busy}
           onCheckedChange={onResetProfilesChange}

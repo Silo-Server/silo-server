@@ -170,11 +170,11 @@ afterEach(() => {
   setAccessToken(null);
 });
 
-function renderPage() {
+function renderPage(path = "/") {
   const user = userEvent.setup();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const app = (page: ReactNode) => (
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <QueryClientProvider client={client}>{page}</QueryClientProvider>
     </MemoryRouter>
   );
@@ -182,8 +182,8 @@ function renderPage() {
   return { user, view, show: (page: ReactNode) => view.rerender(app(page)) };
 }
 
-async function open() {
-  const page = renderPage();
+async function open(path?: string) {
+  const page = renderPage(path);
   await screen.findByRole("button", { name: "More for Alpha" });
   await waitFor(() => expect(rowSwitch("Alpha")).toBeEnabled());
   return page;
@@ -567,15 +567,23 @@ it("lists what unlocking changes and keeps the row's place", async () => {
 });
 
 it.each([
-  [false, "Your Home goes back to the server’s rows from when you turned updates off."],
-  [true, "Your Home goes back to the rows the server shows everyone."],
-])("says which rows a reset brings back with updates on: %s", async (enabled, text) => {
-  updates = { enabled };
-  const { user } = await open();
-  await waitFor(async () =>
-    expect((await updatesSwitch()).getAttribute("aria-checked")).toBe(String(enabled)),
-  );
-  await user.click(screen.getByRole("button", { name: "More" }));
-  await user.click(await screen.findByRole("menuitem", { name: /Reset Home/ }));
-  expect(await screen.findByText(text)).toBeInTheDocument();
-});
+  [false, "home", /^Your Home goes back to the server’s rows from when you turned updates off\.$/],
+  [
+    false,
+    "1",
+    /^Your Movies page goes back to the server’s rows from when you turned updates off\./,
+  ],
+  [true, "home", /^Your Home goes back to the rows the server shows everyone\.$/],
+])(
+  "says which rows a reset brings back with updates on: %s, page %s",
+  async (enabled, page, text) => {
+    updates = { enabled };
+    const { user } = await open(`/?page=${page}`);
+    await waitFor(async () =>
+      expect((await updatesSwitch()).getAttribute("aria-checked")).toBe(String(enabled)),
+    );
+    await user.click(screen.getByRole("button", { name: "More" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Reset / }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  },
+);

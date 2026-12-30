@@ -130309,7 +130309,7 @@
             },
             {
               "type": 0,
-              "value": " page goes back to the server’s rows for that page, without your changes."
+              "value": " page goes back to the server’s rows from when you turned updates off. A library added since then gets the server’s current rows."
             }
           ]
         }
@@ -130666,6 +130666,12 @@
     {
       "type": 1,
       "value": "third"
+    }
+  ],
+  "web.home.rows.restore.resetHelpKept": [
+    {
+      "type": 0,
+      "value": "Profiles that turned off server updates go back to the server’s rows from then."
     }
   ],
   "web.home.rows.restore.resetHelpOff": [

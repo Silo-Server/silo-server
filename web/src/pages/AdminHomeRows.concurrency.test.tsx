@@ -270,6 +270,18 @@ describe("admin section captured snapshots", () => {
     expect(writes[1]!.args.headers?.["If-Match"]).toBe('"rev-2"');
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
+  it("says a reset gives profiles with updates off the rows they kept", async () => {
+    resetSupported = true;
+    await setup();
+    const dialog = await openRestore();
+    const kept = /Profiles that turned off server updates go back to the server’s rows from then/;
+    expect(within(dialog).queryByText(kept)).toBeNull();
+    fireEvent.click(
+      within(dialog).getByRole("switch", { name: "Also reset every profile's Home" }),
+    );
+    expect(within(dialog).getByText(kept)).toBeVisible();
+  });
+
   it("also restores every library page, each over its current version", async () => {
     resetSupported = true;
     await setup();
