@@ -780,14 +780,17 @@ function ChannelBuilder({
         />
       )}
 
-      <OnAirDialog
-        onAir={onAir}
-        onClose={() => setOnAir(null)}
-        onSave={(replace) => {
-          setOnAir(null);
-          void write(replace);
-        }}
-      />
+      {onAir?.program ? (
+        <OnAirDialog
+          onAir={onAir}
+          program={onAir.program}
+          onClose={() => setOnAir(null)}
+          onSave={(replace) => {
+            setOnAir(null);
+            void write(replace);
+          }}
+        />
+      ) : null}
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={(open) => {

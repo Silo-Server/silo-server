@@ -20,18 +20,17 @@ import { TOUCH_TARGETS } from "@/lib/touchTargets";
  */
 export function OnAirDialog({
   onAir,
+  program,
   onClose,
   onSave,
 }: {
-  /** What is on, while the question is open. */
-  onAir: AdminTvChannelOnAir | null;
+  onAir: AdminTvChannelOnAir;
+  program: NonNullable<AdminTvChannelOnAir["program"]>;
   onClose: () => void;
   onSave: (replace: boolean) => void;
 }) {
   const t = useT();
   const { timeZone } = useTVTimeZone();
-  const program = onAir?.program;
-  if (!program) return null;
   const count = onAir.viewer_count;
   return (
     <AlertDialog open onOpenChange={(open) => (open ? undefined : onClose())}>
