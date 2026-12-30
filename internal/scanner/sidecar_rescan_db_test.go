@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -279,5 +280,75 @@ func TestRescanOfUnchangedExtrasDB(t *testing.T) {
 			WHERE f.media_folder_id = $1 AND f.file_path = '`+tc.other+`'`); !slices.Equal(got, []string{item}) {
 			t.Errorf("changed %s: owner of the other extra = %v, want %s", tc.name, got, item)
 		}
+	}
+}
+
+// extraImageCache stands in for the image cache: the stored picture is the
+// file's contents.
+type extraImageCache struct {
+	scannerImageCacher
+	during func() // runs while a picture is being stored
+}
+
+func (c *extraImageCache) CacheExtraStill(_ context.Context, data []byte, _ string) (string, string, error) {
+	if c.during != nil {
+		c.during()
+	}
+	return string(data), "", nil
+}
+
+// A rematch while a scan checks extras whose files did not change must take
+// them along: the clean-up at the end of the scan deletes what still belongs
+// to the old item.
+func TestRematchWhileCheckingUnchangedExtrasDB(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		query string // the rematch happens before this query, or else while the first picture is stored
+	}{
+		{"while a new picture is stored", ""},
+		{"before the stored extras are read", "FROM media_extras WHERE content_id = ANY"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pool := newScannerTestPool(t)
+			lib := newBatchedScanLibrary(t, pool, "movies", []string{"Film (2020)/Film (2020).mkv", "Film (2020)/One-trailer.mkv", "Film (2020)/Two-trailer.mkv"}, 500)
+			probe := writeNoVideoTestProbe(t).path
+			lib.scanner.ffprobePath = probe
+			match := func(item string) {
+				t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, item) })
+				for _, statement := range []string{
+					`INSERT INTO media_items (content_id, type, title, status) SELECT $2, 'movie', 'Film', 'matched' WHERE $1 > 0`,
+					`UPDATE media_files SET content_id = $2 WHERE media_folder_id = $1 AND extra_id IS NULL`,
+				} {
+					if _, err := pool.Exec(context.Background(), statement, lib.folder.ID, item); err != nil {
+						t.Error(err)
+					}
+				}
+			}
+			lib.scan("first scan")
+			match(fmt.Sprintf("extras-%d-old", lib.folder.ID))
+			lib.scan("attach extras")
+
+			rematched := fmt.Sprintf("extras-%d-new", lib.folder.ID)
+			rematch := sync.OnceFunc(func() { match(rematched) })
+			images := &extraImageCache{}
+			if tc.query == "" {
+				images.during = rematch
+				for _, name := range []string{"One", "Two"} {
+					writeTestFile(t, filepath.Join(lib.root, "Film (2020)", name+"-trailer.jpg"), name)
+				}
+			}
+			scan := lib.scanner
+			if tc.query != "" {
+				scan = newHookedScanner(t, probe, tc.query, rematch)
+			}
+			scan.imageCacher = images
+			if _, err := scan.ScanFolder(t.Context(), lib.folder); err != nil {
+				t.Fatal(err)
+			}
+			got := lib.lines("owners", `SELECT e.parent_id FROM media_extras e JOIN media_files f ON f.extra_id = e.content_id WHERE f.media_folder_id = $1`)
+			if !slices.Equal(got, []string{rematched, rematched}) {
+				t.Errorf("owners = %v, want %s for both extras", got, rematched)
+			}
+		})
 	}
 }
