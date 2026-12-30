@@ -35,9 +35,6 @@ type MatchWorker struct {
 	workers   atomic.Int32
 	batchSize atomic.Int32
 	interval  time.Duration
-
-	// matchedFiles counts the files of finished match attempts for statistics.
-	matchedFiles atomic.Int64
 }
 
 // SetConcurrency updates the worker pool size and claim batch size. Safe for
@@ -639,10 +636,9 @@ func (w *MatchWorker) ProcessAllByFolderAndPathPrefix(ctx context.Context, folde
 	)
 
 	// Matching fills the title tables, mostly after the scan last analyzed them.
+	var claimed atomic.Bool
 	if w.service != nil && w.service.dbPool != nil {
-		before := w.matchedFiles.Load()
-		stopStatistics := scanner.NewFileRepository(w.service.dbPool).RefreshStatistics(ctx, folderID,
-			func() int64 { return w.matchedFiles.Load() - before })
+		stopStatistics := scanner.NewFileRepository(w.service.dbPool).RefreshStatistics(ctx, folderID, claimed.Load)
 		defer stopStatistics()
 	}
 
@@ -657,6 +653,7 @@ func (w *MatchWorker) ProcessAllByFolderAndPathPrefix(ctx context.Context, folde
 				return processed, err
 			}
 			if len(jobs) > 0 {
+				claimed.Store(true)
 				batchProcessed, err := w.processSeriesRoots(ctx, jobs)
 				if err != nil {
 					return processed, err
@@ -671,6 +668,7 @@ func (w *MatchWorker) ProcessAllByFolderAndPathPrefix(ctx context.Context, folde
 				return processed, err
 			}
 			if len(jobs) > 0 {
+				claimed.Store(true)
 				batchProcessed := w.processQueuedMovieFiles(ctx, jobs)
 				processed += batchProcessed
 				continue
@@ -683,6 +681,9 @@ func (w *MatchWorker) ProcessAllByFolderAndPathPrefix(ctx context.Context, folde
 		files, err := w.claimScopedFiles(ctx, folderID, pathPrefix, attemptBefore, scopedFallbackMode(useSeriesQueue, useMovieQueue))
 		if err != nil {
 			return processed, err
+		}
+		if len(files) > 0 {
+			claimed.Store(true)
 		}
 		batchProcessed := w.processFiles(ctx, files)
 		processed += batchProcessed
@@ -725,7 +726,6 @@ func (w *MatchWorker) processFiles(ctx context.Context, files []*models.MediaFil
 				}
 				w.processFileWithFolderCache(ctx, file, &folders, &deferredSeriesLinks)
 				processed.Add(1)
-				w.matchedFiles.Add(1)
 			}
 		})
 	}
@@ -803,7 +803,6 @@ func (w *MatchWorker) processQueuedMovieFiles(ctx context.Context, jobs []models
 				if w.processQueuedMovieFile(ctx, job, &folders) {
 					processed.Add(1)
 				}
-				w.matchedFiles.Add(1)
 			}
 		})
 	}
@@ -1340,9 +1339,6 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 		)
 		return 0, nil
 	}
-
-	// A show without a match gets its episodes from its files, so it counts too.
-	defer w.matchedFiles.Add(int64(len(groupFiles)))
 
 	representative := selectRepresentativeGroupFile(groupFiles)
 	if representative == nil {
