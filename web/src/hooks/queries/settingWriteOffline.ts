@@ -31,10 +31,13 @@ export class SettingWriteOfflineError extends Error {
  */
 export const settingWriteOptions = {
   networkMode: "always",
-  onMutate: (): undefined => {
-    if (!onlineManager.isOnline()) throw new SettingWriteOfflineError();
-  },
+  onMutate: (): undefined => refuseOffline(),
 } as const;
+
+/** Refuses a write about to be sent while the browser is offline. */
+export function refuseOffline(): undefined {
+  if (!onlineManager.isOnline()) throw new SettingWriteOfflineError();
+}
 
 /** Whether a setting write was refused unsent because the browser was offline. */
 export function refusedOffline(error: unknown): boolean {

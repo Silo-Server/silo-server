@@ -1,6 +1,6 @@
 {
   "fixture_version": 1,
-  "manifest_revision": 39,
+  "manifest_revision": 40,
   "description": "Cross-platform conformance cases for settings resolution. Every case runs against the shipped manifest in this directory: definitions are referenced by key, never restated, so an expectation can only be satisfied by resolving the real contract. Each platform's resolver (Go in internal/settingsresolve, Kotlin and Swift in the client repos) runs every case through a hand-written runner; a runner must fail on any fixture field it does not know, because schema drift in the fixture itself is drift. A case's constraint_bindings attach a constraint to a copy of a real definition so constraint semantics stay testable even while no shipped definition carries that constraint kind. In expected entries, constrained:true requires stored_value and constraint_kind to be present, and stored_value may be null to mean the authored value was JSON null.",
   "cases": [
     {
@@ -1331,6 +1331,42 @@
         {"key": "playback.cellular_preferred_quality", "value": "auto", "source": "default"},
         {"key": "playback.cellular_max_bitrate_kbps", "value": 10000, "source": "default"}
       ]
+    },
+    {
+      "name": "subtitle_place_stays_on_its_device",
+      "description": "Subtitles moved on one device resolve there as stored, without a value added for the property left out. The preset still comes from the profile.",
+      "keys": ["player.subtitle_place", "playback.subtitle_appearance"],
+      "context": {"profile_id": "p1", "device_id": "d1"},
+      "stored": [
+        {"key": "playback.subtitle_appearance", "scope": "profile", "profile_id": "p1", "value": {"position": "top"}},
+        {"key": "player.subtitle_place", "scope": "profile_device", "profile_id": "p1", "device_id": "d1", "value": {"positionY": 27}},
+        {"key": "player.subtitle_place", "scope": "profile_device", "profile_id": "p1", "device_id": "d2", "value": {"positionX": -5, "positionY": 60}}
+      ],
+      "expected": [
+        {"key": "player.subtitle_place", "value": {"positionY": 27}, "source": "profile_device"},
+        {"key": "playback.subtitle_appearance", "value": {"position": "top"}, "source": "profile"}
+      ]
+    },
+    {
+      "name": "subtitle_place_is_unmoved_on_other_devices",
+      "description": "A place never follows the profile to another device: with no row of its own, that device resolves null, which means not moved.",
+      "keys": ["player.subtitle_place"],
+      "context": {"profile_id": "p1", "device_id": "d3"},
+      "stored": [
+        {"key": "player.subtitle_place", "scope": "profile_device", "profile_id": "p1", "device_id": "d1", "value": {"positionX": 12, "positionY": 27}},
+        {"key": "player.subtitle_place", "scope": "profile", "profile_id": "p1", "value": {"positionY": 90}}
+      ],
+      "expected": [{"key": "player.subtitle_place", "value": null, "source": "default"}]
+    },
+    {
+      "name": "subtitle_place_explicit_null_is_unmoved",
+      "description": "Clients never write null, but a stored one resolves from the device like any other row. It means the same as no row: not moved.",
+      "keys": ["player.subtitle_place"],
+      "context": {"profile_id": "p1", "device_id": "d1"},
+      "stored": [
+        {"key": "player.subtitle_place", "scope": "profile_device", "profile_id": "p1", "device_id": "d1", "value": null}
+      ],
+      "expected": [{"key": "player.subtitle_place", "value": null, "source": "profile_device"}]
     }
   ]
 }

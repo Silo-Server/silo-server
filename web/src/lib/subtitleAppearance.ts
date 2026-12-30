@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { t } from "@/i18n";
+import { storedObject } from "@/lib/storedObject";
 import type { VideoFitMode } from "@/player/types";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
@@ -242,6 +243,14 @@ const VALID_BG_STYLES: Set<string> = new Set(BACKGROUND_STYLE_OPTIONS.map((o) =>
 const VALID_POSITIONS: Set<string> = new Set(POSITION_OPTIONS.map((o) => o.value));
 
 /**
+ * The stored subtitle appearance as it is, to save an edit over: it may leave
+ * fields out, or name a font only another client has.
+ */
+export function storedSubtitleAppearance(value: unknown): Partial<SubtitleAppearance> {
+  return storedObject(value);
+}
+
+/**
  * Coerces a stored subtitle appearance into a complete, valid one.
  *
  * Accepts both shapes the value has had: the canonical settings API stores it
@@ -252,60 +261,48 @@ const VALID_POSITIONS: Set<string> = new Set(POSITION_OPTIONS.map((o) => o.value
  * time rather than resetting the whole appearance.
  */
 export function parseSubtitleAppearance(value: unknown): SubtitleAppearance {
-  if (value === null || value === undefined || value === "") {
-    return { ...DEFAULT_SUBTITLE_APPEARANCE };
-  }
-  try {
-    const p = (typeof value === "string" ? JSON.parse(value) : value) as Record<string, unknown>;
-    if (typeof p !== "object" || p === null || Array.isArray(p)) {
-      return { ...DEFAULT_SUBTITLE_APPEARANCE };
-    }
-    return {
-      fontSize: VALID_FONT_SIZES.has(p.fontSize as string)
-        ? (p.fontSize as SubtitleAppearance["fontSize"])
-        : DEFAULT_SUBTITLE_APPEARANCE.fontSize,
-      fontFamily: VALID_FONT_FAMILIES.has(p.fontFamily as string)
-        ? (p.fontFamily as SubtitleAppearance["fontFamily"])
-        : DEFAULT_SUBTITLE_APPEARANCE.fontFamily,
-      fontColor:
-        typeof p.fontColor === "string" && /^#[0-9a-fA-F]{6}$/.test(p.fontColor)
-          ? p.fontColor
-          : DEFAULT_SUBTITLE_APPEARANCE.fontColor,
-      textOpacity:
-        typeof p.textOpacity === "number" &&
-        Number.isInteger(p.textOpacity) &&
-        p.textOpacity >= 1 &&
-        p.textOpacity <= 100
-          ? p.textOpacity
-          : DEFAULT_SUBTITLE_APPEARANCE.textOpacity,
-      backgroundColor:
-        typeof p.backgroundColor === "string" && /^#[0-9a-fA-F]{6}$/.test(p.backgroundColor)
-          ? p.backgroundColor
-          : DEFAULT_SUBTITLE_APPEARANCE.backgroundColor,
-      backgroundStyle: VALID_BG_STYLES.has(p.backgroundStyle as string)
-        ? (p.backgroundStyle as SubtitleAppearance["backgroundStyle"])
-        : DEFAULT_SUBTITLE_APPEARANCE.backgroundStyle,
-      backgroundOpacity:
-        typeof p.backgroundOpacity === "number" &&
-        p.backgroundOpacity >= 0 &&
-        p.backgroundOpacity <= 100
-          ? p.backgroundOpacity
-          : DEFAULT_SUBTITLE_APPEARANCE.backgroundOpacity,
-      textOutline:
-        typeof p.textOutline === "boolean"
-          ? p.textOutline
-          : DEFAULT_SUBTITLE_APPEARANCE.textOutline,
-      textOutlineColor:
-        typeof p.textOutlineColor === "string" && /^#[0-9a-fA-F]{6}$/.test(p.textOutlineColor)
-          ? p.textOutlineColor
-          : DEFAULT_SUBTITLE_APPEARANCE.textOutlineColor,
-      position: VALID_POSITIONS.has(p.position as string)
-        ? (p.position as SubtitleAppearance["position"])
-        : DEFAULT_SUBTITLE_APPEARANCE.position,
-    };
-  } catch {
-    return { ...DEFAULT_SUBTITLE_APPEARANCE };
-  }
+  const p = storedObject(value);
+  return {
+    fontSize: VALID_FONT_SIZES.has(p.fontSize as string)
+      ? (p.fontSize as SubtitleAppearance["fontSize"])
+      : DEFAULT_SUBTITLE_APPEARANCE.fontSize,
+    fontFamily: VALID_FONT_FAMILIES.has(p.fontFamily as string)
+      ? (p.fontFamily as SubtitleAppearance["fontFamily"])
+      : DEFAULT_SUBTITLE_APPEARANCE.fontFamily,
+    fontColor:
+      typeof p.fontColor === "string" && /^#[0-9a-fA-F]{6}$/.test(p.fontColor)
+        ? p.fontColor
+        : DEFAULT_SUBTITLE_APPEARANCE.fontColor,
+    textOpacity:
+      typeof p.textOpacity === "number" &&
+      Number.isInteger(p.textOpacity) &&
+      p.textOpacity >= 1 &&
+      p.textOpacity <= 100
+        ? p.textOpacity
+        : DEFAULT_SUBTITLE_APPEARANCE.textOpacity,
+    backgroundColor:
+      typeof p.backgroundColor === "string" && /^#[0-9a-fA-F]{6}$/.test(p.backgroundColor)
+        ? p.backgroundColor
+        : DEFAULT_SUBTITLE_APPEARANCE.backgroundColor,
+    backgroundStyle: VALID_BG_STYLES.has(p.backgroundStyle as string)
+      ? (p.backgroundStyle as SubtitleAppearance["backgroundStyle"])
+      : DEFAULT_SUBTITLE_APPEARANCE.backgroundStyle,
+    backgroundOpacity:
+      typeof p.backgroundOpacity === "number" &&
+      p.backgroundOpacity >= 0 &&
+      p.backgroundOpacity <= 100
+        ? p.backgroundOpacity
+        : DEFAULT_SUBTITLE_APPEARANCE.backgroundOpacity,
+    textOutline:
+      typeof p.textOutline === "boolean" ? p.textOutline : DEFAULT_SUBTITLE_APPEARANCE.textOutline,
+    textOutlineColor:
+      typeof p.textOutlineColor === "string" && /^#[0-9a-fA-F]{6}$/.test(p.textOutlineColor)
+        ? p.textOutlineColor
+        : DEFAULT_SUBTITLE_APPEARANCE.textOutlineColor,
+    position: VALID_POSITIONS.has(p.position as string)
+      ? (p.position as SubtitleAppearance["position"])
+      : DEFAULT_SUBTITLE_APPEARANCE.position,
+  };
 }
 
 // ─── Style Computation ──────────────────────────────────────────────────────

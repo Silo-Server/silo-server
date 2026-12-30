@@ -1,4 +1,4 @@
-import { useMemo, useRef, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
 import { RotateCcw, X } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { usePercentDraft } from "@/hooks/usePercentDraft";
@@ -10,7 +10,6 @@ import {
   FONT_FAMILY_OPTIONS,
   FONT_SIZE_OPTIONS,
   POSITION_OPTIONS,
-  computeSubtitleStyles,
   type SubtitleAppearance,
 } from "@/lib/subtitleAppearance";
 import {
@@ -19,7 +18,23 @@ import {
   type SubtitleBrightness,
   type SubtitleDynamicRange,
 } from "@/lib/subtitleBrightness";
+import {
+  isMoved,
+  subtitlePlaceText,
+  UNMOVED,
+  type DrawnSubtitle,
+  type SubtitlePlace,
+} from "@/lib/subtitlePosition";
+import {
+  SubtitlePlaceReset,
+  SubtitlePlaceStepper,
+} from "@/components/settings/SubtitlePositionControls";
+import { SubtitlePreviewText } from "@/components/settings/SubtitlePreviewText";
+import { usePreviewedSubtitle } from "@/hooks/usePreviewedSubtitle";
 import { isImeComposing } from "@/lib/imeComposition";
+
+const STEP_BUTTON =
+  "inline-flex h-9 min-w-9 items-center justify-center rounded-full bg-white/[0.06] text-white/75 transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none ";
 
 export interface SubtitleAppearancePanelViewProps {
   /** Whether the panel is open. */
@@ -32,6 +47,14 @@ export interface SubtitleAppearancePanelViewProps {
    * expected to feed the next value back via `value` (optimistic OK).
    */
   onChange: (patch: Partial<SubtitleAppearance>) => void;
+  /** Where the text was moved to on the device. A preset picked takes it back. */
+  place?: SubtitlePlace;
+  /** Moves the text; without it only the presets show. */
+  onPlaceChange?: (place: SubtitlePlace) => void;
+  /** Why the subtitles on screen can't be moved. */
+  moveBlockedReason?: string;
+  /** Where the player draws its text. Elsewhere steps start from the preview's. */
+  drawn?: DrawnSubtitle;
   brightnessSupported?: boolean;
   brightness?: SubtitleBrightness;
   brightnessDisabled?: boolean;
@@ -66,6 +89,10 @@ export function SubtitleAppearancePanelView({
   open,
   value,
   onChange,
+  place = UNMOVED,
+  onPlaceChange,
+  moveBlockedReason,
+  drawn: drawnInPlayer,
   brightnessSupported,
   brightness = DEFAULT_SUBTITLE_BRIGHTNESS,
   brightnessDisabled,
@@ -89,7 +116,9 @@ export function SubtitleAppearancePanelView({
     hdr: t("web.settings.subtitlePanel.brightnessHdr"),
     dolbyVision: t("web.settings.subtitlePanel.brightnessDolbyVision"),
   };
-  const previewStyles = useMemo(() => computeSubtitleStyles(value), [value]);
+  const previewed = usePreviewedSubtitle(value.position);
+  const drawn = drawnInPlayer ?? previewed.drawn;
+  const moveLabelId = useId();
 
   // Escape, a press outside the panel, and the × button all close through
   // here. Blur first: the panel unmounts on close, and React does not
@@ -150,7 +179,7 @@ export function SubtitleAppearancePanelView({
             </div>
 
             {/* Live preview */}
-            <div className="relative mx-5 mt-5 flex h-28 items-center justify-center overflow-hidden rounded-lg border border-white/[0.06] bg-[linear-gradient(135deg,#1f2937_0%,#0b0f1a_60%,#1e293b_100%)]">
+            <div className="relative mx-auto mt-5 aspect-video h-[min(12rem,24vh)] max-w-[calc(100%-2.5rem)] overflow-hidden rounded-lg border border-white/[0.06] bg-[linear-gradient(135deg,#1f2937_0%,#0b0f1a_60%,#1e293b_100%)]">
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0 opacity-[0.12] mix-blend-overlay"
@@ -159,28 +188,20 @@ export function SubtitleAppearancePanelView({
                   backgroundSize: "3px 3px",
                 }}
               />
-              <div
-                className="absolute inset-x-0 flex flex-col items-center gap-1 px-4 text-center"
-                style={{
-                  ...previewStyles.containerStyle,
-                  filter: brightnessSupported
+              <SubtitlePreviewText
+                settings={value}
+                place={place}
+                onMeasure={previewed.setMeasured}
+                filter={
+                  brightnessSupported
                     ? subtitleBrightnessFilter(brightness[activeDynamicRange ?? "sdr"])
-                    : undefined,
-                }}
-              >
-                <span
-                  className="inline-block rounded px-3 py-1 leading-snug"
-                  style={{ ...previewStyles.cueStyle, whiteSpace: "pre-line" }}
-                >
-                  {t("web.settings.subtitlePanel.previewLine1")}
-                </span>
-                <span
-                  className="inline-block rounded px-3 py-1 leading-snug"
-                  style={{ ...previewStyles.cueStyle, whiteSpace: "pre-line" }}
-                >
-                  {t("web.settings.subtitlePanel.previewLine2")}
-                </span>
-              </div>
+                    : undefined
+                }
+                lines={[
+                  t("web.settings.subtitlePanel.previewLine1"),
+                  t("web.settings.subtitlePanel.previewLine2"),
+                ]}
+              />
             </div>
 
             {/* Scrollable body */}
@@ -292,10 +313,41 @@ export function SubtitleAppearancePanelView({
                 <Row label={t("web.settings.subtitlePanel.vertical")}>
                   <PillGroup
                     options={POSITION_OPTIONS}
-                    value={value.position}
+                    value={isMoved(place) ? null : value.position}
                     onChange={(v) => onChange({ position: v })}
                   />
                 </Row>
+                {onPlaceChange && (
+                  <>
+                    {(["height", "horizontal"] as const).map((axis) => (
+                      <Row
+                        key={axis}
+                        label={t(`web.subtitles.move.${axis}`)}
+                        labelId={`${moveLabelId}-${axis}`}
+                      >
+                        <SubtitlePlaceStepper
+                          axis={axis}
+                          place={place}
+                          drawn={drawn}
+                          onChange={onPlaceChange}
+                          disabled={Boolean(moveBlockedReason)}
+                          labelId={`${moveLabelId}-${axis}`}
+                          buttonClassName={STEP_BUTTON}
+                        />
+                      </Row>
+                    ))}
+                    <Row label={subtitlePlaceText(t, place, value.position)}>
+                      <SubtitlePlaceReset
+                        place={place}
+                        onChange={onPlaceChange}
+                        className={`${STEP_BUTTON} px-3 text-[0.8125rem]`}
+                      />
+                    </Row>
+                    <p className="text-[0.8125rem] text-white/65">
+                      {moveBlockedReason ?? t("web.subtitles.move.deviceNote")}
+                    </p>
+                  </>
+                )}
               </Section>
             </div>
 
@@ -338,10 +390,20 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+function Row({
+  label,
+  labelId,
+  children,
+}: {
+  label: string;
+  labelId?: string;
+  children: ReactNode;
+}) {
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
-      <div className="text-[0.8125rem] text-white/80 sm:w-24 sm:shrink-0">{label}</div>
+      <div id={labelId} className="text-[0.8125rem] text-white/80 sm:w-24 sm:shrink-0">
+        {label}
+      </div>
       <div className="min-w-0 flex-1">{children}</div>
     </div>
   );
@@ -362,7 +424,8 @@ function PillGroup<T extends string>({
   onChange,
 }: {
   options: readonly PillOption<T>[];
-  value: T;
+  /** Null when none of the options is the current one. */
+  value: T | null;
   onChange: (v: T) => void;
 }) {
   return (

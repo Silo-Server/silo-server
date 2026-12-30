@@ -6,10 +6,15 @@ import {
   Check,
   Languages,
   Minus,
+  Move,
   Plus,
+  RotateCcw,
   SlidersHorizontal,
 } from "lucide-react";
 import { useT, type MessageKey } from "@/i18n";
+import { POSITION_OPTIONS } from "@/lib/subtitleAppearance";
+import { isMoved, subtitlePlaceText } from "@/lib/subtitlePosition";
+import { moveBlockedText, type SubtitleMoveRow } from "../hooks/useSubtitleMove";
 import type { PlayerAudioTrack, PlayerSubtitleInfo } from "../types";
 import type { PlayerConfig } from "../context/PlayerConfigContext";
 import { SubtitleSearchModal } from "./SubtitleSearchModal";
@@ -40,6 +45,8 @@ interface SubtitleMenuProps {
   onSelect: (index: number | null) => void;
   delayMs: number;
   onDelayChange: (ms: number) => void;
+  /** Where the subtitles go; absent while there are none to place. */
+  move?: SubtitleMoveRow;
   preferredSubtitleLanguage?: string | null;
   mediaFileId?: number;
   playerConfig?: PlayerConfig;
@@ -75,6 +82,7 @@ export function SubtitleMenu({
   onSelect,
   delayMs,
   onDelayChange,
+  move,
   preferredSubtitleLanguage,
   mediaFileId,
   playerConfig,
@@ -405,6 +413,88 @@ export function SubtitleMenu({
                   : t("web.subtitles.menu.generateWithAi")}
               </button>
             )}
+            {move && (
+              <div
+                role="group"
+                aria-label={t("web.settings.subtitlePanel.position")}
+                className="flex flex-wrap items-center gap-1.5 px-3 py-2"
+              >
+                {POSITION_OPTIONS.map((option) => {
+                  const current = !isMoved(move.place) && move.position === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      role="menuitemradio"
+                      type="button"
+                      aria-checked={current}
+                      aria-disabled={move.fixedTrack}
+                      className="hud-mini-btn aria-checked:bg-white! aria-checked:text-black! aria-disabled:cursor-default aria-disabled:opacity-60"
+                      onClick={() => {
+                        if (!move.fixedTrack) move.pickPreset(option.value);
+                      }}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+                {/* The row below says so where moving is offered. */}
+                {move.fixedTrack && !(move.canMove && move.blocked === "track") && (
+                  <span className="hud-item-secondary w-full">{moveBlockedText(t, "track")}</span>
+                )}
+              </div>
+            )}
+            {move?.canMove && (
+              <button
+                role="menuitem"
+                type="button"
+                className="hud-item aria-disabled:cursor-default aria-disabled:opacity-60"
+                aria-disabled={move.blocked !== null}
+                onClick={() => {
+                  if (move.blocked) return;
+                  setOpen(false);
+                  move.begin(triggerRef.current);
+                }}
+              >
+                <span aria-hidden="true" className="hud-item-icon">
+                  <Move />
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <span>{t("web.subtitles.move.title")}</span>
+                    {!move.blocked && (
+                      <span className="hud-item-secondary">
+                        {subtitlePlaceText(t, move.place, move.position)}
+                      </span>
+                    )}
+                  </span>
+                  <span className="hud-item-secondary">
+                    {move.blocked
+                      ? moveBlockedText(t, move.blocked)
+                      : t("web.subtitles.move.deviceNote")}
+                  </span>
+                </span>
+              </button>
+            )}
+            {/* Kept while there is nothing to reset: the menu grows upwards, so
+                a row that goes would move the presets away from a second click. */}
+            {move?.canMove && (
+              <button
+                role="menuitem"
+                type="button"
+                className="hud-item aria-disabled:cursor-default aria-disabled:opacity-60"
+                aria-disabled={!isMoved(move.place)}
+                onClick={() => {
+                  if (!isMoved(move.place)) return;
+                  setOpen(false);
+                  move.reset();
+                }}
+              >
+                <span aria-hidden="true" className="hud-item-icon">
+                  <RotateCcw />
+                </span>
+                {t("web.subtitles.move.reset")}
+              </button>
+            )}
             <button
               role="menuitem"
               type="button"
@@ -429,6 +519,7 @@ export function SubtitleMenu({
       <SubtitleAppearancePanel
         open={appearanceOpen}
         activeDynamicRange={activeDynamicRange}
+        onScreen={move}
         onClose={() => setAppearanceOpen(false)}
       />
 

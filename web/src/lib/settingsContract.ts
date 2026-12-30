@@ -9,7 +9,7 @@
  */
 
 export const SETTINGS_API_VERSION = 1;
-export const SETTINGS_REVISION = 39;
+export const SETTINGS_REVISION = 40;
 
 export interface SettingSuggestedOption {
   value: string;
@@ -289,6 +289,8 @@ export const SETTING_KEYS = {
   PLAYER_SEEK_CACHE_ENABLED: "player.seek_cache_enabled",
   /** Default sleep timer */
   PLAYER_SLEEP_TIMER_DEFAULT_MINUTES: "player.sleep_timer_default_minutes",
+  /** Subtitle place */
+  PLAYER_SUBTITLE_PLACE: "player.subtitle_place",
   /** Subtitle sync offset */
   PLAYER_SUBTITLE_SYNC_MS: "player.subtitle_sync_ms",
   /** Video sizing */
@@ -1294,6 +1296,22 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     unit: "minutes",
     minimum: 0,
     maximum: 240,
+  },
+  "player.subtitle_place": {
+    key: "player.subtitle_place",
+    type: "object",
+    nullable: true,
+    persistence: "remote",
+    introducedIn: 40,
+    scopes: ["profile_device"],
+    scopeIntroducedIn: [40],
+    resolutionOrder: ["profile_device", "default"],
+    defaultValue: null,
+    label: "Subtitle place",
+    description: "Where subtitles were moved to on this device.",
+    category: "player",
+    control: "panel",
+    platforms: ["web", "ios", "tvos", "macos", "android", "android_tv"],
   },
   "player.subtitle_sync_ms": {
     key: "player.subtitle_sync_ms",

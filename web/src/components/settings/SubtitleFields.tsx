@@ -25,6 +25,12 @@ import {
   POSITION_OPTIONS,
 } from "@/lib/subtitleAppearance";
 import type { SubtitleAppearance } from "@/lib/subtitleAppearance";
+import { subtitlePlaceText, type DrawnSubtitle, type SubtitlePlace } from "@/lib/subtitlePosition";
+import {
+  SubtitlePlaceReset,
+  SubtitlePlaceStepper,
+} from "@/components/settings/SubtitlePositionControls";
+import { buttonVariants } from "@/components/ui/button";
 
 interface ColorPaletteProps {
   colors: { hex: string; label: string }[];
@@ -216,13 +222,7 @@ export function SubtitleBehaviorFields({
   );
 }
 
-export function SubtitlePreview({
-  settings,
-  filter,
-}: {
-  settings: SubtitleAppearance;
-  filter?: string;
-}) {
+export function SubtitlePreview({ settings }: { settings: SubtitleAppearance }) {
   const t = useT();
   const { containerStyle, cueStyle } = computeSubtitleStyles(settings);
   return (
@@ -232,10 +232,7 @@ export function SubtitlePreview({
     >
       <div
         className="absolute inset-x-0 z-10 flex flex-col items-center gap-1"
-        style={{
-          ...containerStyle,
-          filter,
-        }}
+        style={containerStyle}
       >
         <span
           className="inline-block rounded px-3 py-1 text-center leading-snug"
@@ -261,6 +258,11 @@ interface StyleProps {
 
 export function SubtitleTextFields({ settings, update }: StyleProps) {
   const t = useT();
+  // A stored font only another client has is listed under its own name, so
+  // every font here can be picked over it.
+  const fonts = FONT_FAMILY_OPTIONS.some((option) => option.value === settings.fontFamily)
+    ? FONT_FAMILY_OPTIONS
+    : [{ value: settings.fontFamily, label: settings.fontFamily }, ...FONT_FAMILY_OPTIONS];
   const usesTextOutline = settings.textOutline || settings.backgroundStyle === "outline";
   return (
     <>
@@ -296,7 +298,7 @@ export function SubtitleTextFields({ settings, update }: StyleProps) {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {FONT_FAMILY_OPTIONS.map((option) => (
+              {fonts.map((option) => (
                 <SelectItem key={option.value} value={option.value}>
                   {option.label}
                 </SelectItem>
@@ -362,7 +364,17 @@ export function SubtitleTextFields({ settings, update }: StyleProps) {
   );
 }
 
-export function SubtitleBackgroundFields({ settings, update }: StyleProps) {
+export function SubtitleBackgroundFields({
+  settings,
+  update,
+  moved = false,
+  placeUnread = false,
+}: StyleProps & {
+  /** The text was moved on this device, so no preset is the current one. */
+  moved?: boolean;
+  /** It may have been moved, so the preset shown can be picked again. */
+  placeUnread?: boolean;
+}) {
   const t = useT();
   const isBoxStyle = settings.backgroundStyle === "box";
   return (
@@ -422,11 +434,17 @@ export function SubtitleBackgroundFields({ settings, update }: StyleProps) {
       <SettingRow label={t("web.settings.subtitleAppearance.background.position")}>
         {({ id, descriptionId }) => (
           <Select
-            value={settings.position}
+            value={moved || placeUnread ? "" : settings.position}
             onValueChange={(value) => update("position", value as SubtitleAppearance["position"])}
           >
             <SelectTrigger id={id} aria-describedby={descriptionId} className="w-full sm:w-48">
-              <SelectValue />
+              <SelectValue
+                placeholder={
+                  moved
+                    ? t("web.subtitles.move.moved")
+                    : POSITION_OPTIONS.find(({ value }) => value === settings.position)?.label
+                }
+              />
             </SelectTrigger>
             <SelectContent>
               {POSITION_OPTIONS.map((option) => (
@@ -436,6 +454,60 @@ export function SubtitleBackgroundFields({ settings, update }: StyleProps) {
               ))}
             </SelectContent>
           </Select>
+        )}
+      </SettingRow>
+    </>
+  );
+}
+
+const STEP_BUTTON = buttonVariants({ variant: "outline", size: "icon-sm" });
+
+/** Moves subtitles off their preset on one device. */
+export function SubtitlePositionFields({
+  position,
+  place,
+  drawn,
+  onChange,
+}: {
+  position: SubtitleAppearance["position"];
+  place: SubtitlePlace;
+  /** Where the text is drawn in a player on this screen held sideways. */
+  drawn: DrawnSubtitle;
+  onChange: (place: SubtitlePlace) => void;
+}) {
+  const t = useT();
+  return (
+    <>
+      {(["height", "horizontal"] as const).map((axis) => (
+        <SettingRow key={axis} label={t(`web.subtitles.move.${axis}`)} labelForControl={false}>
+          {({ labelId }) => (
+            <SubtitlePlaceStepper
+              axis={axis}
+              place={place}
+              drawn={drawn}
+              onChange={onChange}
+              labelId={labelId}
+              buttonClassName={STEP_BUTTON}
+            />
+          )}
+        </SettingRow>
+      ))}
+      <SettingRow
+        label={t("web.subtitles.move.title")}
+        description={t("web.subtitles.move.deviceNote")}
+        labelForControl={false}
+      >
+        {() => (
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-muted-foreground text-sm">
+              {subtitlePlaceText(t, place, position)}
+            </span>
+            <SubtitlePlaceReset
+              place={place}
+              onChange={onChange}
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            />
+          </div>
         )}
       </SettingRow>
     </>

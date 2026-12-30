@@ -3845,6 +3845,18 @@
       "value": "⟦Đéƒåûļţ šļééþ ţîɱéŕ~~~~~~~~⟧"
     }
   ],
+  "settingsManifest.player.subtitle_place.description": [
+    {
+      "type": 0,
+      "value": "⟦Ŵĥéŕé šûƀţîţļéš ŵéŕé ɱöṽéđ ţö öñ ţĥîš đéṽîçé.~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "settingsManifest.player.subtitle_place.label": [
+    {
+      "type": 0,
+      "value": "⟦Šûƀţîţļé þļåçé~~~~~~⟧"
+    }
+  ],
   "settingsManifest.player.subtitle_sync_ms.description": [
     {
       "type": 0,
@@ -199750,6 +199762,194 @@
     {
       "type": 0,
       "value": "~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.clearFailed": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé þöšîţîöñ ŵåš šåṽéđ, ƀûţ ţĥéšé šûƀţîţļéš åŕé šţîļļ ɱöṽéđ öñ ţĥîš đéṽîçé. Ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.deviceNote": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽîñĝ šûƀţîţļéš öñļý åƒƒéçţš ţĥîš đéṽîçé.~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.down": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽé đöŵñ~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.height": [
+    {
+      "type": 0,
+      "value": "⟦Ĥéîĝĥţ~~~⟧"
+    }
+  ],
+  "web.subtitles.move.hint": [
+    {
+      "type": 0,
+      "value": "⟦Đŕåĝ ţĥé šûƀţîţļéš öŕ ûšé ţĥé åŕŕöŵš~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.horizontal": [
+    {
+      "type": 0,
+      "value": "⟦Ļéƒţ åñđ ŕîĝĥţ~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.left": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽé ļéƒţ~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.moved": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽéđ~~⟧"
+    }
+  ],
+  "web.subtitles.move.reset": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéšéţ þöšîţîöñ~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.resetFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ ŕéšéţ ţĥé šûƀţîţļé þöšîţîöñ.~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.right": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽé ŕîĝĥţ~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.sample": [
+    {
+      "type": 0,
+      "value": "⟦Šûƀţîţļéš ŵîļļ åþþéåŕ ĥéŕé~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.saveFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ šåṽé ţĥé šûƀţîţļé þöšîţîöñ.~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.title": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽé šûƀţîţļéš~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.unavailableOutput": [
+    {
+      "type": 0,
+      "value": "⟦Çåñ’ţ ɱöṽé šûƀţîţļéš öñ ţĥîš šçŕééñ~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.unavailableTrack": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥéšé šûƀţîţļéš ĥåṽé å ƒîẋéđ þļåçé~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.up": [
+    {
+      "type": 0,
+      "value": "⟦Ṁöṽé ûþ~~~⟧"
+    }
+  ],
+  "web.subtitles.move.valueHeight": [
+    {
+      "type": 0,
+      "value": "⟦Ĥéîĝĥţ "
+    },
+    {
+      "type": 1,
+      "value": "height"
+    },
+    {
+      "type": 0,
+      "value": "~~~⟧"
+    }
+  ],
+  "web.subtitles.move.valueLeft": [
+    {
+      "type": 0,
+      "value": "⟦Ĥéîĝĥţ "
+    },
+    {
+      "type": 1,
+      "value": "height"
+    },
+    {
+      "type": 0,
+      "value": ", ļéƒţ "
+    },
+    {
+      "type": 1,
+      "value": "steps"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~⟧"
+    }
+  ],
+  "web.subtitles.move.valueOnlyLeft": [
+    {
+      "type": 0,
+      "value": "⟦Ļéƒţ "
+    },
+    {
+      "type": 1,
+      "value": "steps"
+    },
+    {
+      "type": 0,
+      "value": "~~⟧"
+    }
+  ],
+  "web.subtitles.move.valueOnlyRight": [
+    {
+      "type": 0,
+      "value": "⟦Ŕîĝĥţ "
+    },
+    {
+      "type": 1,
+      "value": "steps"
+    },
+    {
+      "type": 0,
+      "value": "~~~⟧"
+    }
+  ],
+  "web.subtitles.move.valueRight": [
+    {
+      "type": 0,
+      "value": "⟦Ĥéîĝĥţ "
+    },
+    {
+      "type": 1,
+      "value": "height"
+    },
+    {
+      "type": 0,
+      "value": ", ŕîĝĥţ "
+    },
+    {
+      "type": 1,
+      "value": "steps"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~⟧"
     }
   ],
   "web.subtitles.quotaWindow.day": [

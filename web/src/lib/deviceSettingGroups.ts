@@ -66,6 +66,7 @@ const EXPLICIT_GROUPS: Partial<Record<string, DeviceSettingGroupId>> = {
   "playback.show_forced_subtitles": "subtitles",
   "playback.subtitle_appearance": "subtitles",
   "playback.subtitle_brightness": "subtitles",
+  "player.subtitle_place": "subtitles",
   "playback.preferred_quality": "picture",
   "playback.max_bitrate_kbps": "picture",
   "playback.cellular_preferred_quality": "picture",

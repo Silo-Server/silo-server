@@ -121,3 +121,28 @@ export async function deleteAdminSettingValue(
   });
   current(authority);
 }
+
+/** Stores or clears several values together, all or none. */
+export async function changeAdminSettingValues(
+  userId: number,
+  changes: readonly ({ key: string; identity: AdminSettingIdentity } & (
+    | { value: unknown }
+    | { delete: true }
+  ))[],
+  authority = captureAdminSettingAuthority(),
+) {
+  current(authority);
+  await v2("PUT /api/v2/admin/users/{id}/settings/values/batch", {
+    path: { id: String(userId) },
+    body: {
+      entries: changes.map(({ key, identity, ...change }) => ({
+        key,
+        ...query(identity),
+        ...change,
+      })),
+    },
+    profileContext: authority,
+    retryAuthentication: false,
+  });
+  current(authority);
+}

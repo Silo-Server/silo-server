@@ -3809,6 +3809,18 @@
       "value": "\u200F\u202EDefault sleep timer\u202C"
     }
   ],
+  "settingsManifest.player.subtitle_place.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWhere subtitles were moved to on this device.\u202C"
+    }
+  ],
+  "settingsManifest.player.subtitle_place.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitle place\u202C"
+    }
+  ],
   "settingsManifest.player.subtitle_sync_ms.description": [
     {
       "type": 0,
@@ -193194,6 +193206,174 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.subtitles.move.clearFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe position was saved, but these subtitles are still moved on this device. Try again.\u202C"
+    }
+  ],
+  "web.subtitles.move.deviceNote": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMoving subtitles only affects this device.\u202C"
+    }
+  ],
+  "web.subtitles.move.down": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMove down\u202C"
+    }
+  ],
+  "web.subtitles.move.height": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHeight\u202C"
+    }
+  ],
+  "web.subtitles.move.hint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDrag the subtitles or use the arrows\u202C"
+    }
+  ],
+  "web.subtitles.move.horizontal": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELeft and right\u202C"
+    }
+  ],
+  "web.subtitles.move.left": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMove left\u202C"
+    }
+  ],
+  "web.subtitles.move.moved": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMoved\u202C"
+    }
+  ],
+  "web.subtitles.move.reset": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReset position\u202C"
+    }
+  ],
+  "web.subtitles.move.resetFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t reset the subtitle position.\u202C"
+    }
+  ],
+  "web.subtitles.move.right": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMove right\u202C"
+    }
+  ],
+  "web.subtitles.move.sample": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitles will appear here\u202C"
+    }
+  ],
+  "web.subtitles.move.saveFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t save the subtitle position.\u202C"
+    }
+  ],
+  "web.subtitles.move.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMove subtitles\u202C"
+    }
+  ],
+  "web.subtitles.move.unavailableOutput": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECan’t move subtitles on this screen\u202C"
+    }
+  ],
+  "web.subtitles.move.unavailableTrack": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThese subtitles have a fixed place\u202C"
+    }
+  ],
+  "web.subtitles.move.up": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMove up\u202C"
+    }
+  ],
+  "web.subtitles.move.valueHeight": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHeight \u202C"
+    },
+    {
+      "type": 1,
+      "value": "height"
+    }
+  ],
+  "web.subtitles.move.valueLeft": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHeight \u202C"
+    },
+    {
+      "type": 1,
+      "value": "height"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, left \u202C"
+    },
+    {
+      "type": 1,
+      "value": "steps"
+    }
+  ],
+  "web.subtitles.move.valueOnlyLeft": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELeft \u202C"
+    },
+    {
+      "type": 1,
+      "value": "steps"
+    }
+  ],
+  "web.subtitles.move.valueOnlyRight": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERight \u202C"
+    },
+    {
+      "type": 1,
+      "value": "steps"
+    }
+  ],
+  "web.subtitles.move.valueRight": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EHeight \u202C"
+    },
+    {
+      "type": 1,
+      "value": "height"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, right \u202C"
+    },
+    {
+      "type": 1,
+      "value": "steps"
     }
   ],
   "web.subtitles.quotaWindow.day": [

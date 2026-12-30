@@ -240,6 +240,9 @@ vi.mock("@/hooks/queries/subtitleBrightness", () => ({
 vi.mock("../hooks/useSubtitleAppearance", () => ({
   useSubtitleAppearance: () => ({
     settings: { position: "bottom", fontSize: "large" },
+    place: {},
+    canMove: false,
+    save: vi.fn(),
     containerStyle: {},
     cueStyle: {},
   }),

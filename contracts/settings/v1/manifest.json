@@ -1,6 +1,6 @@
 {
   "api_version": 1,
-  "revision": 39,
+  "revision": 40,
   "option_sets": {
     "playback_audio_languages": {
       "type": "language_tag",
@@ -965,6 +965,21 @@
       "description": "Shift subtitles earlier or later for this profile. A device can keep its own offset.",
       "recommended_control": "slider",
       "notes": "Revision 19 adds the profile scope, so the offset follows the profile to every device like the other subtitle display settings, and adds the web client. A device value still wins on that device. Clients write the profile scope only when the server reports manifest revision 19 or later; older servers reject it."
+    },
+    {
+      "key": "player.subtitle_place",
+      "introduced_in": 40,
+      "persistence": "remote",
+      "allowed_scopes": ["profile_device"],
+      "resolution_order": ["profile_device", "default"],
+      "value_schema": { "type": "object", "schema_ref": "subtitle-place.json", "nullable": true },
+      "default_value": null,
+      "platforms": ["web", "ios", "tvos", "macos", "android", "android_tv"],
+      "category": "player",
+      "label": "Subtitle place",
+      "description": "Where subtitles were moved to on this device.",
+      "recommended_control": "panel",
+      "notes": "Revision 40 adds the place someone moved subtitles to on one device. No row and null both mean not moved: the position in playback.subtitle_appearance then decides, as it does in clients that predate this key. Moving writes only this key, and resetting deletes the row; clients never write null. Choosing a preset writes the appearance and deletes the row in one batch. Kept apart from playback.subtitle_appearance so a move stays on the screen it was made for and older clients that rewrite the appearance cannot drop it. Clients neither read nor write the key below manifest revision 40."
     },
     {
       "key": "player.video_gravity",

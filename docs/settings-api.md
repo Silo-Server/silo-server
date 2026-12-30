@@ -854,6 +854,37 @@ offers the same Automatic and Direct only choice as iOS, macOS, Android and Andr
 values, scope and default are unchanged. `platforms` only tells a client whether to show a
 control. Enrollment never read it and accepts either connection path from any device.
 
+Manifest revision 40 adds `player.subtitle_place`: where someone moved text subtitles to on one
+device. It allows only the `profile_device` scope and defaults to `null`, which means not moved.
+A value is an object with at least one of two integers:
+
+| Property    | Range     | Absent means                                                          |
+| ----------- | --------- | --------------------------------------------------------------------- |
+| `positionX` | -20 to 20 | `0`, centred                                                          |
+| `positionY` | 0 to 100  | `position` in `playback.subtitle_appearance` still decides the height |
+
+The film's shape and zoom play no part in either. `positionX` shifts the centre of the text in
+percent of the width of the largest centred 16:9 rectangle that fits the player, less any part
+outside the device's safe area. Positive is right, in right-to-left interfaces too. `positionY`
+places the whole text over the full height of the player, black bars and safe area included: at `0`
+it touches the bottom edge and at `100` the top edge. After a turn of the phone or a resize the text
+keeps its place on the screen, not on the film. Controls that lift the text for a while don't change
+the value. An empty object, another property, or a value that is out of range,
+a fraction or a string is refused with `422` like any other invalid value.
+
+- Moving subtitles writes only this key, never `position`. Leave out a `positionX` of 0, and delete
+  the row when neither coordinate remains. Never write `null`. A stored `null` means not moved.
+- Resetting the place deletes the row, and the text returns to the preset. An absent row counts as
+  reset.
+- Choosing `position` `bottom`, `lower-third` or `top` for text subtitles writes the appearance and
+  deletes this device's row in one `PUT /api/v2/settings/values/batch` (the administrator batch for
+  a managed device), so both change or neither does.
+- Picture subtitles and live TV captions follow `position` only.
+
+Servers below revision 40 don't know the key, so a client offers the controls, and reads or writes
+the key, only once it has read a `manifest_revision` of at least 40. Older clients ignore the place
+and draw the preset.
+
 ### Explicit values
 
 Use the explicit operations to edit or clear one scope, without resolving

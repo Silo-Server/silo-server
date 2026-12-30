@@ -18,6 +18,7 @@ import { formatTime } from "../utils/formatTime";
 import { VolumeControl } from "./VolumeControl";
 import { QualityMenu } from "./QualityMenu";
 import { SubtitleMenu } from "./SubtitleMenu";
+import type { SubtitleMoveRow } from "../hooks/useSubtitleMove";
 import { AudioTrackMenu } from "./AudioTrackMenu";
 import { ChaptersMenu } from "./ChaptersMenu";
 import type {
@@ -98,6 +99,7 @@ interface PlayerControlsProps {
   onSubtitleSelect: (index: number | null) => void;
   subtitleDelayMs: number;
   onSubtitleDelayChange: (ms: number) => void;
+  subtitleMove?: SubtitleMoveRow;
   preferredSubtitleLanguage?: string | null;
   mediaFileId?: number;
   playerConfig?: PlayerConfig;
@@ -219,6 +221,7 @@ export function PlayerControls({
   onSubtitleSelect,
   subtitleDelayMs,
   onSubtitleDelayChange,
+  subtitleMove,
   preferredSubtitleLanguage,
   mediaFileId,
   playerConfig,
@@ -428,6 +431,7 @@ export function PlayerControls({
       onSelect={onSubtitleSelect}
       delayMs={subtitleDelayMs}
       onDelayChange={onSubtitleDelayChange}
+      move={subtitleMove}
       mediaFileId={mediaFileId}
       playerConfig={playerConfig}
       onRefreshSubtitles={onRefreshSubtitles}

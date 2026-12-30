@@ -22,6 +22,7 @@ const (
 	keyPreferredQuality   = "playback.preferred_quality"
 	keySubtitleAppearance = "playback.subtitle_appearance"
 	keySubtitleMode       = "playback.subtitle_mode"
+	keySubtitlePlace      = "player.subtitle_place"
 
 	jsonNull = "null"
 )
@@ -499,5 +500,40 @@ func TestObjectSchemasAcceptTheShapesClientsStore(t *testing.T) {
 				t.Fatalf("%s was accepted", value)
 			}
 		})
+	}
+}
+
+// A subtitle place names at least one bounded integer coordinate and nothing
+// else. Null is what no row resolves to, so it stays storable.
+func TestSubtitlePlaceBounds(t *testing.T) {
+	manifest, err := Load()
+	if err != nil {
+		t.Fatalf("loading manifest: %v", err)
+	}
+	def, ok := manifest.Lookup(keySubtitlePlace)
+	if !ok {
+		t.Fatalf("%s is not registered", keySubtitlePlace)
+	}
+	for _, value := range []string{
+		`{"positionX":-20,"positionY":0}`,
+		`{"positionX":20,"positionY":100}`,
+		`{"positionX":1}`,
+		`{"positionY":50}`,
+		jsonNull,
+	} {
+		if err := def.ValueSchema.ValidateValue(json.RawMessage(value), objSchemas); err != nil {
+			t.Errorf("%s was rejected: %v", value, err)
+		}
+	}
+	for _, value := range []string{
+		`{}`, `[]`, `"top"`,
+		`{"positionX":-21}`, `{"positionX":21}`,
+		`{"positionY":-1}`, `{"positionY":101}`,
+		`{"positionX":1.5}`, `{"positionY":null}`, `{"positionY":"50"}`,
+		`{"positionY":50,"position":"top"}`,
+	} {
+		if err := def.ValueSchema.ValidateValue(json.RawMessage(value), objSchemas); err == nil {
+			t.Errorf("%s was accepted", value)
+		}
 	}
 }

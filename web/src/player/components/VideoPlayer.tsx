@@ -31,7 +31,6 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { createPortal } from "react-dom";
 import { PlayerCaptionContext } from "../context/PlayerCaptionContext";
 import type { ParsedCue } from "../utils/parseVTT";
 import { resolveSubtitleAutoSelect } from "../utils/subtitleSort";
@@ -82,6 +81,10 @@ import { brightnessForRange, subtitleBrightnessFilter } from "@/lib/subtitleBrig
 import { resolveWebSubtitleDynamicRange } from "../utils/subtitleDynamicRange";
 import { useSubtitleDelay } from "../hooks/useSubtitleDelay";
 import { useSubtitleLayout } from "../hooks/useSubtitleLayout";
+import { useSubtitleMove } from "../hooks/useSubtitleMove";
+import { useDockClearance } from "../hooks/useDockClearance";
+import { SubtitleOverlay } from "./SubtitleOverlay";
+import { isASSCodec, isBitmapCodec } from "../utils/subtitleCodecs";
 import { useSurfaceTap } from "../hooks/useSurfaceTap";
 import { focusIsByKeyboard } from "@/lib/keyboardFocus";
 import { computeSubtitleFontSize } from "@/lib/subtitleAppearance";
@@ -3118,7 +3121,10 @@ export function VideoPlayer({
   // Whether the player controls show. Their timers live with the rest of the
   // control visibility code below; it is declared here because the intro
   // prompt brings a timed-out offer back while the controls are up.
-  const [controlsVisible, setControlsVisible] = useState(true);
+  const [controlsShown, setControlsVisible] = useState(true);
+  // Moving the subtitles hides the controls until it is done.
+  const [movingSubtitles, setMovingSubtitles] = useState(false);
+  const controlsVisible = controlsShown && !movingSubtitles;
   const introKey = activeIntro
     ? `${sessionId}:${activeFileId ?? selectedVersion?.file_id ?? "unknown"}:${activeIntro.start}:${activeIntro.end}`
     : null;
@@ -4483,7 +4489,13 @@ export function VideoPlayer({
   }, []);
 
   // -- Subtitle appearance --
-  const { settings: subtitleSettings, containerStyle, cueStyle } = useSubtitleAppearance();
+  const {
+    settings: subtitleSettings,
+    cueStyle,
+    place: subtitlePlace,
+    canMove: canMoveSubtitles,
+    save: saveSubtitlePosition,
+  } = useSubtitleAppearance();
   // The same output queries the capability probe reads, without a second probe.
   const hdrOutput = useMediaQuery("(dynamic-range: high)");
   const hdrVideoOutput = useMediaQuery("(video-dynamic-range: high)");
@@ -4497,15 +4509,39 @@ export function VideoPlayer({
   });
   const activeBrightness = brightnessForRange(brightness, activeDynamicRange);
   const brightnessFilter = subtitleBrightnessFilter(activeBrightness);
+  const captionTarget = useContext(PlayerCaptionContext);
+  const activeSubtitleTrack =
+    activeSubtitleIndex !== null
+      ? (effectiveSubtitleTracks.find((track) => track.index === activeSubtitleIndex) ?? null)
+      : null;
+  const activeSubtitleCodec = activeSubtitleTrack?.codec;
+  const subtitleMove = useSubtitleMove({
+    position: subtitleSettings.position,
+    place: subtitlePlace,
+    canMove: canMoveSubtitles,
+    save: saveSubtitlePosition,
+    videoRef,
+    subtitlesOn: activeSubtitleIndex !== null,
+    fixedTrack:
+      isASSCodec(activeSubtitleCodec) ||
+      isBitmapCodec(activeSubtitleCodec) ||
+      (activeSubtitleTrack !== null && plan.subtitle.mode === "burn_in"),
+    captionsElsewhere: captionTarget !== null,
+    foreground: displayMode === "foreground",
+    interrupted:
+      error !== null || connectionStatus !== "connected" || !!watchTogether.replacementReason,
+    moving: movingSubtitles,
+    setMoving: setMovingSubtitles,
+    onDone: resetControlsTimer,
+  });
   const {
     positionStyle: subtitlePositionStyle,
     fontScale: subtitleFontScale,
     coverCrop,
     videoAspect,
-  } = useSubtitleLayout(containerRef, videoRef, subtitleSettings.position, videoFit);
+  } = useSubtitleLayout(containerRef, videoRef, subtitleMove.position, videoFit);
   // Scale cue text with the player window so subtitles stay proportionally
   // the same size as the window grows or shrinks.
-  const captionTarget = useContext(PlayerCaptionContext);
   const scaledCueStyle = useMemo(
     () => ({
       ...cueStyle,
@@ -4514,51 +4550,13 @@ export function VideoPlayer({
     [cueStyle, subtitleSettings.fontSize, subtitleFontScale],
   );
 
-  // How far the dock's top sits above the player's bottom edge, measured so
-  // bottom-anchored subtitles, the skip pill and the next-episode card can
-  // clear the controls while they show. It is the bar's height when the dock
-  // sits at the bottom; on a phone held upright the dock sits under the
-  // picture, and they must clear all of it. The .player-hud element is laid
-  // out even while the controls are faded out, so it is readable regardless.
-  const [dockClearance, setDockClearance] = useState(0);
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container || isDetached) return;
-    const hud = container.querySelector<HTMLElement>(".player-hud");
-    if (!hud) return;
-    const update = () => {
-      // Layout offsets, not client rects: the hidden HUD is translated. Its
-      // offset parent is the controls surface, which fills the player.
-      const surface = hud.offsetParent as HTMLElement | null;
-      setDockClearance(
-        surface
-          ? Math.max(hud.offsetHeight, surface.clientHeight - hud.offsetTop)
-          : hud.offsetHeight,
-      );
-    };
-    update();
-    const ro = new ResizeObserver(update);
-    ro.observe(hud);
-    ro.observe(container);
-    return () => ro.disconnect();
-    // videoAspect and videoFit move the upright-phone dock (Fill has none)
-    // without necessarily resizing anything the observer watches, so a change
-    // in either measures again.
-  }, [isDetached, isPlayerReady, displayMode, videoAspect, videoFit]);
+  const dockClearance = useDockClearance(
+    containerRef,
+    !isDetached,
+    `${isPlayerReady} ${displayMode} ${videoAspect} ${videoFit}`,
+  );
 
-  // Bottom-anchored cues rise to clear the control bar (plus a small gap) only
-  // while the bar is up and only in the main foreground player; top-anchored
-  // cues never collide with the bottom HUD, so they don't move.
   const SUBTITLE_HUD_GAP = 12;
-  const baseSubtitleBottomPx = (() => {
-    const raw = subtitlePositionStyle.bottom;
-    if (typeof raw === "number") return Number.isFinite(raw) ? raw : 0;
-    if (typeof raw === "string" && raw.endsWith("px")) {
-      const parsed = parseFloat(raw);
-      return Number.isFinite(parsed) ? parsed : 0;
-    }
-    return 0;
-  })();
   // How far up from the player's bottom the controls reach, plus a gap: the
   // bar's height, or on an upright phone the dock under the picture and
   // everything below it. PGS bitmaps carry their own position, so they clear
@@ -4566,10 +4564,6 @@ export function VideoPlayer({
   const subtitleHudInsetPx =
     displayMode === "foreground" && controlsVisible && dockClearance > 0
       ? dockClearance + SUBTITLE_HUD_GAP
-      : 0;
-  const subtitleLiftPx =
-    subtitleSettings.position !== "top"
-      ? Math.max(0, subtitleHudInsetPx - baseSubtitleBottomPx)
       : 0;
 
   // -- Subtitle cue matching --
@@ -4666,10 +4660,6 @@ export function VideoPlayer({
   // client does not decide that and does not translate ordinals for it — it
   // asks for the track by the server's own combined ordinal and the plan comes
   // back with `subtitle.mode === "burn_in"`.
-  const activeSubtitleTrack =
-    activeSubtitleIndex !== null
-      ? (effectiveSubtitleTracks.find((track) => track.index === activeSubtitleIndex) ?? null)
-      : null;
   const requestedSubtitleTrackChangeRef = useRef<string | null>(null);
   const lastPlanSubtitleRef = useRef({
     sessionId,
@@ -6677,42 +6667,19 @@ export function VideoPlayer({
           </div>
         )}
 
-      {/* Subtitle overlay — suppressed when JASSUB (ASS) is rendering; bitmap
-          tracks are drawn by the PGS canvas above or burned in by the server.
-          While the control bar is up, bottom-anchored cues rise just above it
-          (subtitleLiftPx) so they never overlap the HUD; they settle back when
-          it hides. z-[5] keeps cues below the controls layer (z-10) as a
-          safety, so any residual overlap tucks behind the bar rather than
-          painting on top of it. */}
-      {!isDetached &&
-        !isASSActive &&
-        activeCueTexts.length > 0 &&
-        (captionTarget ? (
-          createPortal(<span dir="auto">{activeCueTexts.join("\n")}</span>, captionTarget)
-        ) : (
-          <div
-            className="pointer-events-none absolute inset-x-0 z-[5] flex flex-col items-center gap-1"
-            style={{
-              ...containerStyle,
-              ...subtitlePositionStyle,
-              filter: brightnessFilter,
-              transform: `translateY(-${subtitleLiftPx}px)`,
-              transition: "transform 200ms ease",
-            }}
-          >
-            {activeCueTexts.map((text, i) => (
-              <span
-                key={i}
-                className="inline-block rounded px-3 py-1 text-center leading-snug"
-                // Each line takes its direction from its own text, so a Hebrew or
-                // Arabic line keeps its full stop at its left end.
-                style={{ ...scaledCueStyle, whiteSpace: "pre-line", unicodeBidi: "plaintext" }}
-              >
-                {text}
-              </span>
-            ))}
-          </div>
-        ))}
+      {/* Text subtitles — suppressed when JASSUB (ASS) is rendering; bitmap
+          tracks are drawn by the PGS canvas above or burned in by the server. */}
+      {!isDetached && !isASSActive && (
+        <SubtitleOverlay
+          cues={activeCueTexts}
+          move={subtitleMove}
+          positionStyle={subtitlePositionStyle}
+          cueStyle={scaledCueStyle}
+          filter={brightnessFilter}
+          hudInsetPx={subtitleHudInsetPx}
+          target={captionTarget}
+        />
+      )}
 
       {/* Intro skip / undo prompt */}
       {!isDetached && activeIntroPrompt && (
@@ -6794,6 +6761,7 @@ export function VideoPlayer({
           onSubtitleSelect={handleMenuSubtitleSelect}
           subtitleDelayMs={subtitleDelayMs}
           onSubtitleDelayChange={setSubtitleDelayMs}
+          subtitleMove={subtitleMove.row}
           mediaFileId={activeFileId ?? undefined}
           // Adding, generating or re-timing a subtitle changes the library
           // file for every later play of it. A channel offers none of them.

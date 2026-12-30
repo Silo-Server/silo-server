@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://silo-server.dev/contracts/settings/v1/schemas/subtitle-place.json",
+  "title": "Subtitle place",
+  "description": "Where text subtitles were moved to on one device. The film's shape and zoom play no part in the coordinates. Both properties are optional, but an object holds at least one: a place with neither is deleted instead.",
+  "type": "object",
+  "additionalProperties": false,
+  "minProperties": 1,
+  "properties": {
+    "positionX": {
+      "description": "Shift of the text's centre in percent of the width of the largest centred 16:9 rectangle that fits the player, less any part outside the device's safe area. Positive is right, in right-to-left interfaces too. Absent means 0, centred.",
+      "type": "integer",
+      "minimum": -20,
+      "maximum": 20
+    },
+    "positionY": {
+      "description": "Height of the whole text over the full height of the player, black bars and safe area included, from 0 (touching the bottom edge) to 100 (touching the top edge). Absent means the position in playback.subtitle_appearance decides the height.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    }
+  }
+}

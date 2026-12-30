@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { captureProfileRequestContext, StaleApiRequestContextError } from "@/api/client";
 import { adminAuthorityScope } from "@/api/v2/adminAuthority";
@@ -8,13 +8,18 @@ import { useOptionalAuth } from "@/hooks/useAuth";
 import { useT } from "@/i18n";
 import type { SubtitleBrightness, SubtitleDynamicRange } from "@/lib/subtitleBrightness";
 import { useSubtitleAppearanceSetting } from "@/hooks/queries/subtitleAppearance";
+import { useSubtitlePlaceDraft } from "@/hooks/useSubtitlePlaceDraft";
 import type { SubtitleAppearance } from "@/lib/subtitleAppearance";
+import { UNMOVED } from "@/lib/subtitlePosition";
+import { moveBlockedText, type SubtitleMoveRow } from "../hooks/useSubtitleMove";
 import { SubtitleAppearancePanelView } from "@/components/settings/SubtitleAppearancePanelView";
 import { SubtitleSettingsLoadError } from "@/components/settings/SubtitleSettingsLoadError";
 
 interface SubtitleAppearancePanelProps {
   open: boolean;
   activeDynamicRange?: SubtitleDynamicRange;
+  /** The subtitles on screen, if any. */
+  onScreen?: SubtitleMoveRow;
   onClose: () => void;
 }
 
@@ -27,6 +32,7 @@ export function SubtitleAppearancePanel(props: SubtitleAppearancePanelProps) {
 function ProfileAppearancePanel({
   open,
   activeDynamicRange,
+  onScreen,
   onClose,
 }: SubtitleAppearancePanelProps) {
   const t = useT();
@@ -55,6 +61,8 @@ function ProfileAppearancePanel({
 
   const {
     appearance,
+    place: savedPlace,
+    canMove,
     save,
     reset,
     isReady: appearanceReady,
@@ -63,18 +71,35 @@ function ProfileAppearancePanel({
   const canReset = appearanceReady && brightnessSetting.canReset;
   const loadFailure = appearanceLoadFailure ?? brightnessSetting.loadFailure;
 
+  // Steps come faster than saves, so the position goes through its own draft.
+  const saved = useMemo(
+    () => ({ position: appearance.position, place: savedPlace }),
+    [appearance.position, savedPlace],
+  );
+  const { position, place, move, pickPreset, discardPreset, flush } = useSubtitlePlaceDraft(
+    saved,
+    save,
+  );
+  const value = useMemo(() => ({ ...appearance, position }), [appearance, position]);
+  const fixed = onScreen?.fixedTrack === true;
+
   const update = useCallback(
     (patch: Partial<SubtitleAppearance>) => {
+      if (patch.position) {
+        pickPreset(patch.position, { keepPlace: fixed });
+        return;
+      }
       // Best effort: a failed tweak in the player leaves the previous value in
       // place and the next change retries, which beats interrupting playback
       // with an error dialog.
-      void save({ ...appearance, ...patch }).catch(() => undefined);
+      void save(patch).catch(() => undefined);
     },
-    [appearance, save],
+    [fixed, pickPreset, save],
   );
 
   function resetDefaults() {
     if (!canReset) return;
+    discardPreset();
     void reset().catch(() => undefined);
     if (!brightnessSetting.isSupported) return;
     let inherited = brightnessSetting.brightness;
@@ -96,14 +121,21 @@ function ProfileAppearancePanel({
   return (
     <SubtitleAppearancePanelView
       open={open}
-      value={appearance}
+      value={value}
+      place={fixed ? UNMOVED : place}
+      onPlaceChange={canMove ? move : undefined}
+      moveBlockedReason={onScreen?.blocked ? moveBlockedText(t, onScreen.blocked) : undefined}
       onChange={update}
       brightnessSupported={brightnessSetting.isSupported}
       brightness={brightnessDraft.value}
       brightnessDisabled={!brightnessSetting.isReady}
       activeDynamicRange={activeDynamicRange}
+      drawn={onScreen?.drawn}
       onBrightnessChange={updateBrightness}
-      onClose={onClose}
+      onClose={() => {
+        flush();
+        onClose();
+      }}
       resetDisabled={!canReset}
       loadFeedback={loadFailure && <SubtitleSettingsLoadError failure={loadFailure} />}
       onReset={resetDefaults}
