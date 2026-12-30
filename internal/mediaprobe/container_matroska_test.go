@@ -131,8 +131,16 @@ func TestAC3AlternateSyntax(t *testing.T) {
 	if !ok || s.BitRate != "192000" || s.ChannelLayout != "stereo" {
 		t.Fatalf("bitstream ID 6 read=%v %+v, want 192 kb/s stereo", ok, s)
 	}
+	commentary := bytes.Clone(frame)
+	commentary[5] |= 5
+	if _, ok := ac3Sample(bytes.NewReader(commentary), byteSpan{end: int64(len(frame))}); ok {
+		t.Error("read a commentary service, whose flags FFmpeg changes")
+	}
 	if !matchesAC3Box([]byte{0x0c, 0x11, 0x40}, s) {
 		t.Error("the MP4 box of the same stream doesn't match it")
+	}
+	if matchesAC3Box([]byte{0x0c, 0x91, 0x40}, s) {
+		t.Error("matched a box for the visually impaired, whose flags FFmpeg changes")
 	}
 }
 
@@ -195,6 +203,13 @@ func TestEAC3SampleRejectsAddbsiAtmosAndAcceptsPlainDDP(t *testing.T) {
 	frame[6] = 0x04
 	if _, ok := eac3Sample(bytes.NewReader(frame), byteSpan{0, int64(len(frame))}); ok {
 		t.Fatal("E-AC-3 frame with addbsie=1 (Atmos extension) was not deferred to FFprobe")
+	}
+	// Info metadata (0x08) names the service in its first three bits. FFmpeg changes the track's flags for commentary (5).
+	for service, want := range map[byte]bool{0: true, 5: false} {
+		frame[6] = 0x08 | service
+		if _, ok := eac3Sample(bytes.NewReader(frame), byteSpan{0, int64(len(frame))}); ok != want {
+			t.Fatalf("E-AC-3 service %d read=%v, want %v", service, ok, want)
+		}
 	}
 }
 

@@ -67,7 +67,8 @@ func (f *mkvProbeFile) readCluster(ctx context.Context, body byteSpan, cues []mk
 
 func (f *mkvProbeFile) allMediaTracksHaveFirst() bool {
 	for _, t := range f.tracks {
-		if t.entry.Type != matroska.TrackTypeSubtitle && t.first.end == 0 {
+		if t.entry.Type != matroska.TrackTypeSubtitle && t.first.end == 0 ||
+			t.entry.CodecID == "A_AC3" && t.ac3Blocks < ac3OpeningBlocks {
 			return false
 		}
 	}
@@ -168,9 +169,14 @@ func (f *mkvProbeFile) readBlock(ctx context.Context, group mkvBlockGroup, clock
 		// FFmpeg subtracts CodecDelay rounded to the stream's time base.
 		delay := int64(math.Round(float64(t.entry.CodecDelay) / (f.tickSeconds * 1e9)))
 		ts := float64(pts-delay) * f.tickSeconds
-		if needFirst && t.first.end == 0 {
-			t.first = firstSpan
-			t.start = ts
+		if needFirst {
+			if t.first.end == 0 {
+				t.first, t.start = firstSpan, ts
+			}
+			if t.entry.CodecID == "A_AC3" && t.ac3Blocks < ac3OpeningBlocks {
+				t.ac3Blocks++
+				t.ac3Changes = t.ac3Changes || !sameAC3(f.r, t.first, firstSpan)
+			}
 		}
 		if tailBuf != nil {
 			if !payload.readInto(ctx, f.r, tailBuf) {

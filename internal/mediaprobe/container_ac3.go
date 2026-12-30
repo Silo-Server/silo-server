@@ -8,7 +8,7 @@ import (
 var ac3Rates = [...]int{48000, 44100, 32000}
 var ac3Bitrates = [...]int{32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, 448, 512, 576, 640}
 var ac3Layouts = [...]string{"", "mono", "stereo", "3.0", "3.0(back)", "4.0", "quad(side)", "5.0(side)"}
-var ac3LFELay = [...]string{"", "1.1", "2.1", "3.1", "3.1(back)", "4.1", "5 channels (FL+FR+LFE+SL+SR)", "5.1(side)"}
+var ac3LFELay = [...]string{"", "2 channels (FC+LFE)", "2.1", "3.1", "4 channels (FL+FR+LFE+BC)", "4.1", "5 channels (FL+FR+LFE+SL+SR)", "5.1(side)"}
 var ac3Channels = [...]int{0, 1, 2, 3, 3, 4, 4, 5}
 
 func ac3Layout(mode uint64, lfe bool) string {
@@ -28,9 +28,7 @@ func ac3Sample(r io.ReaderAt, sample byteSpan) (Stream, bool) {
 		return Stream{}, false
 	}
 	b := codecBits{data: header[4:]}
-	freq, frmsize, id := b.bits(2), b.bits(6), b.bits(5)
-	b.bits(3) // bitstream mode
-	mode := b.bits(3)
+	freq, frmsize, id, service, mode := b.bits(2), b.bits(6), b.bits(5), b.bits(3), b.bits(3)
 	if mode&1 != 0 && mode != 1 {
 		b.bits(2)
 	}
@@ -41,7 +39,8 @@ func ac3Sample(r io.ReaderAt, sample byteSpan) (Stream, bool) {
 		b.bits(2)
 	}
 	lfe := b.bits(1) == 1
-	if b.bad || !ac3BitstreamID(id) || mode == 0 || freq >= uint64(len(ac3Rates)) || frmsize/2 >= uint64(len(ac3Bitrates)) {
+	// FFmpeg changes the track's flags for other services, such as commentary.
+	if b.bad || !ac3BitstreamID(id) || service != 0 || mode == 0 || freq >= uint64(len(ac3Rates)) || frmsize/2 >= uint64(len(ac3Bitrates)) {
 		return Stream{}, false
 	}
 	bitrate, rate := ac3Bitrates[frmsize/2], ac3Rates[freq]
@@ -55,6 +54,16 @@ func ac3Sample(r io.ReaderAt, sample byteSpan) (Stream, bool) {
 	return Stream{CodecType: streamAudio, CodecName: "ac3", CodecLongName: "ATSC A/52A (AC-3)",
 		SampleRate: strconv.Itoa(rate), BitRate: strconv.Itoa(bitrate * 1000),
 		ChannelLayout: ac3Layout(mode, lfe), Channels: ac3Channels[mode] + flag(lfe)}, true
+}
+
+// ac3OpeningBlocks is about a quarter of a second. A recording can open with
+// a few frames of another layout, and FFprobe reports the last one it reads.
+const ac3OpeningBlocks = 8
+
+func sameAC3(r io.ReaderAt, first, next byteSpan) bool {
+	a, ok := ac3Sample(r, first)
+	b, okNext := ac3Sample(r, next)
+	return ok && okNext && a.ChannelLayout == b.ChannelLayout && a.BitRate == b.BitRate && a.SampleRate == b.SampleRate
 }
 
 // eac3Sample parses a standard independent 6-block E-AC-3 syncframe header
@@ -90,7 +99,9 @@ func eac3Sample(r io.ReaderAt, sample byteSpan) (Stream, bool) {
 	if !skipEAC3MixMetadata(&b, acmod, lfeon) {
 		return Stream{}, false
 	}
-	skipEAC3InfoMetadata(&b, acmod)
+	if !skipEAC3InfoMetadata(&b, acmod) {
+		return Stream{}, false
+	}
 	if b.bits(1) == 1 || b.bad { // addbsie (carries Dolby Atmos JOC extension flags)
 		return Stream{}, false
 	}
@@ -151,11 +162,13 @@ func skipEAC3MixMetadata(b *codecBits, acmod uint64, lfeon bool) bool {
 	return !b.bad
 }
 
-func skipEAC3InfoMetadata(b *codecBits, acmod uint64) {
+// skipEAC3InfoMetadata refuses every service but the main one, as ac3Sample does.
+func skipEAC3InfoMetadata(b *codecBits, acmod uint64) bool {
 	if b.bits(1) == 0 {
-		return
+		return true
 	}
-	b.bits(5) // bsmod + copyrightb + origbs
+	service := b.bits(3)
+	b.bits(2) // copyrightb + origbs
 	if acmod == 2 {
 		b.bits(4) // dsurmod + dheadphonmod
 	}
@@ -166,6 +179,7 @@ func skipEAC3InfoMetadata(b *codecBits, acmod uint64) {
 		b.bits(8) // audprodi
 	}
 	b.bits(1) // sourcefscod (fscod < 3)
+	return service == 0
 }
 
 // Check the opening frame before trusting its header. The ANSI CRC-16
@@ -211,10 +225,9 @@ func matchesAC3Box(data []byte, stream Stream) bool {
 		return false
 	}
 	b := codecBits{data: data}
-	freq, id := b.bits(2), b.bits(5)
-	b.bits(3)
+	freq, id, service := b.bits(2), b.bits(5), b.bits(3)
 	mode, lfe, bitrate := b.bits(3), b.bits(1), b.bits(5)
-	return ac3BitstreamID(id) && freq < uint64(len(ac3Rates)) && mode > 0 && bitrate < uint64(len(ac3Bitrates)) &&
+	return ac3BitstreamID(id) && service == 0 && freq < uint64(len(ac3Rates)) && mode > 0 && bitrate < uint64(len(ac3Bitrates)) &&
 		stream.SampleRate == strconv.Itoa(ac3Rates[freq]) && stream.BitRate == strconv.Itoa(ac3Bitrates[bitrate]*1000) &&
 		stream.ChannelLayout == ac3Layout(mode, lfe != 0) && stream.Channels == ac3Channels[mode]+flag(lfe != 0) && b.bits(5) == 0
 }
