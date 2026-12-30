@@ -292,7 +292,7 @@ func (h *LibraryHandler) UpdateLibrary(ctx context.Context, id, userID int, req 
 		req.Paths = &paths
 	}
 	if req.MetadataLanguage != nil && *req.MetadataLanguage != "" && !validMetadataLanguages[*req.MetadataLanguage] {
-		return LibraryView{}, fieldError("metadata_language", "Invalid metadata_language; must be a valid ISO 639-1 code")
+		return LibraryView{}, fieldError("metadata_language", "Choose a supported metadata language")
 	}
 	if req.ChapterThumbnailsEnabled != nil && *req.ChapterThumbnailsEnabled && h.ArtworkStore == nil {
 		return LibraryView{}, fieldError("chapter_thumbnails_enabled", "Chapter thumbnails require configured artwork storage")
@@ -1317,7 +1317,7 @@ func (h *LibraryHandler) normalizeNewLibrary(req *LibraryCreateRequest) error {
 	}
 	req.Paths = paths
 	if req.MetadataLanguage != "" && !validMetadataLanguages[req.MetadataLanguage] {
-		return fieldError("metadata_language", "Invalid metadata_language; must be a valid ISO 639-1 code")
+		return fieldError("metadata_language", "Choose a supported metadata language")
 	}
 	if req.ChapterThumbnailsEnabled && h.ArtworkStore == nil {
 		return fieldError("chapter_thumbnails_enabled", "Chapter thumbnails require configured artwork storage")

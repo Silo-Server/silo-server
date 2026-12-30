@@ -82,6 +82,8 @@ type LibraryCapabilities struct {
 	BoxSets              bool `json:"box_sets" doc:"This build supports the per-library box set settings (box_sets_enabled, box_set_min_movies, box_sets_in_search) and the box set reads" example:"true"`
 	UnlinkedEpisodeFiles bool `json:"unlinked_episode_files,omitempty" required:"false" doc:"This build supports listUnlinkedEpisodeFiles (GET /api/v2/libraries/unlinked-episode-files)" example:"true"`
 	EpisodeOrdering      bool `json:"episode_ordering" doc:"This build supports the library episode_order_provider setting and the series episode order and custom season operations (getAdminEpisodeOrder, getAdminCustomSeasons)" example:"true"`
+
+	RegionalMetadataLanguages bool `json:"regional_metadata_languages,omitempty" required:"false" doc:"This build accepts metadata_locale on library create and update" example:"true"`
 }
 
 func (c LibraryCapabilities) capabilityState() string { return StateAvailable }
@@ -150,7 +152,12 @@ func registerLibraryMonitoring(reg *Registry) {
 			"Discover library features supported by this build."),
 		Class: ClassActingAdmin,
 	}, func(context.Context, *CapabilityInput) (*LibraryCapabilitiesOutput, error) {
-		return &LibraryCapabilitiesOutput{Body: LibraryCapabilities{RealtimeMonitoring: true, FolderCheck: true, Trickplay: true, TrickplaySidecars: true, TrickplaySupported: reg.deps.ArtworkStore != nil, IgnoreUnmatched: true, BatchIgnoreUnmatched: true, BoxSets: true, UnlinkedEpisodeFiles: true, EpisodeOrdering: reg.deps.AdminEpisodeOrders != nil}}, nil
+		return &LibraryCapabilitiesOutput{Body: LibraryCapabilities{
+			RealtimeMonitoring: true, FolderCheck: true, Trickplay: true, TrickplaySidecars: true,
+			TrickplaySupported: reg.deps.ArtworkStore != nil, IgnoreUnmatched: true, BatchIgnoreUnmatched: true,
+			BoxSets: true, UnlinkedEpisodeFiles: true, EpisodeOrdering: reg.deps.AdminEpisodeOrders != nil,
+			RegionalMetadataLanguages: true,
+		}}, nil
 	})
 }
 

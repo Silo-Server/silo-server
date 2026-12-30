@@ -49,14 +49,20 @@ export function changedFolders(
 }
 
 /**
- * The metadata language that matches the interface's. Libraries take bare ISO
- * 639-1 codes, so a regional tag loses its region, and Norwegian Bokmål, which
- * the interface calls "nb", is "no" there.
+ * The base metadata language that matches the interface's. Setup's default
+ * picker uses bare ISO 639-1 codes and calls Norwegian Bokmål "no".
  */
 export function metadataLanguageFor(appLanguage: string, offered: readonly string[]): string {
   const base = appLanguage.split("-")[0]?.toLowerCase() ?? "";
   const code = base === "nb" ? "no" : base;
   return offered.includes(code) ? code : "en";
+}
+
+/** The effective language of a library write, matching the library read model. */
+export function requestedMetadataLanguage(
+  body: Pick<CreateLibraryRequest, "metadata_language" | "metadata_locale">,
+): string | undefined {
+  return body.metadata_locale ?? body.metadata_language;
 }
 
 /** The settings a library has otherwise than `body` asks for. */
@@ -75,9 +81,11 @@ export function changedSettings(
   was: Library,
   body: Partial<CreateLibraryRequest>,
 ): Partial<CreateLibraryRequest> {
+  const languageChanged = requestedMetadataLanguage(body) !== was.metadata_language;
   return Object.fromEntries(
-    Object.entries(body).filter(
-      ([key, value]) => JSON.stringify(value) !== JSON.stringify(was[key as keyof Library]),
-    ),
+    Object.entries(body).filter(([key, value]) => {
+      if (key === "metadata_language" || key === "metadata_locale") return languageChanged;
+      return JSON.stringify(value) !== JSON.stringify(was[key as keyof Library]);
+    }),
   );
 }

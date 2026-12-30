@@ -42327,10 +42327,15 @@ export interface components {
        */
       last_scanned_at?: string;
       /**
-       * @description Lowercase ISO 639-1 code metadata is fetched in; empty when an update cleared it, and fetches then use en
+       * @description Lowercase ISO 639-1 base language metadata is fetched in; empty when an update cleared it, and fetches then use en
        * @example en
        */
       metadata_language: string;
+      /**
+       * @description Regional BCP 47 metadata language when selected; more specific than metadata_language
+       * @example pt-BR
+       */
+      metadata_locale?: string;
       /** @example Movies */
       name: string;
       /**
@@ -42429,6 +42434,11 @@ export interface components {
        * @example true
        */
       realtime_monitoring_check?: boolean;
+      /**
+       * @description This build accepts metadata_locale on library create and update
+       * @example true
+       */
+      regional_metadata_languages?: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       /**
@@ -42558,10 +42568,15 @@ export interface components {
       /** @example false */
       intro_detection_enabled?: boolean;
       /**
-       * @description Lowercase ISO 639-1 code from the supported list; empty or omitted means en
+       * @description Lowercase ISO 639-1 code from the supported list; empty or omitted means en when metadata_locale is omitted
        * @example en
        */
       metadata_language?: string;
+      /**
+       * @description Regional BCP 47 metadata language; takes precedence over metadata_language when present
+       * @example pt-BR
+       */
+      metadata_locale?: string;
       /** @example Movies */
       name: string;
       /**
@@ -42945,10 +42960,15 @@ export interface components {
       /** @example false */
       intro_detection_enabled?: boolean;
       /**
-       * @description Lowercase ISO 639-1 code from the supported list; a change queues a quick metadata refresh
+       * @description Lowercase ISO 639-1 code from the supported list; when sent without metadata_locale, replaces any regional selection. A change queues a quick metadata refresh
        * @example en
        */
       metadata_language?: string;
+      /**
+       * @description Regional BCP 47 metadata language; takes precedence over metadata_language when present. A change queues a quick metadata refresh
+       * @example pt-PT
+       */
+      metadata_locale?: string;
       /** @example Movies */
       name?: string;
       /**

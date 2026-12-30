@@ -12,6 +12,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/scanqueue"
 )
 
 // fakeLibraryAdmin is the seam double: it answers from fixed views, records
@@ -306,6 +307,74 @@ func unmatchedItemIgnoreFixtureCases() []fixtureCase {
 			method:   http.MethodDelete, path: "/api/v2/libraries/unmatched-items/movie:b/ignore", headers: bearer(adminToken),
 			status: http.StatusNoContent, assertHeaders: []string{"Cache-Control"}},
 	}
+}
+
+// A regional Portuguese selection survives a create, an unrelated edit and a
+// switch to the other variant. An existing plain Portuguese choice remains valid.
+func TestLibraryPortugueseMetadataLanguageDB(t *testing.T) {
+	pool := viewerAccessTestPool(t)
+	folders := catalogpkg.NewFolderRepository(pool)
+	deps, _ := libraryDeps(t)
+	service := handlers.NewLibraryHandler(folders, nil, nil, pool, nil, t.Context())
+	service.ScanQueue = scanqueue.NewService(scanqueue.NewRepository(pool), folders, nil, nil, t.Context(), 1, 1)
+	deps.LibraryAdmin = service
+	h := newTestHandler(t, deps)
+
+	type libraryLanguage struct {
+		ID               string `json:"id"`
+		MetadataLanguage string `json:"metadata_language"`
+		MetadataLocale   string `json:"metadata_locale"`
+	}
+	createBody, err := json.Marshal(map[string]any{
+		"name": "Portuguese movies", "type": "movies", "paths": []string{t.TempDir()}, "metadata_locale": "pt-BR",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := do(t, h, http.MethodPost, Prefix+"/libraries", string(createBody), bearer(adminToken))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body)
+	}
+	var created libraryLanguage
+	decodeJSON(t, rec.Body, &created)
+	id, err := strconv.Atoi(created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { mustExec(t, pool, `DELETE FROM media_folders WHERE id = $1`, id) })
+
+	checkLanguage := func(saved libraryLanguage, wantLocale string) {
+		t.Helper()
+		folder, err := folders.GetByID(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantStored := "pt"
+		if wantLocale != "" {
+			wantStored = wantLocale
+		}
+		if saved.MetadataLanguage != "pt" || saved.MetadataLocale != wantLocale || folder.MetadataLanguage != wantStored {
+			t.Fatalf("metadata language: API %q/%q, database %q, want pt/%q and %q",
+				saved.MetadataLanguage, saved.MetadataLocale, folder.MetadataLanguage, wantLocale, wantStored)
+		}
+	}
+	checkLanguage(created, "pt-BR")
+
+	path := Prefix + "/libraries/" + created.ID
+	for _, step := range []struct{ body, want string }{
+		{`{"name":"Movies"}`, "pt-BR"},
+		{`{"metadata_language":"pt","metadata_locale":"pt-PT"}`, "pt-PT"},
+		{`{"metadata_language":"pt"}`, ""},
+	} {
+		rec := do(t, h, http.MethodPatch, path, step.body, bearer(adminToken))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("patch %s: %d %s", step.body, rec.Code, rec.Body)
+		}
+		var saved libraryLanguage
+		decodeJSON(t, rec.Body, &saved)
+		checkLanguage(saved, step.want)
+	}
+	requireProblem(t, do(t, h, http.MethodPatch, path, `{"metadata_locale":"pt-XX"}`, bearer(adminToken)), TypeValidationFailed)
 }
 
 func unlinkedEpisodeFileFixtureCases() []fixtureCase {

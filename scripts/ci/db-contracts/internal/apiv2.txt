@@ -116,3 +116,6 @@
 ./internal/apiv2 TestTVCapabilitiesSayWhetherThereAreOnNowRowsDB
 ./internal/apiv2 TestTVSearchCursorRejectsChangedMatchesDB
 ./internal/apiv2 TestTheProfilesValidatorCoversTheAdministratorsRowsDB
+
+# The admin can create and edit a library with distinct Portuguese metadata tags.
+./internal/apiv2 TestLibraryPortugueseMetadataLanguageDB

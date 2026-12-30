@@ -296,7 +296,9 @@ export function useLibrarySettings({
    */
   function settingsBody(): Partial<CreateLibraryRequest> {
     const body: Partial<CreateLibraryRequest> = {
-      metadata_language: metadataLanguage,
+      ...(metadataLanguage === "pt-BR" || metadataLanguage === "pt-PT"
+        ? { metadata_locale: metadataLanguage }
+        : { metadata_language: metadataLanguage }),
       auto_translate_metadata: autoTranslateMetadata,
       chapter_thumbnails_enabled: settingSupport.chapterThumbnails && chapterThumbnailsEnabled,
       intro_detection_enabled: settingSupport.introDetection && introDetectionEnabled,

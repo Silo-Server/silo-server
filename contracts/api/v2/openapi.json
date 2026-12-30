@@ -57542,11 +57542,19 @@
             "type": "string"
           },
           "metadata_language": {
-            "description": "Lowercase ISO 639-1 code metadata is fetched in; empty when an update cleared it, and fetches then use en",
+            "description": "Lowercase ISO 639-1 base language metadata is fetched in; empty when an update cleared it, and fetches then use en",
             "examples": [
               "en"
             ],
             "pattern": "^(?:[a-z]{2})?$",
+            "type": "string"
+          },
+          "metadata_locale": {
+            "description": "Regional BCP 47 metadata language when selected; more specific than metadata_language",
+            "examples": [
+              "pt-BR"
+            ],
+            "pattern": "^(?:pt-BR|pt-PT)$",
             "type": "string"
           },
           "name": {
@@ -57714,6 +57722,13 @@
           },
           "realtime_monitoring_check": {
             "description": "This build supports checkRealtimeMonitoringFolder (GET /api/v2/libraries/realtime-monitoring/check)",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "regional_metadata_languages": {
+            "description": "This build accepts metadata_locale on library create and update",
             "examples": [
               true
             ],
@@ -58010,11 +58025,19 @@
             "type": "boolean"
           },
           "metadata_language": {
-            "description": "Lowercase ISO 639-1 code from the supported list; empty or omitted means en",
+            "description": "Lowercase ISO 639-1 code from the supported list; empty or omitted means en when metadata_locale is omitted",
             "examples": [
               "en"
             ],
             "pattern": "^(?:[a-z]{2})?$",
+            "type": "string"
+          },
+          "metadata_locale": {
+            "description": "Regional BCP 47 metadata language; takes precedence over metadata_language when present",
+            "examples": [
+              "pt-BR"
+            ],
+            "pattern": "^(?:pt-BR|pt-PT)$",
             "type": "string"
           },
           "name": {
@@ -58858,11 +58881,19 @@
             "type": "boolean"
           },
           "metadata_language": {
-            "description": "Lowercase ISO 639-1 code from the supported list; a change queues a quick metadata refresh",
+            "description": "Lowercase ISO 639-1 code from the supported list; when sent without metadata_locale, replaces any regional selection. A change queues a quick metadata refresh",
             "examples": [
               "en"
             ],
             "pattern": "^(?:[a-z]{2})?$",
+            "type": "string"
+          },
+          "metadata_locale": {
+            "description": "Regional BCP 47 metadata language; takes precedence over metadata_language when present. A change queues a quick metadata refresh",
+            "examples": [
+              "pt-PT"
+            ],
+            "pattern": "^(?:pt-BR|pt-PT)$",
             "type": "string"
           },
           "name": {

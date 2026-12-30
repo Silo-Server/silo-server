@@ -214,10 +214,10 @@ func (h *LibraryHandler) SetChainCacheInvalidator(invalidator interface{ Invalid
 	h.chainCacheInvalidator = invalidator
 }
 
-// validMetadataLanguages is the set of ISO 639-1 codes accepted for
-// per-library metadata language. Kept in sync with the frontend LANGUAGES list.
+// validMetadataLanguages is the set of tags accepted for per-library metadata.
+// Keep it in sync with the web library metadata picker.
 var validMetadataLanguages = map[string]bool{
-	"en": true, "es": true, "fr": true, "de": true, "it": true, "pt": true,
+	"en": true, "es": true, "fr": true, "de": true, "it": true, "pt": true, "pt-BR": true, "pt-PT": true,
 	"nl": true, "pl": true, "ru": true, "zh": true, "ja": true, "ko": true,
 	"ar": true, "tr": true, "sv": true, "da": true, "no": true, "fi": true,
 	"hu": true, "cs": true, "ro": true, "he": true, "th": true, "vi": true,

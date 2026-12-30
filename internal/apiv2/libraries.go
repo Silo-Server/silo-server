@@ -29,7 +29,8 @@ type Library struct {
 	Type                       string   `json:"type" doc:"Library kind (movies, series, mixed, audiobooks, ebooks, podcasts, manga); free-form until the vocabulary is ratified (#135)" example:"movies"`
 	Name                       string   `json:"name" example:"Movies"`
 	Enabled                    bool     `json:"enabled" example:"true"`
-	MetadataLanguage           string   `json:"metadata_language" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code metadata is fetched in; empty when an update cleared it, and fetches then use en" example:"en"`
+	MetadataLanguage           string   `json:"metadata_language" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 base language metadata is fetched in; empty when an update cleared it, and fetches then use en" example:"en"`
+	MetadataLocale             string   `json:"metadata_locale,omitempty" pattern:"^(?:pt-BR|pt-PT)$" doc:"Regional BCP 47 metadata language when selected; more specific than metadata_language" example:"pt-BR"`
 	AutoTranslateMetadata      bool     `json:"auto_translate_metadata" doc:"Translate descriptions when providers lack the language" example:"false"`
 	ChapterThumbnailsEnabled   bool     `json:"chapter_thumbnails_enabled" example:"false"`
 	ChapterThumbnailsSupported bool     `json:"chapter_thumbnails_supported" doc:"Whether the server can produce chapter thumbnails (public asset storage is configured)" example:"true"`
@@ -59,7 +60,8 @@ type LibraryCreate struct {
 	Paths                     []string `json:"paths" minItems:"1" doc:"Root directories the library scans" example:"[\"/media/movies\"]"`
 	Type                      string   `json:"type" minLength:"1" doc:"Library kind (movies, series, mixed, audiobooks, ebooks, podcasts, manga)" example:"movies"`
 	Name                      string   `json:"name" minLength:"1" example:"Movies"`
-	MetadataLanguage          string   `json:"metadata_language,omitempty" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code from the supported list; empty or omitted means en" example:"en"`
+	MetadataLanguage          string   `json:"metadata_language,omitempty" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code from the supported list; empty or omitted means en when metadata_locale is omitted" example:"en"`
+	MetadataLocale            string   `json:"metadata_locale,omitempty" pattern:"^(?:pt-BR|pt-PT)$" doc:"Regional BCP 47 metadata language; takes precedence over metadata_language when present" example:"pt-BR"`
 	ChapterThumbnailsEnabled  bool     `json:"chapter_thumbnails_enabled,omitempty" doc:"Requires public asset storage" example:"false"`
 	IntroDetectionEnabled     bool     `json:"intro_detection_enabled,omitempty" example:"false"`
 	TrickplayEnabled          bool     `json:"trickplay_enabled,omitempty" doc:"Seek-bar preview images; requires public asset storage" example:"false"`
@@ -79,7 +81,8 @@ type LibraryUpdate struct {
 	Type                      *string   `json:"type,omitempty" nullable:"false" minLength:"1" example:"movies"`
 	Name                      *string   `json:"name,omitempty" nullable:"false" minLength:"1" example:"Movies"`
 	Enabled                   *bool     `json:"enabled,omitempty" nullable:"false" example:"true"`
-	MetadataLanguage          *string   `json:"metadata_language,omitempty" nullable:"false" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code from the supported list; a change queues a quick metadata refresh" example:"en"`
+	MetadataLanguage          *string   `json:"metadata_language,omitempty" nullable:"false" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code from the supported list; when sent without metadata_locale, replaces any regional selection. A change queues a quick metadata refresh" example:"en"`
+	MetadataLocale            *string   `json:"metadata_locale,omitempty" nullable:"false" pattern:"^(?:pt-BR|pt-PT)$" doc:"Regional BCP 47 metadata language; takes precedence over metadata_language when present. A change queues a quick metadata refresh" example:"pt-PT"`
 	AutoTranslateMetadata     *bool     `json:"auto_translate_metadata,omitempty" nullable:"false" example:"false"`
 	ChapterThumbnailsEnabled  *bool     `json:"chapter_thumbnails_enabled,omitempty" nullable:"false" example:"false"`
 	IntroDetectionEnabled     *bool     `json:"intro_detection_enabled,omitempty" nullable:"false" example:"false"`
@@ -1124,12 +1127,16 @@ func (reg *Registry) createLibrary(ctx context.Context, in *LibraryCreateInput) 
 			return nil, p
 		}
 	}
+	language := in.Body.MetadataLanguage
+	if in.Body.MetadataLocale != "" {
+		language = in.Body.MetadataLocale
+	}
 	view, err := svc.CreateLibrary(ctx, handlers.LibraryCreateRequest{
 		Providers:                 providers,
 		Paths:                     in.Body.Paths,
 		Type:                      in.Body.Type,
 		Name:                      in.Body.Name,
-		MetadataLanguage:          in.Body.MetadataLanguage,
+		MetadataLanguage:          language,
 		ChapterThumbnailsEnabled:  in.Body.ChapterThumbnailsEnabled,
 		IntroDetectionEnabled:     in.Body.IntroDetectionEnabled,
 		TrailerKinds:              in.Body.TrailerKinds,
@@ -1164,12 +1171,16 @@ func (reg *Registry) updateLibrary(ctx context.Context, in *LibraryUpdateInput) 
 	if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
 		return nil, p
 	}
+	language := in.Body.MetadataLanguage
+	if in.Body.MetadataLocale != nil {
+		language = in.Body.MetadataLocale
+	}
 	view, err := svc.UpdateLibrary(ctx, id, userID, handlers.LibraryUpdateRequest{
 		Paths:                     in.Body.Paths,
 		Type:                      in.Body.Type,
 		Name:                      in.Body.Name,
 		Enabled:                   in.Body.Enabled,
-		MetadataLanguage:          in.Body.MetadataLanguage,
+		MetadataLanguage:          language,
 		AutoTranslateMetadata:     in.Body.AutoTranslateMetadata,
 		ChapterThumbnailsEnabled:  in.Body.ChapterThumbnailsEnabled,
 		IntroDetectionEnabled:     in.Body.IntroDetectionEnabled,
@@ -1668,13 +1679,18 @@ func offsetPage[T any](cursors *Cursors, scope CursorScope, fetched, limit, offs
 }
 
 func libraryOf(v handlers.LibraryView) Library {
+	language, locale := v.MetadataLanguage, ""
+	if language == "pt-BR" || language == "pt-PT" {
+		language, locale = "pt", language
+	}
 	return Library{
 		ID:                         IDFromInt(int64(v.ID)),
 		Paths:                      NonNil(v.Paths),
 		Type:                       v.Type,
 		Name:                       v.Name,
 		Enabled:                    v.Enabled,
-		MetadataLanguage:           v.MetadataLanguage,
+		MetadataLanguage:           language,
+		MetadataLocale:             locale,
 		AutoTranslateMetadata:      v.AutoTranslateMetadata,
 		ChapterThumbnailsEnabled:   v.ChapterThumbnailsEnabled,
 		ChapterThumbnailsSupported: v.ChapterThumbnailsSupported,

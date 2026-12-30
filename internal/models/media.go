@@ -20,7 +20,7 @@ type MediaFolder struct {
 	Type                     string   // movies, series, mixed
 	Name                     string
 	Enabled                  bool
-	MetadataLanguage         string // ISO 639-1 code (e.g. "en", "ja")
+	MetadataLanguage         string // Language tag such as "en" or "pt-BR"
 	AutoTranslateMetadata    bool   // AI-translate descriptions when providers lack this language
 	ChapterThumbnailsEnabled bool
 	IntroDetectionEnabled    bool
