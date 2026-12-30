@@ -87,6 +87,9 @@
 # matches the per-episode rollup, unanchored episode IDs included.
 ./internal/userstore/pgstore TestSeriesWatchCountsReadsProgressByKeyRangeDB
 
+# A short page should not read a profile's entire progress list.
+./internal/userstore/pgstore TestProgressPageReadBudgetDB
+
 # Home Recently Added TV: a window groups the arrivals near its cutoff, not each
 # active show's whole history, and still matches the full query.
 ./internal/catalog TestRecentTVListNewestReadsRecentArrivalsOnly
