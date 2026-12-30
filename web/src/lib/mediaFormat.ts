@@ -124,9 +124,12 @@ export function audioTrackHasDTSX(track: AudioTrackFormat): boolean {
   );
 }
 
-/** Whether a title names DTS:X, in any spelling releases use: "DTS:X", "DTS-X", "DTSX", "DTS: X". */
+// DTS:X as release titles spell it: "DTS:X", "DTS-X", "DTSX" or "DTS: X".
+const DTSX_NAME = /\bdts(?:[:-] ?)?x\b/i;
+
+/** Whether a title names DTS:X. */
 export function mentionsDTSX(text?: string): boolean {
-  return Boolean(text && /\bdts(?:[:-] ?)?x\b/i.test(text));
+  return Boolean(text && DTSX_NAME.test(text));
 }
 
 /** Audio-family label for one track ("DD+ Atmos", "TrueHD", …), or "" without a codec. */
@@ -159,12 +162,13 @@ const TITLE_SEPARATORS = /[\s()·,]+/;
  */
 export function titleOnlyNamesAudioFormat(title?: string, displayedCodec?: string): boolean {
   let namesFormat = false;
-  for (const word of (title ?? "").toLowerCase().split(TITLE_SEPARATORS)) {
+  // Keep a title's DTS:X hint unless the same track already shows the badge.
+  const text = displayedCodec === "DTS:X" ? title?.replace(DTSX_NAME, "DTS") : title;
+  for (const word of (text ?? "").toLowerCase().split(TITLE_SEPARATORS)) {
     if (word === "") {
       continue;
     }
-    // Keep a title's DTS:X hint unless the same track already shows the badge.
-    if (FORMAT_WORDS.has(word) || (displayedCodec === "DTS:X" && /^dts[:-]?x$/.test(word))) {
+    if (FORMAT_WORDS.has(word)) {
       namesFormat = true;
     } else if (!FORMAT_NUMBER.test(word)) {
       return false;
