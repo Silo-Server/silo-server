@@ -14,6 +14,30 @@ import (
 
 var orphanCleanupMu sync.Mutex
 
+const LiveScratchEnv = "SILO_LIVETV_SCRATCH_DIR"
+
+// LiveScratchRoot belongs to the live packager. The leading dot excludes it
+// from the transport ID namespace, even on a case insensitive volume.
+func LiveScratchRoot(root string) string {
+	if dir := os.Getenv(LiveScratchEnv); dir != "" {
+		return filepath.Clean(dir)
+	}
+	return filepath.Join(root, ".livetv")
+}
+
+// LiveScratchContainer also protects a custom root nested under transcode storage.
+func LiveScratchContainer(root, name string) bool {
+	if strings.EqualFold(name, ".livetv") {
+		return true
+	}
+	rel, err := filepath.Rel(root, LiveScratchRoot(root))
+	if err != nil {
+		return false
+	}
+	top, _, _ := strings.Cut(rel, string(filepath.Separator))
+	return strings.EqualFold(top, name)
+}
+
 // CleanupOrphanedTranscodeDirs removes per-session transcode directories that
 // are not associated with any currently active session IDs.
 //
@@ -54,8 +78,8 @@ func CleanupOrphanedTranscodeDirs(root string, activeSessionIDs map[string]struc
 			continue
 		}
 
-		// The subtitle cache is not session state; it manages its own eviction.
-		if entry.Name() == subtitleCacheDirName {
+		// Subtitle and live segment caches manage their own eviction.
+		if entry.Name() == subtitleCacheDirName || LiveScratchContainer(root, entry.Name()) {
 			continue
 		}
 

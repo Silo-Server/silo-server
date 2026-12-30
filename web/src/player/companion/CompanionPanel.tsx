@@ -1,11 +1,15 @@
 import { useEffect, useId, useRef, type KeyboardEvent } from "react";
 import { X } from "lucide-react";
 
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { isRemoteBack } from "@/hooks/useRemoteBackKey";
+import { edgeMask, useScrollStrip } from "@/hooks/useScrollStrip";
 import { useT } from "@/i18n";
 import { readingArrowKey } from "@/lib/direction";
 import { DIALOG } from "@/lib/spatialTargets";
+import { cn } from "@/lib/utils";
 
+import { AskTab, type CompanionAskState } from "./AskTab";
 import { COMPANION_PANEL_ID } from "./CompanionButton";
 import { JustSaidTab } from "./JustSaidTab";
 import { PreviouslyTab } from "./PreviouslyTab";
@@ -13,13 +17,19 @@ import { SoFarTab } from "./SoFarTab";
 import type { SoFar } from "./useSoFar";
 import type { JustSaidRead } from "./useWatchCompanion";
 
-export type CompanionTab = "previously" | "soFar" | "justSaid";
+export type CompanionTab = "previously" | "soFar" | "justSaid" | "ask";
 
 const TABS = [
   { id: "previously", label: "web.player.companion.tabs.previously" },
   { id: "soFar", label: "web.player.companion.tabs.soFar" },
   { id: "justSaid", label: "web.player.companion.tabs.justSaid" },
+  { id: "ask", label: "web.player.companion.tabs.ask" },
 ] as const;
+
+type Tabs = readonly (typeof TABS)[number][];
+
+/** The screens on which player-hud.css makes the panel a full-height side drawer. */
+const SHORT_LANDSCAPE = "(orientation: landscape) and (max-height: 32rem)";
 
 /** A player menu, mounted only while it is open; the touch sheet's parts carry the attribute. */
 const PLAYER_MENU = '[role="menu"], [data-player-menu]';
@@ -59,13 +69,17 @@ interface CompanionPanelProps {
   /** False for a Watch Party guest, who cannot seek: lines are text only. */
   canReplay: boolean;
   onReplay: (seconds: number) => void;
-  /** Null when the server writes no recaps (no text provider, or a granted app): only Just said shows. */
+  /** Null when the server writes no recaps (no text provider, or a granted app): no recap tabs. */
   recap: CompanionRecapState | null;
+  /** Null when the viewer cannot ask here: no Ask tab. */
+  ask: CompanionAskState | null;
 }
 
 /**
  * The Watch Companion panel: a side panel from the `sm` width up, a bottom
  * sheet below it, and a full-height side drawer on a short landscape screen.
+ * That drawer has no room to spare for a title above its body and tabs below
+ * it, so there the tabs take the title's place beside Close.
  * It stays mounted while closed, inert and invisible, so the button's
  * `aria-controls` has its target. Only an open panel is a dialog: it is what
  * keeps the player's keyboard shortcuts off its buttons, and a closed one in
@@ -81,18 +95,20 @@ export function CompanionPanel({
   canReplay,
   onReplay,
   recap,
+  ask,
 }: CompanionPanelProps) {
   const t = useT();
   const idBase = useId();
   const panelRef = useRef<HTMLElement>(null);
-  const tabRefs = useRef<Partial<Record<CompanionTab, HTMLButtonElement | null>>>({});
-  // Without recaps there is one tab, and no tab bar to choose from.
-  const tabs: readonly (typeof TABS)[number][] = TABS.filter((candidate) => {
+  // Without recaps or Ask there is one tab, and no tab bar to choose from.
+  const tabs: Tabs = TABS.filter((candidate) => {
     if (candidate.id === "justSaid") return true;
+    if (candidate.id === "ask") return ask !== null;
     return recap !== null && !(recap.movie && candidate.id === "previously");
   });
   const tabbed = tabs.length > 1;
   const activeTab = tabs.some((candidate) => candidate.id === tab) ? tab : "justSaid";
+  const tabsInHeader = useMediaQuery(SHORT_LANDSCAPE) && tabbed;
 
   // Opening moves focus into the panel, and a remote's Back, Escape among them,
   // closes it. Closing from the keyboard hands focus back to what opened it.
@@ -135,22 +151,19 @@ export function CompanionPanel({
     };
   }, [open, onClose]);
 
-  const onTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const key = readingArrowKey({ key: event.key, currentTarget: event.currentTarget });
-    const index = tabs.findIndex((candidate) => candidate.id === activeTab);
-    let next: number;
-    if (key === "ArrowRight") next = (index + 1) % tabs.length;
-    else if (key === "ArrowLeft") next = (index + tabs.length - 1) % tabs.length;
-    else if (key === "Home") next = 0;
-    else if (key === "End") next = tabs.length - 1;
-    else return;
-    event.preventDefault();
-    const target = tabs[next]!.id;
-    onTabChange(target);
-    tabRefs.current[target]?.focus();
-  };
-
   const activeLabel = tabs.find((candidate) => candidate.id === activeTab)!.label;
+  // One rail, placed where it is seen, so that reading and focus order follow.
+  // The panel body keeps its place either way, and with it the scroll position
+  // and the focus.
+  const rail = tabbed ? (
+    <TabRail
+      className={tabsInHeader ? "min-w-0 flex-1" : "mx-3 mt-2 mb-1 shrink-0"}
+      tabs={tabs}
+      activeTab={activeTab}
+      idBase={idBase}
+      onTabChange={onTabChange}
+    />
+  ) : null;
 
   return (
     <aside
@@ -168,7 +181,7 @@ export function CompanionPanel({
         <>
           <span aria-hidden="true" className="hud-sheet-handle sm:hidden" />
           <div className="hud-panel-header shrink-0">
-            <h2>{t(activeLabel)}</h2>
+            {tabsInHeader ? rail : <h2>{t(activeLabel)}</h2>}
             <button
               type="button"
               className="hud-icon-btn -me-2"
@@ -210,45 +223,113 @@ export function CompanionPanel({
                 onLastSeasonOpenChange={recap.onLastSeasonOpenChange}
               />
             ) : null}
+            {activeTab === "ask" && ask ? (
+              <AskTab {...ask} fileId={justSaid.fileId} canReplay={canReplay} />
+            ) : null}
           </div>
-          {tabbed ? (
-            <div
-              role="tablist"
-              aria-label={t("web.player.companion.tabs.label")}
-              onKeyDown={onTabKeyDown}
-              className={`mx-3 mt-2 mb-1 grid shrink-0 rounded-full bg-white/10 p-1 ${
-                tabs.length === 2 ? "grid-cols-2" : "grid-cols-3"
-              }`}
-            >
-              {tabs.map(({ id, label }) => {
-                const selected = id === activeTab;
-                return (
-                  <button
-                    key={id}
-                    ref={(element) => {
-                      tabRefs.current[id] = element;
-                    }}
-                    type="button"
-                    role="tab"
-                    id={`${idBase}-${id}`}
-                    aria-selected={selected}
-                    aria-controls={`${idBase}-panel`}
-                    tabIndex={selected ? 0 : -1}
-                    className={`rounded-full p-2 text-[0.8125rem] font-semibold transition-colors ${
-                      selected
-                        ? "bg-[var(--hud-paper)] text-black"
-                        : "text-[var(--hud-paper)] hover:bg-white/10"
-                    }`}
-                    onClick={() => onTabChange(id)}
-                  >
-                    {t(label)}
-                  </button>
-                );
-              })}
-            </div>
-          ) : null}
+          {tabsInHeader ? null : rail}
         </>
       ) : null}
     </aside>
+  );
+}
+
+/** The width of the rail's edge fade, which the selected pill stops clear of at any text size. */
+const RAIL_FADE_PX = 24;
+
+interface TabRailProps {
+  tabs: Tabs;
+  activeTab: CompanionTab;
+  /** The prefix of the ids that tie each tab to the panel body. */
+  idBase: string;
+  onTabChange: (tab: CompanionTab) => void;
+  /** Where the rail sits and how much of the row it takes. */
+  className: string;
+}
+
+/**
+ * The tab pills, on a rail that scrolls sideways when they don't fit. The edge
+ * with more past it fades, and the selected pill is kept whole and clear of that
+ * fade: at once as the panel opens, and gliding after that unless the viewer
+ * prefers reduced motion. Only the rail scrolls, never the page.
+ */
+function TabRail({ tabs, activeTab, idBase, onTabChange, className }: TabRailProps) {
+  const t = useT();
+  const tabRefs = useRef<Partial<Record<CompanionTab, HTMLButtonElement | null>>>({});
+  const { ref, edges, measure, reveal } = useScrollStrip<HTMLDivElement>(
+    `[role="tab"][aria-selected="true"]`,
+    activeTab,
+    RAIL_FADE_PX,
+  );
+  // Declared after the hook, so this runs once its first reveal has jumped into place.
+  useEffect(() => {
+    ref.current!.dataset.opened = "";
+  }, [ref]);
+
+  // Choosing the selected tab again brings a pill scrolled away by hand back.
+  const select = (tab: CompanionTab) => {
+    onTabChange(tab);
+    if (tab === activeTab) reveal();
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const key = readingArrowKey({ key: event.key, currentTarget: event.currentTarget });
+    const index = tabs.findIndex((candidate) => candidate.id === activeTab);
+    let next: number;
+    if (key === "ArrowRight") next = (index + 1) % tabs.length;
+    else if (key === "ArrowLeft") next = (index + tabs.length - 1) % tabs.length;
+    else if (key === "Home") next = 0;
+    else if (key === "End") next = tabs.length - 1;
+    else return;
+    event.preventDefault();
+    const target = tabs[next]!.id;
+    select(target);
+    // Focus alone would scroll the pill to the rail's edge, under the fade.
+    tabRefs.current[target]?.focus({ preventScroll: true });
+  };
+
+  return (
+    <div className={cn("rounded-full bg-white/10 p-1", className)}>
+      <div
+        ref={ref}
+        role="tablist"
+        aria-label={t("web.player.companion.tabs.label")}
+        onKeyDown={onKeyDown}
+        onScroll={measure}
+        className={cn(
+          "overflow-x-auto rounded-full [--strip-fade:24px] [scrollbar-width:none] motion-safe:data-[opened]:scroll-smooth [&::-webkit-scrollbar]:hidden",
+          edgeMask(edges),
+        )}
+      >
+        <div className="flex w-max min-w-full">
+          {tabs.map(({ id, label }) => {
+            const selected = id === activeTab;
+            return (
+              <button
+                key={id}
+                ref={(element) => {
+                  tabRefs.current[id] = element;
+                }}
+                type="button"
+                role="tab"
+                id={`${idBase}-${id}`}
+                aria-selected={selected}
+                aria-controls={`${idBase}-panel`}
+                tabIndex={selected ? 0 : -1}
+                // The rail clips anything outside a pill, so the focus ring sits inside it.
+                className={`flex-[1_0_auto] rounded-full p-2 text-[0.8125rem] font-semibold whitespace-nowrap transition-colors focus-visible:shadow-none focus-visible:-outline-offset-2 ${
+                  selected
+                    ? "bg-[var(--hud-paper)] text-black"
+                    : "text-[var(--hud-paper)] hover:bg-white/10"
+                }`}
+                onClick={() => select(id)}
+              >
+                {t(label)}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
   );
 }

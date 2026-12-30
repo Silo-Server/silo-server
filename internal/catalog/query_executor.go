@@ -63,6 +63,8 @@ type QueryExecutor struct {
 	// it. Only a restore reading an old backup sets it; it runs those rules
 	// unindexed.
 	InlineRulePredicates bool
+	// historySource joins the profile's own plays, including removed titles.
+	historySource bool
 	// cursorPage is set on forCursorPage's copy.
 	cursorPage bool
 	// listedTitles is set on withListedMatches' copy.
@@ -324,6 +326,8 @@ type previewPagePlan struct {
 	// shows, when set, pages a date-added episode page shows first (see
 	// episode_date_added_page.go).
 	shows *episodeShowsPage
+	// episodeFilePage reads the ordered keys before hydrating the episodes.
+	episodeFilePage bool
 	// countAlternatives, when set, are plans that match between them what this
 	// plan matches; countSQL counts their union (see countAlternatives).
 	countAlternatives []previewPagePlan
@@ -478,6 +482,12 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		effectiveScope = def.MediaScope
 	}
 
+	if e.cursorPage && isEpisodeCatalogScope(effectiveScope) && len(libraryIDs) == 1 {
+		if plan, ok, err := e.episodeFileCursorPlan(def, access, limit); ok || err != nil {
+			return plan, err
+		}
+	}
+
 	baseRelation := e.BaseRelationSQL
 	baseArgs := []any(nil)
 	libraryScopeHandledInBaseRelation := false
@@ -490,6 +500,9 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 			e.pagesByDateAdded(def, libraryIDs),
 		)
 		libraryScopeHandledInBaseRelation = handled
+		if e.historySource && !handled && !libraryScopeEmpty {
+			baseRelation = episodeHistoryBaseRelation
+		}
 	}
 	if strings.TrimSpace(baseRelation) == "" {
 		baseRelation = mediaItemsBaseRelation
@@ -578,10 +591,9 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		args = append(args, libScopeArgs...)
 		argIdx += len(libScopeArgs)
 	} else if baseRelation == mediaItemsBaseRelation {
-		// No library named or denied: a media item must still belong to one.
 		// Other relations (episodes, the search cursor's pre-filtered union)
 		// carry their own membership.
-		conditions = append(conditions, InSomeLibraryWhere("mi.content_id"))
+		conditions = append(conditions, listingMembershipWhere(e.historySource))
 	}
 	if libraryScopeEmpty {
 		conditions = append(conditions, "1 = 0")

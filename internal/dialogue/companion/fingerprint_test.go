@@ -2,6 +2,7 @@ package companion
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -28,6 +29,15 @@ func fixtureInput() PlanInput {
 		}
 	}
 	in.Playing = in.Files[4]
+	return in
+}
+
+// twoEpisodeInput is fixtureInput with episodes 2 and 3 in one file, 12, which
+// the catalog lists once, under episode 2.
+func twoEpisodeInput() PlanInput {
+	in := fixtureInput()
+	in.Files = slices.Delete(in.Files, 2, 3)
+	in.Serves[12] = []string{"e2", "e3"}
 	return in
 }
 
@@ -119,6 +129,40 @@ func TestFingerprintProperty(t *testing.T) {
 		differs(t, "synopsis", mustFingerprint(t, in, fixtureDescriptors()))
 	})
 
+	t.Run("a changed synopsis moves the digest of its own episode only", func(t *testing.T) {
+		in := fixtureInput()
+		in.Seasons.Current[1].Synopsis = "A different synopsis."
+		changed, err := BuildPlan(in)
+		if err != nil {
+			t.Fatalf("BuildPlan: %v", err)
+		}
+		for id, wantMoved := range map[int]bool{11: false, 12: true} {
+			before, _ := fixturePlan(t).DigestFingerprint(id, fixtureDescriptors()[id])
+			if after, _ := changed.DigestFingerprint(id, fixtureDescriptors()[id]); (after != before) != wantMoved {
+				t.Fatalf("digest fingerprint of file %d moved: %v, want %v", id, after != before, wantMoved)
+			}
+		}
+	})
+
+	t.Run("a changed synopsis of the second episode a file holds", func(t *testing.T) {
+		digestOf := func(second string) string {
+			in := twoEpisodeInput()
+			in.Seasons.Current[2].Synopsis = second
+			plan, err := BuildPlan(in)
+			if err != nil {
+				t.Fatalf("BuildPlan: %v", err)
+			}
+			fp, err := plan.DigestFingerprint(12, fixtureDescriptors()[12])
+			if err != nil {
+				t.Fatalf("DigestFingerprint: %v", err)
+			}
+			return fp
+		}
+		if before, after := digestOf("Synopsis 3."), digestOf("Another synopsis."); before == after {
+			t.Fatalf("the digest fingerprint stays %s", before)
+		}
+	})
+
 	t.Run("a changed prompt version", func(t *testing.T) {
 		plan := fixturePlan(t)
 		got, err := plan.fingerprint(fingerprintEnv{prompt: "another prompt", payload: liveEnv.payload}, fixtureDescriptors())
@@ -140,7 +184,12 @@ func TestFingerprintProperty(t *testing.T) {
 	t.Run("every point of one file shares one fingerprint and every span counts", func(t *testing.T) {
 		soFar := func(at time.Duration, spans ...models.MarkerSegment) string {
 			file := &models.MediaFile{ID: 21, Duration: 3000, MarkerSegments: spans}
-			in := PlanInput{Kind: KindSoFar, Playing: catalog.DialogueFile{File: file, EpisodeID: "e1", Season: 1, Episode: 1}, At: at}
+			in := PlanInput{
+				Kind:      KindSoFar,
+				Playing:   catalog.DialogueFile{File: file, EpisodeID: "e1", Season: 1, Episode: 1},
+				At:        at,
+				Languages: map[int][]string{file.ID: {"en"}},
+			}
 			return mustFingerprint(t, in, map[int]dialogue.Source{21: fixtureDescriptors()[11]})
 		}
 		later := models.MarkerSegment{Kind: models.MarkerSegmentRecap, StartSeconds: 900, EndSeconds: 1000}

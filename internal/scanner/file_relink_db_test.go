@@ -183,6 +183,19 @@ func TestScanKeepsFileRowAcrossRenameDB(t *testing.T) {
 			to:   "Backup/Movie (2020)/Movie (2020).mkv",
 			copy: true,
 		},
+		{
+			name: "copy while the original symlink is dangling",
+			from: "Movie (2020)/Movie (2020).mkv",
+			to:   "Backup/Movie (2020)/Movie (2020).mkv",
+			copy: true, dangling: true, subtree: "Backup",
+		},
+		{
+			name:         "move that empties a symlinked folder",
+			from:         "Movie (2020)/Movie (2020).mkv",
+			to:           "Moved/Movie (2020)/Movie (2020).mkv",
+			linkedFolder: true,
+			wantSameRow:  true, wantLinks: true,
+		},
 	}
 	// Eight digits, so the IDs also make valid IMDb tags.
 	base := 10_000_000 + time.Now().UnixNano()%800_000*100
@@ -413,7 +426,7 @@ func checkSubtreeWaitingForHold(t *testing.T) {
 
 	// Playback can confirm the old path is gone. Hide it immediately,
 	// but leave the original row for the next relink attempt.
-	if err := scan.fileRepo.MarkMissing(ctx, source.ID, from, time.Now().Add(-time.Hour)); err != nil {
+	if err := scan.fileRepo.MarkMissing(ctx, folder.ID, source.ID, from, time.Now().Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := scan.fileRepo.DeleteMissingByFolder(ctx, folder.ID, 0, nil); err != nil {
@@ -442,7 +455,7 @@ func checkHoldWaitingForLock(t *testing.T, scan *Scanner, folderID int, from str
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- repo.holdMoveSource(ctx, scanStateFromMediaFile(source)) }()
+	go func() { done <- repo.holdMoveSource(ctx, folderID, scanStateFromMediaFile(source)) }()
 	waitForBlockedBy(t, repo.Pool(), backendPID(t, tx))
 	inventoryAt, err := scan.scanInventoryTime(ctx)
 	if err != nil {
@@ -502,7 +515,7 @@ func checkFailedRelinkDeparture(t *testing.T, mode string) {
 
 	cleanup := NewScanner(NewFileRepository(pool), "", nil, 2, true, 0)
 	if mode == "missing" {
-		if err := scan.fileRepo.MarkMissing(ctx, original.ID, from, time.Now().Add(-time.Hour)); err != nil {
+		if err := scan.fileRepo.MarkMissing(ctx, folder.ID, original.ID, from, time.Now().Add(-time.Hour)); err != nil {
 			t.Fatal(err)
 		}
 		runBlockedRelink(t, "file", pool, folder, to)
@@ -641,6 +654,11 @@ type relinkCase struct {
 	twin string
 	// copy leaves the original in place, so the new path is a second file.
 	copy bool
+	// dangling makes the original temporarily unreachable through a symlink.
+	dangling bool
+	// linkedFolder makes the original's folder a symlink to one outside the
+	// library.
+	linkedFolder bool
 	// missingFirst scans once with the file gone from both paths, so the
 	// original row is already marked missing when the new path shows up.
 	missingFirst bool
@@ -863,6 +881,11 @@ func checkRelinkCase(t *testing.T, pool *pgxpool.Pool, tc relinkCase) {
 
 	from := tc.path(root, tc.from)
 	to := tc.path(toRoot, tc.to)
+	if tc.linkedFolder {
+		if err := os.Symlink(t.TempDir(), filepath.Dir(from)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	writeRelinkTestMedia(t, from, 1)
 	if tc.twin != "" {
 		twin := tc.path(root, tc.twin)
@@ -1265,6 +1288,22 @@ func relocateRelinkFile(t *testing.T, s *Scanner, folder *models.MediaFolder, fr
 	}
 	if tc.copy {
 		writeRelinkTestMedia(t, to, 1)
+		// A backup that preserves timestamps qualifies as a possible move.
+		info, err := os.Stat(from)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(to, info.ModTime(), info.ModTime()); err != nil {
+			t.Fatal(err)
+		}
+		if tc.dangling {
+			if err := os.Rename(from, from+".offline"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(from+".unavailable", from); err != nil {
+				t.Fatal(err)
+			}
+		}
 	} else if err := os.Rename(source, to); err != nil {
 		t.Fatal(err)
 	}

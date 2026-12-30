@@ -2,6 +2,13 @@ import { useId, type ReactNode } from "react";
 
 import type { AdminUser, UpdateUserRequest } from "@/api/types";
 import type { PolicyInheritHints } from "@/components/UserPolicyFields";
+import {
+  DEFAULT_LIVE_STREAM_PRIORITY,
+  LiveStreamCountInput,
+  LiveStreamPriorityInput,
+  ReservedLiveStreamsInput,
+  UNLIMITED_LIVE_STREAMS,
+} from "@/components/admin/LiveStreamCountInput";
 import { StreamBitrateLimitInput } from "@/components/StreamBitrateLimitInput";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,7 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useT, type MessageKey } from "@/i18n";
+import { numberText, useT, type MessageKey } from "@/i18n";
 import {
   PLAYBACK_QUALITY_OPTIONS,
   playbackQualityPresetFromValue,
@@ -27,6 +34,7 @@ import {
   countCustomRows,
   formatAllowed,
   formatBitrateCap,
+  formatLiveCount,
   formatQuality,
   formatStreams,
   formatVideoTranscoding,
@@ -39,6 +47,7 @@ import {
   sameVideoTranscoding,
   videoTranscodingFromEffective,
   videoTranscodingOverrides,
+  withinTotal,
   allowedOptions,
   type PolicyRowKey,
   type RowDraft,
@@ -47,17 +56,21 @@ import {
 import { useAccountCardDraft } from "./useAccountCardDraft";
 
 const PLAYBACK_ROWS: PolicyRowKey[] = [
-  "maxQuality",
   "maxStreams",
+  "conditionalLiveStreams",
   "videoTranscoding",
   "audioTranscoding",
+  "maxQuality",
   "remoteBitrate",
   "localBitrate",
 ];
 
 const LABELS = {
   quality: "web.admin.users.detail.access.playback.maxQuality",
-  streams: "web.admin.users.detail.access.playback.streams",
+  streams: "web.admin.streamLimits.total",
+  conditional: "web.admin.streamLimits.conditional",
+  reserved: "web.admin.streamLimits.reserved",
+  priority: "web.admin.streamLimits.priority",
   video: "web.admin.users.detail.access.playback.video",
   audio: "web.admin.users.detail.access.playback.audio",
   remote: "web.admin.users.detail.access.playback.remoteBitrate",
@@ -77,6 +90,10 @@ interface VideoDraft {
 interface PlaybackDraft {
   quality: RowDraft<string>;
   streams: RowDraft<number>;
+  conditional: RowDraft<number>;
+  /** The account's own, as the priority is: no group sets them. */
+  reserved: number;
+  priority: number;
   video: VideoDraft;
   audio: RowDraft<boolean>;
   remote: RowDraft<number>;
@@ -126,6 +143,9 @@ function toDraft(user: AdminUser): PlaybackDraft {
       user.max_playback_quality === null ? null : canonicalQuality(user.max_playback_quality),
     ),
     streams: rowDraft(user.max_streams, user.max_streams === null ? "" : String(user.max_streams)),
+    conditional: rowDraft(user.conditional_live_streams),
+    reserved: user.reserved_live_streams,
+    priority: user.live_stream_priority ?? DEFAULT_LIVE_STREAM_PRIORITY,
     video: videoDraft(video),
     audio: rowDraft(user.audio_transcode_allowed),
     remote: rowDraft(user.max_remote_stream_bitrate_kbps),
@@ -141,6 +161,10 @@ function changedRows(d: PlaybackDraft, base: PlaybackDraft): MessageKey[] {
   const rows: MessageKey[] = [];
   if (rowChanged(d.quality, rowOverride(base.quality) ?? null)) rows.push(LABELS.quality);
   if (rowChanged(d.streams, rowOverride(base.streams) ?? null)) rows.push(LABELS.streams);
+  if (rowChanged(d.conditional, rowOverride(base.conditional) ?? null))
+    rows.push(LABELS.conditional);
+  if (d.reserved !== base.reserved) rows.push(LABELS.reserved);
+  if (d.priority !== base.priority) rows.push(LABELS.priority);
   if (videoChanged(d.video, savedVideo(base))) rows.push(LABELS.video);
   if (rowChanged(d.audio, rowOverride(base.audio) ?? null)) rows.push(LABELS.audio);
   if (rowChanged(d.remote, rowOverride(base.remote) ?? null)) rows.push(LABELS.remote);
@@ -157,6 +181,9 @@ function toBody(d: PlaybackDraft, user: AdminUser): UpdateUserRequest {
   };
   set(d.quality, base.quality, (value) => (body.max_playback_quality = value));
   set(d.streams, base.streams, (value) => (body.max_streams = value));
+  set(d.conditional, base.conditional, (value) => (body.conditional_live_streams = value));
+  if (d.reserved !== base.reserved) body.reserved_live_streams = d.reserved;
+  if (d.priority !== base.priority) body.live_stream_priority = d.priority;
   set(d.audio, base.audio, (value) => (body.audio_transcode_allowed = value));
   set(d.remote, base.remote, (value) => (body.max_remote_stream_bitrate_kbps = value));
   set(d.local, base.local, (value) => (body.max_local_stream_bitrate_kbps = value));
@@ -203,6 +230,27 @@ const bold = (chunks: ReactNode[]) => (
 /** Keys quality options by preset: the "any" wire value is "", which Radix Select can't key. */
 const qualityKey = (value: string) => playbackQualityPresetFromValue(value);
 
+function RowGroupTitle({ children }: { children: ReactNode }) {
+  return (
+    <h3 className="border-border/50 border-t px-4 pt-4 pb-1 text-xs font-semibold first:border-t-0 sm:px-5">
+      {children}
+    </h3>
+  );
+}
+
+/** The live streams, which count toward the total above them. */
+function WithinTotal({ children }: { children: ReactNode }) {
+  const t = useT();
+  return (
+    <div className="border-border ms-6 mb-2 border-s sm:ms-7">
+      <h4 className="px-4 pt-3 pb-1 text-xs font-semibold sm:px-5">
+        {t("web.admin.streamLimits.headingLive")}
+      </h4>
+      {children}
+    </div>
+  );
+}
+
 export function PlaybackCard({
   user,
   editor,
@@ -224,7 +272,9 @@ export function PlaybackCard({
   const custom = countCustomRows(user, PLAYBACK_ROWS);
   const changed = new Set(draft.changed);
   const setDraft = draft.setDraft;
-  const inheritedStreams = hints.max_streams;
+  const reservedId = useId();
+  const conditionalId = useId();
+  const priorityId = useId();
   const videoDefault = inheritedVideo(hints);
 
   let viewDescription: string;
@@ -250,6 +300,114 @@ export function PlaybackCard({
         })
       : t("web.admin.users.detail.access.playback.editDescriptionServer", { b: bold });
   const allowed = allowedOptions();
+
+  // With no live stream of either kind, a priority decides nothing.
+  const liveAllowed =
+    d !== undefined &&
+    d !== null &&
+    (d.reserved !== 0 ||
+      (d.conditional.custom ? d.conditional.value : hints.conditional_live_streams) !== 0);
+
+  // The total while it is edited: what the limits under it cannot go past.
+  const total = d ? (d.streams.custom ? d.streams.value : hints.max_streams) : undefined;
+  const aboveTotal = (limit: number | null) =>
+    limit !== null && total && limit > total
+      ? t("web.admin.streamLimits.aboveTotal", { total_text: numberText(total) })
+      : undefined;
+
+  const videoAboveTotal =
+    d?.video.mode === "limit"
+      ? aboveTotal(parseWholeNumber(d.video.maxText, 1))
+      : d?.video.mode === "unlimited"
+        ? aboveTotal(Infinity)
+        : undefined;
+
+  function streamRow(id: string, row: RowDraft<number>, inherited: number | undefined) {
+    const label = t(LABELS.streams);
+    return (
+      <KeyValueRow
+        label={row.custom ? <Label htmlFor={id}>{label}</Label> : label}
+        description={t("web.admin.streamLimits.totalHelp")}
+        changed={changed.has(LABELS.streams)}
+        value={
+          <DefaultCustomSegment
+            label={label}
+            defaultText={inherited === undefined ? undefined : formatStreams(inherited)}
+            custom={row.custom}
+            onCustomChange={(on) =>
+              // Custom starts from what the account inherits; with that
+              // unknown the box starts empty and the row keeps its default.
+              setDraft((prev) => ({
+                ...prev,
+                streams: on
+                  ? {
+                      custom: true,
+                      value: inherited ?? null,
+                      text: inherited === undefined ? "" : String(inherited),
+                    }
+                  : { custom: false, value: null, text: "" },
+              }))
+            }
+          >
+            <div className="flex flex-col items-end gap-1">
+              <Input
+                id={id}
+                type="number"
+                inputMode="numeric"
+                min={0}
+                step={1}
+                className="w-24"
+                value={row.text ?? ""}
+                aria-invalid={row.value === null ? true : undefined}
+                onChange={(event) => {
+                  const text = event.target.value;
+                  setDraft((prev) => ({
+                    ...prev,
+                    streams: { custom: true, text, value: parseWholeNumber(text, 0) },
+                  }));
+                }}
+              />
+              <span className="text-muted-foreground text-xs">
+                {row.value === null
+                  ? t("web.admin.users.detail.access.playback.streamsInvalid")
+                  : t("web.admin.users.detail.access.playback.streamsHint")}
+              </span>
+            </div>
+          </DefaultCustomSegment>
+        }
+      />
+    );
+  }
+
+  function liveCountRow(row: RowDraft<number>, inherited: number | undefined) {
+    const label = t(LABELS.conditional);
+    const set = (conditional: RowDraft<number>) => setDraft((prev) => ({ ...prev, conditional }));
+    const change = (value: number) => set({ custom: true, value });
+    return (
+      <KeyValueRow
+        label={row.custom ? <Label htmlFor={conditionalId}>{label}</Label> : label}
+        description={t("web.admin.streamLimits.conditionalHelp")}
+        changed={changed.has(LABELS.conditional)}
+        value={
+          <DefaultCustomSegment
+            label={label}
+            defaultText={inherited === undefined ? undefined : formatLiveCount(inherited)}
+            custom={row.custom}
+            onCustomChange={(on) =>
+              on ? change(inherited ?? UNLIMITED_LIVE_STREAMS) : set({ custom: false, value: null })
+            }
+          >
+            <LiveStreamCountInput
+              id={conditionalId}
+              label={label}
+              value={row.value ?? 0}
+              onChange={change}
+            />
+          </DefaultCustomSegment>
+        }
+      />
+    );
+  }
 
   function bitrateRow(
     key: "remote" | "local",
@@ -310,77 +468,37 @@ export function PlaybackCard({
     >
       {draft.editing && d ? (
         <>
-          <ChoicePolicyEdit
-            label={t(LABELS.quality)}
-            row={d.quality}
-            saved={rowOverride(saved.quality) ?? null}
-            inherited={
-              hints.max_playback_quality === undefined
-                ? undefined
-                : canonicalQuality(hints.max_playback_quality)
-            }
-            options={qualityOptions()}
-            optionKey={qualityKey}
-            onChange={(quality) => setDraft((prev) => ({ ...prev, quality }))}
-          />
-          <KeyValueRow
-            label={
-              d.streams.custom ? (
-                <Label htmlFor={streamsId}>{t(LABELS.streams)}</Label>
-              ) : (
-                t(LABELS.streams)
-              )
-            }
-            changed={changed.has(LABELS.streams)}
-            value={
-              <DefaultCustomSegment
-                label={t(LABELS.streams)}
-                defaultText={
-                  inheritedStreams === undefined ? undefined : formatStreams(inheritedStreams)
-                }
-                custom={d.streams.custom}
-                onCustomChange={(on) =>
-                  // Custom starts from what the account inherits; with that
-                  // unknown the box starts empty and the row keeps its default.
-                  setDraft((prev) => ({
-                    ...prev,
-                    streams: on
-                      ? {
-                          custom: true,
-                          value: inheritedStreams ?? null,
-                          text: inheritedStreams === undefined ? "" : String(inheritedStreams),
-                        }
-                      : { custom: false, value: null, text: "" },
-                  }))
-                }
-              >
-                <div className="flex flex-col items-end gap-1">
-                  <Input
-                    id={streamsId}
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    step={1}
-                    className="w-24"
-                    value={d.streams.text ?? ""}
-                    aria-invalid={d.streams.value === null ? true : undefined}
-                    onChange={(event) => {
-                      const text = event.target.value;
-                      setDraft((prev) => ({
-                        ...prev,
-                        streams: { custom: true, text, value: parseWholeNumber(text, 0) },
-                      }));
-                    }}
+          <RowGroupTitle>{t("web.admin.streamLimits.headingStreams")}</RowGroupTitle>
+          {streamRow(streamsId, d.streams, hints.max_streams)}
+          <WithinTotal>
+            {liveCountRow(d.conditional, hints.conditional_live_streams)}
+            <KeyValueRow
+              label={<Label htmlFor={reservedId}>{t(LABELS.reserved)}</Label>}
+              description={t("web.admin.streamLimits.reservedHelp")}
+              changed={changed.has(LABELS.reserved)}
+              value={
+                <ReservedLiveStreamsInput
+                  id={reservedId}
+                  value={d.reserved}
+                  onChange={(reserved) => setDraft((prev) => ({ ...prev, reserved }))}
+                />
+              }
+            />
+            {liveAllowed ? (
+              <KeyValueRow
+                label={<Label htmlFor={priorityId}>{t(LABELS.priority)}</Label>}
+                description={t("web.admin.streamLimits.priorityHelp")}
+                changed={changed.has(LABELS.priority)}
+                value={
+                  <LiveStreamPriorityInput
+                    id={priorityId}
+                    value={d.priority}
+                    onChange={(priority) => setDraft((prev) => ({ ...prev, priority }))}
                   />
-                  <span className="text-muted-foreground text-xs">
-                    {d.streams.value === null
-                      ? t("web.admin.users.detail.access.playback.streamsInvalid")
-                      : t("web.admin.users.detail.access.playback.streamsHint")}
-                  </span>
-                </div>
-              </DefaultCustomSegment>
-            }
-          />
+                }
+              />
+            ) : null}
+          </WithinTotal>
           <KeyValueRow
             label={
               d.video.custom ? <Label htmlFor={videoId}>{t(LABELS.video)}</Label> : t(LABELS.video)
@@ -389,7 +507,11 @@ export function PlaybackCard({
             value={
               <DefaultCustomSegment
                 label={t(LABELS.video)}
-                defaultText={videoDefault ? formatVideoTranscoding(videoDefault) : undefined}
+                defaultText={
+                  videoDefault
+                    ? formatVideoTranscoding(withinTotal(videoDefault, total ?? 0))
+                    : undefined
+                }
                 custom={d.video.custom}
                 onCustomChange={(on) =>
                   setDraft((prev) => ({
@@ -449,6 +571,9 @@ export function PlaybackCard({
                     />
                   ) : null}
                 </div>
+                {videoAboveTotal ? (
+                  <span className="text-muted-foreground text-xs">{videoAboveTotal}</span>
+                ) : null}
               </DefaultCustomSegment>
             }
           />
@@ -459,6 +584,20 @@ export function PlaybackCard({
             inherited={hints.audio_transcode_allowed}
             options={allowed}
             onChange={(audio) => setDraft((prev) => ({ ...prev, audio }))}
+          />
+          <RowGroupTitle>{t("web.admin.streamLimits.headingQuality")}</RowGroupTitle>
+          <ChoicePolicyEdit
+            label={t(LABELS.quality)}
+            row={d.quality}
+            saved={rowOverride(saved.quality) ?? null}
+            inherited={
+              hints.max_playback_quality === undefined
+                ? undefined
+                : canonicalQuality(hints.max_playback_quality)
+            }
+            options={qualityOptions()}
+            optionKey={qualityKey}
+            onChange={(quality) => setDraft((prev) => ({ ...prev, quality }))}
           />
           {bitrateRow(
             "remote",
@@ -471,22 +610,45 @@ export function PlaybackCard({
         </>
       ) : (
         <>
-          <PolicyValueRow
-            label={t(LABELS.quality)}
-            value={formatQuality(effective.max_playback_quality)}
-            source={rowSource(user, "maxQuality", ctx)}
-            base={inheritedValueText("maxQuality", hints, ctx, libraries)}
-          />
+          <RowGroupTitle>{t("web.admin.streamLimits.headingStreams")}</RowGroupTitle>
           <PolicyValueRow
             label={t(LABELS.streams)}
+            description={t("web.admin.streamLimits.totalHelp")}
             value={formatStreams(effective.max_streams)}
             source={rowSource(user, "maxStreams", ctx)}
             base={inheritedValueText("maxStreams", hints, ctx, libraries)}
           />
+          <WithinTotal>
+            <PolicyValueRow
+              label={t(LABELS.conditional)}
+              description={t("web.admin.streamLimits.conditionalHelp")}
+              value={formatLiveCount(effective.conditional_live_streams)}
+              source={rowSource(user, "conditionalLiveStreams", ctx)}
+              base={inheritedValueText("conditionalLiveStreams", hints, ctx, libraries)}
+            />
+            <PolicyValueRow
+              label={t(LABELS.reserved)}
+              description={t("web.admin.streamLimits.reservedHelp")}
+              value={numberText(user.reserved_live_streams)}
+            />
+            {user.reserved_live_streams !== 0 || effective.conditional_live_streams !== 0 ? (
+              <PolicyValueRow
+                label={t(LABELS.priority)}
+                description={t("web.admin.streamLimits.priorityHelp")}
+                value={numberText(user.live_stream_priority ?? DEFAULT_LIVE_STREAM_PRIORITY)}
+              />
+            ) : null}
+          </WithinTotal>
           <PolicyValueRow
             label={t(LABELS.video)}
             value={formatVideoTranscoding(
-              videoTranscodingFromEffective(effective.transcode_allowed, effective.max_transcodes),
+              withinTotal(
+                videoTranscodingFromEffective(
+                  effective.transcode_allowed,
+                  effective.max_transcodes,
+                ),
+                effective.max_streams,
+              ),
             )}
             source={rowSource(user, "videoTranscoding", ctx)}
             base={inheritedValueText("videoTranscoding", hints, ctx, libraries)}
@@ -496,6 +658,13 @@ export function PlaybackCard({
             value={formatAllowed(effective.audio_transcode_allowed)}
             source={rowSource(user, "audioTranscoding", ctx)}
             base={inheritedValueText("audioTranscoding", hints, ctx, libraries)}
+          />
+          <RowGroupTitle>{t("web.admin.streamLimits.headingQuality")}</RowGroupTitle>
+          <PolicyValueRow
+            label={t(LABELS.quality)}
+            value={formatQuality(effective.max_playback_quality)}
+            source={rowSource(user, "maxQuality", ctx)}
+            base={inheritedValueText("maxQuality", hints, ctx, libraries)}
           />
           <PolicyValueRow
             label={t(LABELS.remote)}

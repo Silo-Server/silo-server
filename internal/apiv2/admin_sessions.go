@@ -68,6 +68,7 @@ type AdminPlaybackSession struct {
 	ClientUserAgent          string                                  `json:"client_user_agent,omitempty"`
 	DeviceID                 string                                  `json:"device_id,omitempty" doc:"Device the client declared in X-Silo-Device-Id when playback started, the profile device registry's identity; a Jellyfin play carries the DeviceId of its MediaBrowser authorization. Absent when none was declared."`
 	DevicePlatform           string                                  `json:"device_platform,omitempty" doc:"Platform the client declared in X-Silo-Device-Platform when playback started; never derived from the user agent. Absent when none was declared, and always for a Jellyfin play."`
+	Origin                   string                                  `json:"origin" enum:"library,tv" doc:"What the client said the play came from when it started: tv for a play started from a TV channel, library otherwise, which includes a start that did not say and every Jellyfin-protocol and Audiobookshelf session. A label the client declares, not something the server checked."`
 	AudioTrackIndex          int                                     `json:"audio_track_index"`
 	TranscodeAudio           bool                                    `json:"transcode_audio"`
 	StreamBitrateKbps        *int                                    `json:"stream_bitrate_kbps"`
@@ -173,6 +174,7 @@ func adminPlaybackSessionOf(v handlers.AdminPlaybackSessionView) AdminPlaybackSe
 		ClientUserAgent:          v.ClientUserAgent,
 		DeviceID:                 v.DeviceID,
 		DevicePlatform:           v.DevicePlatform,
+		Origin:                   string(playback.NormalizePlayOrigin(v.Origin)),
 		AudioTrackIndex:          v.AudioTrackIndex,
 		TranscodeAudio:           v.TranscodeAudio,
 		StreamBitrateKbps:        v.StreamBitrateKbps,
@@ -259,6 +261,7 @@ type AdminPlaybackSessionCapabilitiesOutputBody struct {
 	AdaptationReasons         bool     `json:"adaptation_reasons" doc:"Rows may carry adaptation_reasons"`
 	Subtitle                  bool     `json:"subtitle" doc:"Rows and admin playback history entries carry subtitle"`
 	Egress                    bool     `json:"egress" doc:"Stream telemetry is enabled: the list accepts include_egress and rows may then carry egress"`
+	MediaTransfers            bool     `json:"media_transfers,omitempty" doc:"This server records media sent outside a playback session, and GET /admin/media-transfers lists it"`
 	AdaptationReasonValues    []string `json:"adaptation_reason_values" doc:"Every adaptation_reasons value this server emits, in the order it reports them. A later server may add values."`
 }
 
@@ -301,6 +304,7 @@ func registerAdminPlaybackSessions(reg *Registry) {
 		out.Body.AdaptationReasonValues = slices.Clone(playback.AdaptationReasons)
 		out.Body.LifecycleEvents = out.Body.Available && reg.deps.PlaybackLifecycleEvents
 		out.Body.Egress = out.Body.Available && reg.deps.AdminSessionEgress != nil
+		out.Body.MediaTransfers = reg.deps.AdminMediaTransfers != nil
 		return out, nil
 	})
 	Register(reg, op("", opListAdminPlaybackSessions, "Read live playback observations; these do not confer control authority. Pagination bounds the SQL source and response using session identity."), func(ctx context.Context, in *AdminPlaybackSessionsInput) (*AdminPlaybackSessionsOutput, error) {

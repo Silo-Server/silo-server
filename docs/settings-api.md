@@ -53,10 +53,10 @@ overlay-config and plugin operations. `X-Profile-Token` is optional everywhere.
 
 ### Contract discovery and capabilities
 
-`GET /api/v2/settings/contract` returns the canonical public manifest bytes and their `ETag`,
-with `Cache-Control: private, no-cache`. It does not answer a conditional `If-None-Match` GET
-with `304`, so a client compares the `ETag` (or the capability document's `contract_etag`)
-itself and re-fetches.
+`GET /api/v2/settings/contract` returns the canonical public manifest bytes and a weak `ETag`
+(`W/"…"`), with `Cache-Control: private, no-cache`. It answers `304` to an `If-None-Match` naming
+either that tag or the strong spelling in the capability document's `contract_etag`. A client that
+compares the two itself must ignore the `W/` prefix.
 
 `GET /api/v2/settings/contract/capabilities` reports settings features alongside the
 common `revision`, `state` and `allowed` fields. The numeric `manifest_revision` identifies
@@ -190,8 +190,8 @@ constraint members when a policy constrained it, and — when a stored row won �
 plus the winning row's own scope and identity members. A default winner has none of the row
 members.
 
-A definition marked `admin_default` (today `ui.title_art`, `ui.next_up_mode` and
-`ui.next_up_new_releases_first`) can have its default replaced for the
+A definition marked `admin_default` (today `ui.title_art`, `ui.next_up_mode`,
+`ui.next_up_new_releases_first` and `tv.live_buffer_seconds`) can have its default replaced for the
 whole server by an administrator. The value is stored as JSON text in the server setting
 `defaults.<key>` (for example `defaults.ui.title_art`), written through the admin settings API and
 validated against the definition's value schema; an empty value removes it. A viewer with no stored
@@ -659,6 +659,13 @@ Watch-state rules:
   `UserDataSaved` with save reason `TogglePlayed` marks the item played or
   unplayed by its `played` boolean, and is malformed without one; other save
   reasons are ignored. The payload `timestamp` orders events and must parse.
+- A stop or pause that doesn't complete the item is skipped at position 0 or
+  before the admin's minimum resume point. `playback.min_resume_unit` selects
+  the setting: `percent` uses `playback.min_resume_threshold` (5% of runtime
+  by default), and `minutes` uses `playback.min_resume_minutes`. A skipped
+  event leaves the resume point and watch history unchanged and doesn't count
+  as an applied event. With `percent`, an event without a runtime is skipped
+  only at position 0. A Plex stop or pause at position 0 is ignored instead.
 - For one external user and item, an event older than the last applied one is
   dropped, and an event with the same timestamp applies only if it completes the
   item or advances the position by at least five seconds. A replayed delivery
@@ -1082,8 +1089,9 @@ artwork location and `artwork_storage.private_locked` for the operational
 location. `artwork_storage.status_known` is true only when the server read the
 settings successfully; when false, the lock values must not be used to permit
 location edits.
-Selecting `s3` without a configured `s3.public_bucket`, or clearing the bucket
-while `s3` is selected, is rejected as `invalid_settings`.
+If the artwork location is still unlocked, selecting `s3` without a configured
+`s3.public_bucket` or clearing the bucket while `s3` is selected returns
+`422 validation_failed`. A change to a locked location returns `409 conflict` first.
 
 `metadata.image_workers` sizes the pool that downloads and encodes provider
 artwork in parallel. The same per-server limit also covers manual refreshes
@@ -1091,9 +1099,10 @@ and copies of local artwork found next to media files. `0`, the default, runs
 one encode per CPU core.
 Each encode is single-threaded in libvips, so the pool is the only source of
 parallelism; a lower value keeps a shared household server responsive during a
-first scan, a higher one finishes the backlog sooner. The value is capped by the
-process memory limit at one worker per 512 MiB and applies to the next run
-without a restart.
+first scan, a higher one finishes the backlog sooner. On Linux, background
+encodes run at a lower CPU priority (`nice 10`) than the rest of Silo, while a
+manual refresh keeps normal priority. The value is capped by the process memory
+limit at one worker per 512 MiB and applies to the next run without a restart.
 
 `metadata.fallback_language` is the language metadata refreshes use when
 providers have no title, description, or episode text in a library's metadata
@@ -1101,10 +1110,15 @@ language. It defaults to `en`; any registered two-letter ISO 639-1 code is
 accepted, and `original` turns the fallback off so the original language is
 used, as before the setting existed. A refresh that writes an item in its base
 language fetches the missing text in the fallback language and stores it there.
-Gaps the fallback language cannot fill keep the original-language text. A
-manual refresh asks for fallback text even where text is stored. A scheduled
-refresh asks only for fields that have no stored text, and not again for text
-no language had on an earlier pass.
+Gaps the fallback language cannot fill keep the original-language text.
+Descriptions and taglines in either language are stored with that language, so
+AI translation into the item's language covers them. Text stored before servers
+recorded this counts as being in the item's own language until a manual refresh
+or a full library refresh writes it again. That refresh leaves a locked
+description as it is, and one no provider sends any text for. A manual refresh
+asks for fallback text even where text is stored. A scheduled refresh asks only
+for fields that have no stored text, and not again for text no language had on
+an earlier pass.
 Text in another library's language row is never filled: those rows fall back to
 the base row when read.
 

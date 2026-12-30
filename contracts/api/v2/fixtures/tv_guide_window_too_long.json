@@ -1,0 +1,14 @@
+{
+  "type": "https://siloserver.org/docs/api/v2/problems/validation_failed",
+  "title": "Validation failed",
+  "status": 422,
+  "detail": "the window cannot exceed 6 hours",
+  "instance": "urn:silo:request:000000000000000000000384",
+  "errors": [
+    {
+      "location": "query.end",
+      "code": "out_of_range",
+      "detail": "the window cannot exceed 6 hours"
+    }
+  ]
+}

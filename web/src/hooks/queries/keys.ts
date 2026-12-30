@@ -449,6 +449,7 @@ export const adminKeys = {
     ["admin", "libraries", "metadataMatchQueue", libraryId] as const,
   filesystemBrowse: (path: string) => ["admin", "filesystem", "browse", path] as const,
   librarySkippedRoots: () => ["admin", "libraries", "skippedRoots"] as const,
+  unlinkedEpisodeFiles: () => ["admin", "libraries", "unlinkedEpisodeFiles"] as const,
   staleMediaIDs: () => ["admin", "libraries", "staleMediaIDs"] as const,
   jobs: (jobType?: string) => ["admin", "jobs", jobType] as const,
   catalogImportSources: () => ["admin", "catalog", "importSources"] as const,
@@ -569,6 +570,8 @@ export const adminKeys = {
     ["admin", "insights", "devices", params] as const,
   insightsBandwidth: (params: Record<string, unknown>) =>
     ["admin", "insights", "bandwidth", params] as const,
+  insightsDownloads: (params: Record<string, unknown>) =>
+    ["admin", "insights", "downloads", params] as const,
   insightsAI: (params: Record<string, unknown>) => ["admin", "insights", "ai", params] as const,
   insightsTitles: (params: Record<string, unknown>) =>
     ["admin", "insights", "titles", params] as const,

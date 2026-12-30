@@ -41,12 +41,15 @@ type WatchTonightView = watchTonightResponse
 // source it came from.
 type WatchTonightItemView = watchTonightItemResponse
 
-// Source boost multipliers for ranking.
+// Watch Tonight ranks titles in progress first, then next episodes, then
+// recommendations, whose scores are at most 1.
 const (
-	boostCWInTaste    = 1.40 // in-progress AND in taste pool
-	boostNextInTaste  = 1.25 // next-up AND in taste pool
-	baseCWScore       = 2.00 // in-progress items — always rank above pure recommendations (max ~1.2)
-	baseNextUpScore   = 1.50 // next-up items — rank above recommendations but below in-progress
+	baseCWScore     = 2.00 // in-progress items
+	baseNextUpScore = 1.50 // next-up items
+	// recommendedBoost is how much of its recommendation score an in-progress
+	// or next-up item that is also recommended adds to its base score. It is
+	// too small to lift a next-up item over one in progress.
+	recommendedBoost  = 0.10
 	watchTonightLimit = 5
 )
 
@@ -126,8 +129,8 @@ func (h *RecommendationsHandler) watchTonight(ctx context.Context, userID int, p
 	for _, cw := range cwItems {
 		existing, exists := byID[cw.contentID]
 		if exists {
-			// Item is in both CW and recommendations — boost the rec score.
-			existing.scored.Score *= boostCWInTaste
+			// Item is in both CW and recommendations.
+			existing.scored.Score = baseCWScore + recommendedBoost*existing.scored.Score
 			existing.source = "continue_watching"
 			existing.meta = &cw.meta
 			byID[cw.contentID] = existing
@@ -151,8 +154,8 @@ func (h *RecommendationsHandler) watchTonight(ctx context.Context, userID int, p
 		existing, exists := byID[nu.contentID]
 		if exists {
 			if existing.source != "continue_watching" {
-				// Item is in both next-up and recommendations — boost.
-				existing.scored.Score *= boostNextInTaste
+				// Item is in both next-up and recommendations.
+				existing.scored.Score = baseNextUpScore + recommendedBoost*existing.scored.Score
 				existing.source = "next_up"
 				existing.meta = &nu.meta
 				byID[nu.contentID] = existing

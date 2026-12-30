@@ -372,7 +372,7 @@ func (s *Service) selectMembers(ctx context.Context, owner catalog.AccessFilter,
 		seen[id] = struct{}{}
 		ids = append(ids, id)
 	}
-	allowed, err := s.items.EnsureAccessibleIDs(ctx, ids, owner)
+	allowed, err := s.items.EnsureListedIDs(ctx, ids, owner)
 	if err != nil {
 		return nil, 0, 0, fmt.Errorf("checking the owner's access to matched titles: %w", err)
 	}

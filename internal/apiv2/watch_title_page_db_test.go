@@ -270,16 +270,20 @@ func TestTheTitlePageTargetResumesWhereTheProfileStoppedDB(t *testing.T) {
 // TestTheTitlePageHasNoSoFarBeforeTwoMinutesDB: a profile that stopped before
 // the first two minutes, or has not started, reads the title page with its
 // target and no So far section, where the same point named by a player is a 422.
+// A library that is off answers the same.
 func TestTheTitlePageHasNoSoFarBeforeTwoMinutesDB(t *testing.T) {
 	w, s := titleWorld(t, "PG", pgAge)
 
-	for profile, resume := range map[string]float64{dialogueP2: kidStop, dialogueP1: 0} {
-		page, got := w.titlePageOf(profile, s)
-		if got.ResumeSeconds != resume {
-			t.Fatalf("the title page's resume_seconds is %v for %s, want %v", got.ResumeSeconds, profile, resume)
-		}
-		if page.SoFar != nil {
-			t.Fatalf("the title page has so_far %+v for %s, who stopped at %v, want none", page.SoFar, profile, resume)
+	for _, on := range []bool{true, false} {
+		w.setLibrary(s.library, on)
+		for profile, resume := range map[string]float64{dialogueP2: kidStop, dialogueP1: 0} {
+			page, got := w.titlePageOf(profile, s)
+			if got.ResumeSeconds != resume {
+				t.Fatalf("the title page's resume_seconds is %v for %s, want %v", got.ResumeSeconds, profile, resume)
+			}
+			if page.SoFar != nil {
+				t.Fatalf("with the library on = %v, the title page has so_far %+v for %s, who stopped at %v, want none", on, page.SoFar, profile, resume)
+			}
 		}
 	}
 }
@@ -551,6 +555,25 @@ func TestAMovieTitlePageTargetIsTheFilePlayStartsDB(t *testing.T) {
 	}
 	if probed, queued := prepared.probed.Load(), prepared.queued.Load(); probed != 0 || queued != 0 {
 		t.Fatalf("the movie title page sent %d files to the probe repair and queued %d for chapter thumbnails, want none", probed, queued)
+	}
+}
+
+func TestAMovieTitlePageWithoutTextSubtitlesDB(t *testing.T) {
+	w, m := movieWorld(t)
+	file := m.files[0][0]
+	// The file lost its text track after the transcript was built.
+	mustExec(t, w.pool, `UPDATE media_files SET subtitle_tracks = '[]' WHERE id = $1`, file)
+
+	page := decodeAs[WatchCompanionBody](t, w.get(dialogueOwner, m.id+"/companion"), http.StatusOK)
+	if got := page.SoFar; got == nil || got.State != "empty" || got.Reason != "no_subtitles" {
+		t.Errorf("title page So far = %+v, want empty for missing subtitles", got)
+	}
+	got := decodeAs[WatchRecapSection](t, w.postTitle(dialogueOwner, m, `{"kind":"so_far"}`), http.StatusOK)
+	if got.State != "empty" || got.Reason != "no_subtitles" {
+		t.Errorf("requested So far = %+v, want empty for missing subtitles", got)
+	}
+	if points := w.soFarPoints(file); len(points) != 0 {
+		t.Errorf("So far rows = %v, want no job or cooldown", points)
 	}
 }
 

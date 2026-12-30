@@ -189,7 +189,32 @@ it.each([
   );
 
   await act(async () => {
-    await result.current().catch(() => {});
+    await result.current.flushProgress().catch(() => {});
   });
   expect(onSessionEnded).toHaveBeenCalledExactlyOnceWith(reason);
+});
+
+// Ask reports the position before it asks, and the server refuses a playhead
+// ahead of the last report it accepted. A video that is playing must not be
+// reported as paused for that.
+it("reports the live position on demand without pausing", async () => {
+  const { video } = loadedVideo();
+  const { result } = renderHook(() => useWatchProgress("session", { current: video }), { wrapper });
+
+  const report = await act(() => result.current.reportCurrentProgress());
+
+  expect(sentPauseStates(), "the report on demand says the video is playing").toEqual([false]);
+  expect(report).toEqual({ sessionId: "session", position: 42, isPaused: false, pauseId: 0 });
+});
+
+it("still sends the cleanup report after a report on demand", async () => {
+  const { video } = loadedVideo();
+  const { result, unmount } = renderHook(() => useWatchProgress("session", { current: video }), {
+    wrapper,
+  });
+
+  await act(() => result.current.reportCurrentProgress());
+  unmount();
+
+  expect(sentPauseStates(), "the report on demand, then the cleanup report").toEqual([false, true]);
 });

@@ -1,0 +1,28 @@
+{
+  "items": [
+    {
+      "channel_id": "channel-2",
+      "etag": "\"2759fad4052dd56a21921412.ybqadgbeuyrl\"",
+      "name": "News One",
+      "number": "101",
+      "enabled": false,
+      "present": true,
+      "source_name": "News One",
+      "source_number": "101",
+      "source_group": "News",
+      "name_overridden": false,
+      "number_overridden": false,
+      "guide_id": "news1.example",
+      "last_seen_at": "2026-01-02T09:00:00.000Z",
+      "guide": {
+        "match": "none",
+        "placeholder_seconds": 0
+      }
+    }
+  ],
+  "page": {
+    "next_cursor": "eyJ2IjoxLCJwIjp7ImkiOiJjaGFubmVsLTIifX0.8-TC35vBbVug1M8Ns_mD58IJt1qN_Ilxy1vtCd3q7yk",
+    "has_more": true
+  },
+  "matching": 2
+}

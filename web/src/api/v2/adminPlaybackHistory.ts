@@ -122,6 +122,7 @@ export function adminPlaybackHistoryItemFromV2(
     media_transport: entry.media_transport,
     compat_origin: entry.compat_origin,
     is_jellyfin_client: entry.is_jellyfin_client,
+    origin: entry.origin,
     routing_execution: entry.routing_execution,
     routing_execution_node_id: parseOptionalNumericId(entry.routing_execution_node_id),
     routing_execution_node_name: entry.routing_execution_node_name,
