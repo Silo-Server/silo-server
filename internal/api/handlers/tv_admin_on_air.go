@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/Silo-Server/silo-server/internal/auditmutation"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/tv"
 )
@@ -19,6 +22,11 @@ const (
 	// server waits for its answer.
 	tvEndViewersBudget = 15 * time.Second
 	tvEndViewersAtOnce = 8
+	// tvLateViewersAfter gives a player that tuned just before a program was
+	// replaced the time to start its play, and tvStartSkew is how far the
+	// clocks of two servers may disagree about when a play started.
+	tvLateViewersAfter = 5 * time.Second
+	tvStartSkew        = 5 * time.Second
 )
 
 // SetPlaybackEnder sets what ends the plays of a program an administrator
@@ -59,6 +67,8 @@ func (h *TVAdminHandler) AdminTVChannelOnAir(ctx context.Context, channelID stri
 // its channel. A play started from a channel says so (origin tv) and not
 // which channel: it is one of this program when it plays any version of its
 // title, unless another channel has that title on nearer to where the play is.
+// Every version ends with its slot, so one of another length than the slot's
+// file is as much further in, or less, and not before its beginning.
 func (h *TVAdminHandler) viewersOf(ctx context.Context, program tv.Program, now time.Time) ([]string, error) {
 	rows, err := h.pool.Query(ctx, `
 		SELECT s.session_id
@@ -67,7 +77,7 @@ func (h *TVAdminHandler) viewersOf(ctx context.Context, program tv.Program, now 
 		JOIN media_files slot ON slot.id = $1
 		LEFT JOIN playback_session_lifecycle lc ON lc.session_id::text = s.session_id
 		WHERE s.origin = $2 AND lc.state IS DISTINCT FROM 'stopped'
-		  AND COALESCE(s.started_at, s.updated_at) <= $5
+		  AND COALESCE(s.started_at, s.updated_at) <= $6
 		  AND COALESCE(mf.episode_id, mf.content_id) = COALESCE(slot.episode_id, slot.content_id)
 		  AND NOT EXISTS (
 			SELECT 1 FROM tv_epg_programs p
@@ -75,35 +85,59 @@ func (h *TVAdminHandler) viewersOf(ctx context.Context, program tv.Program, now 
 			JOIN media_files other ON other.id = p.file_id
 			WHERE p.channel_id <> $3 AND p.origin = 'scheduled' AND p.start_at <= $5 AND p.end_at > $5
 			  AND COALESCE(other.episode_id, other.content_id) = COALESCE(slot.episode_id, slot.content_id)
-			  AND abs(COALESCE(s.position_seconds, 0) - extract(epoch FROM $5::timestamptz - p.start_at))
-			    < abs(COALESCE(s.position_seconds, 0) - extract(epoch FROM $5::timestamptz - $4::timestamptz)))`,
-		program.FileID, string(playback.PlayOriginTVV3), program.ChannelID, program.StartAt, now)
+			  AND abs(COALESCE(s.position_seconds, 0)
+			        - GREATEST(0, extract(epoch FROM $5::timestamptz - p.start_at) + COALESCE(mf.duration - other.duration, 0)))
+			    < abs(COALESCE(s.position_seconds, 0)
+			        - GREATEST(0, extract(epoch FROM $5::timestamptz - $4::timestamptz) + COALESCE(mf.duration - slot.duration, 0))))`,
+		program.FileID, string(playback.PlayOriginTVV3), program.ChannelID, program.StartAt, now, now.Add(tvStartSkew))
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
-// endViewers ends the plays of a program that was taken off the air. The
-// write that replaced it is stored, so a play that cannot be ended is logged:
-// it goes on to the end of its file or until its player tunes again.
+// endViewers ends the plays of a program that was taken off the air, once
+// now and once more for a play that was about to start, and records it.
 func (h *TVAdminHandler) endViewers(ctx context.Context, program tv.Program, actorID int) {
-	if h.endPlay == nil {
-		return
+	ctx = context.WithoutCancel(ctx)
+	at := h.now()
+	ended := h.endPlaysOf(ctx, program, at, actorID)
+	slog.InfoContext(ctx, "TV program on air replaced", "component", "tv", "tv_channel_id", program.ChannelID, "viewers", ended)
+	if err := h.write(ctx, func(_ *tv.Repository, tx pgx.Tx) ([]*auditmutation.Entry, error) {
+		return tvAuditEntries(auditmutation.RecordMutation(ctx, tx, auditmutation.ActionTVProgramReplaced, auditmutation.TargetTVChannel,
+			program.ChannelID, http.StatusOK, auditmutation.Changes(nil, map[string]any{"replaced": true, "program_id": program.ID, "viewers": ended})))
+	}); err != nil {
+		slog.WarnContext(ctx, "replaced TV program not recorded in the audit log", "component", "tv", "tv_channel_id", program.ChannelID, "error", err)
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), tvEndViewersBudget)
+	time.AfterFunc(h.lateViewersAfter, func() { h.endPlaysOf(ctx, program, at, actorID) })
+}
+
+// endPlaysOf ends the plays of program, on air until at, and says how many.
+// The write that replaced it is stored, so a play that cannot be ended is
+// logged: it goes on to the end of its file or until its player tunes again.
+func (h *TVAdminHandler) endPlaysOf(ctx context.Context, program tv.Program, at time.Time, actorID int) int {
+	if h.endPlay == nil {
+		return 0
+	}
+	ctx, cancel := context.WithTimeout(ctx, tvEndViewersBudget)
 	defer cancel()
-	sessions, err := h.viewersOf(ctx, program, h.now())
+	sessions, err := h.viewersOf(ctx, program, at)
 	if err != nil {
 		slog.WarnContext(ctx, "viewers of a replaced TV program not read", "component", "tv", "tv_channel_id", program.ChannelID, "error", err)
-		return
+		return 0
 	}
-	var ending errgroup.Group
+	var (
+		ending errgroup.Group
+		ended  atomic.Int64
+	)
 	ending.SetLimit(tvEndViewersAtOnce)
 	for _, id := range sessions {
 		ending.Go(func() error {
-			// One that ended meanwhile is no longer found.
-			if err := h.endPlay(ctx, id, actorID); err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
+			err := h.endPlay(ctx, id, actorID)
+			switch {
+			case err == nil:
+				ended.Add(1)
+			case !errors.Is(err, playback.ErrSessionNotFound): // one that ended meanwhile
 				slog.WarnContext(ctx, "play of a replaced TV program not ended", "component", "tv", "tv_channel_id", program.ChannelID,
 					"playback_session_id", id, "error", err)
 			}
@@ -111,5 +145,5 @@ func (h *TVAdminHandler) endViewers(ctx context.Context, program tv.Program, act
 		})
 	}
 	_ = ending.Wait()
-	slog.InfoContext(ctx, "TV program on air replaced", "component", "tv", "tv_channel_id", program.ChannelID, "viewers", len(sessions))
+	return int(ended.Load())
 }

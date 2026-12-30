@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -102,11 +103,26 @@ func TestTVAdminReplaceOnAirDB(t *testing.T) {
 			VALUES ($1, $2, $3, $4, $5, $6, $6, $6)`, id, account, file, origin, position.Seconds(), f.clock.Add(-5*time.Minute))
 		return id
 	}
-	watching := play("here", "tv", oldFiles[0], 10*time.Minute)
+	// Another version of the title, half an hour longer: it ends with the slot
+	// too, so its viewers are half an hour further in.
+	var longer int
+	if err := f.pool.QueryRow(t.Context(), `INSERT INTO media_files (content_id, media_folder_id, file_path, duration, created_at)
+		SELECT content_id, media_folder_id, file_path || '-long', duration + 1800, created_at + interval '1 day' FROM media_files WHERE id = $1 RETURNING id`,
+		oldFiles[0]).Scan(&longer); err != nil {
+		t.Fatal(err)
+	}
+	watching := []string{play("here", "tv", oldFiles[0], 10*time.Minute), play("here-long", "tv", longer, 40*time.Minute)}
 	play("elsewhere", "tv", oldFiles[0], 50*time.Minute)
+	play("elsewhere-long", "tv", longer, 80*time.Minute)
 	play("library", "library", oldFiles[0], 10*time.Minute)
-	var ended []string
+	var (
+		mu    sync.Mutex
+		ended []string
+	)
+	f.h.lateViewersAfter = time.Hour
 	f.h.endPlay = func(_ context.Context, id string, actor int) error {
+		mu.Lock()
+		defer mu.Unlock()
 		if actor != account {
 			t.Errorf("ended by %d, want %d", actor, account)
 		}
@@ -128,8 +144,8 @@ func TestTVAdminReplaceOnAirDB(t *testing.T) {
 	}
 
 	before, err := f.h.AdminTVChannelOnAir(t.Context(), channel.ID)
-	if err != nil || before.Program == nil || *before.Program.FileID != oldFiles[0] || before.Viewers != 1 {
-		t.Fatalf("on air before = %+v, %v; want the old file with 1 viewer", before, err)
+	if err != nil || before.Program == nil || *before.Program.FileID != oldFiles[0] || before.Viewers != 2 {
+		t.Fatalf("on air before = %+v, %v; want the old file with 2 viewers", before, err)
 	}
 	if warnings := replace(empty); !slices.Contains(warnings, tv.WarningOnAirKept) {
 		t.Errorf("a rule that matches nothing: warnings %v, want %s", warnings, tv.WarningOnAirKept)
@@ -156,8 +172,9 @@ func TestTVAdminReplaceOnAirDB(t *testing.T) {
 	if was.EndAt.Before(f.clock) || was.EndAt.Sub(f.clock) > time.Minute || !now.StartAt.Equal(was.EndAt) || *now.FileID != nextFiles[0] || now.EndAt.Sub(now.StartAt) != time.Hour {
 		t.Errorf("replaced at %v by file %d from %v to %v; want at %v by file %d, whole", was.EndAt, *now.FileID, now.StartAt, now.EndAt, f.clock, nextFiles[0])
 	}
-	if !slices.Equal(ended, []string{watching}) {
-		t.Errorf("ended %v, want only %s", ended, watching)
+	slices.Sort(ended)
+	if !slices.Equal(ended, watching) {
+		t.Errorf("ended %v, want only %v", ended, watching)
 	}
 }
 

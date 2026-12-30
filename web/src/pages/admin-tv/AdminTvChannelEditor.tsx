@@ -248,6 +248,14 @@ function ChannelBuilder({
   const asking = useSingleFlight();
   // An edit made while a save runs, or asks what is on, would be lost.
   const locked = busy || asking.pending;
+  // Edits are discarded with the page: nothing is saved once it is left.
+  const onPage = useRef(true);
+  useEffect(() => {
+    onPage.current = true;
+    return () => {
+      onPage.current = false;
+    };
+  }, []);
   const deletion = useSingleFlight();
 
   // What the server says of the number typed: who else has it, and the next
@@ -315,7 +323,7 @@ function ChannelBuilder({
   ];
   // A deleted channel has nothing left to lose.
   const entered = channel ? dirty : drafted.length > 0;
-  useReportUnsavedChanges(entered && !deleted, busy);
+  useReportUnsavedChanges(entered && !deleted, locked);
   const guarded = useHasUnsavedChanges();
   useEffect(() => {
     if (deleted && !guarded) navigate(LIST, { replace: true });
@@ -475,7 +483,7 @@ function ChannelBuilder({
       // Not known, the program stays on, as it does without an answer.
       getAdminTvChannelOnAir(id, { profileContext: authority }).catch(() => null),
     );
-    if (now === undefined) return;
+    if (now === undefined || !onPage.current) return;
     if (now?.program) setOnAir(now);
     else await write(false);
   }
@@ -616,7 +624,7 @@ function ChannelBuilder({
             type="button"
             variant="outline"
             // A delete under a stale validator answers 412 and changes nothing.
-            disabled={conflict || busy}
+            disabled={conflict || locked}
             onClick={() => setConfirmDelete(true)}
           >
             <Trash2 className="size-4" aria-hidden="true" />

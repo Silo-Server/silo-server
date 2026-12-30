@@ -71,6 +71,9 @@ type TVAdminHandler struct {
 	// endPlay, when set, ends one playback session for an administrator, on
 	// whichever server holds it (SetPlaybackEnder).
 	endPlay func(ctx context.Context, sessionID string, actorID int) error
+	// lateViewersAfter is how long after a program is replaced its plays are
+	// looked for once more.
+	lateViewersAfter time.Duration
 
 	// artwork holds channel logos and logoURLs signs their URLs; see
 	// tv_logo.go. Without the store a logo cannot be uploaded.
@@ -86,7 +89,8 @@ func NewTVAdminHandler(pool *pgxpool.Pool, materializer *tv.Materializer) *TVAdm
 	repo := tv.NewRepository(pool)
 	return &TVAdminHandler{pool: pool, repo: repo, channels: tv.NewAdminChannels(repo), materializer: materializer, now: time.Now,
 		rebuildBudget: tvRebuildBudget, bulkRebuildBudget: tvBulkRebuildBudget, rebuilds: make(chan struct{}, tvConcurrentRebuilds),
-		counts: make(chan struct{}, tvConcurrentCounts), countBudget: tvCountBudget, switchBudget: tvSwitchBudget}
+		counts: make(chan struct{}, tvConcurrentCounts), countBudget: tvCountBudget, switchBudget: tvSwitchBudget,
+		lateViewersAfter: tvLateViewersAfter}
 }
 
 // SetEvents installs where the handler tells of what it changed, once the
