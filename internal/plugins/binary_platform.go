@@ -13,6 +13,7 @@ import (
 const (
 	archAMD64 = "amd64"
 	archARM64 = "arm64"
+	osFreeBSD = "freebsd"
 	osLinux   = "linux"
 )
 
@@ -46,8 +47,12 @@ func binaryPlatformOf(r io.ReaderAt) (goos, goarch string, ok bool) {
 		default:
 			return "", "", false
 		}
-		// Go tags ELF binaries for linux and freebsd alike; linux is the
-		// only ELF platform Silo ships plugins for.
+		// Linkers mark FreeBSD binaries, Go's included, in the header's OS/ABI
+		// byte. Linux ones carry no marker of their own, so any other ELF
+		// counts as linux.
+		if f.OSABI == elf.ELFOSABI_FREEBSD {
+			return osFreeBSD, goarch, true
+		}
 		return osLinux, goarch, true
 	}
 	if f, err := macho.NewFile(r); err == nil {
