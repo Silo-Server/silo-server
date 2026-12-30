@@ -160,6 +160,7 @@ type Dependencies struct {
 	AdminMediaTransfers       AdminMediaTransferService
 	AdminPlaybackCommands     AdminPlaybackCommandService
 	AdminPlaybackTerminate    AdminPlaybackTerminateService
+	AdminPlaybackTracks       AdminPlaybackTracksService
 	AdminAutoscanConnections  AdminAutoscanConnectionsService
 	AdminAutoscanInspection   AdminAutoscanInspectionService
 	AdminAutoscanSources      AdminAutoscanSourcesService

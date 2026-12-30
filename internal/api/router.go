@@ -3395,6 +3395,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if adminPlaybackControlHandler != nil {
 			v2deps.AdminPlaybackCommands = adminPlaybackControlHandler
 			v2deps.AdminPlaybackTerminate = adminPlaybackControlHandler
+			v2deps.AdminPlaybackTracks = adminPlaybackControlHandler
 		}
 		if deps.NodeRepo != nil {
 			v2deps.AdminNodeSessions = &handlers.AdminNodeSessionsService{Redis: deps.RedisClient, Nodes: deps.NodeRepo}

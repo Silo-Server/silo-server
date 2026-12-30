@@ -235,6 +235,7 @@ POST /api/v2/admin/downloads/storage/locations/{location}/untracked/delete	non-m
 POST /api/v2/admin/email/test	non-media
 POST /api/v2/admin/files/{fileId}/contribute	non-media
 GET /api/v2/admin/files/{fileId}/contributions	non-media
+GET /api/v2/admin/files/{fileId}/playback-tracks	non-media
 GET /api/v2/admin/filesystem/browse	non-media
 GET /api/v2/admin/history-import-sources	non-media
 POST /api/v2/admin/history-import-sources	non-media
@@ -519,6 +520,10 @@ GET /api/v2/admin/sessions/summary	non-media
 POST /api/v2/admin/sessions/{session_id}/message	non-media
 POST /api/v2/admin/sessions/{session_id}/pause	non-media
 POST /api/v2/admin/sessions/{session_id}/resume	non-media
+POST /api/v2/admin/sessions/{session_id}/seek	non-media
+POST /api/v2/admin/sessions/{session_id}/set_audio_track	non-media
+POST /api/v2/admin/sessions/{session_id}/set_subtitle_track	non-media
+POST /api/v2/admin/sessions/{session_id}/set_volume	non-media
 POST /api/v2/admin/sessions/{session_id}/stop	non-media
 POST /api/v2/admin/sessions/{session_id}/terminate	non-media
 GET /api/v2/admin/settings	non-media
@@ -1643,6 +1648,7 @@ POST /api/v2/admin/downloads/storage/locations/{location}/untracked/delete	non-m
 POST /api/v2/admin/email/test	non-media
 POST /api/v2/admin/files/{fileId}/contribute	non-media
 GET /api/v2/admin/files/{fileId}/contributions	non-media
+GET /api/v2/admin/files/{fileId}/playback-tracks	non-media
 GET /api/v2/admin/filesystem/browse	non-media
 GET /api/v2/admin/history-import-sources	non-media
 POST /api/v2/admin/history-import-sources	non-media
@@ -1927,6 +1933,10 @@ GET /api/v2/admin/sessions/summary	non-media
 POST /api/v2/admin/sessions/{session_id}/message	non-media
 POST /api/v2/admin/sessions/{session_id}/pause	non-media
 POST /api/v2/admin/sessions/{session_id}/resume	non-media
+POST /api/v2/admin/sessions/{session_id}/seek	non-media
+POST /api/v2/admin/sessions/{session_id}/set_audio_track	non-media
+POST /api/v2/admin/sessions/{session_id}/set_subtitle_track	non-media
+POST /api/v2/admin/sessions/{session_id}/set_volume	non-media
 POST /api/v2/admin/sessions/{session_id}/stop	non-media
 POST /api/v2/admin/sessions/{session_id}/terminate	non-media
 GET /api/v2/admin/settings	non-media

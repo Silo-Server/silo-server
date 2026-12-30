@@ -9,7 +9,8 @@ import { v2, V2ProblemError, type V2Result } from "./request";
 import { t } from "@/i18n";
 
 /**
- * Sequenced administrator playback commands (pause, resume, stop, message).
+ * Sequenced administrator playback commands (pause, resume, stop, message,
+ * seek, volume, audio track and subtitle track).
  *
  * Every command carries an ordered identity the server applies once per
  * session: a client-allocated `command_id` and a `sequence` that must rise
@@ -37,7 +38,15 @@ import { t } from "@/i18n";
  * a fresh identity.
  */
 
-export type AdminPlaybackCommandAction = "pause" | "resume" | "stop" | "message";
+export type AdminPlaybackCommandAction =
+  | "pause"
+  | "resume"
+  | "stop"
+  | "message"
+  | "seek"
+  | "set_volume"
+  | "set_audio_track"
+  | "set_subtitle_track";
 
 export type AdminPlaybackCommandReceipt =
   V2Result<"POST /api/v2/admin/sessions/{session_id}/pause">;
@@ -53,6 +62,10 @@ const sequencedActions: ReadonlySet<AdminPlaybackCommandAction> = new Set([
   "resume",
   "stop",
   "message",
+  "seek",
+  "set_volume",
+  "set_audio_track",
+  "set_subtitle_track",
 ]);
 
 const lastSequenceBySession = new Map<string, number>();
@@ -147,7 +160,37 @@ export type AdminPlaybackCommandRequest = {
   /** Required for `message`; ignored for the other actions. */
   title?: string;
   message?: string;
+  /** Required for `seek`: the position to play from, in seconds. */
+  positionSeconds?: number;
+  /** Required for `set_volume`: 0 (muted) through 1 (full). */
+  volume?: number;
+  /** Required for `set_audio_track`: the file's audio track index. */
+  audioTrackIndex?: number;
+  /** Required for `set_subtitle_track`: the file's subtitle track index, or -1 for off. */
+  subtitleTrackIndex?: number;
 };
+
+/** The value a value-carrying action sends, validated against the contract's range. */
+function commandValue(request: AdminPlaybackCommandRequest): number | null {
+  const check = (value: number | undefined, valid: (value: number) => boolean) => {
+    if (value === undefined || !Number.isFinite(value) || !valid(value)) {
+      throw new Error(`Invalid value for session command: ${request.action}`);
+    }
+    return value;
+  };
+  switch (request.action) {
+    case "seek":
+      return check(request.positionSeconds, (value) => value >= 0);
+    case "set_volume":
+      return check(request.volume, (value) => value >= 0 && value <= 1);
+    case "set_audio_track":
+      return check(request.audioTrackIndex, (value) => Number.isInteger(value) && value >= 0);
+    case "set_subtitle_track":
+      return check(request.subtitleTrackIndex, (value) => Number.isInteger(value) && value >= -1);
+    default:
+      return null;
+  }
+}
 
 /**
  * Send one sequenced command under the captured administrator authority. The
@@ -165,6 +208,7 @@ export async function sendAdminPlaybackCommand(
   const message = request.message?.trim() ?? "";
   if (request.action === "message" && !message)
     throw new Error(t("web.admin.sessions.playback.toast.messageRequired"));
+  const value = commandValue(request);
   requireAuthority(profileContext);
   const intent = JSON.stringify([
     profileContext.serverOrigin,
@@ -174,7 +218,7 @@ export async function sendAdminPlaybackCommand(
     request.action,
     request.reason ?? "",
     request.deadlineMs ?? 0,
-    request.action === "message" ? [request.title ?? "", message] : null,
+    request.action === "message" ? [request.title ?? "", message] : value,
   ]);
   const unsettled = unsettledBySession.get(request.sessionId);
   const commandIdentity =
@@ -232,6 +276,30 @@ export async function sendAdminPlaybackCommand(
         });
         break;
       }
+      case "seek":
+        receipt = await v2("POST /api/v2/admin/sessions/{session_id}/seek", {
+          ...options,
+          body: { ...identity, position_seconds: value! },
+        });
+        break;
+      case "set_volume":
+        receipt = await v2("POST /api/v2/admin/sessions/{session_id}/set_volume", {
+          ...options,
+          body: { ...identity, volume: value! },
+        });
+        break;
+      case "set_audio_track":
+        receipt = await v2("POST /api/v2/admin/sessions/{session_id}/set_audio_track", {
+          ...options,
+          body: { ...identity, audio_track_index: value! },
+        });
+        break;
+      case "set_subtitle_track":
+        receipt = await v2("POST /api/v2/admin/sessions/{session_id}/set_subtitle_track", {
+          ...options,
+          body: { ...identity, subtitle_track_index: value! },
+        });
+        break;
     }
   } catch (error) {
     const current = latestBySession.get(request.sessionId);

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"sync"
 	"testing"
 
@@ -190,5 +191,99 @@ func answerAsPlayer(t *testing.T, control *AdminPlaybackControlHandler, status p
 		if err := control.playback.handleRealtimeClientMessage(nil, env.SessionID, data); err != nil {
 			t.Errorf("player result: %v", err)
 		}
+	}
+}
+
+func TestSequencedValueCommandsCarryPayloadAndReportPlayerResult(t *testing.T) {
+	position, volume, audio, subtitleOff := 754.5, 0.25, 2, -1
+	cases := []struct {
+		name    playback.CommandName
+		set     func(*AdminPlaybackCommandInput)
+		payload string
+	}{
+		{playback.CommandSeek, func(in *AdminPlaybackCommandInput) { in.PositionSeconds = &position }, `{"position_seconds":754.5}`},
+		{playback.CommandSetVolume, func(in *AdminPlaybackCommandInput) { in.Volume = &volume }, `{"volume":0.25}`},
+		{playback.CommandSetAudioTrack, func(in *AdminPlaybackCommandInput) { in.AudioTrackIndex = &audio }, `{"audio_track_index":2}`},
+		{playback.CommandSetSubtitleTrack, func(in *AdminPlaybackCommandInput) { in.SubtitleTrackIndex = &subtitleOff }, `{"subtitle_track_index":-1}`},
+	}
+	for _, tc := range cases {
+		t.Run(string(tc.name), func(t *testing.T) {
+			for _, answer := range []struct {
+				status   playback.RealtimeResultStatus
+				delivery string
+			}{
+				{playback.RealtimeResultStatusCompleted, deliveryAcknowledged},
+				{playback.RealtimeResultStatusRejected, AdminPlaybackDeliveryRejected},
+			} {
+				control, _, hub, session := newAdminPlaybackControlTestHandler(t)
+				conn := sequencedLane(t, control, hub, session)
+				conn.answer = answerAsPlayer(t, control, answer.status)
+				in := sequencedInput(session.ID, sequencedCommandA, 1, tc.name)
+				tc.set(&in)
+				view, err := control.Command(context.Background(), in)
+				if err != nil || view.Delivery != answer.delivery {
+					t.Fatalf("%s answer: view = %+v, err = %v, want delivery %q", answer.status, view, err, answer.delivery)
+				}
+				env, ok := conn.messages[0].(playback.CommandEnvelope)
+				if !ok || env.Name != tc.name || string(env.Payload) != tc.payload {
+					t.Fatalf("envelope = %#v, want payload %s", conn.messages[0], tc.payload)
+				}
+				// A replay reports the player's recorded answer.
+				replay, err := control.Command(context.Background(), in)
+				if err != nil || replay.Outcome != AdminPlaybackCommandReplayed || replay.Delivery != answer.delivery {
+					t.Fatalf("replay = %+v, %v", replay, err)
+				}
+			}
+		})
+	}
+}
+
+func TestSequencedValueCommandsRefuseMissingOrOutOfRangeValues(t *testing.T) {
+	control, _, hub, session := newAdminPlaybackControlTestHandler(t)
+	conn := sequencedLane(t, control, hub, session)
+	negative, loud, nan, belowOff := -1.0, 1.5, math.NaN(), -2
+	for _, in := range []AdminPlaybackCommandInput{
+		sequencedInput(session.ID, sequencedCommandA, 1, playback.CommandSeek),
+		func() AdminPlaybackCommandInput {
+			in := sequencedInput(session.ID, sequencedCommandA, 1, playback.CommandSeek)
+			in.PositionSeconds = &negative
+			return in
+		}(),
+		func() AdminPlaybackCommandInput {
+			in := sequencedInput(session.ID, sequencedCommandA, 1, playback.CommandSeek)
+			in.PositionSeconds = &nan
+			return in
+		}(),
+		func() AdminPlaybackCommandInput {
+			in := sequencedInput(session.ID, sequencedCommandA, 1, playback.CommandSetVolume)
+			in.Volume = &loud
+			return in
+		}(),
+		sequencedInput(session.ID, sequencedCommandA, 1, playback.CommandSetAudioTrack),
+		func() AdminPlaybackCommandInput {
+			in := sequencedInput(session.ID, sequencedCommandA, 1, playback.CommandSetSubtitleTrack)
+			in.SubtitleTrackIndex = &belowOff
+			return in
+		}(),
+	} {
+		if _, err := control.Command(context.Background(), in); !errors.Is(err, ErrAdminPlaybackCommandInvalid) {
+			t.Fatalf("%s err = %v, want invalid", in.Name, err)
+		}
+	}
+	if len(conn.messages) != 0 {
+		t.Fatalf("dispatched %d invalid commands", len(conn.messages))
+	}
+}
+
+// A message rejection keeps its documented "dispatched" delivery.
+func TestSequencedMessageRejectionStaysDispatched(t *testing.T) {
+	control, _, hub, session := newAdminPlaybackControlTestHandler(t)
+	conn := sequencedLane(t, control, hub, session)
+	conn.answer = answerAsPlayer(t, control, playback.RealtimeResultStatusRejected)
+	in := sequencedInput(session.ID, sequencedCommandA, 1, playback.CommandDisplayMessage)
+	in.Message = "hello"
+	view, err := control.Command(context.Background(), in)
+	if err != nil || view.Delivery != AdminPlaybackDeliveryDispatched {
+		t.Fatalf("view = %+v, %v", view, err)
 	}
 }

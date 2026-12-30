@@ -551,12 +551,21 @@ defaults to the machine code `server_restart_requested`, and for
 `plan_invalidated` it is a machine code repeated in its payload (§6.1).
 `payload` holds the command's own arguments: `display_message` carries
 `{"message": "…"}` and adds `title` only when the administrator gave one, and
-an administrator's `stop` or `terminate` carries an empty object.
+an administrator's `stop` or `terminate` carries an empty object. An
+administrator's remote controls carry one value each: `seek` has
+`position_seconds` (seconds from the start, fractions allowed), `set_volume`
+has `volume` (0 to 1), `set_audio_track` has `audio_track_index` (the
+track's position among the file's audio streams) and `set_subtitle_track` has
+`subtitle_track_index` (the combined subtitle index of §8, `-1` for off). A
+player that cannot apply one answers `rejected`, with an `error` such as
+`unsupported_command`, `track_not_found`, `unsupported_track`,
+`missing_track_index` or `player_not_ready`.
 
 As soon as the socket is open, the player can receive an administrator's
 `stop`, `terminate`, or `display_message`, and the `server_restarting` notice;
 once it is connected, also `plan_invalidated` (§6.1) and an administrator's
-`pause` or `unpause`. It may acknowledge a command with `{"type": "ack",
+`pause`, `unpause`, `seek`, `set_volume`, `set_audio_track` or
+`set_subtitle_track`. It may acknowledge a command with `{"type": "ack",
 "command_id": "…", "session_id": "…", "status": "accepted"}`, and answers it
 with `{"type": "result", "command_id": "…", "session_id": "…", "status":
 "completed"}`, or `"rejected"`. An `ack` or `result` answers a command only if

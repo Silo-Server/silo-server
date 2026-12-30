@@ -73654,6 +73654,12 @@
       "value": "\u200F\u202EPause\u202C"
     }
   ],
+  "web.admin.sessions.playback.action.remoteControl": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERemote Control…\u202C"
+    }
+  ],
   "web.admin.sessions.playback.action.resume": [
     {
       "type": 0,
@@ -73750,6 +73756,16 @@
       "value": "reason"
     }
   ],
+  "web.admin.sessions.playback.failure.remoteNotApplied": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe change was not applied: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "web.admin.sessions.playback.failure.staleAuthority": [
     {
       "type": 0,
@@ -73828,6 +73844,104 @@
       "value": "id"
     }
   ],
+  "web.admin.sessions.playback.remote.apply": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EApply\u202C"
+    }
+  ],
+  "web.admin.sessions.playback.remote.audioTrack": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAudio Track\u202C"
+    }
+  ],
+  "web.admin.sessions.playback.remote.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EControl playback for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Players that don't support a control refuse it.\u202C"
+    }
+  ],
+  "web.admin.sessions.playback.remote.position": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPosition\u202C"
+    }
+  ],
+  "web.admin.sessions.playback.remote.positionPlaceholder": [
+    {
+      "type": 0,
+      "value": "\u200F\u202Eh:mm:ss\u202C"
+    }
+  ],
+  "web.admin.sessions.playback.remote.seek": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESeek\u202C"
+    }
+  ],
+  "web.admin.sessions.playback.remote.subtitleOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOff\u202C"
+    }
+  ],
+  "web.admin.sessions.playback.remote.subtitleTrack": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESubtitles\u202C"
+    }
+  ],
+  "web.admin.sessions.playback.remote.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERemote Control\u202C"
+    }
+  ],
+  "web.admin.sessions.playback.remote.trackNumber": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETrack \u202C"
+    },
+    {
+      "type": 1,
+      "value": "number"
+    }
+  ],
+  "web.admin.sessions.playback.remote.tracksUnavailable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo couldn't list this file's tracks. Enter a track number; for subtitles, 0 turns them off.\u202C"
+    }
+  ],
+  "web.admin.sessions.playback.remote.volume": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EVolume\u202C"
+    }
+  ],
+  "web.admin.sessions.playback.remote.volumeValue": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "\u202E%\u202C"
+    }
+  ],
   "web.admin.sessions.playback.toast.messageReplayed": [
     {
       "type": 0,
@@ -73862,6 +73976,30 @@
     {
       "type": 0,
       "value": "\u200F\u202EPause command sent\u202C"
+    }
+  ],
+  "web.admin.sessions.playback.toast.remoteApplied": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe player applied the change.\u202C"
+    }
+  ],
+  "web.admin.sessions.playback.toast.remoteRejected": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe player refused the change. It may not support this control.\u202C"
+    }
+  ],
+  "web.admin.sessions.playback.toast.remoteReplayed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour earlier request was already accepted. Apply again to send a new one.\u202C"
+    }
+  ],
+  "web.admin.sessions.playback.toast.remoteUnconfirmed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe player didn't confirm the change. It may not support this control.\u202C"
     }
   ],
   "web.admin.sessions.playback.toast.replayed": [

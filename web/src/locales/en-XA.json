@@ -76026,6 +76026,12 @@
       "value": "⟦Þåûšé~~⟧"
     }
   ],
+  "web.admin.sessions.playback.action.remoteControl": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéɱöţé Çöñţŕöļ…~~~~~~⟧"
+    }
+  ],
   "web.admin.sessions.playback.action.resume": [
     {
       "type": 0,
@@ -76126,6 +76132,20 @@
       "value": "~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.sessions.playback.failure.remoteNotApplied": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé çĥåñĝé ŵåš ñöţ åþþļîéđ: "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.sessions.playback.failure.staleAuthority": [
     {
       "type": 0,
@@ -76208,6 +76228,108 @@
       "value": "~~~⟧"
     }
   ],
+  "web.admin.sessions.playback.remote.apply": [
+    {
+      "type": 0,
+      "value": "⟦Åþþļý~~⟧"
+    }
+  ],
+  "web.admin.sessions.playback.remote.audioTrack": [
+    {
+      "type": 0,
+      "value": "⟦Åûđîö Ţŕåçķ~~~~~⟧"
+    }
+  ],
+  "web.admin.sessions.playback.remote.description": [
+    {
+      "type": 0,
+      "value": "⟦Çöñţŕöļ þļåýƀåçķ ƒöŕ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". Þļåýéŕš ţĥåţ đöñ'ţ šûþþöŕţ å çöñţŕöļ ŕéƒûšé îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.sessions.playback.remote.position": [
+    {
+      "type": 0,
+      "value": "⟦Þöšîţîöñ~~~~⟧"
+    }
+  ],
+  "web.admin.sessions.playback.remote.positionPlaceholder": [
+    {
+      "type": 0,
+      "value": "⟦ĥ:ɱɱ:šš~~~⟧"
+    }
+  ],
+  "web.admin.sessions.playback.remote.seek": [
+    {
+      "type": 0,
+      "value": "⟦Šééķ~~⟧"
+    }
+  ],
+  "web.admin.sessions.playback.remote.subtitleOff": [
+    {
+      "type": 0,
+      "value": "⟦Öƒƒ~~⟧"
+    }
+  ],
+  "web.admin.sessions.playback.remote.subtitleTrack": [
+    {
+      "type": 0,
+      "value": "⟦Šûƀţîţļéš~~~~⟧"
+    }
+  ],
+  "web.admin.sessions.playback.remote.title": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéɱöţé Çöñţŕöļ~~~~~~⟧"
+    }
+  ],
+  "web.admin.sessions.playback.remote.trackNumber": [
+    {
+      "type": 0,
+      "value": "⟦Ţŕåçķ "
+    },
+    {
+      "type": 1,
+      "value": "number"
+    },
+    {
+      "type": 0,
+      "value": "~~~⟧"
+    }
+  ],
+  "web.admin.sessions.playback.remote.tracksUnavailable": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö çöûļđñ'ţ ļîšţ ţĥîš ƒîļé'š ţŕåçķš. Éñţéŕ å ţŕåçķ ñûɱƀéŕ; ƒöŕ šûƀţîţļéš, 0 ţûŕñš ţĥéɱ öƒƒ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.sessions.playback.remote.volume": [
+    {
+      "type": 0,
+      "value": "⟦Ṽöļûɱé~~~⟧"
+    }
+  ],
+  "web.admin.sessions.playback.remote.volumeValue": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    },
+    {
+      "type": 0,
+      "value": "%~⟧"
+    }
+  ],
   "web.admin.sessions.playback.toast.messageReplayed": [
     {
       "type": 0,
@@ -76242,6 +76364,30 @@
     {
       "type": 0,
       "value": "⟦Þåûšé çöɱɱåñđ šéñţ~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.sessions.playback.toast.remoteApplied": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé þļåýéŕ åþþļîéđ ţĥé çĥåñĝé.~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.sessions.playback.toast.remoteRejected": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé þļåýéŕ ŕéƒûšéđ ţĥé çĥåñĝé. Îţ ɱåý ñöţ šûþþöŕţ ţĥîš çöñţŕöļ.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.sessions.playback.toast.remoteReplayed": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ éåŕļîéŕ ŕéǫûéšţ ŵåš åļŕéåđý åççéþţéđ. Åþþļý åĝåîñ ţö šéñđ å ñéŵ öñé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.sessions.playback.toast.remoteUnconfirmed": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé þļåýéŕ đîđñ'ţ çöñƒîŕɱ ţĥé çĥåñĝé. Îţ ɱåý ñöţ šûþþöŕţ ţĥîš çöñţŕöļ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.sessions.playback.toast.replayed": [

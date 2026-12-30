@@ -3337,8 +3337,9 @@ it.
 
 ## Sequenced administrator playback commands
 
-`POST /api/v2/admin/sessions/{session_id}/pause`, `/resume`, `/stop` and
-`/message` carry an ordered command identity the
+`POST /api/v2/admin/sessions/{session_id}/pause`, `/resume`, `/stop`,
+`/message`, `/seek`, `/set_volume`, `/set_audio_track` and
+`/set_subtitle_track` carry an ordered command identity the
 session applies once. `/terminate` is described separately below with a different
 contract: it revokes first and notifies second.
 
@@ -3346,7 +3347,21 @@ Every request body carries `command_id` (a client-allocated canonical UUID) and
 `sequence` (a client-allocated positive integer, at most 2^53-1 so every
 client can represent it exactly, that must rise within the session), plus optional `reason` and `deadline_ms` (bounded to 10000, default
 3000; ignored by message). Message adds a required `message` and optional
-`title`. Allocate the identity once per intended command and preserve the
+`title`. The remote controls each add one required value, which the frame's
+payload carries under the same key:
+
+- `seek`: `position_seconds`, a number of seconds from the start, at least 0;
+  fractions are allowed.
+- `set_volume`: `volume`, from 0 (silent) to 1 (full).
+- `set_audio_track`: `audio_track_index`, the track's position among the
+  file's audio streams (0 is the first audio stream).
+- `set_subtitle_track`: `subtitle_track_index`, the V3 combined subtitle index
+  (sidecar files, then embedded tracks, then downloaded subtitles, as
+  [the playback protocol](architecture/playback-protocol-v3.md) numbers them);
+  `-1` turns subtitles off.
+
+A missing or out-of-range value is `422`. Allocate the identity once per
+intended command and preserve the
 whole body on retry. A delivered command carries `reason` as the frame's
 top-level `reason`, and a player that supports it shows it with its notice
 for a stop (and for a terminate, below); a message's text and title travel in the frame's payload,
@@ -3375,7 +3390,8 @@ by any other route. It answers deterministically:
   decimal integer). Several administrators share one ledger but no counter:
   a client whose allocation runs behind another's raises its floor above the
   reported value and reissues; the header is absent on other conflicts.
-- Pause, resume and message require a live realtime lane (`409 conflict`
+- Pause, resume, message and the remote controls require a live realtime
+  lane (`409 conflict`
   otherwise). Stop without a lane answers `delivery: "fallback_scheduled"` and
   the server ends the session after the deadline.
 - `delivery: "dispatched"` means the command was written to the session's
@@ -3383,13 +3399,19 @@ by any other route. It answers deterministically:
   it: a pause, resume or stop the player confirms later still reads
   `dispatched`, and a connection whose player went away without closing it
   still takes the write until the server's ping times out (about 30 seconds).
-- A message waits up to 3 seconds for the player's result before answering.
+- A message, seek, set_volume, set_audio_track or set_subtitle_track waits up
+  to 3 seconds for the player's result before answering.
   `delivery: "acknowledged"` means the player answered that it received the
   message; Android answers before it shows the notice. With no answer in time,
   or a rejection, the receipt stays `dispatched`, so the message may not have
-  been shown. A replay reports the same delivery as the first request; one
-  that arrives during the wait waits for the same answer. Other commands do
-  not wait.
+  been shown. A remote control the player answers reads `acknowledged` when it
+  completed the change and `rejected` when it refused it, such as a command
+  it does not support or an index it cannot apply. The player's reason
+  (`unsupported_command`, `track_not_found`, `unsupported_track`,
+  `missing_track_index`, `player_not_ready`) stays in its result frame; the
+  receipt does not carry it. With no answer in time the receipt stays
+  `dispatched`. A replay reports the same delivery as the first request; one that arrives during the wait waits for
+  the same answer. Other commands do not wait.
 - A pause, resume or stop the player does not confirm before its deadline ends
   the session. The session's playback attempt is then
   recorded as ended by an administrator, so the player is told to leave
@@ -3403,10 +3425,21 @@ by any other route. It answers deterministically:
   reaches it replays the recorded receipt.
 
 `GET /api/v2/admin/sessions/command-capabilities` reports `available`, the
-`actions` list and `sequenced_commands: true`. All of these require an acting
+`actions` list, `sequenced_commands: true` and `track_listing`, which says
+whether the track listing below is served.
+
+`GET /api/v2/admin/files/{fileId}/playback-tracks` lists a media file's audio
+streams and its combined subtitle inventory at the indexes `set_audio_track`
+and `set_subtitle_track` send: `audio[].index` is the audio-stream position and
+`subtitles[].index` the combined index, with each subtitle's `source`
+(`external`, `embedded` or `downloaded`) and `unplayable` when no route can
+show it. Pass an admin session's `media_file_id`. The tracks come from the
+database, so any replica answers. An unknown file is `404`. All of these
+require an acting
 administrator. Commands enforce the demo restriction; capability reads do not.
 The web session actions send
-pause, resume, stop and message through these operations under captured
+pause, resume, stop, message and the remote controls through these
+operations under captured
 administrator authority. Each click is a new identity, except that a command
 whose answer left its outcome unknown (a `5xx` or no response) keeps its
 identity, and repeating the same command on the same session under the same

@@ -126,7 +126,7 @@ func (h *AdminPlaybackControlHandler) ServeRelayed(ctx context.Context, _ string
 // should run here.
 func (h *AdminPlaybackControlHandler) relayCommand(ctx context.Context, in AdminPlaybackCommandInput) (view AdminPlaybackCommandView, relayed bool, err error) {
 	var playerWait time.Duration
-	if in.Name == playback.CommandDisplayMessage {
+	if awaitsPlayerResult(in.Name) {
 		playerWait = adminPlaybackMessageResultWait
 	}
 	body, outcome := h.relay.ForwardWaiting(ctx, in.SessionID, adminRelayOpCommand, in, playerWait)

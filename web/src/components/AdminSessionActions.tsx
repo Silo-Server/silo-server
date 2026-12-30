@@ -1,6 +1,14 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { MoreHorizontal, MessageSquare, Pause, Play, Square, OctagonAlert } from "lucide-react";
+import {
+  MoreHorizontal,
+  MessageSquare,
+  Pause,
+  Play,
+  SlidersHorizontal,
+  Square,
+  OctagonAlert,
+} from "lucide-react";
 import { toast } from "sonner";
 import { StaleApiRequestContextError } from "@/api/client";
 import type { AdminSession } from "@/api/types";
@@ -29,6 +37,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useT, type MessageKey, type Translate } from "@/i18n";
+import { AdminSessionRemoteControlDialog } from "./AdminSessionRemoteControlDialog";
 import { getPrimaryPlaybackAction, isSessionPaused } from "./adminSessionActionModel";
 
 type SessionActionKind = "pause" | "resume" | "stop" | "terminate" | "message";
@@ -75,6 +84,13 @@ function describeTerminateReceipt(
   });
 }
 
+const remoteActions: ReadonlySet<string> = new Set([
+  "seek",
+  "set_volume",
+  "set_audio_track",
+  "set_subtitle_track",
+]);
+
 // Problem text follows the problem-details rule: English shows the server's
 // detail as before; another language shows the catalog's text for the field
 // code or problem type when it has one.
@@ -90,10 +106,12 @@ function describeCommandFailure(
     const { problem } = error;
     if (error.problemType === "conflict" && error.status === 409) {
       const reason = problem.detail ?? t("web.admin.sessions.playback.failure.conflictReason");
-      return t("web.admin.sessions.playback.failure.notApplied", {
-        action,
-        reason: problemDisplayText(problem, reason),
-      });
+      const shown = problemDisplayText(problem, reason);
+      // The notApplied message names only the menu actions.
+      if (remoteActions.has(action)) {
+        return t("web.admin.sessions.playback.failure.remoteNotApplied", { reason: shown });
+      }
+      return t("web.admin.sessions.playback.failure.notApplied", { action, reason: shown });
     }
     if (error.problemType === "not_found") return t("web.admin.sessions.playback.failure.ended");
     if (error.problemType === "dependency_unavailable") {
@@ -116,6 +134,7 @@ export function AdminSessionActions({
   const t = useT();
   const [pendingAction, setPendingAction] = useState<SessionActionKind | null>(null);
   const [messageOpen, setMessageOpen] = useState(false);
+  const [remoteOpen, setRemoteOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [optimisticPaused, setOptimisticPaused] = useState<boolean | null>(null);
   const supportsPlaybackControl = session.has_playback_control !== false;
@@ -127,6 +146,7 @@ export function AdminSessionActions({
   useEffect(() => {
     if (!supportsPlaybackControl) {
       setMessageOpen(false);
+      setRemoteOpen(false);
     }
   }, [supportsPlaybackControl]);
 
@@ -288,6 +308,12 @@ export function AdminSessionActions({
             {t("web.admin.sessions.playback.action.message")}
           </DropdownMenuItem>
         ) : null}
+        {supportsPlaybackControl ? (
+          <DropdownMenuItem onSelect={() => setRemoteOpen(true)}>
+            <SlidersHorizontal className="h-4 w-4" />
+            {t("web.admin.sessions.playback.action.remoteControl")}
+          </DropdownMenuItem>
+        ) : null}
         {showInlineTerminate ? null : (
           <>
             <DropdownMenuSeparator />
@@ -312,6 +338,13 @@ export function AdminSessionActions({
       ) : (
         menu
       )}
+
+      <AdminSessionRemoteControlDialog
+        session={session}
+        open={supportsPlaybackControl && remoteOpen}
+        onOpenChange={(nextOpen) => setRemoteOpen(supportsPlaybackControl && nextOpen)}
+        describeFailure={(action, error) => describeCommandFailure(t, action, error)}
+      />
 
       <Dialog
         open={supportsPlaybackControl && messageOpen}

@@ -2161,6 +2161,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/files/{fileId}/playback-tracks": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List a media file's audio streams and V3 combined subtitle inventory at the indexes set_audio_track and set_subtitle_track send. */
+    get: operations["listAdminPlaybackTracks"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/filesystem/browse": {
     parameters: {
       query?: never;
@@ -5978,6 +5995,74 @@ export interface paths {
     put?: never;
     /** Resume a live playback session with an ordered command identity the session applies once. */
     post: operations["resumeAdminPlaybackSession"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/sessions/{session_id}/seek": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Seek a live playback session to a position with an ordered command identity the session applies once. */
+    post: operations["seekAdminPlaybackSession"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/sessions/{session_id}/set_audio_track": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Select the audio track of a live playback session with an ordered command identity the session applies once. */
+    post: operations["setAdminPlaybackSessionAudioTrack"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/sessions/{session_id}/set_subtitle_track": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Select or turn off the subtitle track of a live playback session with an ordered command identity the session applies once. */
+    post: operations["setAdminPlaybackSessionSubtitleTrack"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/sessions/{session_id}/set_volume": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Set the volume of a live playback session with an ordered command identity the session applies once. */
+    post: operations["setAdminPlaybackSessionVolume"];
     delete?: never;
     options?: never;
     head?: never;
@@ -27884,6 +27969,23 @@ export interface components {
       tmdb_id?: string | null;
       tvdb_id?: string | null;
     };
+    AdminPlaybackAudioTrack: {
+      /** Format: int64 */
+      channels?: number;
+      codec?: string;
+      default: boolean;
+      /**
+       * Format: int64
+       * @description Audio-stream ordinal, the value set_audio_track sends as audio_track_index
+       */
+      index: number;
+      /** @description Track language: BCP 47 tag, empty when unknown */
+      language?: string;
+      profile?: string;
+      title?: string;
+      /** @description V3 track identity, file:{media_file_id}:audio:{index} */
+      track_id: string;
+    };
     AdminPlaybackCommandCapabilitiesOutputBody: {
       actions: string[];
       /** @description Whether the current principal may use the capability */
@@ -27898,6 +28000,7 @@ export interface components {
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
       terminate_revokes_authority: boolean;
+      track_listing: boolean;
     };
     AdminPlaybackCommandIdentity: {
       /**
@@ -27924,10 +28027,10 @@ export interface components {
       /** @description The command identity this receipt belongs to */
       command_id: string;
       /**
-       * @description dispatched: written to the session's realtime lane; the receipt does not say whether the player confirmed it, and a lane whose player went away without closing it still takes the write. fallback_scheduled: no lane; the server ends the session after the deadline (stop only). acknowledged: the player answered that it received the message within the server's short wait (message only); a player may answer before showing it
+       * @description dispatched: written to the session's realtime lane; the receipt does not say whether the player confirmed it, and a lane whose player went away without closing it still takes the write. fallback_scheduled: no lane; the server ends the session after the deadline (stop only). acknowledged: the player answered that it completed the command within the server's short wait (message, seek, set_volume, set_audio_track and set_subtitle_track); a player may answer a message before showing it. rejected: the player answered that it refused the command, usually because it does not support it (seek, set_volume, set_audio_track and set_subtitle_track)
        * @enum {string}
        */
-      delivery: "dispatched" | "fallback_scheduled" | "acknowledged";
+      delivery: "dispatched" | "fallback_scheduled" | "acknowledged" | "rejected";
       /**
        * @description applied: this request dispatched the command once (202). replayed: the identity was already applied and this is its recorded receipt (200)
        * @enum {string}
@@ -28466,6 +28569,33 @@ export interface components {
       username: string;
       video_decision?: string;
     };
+    AdminPlaybackSessionAudioTrackInputBody: {
+      /**
+       * Format: int64
+       * @description Audio-stream ordinal to select: the track's position among the file's audio streams, as playback-tracks lists it. A player refuses an index it does not have (track_not_found)
+       * @example 1
+       */
+      audio_track_index: number;
+      /**
+       * Format: uuid
+       * @description Client-allocated canonical UUID naming this one command; a retry preserves it
+       * @example 3fa85f64-5717-4562-b3fc-2c963f66afa6
+       */
+      command_id: string;
+      /**
+       * Format: int64
+       * @description Delivery acknowledgement deadline in milliseconds; bounded to 10000, default 3000. Ignored by message
+       */
+      deadline_ms?: number;
+      /** @description Free-form administrator reason. A delivered realtime command carries it as the frame's top-level reason, and a player that supports it shows it with its notice for a stop or terminate */
+      reason?: string;
+      /**
+       * Format: int64
+       * @description Client-allocated positive order within this session, at most 2^53-1 so every client can represent the latest applied sequence exactly; a command below the latest applied sequence is refused as stale
+       * @example 7
+       */
+      sequence: number;
+    };
     AdminPlaybackSessionCapabilitiesOutputBody: {
       /** @description Every adaptation_reasons value this server emits, in the order it reports them. A later server may add values. */
       adaptation_reason_values: string[];
@@ -28554,6 +28684,109 @@ export interface components {
       /** @description Optional message title */
       title?: string;
     };
+    AdminPlaybackSessionSeekInputBody: {
+      /**
+       * Format: uuid
+       * @description Client-allocated canonical UUID naming this one command; a retry preserves it
+       * @example 3fa85f64-5717-4562-b3fc-2c963f66afa6
+       */
+      command_id: string;
+      /**
+       * Format: int64
+       * @description Delivery acknowledgement deadline in milliseconds; bounded to 10000, default 3000. Ignored by message
+       */
+      deadline_ms?: number;
+      /**
+       * Format: double
+       * @description Playback position to seek to, in seconds from the start; fractions are allowed
+       * @example 754.5
+       */
+      position_seconds: number;
+      /** @description Free-form administrator reason. A delivered realtime command carries it as the frame's top-level reason, and a player that supports it shows it with its notice for a stop or terminate */
+      reason?: string;
+      /**
+       * Format: int64
+       * @description Client-allocated positive order within this session, at most 2^53-1 so every client can represent the latest applied sequence exactly; a command below the latest applied sequence is refused as stale
+       * @example 7
+       */
+      sequence: number;
+    };
+    AdminPlaybackSessionSubtitleTrackInputBody: {
+      /**
+       * Format: uuid
+       * @description Client-allocated canonical UUID naming this one command; a retry preserves it
+       * @example 3fa85f64-5717-4562-b3fc-2c963f66afa6
+       */
+      command_id: string;
+      /**
+       * Format: int64
+       * @description Delivery acknowledgement deadline in milliseconds; bounded to 10000, default 3000. Ignored by message
+       */
+      deadline_ms?: number;
+      /** @description Free-form administrator reason. A delivered realtime command carries it as the frame's top-level reason, and a player that supports it shows it with its notice for a stop or terminate */
+      reason?: string;
+      /**
+       * Format: int64
+       * @description Client-allocated positive order within this session, at most 2^53-1 so every client can represent the latest applied sequence exactly; a command below the latest applied sequence is refused as stale
+       * @example 7
+       */
+      sequence: number;
+      /**
+       * Format: int64
+       * @description V3 combined subtitle index to select (external, then embedded, then downloaded tracks), as playback-tracks lists it; -1 turns subtitles off. A player refuses an index it does not have (track_not_found)
+       * @example 2
+       */
+      subtitle_track_index: number;
+    };
+    AdminPlaybackSessionVolumeInputBody: {
+      /**
+       * Format: uuid
+       * @description Client-allocated canonical UUID naming this one command; a retry preserves it
+       * @example 3fa85f64-5717-4562-b3fc-2c963f66afa6
+       */
+      command_id: string;
+      /**
+       * Format: int64
+       * @description Delivery acknowledgement deadline in milliseconds; bounded to 10000, default 3000. Ignored by message
+       */
+      deadline_ms?: number;
+      /** @description Free-form administrator reason. A delivered realtime command carries it as the frame's top-level reason, and a player that supports it shows it with its notice for a stop or terminate */
+      reason?: string;
+      /**
+       * Format: int64
+       * @description Client-allocated positive order within this session, at most 2^53-1 so every client can represent the latest applied sequence exactly; a command below the latest applied sequence is refused as stale
+       * @example 7
+       */
+      sequence: number;
+      /**
+       * Format: double
+       * @description Player volume from 0 (silent) to 1 (full)
+       * @example 0.5
+       */
+      volume: number;
+    };
+    AdminPlaybackSubtitleTrack: {
+      codec?: string;
+      forced: boolean;
+      hearing_impaired: boolean;
+      /**
+       * Format: int64
+       * @description V3 combined subtitle ordinal (external, then embedded, then downloaded tracks), the value set_subtitle_track sends as subtitle_track_index
+       */
+      index: number;
+      label?: string;
+      /** @description Subtitle language: BCP 47 tag, empty when unknown */
+      language?: string;
+      /**
+       * @description Where the track comes from
+       * @enum {string}
+       */
+      source: "external" | "embedded" | "downloaded";
+      /** @description V3 track identity, file:{media_file_id}:subtitle:{index} */
+      track_id: string;
+      /** @description No route can show this track; a player refuses it */
+      unplayable?: boolean;
+    };
     AdminPlaybackSummaryItem: {
       /** Format: int64 */
       episode_number?: number;
@@ -28603,6 +28836,12 @@ export interface components {
       durable_state: "stopped";
       /** @description The terminated playback session */
       session_id: string;
+    };
+    AdminPlaybackTracksView: {
+      audio: components["schemas"]["AdminPlaybackAudioTrack"][];
+      /** Format: int64 */
+      file_id: number;
+      subtitles: components["schemas"]["AdminPlaybackSubtitleTrack"][];
     };
     AdminPluginAuthBinding: {
       auto_provision: boolean;
@@ -74398,6 +74637,115 @@ export interface operations {
       };
     };
   };
+  listAdminPlaybackTracks: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description Media file ID, as an admin session's media_file_id reports it */
+        fileId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminPlaybackTracksView"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   browseAdminFilesystem: {
     parameters: {
       query?: {
@@ -110548,6 +110896,642 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["AdminPlaybackCommandIdentity"];
+      };
+    };
+    responses: {
+      /** @description This command identity was already applied; the recorded receipt is returned and nothing is dispatched. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminPlaybackCommandReceipt"];
+        };
+      };
+      /** @description Accepted */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminPlaybackCommandReceipt"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          /** @description On a stale refusal, the session's latest applied sequence as a decimal integer; allocate a new command above it. Absent on other conflicts. */
+          "X-Silo-Latest-Sequence"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  seekAdminPlaybackSession: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminPlaybackSessionSeekInputBody"];
+      };
+    };
+    responses: {
+      /** @description This command identity was already applied; the recorded receipt is returned and nothing is dispatched. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminPlaybackCommandReceipt"];
+        };
+      };
+      /** @description Accepted */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminPlaybackCommandReceipt"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          /** @description On a stale refusal, the session's latest applied sequence as a decimal integer; allocate a new command above it. Absent on other conflicts. */
+          "X-Silo-Latest-Sequence"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  setAdminPlaybackSessionAudioTrack: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminPlaybackSessionAudioTrackInputBody"];
+      };
+    };
+    responses: {
+      /** @description This command identity was already applied; the recorded receipt is returned and nothing is dispatched. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminPlaybackCommandReceipt"];
+        };
+      };
+      /** @description Accepted */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminPlaybackCommandReceipt"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          /** @description On a stale refusal, the session's latest applied sequence as a decimal integer; allocate a new command above it. Absent on other conflicts. */
+          "X-Silo-Latest-Sequence"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  setAdminPlaybackSessionSubtitleTrack: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminPlaybackSessionSubtitleTrackInputBody"];
+      };
+    };
+    responses: {
+      /** @description This command identity was already applied; the recorded receipt is returned and nothing is dispatched. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminPlaybackCommandReceipt"];
+        };
+      };
+      /** @description Accepted */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminPlaybackCommandReceipt"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          /** @description On a stale refusal, the session's latest applied sequence as a decimal integer; allocate a new command above it. Absent on other conflicts. */
+          "X-Silo-Latest-Sequence"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  setAdminPlaybackSessionVolume: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminPlaybackSessionVolumeInputBody"];
       };
     };
     responses: {

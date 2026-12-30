@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"strconv"
 	"time"
 
@@ -13,7 +14,7 @@ import (
 )
 
 // Sequenced administrator playback commands (v2 port of pause, resume, stop
-// and message).
+// and message, plus seek, set_volume, set_audio_track and set_subtitle_track).
 //
 // The frozen v1 handlers mint a fresh command id on every call and dispatch
 // unconditionally, so a delayed retry that lands after the opposite command
@@ -61,11 +62,15 @@ const (
 	// AdminPlaybackDeliveryAcknowledged means the player answered a message
 	// with a completed result. A player may answer before showing it.
 	AdminPlaybackDeliveryAcknowledged = "acknowledged"
+	// AdminPlaybackDeliveryRejected means the player answered a seek, volume
+	// or track command with a rejected result, typically because it does not
+	// support that command. A message rejection stays "dispatched".
+	AdminPlaybackDeliveryRejected = "rejected"
 
-	// adminPlaybackMessageResultWait bounds how long a message waits for the
-	// player's result after the write. A connected player answers in
-	// milliseconds. A relayed message adds this wait to the relay's reply
-	// timeout (ControlRelay.ForwardWaiting, admin_playback_relay.go).
+	// adminPlaybackMessageResultWait bounds how long a message, seek, volume
+	// or track command waits for the player's result after the write. A
+	// connected player answers in milliseconds. A relayed command adds this
+	// wait to the relay's reply timeout (ControlRelay.ForwardWaiting, admin_playback_relay.go).
 	adminPlaybackMessageResultWait = 3 * time.Second
 
 	// adminPlaybackCommandLedgerLimit bounds the receipts remembered per
@@ -87,6 +92,12 @@ const (
 	// display_message payload keys, matching the frozen v1 HandleMessageSession.
 	displayMessageTitleKey = "title"
 	displayMessageTextKey  = "message"
+
+	// Payload keys of the seek, volume and track commands, as players read them.
+	seekPositionKey          = "position_seconds"
+	setVolumeKey             = "volume"
+	setAudioTrackIndexKey    = "audio_track_index"
+	setSubtitleTrackIndexKey = "subtitle_track_index"
 )
 
 // Errors the sequenced command path reports; each transport renders its own shape.
@@ -124,6 +135,12 @@ type AdminPlaybackCommandInput struct {
 	Title      string
 	Message    string
 	DeadlineMS int
+	// The value a seek, set_volume, set_audio_track or set_subtitle_track
+	// command carries; only the one belonging to the command is read.
+	PositionSeconds    *float64 `json:",omitempty"`
+	Volume             *float64 `json:",omitempty"`
+	AudioTrackIndex    *int     `json:",omitempty"`
+	SubtitleTrackIndex *int     `json:",omitempty"`
 }
 
 // AdminPlaybackCommandView is the receipt a command identity resolves to.
@@ -207,10 +224,46 @@ func validateAdminPlaybackCommand(in AdminPlaybackCommandInput) (json.RawMessage
 			fields[displayMessageTitleKey] = in.Title
 		}
 		payload, _ = json.Marshal(fields) // a string map always encodes
+	case playback.CommandSeek:
+		if in.PositionSeconds == nil || !finite(*in.PositionSeconds) || *in.PositionSeconds < 0 {
+			return nil, ErrAdminPlaybackCommandInvalid
+		}
+		payload, _ = json.Marshal(map[string]float64{seekPositionKey: *in.PositionSeconds})
+	case playback.CommandSetVolume:
+		if in.Volume == nil || !finite(*in.Volume) || *in.Volume < 0 || *in.Volume > 1 {
+			return nil, ErrAdminPlaybackCommandInvalid
+		}
+		payload, _ = json.Marshal(map[string]float64{setVolumeKey: *in.Volume})
+	case playback.CommandSetAudioTrack:
+		if in.AudioTrackIndex == nil || *in.AudioTrackIndex < 0 {
+			return nil, ErrAdminPlaybackCommandInvalid
+		}
+		payload, _ = json.Marshal(map[string]int{setAudioTrackIndexKey: *in.AudioTrackIndex})
+	case playback.CommandSetSubtitleTrack:
+		// -1 turns subtitles off.
+		if in.SubtitleTrackIndex == nil || *in.SubtitleTrackIndex < -1 {
+			return nil, ErrAdminPlaybackCommandInvalid
+		}
+		payload, _ = json.Marshal(map[string]int{setSubtitleTrackIndexKey: *in.SubtitleTrackIndex})
 	default:
 		return nil, ErrAdminPlaybackCommandInvalid
 	}
 	return payload, nil
+}
+
+func finite(v float64) bool {
+	return !math.IsNaN(v) && !math.IsInf(v, 0)
+}
+
+// awaitsPlayerResult reports whether the command is sent best effort and
+// waits briefly for the player's result, so its receipt can say whether the
+// player took it.
+func awaitsPlayerResult(name playback.CommandName) bool {
+	switch name {
+	case playback.CommandDisplayMessage, playback.CommandSeek, playback.CommandSetVolume, playback.CommandSetAudioTrack, playback.CommandSetSubtitleTrack:
+		return true
+	}
+	return false
 }
 
 // commandLocal applies the command on this replica's lane and ledger.
@@ -288,7 +341,7 @@ func (h *AdminPlaybackControlHandler) commandLocal(ctx context.Context, in Admin
 		return AdminPlaybackCommandView{}, ErrAdminPlaybackRealtimeRequired
 	}
 	var answered <-chan playback.RealtimeResultStatus
-	if in.Name == playback.CommandDisplayMessage {
+	if awaitsPlayerResult(in.Name) {
 		var release func()
 		answered, release = h.playback.awaitRealtimeResult(in.SessionID, in.CommandID)
 		defer release()
@@ -310,18 +363,19 @@ func (h *AdminPlaybackControlHandler) commandLocal(ctx context.Context, in Admin
 	}
 	locked = false
 	h.commandMu.Unlock()
-	awaitMessageResult(receipt.answer, answered)
+	awaitMessageResult(receipt.answer, answered, in.Name != playback.CommandDisplayMessage)
 	view.Delivery = receipt.answer.delivery
 	return view, nil
 }
 
 // awaitMessageResult waits a bounded time for the player's result to a
-// message that was written to its lane and records the outcome on answer. It
-// takes no lock, so a player's answer is reported without queuing behind
-// other sessions' lane writes. The wait does not follow the caller's context:
+// command that was written to its lane and records the outcome on answer.
+// reportRejection makes a rejected result "rejected"; a message keeps
+// reporting "dispatched" for it. It takes no lock, so a player's answer is
+// reported without queuing behind other sessions' lane writes. The wait does not follow the caller's context:
 // it is short, and stopping early would report a healthy player as
 // unconfirmed.
-func awaitMessageResult(answer *adminPlaybackMessageAnswer, answered <-chan playback.RealtimeResultStatus) {
+func awaitMessageResult(answer *adminPlaybackMessageAnswer, answered <-chan playback.RealtimeResultStatus, reportRejection bool) {
 	defer close(answer.done)
 	answer.delivery = AdminPlaybackDeliveryDispatched
 	timer := time.NewTimer(adminPlaybackMessageResultWait)
@@ -336,15 +390,18 @@ func awaitMessageResult(answer *adminPlaybackMessageAnswer, answered <-chan play
 		default:
 		}
 	}
-	// A rejection ends the wait at once and stays "dispatched".
-	if status == playback.RealtimeResultStatusCompleted {
+	// A rejection ends the wait at once.
+	switch {
+	case status == playback.RealtimeResultStatusCompleted:
 		answer.delivery = AdminPlaybackDeliveryAcknowledged
+	case status == playback.RealtimeResultStatusRejected && reportRejection:
+		answer.delivery = AdminPlaybackDeliveryRejected
 	}
 }
 
 // dispatchSequenced sends the command exactly as the frozen v1 handlers do:
-// display_message is best effort over the realtime lane; pause, resume and
-// stop carry a bounded deadline and stop falls back to ending the session
+// display_message, seek, set_volume and the track commands are best effort
+// over the realtime lane; pause, resume and stop carry a bounded deadline and stop falls back to ending the session
 // when the lane is absent or silent.
 func (h *AdminPlaybackControlHandler) dispatchSequenced(_ context.Context, in AdminPlaybackCommandInput, payload json.RawMessage) (string, error) {
 	command, err := playback.NewCommandEnvelope(in.SessionID, in.CommandID, in.Name, payload)
@@ -354,7 +411,7 @@ func (h *AdminPlaybackControlHandler) dispatchSequenced(_ context.Context, in Ad
 	command.Reason = in.Reason
 	command.IssuedBy = &playback.CommandIssuedBy{Kind: eventsAdminRole}
 
-	if in.Name == playback.CommandDisplayMessage {
+	if awaitsPlayerResult(in.Name) {
 		result := h.playback.CommandDispatcher.DispatchToSession(command, 0, nil)
 		if result.DispatchErr != nil {
 			if errors.Is(result.DispatchErr, playback.ErrRealtimeConnectionNotFound) {

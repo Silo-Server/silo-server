@@ -127,3 +127,46 @@ it("repeats a command whose outcome is unknown with the same identity, and only 
   await send(pause);
   expect(bodies[7]!.command_id).not.toBe(bodies[6]!.command_id);
 });
+
+it("sends each remote-control value under its contract key and refuses out-of-range values", async () => {
+  const sent: Array<{ url: string; body: Record<string, unknown> }> = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof globalThis.fetch>().mockImplementation(async (url, init) => {
+      const body = JSON.parse(String(init?.body));
+      sent.push({ url: String(url), body });
+      return response({ ...receipt, ...body, delivery: "acknowledged" });
+    }),
+  );
+  const sessionId = "s-remote";
+  await sendAdminPlaybackCommand({ sessionId, action: "seek", positionSeconds: 754.5 });
+  await sendAdminPlaybackCommand({ sessionId, action: "set_volume", volume: 0.25 });
+  await sendAdminPlaybackCommand({ sessionId, action: "set_audio_track", audioTrackIndex: 2 });
+  await sendAdminPlaybackCommand({
+    sessionId,
+    action: "set_subtitle_track",
+    subtitleTrackIndex: -1,
+  });
+  expect(sent.map(({ url }) => url.split("/").pop())).toEqual([
+    "seek",
+    "set_volume",
+    "set_audio_track",
+    "set_subtitle_track",
+  ]);
+  expect(sent[0]!.body).toMatchObject({ position_seconds: 754.5 });
+  expect(sent[1]!.body).toMatchObject({ volume: 0.25 });
+  expect(sent[2]!.body).toMatchObject({ audio_track_index: 2 });
+  expect(sent[3]!.body).toMatchObject({ subtitle_track_index: -1 });
+
+  for (const invalid of [
+    { action: "seek" as const, positionSeconds: -1 },
+    { action: "set_volume" as const, volume: 1.5 },
+    { action: "set_audio_track" as const },
+    { action: "set_subtitle_track" as const, subtitleTrackIndex: -2 },
+  ]) {
+    await expect(sendAdminPlaybackCommand({ sessionId, ...invalid })).rejects.toThrow(
+      /Invalid value/,
+    );
+  }
+  expect(sent).toHaveLength(4);
+});
