@@ -321,38 +321,45 @@ func (s *Scanner) confirmUnchangedFilesAt(ctx context.Context, folderID int, pat
 	return s.confirmSightings(ctx, folderID, paths, observedAt, observedAt == nil || s.fullScanInProgress(ctx, folderID))
 }
 
-// confirmAfterFailedProbe records that a scoped scan saw a file whose row it
-// left alone because the probe failed. A full scan that missed the file
-// earlier would otherwise mark it missing. The probe can have run for a while,
-// so look at the file again: an older sighting would hide a deletion.
-func (s *Scanner) confirmAfterFailedProbe(ctx context.Context, folderID int, path string, size int64, modifiedAt time.Time) {
-	if scoped, _ := ctx.Value(scopedScanKey{}).(bool); !scoped {
+// confirmLeftAlone records that a scoped scan saw files whose rows it left as
+// they are: a probe failed, or an extra needed no write. A full scan that missed
+// such a file earlier would otherwise mark it missing. Getting here can have
+// taken a while, so look at the files again: an older sighting would hide a
+// deletion.
+func (s *Scanner) confirmLeftAlone(ctx context.Context, folderID int, files []*scanStateFile) {
+	if scoped, _ := ctx.Value(scopedScanKey{}).(bool); !scoped || len(files) == 0 {
 		return
 	}
 	// Take the time before checking for a full scan, so that one starting in
-	// between, which walks the file itself, has a later inventory time.
+	// between, which walks the files itself, has a later inventory time.
 	observedAt, err := s.scanInventoryTime(ctx)
 	if err != nil {
-		slog.WarnContext(ctx, "scanner: recording a file after a failed probe failed", "component", "scanner", "path", path, "error", err)
+		slog.WarnContext(ctx, "scanner: recording files a scan left alone failed", "component", "scanner", "folder_id", folderID, "files", len(files), "error", err)
 		return
 	}
 	if !s.fullScanInProgress(ctx, folderID) {
 		return
 	}
-	// The storage may be why the probe failed, so a stat that hangs must not
-	// hold up a canceled scan. StatContext could join a stat from before a
-	// deletion.
-	unchanged := make(chan bool, 1)
+	// The storage may be why a probe failed, so a stat that hangs must not hold
+	// up a canceled scan. StatContext could join a stat from before a deletion.
+	unchanged := make(chan []string, 1)
 	go func() {
-		info, err := fspath.Stat(path)
-		unchanged <- err == nil && info.Size() == size && normalizeFileModifiedAt(info.ModTime()).Equal(modifiedAt)
+		var paths []string
+		for _, file := range files {
+			if ctx.Err() != nil {
+				break
+			}
+			info, err := fspath.Stat(file.FilePath)
+			if err == nil && info.Size() == file.FileSize && sameFileModifiedAt(file.FileModifiedAt, info.ModTime()) {
+				paths = append(paths, file.FilePath)
+			}
+		}
+		unchanged <- paths
 	}()
 	select {
 	case <-ctx.Done():
-	case ok := <-unchanged:
-		if ok {
-			s.confirmSightings(ctx, folderID, []string{path}, &observedAt, true)
-		}
+	case paths := <-unchanged:
+		s.confirmSightings(ctx, folderID, paths, &observedAt, true)
 	}
 }
 
@@ -463,31 +470,4 @@ func (r *FileRepository) ConfirmPresent(ctx context.Context, folderID int, paths
 		return false, fmt.Errorf("confirming present files: %w", err)
 	}
 	return tag.RowsAffected() == int64(len(paths)), nil
-}
-
-// seenFiles are files a scan found on disk, by index.
-type seenFiles struct {
-	paths    []string
-	sizes    []int64
-	modified []time.Time
-}
-
-// confirmSeen is ConfirmPresent for extras a scan saw after observedAt. It also
-// restores a row marked missing before then, if it describes the file seen and
-// still belongs to an extra: without that link it would pass for a movie or
-// episode. It reports false when a row stays missing, is gone or left the
-// folder.
-func (r *FileRepository) confirmSeen(ctx context.Context, folderID int, seen seenFiles, observedAt time.Time) (bool, error) {
-	if len(seen.paths) == 0 {
-		return true, nil
-	}
-	tag, err := r.pool.Exec(ctx, `UPDATE media_files mf SET updated_at = GREATEST(mf.updated_at, $5), missing_since = NULL
-		FROM unnest($2::text[], $3::bigint[], $4::timestamptz[]) AS seen(path, size, modified_at)
-		WHERE mf.media_folder_id = $1 AND mf.file_path = seen.path AND (mf.missing_since IS NULL
-			OR (mf.updated_at < $5 AND mf.extra_id IS NOT NULL AND mf.file_size = seen.size AND mf.file_modified_at = seen.modified_at))`,
-		folderID, seen.paths, seen.sizes, seen.modified, observedAt)
-	if err != nil {
-		return false, fmt.Errorf("confirming seen files: %w", err)
-	}
-	return tag.RowsAffected() == int64(len(seen.paths)), nil
 }

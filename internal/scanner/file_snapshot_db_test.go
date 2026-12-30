@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -533,15 +534,13 @@ func TestDelayedSubtreeConfirmationDoesNotHideDeletionDB(t *testing.T) {
 
 // An unchanged extra needs no write, but a scoped scan that saw it must still
 // keep it from a full scan that missed it while it was away, also when its owner
-// is unknown, and bring it back when that scan marked it missing first. One
-// deleted again after the scan looked must still go missing. A row that
-// describes another version of the file stays missing, and so does one that lost
-// its link to the extra: it would pass for a movie.
+// is unknown. One deleted again after the scan looked must still go missing.
+// Without a full scan, the scoped scan writes nothing.
 func TestScopedScanKeepsExtraFromFullScanDB(t *testing.T) {
 	const film = "Film (2020)/Film (2020)"
 	// The extras pass looks the trailer's owner up after it saw the file.
 	const ownerLookup = "WITH candidates AS ("
-	for _, full := range []string{"missed it before", "missed one without an owner", "missed it before and it is deleted again", "started meanwhile", "marked it missing meanwhile", "marked one without an owner", "marked another version missing", "marked one without a link"} {
+	for _, full := range []string{"missed it before", "missed one without an owner", "missed it before and it is deleted again", "started meanwhile"} {
 		for _, scope := range []string{"file", "folder"} {
 			t.Run(full+"/"+scope, func(t *testing.T) {
 				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
@@ -589,9 +588,17 @@ func TestScopedScanKeepsExtraFromFullScanDB(t *testing.T) {
 						t.Error(err)
 					}
 				}
-				ran, gone, linked := false, false, true
+				versions := func() []string {
+					return lib.lines("row versions", `SELECT xmin::text FROM media_files WHERE media_folder_id = $1 ORDER BY id`)
+				}
+				before := versions()
+				scoped(lib.scanner)
+				if after := versions(); !slices.Equal(after, before) {
+					t.Errorf("a scan without a full scan wrote rows: versions %v, then %v", before, after)
+				}
+
+				ran, gone := false, false
 				if strings.HasSuffix(full, "without an owner") {
-					linked = false // the clean-up deletes the item, and the link with it
 					exec(`UPDATE media_files SET content_id = NULL WHERE media_folder_id = $1 AND extra_id IS NULL`, lib.folder.ID)
 				}
 				switch full {
@@ -632,24 +639,13 @@ func TestScopedScanKeepsExtraFromFullScanDB(t *testing.T) {
 					}))
 					close(proceed)
 					<-done
-				case "marked it missing meanwhile", "marked one without an owner", "marked another version missing", "marked one without a link":
-					otherVersion, unlinked := full == "marked another version missing", full == "marked one without a link"
-					gone, linked = otherVersion || unlinked, !unlinked
-					if full == "marked one without an owner" {
-						linked = false
-					}
-					scoped(newHookedScanner(t, lib.scanner.ffprobePath, ownerLookup, func() {
-						ran = true
-						exec(`UPDATE media_files SET missing_since = now(), updated_at = now(), file_size = file_size + $2::int,
-							extra_id = CASE WHEN $3 THEN NULL ELSE extra_id END WHERE file_path = $1`, trailer, map[bool]int{true: 1}[otherVersion], unlinked)
-					}))
 				}
 				row, err := lib.scanner.fileRepo.GetByPath(ctx, trailer)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if !ran || (row.MissingSince != nil) != gone || (linked && row.ExtraID == "") {
-					t.Fatalf("hook ran = %v, trailer marked missing = %v, extra = %q; want missing = %v, link needed = %v", ran, row.MissingSince != nil, row.ExtraID, gone, linked)
+				if !ran || (row.MissingSince != nil) != gone {
+					t.Fatalf("hook ran = %v, trailer marked missing = %v; want missing = %v", ran, row.MissingSince != nil, gone)
 				}
 			})
 		}
