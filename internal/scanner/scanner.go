@@ -948,7 +948,7 @@ func (w *walkWorker) directory(ctx context.Context, logicalPath, physicalPath st
 		}
 		// Checked before anything resolves or stats the entry, which would
 		// block on a hung mount.
-		if len(w.offline) > 0 && pathWithinAnyRoot(childLogical, w.offline) {
+		if slices.Contains(w.offline, childLogical) {
 			w.recordFailure(ctx, "enter directory", childLogical, filepath.Join(physicalPath, name), errWalkOffline)
 			continue
 		}
@@ -2091,16 +2091,27 @@ func probeUnreachableRoots(ctx context.Context, folderID int, roots []string) []
 // mount can start above it, and the walk would hang there before reaching the
 // root itself.
 func unreachableParents(ctx context.Context, folderID int, walkRoots, unreachableRoots []string) []string {
+	walked := slices.DeleteFunc(slices.Clone(walkRoots), func(root string) bool {
+		return slices.Contains(unreachableRoots, root)
+	})
 	var parents []string
 	for _, root := range unreachableRoots {
-		if slices.Contains(walkRoots, root) {
-			continue
-		}
-		for dir := filepath.Dir(root); pathWithinAnyRoot(dir, walkRoots) && !slices.Contains(walkRoots, dir); dir = filepath.Dir(dir) {
-			parents = appendUniquePath(parents, dir)
+		for dir := filepath.Dir(root); pathWithinAnyRoot(dir, walked) && !slices.Contains(walked, dir); dir = filepath.Dir(dir) {
+			if !slices.Contains(unreachableRoots, dir) {
+				parents = appendUniquePath(parents, dir)
+			}
 		}
 	}
-	return probeUnreachableRoots(ctx, folderID, parents)
+	var unreachable []string
+	for i, probe := range rootcheck.ProbeRoots(ctx, parents) {
+		if probe.Reachable {
+			continue
+		}
+		unreachable = append(unreachable, parents[i])
+		slog.WarnContext(ctx, "scanner: directory above an unreachable library root did not answer", "component", "scanner",
+			"folder_id", folderID, "path", parents[i], "error_code", probe.ErrorCode)
+	}
+	return unreachable
 }
 
 func logUnreachableRoot(ctx context.Context, folderID int, root string, probe rootcheck.Result) {

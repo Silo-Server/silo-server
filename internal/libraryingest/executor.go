@@ -408,9 +408,6 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 		return nil, drainerErr
 	default:
 	}
-	// A scope that stays online can hold an unreachable root. These steps read
-	// the folders of the titles they pick, so they leave its titles out.
-	matchCtx := pathscope.WithOffline(scanCtx, scanResult.OfflineDirs())
 	if flushTV {
 		for _, scopePath := range matchScopes {
 			if err := flusher.FlushTVQuietWindow(scanCtx, folder.ID, scopePath); err != nil {
@@ -441,6 +438,9 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 			return value.New + value.Updated + value.Unchanged + value.NoVideo
 		}),
 	})
+	// A scope that stays online can hold an unreachable root. These steps read
+	// the folders of the titles they pick, so they leave its titles out.
+	matchCtx := pathscope.WithOffline(scanCtx, scanResult.OfflineDirs())
 	for _, scopePath := range matchScopes {
 		if !usesDedicatedEnrichment(folder.Type) {
 			matchStarted := time.Now()
