@@ -396,7 +396,7 @@ func secondFactorChangeProblem(err error, codeField string) error {
 	case errors.Is(err, auth.ErrCurrentPasswordInvalid):
 		return validationProblem(locationBody+".current_password", codeInvalid, "Current password is incorrect.")
 	case errors.Is(err, auth.ErrSecondFactorEnrollmentOff):
-		return CapabilityProblem(StateDisabled, secondFactorDomain)
+		return NewProblem(TypeCapabilityDisabled, "This server does not let accounts set up two-step sign-in.")
 	case errors.Is(err, auth.ErrSecondFactorEnrollmentGone):
 		return NewProblem(TypeNotFound, "The authenticator setup has expired or was replaced; start it again.")
 	case errors.Is(err, auth.ErrPasswordLoginDisabled):
