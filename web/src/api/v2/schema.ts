@@ -42365,6 +42365,11 @@ export interface components {
        * @example 20
        */
       item_limit: number;
+      /**
+       * @description The recipe, which config belongs to; it differs from the locked section's when the administrator changed the section's kind. The set is extensible
+       * @example continue_watching
+       */
+      section_type: string;
       /** @example Continue Watching */
       title: string;
       /**
@@ -42481,11 +42486,11 @@ export interface components {
       enabled: boolean;
       /**
        * Format: date-time
-       * @description When updates were turned off; present only while enabled is false
+       * @description When updates were turned off; present only while enabled is false, and absent when the pages the profile kept cannot be read
        * @example 2026-01-02T03:04:05.000Z
        */
       frozen_at?: string;
-      /** @description What turning updates on would change; present only while enabled is false */
+      /** @description What turning updates on would change; present only while enabled is false. Absent when the pages the profile kept cannot be read: what waits is then unknown, not nothing, and turning updates on is the way out */
       pending?: components["schemas"]["PendingSectionUpdates"];
     };
     ProfileSectionUpdatesWrite: {

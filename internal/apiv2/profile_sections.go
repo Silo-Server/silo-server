@@ -146,10 +146,11 @@ type ProfileSectionSetting struct {
 // ProfileSectionServerVersion is the administrator's version of a section the
 // profile locked.
 type ProfileSectionServerVersion struct {
-	Title     string        `json:"title" example:"Continue Watching"`
-	Featured  bool          `json:"featured" doc:"Whether the section would be the page's hero" example:"false"`
-	ItemLimit int           `json:"item_limit" example:"20"`
-	Config    SectionConfig `json:"config,omitzero" doc:"The administrator's config; absent when none, {} when explicitly empty"`
+	SectionType string        `json:"section_type" doc:"The recipe, which config belongs to; it differs from the locked section's when the administrator changed the section's kind. The set is extensible" example:"continue_watching"`
+	Title       string        `json:"title" example:"Continue Watching"`
+	Featured    bool          `json:"featured" doc:"Whether the section would be the page's hero" example:"false"`
+	ItemLimit   int           `json:"item_limit" example:"20"`
+	Config      SectionConfig `json:"config,omitzero" doc:"The administrator's config; absent when none, {} when explicitly empty"`
 	SectionTitleKey
 }
 
@@ -435,7 +436,7 @@ func profileSectionSettingsOf(resolved []sections.ResolvedSection) (*ProfileSect
 			if p != nil {
 				return nil, p
 			}
-			serverVersion = &ProfileSectionServerVersion{Title: v.Title, Featured: v.Featured, ItemLimit: v.ItemLimit,
+			serverVersion = &ProfileSectionServerVersion{SectionType: string(v.SectionType), Title: v.Title, Featured: v.Featured, ItemLimit: v.ItemLimit,
 				Config: serverConfig, SectionTitleKey: sectionTitleKeyOf(v.TitleKey, v.TitleArgs)}
 		}
 		defaultKey := sectionTitleKeyOf(s.DefaultTitleKey, s.DefaultTitleArgs)

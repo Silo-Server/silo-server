@@ -813,19 +813,31 @@ func TestProfileResetKeepsFrozenPagesDB(t *testing.T) {
 // turning updates on gets out of it.
 func TestUnreadableFreezeFailsClosedDB(t *testing.T) {
 	f := newSectionUpdatesFixture(t)
-	if err := f.store.UpdateSectionFreeze(t.Context(), f.profile, func(string) (string, error) { return "{", nil }); err != nil {
-		t.Fatal(err)
-	}
 	ctx, viewer := f.context(t)
-	if _, err := f.handler.HomeSections(ctx, viewer); err == nil {
-		t.Error("Home shows the live page")
-	}
-	if err := f.handler.SaveProfileOverrides(ctx, f.query(0), nil, nil); err == nil {
-		t.Error("a save went through")
-	}
-	f.toggle(t, true)
-	if _, err := f.handler.HomeSections(ctx, viewer); err != nil {
-		t.Errorf("Home after turning updates on: %v", err)
+	for name, record := range map[string]string{
+		"damaged":       "{",
+		"newer version": `{"version":99,"pages":{"home":[]}}`,
+		"damaged page":  `{"version":1,"frozen_at":"2026-01-02T03:04:05Z","pages":{"home":{}}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := f.store.UpdateSectionFreeze(t.Context(), f.profile, func(string) (string, error) { return record, nil }); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.handler.HomeSections(ctx, viewer); err == nil {
+				t.Error("Home shows the live page")
+			}
+			if err := f.handler.SaveProfileOverrides(ctx, f.query(0), nil, nil); err == nil {
+				t.Error("a save went through")
+			}
+			// The switch still reads, so a client can offer to turn it on.
+			if got := f.updates(t); got.Enabled || !got.Unreadable {
+				t.Errorf("updates = %+v, want off and unreadable", got)
+			}
+			f.toggle(t, true)
+			if _, err := f.handler.HomeSections(ctx, viewer); err != nil {
+				t.Errorf("Home after turning updates on: %v", err)
+			}
+		})
 	}
 }
 

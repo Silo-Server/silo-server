@@ -12,6 +12,7 @@
       "customized": true,
       "locked": true,
       "server_version": {
+        "section_type": "continue_watching",
         "title": "Keep going",
         "featured": true,
         "item_limit": 30,

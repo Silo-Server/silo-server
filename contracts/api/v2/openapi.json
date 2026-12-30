@@ -62083,6 +62083,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "section_type": {
+            "description": "The recipe, which config belongs to; it differs from the locked section's when the administrator changed the section's kind. The set is extensible",
+            "examples": [
+              "continue_watching"
+            ],
+            "type": "string"
+          },
           "title": {
             "examples": [
               "Continue Watching"
@@ -62110,6 +62117,7 @@
           }
         },
         "required": [
+          "section_type",
           "title",
           "featured",
           "item_limit"
@@ -62288,7 +62296,7 @@
             "type": "boolean"
           },
           "frozen_at": {
-            "description": "When updates were turned off; present only while enabled is false",
+            "description": "When updates were turned off; present only while enabled is false, and absent when the pages the profile kept cannot be read",
             "examples": [
               "2026-01-02T03:04:05.000Z"
             ],
@@ -62299,7 +62307,7 @@
           },
           "pending": {
             "$ref": "#/components/schemas/PendingSectionUpdates",
-            "description": "What turning updates on would change; present only while enabled is false"
+            "description": "What turning updates on would change; present only while enabled is false. Absent when the pages the profile kept cannot be read: what waits is then unknown, not nothing, and turning updates on is the way out"
           }
         },
         "required": [

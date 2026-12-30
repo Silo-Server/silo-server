@@ -182,7 +182,8 @@ do not reach it. Its titles keep refreshing, and a collection row still follows 
 
 `getProfileSectionSettings` and `getAdminUserProfileSectionSettings` mark such a row `locked: true`.
 Its `default_title` is the title from when it was locked. `server_version` is what unlocking gives:
-`title` with its key, `featured`, `item_limit` and `config`. It is absent when the profile may not see
+`section_type`, `title` with its key, `featured`, `item_limit` and `config`. Its `section_type`
+differs from the row's when the administrator changed the row's kind. It is absent when the profile may not see
 that version, because the administrator has since limited the row to libraries the profile cannot
 open. To unlock a row, save it with only `id`, `section_id` and `position`; leave the override out to
 give up its place too. A client cannot write a lock, and `listProfileSectionOverrides` does not show
@@ -195,8 +196,10 @@ and library access is still checked on every read. The profile can keep customiz
 lock as usual, and unlocking or resetting a page gives the kept version. A library added later gets
 its own page live from the server, but adds no row to Home. Turning updates off again changes nothing.
 Turning them on brings everything missed; locked rows and the profile's own rows stay. When the kept
-pages cannot be read, Home and the other reads of the profile's pages fail, and
-`setProfileSectionUpdates` with `{"enabled": true}` clears them, too.
+pages cannot be read, Home and the other reads of the profile's pages fail.
+`getProfileSectionUpdates` then answers `enabled: false` without `pending` or `frozen_at`: what waits
+is unknown, so a client must not say that nothing does. `setProfileSectionUpdates` with
+`{"enabled": true}` clears the unreadable pages.
 
 While updates are off, `getProfileSectionUpdates` lists what would arrive in `pending`: the new,
 changed and removed rows of each page. It names nothing the profile may not see and leaves out edits

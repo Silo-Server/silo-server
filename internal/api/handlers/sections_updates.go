@@ -146,8 +146,11 @@ func libraryKey(libraryID *int) string {
 // SectionUpdates is whether a profile gets the server's page updates and,
 // while it does not, what it would get.
 type SectionUpdates struct {
-	Enabled  bool
-	FrozenAt time.Time
+	Enabled bool
+	// Unreadable is set when the pages the profile kept cannot be read, so what
+	// waits is unknown. Turning updates on clears them.
+	Unreadable bool
+	FrozenAt   time.Time
 	// Pending lists the pages with changes: Home, then libraries in display
 	// order.
 	Pending []PendingSectionPage
@@ -179,7 +182,7 @@ func (h *SectionHandler) GetSectionUpdates(ctx context.Context, userID int, prof
 	}
 	freeze, err := sections.ParseFreeze(saved.Freeze)
 	if err != nil {
-		return SectionUpdates{}, sectionUpdatesError(ctx, err)
+		return unreadableUpdates(ctx, err), nil
 	}
 	all, err := store.ListAllSectionOverrides(ctx)
 	if err != nil {
@@ -202,7 +205,7 @@ func (h *SectionHandler) GetSectionUpdates(ctx context.Context, userID int, prof
 	compare := func(page PendingSectionPage) error {
 		frozen, ok, err := freeze.Page(page.Scope, page.LibraryID)
 		if err != nil {
-			return freezeError(ctx, page.Scope, err)
+			return err
 		}
 		if !ok {
 			return nil
@@ -215,17 +218,24 @@ func (h *SectionHandler) GetSectionUpdates(ctx context.Context, userID int, prof
 		return nil
 	}
 	if err := compare(PendingSectionPage{Scope: adminSectionScopeHome}); err != nil {
-		return SectionUpdates{}, err
+		return unreadableUpdates(ctx, err), nil
 	}
 	for _, library := range live.Libraries {
 		if !library.Enabled || !filterCanAccessLibrary(filter, library.ID) {
 			continue
 		}
 		if err := compare(PendingSectionPage{Scope: adminSectionScopeLibrary, LibraryID: &library.ID, Name: library.Name}); err != nil {
-			return SectionUpdates{}, err
+			return unreadableUpdates(ctx, err), nil
 		}
 	}
 	return updates, nil
+}
+
+// unreadableUpdates is the answer for a freeze record that cannot be read. It is
+// no error, or a client could not offer to turn updates on.
+func unreadableUpdates(ctx context.Context, err error) SectionUpdates {
+	slog.ErrorContext(ctx, "reading section freeze", "component", "api", "error", err)
+	return SectionUpdates{Unreadable: true}
 }
 
 // SetSectionUpdates turns the profile's updates on or off. Off freezes every

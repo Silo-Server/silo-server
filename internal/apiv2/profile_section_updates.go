@@ -13,8 +13,8 @@ import (
 // it.
 type ProfileSectionUpdates struct {
 	Enabled  bool                   `json:"enabled" doc:"Whether the administrator's changes to Home and the library pages reach this profile. False keeps every page as the server defined it at frozen_at; what the rows show still refreshes, library access still applies, and a library added later has a live page" example:"true"`
-	FrozenAt *Instant               `json:"frozen_at,omitempty" doc:"When updates were turned off; present only while enabled is false" example:"2026-01-02T03:04:05.000Z"`
-	Pending  *PendingSectionUpdates `json:"pending,omitempty" doc:"What turning updates on would change; present only while enabled is false"`
+	FrozenAt *Instant               `json:"frozen_at,omitempty" doc:"When updates were turned off; present only while enabled is false, and absent when the pages the profile kept cannot be read" example:"2026-01-02T03:04:05.000Z"`
+	Pending  *PendingSectionUpdates `json:"pending,omitempty" doc:"What turning updates on would change; present only while enabled is false. Absent when the pages the profile kept cannot be read: what waits is then unknown, not nothing, and turning updates on is the way out"`
 }
 
 // PendingSectionUpdates lists the pages with waiting changes.
@@ -126,6 +126,9 @@ func (reg *Registry) setProfileSectionUpdates(ctx context.Context, in *ProfileSe
 func profileSectionUpdatesOf(updates handlers.SectionUpdates) ProfileSectionUpdates {
 	if updates.Enabled {
 		return ProfileSectionUpdates{Enabled: true}
+	}
+	if updates.Unreadable {
+		return ProfileSectionUpdates{}
 	}
 	pages := make([]PendingSectionPage, 0, len(updates.Pending))
 	for _, page := range updates.Pending {
