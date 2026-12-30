@@ -81235,7 +81235,7 @@
   "web.admin.settings.notifications.discord.artworkDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202EServer images reveal your server URL to anyone who sees the message.\u202C"
+      "value": "\u200F\u202EFor Discord messages, server channels that post to Discord, and plugins that receive artwork. Server images reveal your server URL to anyone who sees the message.\u202C"
     }
   ],
   "web.admin.settings.notifications.discord.artworkOff": [
@@ -81825,7 +81825,7 @@
   "web.admin.settings.notifications.inApp.description": [
     {
       "type": 0,
-      "value": "\u200F\u202ENotification inbox in the web, mobile, and TV apps.\u202C"
+      "value": "\u200F\u202EShows the notification inbox in apps that support it. When off, Silo hides the inbox but keeps adding notifications to it.\u202C"
     }
   ],
   "web.admin.settings.notifications.inApp.title": [
@@ -82944,6 +82944,58 @@
       "value": "\u200F\u202EServer channels\u202C"
     }
   ],
+  "web.admin.settings.notifications.shared.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThese apply to several channels, even when Discord or personal webhooks are off.\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.shared.privateOffMayStop": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EServer channels that will stop posting if their host has a private address: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.shared.privateOffPersonal": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPersonal webhooks to private addresses will stop.\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.shared.privateOffStops": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EServer channels that will stop posting: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. This happens even if personal webhooks are off.\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.shared.privateOffUnknown": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EServer channels with a private address will stop posting.\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.shared.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShared delivery settings\u202C"
+    }
+  ],
   "web.admin.settings.notifications.title": [
     {
       "type": 0,
@@ -82977,7 +83029,7 @@
   "web.admin.settings.notifications.webhooks.allowPrivateDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202EAllows localhost and LAN addresses. For development only.\u202C"
+      "value": "\u200F\u202EFor personal webhooks and server channels. Allows localhost and LAN addresses. For development only.\u202C"
     }
   ],
   "web.admin.settings.notifications.webhooks.allowPrivateWarning": [
@@ -83020,6 +83072,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EPrivate addresses allowed\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.webhooks.privateHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWebhooks to private addresses must be allowed under Shared delivery settings.\u202C"
     }
   ],
   "web.admin.settings.notifications.webhooks.title": [
@@ -182841,7 +182899,13 @@
   "web.settings.notifications.reason.requests": [
     {
       "type": 0,
-      "value": "\u200F\u202ERequests and watchlist\u202C"
+      "value": "\u200F\u202ERequests, watchlist, and issue updates\u202C"
+    }
+  ],
+  "web.settings.notifications.reason.requestsHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIssue updates can include the title and the text of the admin's reply.\u202C"
     }
   ],
   "web.settings.notifications.reason.watchlist": [
@@ -183110,6 +183174,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ENo reasons selected\u202C"
+    }
+  ],
+  "web.settings.notifications.webhooks.privateHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPrivate addresses work only if an admin allows them.\u202C"
     }
   ],
   "web.settings.notifications.webhooks.replaceUrl": [

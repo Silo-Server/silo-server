@@ -83851,7 +83851,7 @@
   "web.admin.settings.notifications.discord.artworkDescription": [
     {
       "type": 0,
-      "value": "⟦Šéŕṽéŕ îɱåĝéš ŕéṽéåļ ýöûŕ šéŕṽéŕ ÛŔĻ ţö åñýöñé ŵĥö šééš ţĥé ɱéššåĝé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ƒöŕ Đîšçöŕđ ɱéššåĝéš, šéŕṽéŕ çĥåññéļš ţĥåţ þöšţ ţö Đîšçöŕđ, åñđ þļûĝîñš ţĥåţ ŕéçéîṽé åŕţŵöŕķ. Šéŕṽéŕ îɱåĝéš ŕéṽéåļ ýöûŕ šéŕṽéŕ ÛŔĻ ţö åñýöñé ŵĥö šééš ţĥé ɱéššåĝé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.notifications.discord.artworkOff": [
@@ -84457,7 +84457,7 @@
   "web.admin.settings.notifications.inApp.description": [
     {
       "type": 0,
-      "value": "⟦Ñöţîƒîçåţîöñ îñƀöẋ îñ ţĥé ŵéƀ, ɱöƀîļé, åñđ ŢṼ åþþš.~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Šĥöŵš ţĥé ñöţîƒîçåţîöñ îñƀöẋ îñ åþþš ţĥåţ šûþþöŕţ îţ. Ŵĥéñ öƒƒ, Šîļö ĥîđéš ţĥé îñƀöẋ ƀûţ ķééþš åđđîñĝ ñöţîƒîçåţîöñš ţö îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.notifications.inApp.title": [
@@ -85600,6 +85600,58 @@
       "value": "⟦Šéŕṽéŕ çĥåññéļš~~~~~~⟧"
     }
   ],
+  "web.admin.settings.notifications.shared.description": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥéšé åþþļý ţö šéṽéŕåļ çĥåññéļš, éṽéñ ŵĥéñ Đîšçöŕđ öŕ þéŕšöñåļ ŵéƀĥööķš åŕé öƒƒ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.shared.privateOffMayStop": [
+    {
+      "type": 0,
+      "value": "⟦Šéŕṽéŕ çĥåññéļš ţĥåţ ŵîļļ šţöþ þöšţîñĝ îƒ ţĥéîŕ ĥöšţ ĥåš å þŕîṽåţé åđđŕéšš: "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.shared.privateOffPersonal": [
+    {
+      "type": 0,
+      "value": "⟦Þéŕšöñåļ ŵéƀĥööķš ţö þŕîṽåţé åđđŕéššéš ŵîļļ šţöþ.~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.shared.privateOffStops": [
+    {
+      "type": 0,
+      "value": "⟦Šéŕṽéŕ çĥåññéļš ţĥåţ ŵîļļ šţöþ þöšţîñĝ: "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": ". Ţĥîš ĥåþþéñš éṽéñ îƒ þéŕšöñåļ ŵéƀĥööķš åŕé öƒƒ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.shared.privateOffUnknown": [
+    {
+      "type": 0,
+      "value": "⟦Šéŕṽéŕ çĥåññéļš ŵîţĥ å þŕîṽåţé åđđŕéšš ŵîļļ šţöþ þöšţîñĝ.~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.shared.title": [
+    {
+      "type": 0,
+      "value": "⟦Šĥåŕéđ đéļîṽéŕý šéţţîñĝš~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.notifications.title": [
     {
       "type": 0,
@@ -85633,7 +85685,7 @@
   "web.admin.settings.notifications.webhooks.allowPrivateDescription": [
     {
       "type": 0,
-      "value": "⟦Åļļöŵš ļöçåļĥöšţ åñđ ĻÅÑ åđđŕéššéš. Ƒöŕ đéṽéļöþɱéñţ öñļý.~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ƒöŕ þéŕšöñåļ ŵéƀĥööķš åñđ šéŕṽéŕ çĥåññéļš. Åļļöŵš ļöçåļĥöšţ åñđ ĻÅÑ åđđŕéššéš. Ƒöŕ đéṽéļöþɱéñţ öñļý.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.notifications.webhooks.allowPrivateWarning": [
@@ -85676,6 +85728,12 @@
     {
       "type": 0,
       "value": "⟦Þŕîṽåţé åđđŕéššéš åļļöŵéđ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.webhooks.privateHint": [
+    {
+      "type": 0,
+      "value": "⟦Ŵéƀĥööķš ţö þŕîṽåţé åđđŕéššéš ɱûšţ ƀé åļļöŵéđ ûñđéŕ Šĥåŕéđ đéļîṽéŕý šéţţîñĝš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.settings.notifications.webhooks.title": [
@@ -189189,7 +189247,13 @@
   "web.settings.notifications.reason.requests": [
     {
       "type": 0,
-      "value": "⟦Ŕéǫûéšţš åñđ ŵåţçĥļîšţ~~~~~~~~~⟧"
+      "value": "⟦Ŕéǫûéšţš, ŵåţçĥļîšţ, åñđ îššûé ûþđåţéš~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.notifications.reason.requestsHelp": [
+    {
+      "type": 0,
+      "value": "⟦Îššûé ûþđåţéš çåñ îñçļûđé ţĥé ţîţļé åñđ ţĥé ţéẋţ öƒ ţĥé åđɱîñ'š ŕéþļý.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.settings.notifications.reason.watchlist": [
@@ -189474,6 +189538,12 @@
     {
       "type": 0,
       "value": "⟦Ñö ŕéåšöñš šéļéçţéđ~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.notifications.webhooks.privateHint": [
+    {
+      "type": 0,
+      "value": "⟦Þŕîṽåţé åđđŕéššéš ŵöŕķ öñļý îƒ åñ åđɱîñ åļļöŵš ţĥéɱ.~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.settings.notifications.webhooks.replaceUrl": [

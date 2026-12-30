@@ -819,6 +819,8 @@ function WebhookFormDialog({
   });
   const pending = create.isPending || update.isPending;
   const editing = webhook != null;
+  // A Discord webhook only accepts another Discord URL, which is never private.
+  const showPrivateHint = webhook?.type !== "discord";
 
   const submit = () => {
     const input: NotificationWebhookInput = { name: name.trim(), ...reasons };
@@ -907,7 +909,13 @@ function WebhookFormDialog({
                   : DISCORD_WEBHOOK_URL_EXAMPLE
               }
               onChange={(event) => setUrl(event.target.value)}
+              aria-describedby={showPrivateHint ? "webhook-url-hint" : undefined}
             />
+            {showPrivateHint && (
+              <p id="webhook-url-hint" className="text-muted-foreground text-xs">
+                {t("web.settings.notifications.webhooks.privateHint")}
+              </p>
+            )}
           </div>
           <div className="space-y-2">
             <Label>{t("web.settings.notifications.webhooks.sendFor")}</Label>
@@ -927,6 +935,9 @@ function WebhookFormDialog({
                       <span className="text-muted-foreground ms-2 text-xs">
                         {t("web.settings.notifications.webhooks.disabledInProfile")}
                       </span>
+                    )}
+                    {field.helpKey && (
+                      <p className="text-muted-foreground mt-0.5 text-xs">{t(field.helpKey)}</p>
                     )}
                   </div>
                   <Switch

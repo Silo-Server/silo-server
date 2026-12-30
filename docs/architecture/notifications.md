@@ -504,7 +504,9 @@ network position:
   re-validates the resolved address) to defeat DNS rebinding. Redirects are
   bounded and each hop is re-checked.
 - An admin-only `notifications.webhooks.allow_private_destinations` setting
-  exists for development environments. It permits the shared Private class;
+  exists for development environments. It applies to personal webhooks and
+  server channels, whether or not personal webhooks are enabled, and permits
+  the shared Private class;
   Blocked addresses remain refused at registration and every connection.
   Registration in either mode requires every resolved address to be allowed;
   lookup failure, an empty answer, or the two-second lookup deadline rejects

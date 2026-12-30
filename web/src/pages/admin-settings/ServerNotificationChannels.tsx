@@ -149,6 +149,8 @@ function ChannelFormDialog({
   );
   const pending = create.isPending || update.isPending;
   const editing = channel != null;
+  // A Discord channel only accepts another Discord URL, which is never private.
+  const showPrivateHint = channel?.type !== "discord";
 
   const submit = () => {
     const input: ServerNotificationChannelInput = { name: name.trim(), ...events };
@@ -247,7 +249,13 @@ function ChannelFormDialog({
                   : DISCORD_WEBHOOK_PLACEHOLDER
               }
               onChange={(event) => setUrl(event.target.value)}
+              aria-describedby={showPrivateHint ? "server-channel-url-hint" : undefined}
             />
+            {showPrivateHint && (
+              <p id="server-channel-url-hint" className="text-muted-foreground text-xs">
+                {t("web.admin.settings.notifications.webhooks.privateHint")}
+              </p>
+            )}
           </div>
           {EVENT_SECTIONS.map((section) => (
             <div key={section.label} className="space-y-2">

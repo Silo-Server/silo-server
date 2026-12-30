@@ -77143,7 +77143,7 @@
   "web.admin.settings.notifications.discord.artworkDescription": [
     {
       "type": 0,
-      "value": "Server images reveal your server URL to anyone who sees the message."
+      "value": "For Discord messages, server channels that post to Discord, and plugins that receive artwork. Server images reveal your server URL to anyone who sees the message."
     }
   ],
   "web.admin.settings.notifications.discord.artworkOff": [
@@ -77725,7 +77725,7 @@
   "web.admin.settings.notifications.inApp.description": [
     {
       "type": 0,
-      "value": "Notification inbox in the web, mobile, and TV apps."
+      "value": "Shows the notification inbox in apps that support it. When off, Silo hides the inbox but keeps adding notifications to it."
     }
   ],
   "web.admin.settings.notifications.inApp.title": [
@@ -78820,6 +78820,58 @@
       "value": "Server channels"
     }
   ],
+  "web.admin.settings.notifications.shared.description": [
+    {
+      "type": 0,
+      "value": "These apply to several channels, even when Discord or personal webhooks are off."
+    }
+  ],
+  "web.admin.settings.notifications.shared.privateOffMayStop": [
+    {
+      "type": 0,
+      "value": "Server channels that will stop posting if their host has a private address: "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.settings.notifications.shared.privateOffPersonal": [
+    {
+      "type": 0,
+      "value": "Personal webhooks to private addresses will stop."
+    }
+  ],
+  "web.admin.settings.notifications.shared.privateOffStops": [
+    {
+      "type": 0,
+      "value": "Server channels that will stop posting: "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": ". This happens even if personal webhooks are off."
+    }
+  ],
+  "web.admin.settings.notifications.shared.privateOffUnknown": [
+    {
+      "type": 0,
+      "value": "Server channels with a private address will stop posting."
+    }
+  ],
+  "web.admin.settings.notifications.shared.title": [
+    {
+      "type": 0,
+      "value": "Shared delivery settings"
+    }
+  ],
   "web.admin.settings.notifications.title": [
     {
       "type": 0,
@@ -78853,7 +78905,7 @@
   "web.admin.settings.notifications.webhooks.allowPrivateDescription": [
     {
       "type": 0,
-      "value": "Allows localhost and LAN addresses. For development only."
+      "value": "For personal webhooks and server channels. Allows localhost and LAN addresses. For development only."
     }
   ],
   "web.admin.settings.notifications.webhooks.allowPrivateWarning": [
@@ -78896,6 +78948,12 @@
     {
       "type": 0,
       "value": "Private addresses allowed"
+    }
+  ],
+  "web.admin.settings.notifications.webhooks.privateHint": [
+    {
+      "type": 0,
+      "value": "Webhooks to private addresses must be allowed under Shared delivery settings."
     }
   ],
   "web.admin.settings.notifications.webhooks.title": [
@@ -174277,7 +174335,13 @@
   "web.settings.notifications.reason.requests": [
     {
       "type": 0,
-      "value": "Requests and watchlist"
+      "value": "Requests, watchlist, and issue updates"
+    }
+  ],
+  "web.settings.notifications.reason.requestsHelp": [
+    {
+      "type": 0,
+      "value": "Issue updates can include the title and the text of the admin's reply."
     }
   ],
   "web.settings.notifications.reason.watchlist": [
@@ -174546,6 +174610,12 @@
     {
       "type": 0,
       "value": "No reasons selected"
+    }
+  ],
+  "web.settings.notifications.webhooks.privateHint": [
+    {
+      "type": 0,
+      "value": "Private addresses work only if an admin allows them."
     }
   ],
   "web.settings.notifications.webhooks.replaceUrl": [
