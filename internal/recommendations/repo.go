@@ -2831,7 +2831,21 @@ func (r *Repo) watchedItemIDs(ctx context.Context, userID int, profileID string,
 		query += ` AND item_id = ANY($3::text[])
              AND leaf_item_id = ANY(ARRAY(
                  SELECT unnest($3::text[])
-                 UNION ALL SELECT content_id FROM episodes WHERE series_id = ANY($3)
+                 UNION ALL
+                 -- As in cachedRowExclusions: the profile's own marks in each
+                 -- series' episode ID range, not the series' episodes.
+                 SELECT leaf.id FROM unnest($3::text[]) series(id)
+                 CROSS JOIN LATERAL (
+                     SELECT media_item_id AS id FROM user_watch_progress
+                     WHERE user_id = $1 AND profile_id = $2
+                       AND media_item_id >= ('episode-' || substr(series.id, 8) || '-') COLLATE "C"
+                       AND media_item_id <  ('episode-' || substr(series.id, 8) || '.') COLLATE "C"
+                     UNION ALL
+                     SELECT e.content_id FROM episodes e
+                     WHERE e.series_id = series.id
+                       AND NOT starts_with(e.content_id, 'episode-' || substr(e.series_id, 8) || '-')
+                     OFFSET 0
+                 ) leaf
              ))`
 		args = append(args, titles)
 	}

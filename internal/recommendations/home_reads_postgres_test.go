@@ -315,6 +315,14 @@ func TestCachedRowExclusionsSkipLongShowEpisodesPostgres(t *testing.T) {
 	if !slices.Equal(got, []string{seen, legacy, liked, rated}) {
 		t.Fatalf("excluded %v, want the four shows with a watched, liked or rated episode", got)
 	}
+	// Discover's premieres ask which of the same shows were watched.
+	log.on.Store(true)
+	watched, err := NewRepo(counted).watchedItemIDs(ctx, userID, profile, ids)
+	log.on.Store(false)
+	slices.Sort(watched)
+	if err != nil || !slices.Equal(watched, []string{seen, legacy}) {
+		t.Fatalf("watched %v, %v, want the two shows with a watched episode", watched, err)
+	}
 	read := 0.0
 	for _, sent := range log.sent {
 		var plan []byte
