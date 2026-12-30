@@ -40,7 +40,7 @@ func TestAddedCursorChecksLibraryOnce(t *testing.T) {
 		t.Errorf("a page filtered by year names library membership %d times, want the sort join and the test", checks)
 	}
 	// The filter can first list candidate IDs for each arm of an OR.
-	// The title arm, like the count, has no sort join to scope it.
+	// The title arm has no sort join, so its filter must keep the test too.
 	def.Match = "any"
 	def.Groups = []QueryGroup{{Match: "any", Rules: []QueryRule{
 		{Field: "audio_language", Op: "is", Value: "ja"},

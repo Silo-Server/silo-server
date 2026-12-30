@@ -285,11 +285,7 @@ func (e *QueryExecutor) matchingTitlesSQL(alternative QueryDefinition, access Ac
 	if alternative.IsPersonalized() {
 		return "", nil, nil
 	}
-	// matchedIDsSQL uses the count relation. It needs its own library
-	// check even when the final page gets one from its date sort join.
-	titles := *e
-	titles.cursorPage = false
-	plan, err := titles.buildPreviewPagePlan(alternative, access, 1, 0)
+	plan, err := e.buildPreviewPagePlan(alternative, access, 1, 0)
 	if err != nil {
 		return "", nil, err
 	}

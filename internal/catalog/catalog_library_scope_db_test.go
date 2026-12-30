@@ -248,36 +248,58 @@ func TestBrowseLibraryAllowanceListsEachTitleOnceDB(t *testing.T) {
 }
 
 // A date-added page of one library takes its library check from the sort
-// join. Every other order still needs the check, so read each through the
-// cursor page and expect only that library's titles.
+// join, and an unfiltered total counts the library's memberships. Anything
+// else that narrows the list must still reach both, so read each list through
+// the cursor page and expect only its titles and their number.
 func TestSingleLibraryCursorPagesStayInLibraryDB(t *testing.T) {
 	f := seedLibraryAllowanceCatalog(t)
-	executor := &QueryExecutor{Pool: f.repo.Pool()}
-	want := []string{f.prefix + "-m2", f.prefix + "-m5"}
+	type list struct {
+		name     string
+		def      QueryDefinition
+		access   AccessFilter
+		executor QueryExecutor
+		want     []string
+	}
+	newest := QuerySort{Field: "added_at", Order: "desc"}
+	lists := []list{
+		{name: "title in a disabled library", access: AccessFilter{DisabledLibraryIDs: f.libraries[3:]}, want: []string{"m2"}},
+		{name: "letter", access: AccessFilter{NamePrefix: "b"}, want: []string{"m5"}},
+		{name: "type", def: QueryDefinition{MediaScope: "series"}},
+		{name: "filter", def: QueryDefinition{Groups: []QueryGroup{{Match: "all", Rules: []QueryRule{{Field: "title", Op: "is", Value: "Alpha"}}}}}, want: []string{"m2"}},
+		{name: "limit", def: QueryDefinition{Limit: new(1)}, want: []string{"m5"}},
+		{name: "source", executor: QueryExecutor{SourceWhere: "mi.content_id = $1", SourceArgs: []any{f.prefix + "-m2"}}, want: []string{"m2"}},
+	}
+	for i := range lists {
+		lists[i].def.Sort = newest
+	}
 	for _, field := range []string{"added_at", "title", "year", "rating_imdb", "resolution", "release_date"} {
 		for _, order := range []string{"asc", "desc"} {
-			def := QueryDefinition{LibraryIDs: f.libraries[1:2], Match: "all", Sort: QuerySort{Field: field, Order: order}}
-			var got []string
-			var after *QueryCursor
-			for {
-				page, err := executor.PreviewCursorPage(t.Context(), def, AccessFilter{}, 1, after, true)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if page.Total != len(want) {
-					t.Errorf("%s %s: total %d, want %d", field, order, page.Total, len(want))
-				}
-				for _, item := range page.Items {
-					got = append(got, item.ContentID)
-				}
-				if after = page.Next; after == nil || len(got) > 10 {
-					break
-				}
+			lists = append(lists, list{name: field + " " + order, def: QueryDefinition{Sort: QuerySort{Field: field, Order: order}}, want: []string{"m2", "m5"}})
+		}
+	}
+	for _, l := range lists {
+		l.def.Match, l.def.LibraryIDs = "all", f.libraries[1:2]
+		l.executor.Pool, l.executor.SnapshotAt = f.repo.Pool(), new(time.Now())
+		var got []string
+		var after *QueryCursor
+		for {
+			page, err := l.executor.PreviewCursorPage(t.Context(), l.def, l.access, 1, after, after == nil)
+			if err != nil {
+				t.Fatalf("%s: %v", l.name, err)
 			}
-			slices.Sort(got)
-			if !slices.Equal(got, want) {
-				t.Errorf("%s %s: titles %v, want %v", field, order, got, want)
+			if after == nil && page.Total != len(l.want) {
+				t.Errorf("%s: total %d, want %d", l.name, page.Total, len(l.want))
 			}
+			for _, item := range page.Items {
+				got = append(got, strings.TrimPrefix(item.ContentID, f.prefix+"-"))
+			}
+			if after = page.Next; after == nil || len(got) > 10 {
+				break
+			}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, l.want) {
+			t.Errorf("%s: titles %v, want %v", l.name, got, l.want)
 		}
 	}
 }
