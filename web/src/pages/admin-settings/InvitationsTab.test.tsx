@@ -1,7 +1,8 @@
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { setAccessToken, setProfileId, setProfileToken } from "@/api/client";
+import { refusal } from "@/test/secondFactorProblem";
 import InvitationsTab from "./InvitationsTab";
 const mocks = vi.hoisted(() => ({
   create: vi.fn(),
@@ -160,4 +161,20 @@ it("names an invitation's access group and calls it default only when that is kn
   mocks.groups = undefined;
   view.rerender(<InvitationsTab />);
   expect(groups()).toEqual(["Unknown group", "—", "Unknown group", "—", "—"]);
+});
+
+it("asks for no reload when the person closed the code dialog, since nothing was sent", async () => {
+  const closed = refusal(403, "recent_second_factor_required");
+  closed.message = "Nothing was changed, because no code was entered.";
+  mocks.create.mockRejectedValue(closed);
+  mocks.resend.mockRejectedValue(closed);
+  render(<InvitationsTab />, { wrapper: MemoryRouter });
+  fireEvent.click(screen.getByTitle("Email a new link"));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "Invite someone" }));
+  fireEvent.change(screen.getByLabelText("Email address"), { target: { value: row.email } });
+  fireEvent.click(screen.getByRole("button", { name: "Send invitation" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/^Nothing was changed/);
+  expect(screen.queryByRole("button", { name: "Reload history" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Send invitation" })).toBeEnabled();
 });

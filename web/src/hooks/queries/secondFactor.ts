@@ -17,7 +17,7 @@ export type TOTPEnrollment = V2Result<"POST /api/v2/account/second-factor/totp">
 
 export const secondFactorKeys = {
   capability: ["auth", "second-factor-capability"] as const,
-  account: ["account", "second-factor"] as const,
+  account: accountKeys.secondFactor(),
   apiKeys: ["personalApiKeys", "second-factor-setup"] as const,
 };
 
@@ -41,6 +41,8 @@ export const secondFactorCapabilityQuery = queryOptions({
 const accountSecondFactorQuery = queryOptions({
   queryKey: secondFactorKeys.account,
   queryFn: () => v2("GET /api/v2/account/second-factor"),
+  // Another tab or device may have changed it, or used a recovery code.
+  refetchOnWindowFocus: "always",
 });
 
 export function useAccountSecondFactor(enabled: boolean) {
@@ -94,12 +96,15 @@ function refreshSignInState(client: QueryClient) {
 }
 
 export function useBeginTOTPEnrollment() {
+  const client = useQueryClient();
   return useMutation({
     retry: false,
     // The answer holds the app's key.
     gcTime: 0,
     mutationFn: (body: V2Body<"POST /api/v2/account/second-factor/totp">) =>
       v2("POST /api/v2/account/second-factor/totp", { body, ...actingProfile() }),
+    // It may have used up a recovery code.
+    onSettled: () => void client.invalidateQueries({ queryKey: secondFactorKeys.account }),
   });
 }
 

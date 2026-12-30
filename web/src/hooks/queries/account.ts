@@ -19,6 +19,7 @@ export type AccountPasswordCapability = V2Result<"GET /api/v2/account/password/c
 export const accountKeys = {
   passwordCapability: () => ["account", "password-capability"] as const,
   passwordPolicy: () => ["auth", "password-policy"] as const,
+  secondFactor: () => ["account", "second-factor"] as const,
 };
 
 /** The server's rules for a new password; the default policy until it loads.
@@ -56,6 +57,7 @@ export function useChangeAccountPassword() {
       // Otherwise Signed-in sessions keeps listing the sessions it just ended.
       if (body.sign_out_other_sessions)
         void queryClient.invalidateQueries({ queryKey: ["login-sessions"] });
+      void queryClient.invalidateQueries({ queryKey: accountKeys.secondFactor() });
     },
   });
 }
@@ -96,9 +98,11 @@ export function useAccountIdentities(enabled = true) {
 function invalidateSignInState(queryClient: ReturnType<typeof useQueryClient>) {
   // Linking turns local password sign-in off (except for break-glass
   // accounts), so the password form's capability and Connect Apps'
-  // password_login_available change with it.
+  // password_login_available change with it, and so does what two-step
+  // sign-in can do for the account.
   void queryClient.invalidateQueries({ queryKey: accountIdentityKeys.all() });
   void queryClient.invalidateQueries({ queryKey: accountKeys.passwordCapability() });
+  void queryClient.invalidateQueries({ queryKey: accountKeys.secondFactor() });
   void queryClient.invalidateQueries({ queryKey: compatKeys.all });
 }
 

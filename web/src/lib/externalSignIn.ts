@@ -4,6 +4,7 @@
 
 import { V2ProblemError, v2ErrorText } from "@/api/v2/request";
 import { t, type MessageKey } from "@/i18n";
+import { secondFactorUnavailableText } from "@/lib/secondFactor";
 
 // Text for the reason= codes an OAuth flow reports: on /login after a failed
 // sign-in (error=oauth_failed) and on a linking flow's return path
@@ -31,6 +32,8 @@ export function appPasswordRefusalText(error: unknown): string {
   switch (type) {
     case "local_login_disabled":
       return t("web.auth.login.passwordDisabled");
+    case "second_factor_unavailable":
+      return secondFactorUnavailableText();
     case "password_expired":
       return t("web.auth.login.passwordExpired");
     case "permission_denied":

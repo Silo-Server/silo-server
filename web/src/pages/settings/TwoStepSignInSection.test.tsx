@@ -1,9 +1,16 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { v2 } from "@/api/v2/request";
+import {
+  useAddAccountPassword,
+  useChangeAccountPassword,
+  useUnlinkAccountIdentity,
+} from "@/hooks/queries/account";
 import { refusal, refusedMember } from "@/test/secondFactorProblem";
 import { TwoStepSignInSection } from "./TwoStepSignInSection";
 
@@ -30,10 +37,16 @@ const CONFIRM = "POST /api/v2/account/second-factor/totp/confirm";
 const REMOVE = "POST /api/v2/account/second-factor/totp/remove";
 const RENEW = "POST /api/v2/account/second-factor/recovery-codes";
 const CODES = ["J4QK-7M2P-XA9D-3TBN", "AAAA-BBBB-CCCC-DDDD"];
-const OFF = { enrolled: false, can_set_up: true, recovery_codes_remaining: 0 };
+const OFF = {
+  enrolled: false,
+  can_set_up: true,
+  password_sign_in: true,
+  recovery_codes_remaining: 0,
+};
 const ON = {
   enrolled: true,
   can_set_up: true,
+  password_sign_in: true,
   totp: { confirmed_at: "2026-10-01T10:00:00.000Z" },
   recovery_codes_remaining: 10,
 };
@@ -57,7 +70,11 @@ beforeEach(() => {
   viewer.isPrimary = true;
   calls.length = 0;
   answers = {
-    "GET /api/v2/auth/second-factor/capability": () => ({ sign_in: true, enrollment: true }),
+    "GET /api/v2/auth/second-factor/capability": () => ({
+      sign_in: true,
+      enrollment: true,
+      app_browser_sign_in: true,
+    }),
     "GET /api/v2/account/second-factor": () => OFF,
     "GET /api/v2/account/password/capability": () => ({ allowed: true }),
     "GET /api/v2/api-keys": () => ({ items: [], page: {} }),
@@ -82,13 +99,29 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function mount() {
+function mount(entry = "/settings/account", beside: ReactNode = null) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const router = createMemoryRouter(
+    [
+      {
+        path: "/settings/account",
+        element: (
+          <>
+            <TwoStepSignInSection />
+            {beside}
+          </>
+        ),
+      },
+      { path: "/", element: <p>Home page</p> },
+    ],
+    { initialEntries: [entry] },
+  );
+  const view = render(
     <QueryClientProvider client={client}>
-      <TwoStepSignInSection />
+      <RouterProvider router={router} />
     </QueryClientProvider>,
   );
+  return { ...view, router };
 }
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const type = (label: string, value: string) =>
@@ -221,7 +254,7 @@ describe("setting it up", () => {
 
   it.each([
     ["a wrong password", refusedMember("body.current_password"), "That isn’t your password."],
-    ["too many tries", refusal(429, "rate_limited", {}, 60), "Try again in 1 minute."],
+    ["too many tries", refusal(429, "rate_limited", {}, 60), "Too many tries. Try again at "],
     ["a server that stopped offering it", refusal(409, "capability_disabled"), "can’t be set up"],
   ])("explains %s at the password", async (_, error, text) => {
     answers[BEGIN] = refuse(error);
@@ -344,5 +377,188 @@ describe("changing it", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(bodies(CONFIRM)).toEqual([{ enrollment_id: "en-1", code: "123456" }]);
     expect(bodies("GET /api/v2/api-keys")).toHaveLength(0);
+  });
+});
+
+const soon = () => new Date(Date.now() + 9 * 60_000).toISOString();
+
+describe("keeping it current", () => {
+  function Changes() {
+    const add = useAddAccountPassword();
+    const change = useChangeAccountPassword();
+    const unlink = useUnlinkAccountIdentity();
+    return (
+      <>
+        <button onClick={() => add.mutate({ new_password: "pw" })}>add a password</button>
+        <button onClick={() => change.mutate({ current_password: "a", new_password: "b" })}>
+          change the password
+        </button>
+        <button onClick={() => unlink.mutate("id-1")}>disconnect</button>
+      </>
+    );
+  }
+
+  it.each(["add a password", "change the password", "disconnect"])(
+    "reads the state again after: %s",
+    async (action) => {
+      for (const op of [
+        "POST /api/v2/account/password/add",
+        "POST /api/v2/account/password",
+        "DELETE /api/v2/account/identities/{id}",
+      ]) {
+        answers[op] = () => undefined;
+      }
+      answers["GET /api/v2/account/password/capability"] = () => ({ allowed: false });
+      answers["GET /api/v2/account/second-factor"] = () => ({ ...OFF, can_set_up: false });
+      mount(undefined, <Changes />);
+      await screen.findByText(/doesn’t sign in with a password here/);
+      answers["GET /api/v2/account/second-factor"] = () => OFF;
+      press(action);
+      expect(
+        await screen.findByRole("button", { name: "Set up two-step sign-in" }),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it("reads the state again when the person comes back to the page", async () => {
+    mount();
+    await screen.findByRole("button", { name: "Set up two-step sign-in" });
+    answers["GET /api/v2/account/second-factor"] = () => ON;
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    expect(await screen.findByText("Two-step sign-in is on.")).toBeInTheDocument();
+    focusManager.setFocused(undefined);
+  });
+});
+
+describe("leaving while the recovery codes could be lost", () => {
+  it("asks before going back from the shown codes", async () => {
+    const { router } = mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Set up two-step sign-in" }));
+    await givePassword();
+    await screen.findByLabelText("6-digit code from the app");
+    confirmCode();
+    await screen.findByRole("dialog", { name: "Save your recovery codes" });
+
+    await act(() => router.navigate("/"));
+    const question = screen.getByRole("alertdialog", { name: "Leave this page?" });
+    fireEvent.click(within(question).getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByText(CODES[0]!)).toBeInTheDocument();
+
+    await act(() => router.navigate("/"));
+    press("Leave");
+    expect(await screen.findByText("Home page")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["setting it up", CONFIRM, OFF],
+    ["making new codes", RENEW, ON],
+  ])("asks while the codes are on their way: %s", async (_, op, state) => {
+    answers["GET /api/v2/account/second-factor"] = () => state;
+    answers[op] = () => new Promise(() => {});
+    const { router } = mount();
+    if (op === RENEW) {
+      fireEvent.click(await screen.findByRole("button", { name: "Make new recovery codes" }));
+      await givePassword();
+    } else {
+      fireEvent.click(await screen.findByRole("button", { name: "Set up two-step sign-in" }));
+      await givePassword();
+      await screen.findByLabelText("6-digit code from the app");
+      confirmCode();
+    }
+    await waitFor(() => expect(bodies(op)).toHaveLength(1));
+    await act(() => router.navigate("/"));
+    expect(screen.getByRole("alertdialog", { name: "Leave this page?" })).toBeInTheDocument();
+    expect(screen.queryByText("Home page")).toBeNull();
+  });
+
+  it("doesn't let a double tap on Done press the button underneath", async () => {
+    answers["GET /api/v2/account/second-factor"] = () => ON;
+    answers[RENEW] = () => ({ recovery_codes: CODES });
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Make new recovery codes" }));
+    await givePassword();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "I saved these codes" }));
+    press("Done");
+    press("Turn off");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => {
+      press("Turn off");
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    });
+  });
+});
+
+describe("after a recovery code", () => {
+  const LAST_USED = { ...ON, recovery_codes_remaining: 0 };
+
+  it("opens the setup of a new app, and asks for no other code", async () => {
+    answers["GET /api/v2/account/second-factor"] = () => ({ ...LAST_USED, fresh_until: soon() });
+    const { router } = mount("/settings/account?two-step=app");
+    await screen.findByRole("dialog", { name: "Use a different authenticator app" });
+    expect(screen.getByText(/After that, make new recovery codes/)).toBeInTheDocument();
+    await givePassword();
+    expect(await screen.findByLabelText("6-digit code from the app")).toBeInTheDocument();
+    expect(bodies(BEGIN)).toEqual([{ current_password: "secret pw" }]);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(router.state.location.search).toBe("");
+    expect(screen.getByText(/use a different app first/)).toBeInTheDocument();
+    expect(screen.getByText(/won’t ask for another one here until/)).toBeInTheDocument();
+  });
+
+  it("says who can help once a code is needed and none is left", async () => {
+    answers["GET /api/v2/account/second-factor"] = () => LAST_USED;
+    mount();
+    expect(
+      await screen.findByText("silo auth second-factor reset -user <name>"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Ask an administrator of this server/)).toBeInTheDocument();
+  });
+});
+
+it("lets an account that no longer uses a password turn it off without one", async () => {
+  answers["GET /api/v2/account/second-factor"] = () => ({ ...ON, password_sign_in: false });
+  answers[REMOVE] = () => undefined;
+  mount();
+  expect(await screen.findByText(/two-step sign-in does nothing right now/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Make new recovery codes" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Use a different app" })).toBeNull();
+  press("Turn off");
+  const dialog = screen.getByRole("dialog");
+  expect(within(dialog).queryByLabelText("Current password")).toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Turn off" }));
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Two-step sign-in is off"));
+  expect(bodies(REMOVE)).toEqual([{}]);
+});
+
+describe("what the setup warns about", () => {
+  const openSetUp = async () => {
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Set up two-step sign-in" }));
+    return screen.findByText(/approve it in a web browser instead of the phone app/);
+  };
+
+  it("promises the browser to older apps only where it works", async () => {
+    await openSetUp();
+    expect(screen.getByText(/have to sign in through the browser/)).toBeInTheDocument();
+    expect(screen.queryByText(/no public address/)).toBeNull();
+  });
+
+  it.each([
+    ["the code this page makes", true, /Use “Get a code for the Silo app” on this page/],
+    ["an administrator without app codes", false, /Ask an administrator of this server to set one/],
+  ])("without a public address it names %s", async (_, codes, text) => {
+    answers["GET /api/v2/auth/second-factor/capability"] = () => ({
+      sign_in: true,
+      enrollment: true,
+      app_browser_sign_in: false,
+    });
+    answers["GET /api/v2/auth/keys/capability"] = () => ({ state: "available", app_codes: codes });
+    await openSetUp();
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(/have to sign in through the browser/)).toBeNull();
   });
 });

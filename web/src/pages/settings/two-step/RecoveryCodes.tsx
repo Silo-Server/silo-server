@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { Copy, Download } from "lucide-react";
 import { toast } from "sonner";
 
@@ -26,8 +26,8 @@ function saveTextFile(text: string) {
 
 /**
  * The recovery codes, which the server answers only once: the dialog around
- * them stays open until the person says they are saved, and leaving the page
- * asks first.
+ * them stays open until the person says they are saved, and holds a
+ * KeepCodesGuard.
  */
 export function RecoveryCodes({ codes, onDone }: { codes: readonly string[]; onDone: () => void }) {
   const t = useT();
@@ -35,12 +35,6 @@ export function RecoveryCodes({ codes, onDone }: { codes: readonly string[]; onD
   const { serverName } = useServerBranding();
   const [saved, setSaved] = useState(false);
   const savedId = useId();
-
-  useEffect(() => {
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, []);
 
   async function copy() {
     try {

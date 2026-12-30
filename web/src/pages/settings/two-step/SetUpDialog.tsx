@@ -29,9 +29,13 @@ import {
 import { useT } from "@/i18n";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { formatDate } from "@/lib/datetime";
+import { appCodesAvailable } from "@/components/appKeys/appCodeAvailability";
+import { useAppKeyCapability } from "@/hooks/queries/appKeySession";
 import { compactCode, isTotpCode, refusesMember, tooManyTriesText } from "@/lib/secondFactor";
+import { KeepCodesGuard } from "./KeepCodesGuard";
 import { PasswordAndCode } from "./PasswordAndCode";
 import { RecoveryCodes } from "./RecoveryCodes";
+import { WarningNote } from "./WarningNote";
 
 /** What turning an app on answered; no codes when the answer was lost. */
 type ConfirmedApp = { recovery_codes: string[]; sign_ins_ended: boolean };
@@ -46,11 +50,14 @@ const grouped = (secret: string) => secret.match(/.{1,4}/g)?.join(" ") ?? secret
  */
 export function SetUpDialog({
   current,
+  appBrowserSignIn,
   onClose,
   onCodesLost,
 }: {
   /** The account's state when the dialog opened. */
   current: AccountSecondFactor;
+  /** Whether apps that can't ask for a code can sign in through the browser. */
+  appBrowserSignIn: boolean;
   onClose: () => void;
   /** It was turned on, but the answer with the recovery codes never arrived. */
   onCodesLost: () => void;
@@ -92,6 +99,7 @@ export function SetUpDialog({
         if (!open && !codes && !finishing) onClose();
       }}
     >
+      <KeepCodesGuard holding={codes !== null || (finishing && !replacing)} />
       <DialogContent showCloseButton={!codes}>
         {codes ? (
           <RecoveryCodes
@@ -133,9 +141,11 @@ export function SetUpDialog({
               </DialogTitle>
               <DialogDescription>
                 {t(
-                  replacing
-                    ? "web.settings.twoStep.replaceDialog.description"
-                    : "web.settings.twoStep.setup.intro",
+                  !replacing
+                    ? "web.settings.twoStep.setup.intro"
+                    : before.recovery_codes_remaining === 0
+                      ? "web.settings.twoStep.replaceDialog.descriptionNoCodes"
+                      : "web.settings.twoStep.replaceDialog.description",
                 )}
               </DialogDescription>
             </DialogHeader>
@@ -151,7 +161,8 @@ export function SetUpDialog({
             >
               {replacing ? null : (
                 <>
-                  <SetUpEffects />
+                  <SetUpEffects appBrowserSignIn={appBrowserSignIn} />
+                  {appBrowserSignIn ? null : <PhoneAppsWarning />}
                   <KeysToRemove keys={keys} kept={kept} onKeptChange={setKept} />
                 </>
               )}
@@ -163,7 +174,7 @@ export function SetUpDialog({
   );
 }
 
-function SetUpEffects() {
+function SetUpEffects({ appBrowserSignIn }: { appBrowserSignIn: boolean }) {
   const t = useT();
   const titleId = useId();
   return (
@@ -173,11 +184,26 @@ function SetUpEffects() {
       </h3>
       <ul className="text-muted-foreground list-disc space-y-1 ps-5">
         <li>{t("web.settings.twoStep.setup.effectDevices")}</li>
-        <li>{t("web.settings.twoStep.setup.effectJellyfin")}</li>
-        <li>{t("web.settings.twoStep.setup.effectAudiobookshelf")}</li>
-        <li>{t("web.settings.twoStep.setup.effectOldApps")}</li>
+        <li>{t("web.settings.twoStep.setup.effectOtherApps")}</li>
+        {appBrowserSignIn ? <li>{t("web.settings.twoStep.setup.effectOldApps")}</li> : null}
+        <li>{t("web.settings.twoStep.setup.effectTv")}</li>
       </ul>
     </section>
+  );
+}
+
+/** Without a public address the phone app's password sign-in ends here, so say what works. */
+function PhoneAppsWarning() {
+  const t = useT();
+  const codes = appCodesAvailable(useAppKeyCapability());
+  return (
+    <WarningNote>
+      {codes
+        ? t("web.settings.twoStep.setup.phoneAppsCode", {
+            button: t("web.settings.openInSilo.action"),
+          })
+        : t("web.settings.twoStep.setup.phoneApps")}
+    </WarningNote>
   );
 }
 
@@ -318,7 +344,7 @@ function ConnectApp({
     } catch (failure) {
       const problem = failure instanceof V2ProblemError ? failure : null;
       if (refusesMember(failure, "body.code")) {
-        refuse(t("web.settings.twoStep.scan.wrong"));
+        refuse(t("web.auth.secondFactor.error.totpWrong"));
       } else if (
         problem?.problem.errors?.some((entry) => entry.location?.startsWith("body.revoke_api_keys"))
       ) {

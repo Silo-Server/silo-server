@@ -25,6 +25,7 @@ import { QuickConnectApproval } from "@/components/auth/QuickConnectApproval";
 import { Smartphone } from "lucide-react";
 import { useT } from "@/i18n";
 import { hasArabicScript } from "@/lib/direction";
+import { leftWithoutCode } from "@/lib/secondFactor";
 
 type DeviceLoginDetails = V2Result<"GET /api/v2/auth/device">;
 
@@ -227,6 +228,8 @@ function ActivateDeviceRequest() {
         // Only the account's own login session decides for a TV, never an
         // admin viewing as someone; trying again cannot help.
         setActionError(impersonationText);
+      } else if (leftWithoutCode(error)) {
+        setActionError(error.message);
       } else if (moved) {
         // If the request is still pending after the reload, the server
         // refused the decision itself.

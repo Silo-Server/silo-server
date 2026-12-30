@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { useAppKeyCapability, useAppKeySessionAccess } from "@/hooks/queries/appKeySession";
 import { useAuth } from "@/hooks/useAuth";
 import { useT } from "@/i18n";
+import { leftWithoutCode } from "@/lib/secondFactor";
 
 /**
  * "Open in Silo" in a person's own settings: an app code for this account, so
@@ -91,7 +92,8 @@ function AccountCode({
       else if (error.problemType === "permission_denied") {
         setDenied(true);
         void access.refetch();
-      } else setFailed(t("web.auth.appCode.failed"));
+      } else if (leftWithoutCode(error)) setFailed(error.message);
+      else setFailed(t("web.auth.appCode.failed"));
     } finally {
       setCheckingSetup(false);
       setPending(false);

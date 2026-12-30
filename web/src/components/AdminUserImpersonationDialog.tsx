@@ -18,6 +18,7 @@ export function AdminUserImpersonationDialog({
   user: AdminUser;
   returnPath: string;
   onClose: () => void;
+  /** A problem that closed this dialog, for the page; it shows any other itself. */
   onError: (message: string) => void;
 }) {
   const t = useT();
@@ -27,6 +28,7 @@ export function AdminUserImpersonationDialog({
   const busy = useRef(false);
   const capabilities = useAdminUserCapabilities();
   const impersonateMutation = useImpersonateUser();
+  const [error, setError] = useState<string | null>(null);
 
   return (
     <ConfirmDialog
@@ -43,12 +45,14 @@ export function AdminUserImpersonationDialog({
       confirmLabel={t("web.admin.users.impersonateDialog.confirm")}
       className={TOUCH_TARGETS}
       isPending={impersonateMutation.isPending}
+      error={error}
       onConfirm={() => {
         // Callers offer only accounts the viewer may view as
         // (canViewAsAccount); the server enforces the same rules.
         if (busy.current || capabilities.data?.available !== true || !user.enabled) return;
         busy.current = true;
         onError("");
+        setError(null);
         void impersonateMutation
           .mutateAsync({ id: user.id, profileContext: authority })
           .then((result) => {
@@ -65,7 +69,7 @@ export function AdminUserImpersonationDialog({
               onError(t("web.admin.sessions.playback.failure.staleAuthority"));
               return;
             }
-            onError(
+            setError(
               err instanceof Error ? err.message : t("web.admin.users.impersonateDialog.failed"),
             );
           })

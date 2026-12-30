@@ -34,7 +34,8 @@ export function AdminUserTwoStep({
   const reset = useResetAdminUserSecondFactor();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const resetDone = useRef(false);
+  // What to say once the dialog is gone.
+  const outcome = useRef<string | null>(null);
   const name = { username: user.username };
 
   function confirm(event: React.MouseEvent) {
@@ -42,8 +43,13 @@ export function AdminUserTwoStep({
     event.preventDefault();
     setError(null);
     reset.mutate(user.id, {
-      onSuccess: () => {
-        resetDone.current = true;
+      onSuccess: ({ delivery_status }) => {
+        outcome.current = t(
+          delivery_status === "sent"
+            ? "web.admin.common.adminUserSignIn.twoStep.resetDone"
+            : "web.admin.common.adminUserSignIn.twoStep.resetDoneNoEmail",
+          name,
+        );
         setOpen(false);
       },
       onError: (failure) =>
@@ -116,11 +122,12 @@ export function AdminUserTwoStep({
         variant="destructive"
         onConfirm={confirm}
         onCloseAutoFocus={(event) => {
-          if (!resetDone.current) return;
+          const text = outcome.current;
+          if (!text) return;
           // The reset button is gone. The outcome takes focus, which the open dialog would take back.
-          resetDone.current = false;
+          outcome.current = null;
           event.preventDefault();
-          onDone(t("web.admin.common.adminUserSignIn.twoStep.resetDone", name));
+          onDone(text);
         }}
         isPending={reset.isPending}
         error={error}

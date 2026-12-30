@@ -10,6 +10,7 @@ import {
   setProfileToken,
 } from "@/api/client";
 import profileVerificationRequired from "../../../../contracts/api/v2/fixtures/profile_verification_required.json";
+import { refusal } from "@/test/secondFactorProblem";
 import { expectNoLinkCarrying } from "./codeLinkGuard.test-support";
 import { OpenInSiloSection } from "./OpenInSiloSection";
 
@@ -126,6 +127,19 @@ it("clears an unverified profile when the person cancels the PIN prompt", async 
 // never put in anything a device could open: no href, no src, no QR code
 // but the scan code, and no text with a URL that carries the code. Any app can claim a link's scheme and
 // would redeem the code first.
+it("says nothing went wrong when the person closed the code dialog", async () => {
+  const closed = refusal(403, "recent_second_factor_required");
+  closed.message = "Nothing was changed, because no code was entered.";
+  state.createSessionAppCode.mockRejectedValue(closed);
+  render(
+    <MemoryRouter>
+      <OpenInSiloSection />
+    </MemoryRouter>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Get a code for the Silo app" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(closed.message);
+});
+
 it("never puts the session code in a link", async () => {
   state.createSessionAppCode.mockResolvedValueOnce(code);
   const { container } = render(

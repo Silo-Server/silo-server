@@ -30,6 +30,7 @@ import { AlertTriangle, MailPlus } from "lucide-react";
 import { toast } from "sonner";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
+import { leftWithoutCode } from "@/lib/secondFactor";
 import { useT } from "@/i18n";
 import { useMounted } from "@/hooks/useMounted";
 
@@ -104,7 +105,9 @@ function InvitationManager() {
       });
       if (mounted.current) setResendResult(result);
     } catch (error) {
-      if (mounted.current)
+      // Nothing was sent, so there is nothing to explain.
+      if (leftWithoutCode(error)) setResendOpen(false);
+      else if (mounted.current)
         setResendError(
           error instanceof Error ? error.message : t("web.admin.settings.invitations.resendFailed"),
         );

@@ -1,4 +1,3 @@
-import { useEffect, useRef } from "react";
 import { sessionFromTokenPair } from "@/api/v2/account";
 import { v2, V2ProblemError } from "@/api/v2/request";
 import { AuthBackground } from "@/components/auth/AuthBackground";
@@ -6,9 +5,10 @@ import { AuthLanguagePicker } from "@/components/auth/AuthLanguagePicker";
 import { SecondFactorStep } from "@/components/auth/SecondFactorStep";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useServerBranding } from "@/hooks/useServerBranding";
+import { useUnmountSignal } from "@/hooks/useUnmountSignal";
 import { useT } from "@/i18n";
 import { hasArabicScript } from "@/lib/direction";
-import type { SecondFactorAnswer } from "@/lib/secondFactor";
+import type { SecondFactorAnswer, SecondFactorMethod } from "@/lib/secondFactor";
 
 /** A right password that waits for its code. */
 export type PendingCode = { challenge: string; methods: readonly string[]; expires_at?: string };
@@ -23,21 +23,19 @@ export function LoginCodeStep({
   pending: PendingCode;
   /** Why the account may not sign in at all, or null for any other problem. */
   refusalText: (problemType: string) => string | null;
-  onSignedIn: (session: ReturnType<typeof sessionFromTokenPair>) => Promise<void>;
+  onSignedIn: (
+    session: ReturnType<typeof sessionFromTokenPair>,
+    method: SecondFactorMethod,
+  ) => Promise<void>;
   /** Back to the password, with the reason when it wasn't the person's own choice. */
   onLeave: (reason: string | null) => void;
 }) {
   const t = useT();
   const { serverName } = useServerBranding();
-  const lifetime = useRef<AbortController | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    lifetime.current = controller;
-    return () => controller.abort();
-  }, []);
+  const unmountSignal = useUnmountSignal();
 
   async function answer(code: SecondFactorAnswer) {
-    const signal = lifetime.current?.signal;
+    const signal = unmountSignal();
     let session;
     try {
       session = sessionFromTokenPair(
@@ -58,7 +56,7 @@ export function LoginCodeStep({
       onLeave(reason);
       return;
     }
-    if (!signal?.aborted) await onSignedIn(session);
+    if (!signal?.aborted) await onSignedIn(session, code.method);
   }
 
   return (

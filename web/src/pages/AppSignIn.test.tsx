@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 
 import opened from "../../../contracts/api/v2/fixtures/get_app_sign_in_ok.json";
 import signedIn from "../../../contracts/api/v2/fixtures/sign_in_app_with_password_ok.json";
@@ -146,6 +146,47 @@ it("keeps the code step after a wrong code and starts again once the challenge i
   );
   expect(screen.getByRole("alert").textContent).toContain("Enter your password again");
   expect(leave).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["accepted", signedIn],
+  ["refused", v2Problem(404, "not_found", "not_found")],
+])("ignores a code that is %s after the person went back", async (_, late) => {
+  let settle!: () => void;
+  answers({ [`POST ${FLOW}/password`]: [needsCode()] });
+  const answered = request.getMockImplementation()!;
+  request.mockImplementation((key: string) =>
+    key === `POST ${FLOW}/second-factor`
+      ? new Promise((resolve, reject) => {
+          settle = () => (late instanceof Error ? reject(late) : resolve(late));
+        })
+      : answered(key),
+  );
+  mount();
+  await enterPassword();
+  await enterCode();
+  await waitFor(() => expect(sent("second-factor")).toHaveLength(1));
+  press("Back to sign-in");
+  await act(async () => settle());
+  expect(leave).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("Password")).toBeTruthy();
+});
+
+it("tells someone who lost their phone where to set up a new app", async () => {
+  answers({ [`POST ${FLOW}/password`]: [needsCode()] });
+  mount();
+  await enterPassword();
+  fireEvent.click(await screen.findByRole("button", { name: "Use a recovery code instead" }));
+  expect(screen.getByText(/Sign in on this server’s website/)).toBeTruthy();
+});
+
+it("says who can help when the account's app and recovery codes are gone", async () => {
+  answers({
+    [`POST ${FLOW}/password`]: [v2Problem(403, "second_factor_unavailable", "gone")],
+  });
+  mount();
+  await enterPassword();
+  expect((await screen.findByRole("alert")).textContent).toContain("Ask an administrator");
 });
 
 it("says a disabled account is disabled, and lets the person try another", async () => {

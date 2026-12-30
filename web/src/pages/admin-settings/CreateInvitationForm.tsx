@@ -42,6 +42,7 @@ import {
   TOUCH_SWITCH_CLASS,
 } from "./touchClasses";
 import { SettingsLink } from "./TouchLayoutParts";
+import { leftWithoutCode } from "@/lib/secondFactor";
 
 /** Example address in the email box. */
 const EMAIL_PLACEHOLDER = "them@example.com";
@@ -121,7 +122,8 @@ export function CreateInvitationForm({
         setError(
           err instanceof Error ? err.message : t("web.admin.settings.invitations.create.failed"),
         );
-        setNeedsReload(true);
+        // Nothing was sent, so there is nothing to reload.
+        setNeedsReload(!leftWithoutCode(err));
       }
     } finally {
       create.reset();
@@ -153,26 +155,30 @@ export function CreateInvitationForm({
       {error && (
         <div role="alert">
           <p>{error}</p>
-          <p>{t("web.admin.settings.invitations.create.reloadBeforeRetry")}</p>
-          <Button
-            type="button"
-            className={TOUCH_FIELD_CLASS}
-            onClick={async () => {
-              try {
-                await onReload();
-              } catch {
-                if (mounted.current)
-                  setError(t("web.admin.settings.invitations.create.reloadFailed"));
-                return;
-              }
-              if (mounted.current) {
-                setNeedsReload(false);
-                setError("");
-              }
-            }}
-          >
-            {t("web.admin.settings.invitations.reloadHistory")}
-          </Button>
+          {needsReload ? (
+            <>
+              <p>{t("web.admin.settings.invitations.create.reloadBeforeRetry")}</p>
+              <Button
+                type="button"
+                className={TOUCH_FIELD_CLASS}
+                onClick={async () => {
+                  try {
+                    await onReload();
+                  } catch {
+                    if (mounted.current)
+                      setError(t("web.admin.settings.invitations.create.reloadFailed"));
+                    return;
+                  }
+                  if (mounted.current) {
+                    setNeedsReload(false);
+                    setError("");
+                  }
+                }}
+              >
+                {t("web.admin.settings.invitations.reloadHistory")}
+              </Button>
+            </>
+          ) : null}
         </div>
       )}
       {!defaultProfile && (

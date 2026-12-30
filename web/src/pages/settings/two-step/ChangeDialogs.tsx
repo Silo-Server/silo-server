@@ -16,6 +16,7 @@ import {
   useRemoveTOTP,
 } from "@/hooks/queries/secondFactor";
 import { useT } from "@/i18n";
+import { KeepCodesGuard } from "./KeepCodesGuard";
 import { PasswordAndCode } from "./PasswordAndCode";
 import { RecoveryCodes } from "./RecoveryCodes";
 
@@ -31,6 +32,7 @@ export function NewCodesDialog({ onClose }: { onClose: () => void }) {
         if (!open && !codes && !regenerate.isPending) onClose();
       }}
     >
+      <KeepCodesGuard holding={codes !== null || regenerate.isPending} />
       <DialogContent showCloseButton={!codes}>
         {codes ? (
           <RecoveryCodes codes={codes} onDone={onClose} />
@@ -59,8 +61,17 @@ export function NewCodesDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Turns two-step sign-in off, so the password alone signs in again. */
-export function TurnOffDialog({ onClose }: { onClose: () => void }) {
+/**
+ * Turns two-step sign-in off. An account that signs in with a password gives it
+ * first; any other needs only the code.
+ */
+export function TurnOffDialog({
+  passwordless,
+  onClose,
+}: {
+  passwordless: boolean;
+  onClose: () => void;
+}) {
   const t = useT();
   const client = useQueryClient();
   const remove = useRemoveTOTP();
@@ -75,18 +86,23 @@ export function TurnOffDialog({ onClose }: { onClose: () => void }) {
         <DialogHeader>
           <DialogTitle>{t("web.settings.twoStep.turnOffDialog.title")}</DialogTitle>
           <DialogDescription>
-            {t("web.settings.twoStep.turnOffDialog.description")}
+            {t(
+              passwordless
+                ? "web.settings.twoStep.turnOffDialog.descriptionNoPassword"
+                : "web.settings.twoStep.turnOffDialog.description",
+            )}
           </DialogDescription>
         </DialogHeader>
         <PasswordAndCode
           destructive
+          passwordless={passwordless}
           submitLabel={t("web.settings.twoStep.turnOff")}
           onCancel={() => {
             if (!remove.isPending) onClose();
           }}
-          run={async (proof) => {
+          run={async ({ current_password, ...code }) => {
             try {
-              await remove.mutateAsync(proof);
+              await remove.mutateAsync(passwordless ? code : { current_password, ...code });
             } catch (error) {
               // 409 conflict: off already, from another tab or an earlier try whose answer was lost.
               const alreadyOff =

@@ -5,6 +5,7 @@ import { Link, Navigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { sessionFromTokenPair } from "@/api/v2/account";
 import { v2, V2ProblemError, type V2Result } from "@/api/v2/request";
+import type { User } from "@/api/types";
 import { useAuth } from "@/hooks/useAuth";
 import { usePasswordResetAvailable } from "@/hooks/queries/passwordReset";
 import { secondFactorCapabilityQuery } from "@/hooks/queries/secondFactor";
@@ -28,6 +29,7 @@ import { useServerBranding } from "@/hooks/useServerBranding";
 import { AuthBackground } from "@/components/auth/AuthBackground";
 import { AuthLanguagePicker } from "@/components/auth/AuthLanguagePicker";
 import { LoginCodeStep, type PendingCode } from "@/components/auth/LoginCodeStep";
+import { RecoveryCodeUsed } from "@/components/auth/RecoveryCodeUsed";
 import {
   dropRedirectFromAddress,
   dropRedirectOnClick,
@@ -36,7 +38,7 @@ import {
 import { personId, returnPage } from "@/lib/pageOwner";
 import { formatDeviceCode, spokenDeviceCode } from "@/lib/deviceCode";
 import { buildDevicePayload } from "@/lib/deviceDescription";
-import { secondFactorChallenge } from "@/lib/secondFactor";
+import { secondFactorChallenge, secondFactorUnavailableText } from "@/lib/secondFactor";
 import {
   clearSignedOut,
   leaveForProvider,
@@ -54,6 +56,8 @@ import { hasArabicScript } from "@/lib/direction";
 type DeviceLoginSession = V2Result<"POST /api/v2/auth/device/start">;
 // The phone sign-in status line: a catalog message, or an error's own text.
 type DeviceStatus = { key: MessageKey } | { text: string };
+/** Settings → Account, with the setup of another authenticator app open. */
+const TWO_STEP_APP_PATH = "/settings/account?two-step=app";
 // Picker value for "let the server route by account" (no provider sent).
 const AUTO_PROVIDER = "auto";
 
@@ -84,6 +88,8 @@ export default function Login() {
   const providerPickerHintId = useId();
   const [loginRefusal, setLoginRefusal] = useState<string | null>(null);
   const [codeStep, setCodeStep] = useState<PendingCode | null>(null);
+  /** Who just signed in with a recovery code, while the page offers a new app. */
+  const [recoveredUser, setRecoveredUser] = useState<User | null>(null);
   const queryClient = useQueryClient();
   // Read once: a sign-out in this tab keeps the page from sending the person
   // straight back to the provider (see markSignedOut).
@@ -121,7 +127,7 @@ export default function Login() {
     signupStatusQuery.data.enabled;
   const { available: passwordResetAvailable } = usePasswordResetAvailable();
   // Read ahead, so signing in doesn't have to wait for it.
-  useQuery(secondFactorCapabilityQuery);
+  const secondFactor = useQuery(secondFactorCapabilityQuery).data;
   const t = useT();
 
   useDocumentTitle(t("web.auth.login.documentTitle"));
@@ -229,6 +235,7 @@ export default function Login() {
 
   useFollowAddressOnRestore();
 
+  const navigateToAppSetUp = usePostSignInNavigation(TWO_STEP_APP_PATH);
   const navigateAfterLogin = usePostSignInNavigation(redirectTarget);
 
   useEffect(() => {
@@ -340,6 +347,15 @@ export default function Login() {
     return <Navigate to="/setup" replace />;
   }
 
+  // Signed in already, so a reload here goes on to Silo.
+  if (recoveredUser) {
+    return (
+      <RecoveryCodeUsed
+        onSetUp={() => void navigateToAppSetUp(recoveredUser)}
+        onLater={() => void navigateAfterLogin(recoveredUser)}
+      />
+    );
+  }
   if (user) {
     const landing = profile ? (returnPage(personId(user, profile)) ?? "/") : "/profiles";
     return <Navigate to={redirectTarget || landing} replace />;
@@ -451,6 +467,8 @@ export default function Login() {
         return oauthProviderNames
           ? t("web.auth.login.passwordDisabledUseProvider", { providers: oauthProviderNames })
           : t("web.auth.login.passwordDisabled");
+      case "second_factor_unavailable":
+        return secondFactorUnavailableText();
       case "password_expired":
         return t("web.auth.login.passwordExpired");
       case "permission_denied":
@@ -475,8 +493,16 @@ export default function Login() {
       <LoginCodeStep
         pending={codeStep}
         refusalText={passwordLoginRefusal}
-        onSignedIn={async (session) => {
+        onSignedIn={async (session, method) => {
           completeLogin(session);
+          if (
+            method === "recovery_code" &&
+            secondFactor?.enrollment &&
+            !session.user.password_change_required
+          ) {
+            setRecoveredUser(session.user);
+            return;
+          }
           await navigateAfterLogin(session.user);
         }}
         onLeave={(reason) => {

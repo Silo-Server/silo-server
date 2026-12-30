@@ -24,7 +24,7 @@ beforeEach(() => {
   setProfileId("owner");
   vi.mocked(v2)
     .mockReset()
-    .mockResolvedValue(undefined as never);
+    .mockResolvedValue({ delivery_status: "sent" } as never);
   onDone.mockReset();
 });
 afterEach(cleanup);
@@ -83,6 +83,14 @@ it("resets only after a confirmation, and reports it once the dialog has let go 
     "POST /api/v2/admin/users/{user_id}/second-factor/reset",
     expect.objectContaining({ path: { user_id: "7" } }),
   );
+});
+
+it("asks the admin to tell the person when no email went out", async () => {
+  vi.mocked(v2).mockResolvedValue({ delivery_status: "failed_or_unknown" } as never);
+  mount();
+  fireEvent.click(screen.getByRole("button", RESET));
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", RESET));
+  await waitFor(() => expect(onDone).toHaveBeenCalledWith(expect.stringMatching(/tell them/)));
 });
 
 it("keeps the confirmation open and shows why a reset was refused", async () => {

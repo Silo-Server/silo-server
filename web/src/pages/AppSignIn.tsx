@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/components/PasswordInput";
 import { useAuth } from "@/hooks/useAuth";
+import { useUnmountSignal } from "@/hooks/useUnmountSignal";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useT } from "@/i18n";
 import { appPasswordRefusalText, leaveForProvider } from "@/lib/externalSignIn";
@@ -28,6 +29,27 @@ type View =
 
 const problemTypeOf = (error: unknown) =>
   error instanceof V2ProblemError ? error.problemType : "";
+
+/** The code step, whose answers stop counting once it is left. */
+function AppCodeStep({
+  onAnswer,
+  ...step
+}: {
+  methods: readonly string[];
+  expiresAt?: string;
+  onAnswer: (answer: SecondFactorAnswer, signal: AbortSignal | undefined) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const t = useT();
+  const unmountSignal = useUnmountSignal();
+  return (
+    <SecondFactorStep
+      {...step}
+      recoveryHelp={t("web.auth.appSignIn.lostPhone")}
+      onAnswer={(answer) => onAnswer(answer, unmountSignal())}
+    />
+  );
+}
 
 /**
  * Signs an app in: a released app that cannot ask for two-step sign-in itself
@@ -153,19 +175,27 @@ export default function AppSignIn() {
     );
   }
 
-  async function answerCode(challenge: string | undefined, answer: SecondFactorAnswer) {
+  async function answerCode(
+    challenge: string | undefined,
+    answer: SecondFactorAnswer,
+    signal: AbortSignal | undefined,
+  ) {
     try {
       const { redirect_url } = challenge
         ? await v2("POST /api/v2/auth/app-sign-in/{flow}/second-factor", {
             path: { flow },
             body: { challenge, ...answer },
+            signal,
           })
         : await v2("POST /api/v2/auth/app-sign-in/{flow}/continue", {
             path: { flow },
             body: { second_factor: answer },
+            signal,
           });
-      finish(redirect_url);
+      // Left while the code was being checked: the person called it off.
+      if (!signal?.aborted) finish(redirect_url);
     } catch (error) {
+      if (signal?.aborted) return;
       const type = problemTypeOf(error);
       if (type === "not_found") setView({ step: "ended" });
       else if (type === "challenge_invalid") {
@@ -247,11 +277,11 @@ export default function AppSignIn() {
     const { challenge } = view;
     return (
       <AuthCard eyebrow={server} title={t("web.auth.appSignIn.stepTitle")}>
-        <SecondFactorStep
+        <AppCodeStep
           key={challenge ?? "account"}
           methods={view.methods}
           expiresAt={view.expiresAt}
-          onAnswer={(answer) => answerCode(challenge, answer)}
+          onAnswer={(answer, signal) => answerCode(challenge, answer, signal)}
           onCancel={() => {
             setNotice(null);
             setView({ step: challenge ? "password" : "account" });

@@ -1,8 +1,10 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ShieldCheck, TriangleAlert } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
+import { useSearchParams } from "react-router";
 
 import { V2ProblemError } from "@/api/v2/request";
+import { LostBothHelp } from "@/components/auth/LostBothHelp";
 import { SettingsGroup } from "@/components/settings/SettingsGroup";
 import { Button } from "@/components/ui/button";
 import { useAccountPasswordCapability } from "@/hooks/queries/account";
@@ -13,11 +15,14 @@ import {
 } from "@/hooks/queries/secondFactor";
 import { useAuth } from "@/hooks/useAuth";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
+import { useSecondTapGuard } from "@/hooks/useSecondTapGuard";
 import { useT, type MessageKey } from "@/i18n";
 import { formatRelativeTime } from "@/lib/date";
 import { formatDate } from "@/lib/datetime";
+import { stepEndText } from "@/lib/secondFactor";
 import { NewCodesDialog, TurnOffDialog } from "./two-step/ChangeDialogs";
 import { SetUpDialog } from "./two-step/SetUpDialog";
+import { WarningNote } from "./two-step/WarningNote";
 
 // From this many unused recovery codes down, the section asks for new ones.
 const FEW_CODES = 3;
@@ -42,6 +47,28 @@ export function TwoStepSignInSection() {
   const password = useAccountPasswordCapability();
   const [dialog, setDialog] = useState<OpenDialog>(null);
   const [codesLost, setCodesLost] = useState(false);
+  const section = useRef<HTMLDivElement>(null);
+  const dropSecondTap = useSecondTapGuard();
+
+  // Someone who signed in with a recovery code comes here to set up a new app.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const setUpAsked = searchParams.get("two-step") === "app";
+  const canReplace = capability?.enrollment === true;
+  const loaded = status.data !== undefined;
+  useEffect(() => {
+    if (setUpAsked && loaded) section.current?.scrollIntoView?.({ block: "center" });
+  }, [setUpAsked, loaded]);
+  const usable = status.data?.enrolled && status.data.password_sign_in && canReplace;
+  const shownDialog = dialog ?? (setUpAsked && usable ? "app" : null);
+  const close = () => {
+    dropSecondTap();
+    setDialog(null);
+    if (setUpAsked) {
+      const rest = new URLSearchParams(searchParams);
+      rest.delete("two-step");
+      setSearchParams(rest, { replace: true });
+    }
+  };
 
   if (!offered || !profile) return null;
   if (!isMain) {
@@ -78,7 +105,7 @@ export function TwoStepSignInSection() {
       <TurnedOn
         status={status.data}
         codesLost={codesLost}
-        canReplace={capability.enrollment}
+        canReplace={canReplace}
         onOpen={(next) => {
           setCodesLost(false);
           setDialog(next);
@@ -104,19 +131,26 @@ export function TwoStepSignInSection() {
 
   return (
     <>
-      {content ? <Section>{content}</Section> : null}
-      {dialog === "app" ? (
+      {content ? (
+        <div ref={section}>
+          <Section>{content}</Section>
+        </div>
+      ) : null}
+      {shownDialog === "app" ? (
         <SetUpDialog
           current={status.data}
-          onClose={() => setDialog(null)}
+          appBrowserSignIn={capability.app_browser_sign_in}
+          onClose={close}
           onCodesLost={() => {
             setDialog(null);
             setCodesLost(true);
           }}
         />
       ) : null}
-      {dialog === "codes" ? <NewCodesDialog onClose={() => setDialog(null)} /> : null}
-      {dialog === "off" ? <TurnOffDialog onClose={() => setDialog(null)} /> : null}
+      {shownDialog === "codes" ? <NewCodesDialog onClose={close} /> : null}
+      {shownDialog === "off" ? (
+        <TurnOffDialog passwordless={!status.data.password_sign_in} onClose={close} />
+      ) : null}
     </>
   );
 }
@@ -152,13 +186,20 @@ function TurnedOn({
   const t = useT();
   const left = status.recovery_codes_remaining;
   const lastUsed = formatRelativeTime(status.totp?.last_used_at, { absoluteAfterDays: 30 });
-  const warning: MessageKey | null = codesLost
-    ? "web.settings.twoStep.done.noCodes"
-    : left === 0
-      ? "web.settings.twoStep.codesNone"
-      : left <= FEW_CODES
-        ? "web.settings.twoStep.codesLow"
-        : null;
+  const usesPassword = status.password_sign_in;
+  // A code was just accepted: until then the server asks for no other one.
+  const freshUntil = stepEndText(status.fresh_until);
+  const warning: MessageKey | null = !usesPassword
+    ? "web.settings.twoStep.noPassword"
+    : codesLost
+      ? "web.settings.twoStep.done.noCodes"
+      : left === 0
+        ? freshUntil
+          ? "web.settings.twoStep.codesNoneFresh"
+          : "web.settings.twoStep.codesNone"
+        : left <= FEW_CODES
+          ? "web.settings.twoStep.codesLow"
+          : null;
   return (
     <div className="space-y-4">
       <div className="space-y-1 text-sm">
@@ -179,23 +220,29 @@ function TurnedOn({
         </ul>
       </div>
       {warning ? (
-        <p
-          role={codesLost ? "alert" : undefined}
-          className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
-        >
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 wrap-anywhere">{t(warning)}</span>
+        <WarningNote role={codesLost ? "alert" : undefined}>{t(warning)}</WarningNote>
+      ) : null}
+      {freshUntil && usesPassword ? (
+        <p className="text-muted-foreground text-sm">
+          {t("web.settings.twoStep.freshUntil", { time: freshUntil })}
+        </p>
+      ) : null}
+      {left === 0 && !freshUntil ? (
+        <p className="text-muted-foreground text-xs leading-relaxed">
+          <LostBothHelp />
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          variant={warning ? "default" : "outline"}
-          onClick={() => onOpen("codes")}
-        >
-          {t("web.settings.twoStep.newCodes")}
-        </Button>
-        {canReplace ? (
+        {usesPassword ? (
+          <Button
+            type="button"
+            variant={warning ? "default" : "outline"}
+            onClick={() => onOpen("codes")}
+          >
+            {t("web.settings.twoStep.newCodes")}
+          </Button>
+        ) : null}
+        {usesPassword && canReplace ? (
           <Button type="button" variant="outline" onClick={() => onOpen("app")}>
             {t("web.settings.twoStep.replace")}
           </Button>

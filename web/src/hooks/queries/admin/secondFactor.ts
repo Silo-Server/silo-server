@@ -11,12 +11,13 @@ export function useResetAdminUserSecondFactor() {
     retry: false,
     mutationFn: async (userId: number) => {
       const authority = captureAdminAuthority();
-      await v2("POST /api/v2/admin/users/{user_id}/second-factor/reset", {
+      const result = await v2("POST /api/v2/admin/users/{user_id}/second-factor/reset", {
         path: { user_id: String(userId) },
         profileContext: authority,
         retryAuthentication: false,
       });
       requireAdminAuthority(authority);
+      return result;
     },
     // Settled: a lost answer may still have reset it.
     onSettled: () => {

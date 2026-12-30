@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { formatTime } from "@/lib/datetime";
 import type { SecondFactorAnswer } from "@/lib/secondFactor";
 import { refusal, refusedMember } from "@/test/secondFactorProblem";
 import { SecondFactorStep } from "./SecondFactorStep";
@@ -47,6 +48,7 @@ it("says a code was wrong, and puts the person back in the field to replace it",
   mount(() => Promise.reject(refusedMember("body.code")));
   answer("111111");
   expect(await screen.findByRole("alert")).toHaveTextContent("That code didn’t work.");
+  expect(screen.getByRole("alert")).toHaveTextContent("sets its date and time automatically");
   const field = screen.getByLabelText<HTMLInputElement>("6-digit code");
   expect(field).toHaveFocus();
   expect([field.selectionStart, field.selectionEnd]).toEqual([0, 6]);
@@ -56,9 +58,22 @@ it("says a code was wrong, and puts the person back in the field to replace it",
 it("says how long to wait after too many tries", async () => {
   mount(() => Promise.reject(refusal(429, "rate_limited", {}, 61)));
   answer("111111");
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Too many tries. Try again in 2 minutes.",
+  const said = (await screen.findByRole("alert")).textContent;
+  // Rounded up to a whole minute, so within two minutes of now.
+  const times = [1, 2, 3].map((minutes) => formatTime(Date.now() + minutes * 60_000));
+  expect(times.map((time) => `Too many tries. Try again at ${time}.`)).toContain(
+    said?.replace(" If you saved recovery codes, one of them may still work.", ""),
   );
+  expect(said).toContain("one of them may still work");
+});
+
+it("doesn't suggest a recovery code to someone who has none, and says who can help", async () => {
+  mount(() => Promise.reject(refusal(429, "rate_limited", {}, 61)), ["totp"]);
+  expect(screen.getByText(/Ask an administrator of this server/)).toHaveTextContent(
+    "silo auth second-factor reset -user <name>",
+  );
+  answer("111111");
+  expect(await screen.findByRole("alert")).not.toHaveTextContent("recovery");
 });
 
 it("sends one answer for an impatient double submit, and can be left meanwhile", async () => {

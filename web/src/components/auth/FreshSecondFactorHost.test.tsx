@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   captureProfileRequestContext,
@@ -9,6 +10,7 @@ import {
   StaleApiRequestContextError,
 } from "@/api/client";
 import { v2 } from "@/api/v2/request";
+import { secondFactorKeys } from "@/hooks/queries/secondFactor";
 import { FreshSecondFactorHost } from "./FreshSecondFactorHost";
 
 const auth = vi.hoisted(() => ({ user: { id: 1 } as { id: number } | null }));
@@ -45,7 +47,16 @@ const change = (options: { signal?: AbortSignal; bound?: boolean } = {}) =>
     ...(options.bound ? { profileContext: captureProfileRequestContext()! } : {}),
   });
 
+let client: QueryClient;
+const host = () => (
+  <QueryClientProvider client={client}>
+    <FreshSecondFactorHost />
+  </QueryClientProvider>
+);
+const mount = () => render(host());
+
 beforeEach(() => {
+  client = new QueryClient();
   sent.length = 0;
   fresh = false;
   auth.user = { id: 1 };
@@ -88,7 +99,7 @@ async function enter(code = "123456") {
 }
 
 it("asks for a code and then repeats the same change once", async () => {
-  render(<FreshSecondFactorHost />);
+  mount();
   const result = change();
   await enter();
   await expect(result).resolves.toEqual({ id: "1" });
@@ -100,8 +111,17 @@ it("asks for a code and then repeats the same change once", async () => {
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
+it("has the account's two-step state read again, which a recovery code changes", async () => {
+  client.setQueryData(secondFactorKeys.account, { recovery_codes_remaining: 1 });
+  mount();
+  const result = change();
+  await enter();
+  await result;
+  expect(client.getQueryState(secondFactorKeys.account)?.isInvalidated).toBe(true);
+});
+
 it("doesn't ask again when the repeated change is refused too", async () => {
-  render(<FreshSecondFactorHost />);
+  mount();
   verify = () => ok({ second_factor_at: "x", fresh_until: "y" });
   const result = change();
   const refused = expect(result).rejects.toMatchObject({
@@ -114,7 +134,7 @@ it("doesn't ask again when the repeated change is refused too", async () => {
 });
 
 it("goes on without a code when two-step sign-in was turned off meanwhile", async () => {
-  render(<FreshSecondFactorHost />);
+  mount();
   verify = () => {
     fresh = true;
     return problem(409, "conflict");
@@ -126,14 +146,14 @@ it("goes on without a code when two-step sign-in was turned off meanwhile", asyn
 });
 
 it("leaves a refusal no code can lift alone", async () => {
-  render(<FreshSecondFactorHost />);
+  mount();
   vi.mocked(fetch).mockImplementation(async () => problem(403, "permission_denied"));
   await expect(change()).rejects.toMatchObject({ problemType: "permission_denied" });
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 it("keeps the dialog open for a wrong code", async () => {
-  render(<FreshSecondFactorHost />);
+  mount();
   verify = () => problem(422, "validation_failed", { errors: [{ location: "body.code" }] });
   const result = change();
   result.catch(() => {});
@@ -143,7 +163,7 @@ it("keeps the dialog open for a wrong code", async () => {
 });
 
 it("changes nothing and says so when the dialog is closed, even mid-check", async () => {
-  render(<FreshSecondFactorHost />);
+  mount();
   let accept!: (response: Response) => void;
   verify = () => new Promise((resolve) => (accept = resolve));
   const result = change();
@@ -159,7 +179,7 @@ it("changes nothing and says so when the dialog is closed, even mid-check", asyn
 });
 
 it("asks once for changes made together, and repeats each", async () => {
-  render(<FreshSecondFactorHost />);
+  mount();
   const results = Promise.all([change(), change()]);
   await enter();
   await results;
@@ -168,7 +188,7 @@ it("asks once for changes made together, and repeats each", async () => {
 });
 
 it("repeats a change bound to a profile with the access token renewed meanwhile", async () => {
-  render(<FreshSecondFactorHost />);
+  mount();
   const result = change({ bound: true });
   await screen.findByLabelText("6-digit code");
   // The token expires while the dialog is open: checking the code renews it.
@@ -182,7 +202,7 @@ it("repeats a change bound to a profile with the access token renewed meanwhile"
 });
 
 it("closes the dialog when the change it was for is withdrawn", async () => {
-  render(<FreshSecondFactorHost />);
+  mount();
   const page = new AbortController();
   const result = change({ signal: page.signal });
   const withdrawn = expect(result).rejects.toMatchObject({ name: "AbortError" });
@@ -193,7 +213,7 @@ it("closes the dialog when the change it was for is withdrawn", async () => {
 });
 
 it("never repeats a change for someone else who signed in meanwhile", async () => {
-  const view = render(<FreshSecondFactorHost />);
+  const view = mount();
   const result = change();
   const stopped = expect(result).rejects.toBeInstanceOf(StaleApiRequestContextError);
   await screen.findByRole("dialog");
@@ -201,7 +221,7 @@ it("never repeats a change for someone else who signed in meanwhile", async () =
     setAccessToken(null);
     setAccessToken("token-other");
     auth.user = { id: 2 };
-    view.rerender(<FreshSecondFactorHost />);
+    view.rerender(host());
   });
   await stopped;
   expect(to(CHANGE)).toHaveLength(1);

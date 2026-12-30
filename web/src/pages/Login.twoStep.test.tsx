@@ -8,6 +8,7 @@ import { renderLogin, signInWithPassword } from "./loginPage.test-support";
 const request = vi.hoisted(() => vi.fn());
 const navigateAfterLogin = vi.hoisted(() => vi.fn(async () => undefined));
 const redirects = vi.hoisted(() => [] as unknown[]);
+const wentTo = vi.hoisted(() => [] as unknown[]);
 const auth = vi.hoisted(() => ({ login: vi.fn(), completeLogin: vi.fn() }));
 vi.mock("@/api/v2/request", async () => ({
   ...(await vi.importActual<typeof import("@/api/v2/request")>("@/api/v2/request")),
@@ -21,7 +22,10 @@ vi.mock("@/hooks/usePostSignInNavigation", () => ({
   CHANGE_PASSWORD_PATH: "/change-password",
   usePostSignInNavigation: (redirect: unknown) => {
     redirects.push(redirect);
-    return navigateAfterLogin;
+    return () => {
+      wentTo.push(redirect);
+      return navigateAfterLogin();
+    };
   },
 }));
 vi.mock("@/hooks/useServerBranding", () => ({
@@ -42,6 +46,7 @@ beforeEach(() => {
   capability = async () => ({ sign_in: true, enrollment: true });
   exchange = async () => completedLogin;
   redirects.length = 0;
+  wentTo.length = 0;
   request.mockImplementation((operation: string) => {
     if (operation === "GET /api/v2/auth/second-factor/capability") return capability();
     if (operation === EXCHANGE) return exchange();
@@ -87,6 +92,29 @@ it("signs in with a code and keeps the page the sign-in was asked for", async ()
   });
   expect(auth.completeLogin).toHaveBeenCalledTimes(1);
   expect(redirects.at(-1)).toBe("/activate?code=ABCD");
+});
+
+it.each([
+  ["Set up an app now", "/settings/account?two-step=app"],
+  ["Not now", "/activate"],
+])("offers a new app after a recovery code: %s", async (choice, target) => {
+  await reachCodeStep("/login?redirect=%2Factivate");
+  fireEvent.click(screen.getByRole("button", { name: "Use a recovery code instead" }));
+  fireEvent.change(screen.getByLabelText("Recovery code"), { target: { value: "AAAA-BBBB" } });
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  fireEvent.click(await screen.findByRole("button", { name: choice }));
+  // Signed in before the choice, so a reload loses nothing.
+  expect(auth.completeLogin).toHaveBeenCalledTimes(1);
+  expect(wentTo).toEqual([target]);
+});
+
+it("says who can help when the account's app and recovery codes are gone", async () => {
+  auth.login.mockRejectedValue(refusal(403, "second_factor_unavailable"));
+  renderLogin();
+  signInWithPassword("laura");
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    /Ask an administrator of this server.*silo auth second-factor reset -user <name>/,
+  );
 });
 
 it("stays at the code for a wrong one", async () => {

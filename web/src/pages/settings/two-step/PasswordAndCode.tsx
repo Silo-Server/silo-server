@@ -39,6 +39,7 @@ function passwordErrorText(t: Translate, error: unknown): string {
 export function PasswordAndCode({
   run,
   submitLabel,
+  passwordless = false,
   destructive = false,
   disabled = false,
   notice,
@@ -47,6 +48,8 @@ export function PasswordAndCode({
 }: {
   run: (proof: ChangeProof) => Promise<void>;
   submitLabel: string;
+  /** The account has no password to ask for; `run` gets an empty one. */
+  passwordless?: boolean;
   destructive?: boolean;
   /** Something above isn't ready yet. */
   disabled?: boolean;
@@ -114,20 +117,24 @@ export function PasswordAndCode({
     <form onSubmit={(event) => void submit(event)} className="space-y-4">
       {children}
       <div className="space-y-2">
-        <Label htmlFor={`${id}-password`}>{t("web.settings.account.password.current")}</Label>
-        <PasswordInput
-          ref={input}
-          id={`${id}-password`}
-          autoComplete="current-password"
-          value={password}
-          onChange={(event) => {
-            setPassword(event.target.value);
-            setError(null);
-          }}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={shownError ? `${id}-error` : undefined}
-          required
-        />
+        {passwordless ? null : (
+          <>
+            <Label htmlFor={`${id}-password`}>{t("web.settings.account.password.current")}</Label>
+            <PasswordInput
+              ref={input}
+              id={`${id}-password`}
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                setError(null);
+              }}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={shownError ? `${id}-error` : undefined}
+              required
+            />
+          </>
+        )}
         {shownError ? (
           <p id={`${id}-error`} role="alert" className="text-destructive text-sm">
             {shownError}

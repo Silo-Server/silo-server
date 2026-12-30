@@ -713,6 +713,12 @@
       "value": "This account uses two-step sign-in. You need a code to continue."
     }
   ],
+  "error.second_factor_unavailable": [
+    {
+      "type": 0,
+      "value": "Silo can’t check the codes for this account any more. Ask an administrator of this server to reset its two-step sign-in."
+    }
+  ],
   "error.session_expired": [
     {
       "type": 0,
@@ -25065,6 +25071,20 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.common.adminUserSignIn.twoStep.resetDoneNoEmail": [
+    {
+      "type": 0,
+      "value": "Two-step sign-in was reset for "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": ". Silo couldn’t email them about it, so tell them yourself."
     }
   ],
   "web.admin.common.adminUserSignIn.twoStep.resetFailed": [
@@ -120750,6 +120770,12 @@
       "value": "Opening the sign-in page"
     }
   ],
+  "web.auth.appSignIn.lostPhone": [
+    {
+      "type": 0,
+      "value": "Lost your phone? Sign in on this server’s website instead of the app. There you can set up a new authenticator app."
+    }
+  ],
   "web.auth.appSignIn.openApp": [
     {
       "type": 0,
@@ -122202,6 +122228,12 @@
       "value": "Enter a recovery code."
     }
   ],
+  "web.auth.secondFactor.error.recoveryMayWork": [
+    {
+      "type": 0,
+      "value": "If you saved recovery codes, one of them may still work."
+    }
+  ],
   "web.auth.secondFactor.error.recoveryWrong": [
     {
       "type": 0,
@@ -122210,42 +122242,16 @@
   ],
   "web.auth.secondFactor.error.tooMany": [
     {
-      "type": 6,
-      "value": "minutes",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Too many tries. Try again in "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " minute."
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Too many tries. Try again in "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " minutes."
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      "type": 0,
+      "value": "Too many tries. Try again at "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
     }
   ],
   "web.auth.secondFactor.error.tooManyLater": [
@@ -122263,7 +122269,21 @@
   "web.auth.secondFactor.error.totpWrong": [
     {
       "type": 0,
-      "value": "That code didn’t work. Wait until your app shows a new code, then enter that one."
+      "value": "That code didn’t work. Wait until your app shows a new code, then enter that one. If it keeps failing, check that your phone sets its date and time automatically."
+    }
+  ],
+  "web.auth.secondFactor.error.unavailable": [
+    {
+      "type": 0,
+      "value": "Silo can’t check the codes for this account any more, so its password can’t sign you in. Ask an administrator of this server to reset your two-step sign-in. If you run this server yourself, run "
+    },
+    {
+      "type": 1,
+      "value": "command"
+    },
+    {
+      "type": 0,
+      "value": " on it."
     }
   ],
   "web.auth.secondFactor.error.unreachable": [
@@ -122307,7 +122327,21 @@
   "web.auth.secondFactor.lostBoth": [
     {
       "type": 0,
-      "value": "No phone and no recovery codes? Ask an administrator of this server to reset your two-step sign-in."
+      "value": "No phone and no recovery codes? Ask an administrator of this server to reset your two-step sign-in. If you run this server yourself, run "
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 1,
+          "value": "command"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " on it."
     }
   ],
   "web.auth.secondFactor.noMethod": [
@@ -122362,6 +122396,36 @@
     {
       "type": 0,
       "value": "Use a recovery code instead"
+    }
+  ],
+  "web.auth.secondFactor.usedRecovery.description": [
+    {
+      "type": 0,
+      "value": "That recovery code is used up. If you lost your phone or have a new one, set up an authenticator app again now."
+    }
+  ],
+  "web.auth.secondFactor.usedRecovery.later": [
+    {
+      "type": 0,
+      "value": "Not now"
+    }
+  ],
+  "web.auth.secondFactor.usedRecovery.noCode": [
+    {
+      "type": 0,
+      "value": "Right now Silo won’t ask you for another code. Later it will."
+    }
+  ],
+  "web.auth.secondFactor.usedRecovery.setUp": [
+    {
+      "type": 0,
+      "value": "Set up an app now"
+    }
+  ],
+  "web.auth.secondFactor.usedRecovery.title": [
+    {
+      "type": 0,
+      "value": "You’re signed in"
     }
   ],
   "web.auth.signIn": [
@@ -179226,6 +179290,12 @@
       "value": "Each code works once."
     }
   ],
+  "web.settings.twoStep.codes.leave": [
+    {
+      "type": 0,
+      "value": "Silo shows your recovery codes only once. If you leave now, you can’t see them again."
+    }
+  ],
   "web.settings.twoStep.codes.list": [
     {
       "type": 0,
@@ -179286,6 +179356,12 @@
     {
       "type": 0,
       "value": "You have no recovery codes left. Make new ones now, so you can still get in if you lose your phone."
+    }
+  ],
+  "web.settings.twoStep.codesNoneFresh": [
+    {
+      "type": 0,
+      "value": "You have no recovery codes left. If you lost your phone, use a different app first. Then make new recovery codes."
     }
   ],
   "web.settings.twoStep.copyFailed": [
@@ -179372,6 +179448,20 @@
       "value": "This account doesn’t sign in with a password here, so there’s no second step to add."
     }
   ],
+  "web.settings.twoStep.freshUntil": [
+    {
+      "type": 0,
+      "value": "You just entered a code, so Silo won’t ask for another one here until "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "web.settings.twoStep.keys.description": [
     {
       "type": 0,
@@ -179434,6 +179524,12 @@
       "value": "Your old recovery codes stop working as soon as the new ones are made."
     }
   ],
+  "web.settings.twoStep.noPassword": [
+    {
+      "type": 0,
+      "value": "This account no longer signs in with a password, so two-step sign-in does nothing right now. You can turn it off."
+    }
+  ],
   "web.settings.twoStep.off": [
     {
       "type": 0,
@@ -179466,6 +179562,12 @@
     {
       "type": 0,
       "value": "Your current app keeps working until the new one is set up. Your recovery codes stay the same."
+    }
+  ],
+  "web.settings.twoStep.replaceDialog.descriptionNoCodes": [
+    {
+      "type": 0,
+      "value": "Your current app keeps working until the new one is set up. After that, make new recovery codes: you have none left."
     }
   ],
   "web.settings.twoStep.replaceDialog.title": [
@@ -179546,22 +179648,10 @@
       "value": "Checking…"
     }
   ],
-  "web.settings.twoStep.scan.wrong": [
-    {
-      "type": 0,
-      "value": "That code didn’t work. Wait for the app to show a new code and enter that one. If it keeps failing, check that the time on your phone is right."
-    }
-  ],
   "web.settings.twoStep.setUp": [
     {
       "type": 0,
       "value": "Set up two-step sign-in"
-    }
-  ],
-  "web.settings.twoStep.setup.effectAudiobookshelf": [
-    {
-      "type": 0,
-      "value": "Audiobookshelf apps can no longer sign in with your password."
     }
   ],
   "web.settings.twoStep.setup.effectDevices": [
@@ -179570,16 +179660,22 @@
       "value": "Your other devices are signed out, and you sign in on them again. This browser stays signed in."
     }
   ],
-  "web.settings.twoStep.setup.effectJellyfin": [
-    {
-      "type": 0,
-      "value": "Jellyfin apps no longer accept your password. Use Quick Connect in the app instead."
-    }
-  ],
   "web.settings.twoStep.setup.effectOldApps": [
     {
       "type": 0,
       "value": "Silo apps that haven’t been updated yet have to sign in through the browser."
+    }
+  ],
+  "web.settings.twoStep.setup.effectOtherApps": [
+    {
+      "type": 0,
+      "value": "Jellyfin and Audiobookshelf apps no longer accept your password. In Jellyfin apps, use Quick Connect instead."
+    }
+  ],
+  "web.settings.twoStep.setup.effectTv": [
+    {
+      "type": 0,
+      "value": "To connect a TV later, you may have to approve it in a web browser instead of the phone app."
     }
   ],
   "web.settings.twoStep.setup.effects": [
@@ -179592,6 +179688,26 @@
     {
       "type": 0,
       "value": "You need an authenticator app: an app on your phone that shows a new 6-digit code every 30 seconds. Google Authenticator and Microsoft Authenticator are two free ones."
+    }
+  ],
+  "web.settings.twoStep.setup.phoneApps": [
+    {
+      "type": 0,
+      "value": "The Silo app on your phone won’t be able to sign in with your password, because this server has no public address. Ask an administrator of this server to set one first."
+    }
+  ],
+  "web.settings.twoStep.setup.phoneAppsCode": [
+    {
+      "type": 0,
+      "value": "The Silo app on your phone won’t be able to sign in with your password, because this server has no public address. Use “"
+    },
+    {
+      "type": 1,
+      "value": "button"
+    },
+    {
+      "type": 0,
+      "value": "” on this page instead."
     }
   ],
   "web.settings.twoStep.title": [
@@ -179610,6 +179726,12 @@
     {
       "type": 0,
       "value": "Your password alone will sign you in again. Your authenticator app and recovery codes stop working for this server."
+    }
+  ],
+  "web.settings.twoStep.turnOffDialog.descriptionNoPassword": [
+    {
+      "type": 0,
+      "value": "Your authenticator app and recovery codes stop working for this server. You sign in the same way as now."
     }
   ],
   "web.settings.twoStep.turnOffDialog.title": [

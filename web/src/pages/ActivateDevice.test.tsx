@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react
 import { useLocation } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { v2 } from "@/api/v2/request";
+import { refusal } from "@/test/secondFactorProblem";
 import ActivateDevice from "./ActivateDevice";
 import { renderRoutes } from "./authPage.test-support";
 
@@ -252,6 +253,31 @@ it("keeps a Quick Connect request pending when the PIN is wrong", async () => {
 });
 
 const remotePlayback = { ...pending, client_purpose: "remote_playback", temporary: true };
+
+it.each([
+  ["a TV", "/activate?code=48217730", pending],
+  [
+    "Quick Connect",
+    "/activate?code=482177",
+    { ...pending, client_purpose: "jellyfin_quick_connect" },
+  ],
+])(
+  "doesn't call it a failure when the person closes the code dialog for %s",
+  async (_, entry, details) => {
+    profiles.list = [{ id: "p-laura", name: "Laura", has_pin: false }];
+    auth.profile = { id: "p-laura" };
+    const closed = refusal(403, "recent_second_factor_required");
+    closed.message = "Nothing was changed, because no code was entered.";
+    vi.mocked(v2).mockImplementation(((op: string) =>
+      op === "GET /api/v2/auth/device"
+        ? Promise.resolve(details)
+        : Promise.reject(closed)) as never);
+    mount(entry);
+    fireEvent.click(await screen.findByRole("button", { name: "Approve sign-in" }));
+    expect(await screen.findByText(closed.message)).toBeTruthy();
+    expect(screen.queryByText(/Try again/)).toBeNull();
+  },
+);
 
 it("keeps a decline when a slower watch lookup answers after it", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });

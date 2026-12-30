@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { RadioCardItem, RadioGroup } from "@/components/ui/radio-group";
 import { tooManyCodesMessage } from "@/lib/deviceCode";
 import { useT } from "@/i18n";
+import { leftWithoutCode } from "@/lib/secondFactor";
 
 interface QuickConnectApprovalProps {
   /** The six-digit code being approved. */
@@ -96,6 +97,8 @@ export function QuickConnectApproval({
         onMoved();
       } else if (err instanceof V2ProblemError && err.problemType === "permission_denied") {
         setError(t("web.auth.quickConnect.impersonating"));
+      } else if (leftWithoutCode(err)) {
+        setError(err.message);
       } else {
         setError(t("web.auth.quickConnect.approveFailed"));
       }

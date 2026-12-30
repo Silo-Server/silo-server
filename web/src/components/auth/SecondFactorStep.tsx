@@ -1,26 +1,17 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { LostBothHelp } from "@/components/auth/LostBothHelp";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useT } from "@/i18n";
-import { formatTime } from "@/lib/datetime";
 import {
   compactCode,
   isTotpCode,
   secondFactorErrorText,
+  stepEndText,
   type SecondFactorAnswer,
   type SecondFactorMethod,
 } from "@/lib/secondFactor";
-
-// No step lasts longer than this. A later or past end means this device's
-// clock is off, and then the time would only mislead.
-const LONGEST_STEP_MS = 15 * 60_000;
-
-function shownEnd(expiresAt: string | undefined): string | null {
-  if (!expiresAt) return null;
-  const left = Date.parse(expiresAt) - Date.now();
-  return left > 0 && left <= LONGEST_STEP_MS ? formatTime(expiresAt) : null;
-}
 
 /**
  * Asks for the second step of two-step sign-in: the 6-digit code of the
@@ -34,6 +25,7 @@ export function SecondFactorStep({
   onAnswer,
   onCancel,
   cancelLabel,
+  recoveryHelp,
   error,
 }: {
   /** What the account can answer with; a kind this page doesn't know is ignored. */
@@ -45,6 +37,8 @@ export function SecondFactorStep({
   onCancel?: () => void;
   /** The leave button's text; "Back to sign-in" when left out. */
   cancelLabel?: string;
+  /** What else helps a person who lost their phone, below the recovery code. */
+  recoveryHelp?: ReactNode;
   /** Something the caller has to say, until the next answer. */
   error?: string | null;
 }) {
@@ -60,7 +54,7 @@ export function SecondFactorStep({
   const [checking, setChecking] = useState(false);
   const busy = useRef(false);
   const input = useRef<HTMLInputElement>(null);
-  const [end] = useState(() => shownEnd(expiresAt));
+  const [end] = useState(() => stepEndText(expiresAt));
   const id = useId();
   const shownError = problem ?? (answered ? null : error) ?? null;
 
@@ -93,7 +87,7 @@ export function SecondFactorStep({
     try {
       await onAnswer({ method, code: compact });
     } catch (failure) {
-      refuse(secondFactorErrorText(failure, method));
+      refuse(secondFactorErrorText(failure, method, methods));
     } finally {
       busy.current = false;
       setChecking(false);
@@ -118,6 +112,9 @@ export function SecondFactorStep({
       <div className="space-y-4">
         <p role="alert" className="text-sm">
           {t("web.auth.secondFactor.noMethod")}
+        </p>
+        <p className="text-muted-foreground text-xs leading-relaxed">
+          <LostBothHelp />
         </p>
         {leave}
       </div>
@@ -160,8 +157,16 @@ export function SecondFactorStep({
         ) : null}
         <p id={`${id}-hint`} className="text-muted-foreground text-xs leading-relaxed">
           {t(totp ? "web.auth.secondFactor.totp.hint" : "web.auth.secondFactor.recovery.hint")}
-          {totp ? null : <> {t("web.auth.secondFactor.lostBoth")}</>}
         </p>
+        {/* Someone with an app and codes left finds this one step further, at the recovery code. */}
+        {totp && hasRecovery ? null : (
+          <div className="text-muted-foreground space-y-2 text-xs leading-relaxed">
+            {recoveryHelp ? <p>{recoveryHelp}</p> : null}
+            <p>
+              <LostBothHelp />
+            </p>
+          </div>
+        )}
       </div>
       <div className="space-y-2">
         <Button type="submit" className="w-full" disabled={checking}>
