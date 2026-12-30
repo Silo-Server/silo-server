@@ -190,11 +190,32 @@ func ServedEpisodeIDsSQL(fileCondition string) string {
 		` + SpannedEpisodeIDsSQL(fileCondition)
 }
 
-// episodeHasMatchingFileSQL keeps the file scans outside the per-episode
-// lookup even when a nested loop rescans its inner side. Keep the WITH
-// inside the derived table so the outer EXISTS (or NOT EXISTS) can still
-// become a semi-join (or anti-join).
-func episodeHasMatchingFileSQL(episodeID, condition string) string {
+// episodeFileRuleSQL separates direct links from spanned IDs under OR or
+// negation. A nested-loop anti-join against all matching files can rescan
+// that list for every title skipped at the start of a page.
+func episodeFileRuleSQL(episodeID, condition string, negate, inDisjunction bool) string {
+	if negate || inDisjunction {
+		spanned := episodeID + " IN (" + SpannedEpisodeIDsSQL(condition) + ")"
+		if negate {
+			// NOT IN requires non-null IDs. Spanned IDs are primary keys,
+			// but a direct file may have no episode.
+			return fmt.Sprintf(`(%s NOT IN (
+				SELECT mf.episode_id FROM media_files mf
+				WHERE mf.episode_id IS NOT NULL
+				  AND mf.missing_since IS NULL
+				  AND %s
+			) AND NOT (%s))`, episodeID, condition, spanned)
+		}
+		direct := fmt.Sprintf(`EXISTS (
+			SELECT 1 FROM media_files mf
+			WHERE mf.episode_id = %s
+			  AND mf.missing_since IS NULL
+			  AND %s
+		)`, episodeID, condition)
+		return "(" + direct + " OR " + spanned + ")"
+	}
+	// Keep the WITH inside the derived table so the outer EXISTS can
+	// become a semi-join without repeating the file scans.
 	return fmt.Sprintf(`EXISTS (
 		SELECT 1
 		FROM (

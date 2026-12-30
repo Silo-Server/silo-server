@@ -1696,23 +1696,7 @@ func buildEpisodeCatalogLiveFileRuleClause(
 	}
 
 	condition := fmt.Sprintf("mf.media_folder_id = $%d\n\t\t  AND %s", libraryArgIdx, predicate)
-	var clause string
-	if inDisjunction {
-		clause = fmt.Sprintf(`(EXISTS (
-		SELECT 1
-		FROM media_files mf
-		WHERE mf.episode_id = ece.episode_id
-		  AND mf.missing_since IS NULL
-		  AND %s
-	) OR ece.episode_id IN (
-		%s
-	))`, condition, SpannedEpisodeIDsSQL(condition))
-	} else {
-		clause = episodeHasMatchingFileSQL("ece.episode_id", condition)
-	}
-	if negate {
-		clause = "NOT (" + clause + ")"
-	}
+	clause := episodeFileRuleSQL("ece.episode_id", condition, negate, inDisjunction)
 	return clause, args, argIdx, true, nil
 }
 

@@ -593,6 +593,89 @@ func checkEpisodeCountPaths(t *testing.T, executor *QueryExecutor, def QueryDefi
 	}
 }
 
+// A page can skip a long prefix of titles rejected by a negative file rule.
+// A nested-loop anti-join against all qualifying IDs compares every rejected
+// title with the prefix again, even when the IDs were computed just once.
+func TestEpisodeNegativeFileRulePagePostgres(t *testing.T) {
+	ctx := t.Context()
+	pool := newBatchEquivTestPool(t)
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	// Keep the real indexes. Each hundred episodes includes one shared file.
+	if _, err := tx.Exec(ctx, `
+		CREATE TEMP TABLE media_items (LIKE public.media_items INCLUDING ALL);
+		CREATE TEMP TABLE media_item_libraries (LIKE public.media_item_libraries INCLUDING ALL);
+		CREATE TEMP TABLE episodes (LIKE public.episodes INCLUDING ALL);
+		CREATE TEMP TABLE episode_libraries (LIKE public.episode_libraries INCLUDING ALL);
+		CREATE TEMP TABLE media_files (LIKE public.media_files INCLUDING ALL);
+		CREATE TEMP TABLE episode_catalog_entries (LIKE public.episode_catalog_entries INCLUDING ALL);
+		INSERT INTO media_items(content_id,type,title,status)
+			SELECT 'show-'||n,'series','Show '||n,'matched' FROM generate_series(0,4) n;
+		INSERT INTO media_item_libraries(content_id,media_folder_id) SELECT content_id,1 FROM media_items;
+		INSERT INTO episodes(content_id,series_id,season_number,episode_number,title)
+			SELECT lpad(n::text,3,'0'),'show-'||((n-1)/100),1,(n-1)%100+1,lpad(n::text,3,'0') FROM generate_series(1,500) n;
+		INSERT INTO episode_libraries(episode_id,media_folder_id) SELECT content_id,1 FROM episodes;
+		INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,resolution,multi_episode_start,multi_episode_end)
+			SELECT series_id,content_id,1,'/'||content_id||'.mkv',CASE WHEN content_id <= '400' THEN '720p' ELSE '1080p' END,
+			       CASE WHEN episode_number=1 THEN 1 END, CASE WHEN episode_number=1 THEN 2 END
+			FROM episodes WHERE episode_number<>2;
+		-- Neither an unlinked file nor a match in another library excludes 401.
+		INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,resolution)
+			VALUES ('show-4',NULL,1,'/unlinked.mkv','720p'),('show-4','401',2,'/other.mkv','720p');
+		INSERT INTO episode_catalog_entries(media_folder_id,episode_id,series_id,sort_key,title,added_at,episode_created_at,year)
+			SELECT 1,content_id,series_id,content_id,title,now(),now(),2025 FROM episodes;
+		ANALYZE episodes,episode_libraries,media_items,media_item_libraries,media_files,episode_catalog_entries;
+		SET LOCAL enable_hashjoin = off;
+		SET LOCAL enable_mergejoin = off;`); err != nil {
+		t.Fatal(err)
+	}
+	executor := &QueryExecutor{Pool: pool, Scope: "episode"}
+	def := QueryDefinition{
+		MediaScope: "episode", LibraryIDs: []int{1}, Match: "all",
+		Groups: []QueryGroup{{Match: "all", Rules: []QueryRule{{Field: "resolution", Op: "is_not", Value: "720p"}}}},
+		Sort:   QuerySort{Field: "title", Order: "asc"},
+	}
+	checkPage := func(label, query string, args []any) {
+		t.Helper()
+		var ids []string
+		if err := tx.QueryRow(ctx, "SELECT ARRAY(SELECT id FROM ("+query+") page(id))", args...).Scan(&ids); err != nil {
+			t.Fatal(err)
+		}
+		if len(ids) != 61 || ids[0] != "401" || ids[60] != "461" {
+			t.Fatalf("%s after excluding 720p = %v, want 401 through 461", label, ids)
+		}
+		var plans []struct{ Plan playableTargetPlan }
+		if err := tx.QueryRow(ctx, "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) "+query, args...).Scan(&plans); err != nil {
+			t.Fatal(err)
+		}
+		// A full prefix rescan rejects at least 400*399/2 pairs. Allow ample
+		// room for the small span and parent joins without timing the query.
+		if comparisons, _ := plans[0].Plan.work(); comparisons > 20000 {
+			t.Errorf("%s rejected %.0f join pairs while skipping 400 titles", label, comparisons)
+		}
+	}
+	access := AccessFilter{AllowedLibraryIDs: []int{1}}
+	q, ok, err := executor.episodeCatalogEntriesQuery(def, access)
+	if err != nil || !ok {
+		t.Fatalf("episode catalog query: ok=%v err=%v", ok, err)
+	}
+	query := fmt.Sprintf("SELECT ece.episode_id, ece.added_at %s%s %s %s LIMIT $%d",
+		q.from, q.sortJoin, q.readWhere(61), q.orderBy, len(q.args)+1)
+	checkPage("offset", query, append(q.args, 61))
+	plan, _, _, err := executor.forCursorPage().prepareCursorPagePlan(ctx, def, access, 60, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cursorSQL, args, err := plan.cursorSQL(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkPage("cursor", cursorSQL, args)
+}
+
 // A nested loop is a valid plan for a small library. Even when PostgreSQL
 // elects not to cache the inner side, it must not execute the direct and
 // spanned file branches again for every candidate episode.

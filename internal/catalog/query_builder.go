@@ -667,22 +667,16 @@ func (qb *QueryBuilder) buildResolutionClause(rule QueryRule) (string, error) {
 	}
 	scopeClause := qb.mediaFileLibraryScopeClause("mf")
 	qb.args = append(qb.args, normalizeResolutionValue(value))
-	clause := qb.hasFile(rule.Op, scopeClause, fmt.Sprintf("%s = $%d", normalizedResolutionExpr("mf.resolution"), qb.argIdx))
+	clause := qb.fileRule(rule.Op, scopeClause, fmt.Sprintf("%s = $%d", normalizedResolutionExpr("mf.resolution"), qb.argIdx))
 	qb.argIdx++
-	if rule.Op == "is_not" {
-		return "NOT (" + clause + ")", nil
-	}
 	return clause, nil
 }
 
 func (qb *QueryBuilder) buildMediaFileEqualityClause(column string, rule QueryRule) (string, error) {
 	scopeClause := qb.mediaFileLibraryScopeClause("mf")
 	qb.args = append(qb.args, rule.Value)
-	clause := qb.hasFile(rule.Op, scopeClause, fmt.Sprintf("%s = $%d", column, qb.argIdx))
+	clause := qb.fileRule(rule.Op, scopeClause, fmt.Sprintf("%s = $%d", column, qb.argIdx))
 	qb.argIdx++
-	if rule.Op == "is_not" {
-		return "NOT (" + clause + ")", nil
-	}
 	return clause, nil
 }
 
@@ -692,7 +686,7 @@ func (qb *QueryBuilder) buildMediaFileComparisonClause(column string, rule Query
 	if err != nil {
 		return "", err
 	}
-	return qb.hasFile(rule.Op, scopeClause, predicate), nil
+	return qb.fileRule(rule.Op, scopeClause, predicate), nil
 }
 
 func (qb *QueryBuilder) buildDolbyVisionClause(rule QueryRule) (string, error) {
@@ -702,24 +696,22 @@ func (qb *QueryBuilder) buildDolbyVisionClause(rule QueryRule) (string, error) {
 	}
 	scopeClause := qb.mediaFileLibraryScopeClause("mf")
 
-	return qb.hasFile(rule.Op, scopeClause, dolbyVisionPredicate("mf", value, qb.inlineRulePredicates)), nil
+	return qb.fileRule(rule.Op, scopeClause, dolbyVisionPredicate("mf", value, qb.inlineRulePredicates)), nil
 }
 
-// hasFile tests whether the title has a present file that passes scopeClause
-// and predicate, for a rule with op. A negated rule keeps the correlated form:
-// NOT IN is not true where a file has no episode.
+// fileRule includes titles with a present file passing scopeClause and
+// predicate, or excludes them for is_not.
 //
 // For episodes, a multi-episode file links only to its first episode but serves
 // every episode in its range, so episode file rules check served files
 // (ServedEpisodeIDsSQL / SpannedEpisodeIDsSQL):
 //   - under readsFilesOnce (when listed_matches narrowed candidates), read
 //     ServedEpisodeIDsSQL once;
-//   - inside an OR (fileRuleInDisjunction), keep the per-episode linked lookup
-//     and add an uncorrelated IN over SpannedEpisodeIDsSQL so PostgreSQL hashes
-//     the spanned set once instead of scanning it per episode;
-//   - otherwise (required rule), materialize matching IDs once and let
+//   - inside an OR or for a negative rule, probe direct links separately
+//     from the spanned set;
+//   - otherwise (required positive rule), materialize matching IDs once and let
 //     PostgreSQL join them to the candidates.
-func (qb *QueryBuilder) hasFile(op, scopeClause, predicate string) string {
+func (qb *QueryBuilder) fileRule(op, scopeClause, predicate string) string {
 	condition := scopeClause + "\n\t\t  AND " + predicate
 	if isEpisodeCatalogScope(qb.mediaScope) {
 		if qb.readsFilesOnce && op != "is_not" {
@@ -727,18 +719,7 @@ func (qb *QueryBuilder) hasFile(op, scopeClause, predicate string) string {
 		%s
 	)`, qb.alias, ServedEpisodeIDsSQL(condition))
 		}
-		if qb.fileRuleInDisjunction {
-			return fmt.Sprintf(`(EXISTS (
-		SELECT 1
-		FROM media_files mf
-		WHERE %s
-		  AND mf.missing_since IS NULL
-		  AND %s
-	) OR %s.content_id IN (
-		%s
-	))`, qb.mediaFileJoinCondition("mf"), condition, qb.alias, SpannedEpisodeIDsSQL(condition))
-		}
-		return episodeHasMatchingFileSQL(qb.alias+".content_id", condition)
+		return episodeFileRuleSQL(qb.alias+".content_id", condition, op == "is_not", qb.fileRuleInDisjunction)
 	}
 	if qb.readsFilesOnce && op != "is_not" {
 		return fmt.Sprintf(`%s.content_id IN (
@@ -748,13 +729,17 @@ func (qb *QueryBuilder) hasFile(op, scopeClause, predicate string) string {
 		  AND %s
 	)`, qb.alias, qb.mediaFileGroupExpr("mf"), condition)
 	}
-	return fmt.Sprintf(`EXISTS (
+	clause := fmt.Sprintf(`EXISTS (
 		SELECT 1
 		FROM media_files mf
 		WHERE %s
 		  AND mf.missing_since IS NULL
 		  AND %s
 	)`, qb.mediaFileJoinCondition("mf"), condition)
+	if op == "is_not" {
+		return "NOT (" + clause + ")"
+	}
+	return clause
 }
 
 // Keep the predicates in sync with their expression and partial indexes.
@@ -831,11 +816,8 @@ func (qb *QueryBuilder) buildAudioLanguageClause(rule QueryRule) (string, error)
 	// ARRAY[...] uses the GIN index and avoids per-row JSONB unnest
 	// (audit 2026-05-01 §2.5b).
 	qb.args = append(qb.args, strings.ToLower(value))
-	clause := qb.hasFile(rule.Op, scopeClause, fmt.Sprintf("mf.audio_language_codes @> ARRAY[$%d]::text[]", qb.argIdx))
+	clause := qb.fileRule(rule.Op, scopeClause, fmt.Sprintf("mf.audio_language_codes @> ARRAY[$%d]::text[]", qb.argIdx))
 	qb.argIdx++
-	if rule.Op == "is_not" {
-		return "NOT (" + clause + ")", nil
-	}
 	return clause, nil
 }
 
@@ -845,11 +827,7 @@ func (qb *QueryBuilder) buildSubtitleLanguageClause(rule QueryRule) (string, err
 		return "", fmt.Errorf("subtitle_language requires a string value")
 	}
 	scopeClause := qb.mediaFileLibraryScopeClause("mf")
-	clause := qb.hasFile(rule.Op, scopeClause, qb.subtitleLanguagePredicate("mf", value))
-	if rule.Op == "is_not" {
-		return "NOT (" + clause + ")", nil
-	}
-	return clause, nil
+	return qb.fileRule(rule.Op, scopeClause, qb.subtitleLanguagePredicate("mf", value)), nil
 }
 
 func (qb *QueryBuilder) buildSameFileTechnicalClause(group QueryGroup) (string, map[int]bool, error) {
@@ -882,7 +860,7 @@ func (qb *QueryBuilder) buildSameFileTechnicalClause(group QueryGroup) (string, 
 		return "", nil, nil
 	}
 
-	return qb.hasFile("is", qb.mediaFileLibraryScopeClause("mf"), strings.Join(predicates, "\n\t\t  AND ")), consumed, nil
+	return qb.fileRule("is", qb.mediaFileLibraryScopeClause("mf"), strings.Join(predicates, "\n\t\t  AND ")), consumed, nil
 }
 
 func (qb *QueryBuilder) buildTechnicalMediaFilePredicate(rule QueryRule, alias string) (string, error) {

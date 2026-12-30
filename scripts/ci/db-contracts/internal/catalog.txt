@@ -12,6 +12,8 @@
 ./internal/catalog TestEpisodeFileSortAfterMarkerCleanupPostgres
 # File rules on episode views and smart collections skip later episodes of a multi-episode file or include them under is_not.
 ./internal/catalog TestEpisodeMultiEpisodeFileRulesDB
+# Excluding a long prefix of titles must not scan the qualifying file IDs for each title.
+./internal/catalog TestEpisodeNegativeFileRulePagePostgres
 # A new spanning file can race a relist or deadlock a listed rival's deletion.
 ./internal/catalog TestEpisodeListingConcurrentSpanPostgres
 # A scanner link racing an anchor move can leave the old season in the wrong order.
