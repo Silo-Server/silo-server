@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -124,12 +125,15 @@ func TestMatroskaChaptersFollowFFmpeg(t *testing.T) {
 	}
 }
 
-func TestOpenChapterEndsWithFileBehindAudioPriming(t *testing.T) {
-	data := ebmlElement(0x45B9, ebmlElement(0xB6, ebmlUintElement(0x73C4, 1), ebmlUintElement(0x91, 0)))
-	f := mkvProbeFile{r: bytes.NewReader(data), elements: map[uint64]byteSpan{matroska.IDChapters: {end: int64(len(data))}}}
-	p := ContainerProbe{Start: -0.021, Duration: 5}
-	if !f.readChapters(&p) || len(p.Chapters) != 1 || p.Chapters[0].End != 5 {
-		t.Fatalf("chapters = %+v, want one that ends at 5 s like the bundled FFprobe's", p.Chapters)
+func TestMatroskaAudioStartsWithItsPriming(t *testing.T) {
+	block := ebmlElement(matroska.IDSimpleBlock, []byte{0x81, 0, 100, 0x80, 0})
+	cluster := append(ebmlUintElement(matroska.IDClusterTimestamp, 0), block...)
+	for kind, want := range map[uint64]float64{matroska.TrackTypeAudio: 0.1, matroska.TrackTypeVideo: 0.079} {
+		f := mkvProbeFile{r: bytes.NewReader(cluster), tickSeconds: 0.001, tracks: []mkvProbeTrack{
+			{entry: matroska.TrackEntry{Number: 1, Type: kind, CodecDelay: 21_333_333}}}}
+		if !f.readCluster(t.Context(), byteSpan{end: int64(len(cluster))}, nil, true, nil) || math.Abs(f.tracks[0].start-want) > 1e-9 {
+			t.Errorf("track type %d starts at %v s, want %v s as in the bundled FFprobe", kind, f.tracks[0].start, want)
+		}
 	}
 }
 
