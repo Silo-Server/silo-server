@@ -464,15 +464,10 @@ func mapSectionOverride(ctx context.Context, tx pgx.Tx, target userdata.Target, 
 	if e.Section == nil {
 		return o, page, true, nil
 	}
-	if keepsServerCopies(target) && e.Lock != nil {
-		lock, ok, err := remapLock(ctx, *e.Lock, target)
-		if err != nil {
-			return userstore.SectionOverride{}, page, false, err
-		}
-		if ok {
-			o.Lock = &lock
-		}
-		frozen, err := keepsFrozenRow(ctx, target, e, freeze, ok)
+	locked := keepsServerCopies(target) && e.Lock != nil
+	if locked {
+		var frozen bool
+		o.Lock, frozen, err = mapLock(ctx, target, e, freeze)
 		if err != nil {
 			return userstore.SectionOverride{}, page, false, err
 		}
@@ -486,7 +481,7 @@ func mapSectionOverride(ctx context.Context, tx pgx.Tx, target userdata.Target, 
 		return userstore.SectionOverride{}, page, false, err
 	}
 	switch {
-	case !keepsServerCopies(target) || e.Lock == nil:
+	case !locked:
 	case o.Lock == nil && id != e.Section.ID:
 		id = "" // only a row like it is here, and nothing says it is the one
 	case id == "":
@@ -499,21 +494,28 @@ func mapSectionOverride(ctx context.Context, tx pgx.Tx, target userdata.Target, 
 	return o, page, true, nil
 }
 
-// keepsFrozenRow reports whether the override's row is one the restored freeze
-// holds. Such a row keeps its id (mapSectionFreeze), also when the server has a
-// new row like it. When the lock was dropped, the frozen row may have no
-// counterpart here either, and then it does not count.
-func keepsFrozenRow(ctx context.Context, target userdata.Target, e sectionOverrideEntry, freeze *userstore.SectionFreeze, lockKept bool) (bool, error) {
+// mapLock maps an override's lock, nil when what its copy names is not here.
+// frozen reports that the row is one the restored freeze holds: it keeps its id
+// (mapSectionFreeze), also when the server has a new row like it. Without the
+// lock the frozen row may have no counterpart either, and then does not count.
+func mapLock(ctx context.Context, target userdata.Target, e sectionOverrideEntry, freeze *userstore.SectionFreeze) (lock *userstore.SectionLock, frozen bool, err error) {
+	mapped, ok, err := remapLock(ctx, *e.Lock, target)
+	if err != nil {
+		return nil, false, err
+	}
+	if ok {
+		lock = &mapped
+	}
 	if freeze == nil {
-		return false, nil
+		return lock, false, nil
 	}
 	rows := freeze.Pages[sectionPage{e.Scope, e.Library}.freezeKey()]
 	i := slices.IndexFunc(rows, func(row userstore.FrozenSection) bool { return row.ID == e.Section.ID })
-	if i < 0 || lockKept {
-		return i >= 0, nil
+	if i < 0 || ok {
+		return lock, i >= 0, nil
 	}
-	_, ok, err := remapConfig(ctx, string(rows[i].Config), target)
-	return ok, err
+	_, frozen, err = remapConfig(ctx, string(rows[i].Config), target)
+	return nil, frozen, err
 }
 
 // remapLock maps what the server's row behind a lock names, as remapConfig.
