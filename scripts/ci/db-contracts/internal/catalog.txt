@@ -1,6 +1,8 @@
 # Searching for a box set misses one that matches, or lists one because of a
 # movie the viewer may not see.
 ./internal/catalog TestBoxSetSearchDB
+# A box set search comes back empty while TMDB names change.
+./internal/catalog TestBoxSetSearchReadsOneSnapshotDB
 # A question about the story reads every episode shown before the playing one, from every season, with specials and unlisted rows included and no episode that no library holds.
 ./internal/catalog TestEarlierSeriesEpisodes
 # Removing the last file or library must leave playback history with a title.

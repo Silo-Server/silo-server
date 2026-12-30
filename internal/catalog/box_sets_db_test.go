@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -191,7 +192,7 @@ func TestBoxSetSearchDB(t *testing.T) {
 	})
 	executor := &QueryExecutor{Pool: f.pool}
 	kappa := []string{"%kappa%"}
-	if ids, narrow, err := executor.boxSetSearchMatches(ctx, []string{"kappa"}, kappa, kappa, []string{}); err != nil || !narrow || !slices.Contains(ids, f.franchise) {
+	if ids, narrow, err := boxSetSearchMatches(ctx, executor.Pool, kappa, kappa, []string{}); err != nil || !narrow || !slices.Contains(ids, f.franchise) {
 		t.Fatalf("matches = %v, narrow = %v, %v; want the franchise, narrowed", ids, narrow, err)
 	}
 	everything := AccessFilter{AllowedLibraryIDs: []int{f.lib}}
@@ -308,5 +309,60 @@ func TestBoxSetShortSearchDB(t *testing.T) {
 	check(result[0].Plan)
 	if memberships >= 192 {
 		t.Errorf("first short search match read %g memberships for two name matches", memberships)
+	}
+}
+
+// afterMatchTracer calls change between a box set search's two reads.
+type afterMatchTracer struct {
+	matched, changed bool
+	change           func()
+}
+
+func (t *afterMatchTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	if t.matched && !t.changed {
+		t.changed = true
+		t.change()
+	}
+	if strings.Contains(data.SQL, "SELECT found.id") {
+		t.matched = true
+	}
+	return ctx
+}
+
+func (*afterMatchTracer) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+// Two collections swap names while a search runs. One of them has the searched
+// name at any moment, so the search must never come back empty.
+func TestBoxSetSearchReadsOneSnapshotDB(t *testing.T) {
+	f := seedBoxSets(t)
+	ctx := t.Context()
+	minTitles := boxSetSearchMinTitles
+	boxSetSearchMinTitles = 0
+	t.Cleanup(func() { boxSetSearchMinTitles = minTitles })
+	if _, err := f.pool.Exec(ctx, `INSERT INTO tmdb_movie_collections (tmdb_collection_id, name) SELECT $1::bigint + n, 'Filler ' || n FROM generate_series(1, 40) n`, f.single); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = f.pool.Exec(context.Background(), `DELETE FROM tmdb_movie_collections WHERE tmdb_collection_id > $1 AND tmdb_collection_id <= $1::bigint + 40`, f.single)
+	})
+	tracer := &afterMatchTracer{change: func() {
+		if _, err := f.pool.Exec(ctx, `UPDATE tmdb_movie_collections c SET name = other.name FROM tmdb_movie_collections other
+			WHERE (c.tmdb_collection_id, other.tmdb_collection_id) IN (($1, $2), ($2, $1))`, f.franchise, f.single); err != nil {
+			t.Error(err)
+		}
+	}}
+	config := f.pool.Config()
+	config.ConnConfig.Tracer = tracer
+	racing, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(racing.Close)
+	got, err := (&QueryExecutor{Pool: racing}).searchBoxSetCollections(ctx, f.prefix+" saga", []int{f.lib}, f.viewer, 50, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !tracer.changed || !slices.Equal(got, []int64{f.franchise}) {
+		t.Fatalf("search = %v (names swapped: %v), want the set that had the name when it started", got, tracer.changed)
 	}
 }

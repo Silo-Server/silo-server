@@ -613,8 +613,20 @@ func (e *QueryExecutor) searchBoxSetCollections(ctx context.Context, query strin
 		return nil, fmt.Errorf("sizing box set libraries: %w", err)
 	}
 	var matches []int64
-	if large {
-		matches, narrow, err = e.boxSetSearchMatches(ctx, words, patterns, namePatterns, suffixPatterns)
+	var q rowQuerier = e.Pool
+	var tx pgx.Tx
+	if large && slices.ContainsFunc(words, func(word string) bool {
+		return !commonShortWords[word] && boxSetSearchIndexed.MatchString(word)
+	}) {
+		// Only indexed searches use two reads. Keep the candidates and
+		// visibility checks on the same version of the catalog.
+		tx, err = e.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		q = tx
+		matches, narrow, err = boxSetSearchMatches(ctx, q, patterns, namePatterns, suffixPatterns)
 		if err != nil {
 			return nil, err
 		}
@@ -654,7 +666,7 @@ func (e *QueryExecutor) searchBoxSetCollections(ctx context.Context, query strin
 	if large && !narrow && offset == 0 && !access.Active() && access.AllowedContentIDs == nil {
 		sql = with + firstBroadBoxSetPageSQL(from, sql, nameRank("c.stem"), boxSetNameMatchSQL("c.stem", allIdx, nameIdx, suffixIdx), allIdx, limitIdx)
 	}
-	rows, err := e.Pool.Query(ctx, sql, args...)
+	rows, err := q.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, fmt.Errorf("searching box sets: %w", err)
 	}
@@ -662,6 +674,11 @@ func (e *QueryExecutor) searchBoxSetCollections(ctx context.Context, query strin
 	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
 	if err != nil {
 		return nil, fmt.Errorf("reading box set search: %w", err)
+	}
+	if tx != nil {
+		if err := tx.Commit(ctx); err != nil {
+			return nil, err
+		}
 	}
 	return ids, nil
 }
@@ -749,12 +766,7 @@ var boxSetSearchMinTitles = 20_000
 // check each one. No usable index term or too many matches leaves the
 // search to the ranking query instead. Common articles such as the
 // word "the" can match much of the movie-title index on their own.
-func (e *QueryExecutor) boxSetSearchMatches(ctx context.Context, words, patterns, namePatterns, suffixPatterns []string) (ids []int64, narrow bool, err error) {
-	if !slices.ContainsFunc(words, func(word string) bool {
-		return !commonShortWords[word] && boxSetSearchIndexed.MatchString(word)
-	}) {
-		return nil, false, nil
-	}
+func boxSetSearchMatches(ctx context.Context, q rowQuerier, patterns, namePatterns, suffixPatterns []string) (ids []int64, narrow bool, err error) {
 	args := []any{patterns, namePatterns, suffixPatterns}
 	titleMatch := ""
 	for _, pattern := range patterns {
@@ -766,7 +778,7 @@ func (e *QueryExecutor) boxSetSearchMatches(ctx context.Context, words, patterns
 	// common word before it reads any title. The plain LIKE on the name spares
 	// most names the slower expressions in the match. A collection found both
 	// ways counts twice toward the limit.
-	rows, err := e.Pool.Query(ctx, fmt.Sprintf(`
+	rows, err := q.Query(ctx, fmt.Sprintf(`
 		SELECT found.id, most.sets
 		FROM (SELECT count(*) / 10 AS sets FROM tmdb_movie_collections) most
 		CROSS JOIN LATERAL (
