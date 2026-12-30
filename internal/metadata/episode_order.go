@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
@@ -504,6 +505,26 @@ func orderMovesByContentID(moves []episodeMove) []episodeMove {
 	return ordered
 }
 
+type busyNumberingEpisode string
+
+func (id busyNumberingEpisode) Error() string { return "episode busy during numbering: " + string(id) }
+
+// A scan can reserve an episode before locking the series to restore its
+// membership. Let the transaction release all file, series and episode locks
+// before waiting for that one episode. Rebuild the change set on retry.
+func retryBusyNumbering(ctx context.Context, pool *pgxpool.Pool, write func() error) error {
+	for {
+		err := write()
+		busy, ok := errors.AsType[busyNumberingEpisode](err)
+		if !ok {
+			return err
+		}
+		if _, err := pool.Exec(ctx, `SELECT 1 FROM episodes WHERE content_id = $1 FOR NO KEY UPDATE`, string(busy)); err != nil {
+			return fmt.Errorf("waiting for episode %s before numbering: %w", busy, err)
+		}
+	}
+}
+
 // writeEpisodeFileNumbers stores each target's file numbers and provider
 // numbers on the row at its numbers inside tx: NULL when they equal the row's
 // own numbers, and -1 file numbers when the file order lacks the episode.
@@ -538,18 +559,43 @@ func writeEpisodeFileNumbers(ctx context.Context, tx pgx.Tx, seriesID, structure
 		ps, pe := pair(ep.ProviderEpisodeNumber > 0 || ep.ProviderSeasonNumber > 0, ep.ProviderSeasonNumber, ep.ProviderEpisodeNumber, ep)
 		providerSeasons, providerNumbers = append(providerSeasons, ps), append(providerNumbers, pe)
 	}
-	if _, err := tx.Exec(ctx, `
-		UPDATE episodes e
-		SET file_season_number = v.fs, file_episode_number = v.fe,
-		    provider_season_number = v.ps, provider_episode_number = v.pe,
-		    provider_numbering = NULLIF($8, '')
-		FROM unnest($2::int[], $3::int[], $4::int[], $5::int[], $6::int[], $7::int[]) AS v(s, n, fs, fe, ps, pe)
-		WHERE e.series_id = $1 AND e.season_number = v.s AND e.episode_number = v.n
-		  AND (e.file_season_number IS DISTINCT FROM v.fs OR e.file_episode_number IS DISTINCT FROM v.fe
-		    OR e.provider_season_number IS DISTINCT FROM v.ps OR e.provider_episode_number IS DISTINCT FROM v.pe
-		    OR e.provider_numbering IS DISTINCT FROM NULLIF($8, ''))`,
-		seriesID, seasons, numbers, fileSeasons, fileNumbers, providerSeasons, providerNumbers, structureSlug); err != nil {
+	// Reserve only changing episodes. Check and write the same set in one
+	// snapshot so a newly visible episode cannot bypass the lock check.
+	var busy *string
+	err := tx.QueryRow(ctx, `
+		WITH changes AS MATERIALIZED (
+			SELECT e.content_id, v.*
+			FROM episodes e
+			JOIN unnest($2::int[], $3::int[], $4::int[], $5::int[], $6::int[], $7::int[]) AS v(s, n, fs, fe, ps, pe)
+			  ON e.season_number = v.s AND e.episode_number = v.n
+			WHERE e.series_id = $1
+			  AND (e.file_season_number IS DISTINCT FROM v.fs OR e.file_episode_number IS DISTINCT FROM v.fe
+			    OR e.provider_season_number IS DISTINCT FROM v.ps OR e.provider_episode_number IS DISTINCT FROM v.pe
+			    OR e.provider_numbering IS DISTINCT FROM NULLIF($8, ''))
+		), busy AS MATERIALIZED (
+			SELECT v.content_id FROM changes v
+			WHERE NOT EXISTS (
+				SELECT 1 FROM episodes e
+				WHERE e.content_id = v.content_id AND e.series_id = $1
+				  AND e.season_number = v.s AND e.episode_number = v.n
+				FOR NO KEY UPDATE SKIP LOCKED
+			)
+			LIMIT 1
+		), updated AS (
+			UPDATE episodes e
+			SET file_season_number = v.fs, file_episode_number = v.fe,
+			    provider_season_number = v.ps, provider_episode_number = v.pe,
+			    provider_numbering = NULLIF($8, '')
+			FROM changes v
+			WHERE e.content_id = v.content_id AND NOT EXISTS (SELECT 1 FROM busy)
+		)
+		SELECT (SELECT content_id FROM busy)`,
+		seriesID, seasons, numbers, fileSeasons, fileNumbers, providerSeasons, providerNumbers, structureSlug).Scan(&busy)
+	if err != nil {
 		return fmt.Errorf("writing episode file numbers of %s: %w", seriesID, err)
+	}
+	if busy != nil {
+		return busyNumberingEpisode(*busy)
 	}
 	return nil
 }
@@ -642,18 +688,20 @@ func (s *MetadataService) storeEpisodeFileNumbers(ctx context.Context, seriesID 
 	if s.dbPool == nil {
 		return nil
 	}
-	return pgx.BeginTxFunc(ctx, s.dbPool, episodeOrderTxOptions, func(tx pgx.Tx) error {
-		if err := lockSeriesFilesAndParent(ctx, tx, seriesID); err != nil {
+	return retryBusyNumbering(ctx, s.dbPool, func() error {
+		return pgx.BeginTxFunc(ctx, s.dbPool, episodeOrderTxOptions, func(tx pgx.Tx) error {
+			if err := lockSeriesFilesAndParent(ctx, tx, seriesID); err != nil {
+				return err
+			}
+			if err := writeEpisodeFileNumbers(ctx, tx, seriesID, episodeStructureOf(ctx).provider, targets); err != nil {
+				return err
+			}
+			if !relink {
+				return nil
+			}
+			_, _, err := s.relinkSeriesFiles(ctx, tx, seriesID, false)
 			return err
-		}
-		if err := writeEpisodeFileNumbers(ctx, tx, seriesID, episodeStructureOf(ctx).provider, targets); err != nil {
-			return err
-		}
-		if !relink {
-			return nil
-		}
-		_, _, err := s.relinkSeriesFiles(ctx, tx, seriesID, false)
-		return err
+		})
 	})
 }
 

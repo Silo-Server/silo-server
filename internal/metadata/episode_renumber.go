@@ -464,7 +464,9 @@ func (s *MetadataService) renumberSeriesEpisodes(ctx context.Context, seriesID s
 		return nil
 	}
 	return catalog.RetryOnDeadlock(ctx, func() error {
-		return s.renumberSeriesEpisodesOnce(ctx, seriesID, seasons, targets, structureKey)
+		return retryBusyNumbering(ctx, s.dbPool, func() error {
+			return s.renumberSeriesEpisodesOnce(ctx, seriesID, seasons, targets, structureKey)
+		})
 	})
 }
 

@@ -3,6 +3,10 @@ package metadata
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -10,6 +14,85 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 )
+
+// A scan restoring a missing link reserves the episode before it can
+// refresh the series. Numbering must let the scan finish with both locks.
+func TestEpisodeMembershipRestoreDuringFileNumberingDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	series, _, _ := insertRenumberTestSeries(t, pool, 685_200_000, "Restore")
+	folder := addToLibrary(t, pool, series, "", 1, true)
+	root := t.TempDir()
+	path := filepath.Join(root, "Restore - S01E01.mkv")
+	if err := os.WriteFile(path, make([]byte, 128*1024), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO media_folder_paths(media_folder_id,path) VALUES($1,$2)`, folder, root); err != nil {
+		t.Fatal(err)
+	}
+	lib := &models.MediaFolder{ID: folder, Type: "series", Paths: []string{root}, Enabled: true}
+	if err := scanner.NewScanner(scanner.NewFileRepository(pool), "", nil, 1, false, 0).ScanFile(ctx, path, lib); err != nil {
+		t.Fatal(err)
+	}
+	episode := series + "-1"
+	if _, err := pool.Exec(ctx, `INSERT INTO episodes(content_id,series_id,season_number,episode_number,title)
+		VALUES($1,$2,1,1,'First')`, episode, series); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET content_id=$1, episode_id=$2, bitrate=2000 WHERE file_path=$3`,
+		series, episode, path); err != nil {
+		t.Fatal(err)
+	}
+
+	// Start the restore statement only once numbering owns the files and
+	// series. Stop numbering there until the restore waits on its parent.
+	ready, resume := make(chan struct{}), make(chan struct{})
+	scanPool := smallPool(t, 4, queryHook(func(sql string, _ []any) {
+		if strings.Contains(sql, "WITH target_episode AS") {
+			close(ready)
+			select {
+			case <-resume:
+			case <-ctx.Done():
+			}
+		}
+	}))
+	scan := scanner.NewScanner(scanner.NewFileRepository(scanPool), "", nil, 1, false, 0)
+	done := make(chan error, 1)
+	go func() { done <- scan.ScanFile(ctx, path, lib) }()
+	select {
+	case <-ready:
+	case err := <-done:
+		t.Fatalf("scan ended before restore: %v", err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	var pid int
+	var once sync.Once
+	numberPool := smallPool(t, 1, queryHook(func(sql string, _ []any) {
+		if strings.Contains(sql, "UPDATE episodes e") {
+			once.Do(func() {
+				close(resume)
+				waitAnyPIDBlockedBy(t, ctx, pool, pid, "membership restore", done)
+			})
+		}
+	}))
+	if err := numberPool.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	target := EpisodeResult{SeasonNumber: 1, EpisodeNumber: 1, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 7}
+	err := (&MetadataService{dbPool: numberPool}).storeEpisodeFileNumbers(ctx, series, []EpisodeResult{target}, false)
+	if scanErr := <-done; scanErr != nil || err != nil {
+		t.Fatalf("scan: %v, numbering: %v", scanErr, err)
+	}
+	var number, bitrate int
+	if err := pool.QueryRow(ctx, `SELECT e.file_episode_number, c.max_bitrate FROM episodes e
+		JOIN episode_libraries l ON l.episode_id=e.content_id
+		JOIN episode_catalog_entries c USING (episode_id, media_folder_id)
+		WHERE e.content_id=$1 AND l.media_folder_id=$2`, episode, folder).Scan(&number, &bitrate); err != nil || number != 7 || bitrate != 2000 {
+		t.Fatalf("restored file number %d, bitrate %d, err %v, want 7 and 2000", number, bitrate, err)
+	}
+}
 
 // A scanner links a file that arrived after the numbering pass locked the
 // series' files, while that pass is still open. Only production writers run;
