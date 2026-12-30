@@ -1571,6 +1571,8 @@ type candidateGroup struct {
 	// OpeningNamed is the group's openingNamedGroups entry, read over every
 	// file of the group, held-out ones included.
 	OpeningNamed bool
+	// Count held-out episodes too when judging how widespread a cold open is.
+	episodeCount int
 }
 
 // newCandidateGroup builds the season group of kind from files, which must be
@@ -1584,6 +1586,9 @@ func newCandidateGroup(files []Candidate, kind markerKind) candidateGroup {
 	group.OpeningNamed = slices.ContainsFunc(files, func(c Candidate) bool { return chaptersNameOpening(c.Chapters) })
 	var recaps map[int]recapChapter
 	if kind == kindIntro {
+		if !group.OpeningNamed && slices.ContainsFunc(files, Candidate.leadingIntro) {
+			group.episodeCount = distinctEpisodeCount(files)
+		}
 		recaps = recapChapters(files, group.OpeningNamed)
 	}
 	if recaps == nil && ownsEveryMarker(files, kind) {
@@ -2109,7 +2114,7 @@ func (a *Analyzer) ensureFingerprints(ctx context.Context, candidates []Candidat
 			}
 			switch lookup {
 			case fingerprintCached:
-				count(&counts.hits, &fingerprintInput{Candidate: candidate, Points: cached.Points, WindowStart: cached.WindowStartSeconds, Silences: cached.Silences})
+				count(&counts.hits, introInput(candidate, cached))
 				return
 			case fingerprintUnusable:
 				return
@@ -2157,7 +2162,7 @@ func (a *Analyzer) ensureFingerprints(ctx context.Context, candidates []Candidat
 				setErr(err)
 				return
 			}
-			count(&counts.computed, &fingerprintInput{Candidate: candidate, Points: fp.Points, WindowStart: fp.WindowStartSeconds, Silences: fp.Silences})
+			count(&counts.computed, introInput(candidate, &fp))
 		}()
 	}
 	wg.Wait()

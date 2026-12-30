@@ -89,7 +89,7 @@ func chapterIntroAnchors(inputs []fingerprintInput, openingNamed bool, compared 
 		if !ok {
 			continue
 		}
-		if shared, ok := compared[input.Candidate.FileID]; ok && displacedChapter(segment, shared) {
+		if shared, ok := compared[input.Candidate.FileID]; ok && (markers.IsDisplacedIntro(shared.Algorithm) || displacedChapter(segment, shared)) {
 			continue
 		}
 		if anchor, ok := newIntroAnchor(input, segment); ok {

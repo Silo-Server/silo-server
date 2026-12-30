@@ -76,7 +76,9 @@ for a single item does not take the lock.
    there is read as a cold open and is not the intro.
    This list is narrower than the intro titles above because one such chapter
    changes the intro of every file in the season group. A release that
-   never names an opening song keeps `Intro` as its intro. Two adjacent
+   never names an opening song starts with `Intro` as its intro. The season
+   comparison can narrow it to the titles when the same chapter also covers
+   the cold open (step 3). Two adjacent
    intro-like chapters, such as `Intro` then `OP`, are still ambiguous and go
    to Chromaprint. Every pass that reads chapters, including playback, admin
    re-detection, and the silence backfill, reads them against the whole season
@@ -172,6 +174,19 @@ for a single item does not take the lock.
      group. Each file with a copied chapter needs its own match. A correction
      on one version never clears the intro on another. Chapters after a named
      recap use the [recap check](#recap-offsets).
+   - A first chapter named just `Intro` can hold a different cold open in
+     each episode followed by the same titles. The detector keeps the cut
+     and moves the start to the music (`chromaprint:cold-open:v5`) only for
+     the file's own chapter at zero. The direct match must score 0.90, run
+     at least 20 seconds and take up at most half the chapter. Two other
+     episodes must match that audio within 2 seconds of both edges before
+     chapter snapping. All three starts must differ by at least 10 seconds.
+     An earlier shared passage leaves the chapter in doubt.
+   - This pattern must hold in at least three episodes and at least half
+     the group. Provider-held episodes count toward the group size and
+     keep their markers. A manual anchor, a missing local fingerprint or
+     one cached before silence detection prevents this correction. Copies
+     cannot supply a chapter or receive this correction.
    - Each file tries anchors nearest first in episode order, up to 16 files,
      and stops at five anchor episodes that match. An episode with several
      versions counts once, by the version that matched best. Placements

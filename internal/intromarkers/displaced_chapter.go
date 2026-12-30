@@ -77,6 +77,10 @@ func (c Candidate) holdsDisplacedCorrection() bool {
 	return c.IntroMarkersAlgorithm != nil && markers.IsDisplacedIntro(*c.IntroMarkersAlgorithm) && c.effectiveSource(kindIntro) == models.MarkerSourceScanner
 }
 
+func (c Candidate) holdsColdOpenCorrection() bool {
+	return c.holdsDisplacedCorrection() && *c.IntroMarkersAlgorithm == markers.ChromaprintColdOpenAlgorithm
+}
+
 func (c Candidate) correctsCopy() bool {
 	return c.IntroMarkersAlgorithm != nil && (*c.IntroMarkersAlgorithm == EpisodeVersionCopyAlgorithm ||
 		*c.IntroMarkersAlgorithm == markers.ChromaprintDisplacedCopyAlgorithm)
@@ -103,7 +107,14 @@ func (c Candidate) correctionChapter(openingNamed bool) (Segment, bool) {
 func (c Candidate) audioContradicts(chapter Segment, cfg Config) bool {
 	m := c.marker(kindIntro)
 	end := analysisWindowEnd(c.DurationSeconds, cfg)
-	return m.present() && chapter.End <= end && *m.End <= end && displacedChapter(chapter, Segment{Start: *m.Start, End: *m.End})
+	if !m.present() || chapter.End > end || *m.End > end {
+		return false
+	}
+	audio := Segment{Start: *m.Start, End: *m.End}
+	if c.holdsColdOpenCorrection() {
+		return c.introIncludesColdOpen(chapter, audio)
+	}
+	return displacedChapter(chapter, audio)
 }
 
 // Each file needs its own evidence, including copies from another version.
