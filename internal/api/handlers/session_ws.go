@@ -113,6 +113,7 @@ func (h *PlaybackHandler) handleRealtimeClientMessage(from *playback.RealtimeReg
 		}
 		h.forgetRealtimeCommand(result.CommandID)
 		if result.Status != playback.RealtimeResultStatusCompleted {
+			record.rejected.Store(true)
 			// A rejected plan_invalidated leaves the client running a route the
 			// server has withdrawn, and the tracker's deadline was already
 			// canceled by the result. Fall back to the same session stop an
@@ -121,7 +122,7 @@ func (h *PlaybackHandler) handleRealtimeClientMessage(from *playback.RealtimeReg
 			if record.Name == playback.CommandPlanInvalidated {
 				slog.Warn("client rejected a plan invalidation; stopping the session",
 					"session", sessionID, "playback_session_id", sessionID, "error", result.Error)
-				if err := h.stopPlaybackSessionByID(context.Background(), sessionID, ""); err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
+				if err := h.stopPlaybackSessionByID(context.Background(), sessionID, playbackEnd{}); err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
 					slog.Error("failed to stop playback after a rejected plan invalidation", "session", sessionID, "playback_session_id", sessionID, "error", err)
 				}
 			}
@@ -130,6 +131,7 @@ func (h *PlaybackHandler) handleRealtimeClientMessage(from *playback.RealtimeReg
 		switch record.Name {
 		case playback.CommandStop, playback.CommandTerminate:
 			ctx := context.Background()
+			meta := playback.AdminStopMetadata(playback.EndCauseAdminStop, record.Reason)
 			session, err := func() (*playback.Session, error) {
 				unlock := h.tm.LockSessionLifecycle(sessionID)
 				defer unlock()
@@ -145,7 +147,7 @@ func (h *PlaybackHandler) handleRealtimeClientMessage(from *playback.RealtimeReg
 			}()
 			if err != nil {
 				if errors.Is(err, playback.ErrSessionNotFound) {
-					h.endUnplayedHereAsAdmin(ctx, sessionID)
+					h.endUnplayedHereAsAdmin(ctx, sessionID, meta)
 				} else {
 					slog.Error("failed to stop playback after realtime completion", "session", sessionID, "playback_session_id", sessionID, "error", err)
 				}
@@ -155,7 +157,7 @@ func (h *PlaybackHandler) handleRealtimeClientMessage(from *playback.RealtimeReg
 			// finalization waits for an earlier pause or resume to be applied.
 			h.runRealtimeResult(sessionID, false, func() {
 				h.cancelPlaybackStartSideEffectsV3(ctx, session.ID)
-				h.recordRealtimeStoppedSession(ctx, session)
+				h.recordRealtimeStoppedSession(ctx, session, meta)
 				h.syncSessionsNow(ctx, "stop")
 			})
 		case playback.CommandPause, playback.CommandUnpause:

@@ -117,7 +117,7 @@ func (h *AdminPlaybackControlHandler) terminateLocal(ctx context.Context, in Adm
 	// replica's copy, or from the attempt row when another replica holds the
 	// copy; that replica's copy is then reaped by the deny marker and the
 	// stopped row.
-	err := h.playback.endSessionAsAdmin(ctx, in.SessionID)
+	err := h.playback.endSessionAsAdmin(ctx, in.SessionID, playback.AdminStopMetadata(playback.EndCauseAdminStop, in.Reason))
 	if errors.Is(err, ErrSessionEndedByAdmin) {
 		// An earlier administrator end already revoked it: the call
 		// converges on that outcome and tells the player nothing.

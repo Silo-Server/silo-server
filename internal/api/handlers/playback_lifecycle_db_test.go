@@ -141,7 +141,7 @@ func TestPlaybackLifecycleTransitionsDB(t *testing.T) {
 				exec(`UPDATE media_files SET content_id = $1 WHERE id = $2`, to, effective)
 				exec(`DELETE FROM media_items WHERE content_id = $1`, from)
 			}}
-			h.endLifecycleFromFacts(ctx, pool, id, PlaybackEndExpired, time.Now())
+			h.endLifecycleFromFacts(ctx, pool, id, playbackEnd{Reason: PlaybackEndExpired}, time.Now())
 			var item string
 			var file int
 			if err := pool.QueryRow(ctx, `SELECT media_item_id, media_file_id FROM admin_playback_history WHERE session_id = $1`, id).Scan(&item, &file); err != nil {

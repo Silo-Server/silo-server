@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { MoreHorizontal, MessageSquare, Pause, Play, Square, OctagonAlert } from "lucide-react";
 import { toast } from "sonner";
 import { StaleApiRequestContextError } from "@/api/client";
@@ -28,10 +28,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Textarea } from "@/components/ui/textarea";
 import { useT, type MessageKey, type Translate } from "@/i18n";
+import { cn } from "@/lib/utils";
 import { getPrimaryPlaybackAction, isSessionPaused } from "./adminSessionActionModel";
 
 type SessionActionKind = "pause" | "resume" | "stop" | "terminate" | "message";
+
+/** The server's limit on a terminate reason, in code points. */
+const MAX_REASON_LENGTH = 1024;
 
 interface AdminSessionActionsProps {
   session: AdminSession;
@@ -117,6 +122,10 @@ export function AdminSessionActions({
   const [pendingAction, setPendingAction] = useState<SessionActionKind | null>(null);
   const [messageOpen, setMessageOpen] = useState(false);
   const [message, setMessage] = useState("");
+  const [reasonOpen, setReasonOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const reasonCountId = useId();
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const [optimisticPaused, setOptimisticPaused] = useState<boolean | null>(null);
   const supportsPlaybackControl = session.has_playback_control !== false;
 
@@ -135,7 +144,17 @@ export function AdminSessionActions({
     ? { action: "resume" as const, label: t("web.admin.sessions.playback.action.resume") }
     : getPrimaryPlaybackAction(session);
 
-  async function runAction(action: Exclude<SessionActionKind, "message">) {
+  const viewerName =
+    session.username ||
+    t("web.admin.sessions.playback.messageDialog.userFallback", { id: session.user_id });
+  const reasonLength = [...reason].length;
+  const reasonTooLong = reasonLength > MAX_REASON_LENGTH;
+
+  /** Sends a command and reports it in a toast. Resolves to whether it succeeded. */
+  async function runAction(
+    action: Exclude<SessionActionKind, "message">,
+    terminateReason?: string,
+  ): Promise<boolean> {
     setPendingAction(action);
     try {
       const profileContext = captureAdminPlaybackCommandAuthority();
@@ -144,11 +163,11 @@ export function AdminSessionActions({
         // separately; the toast shows both facts.
         const receipt = await terminateAdminPlaybackSession(
           session.session_id,
-          undefined,
+          terminateReason,
           profileContext,
         );
         toast.success(describeTerminateReceipt(t, receipt));
-        return;
+        return true;
       }
       const receipt = await sendAdminPlaybackCommand(
         { sessionId: session.session_id, action },
@@ -163,7 +182,7 @@ export function AdminSessionActions({
             { action },
           ),
         );
-        return;
+        return true;
       }
       if (receipt.delivery === "dispatched" && action === "pause") {
         setOptimisticPaused(true);
@@ -175,10 +194,20 @@ export function AdminSessionActions({
           ? t(fallbackMessages[action])
           : t(successMessages[action]),
       );
+      return true;
     } catch (error) {
       toast.error(describeCommandFailure(t, action, error));
+      return false;
     } finally {
       setPendingAction(null);
+    }
+  }
+
+  async function terminateWithReason() {
+    // A failure keeps the dialog and its text for another try.
+    if (await runAction("terminate", reason.trim())) {
+      setReason("");
+      setReasonOpen(false);
     }
   }
 
@@ -238,6 +267,7 @@ export function AdminSessionActions({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
+          ref={menuTriggerRef}
           variant="ghost"
           size="icon"
           className={compact ? "h-7 w-7" : "h-8 w-8"}
@@ -288,15 +318,17 @@ export function AdminSessionActions({
             {t("web.admin.sessions.playback.action.message")}
           </DropdownMenuItem>
         ) : null}
+        <DropdownMenuSeparator />
         {showInlineTerminate ? null : (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onSelect={() => void runAction("terminate")}>
-              <OctagonAlert className="h-4 w-4" />
-              {t("web.admin.sessions.playback.action.terminate")}
-            </DropdownMenuItem>
-          </>
+          <DropdownMenuItem variant="destructive" onSelect={() => void runAction("terminate")}>
+            <OctagonAlert className="h-4 w-4" />
+            {t("web.admin.sessions.playback.action.terminate")}
+          </DropdownMenuItem>
         )}
+        <DropdownMenuItem variant="destructive" onSelect={() => setReasonOpen(true)}>
+          <OctagonAlert className="h-4 w-4" />
+          {t("web.admin.sessions.playback.action.terminateWithReason")}
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -322,11 +354,7 @@ export function AdminSessionActions({
             <DialogTitle>{t("web.admin.sessions.playback.messageDialog.title")}</DialogTitle>
             <DialogDescription>
               {t("web.admin.sessions.playback.messageDialog.description", {
-                name:
-                  session.username ||
-                  t("web.admin.sessions.playback.messageDialog.userFallback", {
-                    id: session.user_id,
-                  }),
+                name: viewerName,
               })}
             </DialogDescription>
           </DialogHeader>
@@ -347,6 +375,70 @@ export function AdminSessionActions({
             </Button>
             <Button onClick={() => void sendMessage()} disabled={pendingAction === "message"}>
               {t("web.admin.sessions.playback.messageDialog.send")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={reasonOpen}
+        onOpenChange={(nextOpen) => {
+          if (pendingAction === null) setReasonOpen(nextOpen);
+        }}
+      >
+        <DialogContent
+          className="sm:max-w-md"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            menuTriggerRef.current?.focus();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t("web.admin.sessions.playback.terminateDialog.title")}</DialogTitle>
+            <DialogDescription>
+              {t("web.admin.sessions.playback.terminateDialog.description", { name: viewerName })}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            {/* No maxLength: it counts UTF-16 units and cuts a paste silently. */}
+            <Textarea
+              dir="auto"
+              rows={4}
+              className="max-h-60 wrap-anywhere"
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              readOnly={pendingAction !== null}
+              aria-label={t("web.admin.sessions.playback.terminateDialog.reason")}
+              aria-describedby={reasonCountId}
+              aria-invalid={reasonTooLong}
+            />
+            <p
+              id={reasonCountId}
+              className={cn(
+                "text-end text-xs tabular-nums",
+                reasonTooLong ? "text-destructive" : "text-muted-foreground",
+              )}
+            >
+              {t("web.admin.sessions.playback.terminateDialog.count", {
+                used: reasonLength,
+                max: MAX_REASON_LENGTH,
+              })}
+            </p>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setReasonOpen(false)}
+              disabled={pendingAction !== null}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => void terminateWithReason()}
+              disabled={pendingAction !== null || !reason.trim() || reasonTooLong}
+            >
+              {t("web.admin.sessions.playback.action.terminate")}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -137,7 +137,7 @@ func TestSessionRecipeRetentionOnStop(t *testing.T) {
 			}}
 			handler.SessionRecipeStore = recipes
 
-			if err := handler.stopPlaybackSessionByID(context.Background(), "session-recipe-stop", test.reason); err != nil {
+			if err := handler.stopPlaybackSessionByID(context.Background(), "session-recipe-stop", playbackEnd{Reason: test.reason}); err != nil {
 				t.Fatalf("stop: %v", err)
 			}
 			if deleted := len(recipes.deleted) == 1 && recipes.deleted[0] == "session-recipe-stop"; deleted != test.wantDeleted {

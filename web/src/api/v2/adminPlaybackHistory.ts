@@ -103,6 +103,8 @@ export function adminPlaybackHistoryItemFromV2(
     video_decision: entry.video_decision,
     audio_decision: entry.audio_decision,
     end_reason: entry.end_reason,
+    end_cause: entry.end_cause,
+    end_note: entry.end_note,
     series_title: entry.series_title,
     season_number: entry.season_number,
     episode_number: entry.episode_number,

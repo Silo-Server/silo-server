@@ -103,6 +103,9 @@ type AdminPlaybackHistoryRow struct {
 	ClientBuild                  *string
 	VideoDecision, AudioDecision *string
 	EndReason                    *string
+	// EndCause and EndNote are what the end recorded beyond EndReason; nil
+	// when it recorded none.
+	EndCause, EndNote *string
 	// LifecycleSeq is the sequence number of the end the row records; nil
 	// on rows recorded before lifecycle numbers existed.
 	LifecycleSeq *int64
@@ -385,6 +388,8 @@ func adminPlaybackHistorySelectSQL(history string, outsidePostgres bool) string 
 		h.video_decision,
 		h.audio_decision,
 		h.end_reason,
+		h.end_cause,
+		h.end_note,
 		h.lifecycle_seq,
 		COALESCE(sm.title, ''),
 		ep.season_number,
@@ -467,7 +472,7 @@ func scanAdminPlaybackHistoryRow(rows pgx.Rows) (AdminPlaybackHistoryRow, error)
 		&row.PlayedSeconds, &row.Measured, &row.StartPositionSeconds, &row.PausedSeconds,
 		&row.MeasuredSince, &row.MeasuredUntil, &row.ClientIP,
 		&row.DeviceID, &row.DevicePlatform, &row.Origin, &row.ClientName, &row.ClientVersion, &row.ClientBuild,
-		&row.VideoDecision, &row.AudioDecision, &row.EndReason, &row.LifecycleSeq,
+		&row.VideoDecision, &row.AudioDecision, &row.EndReason, &row.EndCause, &row.EndNote, &row.LifecycleSeq,
 		&row.SeriesTitle, &row.SeasonNumber, &row.EpisodeNumber, &row.Subtitle,
 		&row.TargetVideoCodec, &row.TargetResolution, &row.TargetAudioCodec,
 		&row.TargetAudioChannels, &row.OutputContainer, &row.OutputProtocol,

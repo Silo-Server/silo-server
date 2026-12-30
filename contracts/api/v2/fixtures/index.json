@@ -8989,7 +8989,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"905f29291708a1f59db81b1953952ddae536215d8c223e3cd7ffc1837708968b\""
+        "ETag": "W/\"776551094c57214e1bfa75c8bb8b7d9aa96109e9680300a687e8fc4245af5535\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminPlaybackHistoryCapabilities",

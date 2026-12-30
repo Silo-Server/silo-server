@@ -2977,7 +2977,7 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 		defer cancel()
 		r = r.WithContext(preparation)
 	}
-	abort := func() { _ = h.stopPlaybackSessionByID(context.WithoutCancel(r.Context()), session.ID, "") }
+	abort := func() { _ = h.stopPlaybackSessionByID(context.WithoutCancel(r.Context()), session.ID, playbackEnd{}) }
 	// discard is an abort without history or a provider notice.
 	discard := func() {
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), partyCleanupTimeout)
@@ -6352,7 +6352,7 @@ func (h *PlaybackHandler) runOwnedReplanV3(r *http.Request, sessionID string, re
 		}
 		if sessionRollbackErr != nil {
 			slog.ErrorContext(r.Context(), "protocol v3 replacement rollback failed", "session", sessionID, "error", sessionRollbackErr)
-			_ = h.stopPlaybackSessionByID(context.WithoutCancel(r.Context()), sessionID, "")
+			_ = h.stopPlaybackSessionByID(context.WithoutCancel(r.Context()), sessionID, playbackEnd{})
 		}
 		if errors.Is(err, playback.ErrReplanSupersededV3) {
 			return playback.DecisionResponseV3{}, playbackOperationError(http.StatusConflict, "stale_playback_plan", "A newer replacement plan is already active")

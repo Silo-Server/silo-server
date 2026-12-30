@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -14,26 +15,31 @@ import (
 type playbackCommandRecord struct {
 	SessionID string
 	Name      playback.CommandName
+	// Reason is the administrator's, which a confirmed stop records.
+	Reason string
+	// rejected is set once the player refuses the command. The command's
+	// ledger receipt shares it, and reads it without a lock.
+	rejected *atomic.Bool
 }
 
-// stopPlaybackSession stops a session. reason is PlaybackEndStopped or
+// stopPlaybackSession stops a session. end's reason is PlaybackEndStopped or
 // PlaybackEndTerminated only for a genuine user/admin stop (the recipe card is
 // then deleted); empty for system teardown such as an ffmpeg-exit cleanup,
 // where the card is kept so the client can reconstruct.
-func (h *PlaybackHandler) stopPlaybackSession(ctx context.Context, session *playback.Session, reason PlaybackEndReason) error {
-	_, err := h.stopPlaybackSessionWithResult(ctx, session, reason, nil)
+func (h *PlaybackHandler) stopPlaybackSession(ctx context.Context, session *playback.Session, end playbackEnd) error {
+	_, err := h.stopPlaybackSessionWithResult(ctx, session, end, nil)
 	return err
 }
 
 // stopPlaybackSessionWithResult is stopPlaybackSession reporting the history
 // writer's result, which the v2 stop receipt carries.
-func (h *PlaybackHandler) stopPlaybackSessionWithResult(ctx context.Context, session *playback.Session, reason PlaybackEndReason, receipt *playback.StopReceiptV3) (watchstate.PlaybackStopResult, error) {
+func (h *PlaybackHandler) stopPlaybackSessionWithResult(ctx context.Context, session *playback.Session, end playbackEnd, receipt *playback.StopReceiptV3) (watchstate.PlaybackStopResult, error) {
 	if h == nil || session == nil || session.ID == "" {
 		return watchstate.PlaybackStopResult{}, playback.ErrSessionNotFound
 	}
 	unlock := h.tm.LockSessionLifecycle(session.ID)
 	defer unlock()
-	current, err := h.endPlaybackSessionAuthority(ctx, session, reason.userInitiated())
+	current, err := h.endPlaybackSessionAuthority(ctx, session, end.Reason.userInitiated())
 	if err != nil {
 		return watchstate.PlaybackStopResult{}, err
 	}
@@ -47,7 +53,7 @@ func (h *PlaybackHandler) stopPlaybackSessionWithResult(ctx context.Context, ses
 		current.Position, current.IsPaused = receipt.Accepted.Position, receipt.Accepted.IsPaused
 		observeEndSample(current, time.Now())
 	}
-	return h.finalizeSessionStopWithResult(ctx, current, true, "stop", reason), nil
+	return h.finalizeSessionStopWithResult(ctx, current, true, "stop", end), nil
 }
 
 // endPlaybackSessionAuthority ends the live session and revokes its streams
@@ -117,7 +123,7 @@ func (h *PlaybackHandler) dropLiveSession(ctx context.Context, sessionID string,
 	return nil
 }
 
-func (h *PlaybackHandler) stopPlaybackSessionByID(ctx context.Context, sessionID string, reason PlaybackEndReason) error {
+func (h *PlaybackHandler) stopPlaybackSessionByID(ctx context.Context, sessionID string, end playbackEnd) error {
 	if h == nil || sessionID == "" {
 		return playback.ErrSessionNotFound
 	}
@@ -125,29 +131,29 @@ func (h *PlaybackHandler) stopPlaybackSessionByID(ctx context.Context, sessionID
 	if err != nil {
 		return err
 	}
-	return h.stopPlaybackSession(ctx, session, reason)
+	return h.stopPlaybackSession(ctx, session, end)
 }
 
 // recordRealtimeStoppedSession shares native history finalization with the
 // client's HTTP stop for a player-confirmed administrator stop or terminate.
 // Authority is already removed, so the client may have finalized from the
 // attempt row while this provider work was queued.
-func (h *PlaybackHandler) recordRealtimeStoppedSession(ctx context.Context, session *playback.Session) {
-	outcome := h.realtimeStopHistory(ctx, session)
+func (h *PlaybackHandler) recordRealtimeStoppedSession(ctx context.Context, session *playback.Session, meta playback.StopMetadata) {
+	outcome := h.realtimeStopHistory(ctx, session, meta)
 	if outcome.adminLog {
-		h.recordAdminStopHistory(ctx, session, outcome.reason)
+		_ = h.recordAdminStopHistory(ctx, session, outcome.end)
 	}
 	if outcome.notify {
-		h.notifyStoppedSession(ctx, session, outcome.result, outcome.reason)
+		h.notifyStoppedSession(ctx, session, outcome.result, outcome.end.Reason)
 	}
 }
 
 // realtimeStopOutcome is what a confirmed stop's history leaves to its caller.
 type realtimeStopOutcome struct {
 	result watchstate.PlaybackStopResult
-	// reason is the play's end: that of the stop that won the attempt row,
+	// end is the play's end: that of the stop that won the attempt row,
 	// which can be a client stop or an abort the worker finished.
-	reason PlaybackEndReason
+	end playbackEnd
 	// adminLog and notify: the caller still writes the admin log, or tells
 	// providers. A finalizer writes the admin log itself, and tells
 	// providers unless the worker deferred that notice to its caller.
@@ -155,18 +161,19 @@ type realtimeStopOutcome struct {
 }
 
 // unarbitratedRealtimeStop is the outcome of a stop no attempt row
-// arbitrates: the worker records the administrator's end itself.
-func unarbitratedRealtimeStop(result watchstate.PlaybackStopResult) realtimeStopOutcome {
-	return realtimeStopOutcome{result: result, reason: PlaybackEndTerminated, adminLog: true, notify: true}
+// arbitrates: the worker records the administrator's end itself. meta is
+// empty when the row could not be read or stopped, so its winner is unknown.
+func unarbitratedRealtimeStop(result watchstate.PlaybackStopResult, meta playback.StopMetadata) realtimeStopOutcome {
+	return realtimeStopOutcome{result: result, end: playbackEnd{Reason: PlaybackEndTerminated, StopMetadata: meta}, adminLog: true, notify: true}
 }
 
 // realtimeStopHistory records the confirmed stop's watch history and reports
 // what its caller still owes: nothing when another stop's finalizer already
 // recorded the end and told providers.
-func (h *PlaybackHandler) realtimeStopHistory(parent context.Context, session *playback.Session) realtimeStopOutcome {
+func (h *PlaybackHandler) realtimeStopHistory(parent context.Context, session *playback.Session, meta playback.StopMetadata) realtimeStopOutcome {
 	store, ok := h.PlanStoreV3.(playback.ProgressStoreV3)
 	if !ok {
-		return unarbitratedRealtimeStop(h.persistStopAndHistory(parent, session))
+		return unarbitratedRealtimeStop(h.persistStopAndHistory(parent, session), meta)
 	}
 	ctx, cancel := context.WithTimeout(parent, stopFinalizationLease)
 	defer cancel()
@@ -175,10 +182,10 @@ func (h *PlaybackHandler) realtimeStopHistory(parent context.Context, session *p
 	record, err := h.realtimeProgressAttempt(ctx, session.ID)
 	if err != nil {
 		slog.WarnContext(ctx, "failed to read realtime stop attempt", "session", session.ID, "error", err)
-		return unarbitratedRealtimeStop(watchstate.PlaybackStopResult{})
+		return unarbitratedRealtimeStop(watchstate.PlaybackStopResult{}, playback.StopMetadata{})
 	}
 	if record == nil {
-		return unarbitratedRealtimeStop(h.persistStopAndHistory(ctx, session)) // Unsequenced bridge play.
+		return unarbitratedRealtimeStop(h.persistStopAndHistory(ctx, session), meta) // Unsequenced bridge play.
 	}
 	var final *playback.ProgressSampleV3
 	if record.LastSample == nil && session.Position > 0 {
@@ -190,14 +197,14 @@ func (h *PlaybackHandler) realtimeStopHistory(parent context.Context, session *p
 	for range 3 {
 		// The CAS is idempotent for one stop id, so a retry after an
 		// ambiguous failure replays the stored receipt.
-		receipt, _, err = store.StopAttempt(ctx, session.ID, adminStopID(session.ID), final)
+		receipt, _, err = store.StopAttemptWithMetadata(ctx, session.ID, adminStopID(session.ID), final, meta)
 		if err == nil || errors.Is(err, playback.ErrSessionNotFound) || ctx.Err() != nil {
 			break
 		}
 	}
 	if err != nil {
 		slog.WarnContext(ctx, "failed to record realtime stop attempt", "session", session.ID, "error", err)
-		return unarbitratedRealtimeStop(watchstate.PlaybackStopResult{})
+		return unarbitratedRealtimeStop(watchstate.PlaybackStopResult{}, playback.StopMetadata{})
 	}
 	// An administrator end that finalized the receipt without a history row
 	// (nothing to record, or a failed write) is written from this snapshot.
@@ -229,11 +236,11 @@ func (h *PlaybackHandler) realtimeStopHistory(parent context.Context, session *p
 		session.Position = receipt.Accepted.Position
 		session.IsPaused = receipt.Accepted.IsPaused
 	}
-	reason := endReasonForStop(session.ID, receipt.StopID)
+	end := endForStop(session.ID, receipt)
 	if committed != nil {
 		// Use the exact position and completion that reached history, even
 		// if the catalog changes or is unavailable after the write.
-		return realtimeStopOutcome{result: *committed, reason: reason, notify: true}
+		return realtimeStopOutcome{result: *committed, end: end, notify: true}
 	}
 	if markerWithoutHistory {
 		receipt.HistoryID = h.persistStopAndHistory(h.withNativeStop(ctx, record, session.ID, receipt), session).HistoryID
@@ -268,7 +275,7 @@ func (h *PlaybackHandler) realtimeStopHistory(parent context.Context, session *p
 		}
 		result.Completed = ok && frame.thresholds.Watched(frame.position, frame.duration)
 	}
-	return realtimeStopOutcome{result: result, reason: reason}
+	return realtimeStopOutcome{result: result, end: end}
 }
 
 // finalizeRealtimeStop runs stop finalization for the one queued realtime
@@ -322,17 +329,23 @@ func (h *PlaybackHandler) abortPlaybackSessionByID(ctx context.Context, sessionI
 	return h.abortPlaybackSession(ctx, session)
 }
 
-func (h *PlaybackHandler) rememberRealtimeCommand(commandID, sessionID string, name playback.CommandName) {
+// rememberRealtimeCommand records a command until its result, and returns
+// whether the player has rejected it (playbackCommandRecord.rejected).
+func (h *PlaybackHandler) rememberRealtimeCommand(commandID, sessionID string, name playback.CommandName, reason string) *atomic.Bool {
+	rejected := new(atomic.Bool)
 	if h == nil || commandID == "" || sessionID == "" {
-		return
+		return rejected
 	}
 
 	h.realtimeCommandMu.Lock()
 	h.realtimeCommands[commandID] = playbackCommandRecord{
 		SessionID: sessionID,
 		Name:      name,
+		Reason:    reason,
+		rejected:  rejected,
 	}
 	h.realtimeCommandMu.Unlock()
+	return rejected
 }
 
 func (h *PlaybackHandler) forgetRealtimeCommand(commandID string) {

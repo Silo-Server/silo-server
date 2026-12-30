@@ -98,7 +98,7 @@ func TestRealtimeConfirmedStopRevokesAuthorityBeforeProviderFinalization(t *test
 	}
 	release := sync.OnceFunc(func() { close(syncer.release) })
 	defer func() { release(); waitConfirmedPauseStates(t, handler, session.ID) }()
-	handler.rememberRealtimeCommand("cmd-pause", session.ID, playback.CommandPause)
+	handler.rememberRealtimeCommand("cmd-pause", session.ID, playback.CommandPause, "")
 	if err := handler.handleRealtimeClientMessage(nil, session.ID, realtimeResultMessage(t, session.ID, "cmd-pause", playback.RealtimeResultStatusCompleted)); err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestRealtimeConfirmedStopRevokesAuthorityBeforeProviderFinalization(t *test
 			id   string
 			name playback.CommandName
 		}{{"cmd-resume", playback.CommandUnpause}, {"cmd-stop", playback.CommandStop}} {
-			handler.rememberRealtimeCommand(cmd.id, session.ID, cmd.name)
+			handler.rememberRealtimeCommand(cmd.id, session.ID, cmd.name, "")
 			if err := handler.handleRealtimeClientMessage(nil, session.ID, realtimeResultMessage(t, session.ID, cmd.id, playback.RealtimeResultStatusCompleted)); err != nil {
 				reader <- err
 				return
@@ -158,7 +158,7 @@ func TestRealtimeAndClientStopShareHistoryReceipt(t *testing.T) {
 	f.handler.SessionSyncer = syncer
 	released := sync.OnceFunc(func() { close(syncer.release) })
 	defer func() { released(); waitConfirmedPauseStates(t, f.handler, f.session.ID) }()
-	f.handler.rememberRealtimeCommand("cmd-history-pause", f.session.ID, playback.CommandPause)
+	f.handler.rememberRealtimeCommand("cmd-history-pause", f.session.ID, playback.CommandPause, "")
 	if err := f.handler.handleRealtimeClientMessage(nil, f.session.ID, realtimeResultMessage(t, f.session.ID, "cmd-history-pause", playback.RealtimeResultStatusCompleted)); err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func TestRealtimeAndClientStopShareHistoryReceipt(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the pause was not applied")
 	}
-	f.handler.rememberRealtimeCommand("cmd-history-stop", f.session.ID, playback.CommandStop)
+	f.handler.rememberRealtimeCommand("cmd-history-stop", f.session.ID, playback.CommandStop, "")
 	if err := f.handler.handleRealtimeClientMessage(nil, f.session.ID, realtimeResultMessage(t, f.session.ID, "cmd-history-stop", playback.RealtimeResultStatusCompleted)); err != nil {
 		t.Fatal(err)
 	}
@@ -206,16 +206,17 @@ func (s *transientStopStore) GetAttempt(ctx context.Context, id string) (*playba
 	return s.progressPlanStore.GetAttempt(ctx, id)
 }
 
-func (s *transientStopStore) StopAttempt(ctx context.Context, id, stopID string, final *playback.ProgressSampleV3) (playback.StopReceiptV3, bool, error) {
+func (s *transientStopStore) StopAttemptWithMetadata(ctx context.Context, id, stopID string, final *playback.ProgressSampleV3, meta playback.StopMetadata) (playback.StopReceiptV3, bool, error) {
 	s.stops++
 	if s.stops == 1 {
 		return playback.StopReceiptV3{}, false, errors.New("transient stop failure")
 	}
-	return s.progressPlanStore.StopAttempt(ctx, id, stopID, final)
+	return s.progressPlanStore.StopAttemptWithMetadata(ctx, id, stopID, final, meta)
 }
 
 // The queued realtime finalizer is the stop's only finalizer; a transient
-// store error must not leave the attempt live without history.
+// store error must not leave the attempt live without history or the
+// administrator's reason.
 func TestRealtimeStopRetriesTransientStoreErrors(t *testing.T) {
 	f := newPlaybackServiceFixture(t)
 	userStore := newPlaybackTestStore(t)
@@ -226,7 +227,9 @@ func TestRealtimeStopRetriesTransientStoreErrors(t *testing.T) {
 	}
 	store := &transientStopStore{progressPlanStore: f.handler.PlanStoreV3.(progressPlanStore)}
 	f.handler.PlanStoreV3 = store
-	f.handler.rememberRealtimeCommand("cmd-transient-stop", f.session.ID, playback.CommandStop)
+	admin := &recordingPlaybackAdminStore{}
+	f.handler.AdminStore = admin
+	f.handler.rememberRealtimeCommand("cmd-transient-stop", f.session.ID, playback.CommandStop, "House rules")
 	if err := f.handler.handleRealtimeClientMessage(nil, f.session.ID, realtimeResultMessage(t, f.session.ID, "cmd-transient-stop", playback.RealtimeResultStatusCompleted)); err != nil {
 		t.Fatal(err)
 	}
@@ -238,5 +241,9 @@ func TestRealtimeStopRetriesTransientStoreErrors(t *testing.T) {
 	record, err := store.progressPlanStore.GetAttempt(t.Context(), f.session.ID)
 	if err != nil || !attemptEndedByAdmin(record) {
 		t.Fatalf("attempt = %+v, %v; want stopped by administrator", record, err)
+	}
+	want := playback.StopMetadata{Cause: playback.EndCauseAdminStop, Note: "House rules"}
+	if len(admin.history) != 1 || admin.history[0].EndMetadata != want {
+		t.Fatalf("admin history = %+v, want one row with %+v", admin.history, want)
 	}
 }

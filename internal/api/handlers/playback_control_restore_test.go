@@ -495,7 +495,7 @@ func TestAdminEndWithoutTheAttemptRecordsNothingFromTheControlCopy(t *testing.T)
 	admin := &recordingPlaybackAdminStore{}
 	restarted.Playback.AdminStore = admin
 	restarted.Playback.PlanStoreV3 = unavailableAttemptStoreV3{f.attempts}
-	if err := restarted.Playback.endSessionAsAdmin(t.Context(), f.sessionID); !errors.Is(err, playback.ErrSessionNotFound) {
+	if err := restarted.Playback.endSessionAsAdmin(t.Context(), f.sessionID, playback.StopMetadata{}); !errors.Is(err, playback.ErrSessionNotFound) {
 		t.Fatalf("end = %v, want the session not found, as without a copy", err)
 	}
 	if len(admin.history) != 0 {
@@ -531,6 +531,9 @@ func TestConfirmedAdminStopEndsThePlayThroughItsControlCopy(t *testing.T) {
 			}
 			if _, err := manager.ControllableSession(f.sessionID); err == nil || len(admin.history) != 1 {
 				t.Fatalf("control copy kept %v, history rows %d; want it gone and one row", err == nil, len(admin.history))
+			}
+			if got, want := admin.history[0].EndMetadata, playback.AdminStopMetadata(playback.EndCauseAdminStop, "House rules"); got != want {
+				t.Errorf("recorded end = %+v, want %+v", got, want)
 			}
 		})
 	}
@@ -806,7 +809,7 @@ func TestConfirmedAdminStopSurvivesAMediaRebuild(t *testing.T) {
 func confirmAdminStop(t *testing.T, h *PlaybackHandler, sessionID string) {
 	t.Helper()
 	commandID := uuid.NewString()
-	h.rememberRealtimeCommand(commandID, sessionID, playback.CommandStop)
+	h.rememberRealtimeCommand(commandID, sessionID, playback.CommandStop, "House rules")
 	result, err := json.Marshal(playback.ResultEnvelope{Type: playback.RealtimeMessageTypeResult, CommandID: commandID, SessionID: sessionID, Status: playback.RealtimeResultStatusCompleted})
 	if err != nil {
 		t.Fatal(err)
@@ -885,7 +888,7 @@ func TestStopThroughAControlCopyRecordsThePlay(t *testing.T) {
 			}
 		},
 		"administrator": func(t *testing.T, h *PlaybackHandler, _ *playback.SessionManager, id string) {
-			if err := h.endSessionAsAdmin(t.Context(), id); err != nil {
+			if err := h.endSessionAsAdmin(t.Context(), id, playback.StopMetadata{}); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -1085,7 +1088,7 @@ func TestWatchProviderHearsEachReportedPauseChangeOnce(t *testing.T) {
 						return
 					}
 					command := uuid.NewString()
-					h.rememberRealtimeCommand(command, f.sessionID, playback.CommandUnpause)
+					h.rememberRealtimeCommand(command, f.sessionID, playback.CommandUnpause, "")
 					if err := h.handleRealtimeClientMessage(nil, f.sessionID, realtimeResultMessage(t, f.sessionID, command, playback.RealtimeResultStatusCompleted)); err != nil {
 						t.Fatal(err)
 					}
@@ -1124,7 +1127,7 @@ func TestOvertakenResumeIsNotToldToTheWatchProvider(t *testing.T) {
 		store *interruptedAttemptStore
 	}
 	end := func(t *testing.T, p play) {
-		if err := p.there.endSessionAsAdmin(t.Context(), p.sessionID); err != nil {
+		if err := p.there.endSessionAsAdmin(t.Context(), p.sessionID, playback.StopMetadata{}); err != nil {
 			t.Error(err)
 		}
 	}
@@ -1248,7 +1251,7 @@ func TestLateStartLeavesTheProviderRight(t *testing.T) {
 			here.v3StartEffectsPending = map[string]*playbackStartSideEffectsStateV3{f.sessionID: state}
 			f.report(t, here, 1, !tc.ended)
 			if tc.ended {
-				if err := there.endSessionAsAdmin(t.Context(), f.sessionID); err != nil {
+				if err := there.endSessionAsAdmin(t.Context(), f.sessionID, playback.StopMetadata{}); err != nil {
 					t.Fatal(err)
 				}
 			} else {

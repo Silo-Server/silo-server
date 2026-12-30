@@ -28,7 +28,8 @@ func (f *fakeAdminPlaybackHistory) ListAdminPlaybackHistoryPage(_ context.Contex
 	// measurement is the two minutes actually watched.
 	played, start, paused := 120.0, 3480.0, 15.0
 	since, until := fixedTime().Add(-3*time.Minute), fixedTime().Add(-time.Minute)
-	ip, device, platform, decision, reason := "2001:db8::7", "iphone-1", "iOS", "direct", "stopped"
+	ip, device, platform, decision, reason := "2001:db8::7", "iphone-1", "iOS", "direct", "terminated"
+	cause, note := playback.EndCauseAdminStop, "Server maintenance"
 	rows := []handlers.AdminPlaybackHistoryRow{{
 		SessionID: "sess-9007199254740993", UserID: 9007199254740993, Username: "laura", ProfileID: "p-owner", ProfileName: "Laura",
 		MediaItemID: "movie-1", MediaFileID: 42, MediaTitle: "Synthetic Movie", MediaType: "movie", PlayMethod: "direct_play",
@@ -36,7 +37,7 @@ func (f *fakeAdminPlaybackHistory) ListAdminPlaybackHistoryPage(_ context.Contex
 		PlayedSeconds: &played, Measured: true, StartPositionSeconds: &start, PausedSeconds: &paused,
 		MeasuredSince: &since, MeasuredUntil: &until, ClientIP: &ip, DeviceID: &device, DevicePlatform: &platform,
 		// audio_decision stays null, as on a row recorded before decisions were.
-		VideoDecision: &decision, EndReason: &reason,
+		VideoDecision: &decision, EndReason: &reason, EndCause: &cause, EndNote: &note,
 	}}
 	return handlers.AdminPlaybackHistoryPage{Items: rows, HasMore: after == nil}, nil
 }

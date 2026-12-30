@@ -6,7 +6,9 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
@@ -192,3 +194,71 @@ func answerAsPlayer(t *testing.T, control *AdminPlaybackControlHandler, status p
 		}
 	}
 }
+
+// TestUnansweredCommandRecordsItsCause pins what history says of a play the
+// server ended because the player never answered: an unanswered stop is the
+// administrator's stop, an unanswered pause or resume is not, unless a stop
+// the player did not reject was accepted before its deadline ended the play.
+func TestUnansweredCommandRecordsItsCause(t *testing.T) {
+	for _, tc := range []struct {
+		name     playback.CommandName
+		stop     string // the reason of a stop that follows
+		rejected bool   // the player rejects that stop
+		cause    string
+	}{
+		{name: playback.CommandStop, cause: playback.EndCauseAdminStop},
+		{name: playback.CommandPause, cause: playback.EndCauseAdminCommandUnconfirmed},
+		{name: playback.CommandPause, stop: "Too loud", cause: playback.EndCauseAdminStop},
+		{name: playback.CommandPause, stop: "Refused", rejected: true, cause: playback.EndCauseAdminCommandUnconfirmed},
+	} {
+		t.Run(string(tc.name)+tc.stop, func(t *testing.T) {
+			control, _, hub, session := newAdminPlaybackControlTestHandler(t)
+			sequencedLane(t, control, hub, session) // the player never answers
+			ended := make(chan AdminPlaybackHistoryEntry, 1)
+			control.playback.AdminStore = historyChanStore{ended: ended}
+			control.playback.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie-1", Duration: 3600}}
+			in := sequencedInput(session.ID, sequencedCommandA, 1, tc.name)
+			in.Reason, in.DeadlineMS = "House rules", 1
+			note := in.Reason
+			if tc.stop != "" {
+				in.DeadlineMS = 1000
+				if !tc.rejected {
+					note = tc.stop
+				}
+			}
+			if _, err := control.Command(t.Context(), in); err != nil {
+				t.Fatal(err)
+			}
+			if tc.stop != "" {
+				stop := sequencedInput(session.ID, sequencedCommandB, 2, playback.CommandStop)
+				stop.Reason, stop.DeadlineMS = tc.stop, 10000
+				if _, err := control.Command(t.Context(), stop); err != nil {
+					t.Fatal(err)
+				}
+				if tc.rejected {
+					answerAsPlayer(t, control, playback.RealtimeResultStatusRejected)(playback.CommandEnvelope{CommandID: stop.CommandID, SessionID: session.ID})
+				}
+			}
+			select {
+			case entry := <-ended:
+				if want := (playback.StopMetadata{Cause: tc.cause, Note: note}); entry.EndReason != PlaybackEndTerminated || entry.EndMetadata != want {
+					t.Fatalf("end = %s %+v, want terminated %+v", entry.EndReason, entry.EndMetadata, want)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the unanswered command did not end the play")
+			}
+		})
+	}
+}
+
+// historyChanStore is an admin store that hands each history entry to ended.
+type historyChanStore struct {
+	ended chan<- AdminPlaybackHistoryEntry
+}
+
+func (s historyChanStore) RecordHistory(_ context.Context, entry AdminPlaybackHistoryEntry) error {
+	s.ended <- entry
+	return nil
+}
+
+func (historyChanStore) DeleteSession(context.Context, string) error { return nil }

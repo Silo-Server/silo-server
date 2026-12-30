@@ -304,6 +304,25 @@ and `lifecycle_seq`, later ends record that reason, and only the first is announ
 with the history entry as stored. A teardown the client recovers from (an encoder
 exit) is not an end: it records its stretch and announces nothing.
 
+An end can also carry a cause (`end_cause`) and an administrator's note (`end_note`).
+Reason, cause and note belong to one end and are written and replaced together
+(`playbackEnd`):
+
+- For an administrator's end of a native play, cause and note are stored in the
+  attempt's stop receipt by the same compare-and-set that wins the stop. Whichever
+  server finishes it, and the sweep after it, records what the receipt holds. A receipt
+  from an older server has none, and none is recorded.
+- The paused timeout and the no-progress end are named by their stop ids. An ordinary
+  idle expiry has no cause.
+- A play without an attempt row (Jellyfin) takes the cause and note of the end that
+  stops its lifecycle first. When a server that does not hold the play terminates it,
+  that server records the whole end from the shared facts: history, watch history and
+  provider event. A play whose progress the server does not keep, or whose progress
+  policy it cannot read, gets the history row only. The server holding the play only
+  drops its copy.
+- When the attempt could not be read or stopped, another end may have won it, so the
+  administrator's end is recorded without cause or note.
+
 ## Sessions no server holds
 
 A purge of a live row is not an end: the client may continue on another server.
@@ -349,9 +368,11 @@ change, so no play can keep it from the others. For each one this server does no
   position and the listening its reports credited. A row already closed (an end whose
   history write failed, a sign-out, the stale-row cleaner) ends from what it holds.
 
-A Jellyfin copy that saw no progress records no end, because it cannot tell whether
-another server holds the copy that took the play's reports; a Jellyfin play that ends
-before reporting any progress is therefore ended by the sweep, as `expired`.
+A Jellyfin copy that saw no progress records no end but an administrator's, because it
+cannot tell whether another server holds the copy that took the play's reports; a
+Jellyfin play that otherwise ends before reporting any progress is therefore ended by the
+sweep, as `expired`. An administrator's end is recorded at the last position the shared
+state knows.
 
 An end the sweep makes records history from the row the session stored when it
 started, at the last position the attempt knows; a play whose media file left the

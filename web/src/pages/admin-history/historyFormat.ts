@@ -1,8 +1,42 @@
 import { episodeOwnTitle } from "@/lib/episodeCardLabels";
 import type { AdminPlaybackHistoryItem } from "@/api/types";
-import type { Translate } from "@/i18n";
+import type { MessageKey, Translate } from "@/i18n";
 
 import { episodeCode } from "../admin-users/detail/format";
+
+const END_CAUSE_KEYS: Record<string, MessageKey> = {
+  admin_stop: "web.admin.history.endReason.terminated",
+  admin_command_unconfirmed: "web.admin.history.endCause.adminCommandUnconfirmed",
+  paused_timeout: "web.admin.history.endCause.pausedTimeout",
+  no_progress: "web.admin.history.endCause.noProgress",
+};
+
+const END_REASON_KEYS: Record<string, MessageKey> = {
+  stopped: "web.admin.history.endReason.stopped",
+  terminated: "web.admin.history.endReason.terminated",
+  expired: "web.admin.history.endReason.expired",
+  aborted: "web.admin.history.endReason.aborted",
+  replaced: "web.admin.history.endReason.replaced",
+};
+
+/**
+ * How a play ended: its cause when this app knows it, otherwise its end reason.
+ * Null when the server recorded neither.
+ */
+export function endLabel(row: AdminPlaybackHistoryItem, t: Translate): string | null {
+  const key = END_CAUSE_KEYS[row.end_cause ?? ""] ?? END_REASON_KEYS[row.end_reason ?? ""];
+  return key ? t(key) : row.end_reason || null;
+}
+
+/** Whether an administrator or the server cut an unfinished play short. */
+export function wasCutShort(row: AdminPlaybackHistoryItem): boolean {
+  return (
+    !row.completed &&
+    (row.end_reason === "terminated" ||
+      row.end_cause === "paused_timeout" ||
+      row.end_cause === "no_progress")
+  );
+}
 
 export function normalizeMethodKey(playMethod: string): string {
   switch (playMethod) {

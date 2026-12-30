@@ -424,7 +424,7 @@ func TestFinalizeSessionStop_UsesProviderLifecycleSemantics(t *testing.T) {
 				DisableProgressPersistence: tt.disablePersistence,
 				StartedAt:                  time.Now().Add(-time.Minute),
 			}
-			handler.finalizeSessionStopWithResult(context.Background(), session, false, "", tt.reason)
+			handler.finalizeSessionStopWithResult(context.Background(), session, false, "", playbackEnd{Reason: tt.reason})
 
 			if got := len(scrobbler.pauses); got != tt.wantPauseCalls {
 				t.Fatalf("pause calls = %d, want %d", got, tt.wantPauseCalls)

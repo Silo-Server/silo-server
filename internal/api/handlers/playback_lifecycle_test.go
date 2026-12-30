@@ -78,7 +78,7 @@ func TestLifecycleEventsReachAdministratorsOnly(t *testing.T) {
 	mgr.AnnounceStart(context.Background(), session.ID, LifecycleFrontendJellyfin)
 	mgr.ReportPause(context.Background(), session.ID, true)
 	mgr.ReportPause(context.Background(), session.ID, false)
-	if err := h.stopPlaybackSessionByID(context.Background(), session.ID, PlaybackEndStopped); err != nil {
+	if err := h.stopPlaybackSessionByID(context.Background(), session.ID, playbackEnd{Reason: PlaybackEndStopped}); err != nil {
 		t.Fatal(err)
 	}
 

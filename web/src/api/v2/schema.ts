@@ -27911,7 +27911,7 @@ export interface components {
        * @description Delivery acknowledgement deadline in milliseconds; bounded to 10000, default 3000. Ignored by message
        */
       deadline_ms?: number;
-      /** @description Free-form administrator reason. A delivered realtime command carries it as the frame's top-level reason, and a player that supports it shows it with its notice for a stop or terminate */
+      /** @description Free-form administrator reason. A delivered realtime command carries it as the frame's top-level reason, and a player that supports it shows it with its notice for a stop or terminate. When the command ends the play, Playback History keeps it as end_note */
       reason?: string;
       /**
        * Format: int64
@@ -27951,6 +27951,10 @@ export interface components {
       client_ip: boolean;
       /** @description Entries carry device_id and device_platform */
       device_identity: boolean;
+      /** @description Entries carry end_cause and end_note */
+      end_cause?: boolean;
+      /** @description Values end_cause may take */
+      end_cause_values?: string[];
       /** @description Entries carry end_reason */
       end_reason: boolean;
       /** @description Values end_reason may take */
@@ -28015,6 +28019,13 @@ export interface components {
        * @description Media duration when known
        */
       duration_seconds: number | null;
+      /**
+       * @description What ended the attempt, when the server knows more than end_reason says: admin_stop (an administrator stopped or terminated it), admin_command_unconfirmed (the player did not confirm an administrator's pause or resume, so the server ended it), paused_timeout (it stayed paused past the administrator's timeout) or no_progress (it stopped making playback progress). Absent when unknown, for an ordinary client stop or idle expiry, and on rows recorded before it existed. More values can be added; treat an unknown one as absent
+       * @enum {string}
+       */
+      end_cause?: "admin_stop" | "admin_command_unconfirmed" | "paused_timeout" | "no_progress";
+      /** @description The reason the administrator gave with the stop, terminate, pause or resume that ended the attempt; absent without one */
+      end_note?: string;
       /**
        * Format: double
        * @description Position the play ended at, in seconds: how far into the media it got, not how long it was watched. A play resumed partway through ends past its resume point; played_seconds is the watch time
@@ -28543,7 +28554,7 @@ export interface components {
       deadline_ms?: number;
       /** @description Text displayed on the player */
       message: string;
-      /** @description Free-form administrator reason. A delivered realtime command carries it as the frame's top-level reason, and a player that supports it shows it with its notice for a stop or terminate */
+      /** @description Free-form administrator reason. A delivered realtime command carries it as the frame's top-level reason, and a player that supports it shows it with its notice for a stop or terminate. When the command ends the play, Playback History keeps it as end_note */
       reason?: string;
       /**
        * Format: int64
@@ -28579,7 +28590,7 @@ export interface components {
       items: components["schemas"]["AdminPlaybackSummaryItem"][];
     };
     AdminPlaybackTerminateInputBody: {
-      /** @description Free-form administrator reason. A delivered realtime command carries it as the frame's top-level reason, and a player that supports it shows it with its notice for a stop or terminate */
+      /** @description Free-form administrator reason. A delivered realtime command carries it as the frame's top-level reason, and a player that supports it shows it with its notice for a stop or terminate. Playback History keeps it as end_note */
       reason?: string;
     };
     AdminPlaybackTerminateReceipt: {

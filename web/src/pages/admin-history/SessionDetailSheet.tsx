@@ -49,6 +49,7 @@ import {
 } from "../adminActivityPresentation";
 import { getAdaptationReasonsFromCodes } from "../adminActivityReasons";
 import {
+  endLabel,
   formatHistoryDuration,
   historyRowTitle,
   normalizeMethodKey,
@@ -70,14 +71,6 @@ export interface SessionDetailSheetProps {
 }
 
 const EM_DASH = "—";
-
-const END_REASON_KEYS: Record<string, MessageKey> = {
-  stopped: "web.admin.history.endReason.stopped",
-  terminated: "web.admin.history.endReason.terminated",
-  expired: "web.admin.history.endReason.expired",
-  aborted: "web.admin.history.endReason.aborted",
-  replaced: "web.admin.history.endReason.replaced",
-};
 
 const SUBTITLE_DELIVERY_KEYS: Record<string, MessageKey> = {
   embedded: "web.admin.history.detail.subtitlesEmbedded",
@@ -238,12 +231,6 @@ export function SessionDetailSheet({
     : (sourceBitrate ?? EM_DASH);
 
   const subtitleDisplay = session?.subtitle ? formatSessionSubtitle(session.subtitle) : null;
-
-  const endReasonLabel = session?.end_reason
-    ? END_REASON_KEYS[session.end_reason]
-      ? t(END_REASON_KEYS[session.end_reason]!)
-      : session.end_reason
-    : EM_DASH;
 
   const subtitleDeliveryLabel = !session?.subtitle
     ? t("web.admin.history.detail.subtitlesNone")
@@ -524,7 +511,7 @@ export function SessionDetailSheet({
                       ) : null}
                     </dd>
                   </div>
-                  <div>
+                  <div className="col-span-2">
                     <dt className="text-muted-foreground">
                       {t("web.admin.history.detail.field.paused")}
                     </dt>
@@ -534,11 +521,28 @@ export function SessionDetailSheet({
                         : EM_DASH}
                     </dd>
                   </div>
-                  <div>
+                  <div className="col-span-2">
                     <dt className="text-muted-foreground">
                       {t("web.admin.history.detail.field.endReason")}
                     </dt>
-                    <dd className="mt-0.5 font-medium">{endReasonLabel}</dd>
+                    <dd className="mt-0.5 font-medium">
+                      {endLabel(session, t) ?? EM_DASH}
+                      {session.end_cause === "admin_command_unconfirmed" ? (
+                        <div className="text-muted-foreground font-normal">
+                          {t("web.admin.history.endCause.adminCommandUnconfirmedDetail")}
+                        </div>
+                      ) : null}
+                      {session.end_note ? (
+                        <div className="mt-1.5 border-s-2 ps-2 font-normal">
+                          <q
+                            dir="auto"
+                            className="align-with-page block wrap-anywhere whitespace-pre-line"
+                          >
+                            {session.end_note}
+                          </q>
+                        </div>
+                      ) : null}
+                    </dd>
                   </div>
                 </dl>
               </section>

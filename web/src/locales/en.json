@@ -46623,6 +46623,30 @@
       "value": "No playback history"
     }
   ],
+  "web.admin.history.endCause.adminCommandUnconfirmed": [
+    {
+      "type": 0,
+      "value": "Unanswered admin command"
+    }
+  ],
+  "web.admin.history.endCause.adminCommandUnconfirmedDetail": [
+    {
+      "type": 0,
+      "value": "The player didn’t confirm Pause or Resume, so Silo ended the session."
+    }
+  ],
+  "web.admin.history.endCause.noProgress": [
+    {
+      "type": 0,
+      "value": "Playback stopped progressing"
+    }
+  ],
+  "web.admin.history.endCause.pausedTimeout": [
+    {
+      "type": 0,
+      "value": "Paused too long"
+    }
+  ],
   "web.admin.history.endReason.aborted": [
     {
       "type": 0,
@@ -69772,6 +69796,12 @@
       "value": "Terminate"
     }
   ],
+  "web.admin.sessions.playback.action.terminateWithReason": [
+    {
+      "type": 0,
+      "value": "Terminate with reason…"
+    }
+  ],
   "web.admin.sessions.playback.failure.conflictReason": [
     {
       "type": 0,
@@ -69926,6 +69956,46 @@
     {
       "type": 1,
       "value": "id"
+    }
+  ],
+  "web.admin.sessions.playback.terminateDialog.count": [
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    }
+  ],
+  "web.admin.sessions.playback.terminateDialog.description": [
+    {
+      "type": 0,
+      "value": "Ends "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "’s playback now. The viewer may see this reason, and it is kept in Playback History."
+    }
+  ],
+  "web.admin.sessions.playback.terminateDialog.reason": [
+    {
+      "type": 0,
+      "value": "Reason"
+    }
+  ],
+  "web.admin.sessions.playback.terminateDialog.title": [
+    {
+      "type": 0,
+      "value": "Terminate playback"
     }
   ],
   "web.admin.sessions.playback.toast.messageReplayed": [

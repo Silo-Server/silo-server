@@ -63,6 +63,28 @@ func endReasonForStop(sessionID, stopID string) PlaybackEndReason {
 	}
 }
 
+// playbackEnd is why a play ended as history records it.
+type playbackEnd struct {
+	Reason PlaybackEndReason
+	playback.StopMetadata
+}
+
+// endForStop is the end a winning stop records. An administrator's cause and
+// note are the ones its receipt holds; the server's own ends name theirs by
+// their stop id.
+func endForStop(sessionID string, receipt playback.StopReceiptV3) playbackEnd {
+	end := playbackEnd{Reason: endReasonForStop(sessionID, receipt.StopID)}
+	switch receipt.StopID {
+	case adminStopID(sessionID):
+		end.StopMetadata = receipt.StopMetadata
+	case pausedTimeoutStopID(sessionID):
+		end.Cause = playback.EndCausePausedTimeout
+	case stalledStopID(sessionID):
+		end.Cause = playback.EndCauseNoProgress
+	}
+	return end
+}
+
 // serverStopID reports whether stopID is one the server mints for an end it
 // makes itself.
 func serverStopID(sessionID, stopID string) bool {

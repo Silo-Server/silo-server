@@ -50903,6 +50903,30 @@
       "value": "⟦Ñö þļåýƀåçķ ĥîšţöŕý~~~~~~~~⟧"
     }
   ],
+  "web.admin.history.endCause.adminCommandUnconfirmed": [
+    {
+      "type": 0,
+      "value": "⟦Ûñåñšŵéŕéđ åđɱîñ çöɱɱåñđ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.history.endCause.adminCommandUnconfirmedDetail": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé þļåýéŕ đîđñ’ţ çöñƒîŕɱ Þåûšé öŕ Ŕéšûɱé, šö Šîļö éñđéđ ţĥé šéššîöñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.history.endCause.noProgress": [
+    {
+      "type": 0,
+      "value": "⟦Þļåýƀåçķ šţöþþéđ þŕöĝŕéššîñĝ~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.history.endCause.pausedTimeout": [
+    {
+      "type": 0,
+      "value": "⟦Þåûšéđ ţöö ļöñĝ~~~~~~⟧"
+    }
+  ],
   "web.admin.history.endReason.aborted": [
     {
       "type": 0,
@@ -76044,6 +76068,12 @@
       "value": "⟦Ţéŕɱîñåţé~~~~⟧"
     }
   ],
+  "web.admin.sessions.playback.action.terminateWithReason": [
+    {
+      "type": 0,
+      "value": "⟦Ţéŕɱîñåţé ŵîţĥ ŕéåšöñ…~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.sessions.playback.failure.conflictReason": [
     {
       "type": 0,
@@ -76206,6 +76236,54 @@
     {
       "type": 0,
       "value": "~~~⟧"
+    }
+  ],
+  "web.admin.sessions.playback.terminateDialog.count": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": "~~⟧"
+    }
+  ],
+  "web.admin.sessions.playback.terminateDialog.description": [
+    {
+      "type": 0,
+      "value": "⟦Éñđš "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "’š þļåýƀåçķ ñöŵ. Ţĥé ṽîéŵéŕ ɱåý šéé ţĥîš ŕéåšöñ, åñđ îţ îš ķéþţ îñ Þļåýƀåçķ Ĥîšţöŕý.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.sessions.playback.terminateDialog.reason": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéåšöñ~~~⟧"
+    }
+  ],
+  "web.admin.sessions.playback.terminateDialog.title": [
+    {
+      "type": 0,
+      "value": "⟦Ţéŕɱîñåţé þļåýƀåçķ~~~~~~~~⟧"
     }
   ],
   "web.admin.sessions.playback.toast.messageReplayed": [

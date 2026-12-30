@@ -1613,10 +1613,10 @@ func (h *PlaybackHandler) touchSessionActivity(sessionID string) {
 }
 
 // finalizeSessionStopWithResult ends a playback session and reports the
-// history writer's result, which the v2 stop receipt carries. reason is why the
+// history writer's result, which the v2 stop receipt carries. end is why the
 // attempt ended; a system teardown the client can rebuild under the same id
 // passes none.
-func (h *PlaybackHandler) finalizeSessionStopWithResult(ctx context.Context, session *playback.Session, syncNow bool, syncReason string, reason PlaybackEndReason) watchstate.PlaybackStopResult {
+func (h *PlaybackHandler) finalizeSessionStopWithResult(ctx context.Context, session *playback.Session, syncNow bool, syncReason string, end playbackEnd) watchstate.PlaybackStopResult {
 	if h == nil || session == nil || session.ID == "" {
 		return watchstate.PlaybackStopResult{}
 	}
@@ -1625,7 +1625,7 @@ func (h *PlaybackHandler) finalizeSessionStopWithResult(ctx context.Context, ses
 	}
 	h.cancelPlaybackStartSideEffectsV3(ctx, session.ID)
 	h.cleanupStoppedSessionTransport(ctx, session)
-	if reason.userInitiated() || session.TranscodeNodeURL != "" {
+	if end.Reason.userInitiated() || session.TranscodeNodeURL != "" {
 		// A system teardown (a copy-safety stop) leaves the
 		// attempt live for the client's next request to rebuild, as a stream
 		// token would; only a real stop retires the recovery card. A remote
@@ -1634,20 +1634,20 @@ func (h *PlaybackHandler) finalizeSessionStopWithResult(ctx context.Context, ses
 		// session the node refuses.
 		h.deleteSessionRecipeV3(ctx, session.ID)
 	}
-	stopResult := h.recordStoppedSession(ctx, session, reason)
+	stopResult := h.recordStoppedSession(ctx, session, end)
 	if syncNow {
 		h.syncSessionsNow(ctx, syncReason)
 	}
 	return stopResult
 }
 
-func (h *PlaybackHandler) recordStoppedSession(ctx context.Context, session *playback.Session, reason PlaybackEndReason) watchstate.PlaybackStopResult {
+func (h *PlaybackHandler) recordStoppedSession(ctx context.Context, session *playback.Session, end playbackEnd) watchstate.PlaybackStopResult {
 	if session.PreparingParty {
 		return watchstate.PlaybackStopResult{}
 	}
-	stopResult := h.recordStopHistory(ctx, session, reason)
+	stopResult := h.recordStopHistory(ctx, session, end)
 	if stopResult.WatchStateErr == nil {
-		h.notifyStoppedSession(ctx, session, stopResult, reason)
+		h.notifyStoppedSession(ctx, session, stopResult, end.Reason)
 	}
 	return stopResult
 }
@@ -1704,17 +1704,27 @@ func (h *PlaybackHandler) TeardownSession(ctx context.Context, session *playback
 // An aborted or replaced play goes to the admin log only: an abort never
 // wrote watch history, and a replaced play continues under the session that
 // replaced it.
-func (h *PlaybackHandler) recordStopHistory(ctx context.Context, session *playback.Session, reason PlaybackEndReason) watchstate.PlaybackStopResult {
-	if session.PreparingParty || compatCopyWithoutProgress(session) {
+//
+// A Jellyfin copy that never saw progress records only an administrator's
+// end, with what the shared facts know of the play: that end is the play's
+// wherever its reports went, and no other copy would record it.
+func (h *PlaybackHandler) recordStopHistory(ctx context.Context, session *playback.Session, end playbackEnd) watchstate.PlaybackStopResult {
+	if session.PreparingParty {
 		return watchstate.PlaybackStopResult{}
 	}
-	if reason == PlaybackEndAborted || reason == PlaybackEndReplaced {
-		h.recordAdminStopHistory(ctx, session, reason)
+	if compatCopyWithoutProgress(session) {
+		if end.Reason != PlaybackEndTerminated {
+			return watchstate.PlaybackStopResult{}
+		}
+		h.fillFromSharedFacts(ctx, session)
+	}
+	if end.Reason == PlaybackEndAborted || end.Reason == PlaybackEndReplaced {
+		_ = h.recordAdminStopHistory(ctx, session, end)
 		return watchstate.PlaybackStopResult{}
 	}
 	result := h.persistStopAndHistory(ctx, session)
 	if result.WatchStateErr == nil {
-		_ = h.recordAdminStopHistory(ctx, session, reason)
+		_ = h.recordAdminStopHistory(ctx, session, end)
 	}
 	return result
 }
@@ -1744,15 +1754,15 @@ func (h *PlaybackHandler) recordCommittedPlan(ctx context.Context, session *play
 
 // recordAdminStopHistory records a session's end in the admin log; see
 // recordAdminEnd.
-func (h *PlaybackHandler) recordAdminStopHistory(ctx context.Context, session *playback.Session, reason PlaybackEndReason) error {
-	return h.recordAdminEnd(ctx, session, reason, time.Time{})
+func (h *PlaybackHandler) recordAdminStopHistory(ctx context.Context, session *playback.Session, end playbackEnd) error {
+	return h.recordAdminEnd(ctx, session, end, time.Time{})
 }
 
 // recordAdminEnd logs a failed write itself and also returns it, so the
 // lifecycle sweep can hold back its next attempt. subtitleAt is when the
 // session's subtitle was last known, when that is before its end
 // (AdminPlaybackHistoryEntry.SubtitleAt).
-func (h *PlaybackHandler) recordAdminEnd(ctx context.Context, session *playback.Session, reason PlaybackEndReason, subtitleAt time.Time) error {
+func (h *PlaybackHandler) recordAdminEnd(ctx context.Context, session *playback.Session, end playbackEnd, subtitleAt time.Time) error {
 	entry, err := h.buildAdminHistoryEntry(ctx, session)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to build admin history", "component", "api", "session", session.ID, "error", err)
@@ -1761,7 +1771,7 @@ func (h *PlaybackHandler) recordAdminEnd(ctx context.Context, session *playback.
 	if entry == nil || h.AdminStore == nil {
 		return nil
 	}
-	entry.EndReason = reason
+	entry.EndReason, entry.EndMetadata = end.Reason, end.StopMetadata
 	entry.SubtitleAt = subtitleAt
 	// The sweep reads the route facts from the same row as the subtitle.
 	entry.RouteFactsAt = subtitleAt
@@ -1770,7 +1780,7 @@ func (h *PlaybackHandler) recordAdminEnd(ctx context.Context, session *playback.
 	}
 	// An end goes through the session's lifecycle, which announces it;
 	// a teardown the client can recover from records its stretch only.
-	if reason != "" {
+	if end.Reason != "" {
 		if handled, err := h.recordEnd(ctx, session, *entry); handled {
 			return err
 		}
@@ -1841,7 +1851,7 @@ func (h *PlaybackHandler) finalizeSessionAbort(ctx context.Context, session *pla
 		// An abort writes no watch history, but the play happened: the admin
 		// log records it as aborted, unless it is a Jellyfin copy that never
 		// saw it.
-		h.recordStopHistory(ctx, session, claim.reason(session.ID, PlaybackEndAborted))
+		h.recordStopHistory(ctx, session, claim.end(session.ID, playbackEnd{Reason: PlaybackEndAborted}))
 	}
 
 	if h.AdminStore != nil {
@@ -1960,7 +1970,7 @@ func (h *PlaybackHandler) expireSessionCopy(ctx context.Context, session *playba
 	if claim.leased() {
 		ctx = h.withNativeStop(ctx, claim.record, session.ID, claim.receipt)
 	}
-	result := h.finalizeSessionStopWithResult(ctx, session, false, "", PlaybackEndExpired)
+	result := h.finalizeSessionStopWithResult(ctx, session, false, "", claim.end(session.ID, endForStop(session.ID, playback.StopReceiptV3{StopID: stopID})))
 	if result.WatchStateErr == nil {
 		claim.finish(ctx, session.ID, result.HistoryID)
 	}
@@ -2019,7 +2029,7 @@ func (h *PlaybackHandler) handleFinishedSession(ctx context.Context, session *pl
 			observeEndSample(session, time.Now())
 		}
 	}
-	h.recordStopHistory(ctx, session, reason)
+	h.recordStopHistory(ctx, session, playbackEnd{Reason: reason})
 }
 
 // detachedFinisher runs the session manager's finish hooks for a play this

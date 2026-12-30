@@ -292,6 +292,10 @@ keys and credentials. It grants no access to item files, download storage beyond
 its capabilities, logs, API keys, audit records, per-device settings, node
 sessions, or request integrations, settings and routes.
 
+Playback history returns `end_note`, the free text an administrator gave as the
+reason for ending a play, and the `sessions` event channel carries it in
+`session.stopped`.
+
 Five monitored reads withhold details from scoped keys:
 
 - `/admin/system/resources` omits each disk's `path`.

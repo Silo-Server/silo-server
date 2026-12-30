@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -95,6 +96,8 @@ type AdminPlaybackHistoryEntry struct {
 	VideoDecision        *string                                 `json:"video_decision" nullable:"true" enum:"direct,remux,transcode" doc:"How the video stream was delivered when the play ended: direct, remux (copied into a new container), or transcode. Null when unknown"`
 	AudioDecision        *string                                 `json:"audio_decision" nullable:"true" enum:"direct,remux,transcode" doc:"How the audio stream was delivered when the play ended, with the video_decision values. Null when unknown"`
 	EndReason            *string                                 `json:"end_reason" nullable:"true" enum:"stopped,terminated,expired,aborted,replaced" doc:"Why the attempt ended: stopped by the viewer's client, terminated by an administrator, expired after the client went quiet, aborted by the server, or replaced by a new session for the same play (a Jellyfin client switched play method or version). Null when unknown, which includes every attempt recorded before it existed and a server teardown the client never recovered from"`
+	EndCause             *string                                 `json:"end_cause,omitempty" enum:"admin_stop,admin_command_unconfirmed,paused_timeout,no_progress" doc:"What ended the attempt, when the server knows more than end_reason says: admin_stop (an administrator stopped or terminated it), admin_command_unconfirmed (the player did not confirm an administrator's pause or resume, so the server ended it), paused_timeout (it stayed paused past the administrator's timeout) or no_progress (it stopped making playback progress). Absent when unknown, for an ordinary client stop or idle expiry, and on rows recorded before it existed. More values can be added; treat an unknown one as absent"`
+	EndNote              *string                                 `json:"end_note,omitempty" doc:"The reason the administrator gave with the stop, terminate, pause or resume that ended the attempt; absent without one"`
 	Subtitle             NullableObject[PlaybackSessionSubtitle] `json:"subtitle" doc:"The subtitle the play's plan delivered when it ended, in the live session row's shape; null when it showed none, for a Jellyfin-protocol or Audiobookshelf play, and on rows recorded before the server kept it"`
 	LifecycleSeq         *int64                                  `json:"lifecycle_seq" nullable:"true" doc:"Sequence number of the end this row records on the sessions channel: higher than every earlier number for the session, so the row supersedes any live row or session.* event with a lower one. Null on rows recorded before lifecycle numbers existed"`
 
@@ -163,6 +166,8 @@ type AdminPlaybackHistoryCapabilities struct {
 	StreamDecisions  bool     `json:"stream_decisions" doc:"Entries carry video_decision and audio_decision"`
 	EndReason        bool     `json:"end_reason" doc:"Entries carry end_reason"`
 	EndReasonValues  []string `json:"end_reason_values" doc:"Values end_reason may take"`
+	EndCause         bool     `json:"end_cause,omitempty" doc:"Entries carry end_cause and end_note"`
+	EndCauseValues   []string `json:"end_cause_values,omitempty" doc:"Values end_cause may take"`
 	LifecycleSeq     bool     `json:"lifecycle_seq" doc:"Entries carry lifecycle_seq"`
 	RouteFacts       bool     `json:"route_facts" doc:"Entries carry delivered route facts, adaptation reasons, and joined source file specs"`
 	RichFilters      bool     `json:"rich_filters" doc:"The list accepts search, play_method, device_platform, client_name, source_video_codec, subtitle_burn_in, stream_location, adaptation_reason, library_id, started_after and started_before"`
@@ -196,6 +201,8 @@ func registerAdminPlaybackHistory(reg *Registry) {
 		out.Body.ClientBuild = available
 		out.Body.StreamDecisions = available
 		out.Body.EndReason = available
+		out.Body.EndCause = available
+		out.Body.EndCauseValues = slices.Clone(playback.EndCauses)
 		out.Body.LifecycleSeq = available
 		out.Body.RouteFacts = available
 		out.Body.RichFilters = available
@@ -361,6 +368,7 @@ func adminPlaybackHistoryEntryOf(row handlers.AdminPlaybackHistoryRow) AdminPlay
 		Origin:     string(playback.NormalizePlayOrigin(row.Origin)),
 		ClientName: row.ClientName, ClientVersion: row.ClientVersion, ClientBuild: row.ClientBuild,
 		VideoDecision: row.VideoDecision, AudioDecision: row.AudioDecision, EndReason: row.EndReason,
+		EndCause: row.EndCause, EndNote: row.EndNote,
 		LifecycleSeq: row.LifecycleSeq, Subtitle: playbackSessionSubtitleOf(row.Subtitle),
 		RouteFactsRecorded: row.RouteFactsRecorded, TargetVideoCodec: row.TargetVideoCodec,
 		TargetResolution: row.TargetResolution, TargetAudioCodec: row.TargetAudioCodec,

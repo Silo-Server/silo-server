@@ -237,3 +237,26 @@ func TestNodeMediaCountsForJellyfinPlays(t *testing.T) {
 		})
 	}
 }
+
+// TestJellyfinPositionTimeStartsAtItsFirstReport keeps a copy that saw no
+// report from claiming to know the position: the shared live row keeps the
+// newest one.
+func TestJellyfinPositionTimeStartsAtItsFirstReport(t *testing.T) {
+	m := NewSessionManager(0, 0)
+	started, err := m.StartSessionWithContext(WithClientInfo(t.Context(), ClientInfo{IsCompat: true}), 1, "p", 100, PlayDirect, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rebuilt := m.RegisterReconstructed(&Session{ID: "rebuilt", UserID: 1, ProfileID: "p", IsJellyfinCompat: true})
+	for _, id := range []string{started.ID, rebuilt.ID} {
+		if s, err := m.GetSession(id); err != nil || !s.PositionAt.IsZero() {
+			t.Fatalf("before a report: position time = %v, %v; want none", s.PositionAt, err)
+		}
+		if err := m.UpdateProgress(id, 0, true); err != nil {
+			t.Fatal(err)
+		}
+		if s, err := m.GetSession(id); err != nil || s.PositionAt.IsZero() {
+			t.Fatalf("after a report at zero: position time = %v, %v; want the report's", s.PositionAt, err)
+		}
+	}
+}

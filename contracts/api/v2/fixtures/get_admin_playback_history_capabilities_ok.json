@@ -1,5 +1,5 @@
 {
-  "revision": "457c09040b731acaf93aad08ecc138c0bc3209d88790ee66fdcb2350ae3c814f",
+  "revision": "f8cf948fcfc6402fc00426e54fc6b0b613629f94145370fa40c7bb4ce111bb2b",
   "state": "available",
   "allowed": true,
   "available": true,
@@ -17,6 +17,13 @@
     "expired",
     "aborted",
     "replaced"
+  ],
+  "end_cause": true,
+  "end_cause_values": [
+    "admin_stop",
+    "admin_command_unconfirmed",
+    "paused_timeout",
+    "no_progress"
   ],
   "lifecycle_seq": true,
   "route_facts": true,

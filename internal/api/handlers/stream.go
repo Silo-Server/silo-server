@@ -858,7 +858,7 @@ func (h *StreamHandler) abortPlaybackSession(ctx context.Context, session *playb
 	if finisher, ok := h.sessionMgr.(detachedFinisher); ok && claim.owned {
 		snapshot := *session
 		claim.applyAccepted(&snapshot)
-		finisher.FinishDetached(playback.WithEndReason(ctx, string(claim.reason(session.ID, PlaybackEndAborted))), snapshot)
+		finisher.FinishDetached(playback.WithEndReason(ctx, string(claim.end(session.ID, playbackEnd{Reason: PlaybackEndAborted}).Reason)), snapshot)
 		claim.finish(ctx, session.ID, "")
 	}
 	deleteSessionRecipeV3(ctx, h.SessionRecipeStore, session.ID)

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -767,7 +768,7 @@ func nativeTerminateRaceCases(t *testing.T) []nativeEndRaceCase {
 			if err := f.manager.StopSession(f.session.ID); err != nil {
 				t.Fatal(err)
 			}
-			if err := f.handler.endSessionAsAdmin(context.Background(), f.session.ID); err != nil {
+			if err := f.handler.endSessionAsAdmin(context.Background(), f.session.ID, playback.StopMetadata{}); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -779,7 +780,7 @@ func nativeTerminateRaceCases(t *testing.T) []nativeEndRaceCase {
 				t.Fatal(err)
 			}
 			f.handler.PlanStoreV3 = &lostClaimReplyPlanStoreV3{MemoryPlanStoreV3: memory}
-			if err := f.handler.endSessionAsAdmin(context.Background(), f.session.ID); err != nil {
+			if err := f.handler.endSessionAsAdmin(context.Background(), f.session.ID, playback.StopMetadata{}); err != nil {
 				t.Fatal(err)
 			}
 			// The end is finalized: a later stop replays it and writes nothing.
@@ -1096,4 +1097,53 @@ func (s *failingReadsPlanStoreV3) GetAttempt(ctx context.Context, sessionID stri
 	}
 	s.okReads--
 	return s.MemoryPlanStoreV3.GetAttempt(ctx, sessionID)
+}
+
+// brokenAttemptStoreV3 fails attempt reads, or the stop itself.
+type brokenAttemptStoreV3 struct {
+	*playback.MemoryPlanStoreV3
+	readFails bool
+}
+
+func (s brokenAttemptStoreV3) GetAttempt(ctx context.Context, sessionID string) (*playback.AttemptRecordV3, error) {
+	if s.readFails {
+		return nil, errors.New("read failed")
+	}
+	return s.MemoryPlanStoreV3.GetAttempt(ctx, sessionID)
+}
+
+func (brokenAttemptStoreV3) StopAttemptWithMetadata(context.Context, string, string, *playback.ProgressSampleV3, playback.StopMetadata) (playback.StopReceiptV3, bool, error) {
+	return playback.StopReceiptV3{}, false, errors.New("reply lost")
+}
+
+// TestAdminEndWithUnknownWinnerRecordsNoCause: when the attempt could not be
+// read or stopped, another end may already have won it, so neither a terminate
+// nor a confirmed stop may claim its cause.
+func TestAdminEndWithUnknownWinnerRecordsNoCause(t *testing.T) {
+	meta := playback.AdminStopMetadata(playback.EndCauseAdminStop, "House rules")
+	for name, end := range map[string]func(f *playbackServiceFixture) error{
+		"terminate": func(f *playbackServiceFixture) error {
+			return f.handler.endSessionAsAdmin(context.Background(), f.session.ID, meta)
+		},
+		"confirmed stop": func(f *playbackServiceFixture) error {
+			f.handler.recordRealtimeStoppedSession(context.Background(), f.session, meta)
+			return nil
+		},
+	} {
+		for _, readFails := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/readFails=%v", name, readFails), func(t *testing.T) {
+				f := newPlaybackServiceFixture(t)
+				admin := &recordingPlaybackAdminStore{}
+				f.handler.AdminStore = admin
+				f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie-1", Duration: 3600}}
+				f.handler.PlanStoreV3 = brokenAttemptStoreV3{MemoryPlanStoreV3: f.handler.PlanStoreV3.(*playback.MemoryPlanStoreV3), readFails: readFails}
+				if err := end(f); err != nil {
+					t.Fatal(err)
+				}
+				if len(admin.history) != 1 || admin.history[0].EndReason != PlaybackEndTerminated || admin.history[0].EndMetadata != (playback.StopMetadata{}) {
+					t.Fatalf("admin history = %+v, want one terminated row without a cause", admin.history)
+				}
+			})
+		}
+	}
 }

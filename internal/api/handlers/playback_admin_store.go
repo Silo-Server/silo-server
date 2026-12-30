@@ -83,6 +83,8 @@ type AdminPlaybackHistoryEntry struct {
 	// EndReason is why this finalization ended the attempt; empty records
 	// none.
 	EndReason PlaybackEndReason
+	// EndMetadata is EndReason's cause and note.
+	EndMetadata playback.StopMetadata
 	// Subtitle is the subtitle the session's plan delivered when the play
 	// ended; nil when it showed none. The one known later (SubtitleAt)
 	// decides it, whatever position the play ended at: a play can seek
@@ -243,14 +245,14 @@ func historyBatch(entry AdminPlaybackHistoryEntry) *pgx.Batch {
 			 routing_execution, routing_execution_node_id, routing_egress, routing_egress_node_id,
 			 route_facts_recorded, effective_media_file_id, audio_track_index,
 			 routing_execution_node_name, routing_egress_node_name, subtitle_at, route_facts_at, client_build,
-			 media_transport)
+			 media_transport, end_cause, end_note)
 		VALUES ($1, $2, $3, $4, `+target+`, $6, $7, $8, $9, $10, $11, $12, $13::inet, $14, $15, $16, $17, $18, $19,
 			$20, $21, $22, $23, $24, $25, $26::text, CASE WHEN $26::text IS NOT NULL THEN $9::timestamptz END, $27,
 			$28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45,
 			$46, $47,
 			COALESCE(NULLIF(BTRIM($48::text), ''), (SELECT NULLIF(BTRIM(name), '') FROM stream_nodes WHERE id = $42)),
 			COALESCE(NULLIF(BTRIM($49::text), ''), (SELECT NULLIF(BTRIM(name), '') FROM stream_nodes WHERE id = $44)),
-			$50::timestamptz, CASE WHEN $45 THEN $51::timestamptz END, $52, $53)
+			$50::timestamptz, CASE WHEN $45 THEN $51::timestamptz END, $52, $53, $54, $55)
 		ON CONFLICT (session_id) DO UPDATE SET
 			play_method = CASE WHEN `+routeSnapshotReplace+` AND EXCLUDED.play_method <> ''
 				THEN EXCLUDED.play_method ELSE admin_playback_history.play_method END,
@@ -366,6 +368,8 @@ func historyBatch(entry AdminPlaybackHistoryEntry) *pgx.Batch {
 		entry.routeFactsAt(),
 		nullableString(entry.ClientBuild),
 		nullableString(entry.MediaTransport),
+		nullableString(entry.EndMetadata.Cause),
+		nullableString(entry.EndMetadata.Note),
 	)
 	queueHistoryFacts(batch, entry)
 	return batch
@@ -474,6 +478,22 @@ func (s *PGPlaybackAdminStore) SessionWatch(ctx context.Context, sessionID strin
 		return playback.WatchTime{}, false, fmt.Errorf("decoding saved watch time: %w", err)
 	}
 	return watch, watch.Measured, nil
+}
+
+// SessionKeepsProgress reports whether a live session started with its
+// progress persisted. It is false when that is unknown. A stopped row counts
+// as unknown: one an end inserted before the start holds only the column's
+// default.
+func (s *PGPlaybackAdminStore) SessionKeepsProgress(ctx context.Context, sessionID string) (keeps bool, err error) {
+	id := lifecycleIDParam(sessionID)
+	if s == nil || s.pool == nil || id == nil {
+		return false, nil
+	}
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM playback_session_lifecycle
+		WHERE session_id = $1 AND state <> 'stopped' AND NOT progress_persistence_disabled)`, id).Scan(&keeps); err != nil {
+		return false, fmt.Errorf("reading a session's progress policy: %w", err)
+	}
+	return keeps, nil
 }
 
 // nullableJSON stores an absent document as NULL.
@@ -615,6 +635,8 @@ func queueHistoryFacts(batch *pgx.Batch, entry AdminPlaybackHistoryEntry) {
 			audio_decision = CASE WHEN `+backfillRoute+` THEN $7 ELSE COALESCE(audio_decision, $7) END,
 			end_reason = CASE WHEN `+laterReason+` THEN $8 ELSE end_reason END,
 			end_reason_at = CASE WHEN `+laterReason+` THEN $9::timestamptz ELSE end_reason_at END,
+			end_cause = CASE WHEN `+laterReason+` THEN $38 ELSE end_cause END,
+			end_note = CASE WHEN `+laterReason+` THEN $39 ELSE end_note END,
 			target_video_codec = CASE WHEN `+backfillRoute+` THEN $10 ELSE target_video_codec END,
 			target_resolution = CASE WHEN `+backfillRoute+` THEN $11 ELSE target_resolution END,
 			target_audio_codec = CASE WHEN `+backfillRoute+` THEN $12 ELSE target_audio_codec END,
@@ -650,7 +672,8 @@ func queueHistoryFacts(batch *pgx.Batch, entry AdminPlaybackHistoryEntry) {
 			OR (client_build IS NULL AND $36::text IS NOT NULL)
 			OR (video_decision IS NULL AND $6::text IS NOT NULL)
 			OR (audio_decision IS NULL AND $7::text IS NOT NULL)
-			OR (`+laterReason+` AND (end_reason IS DISTINCT FROM $8 OR end_reason_at IS DISTINCT FROM $9::timestamptz))
+			OR (`+laterReason+` AND (end_reason IS DISTINCT FROM $8 OR end_reason_at IS DISTINCT FROM $9::timestamptz
+				OR end_cause IS DISTINCT FROM $38::text OR end_note IS DISTINCT FROM $39::text))
 			OR `+backfillRoute+`
 			OR (`+laterSubtitle+` AND (subtitle IS DISTINCT FROM $32::jsonb OR subtitle_at IS DISTINCT FROM $33::timestamptz)))
 	`,
@@ -691,5 +714,7 @@ func queueHistoryFacts(batch *pgx.Batch, entry AdminPlaybackHistoryEntry) {
 		nullableString(entry.Origin),
 		nullableString(entry.ClientBuild),
 		nullableString(entry.MediaTransport),
+		nullableString(entry.EndMetadata.Cause),
+		nullableString(entry.EndMetadata.Note),
 	)
 }

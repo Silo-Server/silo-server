@@ -3213,6 +3213,10 @@ export interface AdminPlaybackHistoryItem {
   video_decision?: "direct" | "remux" | "transcode" | null;
   audio_decision?: "direct" | "remux" | "transcode" | null;
   end_reason?: "stopped" | "terminated" | "expired" | "aborted" | "replaced" | null;
+  /** What ended the play, when the server knows. Newer servers may add values. */
+  end_cause?: string | null;
+  /** The reason an administrator gave for ending it. */
+  end_note?: string | null;
   series_title: string;
   season_number: number | null;
   episode_number: number | null;

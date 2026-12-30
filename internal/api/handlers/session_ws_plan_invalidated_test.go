@@ -36,7 +36,7 @@ func TestRealtimeRejectedPlanInvalidationStopsSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("StartSession: %v", err)
 	}
-	handler.rememberRealtimeCommand("cmd-1", session.ID, playback.CommandPlanInvalidated)
+	handler.rememberRealtimeCommand("cmd-1", session.ID, playback.CommandPlanInvalidated, "")
 
 	if err := handler.handleRealtimeClientMessage(nil, session.ID,
 		realtimeResultMessage(t, session.ID, "cmd-1", playback.RealtimeResultStatusRejected)); err != nil {
@@ -69,7 +69,7 @@ func TestRealtimeResultForOtherSessionCommandLeavesTrackerArmed(t *testing.T) {
 		t.Fatal("StartSession returned colliding session IDs, want distinct sessions")
 	}
 
-	handler.rememberRealtimeCommand("cmd-1", sessionB.ID, playback.CommandPlanInvalidated)
+	handler.rememberRealtimeCommand("cmd-1", sessionB.ID, playback.CommandPlanInvalidated, "")
 	fired := make(chan struct{})
 	handler.CommandTracker.Track("cmd-1", 20*time.Millisecond, func() { close(fired) })
 

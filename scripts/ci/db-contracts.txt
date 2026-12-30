@@ -589,6 +589,9 @@
 # history window is inclusive below and exclusive above.
 ./internal/api/handlers TestAdminPlaybackHistoryFactsDB
 ./internal/api/handlers TestPlaybackLifecycleTransitionsDB
+# The cause and note of the end that won reach history whoever records it.
+./internal/api/handlers TestPlaybackEndCauseDB
+./internal/api/handlers TestJellyfinAdminEndCauseDB
 ./internal/api/handlers TestPreparedPartyActivationDB
 ./internal/api/handlers TestConfirmedPauseLifecycleDB
 ./internal/api/handlers TestLifecycleSweepSelectsWhatItCanEndDB

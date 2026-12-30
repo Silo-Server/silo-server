@@ -58,7 +58,8 @@ type lifecycleCandidate struct {
 	attemptLive  bool
 	finalized    bool
 	noSample     bool
-	stopID       string
+	// stop is the stop id, cause and note of the attempt's receipt.
+	stop playback.StopReceiptV3
 	// reported is an Audiobookshelf play a client only reports; the rest is
 	// its row, which the end records.
 	reported          bool
@@ -179,6 +180,7 @@ func loadLifecycleCandidates(ctx context.Context, pool *pgxpool.Pool, now time.T
 					AND NOT COALESCE((a.last_sample->>'is_paused')::boolean, FALSE)
 					AND (lc.frontend <> 'native' OR (lc.state = 'playing' AND lc.updated_at <= NOW() - $10::interval)) AS stalled,
 				a.last_sample IS NULL AS no_sample, COALESCE((a.stop_receipt->>'finalized')::boolean, FALSE) AS finalized, COALESCE(a.stop_receipt->>'stop_id', '') AS stop_id,
+				COALESCE(a.stop_receipt->>'cause', '') AS stop_cause, COALESCE(a.stop_receipt->>'note', '') AS stop_note,
 				r.id IS NOT NULL AS reported, r.id IS NOT NULL AND r.closed_at IS NULL AS reported_open,
 				COALESCE(r.current_position_seconds, 0) AS reported_position, COALESCE(r.time_listening_seconds, 0)::double precision AS reported_listening,
 				COALESCE(r.started_at, lc.started_at) AS reported_started_at, COALESCE(r.last_sync_at, lc.updated_at) AS reported_last_sync
@@ -191,7 +193,7 @@ func loadLifecycleCandidates(ctx context.Context, pool *pgxpool.Pool, now time.T
 		)
 		-- Only rows the sweep can act on now: an attempt someone stopped, a
 		-- native or Jellyfin play without playback progress, or a session idle past its grace.
-		SELECT session_id::text, frontend, user_id, profile_id, paused, activity, stalled, attempt_found, attempt_live, no_sample, finalized, stop_id,
+		SELECT session_id::text, frontend, user_id, profile_id, paused, activity, stalled, attempt_found, attempt_live, no_sample, finalized, stop_id, stop_cause, stop_note,
 			reported, reported_open, reported_position, reported_listening, reported_started_at, reported_last_sync
 		FROM live
 		WHERE ((attempt_found AND NOT attempt_live)
@@ -211,7 +213,7 @@ func loadLifecycleCandidates(ctx context.Context, pool *pgxpool.Pool, now time.T
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (lifecycleCandidate, error) {
 		var c lifecycleCandidate
 		err := row.Scan(&c.sessionID, &c.frontend, &c.userID, &c.profileID, &c.paused, &c.activity, &c.stalled,
-			&c.attemptFound, &c.attemptLive, &c.noSample, &c.finalized, &c.stopID,
+			&c.attemptFound, &c.attemptLive, &c.noSample, &c.finalized, &c.stop.StopID, &c.stop.Cause, &c.stop.Note,
 			&c.reported, &c.reportedOpen, &c.reportedPosition, &c.reportedListening, &c.reportedStartedAt, &c.reportedLastSync)
 		return c, err
 	})
@@ -233,9 +235,9 @@ func (h *PlaybackHandler) sweepLifecycleCandidate(ctx context.Context, pool *pgx
 		// (its writer failed, or ended before the upgrade): record it now.
 		// The start offset alone cannot establish completion on a retry.
 		if c.noSample {
-			ctx = h.withNativeStop(ctx, nil, c.sessionID, playback.StopReceiptV3{StopID: c.stopID})
+			ctx = h.withNativeStop(ctx, nil, c.sessionID, c.stop)
 		}
-		h.endLifecycleFromFacts(ctx, pool, c.sessionID, endReasonForStop(c.sessionID, c.stopID), now)
+		h.endLifecycleFromFacts(ctx, pool, c.sessionID, endForStop(c.sessionID, c.stop), now)
 	case c.frontend == LifecycleFrontendJellyfin:
 		h.expireIdleJellyfinSession(ctx, pool, c, delivered, idleBefore, now)
 	case c.reported:
@@ -244,11 +246,11 @@ func (h *PlaybackHandler) sweepLifecycleCandidate(ctx context.Context, pool *pgx
 		}
 	case c.frontend == LifecycleFrontendABS:
 		if c.activity.Before(now.Add(-lifecycleABSGrace)) {
-			h.endLifecycleFromFacts(ctx, pool, c.sessionID, PlaybackEndExpired, now)
+			h.endLifecycleFromFacts(ctx, pool, c.sessionID, playbackEnd{Reason: PlaybackEndExpired}, now)
 		}
 	case c.activity.Before(idleBefore):
 		// A native session whose attempt is gone (expired and cleaned up).
-		h.endLifecycleFromFacts(ctx, pool, c.sessionID, PlaybackEndExpired, now)
+		h.endLifecycleFromFacts(ctx, pool, c.sessionID, playbackEnd{Reason: PlaybackEndExpired}, now)
 	}
 }
 
@@ -383,7 +385,8 @@ func (h *PlaybackHandler) expireIdleJellyfinSession(ctx context.Context, pool *p
 	if delivered.Media.After(idleBefore) {
 		return
 	}
-	if !c.stalled && (c.activity.After(idleBefore) || delivered.Contact.After(idleBefore)) {
+	inContact := c.activity.After(idleBefore) || delivered.Contact.After(idleBefore)
+	if inContact && !c.stalled {
 		return
 	}
 	claimer, ok := h.sessionMgr.(interface {
@@ -392,22 +395,39 @@ func (h *PlaybackHandler) expireIdleJellyfinSession(ctx context.Context, pool *p
 	if !ok {
 		return
 	}
-	claimed, configured, err := claimer.ClaimCompatExpiry(ctx, []playback.SessionExpiryCandidate{{
-		Session:        playback.Session{ID: c.sessionID, UserID: c.userID, ProfileID: c.profileID},
-		InactiveBefore: idleBefore,
-		ByProgress:     c.stalled,
-	}})
+	claim := func(byProgress bool) (bool, error) {
+		claimed, configured, err := claimer.ClaimCompatExpiry(ctx, []playback.SessionExpiryCandidate{{
+			Session:        playback.Session{ID: c.sessionID, UserID: c.userID, ProfileID: c.profileID},
+			InactiveBefore: idleBefore,
+			ByProgress:     byProgress,
+		}})
+		return !configured || claimed[c.sessionID], err
+	}
+	// As for a native play, one whose client went quiet too is an ordinary
+	// idle expiry, whatever its progress. A client's pings reach only the
+	// play's own row, so the claim decides whether it went quiet. One still
+	// in contact can end for its missing progress.
+	end := playbackEnd{Reason: PlaybackEndExpired}
+	var claimed bool
+	var err error
+	if !inContact {
+		claimed, err = claim(false)
+	}
+	if err == nil && !claimed && c.stalled {
+		end.Cause = playback.EndCauseNoProgress
+		claimed, err = claim(true)
+	}
 	if err != nil {
 		slog.WarnContext(ctx, "lifecycle sweep could not claim a Jellyfin expiry", "component", "api", "session", c.sessionID, "error", err)
 		return
 	}
-	if configured && !claimed[c.sessionID] {
+	if !claimed {
 		// Media or a report arrived, and the play goes on. It is not recorded
 		// here: activity_at is the play's progress, which a report alone may
 		// not show, and the server that saw any progress saves it.
 		return
 	}
-	h.endLifecycleFromFacts(ctx, pool, c.sessionID, PlaybackEndExpired, now)
+	h.endLifecycleFromFacts(ctx, pool, c.sessionID, end, now)
 }
 
 // endLifecycleFromFacts records the end of a session nothing richer is left
@@ -420,8 +440,8 @@ func (h *PlaybackHandler) expireIdleJellyfinSession(ctx context.Context, pool *p
 // full grace before the next try instead of failing every sweep. (A session
 // whose attempt is stopped is selected regardless of activity until the
 // attempt row expires.)
-func (h *PlaybackHandler) endLifecycleFromFacts(ctx context.Context, pool *pgxpool.Pool, sessionID string, reason PlaybackEndReason, now time.Time) {
-	h.endLifecycleWith(ctx, pool, sessionID, reason, now, nil)
+func (h *PlaybackHandler) endLifecycleFromFacts(ctx context.Context, pool *pgxpool.Pool, sessionID string, end playbackEnd, now time.Time) {
+	h.endLifecycleWith(ctx, pool, sessionID, end, now, nil)
 }
 
 // endReportedPlay ends an Audiobookshelf play a client only reported, once
@@ -447,7 +467,7 @@ func (h *PlaybackHandler) endReportedPlay(ctx context.Context, pool *pgxpool.Poo
 			return
 		}
 	}
-	h.endLifecycleWith(ctx, pool, c.sessionID, PlaybackEndExpired, now, func(session *playback.Session) {
+	h.endLifecycleWith(ctx, pool, c.sessionID, playbackEnd{Reason: PlaybackEndExpired}, now, func(session *playback.Session) {
 		// The start row holds the position the play began at; a seek since
 		// would make it differ from the end position less the listening.
 		start := session.Position
@@ -459,7 +479,7 @@ func (h *PlaybackHandler) endReportedPlay(ctx context.Context, pool *pgxpool.Poo
 
 // endLifecycleWith is endLifecycleFromFacts with the session's facts
 // completed by fill, when it is not nil.
-func (h *PlaybackHandler) endLifecycleWith(ctx context.Context, pool *pgxpool.Pool, sessionID string, reason PlaybackEndReason, now time.Time, fill func(*playback.Session)) {
+func (h *PlaybackHandler) endLifecycleWith(ctx context.Context, pool *pgxpool.Pool, sessionID string, end playbackEnd, now time.Time, fill func(*playback.Session)) {
 	var session *playback.Session
 	var fromLiveRow bool
 	var err error
@@ -506,7 +526,7 @@ func (h *PlaybackHandler) endLifecycleWith(ctx context.Context, pool *pgxpool.Po
 		// credits its own listening instead.
 		session.Watch.Restore(watch)
 	}
-	if err := h.recordAdminEnd(ctx, session, reason, subtitleAt); err != nil {
+	if err := h.recordAdminEnd(ctx, session, end, subtitleAt); err != nil {
 		backOffLifecycleEnd(ctx, pool, sessionID, now)
 	}
 }

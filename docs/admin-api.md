@@ -2561,12 +2561,27 @@ stop, close or abort handled by a server that did not hold the session's live co
 that row takes the start time, client and device from the shared live row when one is
 left. The one exception is a Jellyfin session copy that never reported progress: it may
 only have served media while another copy took the play's reports, so it leaves the row
-to that copy and records nothing. A play whose media file left the catalog before the end
-was recorded still gets its row, without the item and duration only the file gave. When
+to that copy and records nothing, unless an administrator ended the play. A play whose
+media file left the catalog before the end was recorded still gets its row, without the item and duration only the file gave. When
 an attempt is finalized more than once (copies on several servers, a retried stop), the
 end that stopped the session's lifecycle first sets the reason, and `lifecycle_seq` is
 that end's sequence number on the sessions channel (null on rows recorded before
-lifecycle numbers existed). `subtitle` is the subtitle the play's plan delivered when it
+lifecycle numbers existed).
+
+`end_cause` and `end_note` say more about that same end and never come from another
+one. `end_cause` is `admin_stop` (an administrator stopped or terminated the play),
+`admin_command_unconfirmed` (the player did not confirm an administrator's pause or
+resume in time, so the server ended the play), `paused_timeout` (it stayed paused past
+the administrator's timeout) or `no_progress` (it stopped making playback progress).
+More values can be added; treat an unknown one as absent. `end_note` is the `reason` the
+administrator gave with that command, without control bytes the database refuses and
+without surrounding whitespace. Neither names the administrator. API keys with
+`admin:monitor:read` read both. Both are absent when
+unknown: for an ordinary client stop or idle expiry, on rows recorded before they
+existed, when an older server recorded the end, and when the server could not tell which
+of several ends came first.
+
+`subtitle` is the subtitle the play's plan delivered when it
 ended, in the live session rows' shape, or null when it showed none. Of several
 finalizations, the one that ended latest decides it, even one that did not get further
 into the play, and a subtitle change on its own never moves `ended_at`. When the lifecycle
@@ -2578,9 +2593,9 @@ is also null for a server teardown the client never recovered from (an encoder e
 
 `GET /api/v2/admin/playback-history/capabilities` reports `available`, `ended_before`,
 `watch_measurement`, `client_ip`, `device_identity`, `client_identity`, `client_build`,
-`stream_decisions`, `end_reason`, `end_reason_values`, `lifecycle_seq`, `route_facts`,
-`rich_filters`, `session_detail`, `series_filter` and `media_transport`, for feature
-detection.
+`stream_decisions`, `end_reason`, `end_reason_values`, `end_cause` (which covers
+`end_note`), `end_cause_values`, `lifecycle_seq`, `route_facts`, `rich_filters`,
+`session_detail`, `series_filter` and `media_transport`, for feature detection.
 
 Additional optional query parameters filter `GET /api/v2/admin/playback-history` (and are
 bound into the cursor alongside the original filters): `search`, `play_method`
@@ -3141,9 +3156,10 @@ client that shows a moving position extrapolates between reads: while
 `position_updated_at`. The web admin caps that at 60 seconds past the
 observation and at the file's duration, so a stalled or vanished player stops
 advancing. The field is absent when the server has no observation time: for a
-session listed from its lifecycle row, and for a row whose position was observed
-before the session's last pause or resume, which the live sync has not caught up
-with yet. A client then shows `position_seconds` as is. A client
+session listed from its lifecycle row, for a Jellyfin play whose client has not
+reported a position yet, and for a row whose position was observed before the
+session's last pause or resume, which the live sync has not caught up with yet.
+A client then shows `position_seconds` as is. A client
 that applies a `session.paused` or `session.resumed` event to a row it already
 holds takes the position and `position_updated_at` from the event's `session`
 when the event has a time. Otherwise it drops `position_updated_at` until its
@@ -3352,6 +3368,10 @@ top-level `reason`, and a player that supports it shows it with its notice
 for a stop (and for a terminate, below); a message's text and title travel in the frame's payload,
 which omits `title` when none was given
 ([control socket](architecture/playback-protocol-v3.md#25-session-liveness)).
+When the command ends the play, Playback History keeps `reason` as `end_note`: a stop,
+and a pause or resume the player did not confirm. It does not when the player's own
+stop is recorded first, which can happen while the player carries out an administrator's
+stop: the play then shows as `stopped`, without `end_cause` and `end_note`.
 
 The server keeps one ledger per playback session in the process that serves
 the session's realtime lane. With several API replicas, a command that reaches
@@ -3472,14 +3492,18 @@ With several API replicas, a terminate that reaches a replica without the
 session succeeds when it retired a transcode or remux play. The replica holding
 the session then stops serving the play's HLS when it next reads the play's
 row, which it tries every five seconds. It keeps its session copy and
-transcode until its idle sweep reaps them, lets a progressive remux
-already in flight run to its end, and records the play as expired, not as
-ended by an administrator. A stop command for a Jellyfin play still answers
+transcode until its idle sweep reaps them, and lets a progressive remux
+already in flight run to its end. Playback History records the play as ended
+by an administrator at the time of the terminate, at the last position the
+holding replica synced, up to 15 seconds old. That record is best effort: if
+the server stops or the write fails after it ended the play, the play still
+ends, but history later shows it as expired, without `end_cause` and
+`end_note`. A stop command for a Jellyfin play still answers
 `404` on a replica without the session. Ending a session does not revoke the
 sign-in, so the viewer can start a new play.
 
 The JSON body is required (`{}` when there is no reason) and carries an optional
-`reason`. The `200` receipt carries
+`reason`, which Playback History keeps as `end_note`. The `200` receipt carries
 `session_id`, `authority_revoked`, `already_revoked`, `durable_state`,
 `client_notified`, `delivery` (`dispatched`, `unavailable`, `failed`, `none`)
 and `command_id` when a dismissal was issued. `durable_state` reports `stopped`:

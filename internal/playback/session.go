@@ -130,7 +130,9 @@ type Session struct {
 	Position float64
 	// PositionAt is when Position was last observed or the pause state last
 	// changed. While playing, the player is near Position plus the time since
-	// PositionAt; admin views extrapolate from it between reports.
+	// PositionAt; admin views extrapolate from it between reports. It is
+	// zero for a Jellyfin copy until a report reaches it: another server's
+	// copy may know the position.
 	PositionAt time.Time
 	IsPaused   bool
 	// Watch measures how much of the session was actually watched; Position
@@ -947,6 +949,10 @@ func newSession(
 	// build a ClientInfo from their own header vocabularies.
 	clientInfo := ClientInfoFromContext(ctx).Normalized()
 	preparing, _ := ctx.Value(partyPreparationKey{}).(bool)
+	positionAt := now
+	if clientInfo.IsCompat {
+		positionAt = time.Time{}
+	}
 	return &Session{
 		PreparingParty:         preparing,
 		ID:                     uuid.New().String(),
@@ -973,7 +979,7 @@ func newSession(
 		IsJellyfinCompat:       clientInfo.IsCompat,
 		StartedAt:              now,
 		UpdatedAt:              now,
-		PositionAt:             now,
+		PositionAt:             positionAt,
 		LastActivityAt:         now,
 		LastPlaybackAt:         now,
 		PlanCommittedAt:        now,
@@ -1103,7 +1109,7 @@ func (m *SessionManager) registerRebuiltLocked(s *Session) {
 		s.StartedAt = now
 	}
 	s.UpdatedAt = now
-	if s.PositionAt.IsZero() {
+	if s.PositionAt.IsZero() && !s.IsJellyfinCompat {
 		s.PositionAt = now
 	}
 	s.LastActivityAt = now

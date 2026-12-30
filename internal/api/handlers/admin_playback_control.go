@@ -57,6 +57,6 @@ func boundedPlaybackControlDeadline(deadlineMS int) time.Duration {
 // stopped as ended by an administrator, so a player that missed the command
 // is told to exit (410) when it next reports progress or replans, instead of
 // renewing into a fresh session.
-func (h *AdminPlaybackControlHandler) endSessionForAdmin(sessionID string) error {
-	return h.playback.endSessionAsAdmin(context.Background(), sessionID)
+func (h *AdminPlaybackControlHandler) endSessionForAdmin(sessionID string, meta playback.StopMetadata) error {
+	return h.playback.endSessionAsAdmin(context.Background(), sessionID, meta)
 }

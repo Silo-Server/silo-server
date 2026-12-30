@@ -115,12 +115,12 @@ func (h *PlaybackHandler) controlConnectionRecorded(sessionID string, _ bool) {
 // fallback, so the play ends whatever became of the control-only copy since: an
 // idle one is dropped, and a media request replaces it. The end takes effect at
 // once; only its history waits for an earlier pause or resume.
-func (h *PlaybackHandler) endUnplayedHereAsAdmin(ctx context.Context, sessionID string) {
+func (h *PlaybackHandler) endUnplayedHereAsAdmin(ctx context.Context, sessionID string, meta playback.StopMetadata) {
 	h.StreamDeny.Deny(ctx, sessionID)
 	h.dropControlOnly(sessionID)
 	if store, ok := h.PlanStoreV3.(playback.ProgressStoreV3); ok {
 		stopCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		_, _, err := store.StopAttempt(stopCtx, sessionID, adminStopID(sessionID), nil)
+		_, _, err := store.StopAttemptWithMetadata(stopCtx, sessionID, adminStopID(sessionID), nil, meta)
 		cancel()
 		if err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
 			// endSessionAsAdmin tries again.
@@ -129,7 +129,7 @@ func (h *PlaybackHandler) endUnplayedHereAsAdmin(ctx context.Context, sessionID 
 		}
 	}
 	h.runRealtimeResult(sessionID, false, func() {
-		if err := h.endSessionAsAdmin(ctx, sessionID); err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
+		if err := h.endSessionAsAdmin(ctx, sessionID, meta); err != nil && !errors.Is(err, playback.ErrSessionNotFound) {
 			slog.ErrorContext(ctx, "failed to stop playback after realtime completion", "component", "api",
 				"session", sessionID, "playback_session_id", sessionID, "error", err)
 		}

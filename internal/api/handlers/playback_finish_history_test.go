@@ -49,7 +49,7 @@ func (r finishHistoryReplica) holdCopy(t *testing.T, session playback.Session, p
 
 // expire finalizes this replica's copy the way idle cleanup does.
 func (r finishHistoryReplica) expire(session *playback.Session) {
-	r.handler.finalizeSessionStopWithResult(context.Background(), session, false, "", "")
+	r.handler.finalizeSessionStopWithResult(context.Background(), session, false, "", playbackEnd{})
 }
 
 func compatFinishSession() playback.Session {
@@ -632,7 +632,7 @@ func TestHistoryRecordsTheCommittedMediaTransport(t *testing.T) {
 		CurrentPlan: playback.PlanV3{PlanID: "plan-2", MediaTransport: playback.MediaTransportRegularV3},
 	}}
 	held := replica.holdCopy(t, playback.Session{ID: id, UserID: 1, ProfileID: "profile-1", MediaFileID: 42, MediaTransport: playback.MediaTransportDirectV3}, 1800)
-	if err := replica.handler.recordAdminStopHistory(t.Context(), held, PlaybackEndStopped); err != nil {
+	if err := replica.handler.recordAdminStopHistory(t.Context(), held, playbackEnd{Reason: PlaybackEndStopped}); err != nil {
 		t.Fatal(err)
 	}
 	if len(admin.history) != 1 || admin.history[0].MediaTransport != playback.MediaTransportRegularV3 {

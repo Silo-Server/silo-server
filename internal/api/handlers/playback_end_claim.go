@@ -31,6 +31,9 @@ type nativeEndClaim struct {
 	// committed. A failed read changes nothing, so its caller owns the end
 	// as it would without an attempt row.
 	uncertain bool
+	// unread: the attempt could not be read, so whether an earlier end won
+	// its row is unknown.
+	unread bool
 	// earlierStopID is the stop id of an end that won the row before this
 	// caller and that another caller finished or is finishing; this caller
 	// holds nothing of it.
@@ -65,6 +68,11 @@ var _ sharedProgressUser = (*playback.SessionManager)(nil)
 // row under stopID, and claims the finalization of whichever stop won the
 // row, so a winner that died before finishing is taken over here.
 func claimNativeEnd(ctx context.Context, planStore playback.PlanStoreV3, deny *playback.StreamDeny, sessionID, stopID string) nativeEndClaim {
+	return claimAdminEnd(ctx, planStore, deny, sessionID, stopID, playback.StopMetadata{})
+}
+
+// claimAdminEnd is claimNativeEnd recording meta when this end wins the row.
+func claimAdminEnd(ctx context.Context, planStore playback.PlanStoreV3, deny *playback.StreamDeny, sessionID, stopID string, meta playback.StopMetadata) nativeEndClaim {
 	claim := nativeEndClaim{owned: true}
 	if sessionID == "" {
 		return claim
@@ -78,10 +86,11 @@ func claimNativeEnd(ctx context.Context, planStore playback.PlanStoreV3, deny *p
 	if err != nil {
 		if !errors.Is(err, playback.ErrSessionNotFound) {
 			slog.WarnContext(ctx, "failed to read playback attempt before ending it", "component", "api", "session", sessionID, "playback_session_id", sessionID, "error", err)
+			claim.unread = true
 		}
 		return claim
 	}
-	receipt, stopped, err := store.StopAttempt(ctx, sessionID, stopID, nil)
+	receipt, stopped, err := store.StopAttemptWithMetadata(ctx, sessionID, stopID, nil, meta)
 	if err != nil {
 		if !errors.Is(err, playback.ErrSessionNotFound) {
 			slog.WarnContext(ctx, "failed to stop playback attempt server-side", "component", "api", "session", sessionID, "playback_session_id", sessionID, "error", err)
@@ -177,7 +186,7 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 	if record != nil && record.NormalizedRequest.WatchPartyPreparation != nil {
 		h.releaseLocalPreparation(sessionID)
 	}
-	reason := endReasonForStop(sessionID, receipt.StopID)
+	end := endForStop(sessionID, receipt)
 	accepted := receipt.Accepted
 	ctx = h.withNativeStop(ctx, record, sessionID, receipt)
 	h.StreamDeny.Deny(ctx, sessionID)
@@ -186,7 +195,7 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 		position, paused = accepted.Position, accepted.IsPaused
 	}
 	if session, err := h.sessionMgr.GetSession(sessionID); err == nil && session != nil {
-		result, err := h.stopPlaybackSessionWithResult(ctx, session, reason, &receipt)
+		result, err := h.stopPlaybackSessionWithResult(ctx, session, end, &receipt)
 		if err == nil {
 			return result.HistoryID, result.WatchStateErr
 		}
@@ -235,14 +244,14 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 		// where the play started.
 		applyAttemptPlanFacts(session, record, fromLiveRow)
 	}
-	result := h.recordStopHistory(ctx, session, reason)
+	result := h.recordStopHistory(ctx, session, end)
 	if result.WatchStateErr != nil {
 		return "", result.WatchStateErr
 	}
 	// The copy on another replica is dropped without telling providers, so
 	// the end recorded here does, unless its caller tells them itself.
 	if !leaveProviderNotice(ctx, result) {
-		h.notifyStoppedSession(ctx, session, result, reason)
+		h.notifyStoppedSession(ctx, session, result, end.Reason)
 	}
 	return result.HistoryID, nil
 }
@@ -258,13 +267,18 @@ func (c nativeEndClaim) applyAccepted(session *playback.Session) {
 	}
 }
 
-// reason is the end reason of the stop that won the row, which can be an
-// earlier end than the one this caller was making.
-func (c nativeEndClaim) reason(sessionID string, fallback PlaybackEndReason) PlaybackEndReason {
-	if c.store == nil {
-		return fallback
+// end is the end of the stop that won the row, which can be an earlier one
+// than own, the end this caller was making. Without a row to arbitrate it is
+// own; when the row could not be read or stopped, the winner is unknown and
+// own's cause and note are left out.
+func (c nativeEndClaim) end(sessionID string, own playbackEnd) playbackEnd {
+	if c.store != nil {
+		return endForStop(sessionID, c.receipt)
 	}
-	return endReasonForStop(sessionID, c.receipt.StopID)
+	if c.unread || c.uncertain {
+		own.StopMetadata = playback.StopMetadata{}
+	}
+	return own
 }
 
 // finish records the end's receipt as finalized, with the watch-history row
@@ -311,9 +325,10 @@ var _ compatAdminEnder = (*playback.SessionManager)(nil)
 // the Jellyfin surface retires that row before the session is stopped,
 // whether or not this replica holds the session; a direct play keeps its
 // row. When the surface ended a play whose session another replica holds,
-// the end took effect and is not reported as an unknown session.
-func (h *PlaybackHandler) endSessionAsAdmin(ctx context.Context, sessionID string) error {
-	claim := claimNativeEnd(ctx, h.PlanStoreV3, h.StreamDeny, sessionID, adminStopID(sessionID))
+// the end took effect and is not reported as an unknown session; it is
+// recorded here in full (recordRemoteCompatEnd).
+func (h *PlaybackHandler) endSessionAsAdmin(ctx context.Context, sessionID string, meta playback.StopMetadata) error {
+	claim := claimAdminEnd(ctx, h.PlanStoreV3, h.StreamDeny, sessionID, adminStopID(sessionID), meta)
 	defer h.forgetProgressSideEffectLock(sessionID)
 	compat, _ := h.sessionMgr.(compatAdminEnder)
 	compatEnded := compat != nil && compat.EndCompatPlayAsAdmin(ctx, sessionID)
@@ -328,8 +343,10 @@ func (h *PlaybackHandler) endSessionAsAdmin(ctx context.Context, sessionID strin
 		claim.finish(ctx, sessionID, historyID)
 		return nil
 	case claim.owned:
-		err := h.stopPlaybackSessionByID(ctx, sessionID, PlaybackEndTerminated)
+		end := claim.end(sessionID, playbackEnd{Reason: PlaybackEndTerminated, StopMetadata: meta})
+		err := h.stopPlaybackSessionByID(ctx, sessionID, end)
 		if compatEnded && errors.Is(err, playback.ErrSessionNotFound) {
+			h.recordRemoteCompatEnd(context.WithoutCancel(ctx), sessionID, end)
 			return nil
 		}
 		return err
@@ -340,6 +357,51 @@ func (h *PlaybackHandler) endSessionAsAdmin(ctx context.Context, sessionID strin
 		}
 		return err
 	}
+}
+
+// recordRemoteCompatEnd records an administrator's end of a Jellyfin play
+// another replica holds, from the shared facts: its history, watch history and
+// provider event, as a client's stop that reaches this replica would. The
+// holder finds the recorded end when it reaps its copy, and only drops it.
+func (h *PlaybackHandler) recordRemoteCompatEnd(ctx context.Context, sessionID string, end playbackEnd) {
+	session := &playback.Session{ID: sessionID, IsJellyfinCompat: true}
+	h.fillFromSharedFacts(ctx, session)
+	if session.UserID == 0 {
+		return // nothing left that says whose play it was
+	}
+	h.recordStoppedSession(ctx, session, end)
+}
+
+// fillFromSharedFacts completes a Jellyfin session whose progress, if any,
+// another replica's copy saw: its position is the one that copy last synced.
+// Like compatDetachedSnapshot, it keeps the play out of watch history and
+// from providers unless the play is known to keep its progress.
+func (h *PlaybackHandler) fillFromSharedFacts(ctx context.Context, session *playback.Session) {
+	session.Position = playback.PositionUnknown
+	h.fillDetachedSession(ctx, session, time.Time{})
+	if !h.keepsProgress(ctx, session.ID) {
+		session.DisableProgressPersistence = true
+	}
+}
+
+// progressPolicyReader reads the progress policy a session started with
+// (PGPlaybackAdminStore.SessionKeepsProgress).
+type progressPolicyReader interface {
+	SessionKeepsProgress(ctx context.Context, sessionID string) (bool, error)
+}
+
+var _ progressPolicyReader = (*PGPlaybackAdminStore)(nil)
+
+func (h *PlaybackHandler) keepsProgress(ctx context.Context, sessionID string) bool {
+	reader, ok := h.AdminStore.(progressPolicyReader)
+	if !ok {
+		return false
+	}
+	keeps, err := reader.SessionKeepsProgress(ctx, sessionID)
+	if err != nil {
+		slog.WarnContext(ctx, "failed to read a session's progress policy", "component", "api", "session", sessionID, "playback_session_id", sessionID, "error", err)
+	}
+	return err == nil && keeps
 }
 
 // ErrSessionEndedByAdmin means the server already ended the session for an

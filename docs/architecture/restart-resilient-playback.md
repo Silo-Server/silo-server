@@ -1055,8 +1055,11 @@ not hold the session:
   sweep reaps the copy, which closes both. The sweep waits out the session's
   idle window: `DefaultActiveSessionGrace`, or the longer window of a paused
   play, of a play still inside `StartupSessionGrace`, or of a session whose
-  media another node serves (`remoteTransportIdleGrace`). The play is then
-  recorded as expired, not as ended by an administrator.
+  media another node serves (`remoteTransportIdleGrace`).
+- The replica that ended the play records it in full, as ended by an
+  administrator, from the shared facts (`recordRemoteCompatEnd`). The holder
+  finds that end and only drops its copy. If the record was lost to a crash or
+  a failed write, the holder records an expiry instead.
 - A progressive remux response already in flight on the holder counts as an
   active transport, which the sweep skips. It runs until the response ends.
 

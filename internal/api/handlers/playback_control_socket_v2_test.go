@@ -342,7 +342,7 @@ func TestControlSocketAckAndResultRouteToRegistrationOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.pb.rememberRealtimeCommand(commandID, f.session.ID, playback.CommandStop)
+	f.pb.rememberRealtimeCommand(commandID, f.session.ID, playback.CommandStop, "")
 	result := f.pb.CommandDispatcher.DispatchToSession(command, time.Second, func() { t.Error("fallback fired for an acknowledged command") })
 	if result.DispatchErr != nil || !result.Delivered || !result.Tracked {
 		t.Fatalf("dispatch = %+v", result)

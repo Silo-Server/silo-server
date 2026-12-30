@@ -732,6 +732,10 @@ func (s *Postgres) ReleaseMultipartHold(ctx context.Context, sessionID string) e
 }
 
 func (s *Postgres) StopAttempt(ctx context.Context, sessionID, stopID string, final *playback.ProgressSampleV3) (playback.StopReceiptV3, bool, error) {
+	return s.StopAttemptWithMetadata(ctx, sessionID, stopID, final, playback.StopMetadata{})
+}
+
+func (s *Postgres) StopAttemptWithMetadata(ctx context.Context, sessionID, stopID string, final *playback.ProgressSampleV3, meta playback.StopMetadata) (playback.StopReceiptV3, bool, error) {
 	if _, err := uuid.Parse(stopID); err != nil {
 		return playback.StopReceiptV3{}, false, playback.ErrInvalidStopIDV3
 	}
@@ -759,10 +763,11 @@ func (s *Postgres) StopAttempt(ctx context.Context, sessionID, stopID string, fi
 		        'stop_id', $2::uuid::text, 'unplayed', party_preparation_revision IS NOT NULL,
 		        'accepted', CASE WHEN party_preparation_revision IS NULL AND $3::bigint > last_sequence THEN $4::jsonb ELSE last_sample END,
 		        'accepted_sample_at', CASE WHEN party_preparation_revision IS NULL AND $3::bigint > last_sequence THEN to_jsonb(clock_timestamp()) ELSE last_sample->'accepted_at' END,
-		        'played_at', COALESCE(last_sample->'accepted_at', to_jsonb(created_at)))),
+		        'played_at', COALESCE(last_sample->'accepted_at', to_jsonb(created_at)),
+		        'cause', NULLIF($5::text, ''), 'note', NULLIF($6::text, ''))),
 		    updated_at = NOW()
 		WHERE session_id = $1::uuid AND expires_at > NOW() AND stopped_at IS NULL
-		RETURNING stop_receipt`, sessionID, stopID, finalSequence, finalJSON).Scan(&receiptJSON)
+		RETURNING stop_receipt`, sessionID, stopID, finalSequence, finalJSON, meta.Cause, meta.Note).Scan(&receiptJSON)
 	if err == nil {
 		var receipt playback.StopReceiptV3
 		if err := json.Unmarshal(receiptJSON, &receipt); err != nil {

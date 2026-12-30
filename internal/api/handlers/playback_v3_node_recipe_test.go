@@ -239,7 +239,7 @@ func TestFinalizeSessionStopDropsTheNodeRecipe(t *testing.T) {
 		TranscodeNodeURL: node.URL, TranscodeTransportID: transportID,
 	}
 
-	handler.finalizeSessionStopWithResult(context.Background(), session, false, "", PlaybackEndStopped)
+	handler.finalizeSessionStopWithResult(context.Background(), session, false, "", playbackEnd{Reason: PlaybackEndStopped})
 
 	select {
 	case request := <-requests:
@@ -298,7 +298,7 @@ func TestStopPlaybackRetainsProgressiveSessionUntilRemoteCancellationSucceeds(t 
 		transportID: {SessionID: session.ID, TranscodeTransportID: transportID},
 	}}
 	handler.NodeRecipeStore = recipes
-	stopErr := handler.stopPlaybackSession(t.Context(), session, PlaybackEndStopped)
+	stopErr := handler.stopPlaybackSession(t.Context(), session, playbackEnd{Reason: PlaybackEndStopped})
 	if stopErr == nil || !strings.Contains(stopErr.Error(), "cancel progressive remux transport") {
 		t.Fatalf("stop error = %v, want remote cancellation failure", stopErr)
 	}
@@ -312,7 +312,7 @@ func TestStopPlaybackRetainsProgressiveSessionUntilRemoteCancellationSucceeds(t 
 		t.Fatalf("remote cancellation requests = %d, want 1", requests)
 	}
 
-	if err := handler.stopPlaybackSession(t.Context(), session, PlaybackEndStopped); err != nil {
+	if err := handler.stopPlaybackSession(t.Context(), session, playbackEnd{Reason: PlaybackEndStopped}); err != nil {
 		t.Fatalf("retry stop after node recovery: %v", err)
 	}
 	if _, err := manager.GetSession(session.ID); !errors.Is(err, playback.ErrSessionNotFound) {
@@ -378,7 +378,7 @@ func TestStopPlaybackWaitsForReplacementAndRevokesItsCurrentAuthority(t *testing
 	}
 	stopDone := make(chan error, 1)
 	go func() {
-		stopDone <- handler.stopPlaybackSession(t.Context(), staleSession, PlaybackEndStopped)
+		stopDone <- handler.stopPlaybackSession(t.Context(), staleSession, playbackEnd{Reason: PlaybackEndStopped})
 	}()
 	select {
 	case stopErr := <-stopDone:
@@ -507,7 +507,7 @@ func TestStopPlaybackRetainsProgressiveSessionUntilAuthorityRevocationSucceeds(t
 	handler := newKeyedPlaybackHandler(manager)
 	recipes := &recordingRecipeCardStoreV3{deleteErr: errors.New("redis is down")}
 	handler.NodeRecipeStore = recipes
-	if err := handler.stopPlaybackSession(t.Context(), session, PlaybackEndStopped); err == nil {
+	if err := handler.stopPlaybackSession(t.Context(), session, playbackEnd{Reason: PlaybackEndStopped}); err == nil {
 		t.Fatal("stop succeeded without durable progressive authority revocation")
 	}
 	if _, err := manager.GetSession(session.ID); err != nil {
@@ -518,7 +518,7 @@ func TestStopPlaybackRetainsProgressiveSessionUntilAuthorityRevocationSucceeds(t
 	}
 
 	recipes.deleteErr = nil
-	if err := handler.stopPlaybackSession(t.Context(), session, PlaybackEndStopped); err != nil {
+	if err := handler.stopPlaybackSession(t.Context(), session, playbackEnd{Reason: PlaybackEndStopped}); err != nil {
 		t.Fatalf("retry stop after authority recovery: %v", err)
 	}
 	if _, err := manager.GetSession(session.ID); !errors.Is(err, playback.ErrSessionNotFound) {
