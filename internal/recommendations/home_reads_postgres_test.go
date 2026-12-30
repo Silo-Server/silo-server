@@ -154,6 +154,13 @@ type statementLog struct {
 	connecting sync.Map // *pgx.Conn in AfterConnect
 	mu         sync.Mutex
 	statements []string
+	// sent keeps each statement as it was sent, for EXPLAIN.
+	sent []sentStatement
+}
+
+type sentStatement struct {
+	sql  string
+	args []any
 }
 
 // install makes l cfg's tracer.
@@ -170,17 +177,18 @@ func (l *statementLog) install(cfg *pgxpool.Config) {
 	}
 }
 
-func (l *statementLog) record(conn *pgx.Conn, sql string) {
+func (l *statementLog) record(conn *pgx.Conn, sql string, args []any) {
 	if _, ok := l.connecting.Load(conn); ok || !l.on.Load() {
 		return
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.statements = append(l.statements, strings.Join(strings.Fields(sql), " "))
+	l.sent = append(l.sent, sentStatement{sql, args})
 }
 
 func (l *statementLog) TraceQueryStart(ctx context.Context, conn *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
-	l.record(conn, data.SQL)
+	l.record(conn, data.SQL, data.Args)
 	return ctx
 }
 
@@ -191,7 +199,97 @@ func (*statementLog) TraceBatchStart(ctx context.Context, _ *pgx.Conn, _ pgx.Tra
 }
 
 func (l *statementLog) TraceBatchQuery(_ context.Context, conn *pgx.Conn, data pgx.TraceBatchQueryData) {
-	l.record(conn, data.SQL)
+	l.record(conn, data.SQL, data.Args)
 }
 
 func (*statementLog) TraceBatchEnd(context.Context, *pgx.Conn, pgx.TraceBatchEndData) {}
+
+// A profile with years of activity checks each cached candidate by its own
+// marks. Listing every episode of a daily show costs thousands of rows.
+func TestCachedRowExclusionsSkipLongShowEpisodesPostgres(t *testing.T) {
+	pool := newEngineTestPool(t)
+	ctx := t.Context()
+	key := uuid.NewString()[:8]
+	prefix := "series-tvdb-" + key
+	var userID int
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, prefix).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID) })
+	cleanupRecoMediaItems(t, pool, prefix)
+	profile := uuid.NewString()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	exec(`INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'Viewer')`, profile, userID)
+	const episodes = 2000
+	seen, legacy, unseen := prefix+"1", prefix+"2", prefix+"3"
+	ids := []string{seen, legacy, unseen}
+	for i, id := range ids {
+		seedRecoMediaItem(t, pool, id, "series", "matched")
+		exec(`INSERT INTO episodes (content_id, series_id, season_number, episode_number, title)
+			SELECT 'episode-tvdb-' || $1::text || '-1-' || n, $2, 1, n, 'Daily' FROM generate_series(1, $3::int) n`,
+			key+itoa(i+1), id, episodes)
+	}
+	// The second show was watched under an episode ID from before its match.
+	exec(`INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES ($1, $2, 2, 1, 'Legacy')`, key+"-legacy", legacy)
+	exec(`INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, completed, updated_at)
+		SELECT $1::int, $2::text, id, true, NOW() FROM unnest($3::text[]) id
+		UNION ALL SELECT $1::int, $2::text, 'other-' || n, true, NOW() FROM generate_series(1, $4::int) n`,
+		userID, profile, []string{"episode-tvdb-" + key + "1-1-7", key + "-legacy"}, signalPageSize+1)
+	// Other tests leave this index with hundreds of empty pages, which price
+	// it out of the plan. The migration builds it compact.
+	exec(`REINDEX INDEX CONCURRENTLY idx_episodes_series_unanchored`)
+	exec(`ANALYZE episodes`)
+	exec(`ANALYZE user_watch_progress`)
+
+	cfg := pool.Config()
+	cfg.MaxConns = 1
+	log := &statementLog{}
+	log.install(cfg)
+	counted, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(counted.Close)
+	if _, err := counted.Exec(ctx, "SET jit=off; SET enable_seqscan=off"); err != nil {
+		t.Fatal(err)
+	}
+	log.on.Store(true)
+	excluded, err := NewRepo(counted).cachedRowExclusions(ctx, userID, profile, ids, true)
+	log.on.Store(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, 0, len(excluded))
+	for id := range excluded {
+		if strings.HasPrefix(id, prefix) {
+			got = append(got, id)
+		}
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, []string{seen, legacy}) {
+		t.Fatalf("excluded %v, want the two shows with a watched episode", got)
+	}
+	read := 0.0
+	for _, sent := range log.sent {
+		var plan []byte
+		if err := counted.QueryRow(ctx, "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) "+sent.sql, sent.args...).Scan(&plan); err != nil {
+			t.Fatal(err)
+		}
+		var rows float64
+		if err := counted.QueryRow(ctx, `SELECT COALESCE(SUM((
+				(node->>'Actual Rows')::float8 + COALESCE((node->>'Rows Removed by Filter')::float8, 0)
+			) * (node->>'Actual Loops')::float8), 0)
+			FROM jsonb_path_query($1::jsonb, 'strict $.** ? (@."Relation Name" == "episodes")') node`, plan).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		read += rows
+	}
+	if len(log.sent) == 0 || read >= episodes/10 {
+		t.Fatalf("%d statements read %.0f episodes for three shows with %d each", len(log.sent), read, episodes)
+	}
+}

@@ -193,24 +193,44 @@ func buildUnplayedHighRatedQuery(f UnplayedFilter) (string, []any) {
 
 	AppendTMDBRatingFloor(&conditions, &args, &argIdx, f.MinRating, f.MinVotes)
 
-	// Probe history for each title reached in rating order. For a series,
-	// check direct plays and the combined plays of its episodes separately.
-	// The array lets the index check all its episode IDs in one scan. The
-	// first visible play past either limit rules the title out.
-	withinPlayLimit := func(ids string) string {
-		return fmt.Sprintf(`NOT EXISTS (
+	// Probe history for each title reached in rating order. The first visible
+	// play past the limit rules the title out. A series counts its own plays
+	// and the combined plays of its episodes separately. As in
+	// fetchReturningShows, the episode plays come from the series' episode ID
+	// range plus idx_episodes_series_unanchored, so a show with thousands of
+	// episodes costs its plays, not its episodes. An ID in the range can belong
+	// to another series, so check the current parent.
+	conditions = append(conditions, fmt.Sprintf(`NOT EXISTS (
 			SELECT 1 FROM user_watch_history uwh
-			WHERE uwh.user_id = $%d AND uwh.profile_id = $%d
-			  AND uwh.media_item_id = %s
-			  AND %s
-			OFFSET $%d
-		)`, argIdx, argIdx+1, ids, HistoryCountsAsWatchedSQL("uwh"), argIdx+2)
-	}
-	conditions = append(conditions,
-		withinPlayLimit("mi.content_id"),
-		"(mi.type <> 'series' OR "+withinPlayLimit(`ANY(ARRAY(
-			SELECT ep.content_id FROM episodes ep WHERE ep.series_id = mi.content_id
-		))`)+")",
+			WHERE uwh.user_id = $%[1]d AND uwh.profile_id = $%[2]d
+			  AND uwh.media_item_id = mi.content_id
+			  AND %[3]s
+			OFFSET $%[4]d
+		)`, argIdx, argIdx+1, HistoryCountsAsWatchedSQL("uwh"), argIdx+2),
+		fmt.Sprintf(`(mi.type <> 'series' OR NOT EXISTS (
+			SELECT 1 FROM (
+				SELECT h.user_id, h.profile_id, h.media_item_id, h.watched_at
+				FROM user_watch_history h
+				WHERE h.user_id = $%[1]d AND h.profile_id = $%[2]d
+				  AND h.media_item_id >= ('episode-' || substr(mi.content_id, 8) || '-') COLLATE "C"
+				  AND h.media_item_id <  ('episode-' || substr(mi.content_id, 8) || '.') COLLATE "C"
+				UNION ALL
+				SELECT h.user_id, h.profile_id, h.media_item_id, h.watched_at
+				FROM user_watch_history h
+				WHERE h.user_id = $%[1]d AND h.profile_id = $%[2]d
+				  AND h.media_item_id = ANY(ARRAY(
+					SELECT e.content_id FROM episodes e
+					WHERE e.series_id = mi.content_id
+					  AND NOT starts_with(e.content_id, 'episode-' || substr(e.series_id, 8) || '-')
+				  ))
+				OFFSET 0
+			) uwh
+			-- Look the parent up per play. As a join, PostgreSQL can start
+			-- from the show's episodes instead.
+			WHERE (SELECT ep.series_id FROM episodes ep WHERE ep.content_id = uwh.media_item_id) = mi.content_id
+			  AND %[3]s
+			OFFSET $%[4]d
+		))`, argIdx, argIdx+1, HistoryCountsAsWatchedSQL("uwh"), argIdx+2),
 	)
 	args = append(args, f.UserID, f.ProfileID, max(f.MaxPlays, 0))
 	argIdx += 3
