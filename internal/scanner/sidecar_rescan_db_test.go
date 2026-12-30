@@ -330,18 +330,15 @@ func TestRematchWhileCheckingUnchangedExtrasDB(t *testing.T) {
 
 			rematched := fmt.Sprintf("extras-%d-new", lib.folder.ID)
 			rematch := sync.OnceFunc(func() { match(rematched) })
-			images := &extraImageCache{}
-			if tc.query == "" {
-				images.during = rematch
+			scan := lib.scanner
+			if tc.query != "" {
+				scan = newHookedScanner(t, probe, tc.query, rematch)
+			} else {
+				scan.imageCacher = &extraImageCache{during: rematch}
 				for _, name := range []string{"One", "Two"} {
 					writeTestFile(t, filepath.Join(lib.root, "Film (2020)", name+"-trailer.jpg"), name)
 				}
 			}
-			scan := lib.scanner
-			if tc.query != "" {
-				scan = newHookedScanner(t, probe, tc.query, rematch)
-			}
-			scan.imageCacher = images
 			if _, err := scan.ScanFolder(t.Context(), lib.folder); err != nil {
 				t.Fatal(err)
 			}

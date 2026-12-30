@@ -811,27 +811,25 @@ func (s *Scanner) extrasNeedingWork(ctx context.Context, folderID int, extras []
 			}
 		}
 		for batch := range slices.Chunk(sameFile, extraBatchSize) {
-			ids := make([]string, 0, len(batch))
-			for _, lookup := range batch {
-				ids = append(ids, existingByPath[lookup.candidate.Path].ExtraID)
-			}
-			stored, err := s.extraRepo.GetByIDs(ctx, ids)
-			if err != nil && ctx.Err() == nil {
-				slog.WarnContext(ctx, "scanner: reading stored extras failed", "component", "scanner", "folder_id", folderID, "error", err)
-			}
 			// Storing a picture takes time, so do that before looking up the
 			// owners.
-			for i, lookup := range batch {
-				if ctx.Err() != nil {
-					return
-				}
-				if extra, ok := stored[ids[i]]; ok {
-					s.syncExtraStill(ctx, extra.ContentID, lookup.candidate.Path, extra.StillSource, stillDirs)
+			if s.imageCacher != nil {
+				stored := s.storedExtras(ctx, folderID, batch, existingByPath)
+				for _, lookup := range batch {
+					if ctx.Err() != nil {
+						return
+					}
+					path := lookup.candidate.Path
+					if extra, ok := stored[existingByPath[path].ExtraID]; ok {
+						s.syncExtraStill(ctx, extra.ContentID, path, extra.StillSource, stillDirs)
+					}
 				}
 			}
 			// Writing the changed ones takes time too, so check the rest again
 			// after it.
 			for len(batch) > 0 {
+				// In this order, a rematch in between shows as a new owner.
+				stored := s.storedExtras(ctx, folderID, batch, existingByPath)
 				parents, err := resolveExtraParents(ctx, s.fileRepo.pool, batch)
 				if err != nil && ctx.Err() == nil {
 					slog.WarnContext(ctx, "scanner: looking up the owners of extras failed", "component", "scanner", "folder_id", folderID, "error", err)
@@ -866,6 +864,20 @@ func linkedExtraFileUnchanged(path string, existing *scanStateFile) bool {
 	}
 	info, err := fspath.Stat(path)
 	return err == nil && extraFileUnchanged(existing, existing.ExtraID, info.Size(), normalizeFileModifiedAt(info.ModTime()))
+}
+
+// storedExtras returns the stored entities of batch by content id. It logs a
+// failure and returns none, which leaves every extra to be handled by itself.
+func (s *Scanner) storedExtras(ctx context.Context, folderID int, batch []extraParentLookup, existingByPath map[string]*scanStateFile) map[string]models.MediaExtra {
+	ids := make([]string, 0, len(batch))
+	for _, lookup := range batch {
+		ids = append(ids, existingByPath[lookup.candidate.Path].ExtraID)
+	}
+	stored, err := s.extraRepo.GetByIDs(ctx, ids)
+	if err != nil && ctx.Err() == nil {
+		slog.WarnContext(ctx, "scanner: reading stored extras failed", "component", "scanner", "folder_id", folderID, "error", err)
+	}
+	return stored
 }
 
 // storedAsScanned reports whether stored holds the extra as a scan would store
