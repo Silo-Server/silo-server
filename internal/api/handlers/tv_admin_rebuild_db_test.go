@@ -93,7 +93,7 @@ func TestTVAdminReplaceOnAirDB(t *testing.T) {
 	empty, _ := f.library("empty", "Drama")
 	other, channel := f.channel("other"), f.channel("main")
 	f.rule(other.ID, tv.Selector{LibraryIDs: []int{old}})
-	f.clock = f.clock.Add(40 * time.Minute)
+	f.clock = f.clock.Add(4 * time.Minute)
 	f.rule(channel.ID, tv.Selector{LibraryIDs: []int{old}})
 	f.clock = f.clock.Add(10 * time.Minute)
 
@@ -101,7 +101,7 @@ func TestTVAdminReplaceOnAirDB(t *testing.T) {
 	play := func(name, origin string, file int, position, reported time.Duration) string {
 		id := f.prefix + name
 		f.exec(`INSERT INTO playback_sessions_sync (session_id, user_id, media_file_id, origin, position_seconds, started_at, updated_at, last_sync_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $7)`, id, account, file, origin, position.Seconds(), f.clock.Add(-50*time.Minute), f.clock.Add(-reported))
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $7)`, id, account, file, origin, position.Seconds(), f.clock.Add(-min(position, 10*time.Minute)), f.clock.Add(-reported))
 		return id
 	}
 	// Another version of the title, half an hour longer: it ends with the slot
@@ -113,10 +113,14 @@ func TestTVAdminReplaceOnAirDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	watching := []string{play("here", "tv", oldFiles[0], 10*time.Minute, 0), play("here-long", "tv", longer, 40*time.Minute, 0)}
-	play("elsewhere", "tv", oldFiles[0], 50*time.Minute, 0)
-	// Reported while the other channel was where this one is now.
-	play("elsewhere-earlier", "tv", oldFiles[0], 11*time.Minute, 39*time.Minute)
-	play("elsewhere-long", "tv", longer, 80*time.Minute, 0)
+	play("elsewhere", "tv", oldFiles[0], 14*time.Minute, 0)
+	// Reported six minutes ago, when the other channel was at 8 minutes
+	// and this one at 4.
+	play("elsewhere-earlier", "tv", oldFiles[0], 8*time.Minute, 6*time.Minute)
+	// Began before this program did, so it is another channel's, now ended or not.
+	f.exec(`UPDATE playback_sessions_sync SET started_at = started_at - interval '1 hour' WHERE session_id = $1`,
+		play("ended-elsewhere", "tv", oldFiles[0], 9*time.Minute, 0))
+	play("elsewhere-long", "tv", longer, 44*time.Minute, 0)
 	play("library", "library", oldFiles[0], 10*time.Minute, 0)
 	var (
 		mu    sync.Mutex

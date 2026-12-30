@@ -88,8 +88,9 @@ type MaterializeResult struct {
 	// before, and OnAirKept reports one it left on: the rule matches nothing
 	// to put in its place, or what was asked for no longer stands
 	// (OnAirReplacement).
-	Replaced  *Program
-	OnAirKept bool
+	Replaced   *Program
+	ReplacedAt time.Time
+	OnAirKept  bool
 
 	changed bool
 }
@@ -292,13 +293,17 @@ func (r *Repository) writeSchedule(ctx context.Context, rule Rule, content Conte
 			window.End = stored[n-1].EndAt
 		}
 	}
-	// Every slot starts and ends on a whole second.
-	cutAt := now.UTC().Truncate(time.Second)
 	if replacement.ProgramID != "" {
-		if replacement.RuleRevision != rule.Revision || len(candidates) == 0 {
+		stands := replacement.RuleRevision == rule.Revision && len(candidates) > 0
+		if stands {
+			if stands, err = r.stillOnAir(ctx, replacement.ProgramID); err != nil {
+				return result, firstChange, err
+			}
+		}
+		if !stands {
 			replacement.ProgramID = "" // no slot has it: the one on air is kept
 		}
-		stored = endSlotOnAir(stored, replacement.ProgramID, now, cutAt, &result)
+		endSlotOnAir(stored, replacement.ProgramID, now, &result)
 	}
 	slots, err := r.playableSlots(ctx, stored, byFile, now)
 	if err != nil {
@@ -334,7 +339,7 @@ func (r *Repository) writeSchedule(ctx context.Context, rule Rule, content Conte
 		return result, firstChange, err
 	}
 	if result.Replaced != nil {
-		if err := r.storeSlotEnded(ctx, *result.Replaced, cutAt); err != nil {
+		if err := exec(ctx, r.db, `UPDATE tv_epg_programs SET end_at = $2 WHERE id = $1`, result.Replaced.ID, result.ReplacedAt); err != nil {
 			return result, firstChange, err
 		}
 	}
@@ -363,34 +368,32 @@ func (r *Repository) writeSchedule(ctx context.Context, rule Rule, content Conte
 	return result, firstChange, nil
 }
 
-// endSlotOnAir ends the slot on air at now in stored, at cutAt, and names it
-// in result; storeSlotEnded writes it. One that
-// has aired for less than a second is taken out. One other than programID
-// stays on.
-func endSlotOnAir(stored []Program, programID string, now, cutAt time.Time, result *MaterializeResult) []Program {
+// endSlotOnAir ends the slot on air at now in stored when it is programID,
+// and names it in result as it was. It ends on a whole second, as every slot
+// does, and has aired for one at least. Another slot stays on.
+func endSlotOnAir(stored []Program, programID string, now time.Time, result *MaterializeResult) {
 	i := slices.IndexFunc(stored, func(p Program) bool { return p.Slot().OnAir(now) })
 	if i < 0 {
-		return stored
+		return
 	}
 	if stored[i].ID != programID {
 		result.OnAirKept = true
-		return stored
+		return
 	}
 	replaced := stored[i]
-	result.Replaced = &replaced
-	if !cutAt.After(replaced.StartAt) {
-		return slices.Delete(stored, i, i+1)
+	result.Replaced, result.ReplacedAt = &replaced, now.UTC().Truncate(time.Second)
+	if first := replaced.StartAt.Add(time.Second); result.ReplacedAt.Before(first) {
+		result.ReplacedAt = first
 	}
-	stored[i].EndAt = cutAt
-	return stored
+	stored[i].EndAt = result.ReplacedAt
 }
 
-// storeSlotEnded writes what endSlotOnAir did to replaced.
-func (r *Repository) storeSlotEnded(ctx context.Context, replaced Program, cutAt time.Time) error {
-	if !cutAt.After(replaced.StartAt) {
-		return exec(ctx, r.db, `DELETE FROM tv_epg_programs WHERE id = $1`, replaced.ID)
-	}
-	return exec(ctx, r.db, `UPDATE tv_epg_programs SET end_at = $2 WHERE id = $1`, replaced.ID, cutAt)
+// stillOnAir reports whether a program's channel is on and the program has
+// not ended by the database's clock, which every server shares: one whose own
+// clock is behind must not cut a program others have moved on from.
+func (r *Repository) stillOnAir(ctx context.Context, programID string) (bool, error) {
+	return queryOne(ctx, r.db, pgx.RowTo[bool], `SELECT EXISTS (SELECT 1 FROM tv_epg_programs p
+		JOIN tv_channels c ON c.id = p.channel_id AND c.enabled WHERE p.id = $1 AND p.end_at > clock_timestamp())`, programID)
 }
 
 // ProgramOnAir is the scheduled slot a channel has on air at now, or

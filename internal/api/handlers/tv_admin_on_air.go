@@ -65,8 +65,8 @@ func (h *TVAdminHandler) AdminTVChannelOnAir(ctx context.Context, channelID stri
 
 // viewersOf lists the sessions playing program, which was on air at now, on
 // its channel. A play started from a channel says so (origin tv) and not
-// which channel: it is one of this program when it plays any version of its
-// title, unless another channel has that title on nearer to where the play is.
+// which channel: it is one of this program when it started while the program
+// was on and plays any version of its title, unless another channel has that title on nearer to where the play is.
 // Every version ends with its slot, so one of another length than the slot's
 // file is as much further in, or less, and not before its beginning. A play is
 // where its last report put it, so it is compared with where each program was
@@ -78,16 +78,14 @@ func (h *TVAdminHandler) viewersOf(ctx context.Context, program tv.Program, now 
 		WITH slot AS (
 			SELECT COALESCE(episode_id, content_id) AS title, duration FROM media_files WHERE id = $1
 		), elsewhere AS MATERIALIZED (
-			-- The other programs of the title on air, one index probe a channel.
+			-- The other programs of the title that were on while this one was,
+			-- or came on as it ended.
 			SELECT p.start_at, mf.duration
 			FROM tv_channels c
-			CROSS JOIN LATERAL (
-				SELECT id, start_at, end_at, file_id FROM tv_epg_programs
-				WHERE channel_id = c.id AND start_at <= $5 ORDER BY start_at DESC LIMIT 1
-			) p
+			JOIN tv_epg_programs p ON p.channel_id = c.id AND p.start_at > $4::timestamptz - interval '1 day' AND p.start_at <= $6
 			JOIN media_files mf ON mf.id = p.file_id
 			JOIN slot ON slot.title = COALESCE(mf.episode_id, mf.content_id)
-			WHERE c.enabled AND c.source_id = $7 AND p.end_at > $5 AND p.id <> $3
+			WHERE c.enabled AND c.source_id = $7 AND p.end_at > $4 AND p.id <> $3
 		), playing AS (
 			SELECT s.session_id, COALESCE(s.position_seconds, 0) AS position, mf.duration,
 				COALESCE(s.position_updated_at, s.updated_at, $5::timestamptz) AS reported_at
@@ -96,14 +94,15 @@ func (h *TVAdminHandler) viewersOf(ctx context.Context, program tv.Program, now 
 			JOIN slot ON slot.title = COALESCE(mf.episode_id, mf.content_id)
 			LEFT JOIN playback_session_lifecycle lc ON lc.session_id::text = s.session_id
 			WHERE s.origin = $2 AND lc.state IS DISTINCT FROM 'stopped'
-			  AND COALESCE(s.started_at, s.updated_at) <= $6
+			  AND COALESCE(s.started_at, s.updated_at) BETWEEN $8 AND $6
 		)
 		SELECT s.session_id FROM playing s, slot
 		WHERE NOT EXISTS (
 			SELECT 1 FROM elsewhere e
 			WHERE abs(s.position - GREATEST(0, extract(epoch FROM s.reported_at - e.start_at) + COALESCE(s.duration - e.duration, 0)))
 			    < abs(s.position - GREATEST(0, extract(epoch FROM s.reported_at - $4::timestamptz) + COALESCE(s.duration - slot.duration, 0))))`,
-		program.FileID, string(playback.PlayOriginTVV3), program.ID, program.StartAt, now, now.Add(tvStartSkew), tv.ScheduledSourceID)
+		program.FileID, string(playback.PlayOriginTVV3), program.ID, program.StartAt, now, now.Add(tvStartSkew), tv.ScheduledSourceID,
+		program.StartAt.Add(-tvStartSkew))
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +125,11 @@ func (h *TVAdminHandler) endViewers(ctx context.Context, program tv.Program, act
 	if h.endPlay == nil {
 		return
 	}
-	time.AfterFunc(h.lateViewersAfter, func() { h.endPlaysOf(ctx, program, at, actorID) })
+	time.AfterFunc(h.lateViewersAfter, func() {
+		if late := h.endPlaysOf(ctx, program, at, actorID); late > 0 {
+			slog.InfoContext(ctx, "late viewers of a replaced TV program ended", "component", "tv", "tv_channel_id", program.ChannelID, "viewers", late)
+		}
+	})
 }
 
 // endPlaysOf ends the plays of program, on air until at, and says how many.
