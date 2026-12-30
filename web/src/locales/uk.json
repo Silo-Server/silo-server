@@ -59459,7 +59459,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Шукайте й відкривайте розділи адміністрування."
+      "value": "Введіть назву або запитання, щоб відкрити налаштування чи сторінку."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -59519,25 +59519,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Немає відповідних розділів адміністрування"
+      "value": "Немає відповідних налаштувань або сторінок"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Ваші налаштування"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Розділи адміністрування"
+      "value": "Налаштування й сторінки адміністрування"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Пошук розділів адміністрування"
+      "value": "Пошук налаштувань і сторінок адміністрування"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Пошук розділів адміністрування…"
+      "value": "Шукайте в налаштуваннях або поставте запитання…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -59597,7 +59603,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Пошук розділів адміністрування"
+      "value": "Пошук налаштувань і сторінок адміністрування"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -108306,13 +108312,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Шукати розділи адміністрування"
+      "value": "Шукати налаштування й сторінки адміністрування"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Шукати розділи адміністрування ("
+      "value": "Шукати налаштування й сторінки адміністрування ("
     },
     {
       "type": 1,
@@ -202499,7 +202505,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Спробуйте назву категорії, функції або параметра."
+      "value": "Спробуйте ввести назву параметра або опишіть, що хочете змінити."
     }
   ],
   "web.settings.interface.addLink": [

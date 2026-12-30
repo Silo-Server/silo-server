@@ -48368,7 +48368,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Beheersecties zoeken en openen."
+      "value": "Typ een naam of vraag om een instelling of pagina te openen."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48406,25 +48406,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Geen beheersecties gevonden"
+      "value": "Geen instellingen of pagina’s gevonden"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Je instellingen"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Beheersecties"
+      "value": "Instellingen en beheerpagina’s"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Beheersecties zoeken"
+      "value": "Instellingen en beheerpagina’s zoeken"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Beheersecties zoeken…"
+      "value": "Instellingen zoeken of een vraag typen…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48462,7 +48468,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Beheersecties zoeken"
+      "value": "Instellingen en beheerpagina’s zoeken"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -91939,13 +91945,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Beheersecties zoeken"
+      "value": "Instellingen en beheerpagina’s zoeken"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Beheersecties zoeken ("
+      "value": "Instellingen en beheerpagina’s zoeken ("
     },
     {
       "type": 1,
@@ -171327,7 +171333,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Probeer een categorie, functie of naam van een instelling."
+      "value": "Probeer de naam van een instelling of beschrijf wat je wilt wijzigen."
     }
   ],
   "web.settings.interface.addLink": [

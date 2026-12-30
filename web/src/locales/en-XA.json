@@ -53176,7 +53176,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "⟦Šéåŕçĥ åñđ öþéñ åđɱîñ šéçţîöñš.~~~~~~~~~~~~~⟧"
+      "value": "⟦Ţýþé å ñåɱé öŕ ǫûéšţîöñ ţö öþéñ å šéţţîñĝ öŕ þåĝé.~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -53222,25 +53222,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "⟦Ñö ɱåţçĥîñĝ åđɱîñ šéçţîöñš~~~~~~~~~~~⟧"
+      "value": "⟦Ñö ɱåţçĥîñĝ šéţţîñĝš öŕ þåĝéš~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ šéţţîñĝš~~~~~~⟧"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "⟦Åđɱîñ šéçţîöñš~~~~~~⟧"
+      "value": "⟦Šéţţîñĝš åñđ åđɱîñ þåĝéš~~~~~~~~~~⟧"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "⟦Šéåŕçĥ åđɱîñ šéçţîöñš~~~~~~~~~⟧"
+      "value": "⟦Šéåŕçĥ šéţţîñĝš åñđ åđɱîñ þåĝéš~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "⟦Šéåŕçĥ åđɱîñ šéçţîöñš...~~~~~~~~~~⟧"
+      "value": "⟦Šéåŕçĥ šéţţîñĝš öŕ ţýþé å ǫûéšţîöñ…~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -53286,7 +53292,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "⟦Šéåŕçĥ åđɱîñ šéçţîöñš~~~~~~~~~⟧"
+      "value": "⟦Šéåŕçĥ šéţţîñĝš åñđ åđɱîñ þåĝéš~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -100131,13 +100137,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "⟦Šéåŕçĥ åđɱîñ šéçţîöñš~~~~~~~~~⟧"
+      "value": "⟦Šéåŕçĥ šéţţîñĝš åñđ åđɱîñ þåĝéš~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "⟦Šéåŕçĥ åđɱîñ šéçţîöñš ("
+      "value": "⟦Šéåŕçĥ šéţţîñĝš åñđ åđɱîñ þåĝéš ("
     },
     {
       "type": 1,
@@ -100145,7 +100151,7 @@
     },
     {
       "type": 0,
-      "value": ")~~~~~~~~~~⟧"
+      "value": ")~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.shell.sidebar.backToApp": [
@@ -187153,7 +187159,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "⟦Ţŕý å çåţéĝöŕý, ƒéåţûŕé, öŕ šéţţîñĝ ñåɱé.~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ţŕý å šéţţîñĝ ñåɱé öŕ đéšçŕîƀé ŵĥåţ ýöû ŵåñţ ţö çĥåñĝé.~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.settings.interface.addLink": [

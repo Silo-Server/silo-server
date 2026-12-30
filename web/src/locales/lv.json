@@ -54963,7 +54963,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Meklējiet un atveriet administrēšanas sadaļas."
+      "value": "Ievadiet nosaukumu vai jautājumu, lai atvērtu iestatījumu vai lapu."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -55012,25 +55012,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Nav atbilstošu administrēšanas sadaļu"
+      "value": "Nav atbilstošu iestatījumu vai lapu"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Jūsu iestatījumi"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Administrēšanas sadaļas"
+      "value": "Iestatījumi un administrēšanas lapas"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Meklēt administrēšanas sadaļās"
+      "value": "Meklēt iestatījumos un administrēšanas lapās"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Meklēt administrēšanas sadaļās…"
+      "value": "Meklēt iestatījumos vai ievadīt jautājumu…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -55079,7 +55085,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Meklēt administrēšanas sadaļās"
+      "value": "Meklēt iestatījumos un administrēšanas lapās"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -101535,13 +101541,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Meklēt administrēšanas sadaļās"
+      "value": "Meklēt iestatījumos un administrēšanas lapās"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Meklēt administrēšanas sadaļās ("
+      "value": "Meklēt iestatījumos un administrēšanas lapās ("
     },
     {
       "type": 1,
@@ -190093,7 +190099,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Mēģiniet ievadīt kategorijas, funkcijas vai iestatījuma nosaukumu."
+      "value": "Ievadiet iestatījuma nosaukumu vai aprakstiet, ko vēlaties mainīt."
     }
   ],
   "web.settings.interface.addLink": [

@@ -48712,7 +48712,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Search and open admin sections."
+      "value": "Type a name or question to open a setting or page."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48750,25 +48750,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "No matching admin sections"
+      "value": "No matching settings or pages"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Your settings"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Admin sections"
+      "value": "Settings and admin pages"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Search admin sections"
+      "value": "Search settings and admin pages"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Search admin sections..."
+      "value": "Search settings or type a question…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48806,7 +48812,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Search admin sections"
+      "value": "Search settings and admin pages"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -92307,13 +92313,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Search admin sections"
+      "value": "Search settings and admin pages"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Search admin sections ("
+      "value": "Search settings and admin pages ("
     },
     {
       "type": 1,
@@ -172337,7 +172343,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Try a category, feature, or setting name."
+      "value": "Try a setting name or describe what you want to change."
     }
   ],
   "web.settings.interface.addLink": [

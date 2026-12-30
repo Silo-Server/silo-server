@@ -48584,7 +48584,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Sök efter och öppna adminsektioner."
+      "value": "Skriv ett namn eller en fråga för att öppna en inställning eller sida."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48622,25 +48622,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Inga matchande adminsektioner"
+      "value": "Inga matchande inställningar eller sidor"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Dina inställningar"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Adminsektioner"
+      "value": "Inställningar och adminsidor"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Sök i adminsektioner"
+      "value": "Sök i inställningar och adminsidor"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Sök i adminsektioner…"
+      "value": "Sök i inställningar eller ställ en fråga…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48678,7 +48684,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Sök i adminsektioner"
+      "value": "Sök i inställningar och adminsidor"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -92187,13 +92193,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Sök i adminsektioner"
+      "value": "Sök i inställningar och adminsidor"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Sök i adminsektioner ("
+      "value": "Sök i inställningar och adminsidor ("
     },
     {
       "type": 1,
@@ -172191,7 +172197,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Prova en kategori, en funktion eller namnet på en inställning."
+      "value": "Prova namnet på en inställning eller beskriv vad du vill ändra."
     }
   ],
   "web.settings.interface.addLink": [

@@ -51496,7 +51496,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "\u200F\u202ESearch and open admin sections.\u202C"
+      "value": "\u200F\u202EType a name or question to open a setting or page.\u202C"
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -51542,25 +51542,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "\u200F\u202ENo matching admin sections\u202C"
+      "value": "\u200F\u202ENo matching settings or pages\u202C"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour settings\u202C"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "\u200F\u202EAdmin sections\u202C"
+      "value": "\u200F\u202ESettings and admin pages\u202C"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "\u200F\u202ESearch admin sections\u202C"
+      "value": "\u200F\u202ESearch settings and admin pages\u202C"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "\u200F\u202ESearch admin sections...\u202C"
+      "value": "\u200F\u202ESearch settings or type a question…\u202C"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -51606,7 +51612,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "\u200F\u202ESearch admin sections\u202C"
+      "value": "\u200F\u202ESearch settings and admin pages\u202C"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -96939,13 +96945,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "\u200F\u202ESearch admin sections\u202C"
+      "value": "\u200F\u202ESearch settings and admin pages\u202C"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "\u200F\u202ESearch admin sections (\u202C"
+      "value": "\u200F\u202ESearch settings and admin pages (\u202C"
     },
     {
       "type": 1,
@@ -180869,7 +180875,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "\u200F\u202ETry a category, feature, or setting name.\u202C"
+      "value": "\u200F\u202ETry a setting name or describe what you want to change.\u202C"
     }
   ],
   "web.settings.interface.addLink": [

@@ -54320,7 +54320,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Pesquisar e abrir secções de administração."
+      "value": "Escreva um nome ou uma pergunta para abrir uma definição ou uma página."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -54369,25 +54369,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Nenhuma secção de administração correspondente"
+      "value": "Nenhuma definição ou página correspondente"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "As suas definições"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Secções de administração"
+      "value": "Definições e páginas de administração"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Pesquisar secções de administração"
+      "value": "Pesquisar definições e páginas de administração"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Pesquisar secções de administração…"
+      "value": "Pesquise definições ou escreva uma pergunta…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -54436,7 +54442,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Pesquisar secções de administração"
+      "value": "Pesquisar definições e páginas de administração"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -100562,13 +100568,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Pesquisar secções de administração"
+      "value": "Pesquisar definições e páginas de administração"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Pesquisar secções de administração ("
+      "value": "Pesquisar definições e páginas de administração ("
     },
     {
       "type": 1,
@@ -187497,7 +187503,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Experimente o nome de uma categoria, funcionalidade ou definição."
+      "value": "Experimente o nome de uma definição ou descreva o que pretende alterar."
     }
   ],
   "web.settings.interface.addLink": [

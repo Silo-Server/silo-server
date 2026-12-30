@@ -44063,7 +44063,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "ค้นหาและเปิดส่วนผู้ดูแลระบบ"
+      "value": "พิมพ์ชื่อหรือคำถามเพื่อเปิดการตั้งค่าหรือหน้า"
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -44094,25 +44094,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "ไม่มีส่วนผู้ดูแลระบบที่ตรงกัน"
+      "value": "ไม่มีการตั้งค่าหรือหน้าที่ตรงกัน"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "การตั้งค่าของคุณ"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "ส่วนผู้ดูแลระบบ"
+      "value": "การตั้งค่าและหน้าผู้ดูแลระบบ"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "ค้นหาส่วนผู้ดูแลระบบ"
+      "value": "ค้นหาการตั้งค่าและหน้าผู้ดูแลระบบ"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "ค้นหาส่วนผู้ดูแลระบบ…"
+      "value": "ค้นหาการตั้งค่าหรือพิมพ์คำถาม…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -44143,7 +44149,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "ค้นหาส่วนผู้ดูแลระบบ"
+      "value": "ค้นหาการตั้งค่าและหน้าผู้ดูแลระบบ"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -85717,13 +85723,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "ค้นหาส่วนของผู้ดูแลระบบ"
+      "value": "ค้นหาการตั้งค่าและหน้าผู้ดูแลระบบ"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "ค้นหาส่วนของผู้ดูแลระบบ ("
+      "value": "ค้นหาการตั้งค่าและหน้าผู้ดูแลระบบ ("
     },
     {
       "type": 1,
@@ -159535,7 +159541,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "ลองค้นหาหมวดหมู่ ฟีเจอร์ หรือชื่อการตั้งค่า"
+      "value": "ลองพิมพ์ชื่อการตั้งค่า หรืออธิบายสิ่งที่คุณต้องการเปลี่ยน"
     }
   ],
   "web.settings.interface.addLink": [

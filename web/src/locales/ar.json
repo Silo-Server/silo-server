@@ -69459,7 +69459,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "ابحث في أقسام الإدارة وافتحها."
+      "value": "اكتب اسمًا أو سؤالًا لفتح إعداد أو صفحة."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -69532,25 +69532,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "لا توجد أقسام إدارة مطابقة"
+      "value": "لا توجد إعدادات أو صفحات مطابقة"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "إعداداتك"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "أقسام الإدارة"
+      "value": "الإعدادات وصفحات الإدارة"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "البحث في أقسام الإدارة"
+      "value": "البحث في الإعدادات وصفحات الإدارة"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "البحث في أقسام الإدارة..."
+      "value": "ابحث في الإعدادات أو اكتب سؤالًا…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -69623,7 +69629,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "البحث في أقسام الإدارة"
+      "value": "البحث في الإعدادات وصفحات الإدارة"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -121687,13 +121693,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "البحث في أقسام الإدارة"
+      "value": "البحث في الإعدادات وصفحات الإدارة"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "البحث في أقسام الإدارة ("
+      "value": "البحث في الإعدادات وصفحات الإدارة ("
     },
     {
       "type": 1,
@@ -226363,7 +226369,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "جرّب اسم فئة أو ميزة أو إعداد."
+      "value": "جرّب اسم إعداد أو اشرح ما تريد تغييره."
     }
   ],
   "web.settings.interface.addLink": [

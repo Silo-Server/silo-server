@@ -60191,7 +60191,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Ieškokite ir atidarykite administravimo skiltis."
+      "value": "Įveskite pavadinimą arba klausimą, kad atidarytumėte nustatymą arba puslapį."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -60251,25 +60251,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Nėra atitinkančių administravimo skilčių"
+      "value": "Nėra atitinkančių nustatymų ar puslapių"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Jūsų nustatymai"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Administravimo skiltys"
+      "value": "Nustatymai ir administravimo puslapiai"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Ieškoti administravimo skilčių"
+      "value": "Ieškoti nustatymų ir administravimo puslapių"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Ieškoti administravimo skilčių…"
+      "value": "Ieškokite nustatymų arba užduokite klausimą…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -60329,7 +60335,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Ieškoti administravimo skilčių"
+      "value": "Ieškoti nustatymų ir administravimo puslapių"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -109322,13 +109328,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Ieškoti administravimo skilčių"
+      "value": "Ieškoti nustatymų ir administravimo puslapių"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Ieškoti administravimo skilčių ("
+      "value": "Ieškoti nustatymų ir administravimo puslapių ("
     },
     {
       "type": 1,
@@ -204888,7 +204894,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Pabandykite įvesti kategorijos, funkcijos arba nustatymo pavadinimą."
+      "value": "Pabandykite įvesti nustatymo pavadinimą arba aprašyti, ką norite pakeisti."
     }
   ],
   "web.settings.interface.addLink": [

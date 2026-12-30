@@ -59720,7 +59720,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Vyhledávejte a otevírejte sekce správy."
+      "value": "Zadejte název nebo otázku a otevřete nastavení nebo stránku."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -59780,25 +59780,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Žádné odpovídající sekce správy"
+      "value": "Žádná odpovídající nastavení ani stránky"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Vaše nastavení"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Sekce správy"
+      "value": "Nastavení a stránky správy"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Hledat v sekcích správy"
+      "value": "Hledat v nastavení a na stránkách správy"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Hledat v sekcích správy…"
+      "value": "Prohledejte nastavení nebo zadejte otázku…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -59858,7 +59864,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Hledat v sekcích správy"
+      "value": "Hledat v nastavení a na stránkách správy"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -108521,13 +108527,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Hledat v sekcích správy"
+      "value": "Hledat v nastavení a na stránkách správy"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Hledat v sekcích správy ("
+      "value": "Hledat v nastavení a na stránkách správy ("
     },
     {
       "type": 1,
@@ -202947,7 +202953,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Zkuste název kategorie, funkce nebo nastavení."
+      "value": "Zkuste název nastavení nebo popište, co chcete změnit."
     }
   ],
   "web.settings.interface.addLink": [
