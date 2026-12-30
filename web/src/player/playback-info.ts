@@ -9,6 +9,7 @@ import {
   formatMbpsFromKbps,
   formatSampleRate,
   mentionsAtmos,
+  mentionsDTSX,
   titleOnlyNamesAudioFormat,
 } from "@/lib/mediaFormat";
 import { t, type MessageKey, type TextValues } from "@/i18n";
@@ -496,7 +497,7 @@ export function formatOriginalAudioCodec(
   const title = track?.title || track?.embedded_title;
   if (track && audioTrackHasDTSX(track)) {
     if (!title || titleOnlyNamesAudioFormat(title)) return "DTS:X";
-    return /\bdts:x\b/i.test(title) ? title : `${title} · DTS:X`;
+    return mentionsDTSX(title) ? title : `${title} · DTS:X`;
   }
   // An Atmos track whose title does not say so, such as the codec's long
   // name the scanner gives an untagged track, shows its family label.

@@ -124,6 +124,11 @@ export function audioTrackHasDTSX(track: AudioTrackFormat): boolean {
   );
 }
 
+/** Whether a title names DTS:X, in any spelling releases use: "DTS:X", "DTS-X", "DTSX", "DTS: X". */
+export function mentionsDTSX(text?: string): boolean {
+  return Boolean(text && /\bdts(?:[:-] ?)?x\b/i.test(text));
+}
+
 /** Audio-family label for one track ("DD+ Atmos", "TrueHD", …), or "" without a codec. */
 export function audioTrackLabel(track: AudioTrackFormat): string {
   if (audioTrackHasDTSX(track)) return "DTS:X";
@@ -159,7 +164,7 @@ export function titleOnlyNamesAudioFormat(title?: string, displayedCodec?: strin
       continue;
     }
     // Keep a title's DTS:X hint unless the same track already shows the badge.
-    if (FORMAT_WORDS.has(word) || (word === "dts:x" && displayedCodec === "DTS:X")) {
+    if (FORMAT_WORDS.has(word) || (displayedCodec === "DTS:X" && /^dts[:-]?x$/.test(word))) {
       namesFormat = true;
     } else if (!FORMAT_NUMBER.test(word)) {
       return false;
