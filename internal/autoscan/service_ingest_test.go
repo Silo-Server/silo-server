@@ -74,4 +74,8 @@ func TestRetryPendingWebhookDeliveriesRecoversTransientFailure(t *testing.T) {
 	if store.webhookErrors["s1"] != "" {
 		t.Fatalf("webhook error not cleared: %q", store.webhookErrors["s1"])
 	}
+	// Nothing would clear a poll error stored on a webhook source.
+	if len(store.failures) != 0 {
+		t.Fatalf("source errors = %+v, want none", store.failures)
+	}
 }

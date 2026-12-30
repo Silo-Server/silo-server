@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/database/episodequery"
 )
 
 // resolvePostgresTargets checks an anchor directly, then tries the latest
@@ -36,18 +38,19 @@ func (r *PlayableTargetResolver) resolvePostgresTargets(ctx context.Context, arg
 	// from seeking the episode, so a generic plan that chose it read through
 	// the profile's completed history for each walked episode: about 9 s for a
 	// synthetic card that walked 20,000 episodes, against 50 ms by primary key.
+	pointCompletedSQL := fmt.Sprintf(`EXISTS (
+				SELECT 1 FROM %s progress
+				WHERE progress.media_item_id = episode.content_id AND progress.completed IS TRUE
+				-- Keep the unique-key lookup when profile statistics lag a bulk import.
+				OFFSET 0
+			)`, progress)
 	unwatchedSQL := fmt.Sprintf(`CASE WHEN
 			CASE WHEN scope.series_id LIKE 'series-%%' AND starts_with(episode.content_id, `+seriesEpisodePrefixSQL+` || '-')
 				AND (SELECT count(*) FROM completed_progress completed WHERE completed.completed) * %d
 					<= pg_size_bytes(current_setting('work_mem')) * current_setting('hash_mem_multiplier')::float8
 			THEN episode.content_id = ANY (SELECT unnest((SELECT array_agg(completed.media_item_id) FROM completed_progress completed WHERE completed.completed)))
-			ELSE EXISTS (
-				SELECT 1 FROM %s progress
-				WHERE progress.media_item_id = episode.content_id AND progress.completed IS TRUE
-				-- Keep the unique-key lookup when profile statistics lag a bulk import.
-				OFFSET 0
-			) END
-			THEN false ELSE %s END`, completedSetBytesPerID, progress, availableSQL)
+			ELSE %s END
+			THEN false ELSE %s END`, completedSetBytesPerID, pointCompletedSQL, availableSQL)
 	query := fmt.Sprintf(`
 		WITH requested AS (
 			SELECT content_id, media_type, series_id, season_number, preferred_content_id, ord
@@ -60,7 +63,12 @@ func (r *PlayableTargetResolver) resolvePostgresTargets(ctx context.Context, arg
 			-- own scopes through cardScopesSQL instead of scanning this.
 			SELECT requested.ord, scope.series_id, scope.season_number
 			FROM requested CROSS JOIN LATERAL `+cardScopesSQL+` scope
-		), completed_progress AS MATERIALIZED (
+		), `+episodequery.SparseSeries(
+		`(SELECT DISTINCT series_id AS series_key FROM target_scopes WHERE season_number IS NULL)`,
+		`SELECT mf.episode_id FROM media_files mf
+			WHERE mf.episode_id BETWEEN bounds.lo AND bounds.hi AND mf.missing_since IS NULL
+			ORDER BY mf.episode_id`,
+	)+`, completed_progress AS MATERIALIZED (
 			-- The profile's progress in the requested series, read once; the
 			-- lookup keeps the completed rows.
 			-- An episode ID embeds its series' anchor
@@ -123,8 +131,23 @@ func (r *PlayableTargetResolver) resolvePostgresTargets(ctx context.Context, arg
 				   AND EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = episode.content_id AND %[1]s)
 				 LIMIT 1),
 				(SELECT resumable.content_id FROM resumable WHERE resumable.ord = requested.ord),
-				%[3]s,
-				%[4]s
+				CASE WHEN requested.media_type = 'series' AND EXISTS (
+					SELECT 1 FROM sparse WHERE sparse.series_key = requested.content_id
+				) THEN (
+					-- Check only the linked IDs, then apply the same owner,
+					-- access, completion and special-season rules as the walk.
+					SELECT episode.content_id
+					FROM sparse CROSS JOIN LATERAL (
+						SELECT e.content_id, e.series_id, e.season_number, e.episode_number
+						FROM episodes e WHERE e.content_id = ANY(sparse.ids)
+						OFFSET 0
+					) episode
+					WHERE sparse.series_key = requested.content_id
+					  AND episode.series_id = sparse.series_key AND %[5]s
+					ORDER BY %[6]s, CASE WHEN episode.season_number = 0 THEN 1 ELSE 0 END,
+						episode.season_number, episode.episode_number, episode.content_id
+					LIMIT 1
+				) ELSE COALESCE(%[3]s, %[4]s) END
 			) AS play_content_id
 			-- Prevent the outer null filter from inlining and evaluating all
 			-- winner subqueries a second time for the SELECT projection.
@@ -133,7 +156,7 @@ func (r *PlayableTargetResolver) resolvePostgresTargets(ctx context.Context, arg
 		-- One primary-key probe per winner, not per candidate.
 		LEFT JOIN episodes target_episode ON target_episode.content_id = target.play_content_id
 		WHERE target.play_content_id IS NOT NULL
-	`, fileSQL, progress, firstPlayableEpisodeSQL(unwatchedSQL), firstPlayableEpisodeSQL(availableSQL))
+	`, fileSQL, progress, firstPlayableEpisodeSQL(unwatchedSQL), firstPlayableEpisodeSQL(availableSQL), availableSQL, pointCompletedSQL)
 
 	result := make(map[string]PlayableTarget, len(keysByOrd))
 	// queryPlayableTargets keeps one generic plan per connection. Planning

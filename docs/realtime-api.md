@@ -206,6 +206,25 @@ interval. Read the current rows from the Home sections API. Socket delivery is
 best effort, so clients should also re-read when they reconnect or return to
 Home after being away.
 
+A change that covers more than one title, or has no single title, sends the same
+`user_state.changed` event with only `profile_id` and `"change":"progress"`. Webhooks,
+watch provider syncs, history imports, restored backups, Jellyfin favorites and stops,
+and a play that finishes without a stop send it once per change or run. It has no
+`content_id`, so read Home and any open watch state again.
+
+When a profile login socket subscribes to `user_state`, the `subscribed` frame may
+include a `user_state_marker` JSON string. This opaque value is tied to the server
+process, account, profile, and viewer access. Compare it for equality only. On the
+first subscription, if `user_state_marker` is nonempty and matches
+`X-Silo-User-State-Marker` from `GET /api/v2/home/layout` (`include_items > 0`), this
+process saw no `user_state` event for that profile, no `catalog` event, and no change
+to the viewer's access (libraries, maturity limits) between the two reads. Clients,
+including Web, can then keep their fresh opening layout and row requests. This additive
+performance hint needs no new credentials or parameters. A mismatch, eviction, new
+process, or missing value does not show what changed, so keep ordinary cached Home
+catch-up when values are missing or differ, on reconnects, or after missed events.
+Events remain best effort.
+
 ### Catalog item changes
 
 On the `catalog` channel, `catalog.item.changed` reports a change to one item.
