@@ -6652,10 +6652,13 @@ func (s *TranscodeSession) RestartSegmentSince(ctx context.Context, segNum int, 
 		restartAt = s.lowestWaitingSegment(segNum)
 	}
 	target, ok, err := s.ResolveSegmentRecoveryTarget(ctx, restartAt)
-	if err == nil && !ok && copyVideo && s.copyPlan == nil {
-		// Use the saved seek only if partial cleanup left no playlist
-		// mapping for the current request. A later seek takes priority.
-		return s.recoverPendingCleanup(ctx)
+	if !ok && copyVideo && s.copyPlan == nil && (err == nil || errors.Is(err, errManifestTimelineRead)) {
+		// A surviving playlist can still place a newer seek. If cleanup
+		// left it missing or unreadable, retry the saved seek. Keep the
+		// original read error when there is no pending cleanup.
+		if saved, retried, retryErr := s.recoverPendingCleanup(ctx); retried || retryErr != nil {
+			return saved, retried, retryErr
+		}
 	}
 	if err != nil || !ok {
 		return SegmentRecoveryTarget{}, ok, err
@@ -7474,6 +7477,9 @@ func (s *TranscodeSession) SegmentStartTime(segNum int) (float64, bool, error) {
 	return 0, false, nil
 }
 
+// Distinguish playlist I/O failures from parse and copy-anchor probe errors.
+var errManifestTimelineRead = errors.New("read manifest")
+
 func (s *TranscodeSession) manifestTimelineSnapshot() (float64, manifestTimeline, error) {
 	s.mu.Lock()
 	manifestPath := filepath.Join(s.outputDir, "stream.m3u8")
@@ -7493,7 +7499,7 @@ func (s *TranscodeSession) manifestTimelineSnapshot() (float64, manifestTimeline
 		if os.IsNotExist(err) {
 			return 0, manifestTimeline{}, ErrManifestNotReady
 		}
-		return 0, manifestTimeline{}, fmt.Errorf("read manifest: %w", err)
+		return 0, manifestTimeline{}, fmt.Errorf("%w: %w", errManifestTimelineRead, err)
 	}
 
 	timeline, err := s.fileTimeline(manifest)

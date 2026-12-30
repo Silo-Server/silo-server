@@ -194,7 +194,8 @@ exec sleep 30
 	return m, s
 }
 
-func TestCopySegmentRetryWithIntactPlaylist(t *testing.T) {
+func newCopySessionWithBlockedCleanup(t *testing.T) (*TranscodeManager, *TranscodeSession) {
+	t.Helper()
 	if os.Geteuid() == 0 {
 		t.Skip("root can remove files in a read-only directory")
 	}
@@ -213,10 +214,14 @@ func TestCopySegmentRetryWithIntactPlaylist(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "stream.m3u8")); err != nil {
 		t.Fatalf("expected intact playlist: %v", err)
 	}
+	return m, s
+}
 
+func TestCopySegmentRetryWithIntactPlaylist(t *testing.T) {
+	m, s := newCopySessionWithBlockedCleanup(t)
 	// A later seek can still use the playlist's real timing. Replaying
 	// segment 10 would destroy that mapping and start at keyframe 9.
-	target, ok, err := m.RestartSegmentLocked(t.Context(), id, s, 30, time.Time{})
+	target, ok, err := m.RestartSegmentLocked(t.Context(), s.opts.SessionID, s, 30, time.Time{})
 	if err != nil || !ok || target.StartSegmentNumber != 30 || math.Abs(target.SeekSeconds-60.338) > 0.0001 {
 		t.Fatalf("seek to 30 = %+v, %t, %v, want segment 30 at 60.338s", target, ok, err)
 	}
@@ -224,6 +229,48 @@ func TestCopySegmentRetryWithIntactPlaylist(t *testing.T) {
 	if opts.StartSegmentNumber != 30 || math.Abs(opts.StreamOriginSeconds-60.338) > 0.0001 || !opts.CopySeekAnchorResolved {
 		t.Fatalf("live restart did not use the new copy anchor: %+v", opts)
 	}
+}
+
+func TestCopySegmentUnreadablePlaylistWithoutPendingCleanup(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses file permission checks")
+	}
+	m, s := newCopyCleanupSession(t)
+	dir, id := s.outputDir, s.opts.SessionID
+	manifest := filepath.Join(dir, "stream.m3u8")
+	if err := os.Chmod(manifest, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := m.RestartSegmentLocked(t.Context(), id, s, 10, time.Time{}); ok || !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("unreadable playlist without pending cleanup = %t, %v, want permission error", ok, err)
+	}
+	if s.IsRunning() || s.NeedsCleanupRecovery() {
+		t.Fatal("ordinary read failure started recovery")
+	}
+}
+
+func TestCopySegmentRetryPreservesPlaylistParseError(t *testing.T) {
+	m, s := newCopySessionWithBlockedCleanup(t)
+	if err := os.WriteFile(filepath.Join(s.outputDir, "stream.m3u8"), []byte("invalid playlist"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := m.RestartSegmentLocked(t.Context(), s.opts.SessionID, s, 10, time.Time{}); ok || err == nil || !s.NeedsCleanupRecovery() {
+		t.Fatalf("invalid playlist = %t, %v, want parse failure with cleanup still pending", ok, err)
+	}
+}
+
+func TestCopySegmentRetryWithUnreadablePlaylist(t *testing.T) {
+	m, s := newCopySessionWithBlockedCleanup(t)
+	if err := os.Chmod(filepath.Join(s.outputDir, "stream.m3u8"), 0); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	s.streamEnd = learnedStreamEnd{known: true, segment: 40, audioTrack: s.opts.AudioTrackIndex}
+	s.mu.Unlock()
+	if _, _, err := m.RestartSegmentLocked(t.Context(), s.opts.SessionID, s, 41, time.Time{}); !errors.Is(err, ErrPastEndOfStream) {
+		t.Fatalf("seek beyond end = %v, want end of stream", err)
+	}
+	checkPendingCopySegmentRetry(t, m, s)
 }
 
 // A partial cleanup can delete the only playlist that maps a copy seek to
@@ -239,6 +286,21 @@ func TestCopySegmentRetryAfterPartialCleanup(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(obstruction, "child"), []byte("obstruction"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if _, _, err := m.RestartSegmentLocked(t.Context(), id, s, 10, time.Time{}); !errors.Is(err, ErrTranscodeCleanupFailed) {
+		t.Fatalf("initial seek = %v, want cleanup failure", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "stream.m3u8")); !os.IsNotExist(err) {
+		t.Fatalf("manifest survived partial cleanup: %v", err)
+	}
+	if err := os.RemoveAll(obstruction); err != nil {
+		t.Fatal(err)
+	}
+	checkPendingCopySegmentRetry(t, m, s)
+}
+
+func checkPendingCopySegmentRetry(t *testing.T, m *TranscodeManager, s *TranscodeSession) {
+	t.Helper()
+	dir, id := s.outputDir, s.opts.SessionID
 	open := func(ctx context.Context) error {
 		lease, err := OpenSegmentWithRecovery(ctx, s, "seg_00010.ts", SegmentRecoveryOptions{
 			Restart: func(ctx context.Context, n int, seen time.Time) (SegmentRecoveryTarget, bool, error) {
@@ -256,15 +318,6 @@ func TestCopySegmentRetryAfterPartialCleanup(t *testing.T) {
 			return errors.New("retry served stale or unreadable bytes")
 		}
 		return nil
-	}
-	if err := open(t.Context()); !errors.Is(err, ErrTranscodeCleanupFailed) {
-		t.Fatalf("initial seek = %v, want cleanup failure", err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "stream.m3u8")); !os.IsNotExist(err) {
-		t.Fatalf("manifest survived partial cleanup: %v", err)
-	}
-	if err := os.RemoveAll(obstruction); err != nil {
-		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "seg_00010.ts"), []byte("stale"), 0o600); err != nil {
 		t.Fatal(err)

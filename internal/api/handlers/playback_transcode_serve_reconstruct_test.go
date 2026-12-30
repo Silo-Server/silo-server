@@ -182,6 +182,70 @@ func TestCrashedLocalTranscodeKeepsItsPlaybackSession(t *testing.T) {
 	}
 }
 
+func TestHandleGetTranscodeSegmentUnreadableCopyPlaylist(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses directory permission checks")
+	}
+	sessions := playback.NewSessionManager(0, 0)
+	handler := newKeyedPlaybackHandler(sessions)
+	ffmpeg, root := writePlaybackTestFFmpeg(t), t.TempDir()
+	handler.PlaybackConfig = playbackTestConfig(ffmpeg, root)
+	handler.JWTSecret = "test-secret"
+	live, err := sessions.StartSession(1, "profile-1", 42, playback.PlayTranscode, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, live.ID)
+	opts := playback.TranscodeOpts{
+		FFmpegPath: ffmpeg, InputPath: "/media/movie.mkv", OutputDir: dir, SessionID: live.ID,
+		TargetCodecVideo: "copy", TargetCodecAudio: "copy", SegmentDuration: 2,
+		AudioTrackIndex: -1, SubtitleTrackIndex: -1,
+	}
+	ts, err := playback.StartTranscode(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler.tm.RegisterTranscodeSession(live.ID, ts)
+	t.Cleanup(func() {
+		_ = os.Chmod(dir, 0o700)
+		handler.tm.CloseTranscodeSession(live.ID, "")
+	})
+	if _, err := ts.WaitForSegment("stream.m3u8", 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "seg_0.m4s"), []byte("stale"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	if err := ts.RestartWithCopySeekAnchor(t.Context(), 0, 0, 0); !errors.Is(err, playback.ErrTranscodeCleanupFailed) {
+		t.Fatalf("initial restart = %v, want cleanup failure", err)
+	}
+	if err := os.Chmod(filepath.Join(dir, "stream.m3u8"), 0); err != nil {
+		t.Fatal(err)
+	}
+	token := handler.signSessionToken(playback.NewRecipeCard(1, "profile-1", 42, "", opts), false)
+	get := func() *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		handler.HandleGetTranscodeSegment(rec, playbackTestRequest(http.MethodGet,
+			"/api/v2/playback/transcode/"+live.ID+"/segment/seg_0.m4s?st="+token,
+			nil, map[string]string{"session_id": live.ID, "name": "seg_0.m4s"}))
+		return rec
+	}
+	if rec := get(); rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("blocked cleanup = %d %s, want 503", rec.Code, rec.Body.String())
+	}
+	// Restore removal rights only. No playlist request or chmod of the
+	// stale manifest should be needed to recover through the segment route.
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if rec := get(); rec.Code != http.StatusOK || rec.Body.String() != "x" || ts.NeedsCleanupRecovery() {
+		t.Fatalf("first segment retry = %d %q, want fresh segment", rec.Code, rec.Body.String())
+	}
+}
+
 func TestHandleGetTranscodeSegmentReturns503OnCleanupError(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root bypasses directory permission checks")
