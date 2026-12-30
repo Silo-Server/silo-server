@@ -550,8 +550,14 @@ func TestOnlyTitlesAddedAfterTheFirstScanAreReleasesDB(t *testing.T) {
 			ended := time.Now().Add(-time.Minute)
 			l.addFile("a", 0)
 			l.match("a")
+			l.addFile("replaced", 1)
+			l.match("replaced")
 			l.scan(server, true)()
 			l.waitUntil(`SELECT EXISTS (SELECT 1 FROM `+kind.seedTable+` WHERE library_id = $1)`, l.folder.ID)
+			// A newer copy takes the place of an old title's file.
+			l.exec(`INSERT INTO media_files (media_folder_id, file_path, file_size, content_id, episode_id)
+				SELECT media_folder_id, file_path || '.new', 1024, content_id, episode_id FROM media_files WHERE file_path = $1`, l.folder.Paths[0]+"/replaced")
+			l.exec(`UPDATE media_files SET missing_since = now() WHERE file_path = $1`, l.folder.Paths[0]+"/replaced")
 			l.exec(`UPDATE media_files SET created_at = now() - interval '1 hour' WHERE file_path = $1`, l.folder.Paths[0]+"/waiting")
 			if err := notifications.NewReleaseRepository(server.pool).MarkFirstScanEnded(t.Context(), l.folder.ID, []string{kind.itemType}, &ended); err != nil {
 				t.Fatal(err)

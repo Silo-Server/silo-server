@@ -89,7 +89,8 @@ func (r *ReleaseRepository) MarkFirstScanEnded(ctx context.Context, libraryID in
 }
 
 // lowerFirstScanEnd replaces later ends with ended, and forgets the titles added
-// since that were recorded silently against them. The scan's own detection, or
+// since that were recorded silently against them, unless a file that has gone
+// missing was there before. The scan's own detection, or
 // the next full scan, records them again as releases. The UPDATE waits for
 // detections that have read the later end (firstScanEndedSQL).
 func lowerFirstScanEnd(ctx context.Context, tx pgx.Tx, libraryID int, kinds []string, ended time.Time) error {
@@ -110,7 +111,7 @@ func lowerFirstScanEnd(ctx context.Context, tx pgx.Tx, libraryID int, kinds []st
 				  AND NOT EXISTS (SELECT 1 FROM release_events e WHERE e.library_id = $1 AND e.kind = $3 AND e.item_id = a.item_id)
 				  AND a.item_id IN (SELECT content_id FROM media_files
 					WHERE media_folder_id = $1 AND content_id IS NOT NULL AND episode_id IS NULL
-					GROUP BY content_id HAVING `+itemAddedSQL+` >= $4)`, libraryID, k.ItemType, kind, ended)
+					GROUP BY content_id HAVING min(created_at) >= $4)`, libraryID, k.ItemType, kind, ended)
 		} else {
 			_, err = tx.Exec(ctx, `
 				DELETE FROM episode_availability a USING episode_libraries el
@@ -651,9 +652,6 @@ func episodesAddedBeforeWindow(ctx context.Context, tx pgx.Tx, libraryID int, ep
 		libraryID, episodeIDs, newReleaseWindow.Seconds())
 }
 
-// itemAddedSQL is when a flat item was added, over its files.
-const itemAddedSQL = `COALESCE(min(created_at) FILTER (WHERE missing_since IS NULL), min(created_at))`
-
 // itemsAddedBeforeWindow returns the flat items of a kind whose earliest file
 // in the library appeared before newReleaseWindow or before the library's first
 // full scan ended. Present files count first: a missing one only dates an item
@@ -666,7 +664,7 @@ func itemsAddedBeforeWindow(ctx context.Context, tx pgx.Tx, libraryID int, kind 
 		WHERE media_folder_id = $1 AND content_id = ANY($2)
 		  AND episode_id IS NULL
 		GROUP BY content_id
-		HAVING `+itemAddedSQL+`
+		HAVING COALESCE(min(created_at) FILTER (WHERE missing_since IS NULL), min(created_at))
 			< GREATEST(now() - ($3 * interval '1 second'), `+firstScanEndedSQL("$4")+`)`,
 		libraryID, itemIDs, newReleaseWindow.Seconds(), kind)
 }
