@@ -490,6 +490,34 @@ func TestPodcastShowWrittenFromOldListingIsReadAgainDB(t *testing.T) {
 		requirePlace(t, f, second, place{1, "Two", "Album two"})
 	})
 
+	t.Run("episode unreadable while the show is written", func(t *testing.T) {
+		f := newPodcastSubtreeFixture(t)
+		second := f.addEpisode(t, "Show", "02.mp3", "Album", "Two", "")
+		f.scanFolder(t)
+
+		f.addEpisode(t, "Show", "01.mp3", "Album", "One", "")
+		away := filepath.Join(filepath.Dir(f.root), "away.mp3")
+		cfg := f.pool.Config().Copy()
+		cfg.ConnConfig.Tracer = &queryOnceHook{match: "INSERT INTO episodes", fn: func() {
+			if err := os.Rename(second, away); err != nil {
+				t.Error(err)
+			}
+		}}
+		pool, err := pgxpool.NewWithConfig(ctx, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(pool.Close)
+		if _, err := NewScanner(NewFileRepository(pool), f.ffprobePath, nil, 1, false, 0).ScanFolder(ctx, f.folder); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(away, second); err != nil {
+			t.Fatal(err)
+		}
+		f.scanFolder(t)
+		requirePlace(t, f, second, place{2, "Two", "Album"})
+	})
+
 	t.Run("abandoned download", func(t *testing.T) {
 		f := newPodcastSubtreeFixture(t)
 		second := f.addEpisode(t, "Show", "02.mp3", "Album", "Two", "")

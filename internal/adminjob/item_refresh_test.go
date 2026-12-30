@@ -563,7 +563,7 @@ func TestItemRefreshRereadsUnchangedPodcastDB(t *testing.T) {
 	ffprobe := filepath.Join(base, "ffprobe")
 	if err := os.WriteFile(ffprobe, []byte(`#!/bin/sh
 echo '{"format":{"format_name":"mp3","duration":"61","tags":{"album":"Tagged","title":"One","track":"1"}},"streams":[{"index":0,"codec_type":"audio","codec_name":"mp3","channels":2}]}'
-`), 0o755); err != nil { //nolint:gosec // The scan runs this stand-in.
+`), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(root, "Show", "01.mp3"), []byte("audio"), 0o644); err != nil {

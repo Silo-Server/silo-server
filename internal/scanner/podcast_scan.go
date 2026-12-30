@@ -741,12 +741,18 @@ func (s *Scanner) upsertPodcastEpisodesAndFiles(
 	}
 	// The files the show was written from, stored where book scans keep theirs.
 	// An overlapping scan that read an older listing stores that one, so the
-	// next scan reads the show again.
+	// next scan reads the show again, as it does when an episode was left out
+	// above. The other columns are a book's, from before the library held podcasts.
+	fingerprint := show.Fingerprint
+	if len(files) < len(show.Episodes) {
+		fingerprint = ""
+	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO book_info_files (media_folder_id, root_path, content_id, fingerprint) VALUES ($1, $2, $3, $4)
 		ON CONFLICT (media_folder_id, root_path) DO UPDATE
-		SET content_id = EXCLUDED.content_id, fingerprint = EXCLUDED.fingerprint, updated_at = NOW()
-	`, folder.ID, folderPath, showContentID, show.Fingerprint); err != nil {
+		SET content_id = EXCLUDED.content_id, fingerprint = EXCLUDED.fingerprint, updated_at = NOW(),
+			info = NULL, tags = NULL, applied = NULL, isbn = NULL, work_ids = '{}'
+	`, folder.ID, folderPath, showContentID, fingerprint); err != nil {
 		return fmt.Errorf("store podcast show fingerprint: %w", err)
 	}
 	return nil
