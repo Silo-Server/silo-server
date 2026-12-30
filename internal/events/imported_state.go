@@ -3,7 +3,11 @@ package events
 import (
 	"context"
 	"log/slog"
+	"time"
 )
+
+// A stalled event bus must not hold up the write that is being announced.
+const publishStateTimeout = 5 * time.Second
 
 // SignalsNotifier hears that a profile's watch signals changed.
 type SignalsNotifier interface {
@@ -40,6 +44,8 @@ func PublishProfileState(ctx context.Context, hub interface {
 	if userID <= 0 || profileID == "" {
 		return
 	}
+	ctx, cancel := context.WithTimeout(ctx, publishStateTimeout)
+	defer cancel()
 	if err := hub.PublishJSON(ctx, ChannelUserState, "user_state.changed", map[string]string{
 		"profile_id": profileID,
 		"change":     "progress",
