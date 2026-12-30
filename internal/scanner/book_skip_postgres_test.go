@@ -207,7 +207,7 @@ func TestMangaScanBatchesSkipQueriesDB(t *testing.T) {
 	s := NewScanner(NewFileRepository(pool), "ffprobe", nil, 1, false, 0)
 	counts := &bookQueryCounts{}
 	ctx := context.WithValue(t.Context(), bookQueryTraceKey{}, counts)
-	result, err := s.ScanFolder(ctx, folder)
+	result, err := s.ScanMangaFolder(ctx, folder)
 	if err != nil {
 		t.Fatal(err)
 	}
