@@ -764,9 +764,8 @@ type PollFailure struct {
 	// Source is the source row the poll used.
 	Source Source
 	// Connection is the connection row the poll read. It is nil when there is
-	// none to compare: the source has no connection, the poll failed before
-	// reading it, or the caller is a webhook delivery, which doesn't read it.
-	// Without it only the source's own columns are compared.
+	// none to compare: the source has no connection, or the poll failed before
+	// reading it. Without it only the source's own columns are compared.
 	Connection *Connection
 	Message    string
 }
@@ -905,7 +904,11 @@ func (r *Repository) CreateEvent(ctx context.Context, in EventCreate) (int64, er
 		if sourceID != "" {
 			sourceArg = sourceID
 		}
-		row := r.pool.QueryRow(ctx, insertEventSQL, insertArgs(sourceArg)...)
+		// The insert commits on its own, so it needs the same protection from a
+		// cancel as the commit below.
+		insertCtx, cancel := outcomeContext(ctx)
+		defer cancel()
+		row := r.pool.QueryRow(insertCtx, insertEventSQL, insertArgs(sourceArg)...)
 		var id int64
 		if err := row.Scan(&id); err != nil {
 			return 0, fmt.Errorf("create autoscan event: %w", err)

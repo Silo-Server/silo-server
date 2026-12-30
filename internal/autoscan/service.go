@@ -312,7 +312,15 @@ const errorNotStoredMessage = "source changed during the poll; its error was not
 // whether it skipped the write because an admin edit reset the source while
 // the poll ran. Such an error belongs to the old upstream, so only the poll's
 // event keeps it.
+//
+// A canceled poll (an admin's cancel or a shutdown) also leaves the source as
+// it was: stamping last_run_at would make it wait out its interval before the
+// retry. A poll stopped at a deadline is recorded like any other failure, so a
+// source too slow for the task's max runtime does not take up every cycle.
 func (s *Service) recordPollError(ctx context.Context, failure PollFailure) (sourceChanged bool) {
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return false
+	}
 	writeCtx, cancel := outcomeContext(ctx)
 	defer cancel()
 	recorded, err := s.store.RecordError(writeCtx, failure)
@@ -472,7 +480,9 @@ func (s *Service) consumeSourceChanges(ctx context.Context, src Source, changes 
 		if opts.AdvanceMarker {
 			msg += " — holding marker to retry"
 		}
-		if s.recordPollError(ctx, PollFailure{Source: src, Connection: opts.Connection, Message: msg}) {
+		// A failed webhook delivery is recorded on its endpoint instead, where
+		// a successful retry clears it.
+		if opts.AdvanceMarker && s.recordPollError(ctx, PollFailure{Source: src, Connection: opts.Connection, Message: msg}) {
 			msg += "; " + errorNotStoredMessage
 		}
 		result.Status = EventStatusError
@@ -912,7 +922,9 @@ func (s *Service) createEvent(ctx context.Context, src Source, marker string, st
 			return 0, false
 		}
 		slog.WarnContext(ctx, "autoscan: create event failed", "component", "autoscan", "source_id", src.ID, "err", err)
-		return 0, true
+		// Bookkeeping failures do not block a poll, but one whose context has
+		// ended cannot run and must not be recorded as if it had.
+		return 0, ctx.Err() == nil
 	}
 	return id, true
 }
