@@ -210,6 +210,106 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/account/second-factor": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get the caller's two-step sign-in: whether it is on, its authenticator app and how many recovery codes are left.
+     * @description Answers the callers that may change it: the account's own login session, not an API key, an administrator acting as the account, or a session another app's key or demo sign-in opened (403 permission_denied). Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.
+     */
+    get: operations["getAccountSecondFactor"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/account/second-factor/recovery-codes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Replace the account's recovery codes.
+     * @description Makes a new set, answered here and never again; the old codes stop working. An account without two-step sign-in is 409 conflict. Audited as user.recovery_codes_regenerated. Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the password_change rate-limit budget. Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.
+     */
+    post: operations["regenerateRecoveryCodes"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/account/second-factor/totp": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Start setting up an authenticator app.
+     * @description Proves the password, and the second step when the account already has two-step sign-in, and answers a new key for the authenticator app. Nothing changes until confirmTOTPEnrollment gets a code from it. The setup lasts 10 minutes, belongs to this session, replaces an earlier unconfirmed one, and ends when the password or two-step sign-in changes. While getSecondFactorCapability answers enrollment false this is 409 capability_disabled. Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the password_change rate-limit budget. Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.
+     */
+    post: operations["beginTOTPEnrollment"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/account/second-factor/totp/confirm": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Finish setting up an authenticator app.
+     * @description Turns the app on once a code from it matches; from then on a password sign-in to the account asks for a second step. The first app also makes the account's recovery codes, answered here and never again. Replacing an app ends the old one, keeps the recovery codes and answers an empty list. It takes no password: beginTOTPEnrollment proved it for this session. A setup that is unknown, expired, another session's or overtaken by a change is 404 not_found, and a wrong code 422 at body.code. Audited as user.second_factor_added. Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the password_change rate-limit budget. Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.
+     */
+    post: operations["confirmTOTPEnrollment"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/account/second-factor/totp/remove": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Remove the authenticator app and turn two-step sign-in off.
+     * @description Deletes the app and the recovery codes; the password alone signs in again. An account without two-step sign-in is 409 conflict. Audited as user.second_factor_removed. Answers 204. Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the password_change rate-limit budget. Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.
+     */
+    post: operations["removeTOTP"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/access-groups": {
     parameters: {
       query?: never;
@@ -10116,6 +10216,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/auth/login/second-factor": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Complete a password login with its second step and open a login session.
+     * @description Send login with second_factor true; for an account with two-step sign-in it answers 403 second_factor_required, whose second_factor member carries the challenge and the methods. This operation answers that challenge with a code from the authenticator app or a recovery code, and opens the login session. The account is checked again first. A wrong or already used code is 422 at body.code and can be tried again. A challenge that is unknown, used, older than 5 minutes, answered wrongly 5 times, or overtaken by a change to the account's password or two-step sign-in is 401 challenge_invalid: start over at login. The account's wrong codes are also counted across challenges, recovery codes separately from authenticator codes, and a right password never resets the count; past the limit the answer is 429 rate_limited with Retry-After. The other refusals are login's. Spends the login rate-limit budget. A recovery code that signs in is audited as user.recovery_code_used.
+     */
+    post: operations["completeLoginSecondFactor"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/auth/logout": {
     parameters: {
       query?: never;
@@ -10372,6 +10492,23 @@ export interface paths {
     put?: never;
     /** Exchange a refresh token for a new token pair. */
     post: operations["refreshSession"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/second-factor/capability": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Describe whether this server supports two-step sign-in and lets an account set it up. */
+    get: operations["getSecondFactorCapability"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -18809,6 +18946,38 @@ export interface components {
        * @enum {string}
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
+    };
+    AccountSecondFactor: {
+      /**
+       * @description Whether a password sign-in to this account asks for a second step
+       * @example true
+       */
+      enrolled: boolean;
+      /**
+       * Format: date-time
+       * @description When the current set of recovery codes was made; absent when there is none
+       */
+      recovery_codes_created_at?: string;
+      /**
+       * Format: int64
+       * @description Recovery codes not used yet
+       * @example 9
+       */
+      recovery_codes_remaining: number;
+      /** @description The authenticator app in use; absent when there is none */
+      totp?: components["schemas"]["AccountTOTP"];
+    };
+    AccountTOTP: {
+      /**
+       * Format: date-time
+       * @description When the app was set up
+       */
+      confirmed_at: string;
+      /**
+       * Format: date-time
+       * @description When a code from it was last accepted; absent before the first
+       */
+      last_used_at?: string;
     };
     AddAccountPasswordInputBody: {
       /**
@@ -36441,6 +36610,15 @@ export interface components {
        */
       url: string;
     };
+    BeginTOTPEnrollmentInputBody: {
+      /**
+       * @description The password the account signs in with
+       * @example correct horse battery staple
+       */
+      current_password: string;
+      /** @description Required when the account already has two-step sign-in */
+      second_factor?: components["schemas"]["SecondFactorAnswer"];
+    };
     BrandingCapabilitiesOutputBody: {
       /** @description Whether the current principal may use the capability */
       allowed?: boolean;
@@ -38760,6 +38938,24 @@ export interface components {
       /** Format: int64 */
       row: number;
     };
+    CompleteLoginSecondFactorInputBody: {
+      /**
+       * @description The challenge of the login's second_factor_required problem
+       * @example Zm9yIGRvY3VtZW50YXRpb24gb25seSwgbm90IGEga2V5
+       */
+      challenge: string;
+      /**
+       * @description The code; spaces, dashes and letter case do not matter
+       * @example 492039
+       */
+      code: string;
+      /**
+       * @description totp: a code from the authenticator app. recovery_code: one of the account's recovery codes, which it uses up
+       * @example totp
+       * @enum {string}
+       */
+      method: "totp" | "recovery_code";
+    };
     CompleteOAuthLoginInputBody: {
       /**
        * @description Completion code from the callback redirect; single use
@@ -38771,6 +38967,18 @@ export interface components {
        * @example dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk
        */
       code_verifier?: string;
+    };
+    ConfirmTOTPEnrollmentInputBody: {
+      /**
+       * @description The code the app shows now
+       * @example 492039
+       */
+      code: string;
+      /**
+       * @description The setup beginTOTPEnrollment answered
+       * @example 7f1c7f0e-5d0a-4c55-9a27-0a3a8f0a4b11
+       */
+      enrollment_id: string;
     };
     ConnectInfo: {
       enabled: boolean;
@@ -43078,6 +43286,11 @@ export interface components {
        */
       provider?: string;
       /**
+       * @description Whether this client can complete a sign-in with a second step. For an account with two-step sign-in, true gets 403 second_factor_required with the challenge that completeLoginSecondFactor answers; false or omitted gets 403 local_login_disabled. Any other account signs in the same either way. A server without getSecondFactorCapability refuses the member with 422, so send it only when that operation answers sign_in true
+       * @example false
+       */
+      second_factor?: boolean;
+      /**
        * @description Login name or, for providers that accept it, email
        * @example alice
        */
@@ -46794,6 +47007,8 @@ export interface components {
        * @enum {string}
        */
       reason?: "admin" | "no_progress";
+      /** @description What completes the request, on second_factor_required only */
+      second_factor?: components["schemas"]["SecondFactorChallenge"];
       /**
        * Format: int64
        * @description HTTP status code, equal to the response status
@@ -48319,6 +48534,15 @@ export interface components {
       /** @description Cursor state; absent for bounded unpaginated collections */
       page?: components["schemas"]["PageInfo"];
     };
+    RecoveryCodes: {
+      /**
+       * @description The codes, answered only here. Each signs in once in place of the authenticator app
+       * @example [
+       *       "J4QK-7M2P-XA9D-3TBN"
+       *     ]
+       */
+      recovery_codes: string[];
+    };
     RedeemAppCodeInputBody: {
       /** @description A redeem envelope signed with the private half of person_key, with device_sig; the app code is in its payload */
       message: components["schemas"]["AppKeyEnvelope"];
@@ -49086,6 +49310,77 @@ export interface components {
       items: components["schemas"]["Season"][];
       /** @description Cursor state; absent for bounded unpaginated collections */
       page?: components["schemas"]["PageInfo"];
+    };
+    SecondFactorAnswer: {
+      /**
+       * @description The code; spaces, dashes and letter case do not matter
+       * @example 492039
+       */
+      code: string;
+      /**
+       * @description totp: a code from the authenticator app. recovery_code: one of the account's recovery codes, which it uses up
+       * @example totp
+       * @enum {string}
+       */
+      method: "totp" | "recovery_code";
+    };
+    SecondFactorCapability: {
+      /** @description Whether the current principal may use the capability */
+      allowed?: boolean;
+      /**
+       * @description Whether an account can set up an authenticator app now (beginTOTPEnrollment, confirmTOTPEnrollment). While it is false an account that already has one still signs in with it, removes it and replaces its recovery codes
+       * @example false
+       */
+      enrollment: boolean;
+      /**
+       * @description The methods this server knows: totp, recovery_code. More values may be added; ignore an unknown one
+       * @example [
+       *       "totp",
+       *       "recovery_code"
+       *     ]
+       */
+      methods: string[];
+      /** @description Opaque revision of this document */
+      revision: string;
+      /**
+       * @description Whether login accepts second_factor and completeLoginSecondFactor completes it
+       * @example true
+       */
+      sign_in: boolean;
+      /**
+       * @description Support and configuration state, not health
+       * @enum {string}
+       */
+      state: "available" | "disabled" | "not_configured" | "unsupported";
+    };
+    SecondFactorChallenge: {
+      /**
+       * @description What completeLoginSecondFactor answers for: secret, single use and valid until expires_at. Absent on the account's own two-step sign-in operations, which are sent again with second_factor
+       * @example Zm9yIGRvY3VtZW50YXRpb24gb25seSwgbm90IGEga2V5
+       */
+      challenge?: string;
+      /**
+       * Format: date-time
+       * @description When the challenge ends; absent without one
+       */
+      expires_at?: string;
+      /**
+       * @description The methods the account can answer with now: totp, recovery_code. More values may be added; ignore an unknown one
+       * @example [
+       *       "totp",
+       *       "recovery_code"
+       *     ]
+       */
+      methods: string[];
+    };
+    SecondFactorChangeInputBody: {
+      /**
+       * @description The password the account signs in with
+       * @example correct horse battery staple
+       */
+      current_password: string;
+      /** @description A code from the authenticator app or a recovery code. Left out, the answer is 403 second_factor_required with the methods the account has */
+      second_factor?: components["schemas"]["SecondFactorAnswer"];
     };
     Section: {
       /** @description The cards of a row of collections (section_type collection_posters), in the row's order: the collections the viewer can see. Such a section has no items, total_count is the number of collections, and item_limit does not apply. Absent on every other section. See getHomeCapabilities collection_rows */
@@ -51107,6 +51402,29 @@ export interface components {
       refresh_token: string;
       /** @description The account the tokens authenticate */
       user: components["schemas"]["Account"];
+    };
+    TOTPEnrollment: {
+      /**
+       * @description The setup, for confirmTOTPEnrollment
+       * @example 7f1c7f0e-5d0a-4c55-9a27-0a3a8f0a4b11
+       */
+      enrollment_id: string;
+      /**
+       * Format: date-time
+       * @description When the setup ends if it is not confirmed
+       */
+      expires_at: string;
+      /**
+       * Format: uri
+       * @description The same key as an otpauth:// URI, to show as a QR code
+       * @example otpauth://totp/Silo:alice?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Silo
+       */
+      otpauth_uri: string;
+      /**
+       * @description The key to type into an authenticator app that cannot scan (base32). It is answered only here
+       * @example JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP
+       */
+      secret: string;
     };
     TrackIdentityV3: {
       id: string;
@@ -56308,6 +56626,694 @@ export interface operations {
         headers: {
           /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAccountSecondFactor: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AccountSecondFactor"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  regenerateRecoveryCodes: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SecondFactorChangeInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RecoveryCodes"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  beginTOTPEnrollment: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["BeginTOTPEnrollmentInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TOTPEnrollment"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  confirmTOTPEnrollment: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ConfirmTOTPEnrollmentInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RecoveryCodes"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  removeTOTP: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SecondFactorChangeInputBody"];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
           [name: string]: unknown;
         };
         content: {
@@ -145848,6 +146854,145 @@ export interface operations {
       };
     };
   };
+  completeLoginSecondFactor: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description The client's stable device identifier, recorded on the login session this sign-in opens */
+        "X-Silo-Device-Id"?: string;
+        /** @description Optional device name recorded on the login session (first 120 characters) */
+        "X-Silo-Device-Name"?: string;
+        /** @description Optional platform recorded on the login session (first 40 characters) */
+        "X-Silo-Device-Platform"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CompleteLoginSecondFactorInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TokenPair"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   logout: {
     parameters: {
       query?: never;
@@ -147030,6 +148175,89 @@ export interface operations {
       };
       /** @description Service Unavailable */
       503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getSecondFactorCapability: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
+        "If-None-Match"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SecondFactorCapability"];
+        };
+      };
+      /** @description The representation named by If-None-Match is current; no body. */
+      304: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
         headers: {
           [name: string]: unknown;
         };

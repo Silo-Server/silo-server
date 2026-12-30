@@ -92,6 +92,11 @@ GET /api/v2/account/me	non-media
 POST /api/v2/account/password	non-media
 POST /api/v2/account/password/add	non-media
 GET /api/v2/account/password/capability	non-media
+GET /api/v2/account/second-factor	non-media
+POST /api/v2/account/second-factor/recovery-codes	non-media
+POST /api/v2/account/second-factor/totp	non-media
+POST /api/v2/account/second-factor/totp/confirm	non-media
+POST /api/v2/account/second-factor/totp/remove	non-media
 GET /api/v2/admin/access-groups	non-media
 POST /api/v2/admin/access-groups	non-media
 DELETE /api/v2/admin/access-groups/{id}	non-media
@@ -791,6 +796,7 @@ PUT /api/v2/auth/keys/person	non-media
 GET /api/v2/auth/keys/session	non-media
 POST /api/v2/auth/keys/sign-in	non-media
 POST /api/v2/auth/login	non-media
+POST /api/v2/auth/login/second-factor	non-media
 POST /api/v2/auth/logout	non-media
 POST /api/v2/auth/network/{id}/sign-in	non-media
 GET /api/v2/auth/oauth/callback	non-media
@@ -805,6 +811,7 @@ POST /api/v2/auth/plugin-launch	non-media
 GET /api/v2/auth/provider-logout	non-media
 GET /api/v2/auth/providers	non-media
 POST /api/v2/auth/refresh	non-media
+GET /api/v2/auth/second-factor/capability	non-media
 GET /api/v2/auth/sessions	non-media
 GET /api/v2/auth/sessions/capabilities	non-media
 DELETE /api/v2/auth/sessions/{id}	non-media
@@ -1500,6 +1507,11 @@ GET /api/v2/account/me	non-media
 POST /api/v2/account/password	non-media
 POST /api/v2/account/password/add	non-media
 GET /api/v2/account/password/capability	non-media
+GET /api/v2/account/second-factor	non-media
+POST /api/v2/account/second-factor/recovery-codes	non-media
+POST /api/v2/account/second-factor/totp	non-media
+POST /api/v2/account/second-factor/totp/confirm	non-media
+POST /api/v2/account/second-factor/totp/remove	non-media
 GET /api/v2/admin/access-groups	non-media
 POST /api/v2/admin/access-groups	non-media
 DELETE /api/v2/admin/access-groups/{id}	non-media
@@ -2199,6 +2211,7 @@ PUT /api/v2/auth/keys/person	non-media
 GET /api/v2/auth/keys/session	non-media
 POST /api/v2/auth/keys/sign-in	non-media
 POST /api/v2/auth/login	non-media
+POST /api/v2/auth/login/second-factor	non-media
 POST /api/v2/auth/logout	non-media
 POST /api/v2/auth/network/{id}/sign-in	non-media
 GET /api/v2/auth/oauth/callback	non-media
@@ -2213,6 +2226,7 @@ POST /api/v2/auth/plugin-launch	non-media
 GET /api/v2/auth/provider-logout	non-media
 GET /api/v2/auth/providers	non-media
 POST /api/v2/auth/refresh	non-media
+GET /api/v2/auth/second-factor/capability	non-media
 GET /api/v2/auth/sessions	non-media
 GET /api/v2/auth/sessions/capabilities	non-media
 DELETE /api/v2/auth/sessions/{id}	non-media

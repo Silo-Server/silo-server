@@ -123,6 +123,11 @@ var householdGateExemptOperations = map[string]string{
 
 	"addAccountPassword":                   exemptAccount,
 	"approvePendingAppKey":                 exemptAccount,
+	"beginTOTPEnrollment":                  exemptAccount,
+	"confirmTOTPEnrollment":                exemptAccount,
+	"getAccountSecondFactor":               exemptAccount,
+	"regenerateRecoveryCodes":              exemptAccount,
+	"removeTOTP":                           exemptAccount,
 	"beginNotificationDiscordLink":         exemptAccount,
 	"changePassword":                       exemptAccount,
 	"checkPlexPin":                         exemptAccount,

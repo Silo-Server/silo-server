@@ -222,6 +222,8 @@ var secretTables = []secretTable{
 	{name: "auth_grant_uses", handling: secretLeftOut, why: "IDs of grants another app redeemed, kept until each grant expires"},
 	{name: "auth_app_codes", handling: secretLeftOut, why: "one-time app codes, which live ten minutes"},
 	{name: "auth_sign_in_links", handling: secretLeftOut, why: "one-time sign-in links, which live a day; a link used after the backup would work again"},
+	{name: "auth_sign_in_challenges", handling: secretLeftOut, why: "password sign-ins waiting for their second step, which live five minutes"},
+	{name: "auth_second_factor_attempts", handling: secretLeftOut, why: "wrong two-step sign-in codes of the last hour"},
 	{name: "node_pairings", handling: secretLeftOut, why: "Mac transcode node pairings in progress, whose secret creates a node and its key"},
 	{name: "jellycompat_sessions", handling: secretLeftOut, why: "Jellyfin-protocol access tokens"},
 	{name: "jellycompat_device_profiles", handling: secretLeftOut, why: "keyed by Jellyfin-protocol access tokens"},

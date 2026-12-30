@@ -1016,6 +1016,73 @@ addresses, existing sessions keep working and refreshing, completing a password 
 an invitation signs in without spending the budget, and a signed-in device can approve a
 new one through device sign-in.
 
+## Two-step sign-in
+
+An account can have an authenticator app (TOTP). A password sign-in to it, with its Silo
+password or its directory (LDAP) password, then also needs a code from the app or one of the
+account's recovery codes. OIDC, network, app key, approved device and demo sign-in do not
+ask for one. The design is in
+[Two-step sign-in](architecture/two-step-sign-in.md).
+
+`GET /auth/second-factor/capability` (`getSecondFactorCapability`, public) says what the
+server supports:
+
+| Member | Meaning |
+| --- | --- |
+| `sign_in` | `login` accepts `second_factor`, and `completeLoginSecondFactor` exists. Send `second_factor` only when this is true; a server without the operation refuses the member with 422. |
+| `enrollment` | An account can set up an authenticator app now. While it is false, an account that already has one keeps signing in with it, and can remove it and replace its recovery codes. |
+| `methods` | `totp` and `recovery_code`. More values may be added. |
+
+### Signing in
+
+1. Send `POST /auth/login` with `second_factor: true`. An account without two-step sign-in
+   signs in as before.
+2. For an account with it, a right password answers 403 `second_factor_required`. The
+   problem's `second_factor` member has the `challenge`, the `methods` the account can
+   answer with, and `expires_at`. A wrong password is still 401 `invalid_token`.
+3. Send the challenge with `method` and `code` to `POST /auth/login/second-factor`
+   (`completeLoginSecondFactor`). It answers the same token pair as `login`.
+
+A client that leaves `second_factor` out gets 403 `local_login_disabled` for such an
+account, which apps from before two-step sign-in already handle. Jellyfin and Audiobookshelf
+apps cannot send a code, so their password sign-in is refused.
+
+| Answer to step 3 | Meaning |
+| --- | --- |
+| 422 at `body.code` | The code is wrong or was used before. The challenge can be tried again. |
+| 401 `challenge_invalid` | The challenge is unknown, used, older than 5 minutes, was answered wrongly 5 times, or the account's password or two-step sign-in changed. Start again at step 1. |
+| 429 `rate_limited` | The account had 10 wrong authenticator codes, or 5 wrong recovery codes, within an hour. `Retry-After` says when to try again. The two are counted separately, and a right password does not reset them. |
+
+Other refusals are the ones `login` has, such as 403 for a disabled account. The challenge is
+a secret: do not log or store it.
+
+### Managing it
+
+These operations need the account's own login session and the household's verified main
+profile, by the rules of
+[`addAccountPassword`](#post-accountpasswordadd-addaccountpassword). An API key, an
+administrator acting as the account, and a session that another app's key or demo sign-in
+opened are 403 `permission_denied`.
+
+| Operation | Body | Answer |
+| --- | --- | --- |
+| `GET /account/second-factor` (`getAccountSecondFactor`) | none | `enrolled`, the app's `totp.confirmed_at` and `totp.last_used_at`, `recovery_codes_remaining`, `recovery_codes_created_at` |
+| `POST /account/second-factor/totp` (`beginTOTPEnrollment`) | `current_password`, `second_factor` when the account already has two-step sign-in | `enrollment_id`, `secret`, `otpauth_uri`, `expires_at` (10 minutes) |
+| `POST /account/second-factor/totp/confirm` (`confirmTOTPEnrollment`) | `enrollment_id`, `code` | `recovery_codes`, empty when the new app replaced another |
+| `POST /account/second-factor/totp/remove` (`removeTOTP`) | `current_password`, `second_factor` | 204; the recovery codes go too |
+| `POST /account/second-factor/recovery-codes` (`regenerateRecoveryCodes`) | `current_password`, `second_factor` | `recovery_codes`; the old ones stop working |
+
+`second_factor` is `{"method": "totp" or "recovery_code", "code": "..."}`. Left out where it
+is needed, the answer is 403 `second_factor_required` with `methods` and no `challenge`; send
+the same request again with it. `current_password` is the password the account signs in with,
+so a directory account sends its directory password. An account that signs in with no password
+is 409 `conflict`.
+
+Setting up changes nothing until a code confirms it. The setup belongs to the session that
+started it, and ends when the password or two-step sign-in changes; it is then 404
+`not_found`. The key and the recovery codes are answered once and cannot be read again. While
+`enrollment` is false, starting and confirming a setup are 409 `capability_disabled`.
+
 ## Authenticated account allowance
 
 Authenticated routes also spend one `account:<user_id>` budget, shared across the
@@ -2092,7 +2159,7 @@ linking rule whether or not `network_sign_in` is served.
 | --- | --- | --- |
 | `GET /auth/providers` (`listAuthProviders`) | none | Leaves `local` out while `auth.local_password_login` is off. `password_login` says whether any listed provider takes a password; apps and TVs hide the password form when it is false. An `oauth` provider carries `native_start_path`, the native start's path below the server base, while OAuth sign-in is served (a public URL is configured). Apps append `native_start_path` to their own saved server base URL and never open another origin; an `oauth` provider without it offers no native sign-in. A `network` provider is listed only to a request that came through its own overlay from a device it vouches for, with `network_sign_in_path` and `network_identity` (`display_name`, `username`: who owns the device, for a "Continue as" label); it is never `default`. Clients ignore modes they do not know. |
 | `POST /auth/network/{id}/sign-in` (`signInWithNetworkIdentity`) | none; the request must come through the network provider's own overlay listener | Signs in the owner of the requesting device through network provider installation `{id}` (`mode: network`, such as the Tailscale plugin). Body: `{}` with `Content-Type: application/json`. Answers the same token pair as `login`. Refusals: 403 `network_identity_required` (the request did not come through that provider's overlay), 403 `not_permitted` (the provider refuses the device: unknown, tagged, or left out by its policy; or the account's OIDC or LDAP provider refuses the account), 403 `account_required`, 403 `permission_denied` (the account is disabled), 409 `email_in_use` or `identity_linked_elsewhere`, 404 `not_found` (not an enabled network provider), 503 `provider_unavailable`, 415 without a JSON body, 429. Spends the `login` rate-limit budget. |
-| `POST /auth/login` (`login`) | none | Without `provider`, the name is routed: an account with local password sign-in signs in locally (and is refused with `local_login_disabled` while the server switch is off, never sent to the directory), any other name goes to the enabled LDAP plugin. A name that has used its attempt budget, or a client over the `login` rate-limit budget, is 429 `rate_limited` ([Sign-in attempts per name](#sign-in-attempts-per-name)). |
+| `POST /auth/login` (`login`) | none | Without `provider`, the name is routed: an account with local password sign-in signs in locally (and is refused with `local_login_disabled` while the server switch is off, never sent to the directory), any other name goes to the enabled LDAP plugin. A name that has used its attempt budget, or a client over the `login` rate-limit budget, is 429 `rate_limited` ([Sign-in attempts per name](#sign-in-attempts-per-name)). An account with two-step sign-in gets a challenge or a refusal instead of a session ([Two-step sign-in](#two-step-sign-in)). |
 | `GET /account/identities` (`listAccountIdentities`) | signed-in account; `X-Profile-Id` optional | The caller's linked identities: provider, username, email, `linked_at`, `last_sign_in_at`, and `last_checked_at` (the provider's latest answer about the identity, from a sign-in or a re-check). Every profile on the account may read the list. `can_unlink` says whether `deleteAccountIdentity` would disconnect an identity now for the profile `X-Profile-Id` names, or for a request that names none: it is false for a profile that is not the household manager, and when the identity is the account's last way to sign in. Clients show the disconnect control only while it is true. `can_link` says whether the caller may link another identity: false for an API key or a "View as user" session. In [demo mode](#demo-mode) both are false for a caller that is not an administrator. A named profile passes the usual viewer gate, so a PIN-protected profile without `X-Profile-Token` is 403 `profile_verification_required`. |
 | `POST /account/identities/link-credentials` (`linkAccountIdentityWithCredentials`) | the account's own login session | Links the directory (LDAP) identity. Body, all required and non-null: `installation_id` (the credentials provider from `listAuthProviders`), `password` (the account's local password, 1 to 1024 characters), `username` (directory username, 1 to 256) and `directory_password` (1 to 1024). Answers 201, `Location: /api/v2/account/identities`, and the linked identity as `listAccountIdentities` shows it. Refusals: 422 `validation_failed` at `body.password` (wrong local password) or `body.directory_password` (the directory refused the credentials); 409 `local_password_required`; 403 `not_permitted`, `account_disabled` (the directory account is disabled, locked or expired) or `password_expired`; 403 `permission_denied` (the Silo account is disabled, or an API key or impersonation session); 409 `identity_linked_elsewhere` or `already_linked`; 404 `not_found` (not an enabled credentials provider); 503 `provider_unavailable`; 429. Spends the `login` rate-limit budget. Linking turns local password sign-in off unless the account is break-glass. |
 | `POST /account/identities/link-network` (`linkAccountIdentityWithNetwork`) | the account's own login session, through the network provider's overlay | Links the network identity of the requesting device. Body, required and non-null: `installation_id` (the network provider from `listAuthProviders`) and `password` (the account's local password). Answers 201 like `linkAccountIdentityWithCredentials`. Refusals: 403 `network_identity_required`, 422 `validation_failed` at `body.password`, 409 `local_password_required`, 403 `not_permitted`, 403 `permission_denied`, 409 `identity_linked_elsewhere` or `already_linked`, 404 `not_found`, 503 `provider_unavailable`, 429. Spends the `login` rate-limit budget. Unlike other linking, the account keeps its local password sign-in, which answers 403 `not_permitted` while the provider refuses the person (break-glass accounts excepted). |

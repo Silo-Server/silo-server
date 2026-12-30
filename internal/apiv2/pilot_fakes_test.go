@@ -1149,10 +1149,27 @@ type fakeSessionService struct {
 	// 7 as a request from off the overlay; lastNetwork is its last input.
 	networkPeer bool
 	lastNetwork handlers.NetworkSignInInput
+	// lastSecondFactor is the input the most recent CompleteSecondFactor
+	// received.
+	lastSecondFactor auth.SecondFactorSignIn
+}
+
+func (f *fakeSessionService) CompleteSecondFactor(ctx context.Context, in auth.SecondFactorSignIn) (handlers.TokenPairView, error) {
+	f.lastSecondFactor, f.lastLoginDevice = in, auth.ClientDeviceFromContext(ctx)
+	if f.err != nil {
+		return handlers.TokenPairView{}, f.err
+	}
+	return lauraPair(), nil
 }
 
 func (f *fakeSessionService) CurrentLoginSession(context.Context, int, string) (*models.AuthSession, error) {
 	return f.current, nil
+}
+
+// lauraPair is the session a sign-in as laura opens.
+func lauraPair() handlers.TokenPairView {
+	return handlers.TokenPairView{AccessToken: "acc", RefreshToken: "ref", ExpiresIn: 3600,
+		User: handlers.UserView{ID: 1, Username: "laura", Email: "laura@example.test", Role: "user", PolicyPermissions: []string{"marker_edit"}, DownloadAllowed: true, CreatedAt: fixtureAccountCreatedAt}}
 }
 
 func (f *fakeSessionService) Login(ctx context.Context, in handlers.LoginInput) (handlers.TokenPairView, error) {
@@ -1163,8 +1180,12 @@ func (f *fakeSessionService) Login(ctx context.Context, in handlers.LoginInput) 
 	}
 	switch {
 	case in.Username == "laura" && in.Password == "pw":
-		return handlers.TokenPairView{AccessToken: "acc", RefreshToken: "ref", ExpiresIn: 3600,
-			User: handlers.UserView{ID: 1, Username: "laura", Email: "laura@example.test", Role: "user", PolicyPermissions: []string{"marker_edit"}, DownloadAllowed: true, CreatedAt: fixtureAccountCreatedAt}}, nil
+		return lauraPair(), nil
+	case in.Username == "twostep" && in.SecondFactor:
+		return handlers.TokenPairView{}, &auth.SecondFactorRequiredError{Challenge: "fixture-challenge",
+			Methods: []auth.SecondFactorMethod{auth.SecondFactorTOTP, auth.SecondFactorRecoveryCode}, ExpiresAt: fixtureSecondFactorAt}
+	case in.Username == "twostep":
+		return handlers.TokenPairView{}, &handlers.APIError{Status: 403, Code: "local_login_disabled", Message: "This account uses two-step sign-in; sign in with an app or browser that supports it"}
 	case in.Username == "off":
 		return handlers.TokenPairView{}, &handlers.APIError{Status: 403, Code: "user_disabled", Message: "User account is disabled"}
 	case in.Username == "newcomer":

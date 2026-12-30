@@ -39,6 +39,8 @@ type AuthHandler struct {
 	// loginSessionEnded announces that one login session of an account
 	// ended; see SetLoginSessionEnded.
 	loginSessionEnded func(ctx context.Context, userID int)
+	// secondFactors completes two-step sign-ins; see SetSecondFactors.
+	secondFactors *auth.SecondFactors
 }
 
 // DirectRevoker withdraws the direct-connection enrollments that a sign-out, a
@@ -151,39 +153,52 @@ type LoginInput struct {
 	Password   string
 	DeviceName string
 	IP         string
+	// SecondFactor says the client can complete a sign-in with a second
+	// step (CompleteSecondFactor).
+	SecondFactor bool
 }
 
-// Login authenticates a username and password and opens a login session. v1
-// POST /auth/login and v2 login both call it; a failure is an *APIError.
+// Login authenticates a username and password and opens a login session. v2
+// login calls it. An account with two-step sign-in gets no session: a client
+// that can complete it receives *auth.SecondFactorRequiredError with the
+// challenge, and any other the refusal of an account whose password sign-in
+// is off. Every other failure is an *APIError.
 func (h *AuthHandler) Login(ctx context.Context, in LoginInput) (TokenPairView, error) {
 	if in.Username == "" || in.Password == "" {
 		return TokenPairView{}, apiError(http.StatusBadRequest, "bad_request", "Username and password are required")
 	}
-	pair, user, err := h.service.LoginWithProvider(ctx, in.Provider, in.Username, in.Password, in.DeviceName, in.IP)
-	if err != nil {
-		if throttled, ok := errors.AsType[*auth.SignInThrottledError](err); ok {
-			return TokenPairView{}, signInThrottledError(throttled)
-		}
-		if errors.Is(err, auth.ErrInvalidCredentials) {
-			return TokenPairView{}, apiError(http.StatusUnauthorized, "invalid_credentials", "Invalid username or password")
-		}
-		if errors.Is(err, auth.ErrUserDisabled) {
-			return TokenPairView{}, apiError(http.StatusForbidden, "user_disabled", "User account is disabled")
-		}
-		if apiErr := busyError(err); apiErr != nil {
-			return TokenPairView{}, apiErr
-		}
-		if apiErr := externalSignInError(err); apiErr != nil {
-			return TokenPairView{}, apiErr
-		}
-		return TokenPairView{}, apiError(http.StatusInternalServerError, "internal_error", "An unexpected error occurred")
+	signIn := h.service.LoginWithProvider
+	if in.SecondFactor {
+		signIn = h.service.LoginWithSecondFactor
 	}
-	return TokenPairView{
-		AccessToken:  pair.AccessToken,
-		RefreshToken: pair.RefreshToken,
-		ExpiresIn:    pair.ExpiresIn,
-		User:         buildUserResponse(user, effectiveAccountPolicy(ctx, user, h.accessGroups), nil, nil),
-	}, nil
+	pair, user, err := signIn(ctx, in.Provider, in.Username, in.Password, in.DeviceName, in.IP)
+	if err != nil {
+		if required, ok := errors.AsType[*auth.SecondFactorRequiredError](err); ok {
+			return TokenPairView{}, required
+		}
+		return TokenPairView{}, passwordSignInError(err)
+	}
+	return h.tokenPairView(ctx, pair, user), nil
+}
+
+// passwordSignInError maps a failed password sign-in, at either step.
+func passwordSignInError(err error) *APIError {
+	if throttled, ok := errors.AsType[*auth.SignInThrottledError](err); ok {
+		return signInThrottledError(throttled)
+	}
+	if errors.Is(err, auth.ErrInvalidCredentials) {
+		return apiError(http.StatusUnauthorized, "invalid_credentials", "Invalid username or password")
+	}
+	if errors.Is(err, auth.ErrUserDisabled) {
+		return apiError(http.StatusForbidden, "user_disabled", "User account is disabled")
+	}
+	if apiErr := busyError(err); apiErr != nil {
+		return apiErr
+	}
+	if apiErr := externalSignInError(err); apiErr != nil {
+		return apiErr
+	}
+	return apiError(http.StatusInternalServerError, "internal_error", "An unexpected error occurred")
 }
 
 // NetworkSignInInput is a network identity sign-in as the transport received
@@ -271,6 +286,10 @@ func signInThrottledError(err *auth.SignInThrottledError) *APIError {
 // or returns nil for any other error.
 func externalSignInError(err error) *APIError {
 	switch {
+	case errors.Is(err, auth.ErrSecondFactorUnsupported):
+		// It is an ErrLocalLoginDisabled too, so it comes first: the code is
+		// the same, which apps from before two-step sign-in handle.
+		return apiError(http.StatusForbidden, "local_login_disabled", "This account uses two-step sign-in; sign in with an app or browser that supports it")
 	case errors.Is(err, auth.ErrLocalLoginDisabled):
 		return apiError(http.StatusForbidden, "local_login_disabled", "Password sign-in is turned off on this server; sign in with the server's sign-in provider")
 	case errors.Is(err, auth.ErrNotPermitted):

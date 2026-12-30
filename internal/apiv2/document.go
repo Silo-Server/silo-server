@@ -612,6 +612,7 @@ func registerAll(reg *Registry) {
 	registerScanControls(reg)
 	registerAccount(reg)
 	registerAuth(reg)
+	registerSecondFactor(reg)
 	registerOAuthHandshakes(reg)
 	registerAuthSessions(reg)
 	registerDeviceLogin(reg)

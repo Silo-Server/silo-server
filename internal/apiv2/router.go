@@ -296,6 +296,8 @@ type Dependencies struct {
 	AdminTaskHistory              AdminTaskHistoryService
 	Devices                       DeviceLoginService
 	Sessions                      SessionService
+	// SecondFactors is nil on a server that cannot offer two-step sign-in.
+	SecondFactors SecondFactorService
 	// PluginLaunch mints the plugin access cookie token (*handlers.AuthHandler).
 	PluginLaunch    PluginLaunchService
 	OAuth           OAuthService
@@ -1481,7 +1483,11 @@ type OAuthService interface {
 // SessionService is the slice of *handlers.AuthHandler the login-session
 // operations use.
 type SessionService interface {
+	// Login returns *auth.SecondFactorRequiredError for an account with
+	// two-step sign-in when the client can complete it, which
+	// CompleteSecondFactor does.
 	Login(ctx context.Context, in handlers.LoginInput) (handlers.TokenPairView, error)
+	CompleteSecondFactor(ctx context.Context, in auth.SecondFactorSignIn) (handlers.TokenPairView, error)
 	Logout(ctx context.Context, claims *auth.Claims) error
 	EndImpersonation(ctx context.Context, claims *auth.Claims) error
 	// DiscoverProviders lists the providers a client may offer and whether
@@ -1512,6 +1518,17 @@ type SessionService interface {
 	// auth.ErrDemoLoginDisabled or auth.ErrDemoLoginNotConfigured when demo
 	// sign-in is not available.
 	DemoLogin(ctx context.Context, in handlers.DemoLoginInput) (handlers.TokenPairView, error)
+}
+
+// SecondFactorService is the slice of *auth.SecondFactors the account's
+// two-step sign-in operations use.
+type SecondFactorService interface {
+	EnrollmentEnabled() bool
+	Status(ctx context.Context, userID int) (auth.SecondFactorStatus, error)
+	BeginTOTP(ctx context.Context, in auth.SecondFactorChange) (auth.TOTPEnrollment, error)
+	ConfirmTOTP(ctx context.Context, claims *auth.Claims, acting auth.ActingProfile, enrollmentID, code string) ([]string, error)
+	RemoveTOTP(ctx context.Context, in auth.SecondFactorChange) error
+	RegenerateRecoveryCodes(ctx context.Context, in auth.SecondFactorChange) ([]string, error)
 }
 
 // DeviceLoginService is the slice of *handlers.AuthHandler the device-pairing

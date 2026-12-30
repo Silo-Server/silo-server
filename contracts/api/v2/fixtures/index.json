@@ -6810,6 +6810,24 @@
       "body_file": null
     },
     {
+      "name": "complete_login_second_factor_ok",
+      "operation_id": "completeLoginSecondFactor",
+      "scenario": "A code from the authenticator app completes the login.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/login/second-factor",
+        "body": "{\"challenge\":\"fixture-challenge\",\"method\":\"totp\",\"code\":\"492039\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TokenPair",
+      "body_file": "complete_login_second_factor_ok.json"
+    },
+    {
       "name": "complete_oauth_login_code_required",
       "operation_id": "completeOAuthLogin",
       "scenario": "A completion without its code is a validation failure naming the member.",
@@ -15280,6 +15298,42 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "login_provider_null.json"
+    },
+    {
+      "name": "login_second_factor_required",
+      "operation_id": "login",
+      "scenario": "The right password of an account with two-step sign-in, from a client that can complete it: the challenge and methods, and no session.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/login",
+        "body": "{\"username\":\"twostep\",\"password\":\"pw\",\"second_factor\":true}"
+      },
+      "expected_status": 403,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "login_second_factor_required.json"
+    },
+    {
+      "name": "login_second_factor_unsupported",
+      "operation_id": "login",
+      "scenario": "The same account from a client that did not send second_factor: the refusal apps from before two-step sign-in handle.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/login",
+        "body": "{\"username\":\"twostep\",\"password\":\"pw\"}"
+      },
+      "expected_status": 403,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "login_second_factor_unsupported.json"
     },
     {
       "name": "login_session_capabilities",

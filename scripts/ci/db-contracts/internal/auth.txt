@@ -1,0 +1,10 @@
+# Two-step sign-in. An enrolled account opens no session with a password alone,
+# on any path; codes and challenges work once; guessing is limited per account.
+./internal/auth TestSecondFactorAccountChangesDB
+./internal/auth TestSecondFactorAttemptBudgetsDB
+./internal/auth TestSecondFactorChallengeEndsWithTheAccountsStateDB
+./internal/auth TestSecondFactorCodesWorkOnceDB
+./internal/auth TestSecondFactorGatesPasswordSignInsDB
+./internal/auth TestSecondFactorLeavesOtherSignInsAloneDB
+./internal/auth TestSecondFactorLostMaterialStaysClosedDB
+./internal/auth TestSecondFactorTriggerDB

@@ -56,6 +56,7 @@ const (
 	excludedPlayback       = "playback sessions"
 	excludedPlaybackLogs   = "playback logs"
 	excludedLogs           = "logs"
+	excludedSecondFactor   = "two-step sign-in: a full restore carries it; an account restored from a restore set sets it up again"
 	excludedSignIn         = "external sign-in state"
 	excludedRecommendation = "derived; rebuilt by recommendations"
 	excludedCollage        = "derived collages, regenerated on read"
@@ -80,6 +81,11 @@ var excludedUserTables = map[string]string{
 	"auth_grant_uses":                  "IDs of grants another app redeemed, kept until each grant expires",
 	"auth_app_codes":                   "one-time app codes, which live ten minutes",
 	"auth_sign_in_links":               "one-time sign-in links, which live a day",
+	"auth_second_factor_accounts":      excludedSecondFactor,
+	"auth_second_factors":              excludedSecondFactor,
+	"auth_recovery_codes":              excludedSecondFactor,
+	"auth_sign_in_challenges":          "password sign-ins waiting for their second step, which live five minutes",
+	"auth_second_factor_attempts":      "wrong two-step sign-in codes of the last hour",
 	tableAPIKeys:                       "API keys",
 	"oauth_completions":                excludedSignIn,
 	"oauth_link_tickets":               excludedSignIn,

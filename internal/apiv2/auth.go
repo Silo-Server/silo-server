@@ -23,9 +23,10 @@ type LoginInput struct {
 	SignInDeviceHeaders
 	RawBody []byte
 	Body    struct {
-		Username string `json:"username" minLength:"1" maxLength:"254" doc:"Login name or, for providers that accept it, email" example:"alice"`
-		Password string `json:"password" minLength:"1" maxLength:"1024" doc:"Account password" example:"correct horse battery staple"`
-		Provider string `json:"provider,omitempty" doc:"Authentication provider id exactly as listAuthProviders advertises it; unbounded because plugin ids are composite. Empty routes by account: a name that may use its local password signs in locally, any other name goes to the enabled directory (LDAP) provider" example:""`
+		Username     string `json:"username" minLength:"1" maxLength:"254" doc:"Login name or, for providers that accept it, email" example:"alice"`
+		Password     string `json:"password" minLength:"1" maxLength:"1024" doc:"Account password" example:"correct horse battery staple"`
+		Provider     string `json:"provider,omitempty" doc:"Authentication provider id exactly as listAuthProviders advertises it; unbounded because plugin ids are composite. Empty routes by account: a name that may use its local password signs in locally, any other name goes to the enabled directory (LDAP) provider" example:""`
+		SecondFactor bool   `json:"second_factor,omitempty" doc:"Whether this client can complete a sign-in with a second step. For an account with two-step sign-in, true gets 403 second_factor_required with the challenge that completeLoginSecondFactor answers; false or omitted gets 403 local_login_disabled. Any other account signs in the same either way. A server without getSecondFactorCapability refuses the member with 422, so send it only when that operation answers sign_in true" example:"false"`
 	}
 }
 
@@ -128,7 +129,9 @@ func registerAuth(reg *Registry) {
 	// the account's person (not_permitted) is 403, and so is a directory sign-in
 	// with no account while account creation is off (account_required); an
 	// account a directory sign-in cannot create or link is 409 (email_in_use,
-	// identity_linked_elsewhere). A name that has used its sign-in attempt
+	// identity_linked_elsewhere). An account with two-step sign-in is 403
+	// second_factor_required, or local_login_disabled for a client that did
+	// not say it can complete it. A name that has used its sign-in attempt
 	// budget, or a client over the login rate limit, is 429 rate_limited.
 	login.Errors = []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict, http.StatusTooManyRequests}
 	Register(reg, Operation{
@@ -188,6 +191,8 @@ func (reg *Registry) login(ctx context.Context, in *LoginInput) (*LoginOutput, e
 		Username: in.Body.Username,
 		Password: in.Body.Password,
 		IP:       clientip.FromContext(ctx),
+
+		SecondFactor: in.Body.SecondFactor,
 	}
 	if r := requestFrom(ctx); r != nil {
 		input.DeviceName = r.UserAgent()
@@ -336,6 +341,9 @@ func (reg *Registry) completeOAuthLogin(ctx context.Context, in *CompleteOAuthLo
 // invalid_token type (the status default is authentication_required, which
 // would tell the client to present a credential it just presented).
 func loginProblem(err error) *Problem {
+	if required, ok := errors.AsType[*auth.SecondFactorRequiredError](err); ok {
+		return secondFactorRequiredProblem(required)
+	}
 	apiErr, ok := err.(*handlers.APIError) //nolint:errorlint // Login returns the value directly
 	if ok && apiErr.Status == http.StatusUnauthorized {
 		return NewProblem(TypeInvalidToken, apiErr.Message+".")

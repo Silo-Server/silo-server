@@ -816,6 +816,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 	var passwordResetService *passwordreset.Service
 	var apiKeyRepo *auth.APIKeyRepository
 	var authService *auth.Service
+	// secondFactors stays nil without a cipher for the authenticator secrets:
+	// accounts with two-step sign-in then get no password session.
+	var secondFactors *auth.SecondFactors
 	var authHandler *handlers.AuthHandler
 	var authMiddleware *apimw.AuthMiddleware
 	var viewerAccessMiddleware *apimw.ViewerAccessMiddleware
@@ -876,6 +879,10 @@ func newChiRouter(deps Dependencies) chi.Router {
 			signInAttempts = ratelimit.NewMemorySignInLimiter(ratelimit.SignInNamePolicy, ratelimit.SignInSourcePolicy)
 		}
 		authService.SetSignInAttempts(signInAttempts)
+		if deps.SecretCipher != nil {
+			secondFactors = auth.NewSecondFactors(authService, deps.SecretCipher)
+			authService.SetSecondFactors(secondFactors)
+		}
 		// A Jellyfin password sign-in from a device that signed in to its
 		// name from the same address is admitted past the shared login
 		// request budget; the name's attempt budget still counts it.
@@ -3278,6 +3285,10 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.Accounts = authHandler
 		v2deps.Devices = authHandler
 		v2deps.Sessions = authHandler
+		if secondFactors != nil {
+			authHandler.SetSecondFactors(secondFactors)
+			v2deps.SecondFactors = secondFactors
+		}
 		v2deps.PluginLaunch = authHandler
 	}
 	v2deps.SubtitleFonts = subtitlefont.NewCJK(subtitlefont.DefaultCJKPath)
