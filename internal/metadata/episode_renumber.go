@@ -476,7 +476,7 @@ func (s *MetadataService) renumberSeriesEpisodesOnce(ctx context.Context, series
 		return fmt.Errorf("renumber: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err := lockSeriesFilesAndParent(ctx, tx, seriesID); err != nil {
+	if err := lockSeriesForNumbering(ctx, tx, seriesID); err != nil {
 		return err
 	}
 	if err := s.checkEpisodeOrderCurrent(ctx, tx, seriesID); err != nil {
