@@ -1,5 +1,11 @@
+# Two scans of one library can deadlock, and a new title is then not announced.
+./internal/notifications TestAvailabilityIsRecordedInIDOrderDB
 # A scoped scan announces the newly playable episode of a shared file exactly once.
 ./internal/notifications TestScopedReleaseOfSpannedEpisodeDB
+# Startup seeding never swallows a title that arrived after the library's first scan.
+./internal/notifications TestStartupSeedingKeepsReleasesAddedAfterTheFirstScanDB
+# A kind added to a library later has a first scan of its own.
+./internal/notifications TestLibraryTypeChangeGetsItsOwnFirstScanDB
 
 # A provider removal clears the promoted title for this profile.
 ./internal/notifications TestInterestTrackingStoreSyncedRemovalForgetsPromotionDB
