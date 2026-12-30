@@ -90,16 +90,35 @@ func nearestSlot(at time.Time, timeOfDay string, periodDays int, weekday time.We
 	if err != nil {
 		return time.Time{}, false
 	}
-	day := at.AddDate(0, 0, int(weekday)-int(at.Weekday()))
-	candidate := time.Date(day.Year(), day.Month(), day.Day(), clock.Hour(), clock.Minute(), 0, 0, at.Location())
-	best := candidate
+	days := int(weekday) - int(at.Weekday())
+	best := WallClock(at, days, clock.Hour(), clock.Minute())
 	for _, offset := range []int{-periodDays, periodDays} {
-		other := candidate.AddDate(0, 0, offset)
+		other := WallClock(at, days+offset, clock.Hour(), clock.Minute())
 		if other.Sub(at).Abs() < best.Sub(at).Abs() {
 			best = other
 		}
 	}
 	return best, true
+}
+
+// WallClock is hour:minute in now's location on the calendar day days after
+// now's date. time.Date moves a time that a daylight-saving change skips by
+// the gap's length, forward or back (Go doesn't say which). Moved back, it
+// lands before the clocks change, on the previous day for a change at
+// midnight, so WallClock returns the moment the clocks jump instead. A
+// skipped time therefore runs at or after the jump, and never before
+// time.Date's instant, which is the backup task's nightly slot for it. The
+// daily and weekly triggers fire at this instant and FiringSlot names it, so
+// two times of day share a slot only if they fire together.
+func WallClock(now time.Time, days, hour, minute int) time.Time {
+	slot := time.Date(now.Year(), now.Month(), now.Day()+days, hour, minute, 0, 0, now.Location())
+	asked := time.Date(now.Year(), now.Month(), now.Day()+days, hour, minute, 0, 0, time.UTC)
+	got := time.Date(slot.Year(), slot.Month(), slot.Day(), slot.Hour(), slot.Minute(), 0, 0, time.UTC)
+	if got.Before(asked) {
+		_, jump := slot.ZoneBounds()
+		return jump
+	}
+	return slot
 }
 
 func claimsFiring(task Task, trigger TriggerConfig) bool {
