@@ -599,6 +599,11 @@ func (s beforeWriteStore) UpdateSectionOverrides(ctx context.Context, profileID,
 	return s.UserStore.UpdateSectionOverrides(ctx, profileID, scope, libraryID, update)
 }
 
+func (s beforeWriteStore) ResetSectionOverrides(ctx context.Context, profileID, scope, libraryID string) (userstore.SectionPage, error) {
+	s.hook(ctx)
+	return s.UserStore.ResetSectionOverrides(ctx, profileID, scope, libraryID)
+}
+
 func (s beforeWriteStore) UpdateSectionFreeze(ctx context.Context, profileID string, update func(string) (string, error)) error {
 	s.hook(ctx)
 	return s.UserStore.UpdateSectionFreeze(ctx, profileID, update)
@@ -971,6 +976,36 @@ func TestClassifySavedOverridesDB(t *testing.T) {
 			t.Errorf("after an edit: same %+v, renamed %+v", rows[same.ID], rows[renamed.ID])
 		}
 	})
+}
+
+// Profiles whose kept pages cannot be read do not keep the account's others from
+// being compared, and the failure is still reported.
+func TestClassifyGoesOnAfterAnUnreadableFreezeDB(t *testing.T) {
+	f := newSectionUpdatesFixture(t)
+	row := f.admin(t, "Server", 1, 0)
+	override := func(profile string) userstore.SectionOverride {
+		return userstore.SectionOverride{ProfileID: profile, SectionID: row.ID, Title: "Mine"}
+	}
+	broken := "broken-" + f.profile
+	if err := f.store.CreateProfile(t.Context(), userstore.Profile{ID: broken, Name: broken}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.UpdateSectionFreeze(t.Context(), broken, func(string) (string, error) { return "{", nil }); err != nil {
+		t.Fatal(err)
+	}
+	// Overrides are listed in the order they were saved: the broken one is first.
+	for _, profile := range []string{broken, f.profile} {
+		if err := storetest.SaveSectionOverrides(t.Context(), f.store, profile, "home", "", nil, []userstore.SectionOverride{override(profile)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := sections.ClassifyAccountOverrides(t.Context(), f.repo, f.store); err == nil {
+		t.Error("the unreadable pages were not reported")
+	}
+	saved, err := f.store.ListSectionOverrides(t.Context(), f.profile, "home", "")
+	if err != nil || len(saved) != 1 || saved[0].Lock == nil {
+		t.Errorf("the other profile's change = %+v (%v), want it compared", saved, err)
+	}
 }
 
 // An administrator's edit made after the server started, but before its pass over

@@ -74,7 +74,8 @@ func ClassifyAccountOverrides(ctx context.Context, repo *Repository, store users
 var errNothingToCompare = errors.New("no section override to compare")
 
 // classifyAccount calls read, for the server's pages, only when the account has
-// something to compare.
+// something to compare. A page that fails does not keep the others from being
+// compared; every failure is in the error.
 func classifyAccount(ctx context.Context, store userstore.UserStore, read func() (*ServerPages, error)) error {
 	overrides, err := store.ListAllSectionOverrides(ctx)
 	if err != nil {
@@ -82,6 +83,7 @@ func classifyAccount(ctx context.Context, store userstore.UserStore, read func()
 	}
 	done := map[savedPage]bool{}
 	freezes := map[string]Freeze{} // by record
+	var failed []error
 	for _, o := range overrides {
 		page := savedPage{o.ProfileID, o.Scope, o.LibraryID}
 		if o.SectionID == "" || o.Lock != nil || done[page] {
@@ -113,9 +115,12 @@ func classifyAccount(ctx context.Context, store userstore.UserStore, read func()
 			}
 			return NormalizeOverrides(selected, saved.Overrides, saved.Overrides, len(saved.Overrides)), nil
 		})
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		if err != nil && !errors.Is(err, errNothingToCompare) {
-			return err
+			failed = append(failed, fmt.Errorf("profile %s: %w", page.profileID, err))
 		}
 	}
-	return nil
+	return errors.Join(failed...)
 }
