@@ -40,6 +40,13 @@ lookup has spent a request from MDBList's daily quota. When the movie also has
 a TVDB or IMDb ID, the host calls MDBList in chain order: if TMDB rejected the
 TMDB ID, the match would go on with the other ID and need a second lookup.
 
+When a movie's only known ID is a TMDB ID from the file name or an NFO, the
+host calls MDBList alongside TMDB's search instead. If TMDB rejects that ID,
+the lookup is wasted, and the host makes a second lookup when it retries the
+movie by name. Combining concurrent lookups into shared requests saves far more
+requests than rejected IDs cost. If an NFO replaced an ID in the file name, the
+host waits for TMDB's search.
+
 ## Error contract for bulk providers
 
 Declaring `bulk_lookup_limit` also promises this: a provider returns an item

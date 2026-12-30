@@ -1798,6 +1798,13 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	// item-level phase: an Identify, and a refresh whose local files conflict
 	// with an admin's Identify choice.
 	skipLocalProvider := req.Mode == ModeIdentify
+	var early map[*PluginProvider]*earlyDetails
+	defer func() {
+		for _, lookup := range early { // A run can end before it uses one.
+			lookup.stop()
+			<-lookup.done
+		}
+	}()
 	// confirmedTMDBID is the TMDB ID of an initial match that TMDB itself
 	// returned in this run, so its details are unlikely to reject it.
 	var confirmedTMDBID string
@@ -1974,6 +1981,16 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			return resultsForQuery, remoteTransientError
 		}
 
+		// Nothing but the TMDB ID identifies this movie, so this match goes on with
+		// it or fails, and a rejected ID wastes one lookup: the next try is by name.
+		// TMDB's own details come with this search. An ID in the file name that an
+		// NFO replaced would come back if TMDB rejects the NFO's.
+		replacedTagID := len(tagIDs) > 1 || len(tagIDs) == 1 && tagIDs["tmdb"] != accumulatedIDs["tmdb"]
+		if contentType == matchContentTypeMovie && onlyTMDBID(accumulatedIDs) && !replacedTagID {
+			early = startEarlyDetails(ctx, itemChain, MetadataRequest{
+				ProviderIDs: accumulatedIDs, ContentType: contentType, Language: req.Language, FilePath: req.Hints.FilePath,
+			})
+		}
 		allResults, remoteTransientErr := searchProviders(searchQuery, skipLocalProvider)
 		// A dead NFO identity leaves the tag ids alone: when a provider
 		// rejected every id the NFO named, search again with the ids it
@@ -2431,13 +2448,6 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	// localMetadataUnreadable marks the levels where a fill-empty pass went on
 	// without a local sidecar it could not read (withLocalMetadataUnreadable).
 	var localMetadataUnreadable localArtworkLevel
-	var early map[*PluginProvider]*earlyDetails
-	defer func() {
-		for _, lookup := range early { // A run can end before it uses one.
-			lookup.stop()
-			<-lookup.done
-		}
-	}()
 	for i, p := range itemChain {
 		mp, ok := p.(MetadataProvider)
 		if !ok {
