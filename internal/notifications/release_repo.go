@@ -50,9 +50,15 @@ func firstScanEndedSQL(kind string) string {
 // heartbeat stops is given to another server while the first may still be
 // scanning. The lock makes the second wait from the first one's clock reading
 // to its commit, so ends are stored in order. Only a retry can find a later end
-// stored, which it lowers.
+// stored, which it lowers; on a first try that means the clock was set back.
 func (r *ReleaseRepository) MarkFirstScanEnded(ctx context.Context, libraryID int, kinds []string, ended *time.Time) error {
+	retry := !ended.IsZero()
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		// PostgreSQL ends the transaction itself when this server drops off the
+		// network, or its lock would fail the other servers' scans.
+		if _, err := tx.Exec(ctx, `SELECT set_config('idle_in_transaction_session_timeout', '5s', true)`); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('notification_first_scan:' || $1::integer, 0))`, libraryID); err != nil {
 			return err
 		}
@@ -66,13 +72,13 @@ func (r *ReleaseRepository) MarkFirstScanEnded(ctx context.Context, libraryID in
 			SELECT $1, k.kind, $3
 			FROM unnest($2::text[]) k(kind)
 			LEFT JOIN notification_first_scans stored ON stored.library_id = $1 AND stored.kind = k.kind
-			WHERE stored.ended_at > $3
+			WHERE ($4 AND stored.ended_at > $3)
 			   OR (stored.ended_at IS NULL
 				AND (EXISTS (SELECT 1 FROM notification_first_scans WHERE library_id = $1)
 					OR NOT EXISTS (SELECT 1 FROM media_folders WHERE id = $1 AND last_scanned_at IS NOT NULL))
 				AND NOT EXISTS (SELECT 1 FROM notification_library_seed_state WHERE library_id = $1 AND k.kind = '`+EventKindEpisode+`')
 				AND NOT EXISTS (SELECT 1 FROM notification_content_seed_state WHERE library_id = $1 AND kind = k.kind))
-			ON CONFLICT (library_id, kind) DO UPDATE SET ended_at = EXCLUDED.ended_at`, libraryID, kinds, *ended)
+			ON CONFLICT (library_id, kind) DO UPDATE SET ended_at = EXCLUDED.ended_at`, libraryID, kinds, *ended, retry)
 		return err
 	})
 }

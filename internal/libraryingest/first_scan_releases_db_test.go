@@ -504,12 +504,25 @@ func TestOnlyTitlesAddedAfterTheFirstScanAreReleasesDB(t *testing.T) {
 			l.waitUntil(`SELECT is_called FROM first_server_failures`)
 			l.addFile("a", 0)
 			l.scan(server, true)()
+			l.waitUntil(`SELECT EXISTS (SELECT 1 FROM `+kind.seedTable+` WHERE library_id = $1)`, l.folder.ID)
 			l.exec(`DROP TABLE first_server_recovered`)
 			l.waitFor(firstRecorded)()
 			l.match("a")
 			l.match("waiting")
 			l.scan(server, true)()
 			l.expect("a first scan that stored its end on a retry", "a")
+		})
+
+		t.Run(kind.library+"/clock set back", func(t *testing.T) {
+			l := newLibrary(t)
+			l.scan(server, true)()
+			l.exec(`UPDATE notification_first_scans SET ended_at = now() + interval '1 hour' WHERE library_id = $1`, l.folder.ID)
+			l.scan(server, true)()
+			l.match("waiting")
+			l.addFile("a", 0)
+			l.match("a")
+			l.scan(server, true)()
+			l.expect("a scan after the clock was set back")
 		})
 
 		// Older builds marked a library after recording it, up to two minutes
