@@ -48317,6 +48317,18 @@
       "value": "Enabled"
     }
   ],
+  "web.admin.historyImport.sourceDialog.enabledHint": [
+    {
+      "type": 0,
+      "value": "Lets admins run imports from this server. People allowed to import from servers you set up can also use it with their own Emby sign-in or Plex token."
+    }
+  ],
+  "web.admin.historyImport.sourceDialog.enabledHintJellyfin": [
+    {
+      "type": 0,
+      "value": "Lets admins run imports from this server."
+    }
+  ],
   "web.admin.historyImport.sourceDialog.name": [
     {
       "type": 0,

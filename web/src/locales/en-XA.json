@@ -52765,6 +52765,18 @@
       "value": "⟦Éñåƀļéđ~~~⟧"
     }
   ],
+  "web.admin.historyImport.sourceDialog.enabledHint": [
+    {
+      "type": 0,
+      "value": "⟦Ļéţš åđɱîñš ŕûñ îɱþöŕţš ƒŕöɱ ţĥîš šéŕṽéŕ. Þéöþļé åļļöŵéđ ţö îɱþöŕţ ƒŕöɱ šéŕṽéŕš ýöû šéţ ûþ çåñ åļšö ûšé îţ ŵîţĥ ţĥéîŕ öŵñ Éɱƀý šîĝñ-îñ öŕ Þļéẋ ţöķéñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.historyImport.sourceDialog.enabledHintJellyfin": [
+    {
+      "type": 0,
+      "value": "⟦Ļéţš åđɱîñš ŕûñ îɱþöŕţš ƒŕöɱ ţĥîš šéŕṽéŕ.~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.historyImport.sourceDialog.name": [
     {
       "type": 0,
