@@ -15,6 +15,7 @@ import (
 type AdminSettingsInspectionService interface {
 	InspectAdminSettings(context.Context, bool) (map[string]string, error)
 	InspectAdminSensitiveSettings(context.Context) (handlers.AdminSensitiveSettingsStatus, error)
+	InspectAdminPublicURL(ctx context.Context, draft *string) (handlers.AdminPublicURLStatus, error)
 }
 
 // AdminSettingValues contains the extensible server settings registry's string
@@ -47,6 +48,19 @@ type AdminSensitiveStatus struct {
 }
 type AdminSensitiveStatusOutput struct{ Body AdminSensitiveStatus }
 
+type AdminPublicURLCheckInput struct {
+	Body struct {
+		Address string `json:"address" minLength:"1" maxLength:"2048" doc:"The address to judge, saved or not. It goes in the body because a pasted address can carry a password or token."`
+	}
+}
+type AdminPublicURLStatus struct {
+	Address        string `json:"address" doc:"The address judged, without a trailing slash. Empty when the server has no public URL."`
+	Reach          string `json:"reach" enum:"unset,unusable,this_machine,private,public" doc:"Who can open the address, judged by its text and never by DNS. unusable can't be saved. this_machine is a loopback address, which only the server itself can open. private is a home network or VPN address."`
+	Confirmed      bool   `json:"confirmed" doc:"An administrator confirmed that everyone who gets links can open this private address (server.public_url_private_confirmed holds it)."`
+	LinksAvailable bool   `json:"links_available" doc:"Links and emails can be built on the address. A private address allows them once it is confirmed, or while an upgraded server still uses the address it had before Silo asked for confirmation."`
+}
+type AdminPublicURLStatusOutput struct{ Body AdminPublicURLStatus }
+
 func registerAdminSettingsInspection(reg *Registry) {
 	op := func(path, id, summary string, backed bool) Operation {
 		return Operation{Operation: humaOp("GET", Prefix+"/admin/settings"+path, id, "admin-settings", summary), Class: ClassActingAdmin, ServiceBacked: backed}
@@ -61,6 +75,13 @@ func registerAdminSettingsInspection(reg *Registry) {
 		return &AdminRestartKeysOutput{Body: AdminRestartKeys{Keys: NonNil(config.RestartRequiredKeys()), Prefixes: NonNil(config.RestartRequiredPrefixes())}}, nil
 	})
 	Register(reg, op("/profile-metadata-languages", "getAdminProfileMetadataLanguages", "Read the metadata languages the server's profiles use, to suggest values for metadata.saved_languages.", true), reg.adminProfileMetadataLanguages)
+	Register(reg, op("/public-url-status", "getAdminPublicURLStatus", "Read who can open the server's public URL, and whether links can be built on it.", true), func(ctx context.Context, _ *struct{}) (*AdminPublicURLStatusOutput, error) {
+		return reg.inspectAdminPublicURL(ctx, nil)
+	})
+	check := Operation{Operation: humaOp("POST", Prefix+"/admin/settings/public-url-status", "checkAdminPublicURL", "admin-settings", "Judge an address before saving it as the public URL. Stores nothing and contacts nothing."), Class: ClassActingAdmin, ServiceBacked: true, RetrySafety: RetrySafetyNaturalIdempotent}
+	Register(reg, check, func(ctx context.Context, in *AdminPublicURLCheckInput) (*AdminPublicURLStatusOutput, error) {
+		return reg.inspectAdminPublicURL(ctx, &in.Body.Address)
+	})
 	Register(reg, op("/sensitive-status", "getAdminSensitiveSettingsStatus", "Read configured secret key names without returning secret values.", true), reg.inspectAdminSensitiveSettings)
 }
 func (reg *Registry) adminProfileMetadataLanguages(ctx context.Context, _ *struct{}) (*AdminProfileMetadataLanguagesOutput, error) {
@@ -119,4 +140,14 @@ func (reg *Registry) inspectAdminSensitiveSettings(ctx context.Context, _ *struc
 		return nil, adminSettingsInspectionProblem(err)
 	}
 	return &AdminSensitiveStatusOutput{Body: AdminSensitiveStatus{Configured: NonNil(status.Configured), ManagedByEnv: NonNil(status.ManagedByEnv), ManagedByEnvVars: NonNilMap(status.ManagedByEnvVars)}}, nil
+}
+func (reg *Registry) inspectAdminPublicURL(ctx context.Context, draft *string) (*AdminPublicURLStatusOutput, error) {
+	if reg.deps.AdminSettingsInspection == nil {
+		return nil, unavailable("administrator settings")
+	}
+	status, err := reg.deps.AdminSettingsInspection.InspectAdminPublicURL(ctx, draft)
+	if err != nil {
+		return nil, adminSettingsInspectionProblem(err)
+	}
+	return &AdminPublicURLStatusOutput{Body: AdminPublicURLStatus{Address: status.Address, Reach: string(status.Reach), Confirmed: status.Confirmed, LinksAvailable: status.LinksAvailable}}, nil
 }

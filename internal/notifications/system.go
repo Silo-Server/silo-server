@@ -83,9 +83,6 @@ type System struct {
 	emailWorker               *accountChannelWorker[profileKey]
 	discordWorker             *accountChannelWorker[int]
 	discordClient             *discord.Client
-	// publicURL is the server's externally reachable base URL, used as the
-	// fallback for tokenized email links (see SetPublicURL).
-	publicURL string
 
 	webhookRepo       *WebhookRepository
 	webhookDispatcher *WebhookDispatcher

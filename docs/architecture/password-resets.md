@@ -124,7 +124,11 @@ sign-in still opens its login session outside the lock. Jellyfin-compatible
 sessions carry the login session they came from and end with it.
 
 **No link without an external URL.** Links are built on `server.public_url`
-(`mail.AccountLinkBase`, shared with invitations). Without one, issuing fails with
+(`mail.AccountLinkBase`, shared with invitations). `internal/publicurl` decides from
+the address's text who can open it: a loopback address makes no links, and a home
+network or VPN address makes none until an administrator confirms it. DNS is never
+asked, because a public name often resolves to a private address at home. Without a
+usable one, issuing fails with
 `capability_not_configured`, and the capability document reports it up front. Email
 delivery also refuses before minting when mail is unconfigured. A link nobody
 receives would still replace the one the account may already hold.

@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   resend: vi.fn(),
   reset: vi.fn(),
   rows: [] as object[],
+  linksAvailable: true,
   groups: undefined as object[] | undefined,
 }));
 // The claim link box renders its URL folder by folder, so match its whole text.
@@ -54,6 +55,9 @@ vi.mock("@/hooks/queries/admin/settings", () => ({
     data: { "server.public_url": "https://media.example.test" },
   }),
 }));
+vi.mock("@/hooks/queries/admin/publicUrl", () => ({
+  usePublicUrlStatus: () => ({ data: { links_available: mocks.linksAvailable } }),
+}));
 vi.mock("@/hooks/queries/admin/accessGroups", () => ({
   useAccessGroups: () => ({ data: mocks.groups }),
 }));
@@ -72,6 +76,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.rows = [row];
   mocks.groups = [];
+  mocks.linksAvailable = true;
   localStorage.clear();
   sessionStorage.clear();
   setAccessToken("account");
@@ -132,6 +137,12 @@ it("blocks synchronous double submit and dismissal until delivery resolves", asy
     }),
   );
   expect(await screen.findByText(/share this link yourself/)).toBeInTheDocument();
+});
+it("creates no invitation while links can't use the public URL", () => {
+  mocks.linksAvailable = false;
+  render(<InvitationsTab />, { wrapper: MemoryRouter });
+  expect(screen.getByRole("button", { name: "Invite someone" })).toBeDisabled();
+  expect(screen.getByRole("link", { name: /General settings/ })).toBeInTheDocument();
 });
 it("names an invitation's access group and calls it default only when that is known", () => {
   mocks.groups = [

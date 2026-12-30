@@ -85,16 +85,17 @@ var settingRulesByPage = []struct {
 	rules map[string]SettingClass
 }{
 	{"general", map[string]SettingClass{
-		"server.identity_id":       SettingServerSpecific,
-		"server.public_url":        SettingServerSpecific,
-		"server.local_url":         SettingServerSpecific,
-		"clientip.trusted_proxies": SettingPortable,
-		"database.":                SettingServerSpecific,
-		"redis.":                   SettingServerSpecific,
-		"userdb.":                  SettingServerSpecific,
-		"server.lan_discovery":     SettingPortable,
-		branding.KeyServerName:     SettingPortable,
-		"branding.login_subtitle":  SettingPortable,
+		"server.identity_id":                  SettingServerSpecific,
+		"server.public_url":                   SettingServerSpecific,
+		"server.local_url":                    SettingServerSpecific,
+		"server.public_url_private_confirmed": SettingServerSpecific,
+		"clientip.trusted_proxies":            SettingPortable,
+		"database.":                           SettingServerSpecific,
+		"redis.":                              SettingServerSpecific,
+		"userdb.":                             SettingServerSpecific,
+		"server.lan_discovery":                SettingPortable,
+		branding.KeyServerName:                SettingPortable,
+		"branding.login_subtitle":             SettingPortable,
 	}},
 	{pageAppearance, map[string]SettingClass{
 		"theme.catalog_url":      SettingExternalService,

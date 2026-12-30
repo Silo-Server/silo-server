@@ -88,15 +88,14 @@ type sessionStarter interface {
 
 // Service orchestrates issuing and completing reset links.
 type Service struct {
-	repo      repository
-	users     userDirectory
-	sessions  sessionStarter
-	mail      mail.Sender
-	settings  mail.SettingReader
-	brand     *mail.BrandLoader
-	publicURL string
-	ttl       time.Duration
-	now       func() time.Time
+	repo     repository
+	users    userDirectory
+	sessions sessionStarter
+	mail     mail.Sender
+	settings mail.SettingReader
+	brand    *mail.BrandLoader
+	ttl      time.Duration
+	now      func() time.Time
 	// sessionsRevoked runs after a completed reset revoked the account's
 	// sessions, so state held outside auth_sessions is dropped too.
 	sessionsRevoked func(ctx context.Context, userID int)
@@ -106,9 +105,8 @@ type Service struct {
 	async   func(func())
 }
 
-// NewService wires the reset link service. publicURL is the link-base
-// fallback when server.public_url is unset; may be empty. brand styles the
-// email; nil sends Silo's default branding.
+// NewService wires the reset link service. brand styles the email; nil sends
+// Silo's default branding.
 func NewService(
 	repo *Repository,
 	users userDirectory,
@@ -116,20 +114,18 @@ func NewService(
 	mailSender mail.Sender,
 	settings mail.SettingReader,
 	brand *mail.BrandLoader,
-	publicURL string,
 ) *Service {
 	return &Service{
-		repo:      repo,
-		users:     users,
-		sessions:  sessions,
-		mail:      mailSender,
-		settings:  settings,
-		brand:     brand,
-		publicURL: publicURL,
-		ttl:       DefaultTTL,
-		now:       time.Now,
-		pending:   make(chan struct{}, maxPendingRequests),
-		async:     func(fn func()) { go fn() },
+		repo:     repo,
+		users:    users,
+		sessions: sessions,
+		mail:     mailSender,
+		settings: settings,
+		brand:    brand,
+		ttl:      DefaultTTL,
+		now:      time.Now,
+		pending:  make(chan struct{}, maxPendingRequests),
+		async:    func(fn func()) { go fn() },
 	}
 }
 
@@ -408,7 +404,7 @@ func (s *Service) Complete(ctx context.Context, token, password, deviceName, ip 
 }
 
 func (s *Service) linkBase(ctx context.Context) string {
-	return mail.AccountLinkBase(ctx, s.settings, s.publicURL)
+	return mail.AccountLinkBase(ctx, s.settings)
 }
 
 func (s *Service) serverName(ctx context.Context) string {

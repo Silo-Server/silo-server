@@ -21,6 +21,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/lang"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/publicurl"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	redisv9 "github.com/redis/go-redis/v9"
@@ -386,6 +387,48 @@ const (
 // it, so turning local password sign-in off reads it too.
 const ServerPublicURLSettingKey = "server.public_url"
 
+const (
+	// PublicURLPrivateConfirmedSettingKey holds the home network or VPN
+	// address an administrator confirmed everyone who gets links can open.
+	// Links on such an address wait until it matches server.public_url.
+	PublicURLPrivateConfirmedSettingKey = "server.public_url_private_confirmed"
+	// PublicURLPrivateKeptSettingKey holds the public URL the server had when
+	// Silo began asking for that confirmation, whose links go on working until
+	// the address changes or an administrator answers (KeepPublicURL,
+	// EndsKeptPublicURL).
+	PublicURLPrivateKeptSettingKey = "server.public_url_private_kept"
+)
+
+// KeptPublicURLNone is stored under PublicURLPrivateKeptSettingKey when no
+// address is kept. It is not blank, because a blank setting reads as absent.
+const KeptPublicURLNone = "none"
+
+// KeepPublicURL returns the write a server makes once, on its first start with
+// a version that asks for confirmation: the private public URL it already
+// uses, or KeptPublicURLNone. It returns nil once that is recorded. It has to
+// run before the environment or an administrator can store another address.
+func KeepPublicURL(stored map[string]string) map[string]string {
+	if stored[PublicURLPrivateKeptSettingKey] != "" {
+		return nil
+	}
+	kept := KeptPublicURLNone
+	if address := publicurl.Canonical(stored[ServerPublicURLSettingKey]); publicurl.Classify(address) == publicurl.ReachPrivate {
+		kept = address
+	}
+	return map[string]string{PublicURLPrivateKeptSettingKey: kept}
+}
+
+// EndsKeptPublicURL reports whether saving changes ends the exception for the
+// kept address: the public URL changes, or an administrator answers the
+// confirmation either way. The write then stores KeptPublicURLNone.
+func EndsKeptPublicURL(stored, changes map[string]string) bool {
+	if _, answered := changes[PublicURLPrivateConfirmedSettingKey]; answered {
+		return true
+	}
+	address, saved := changes[ServerPublicURLSettingKey]
+	return saved && publicurl.Canonical(address) != publicurl.Canonical(stored[ServerPublicURLSettingKey])
+}
+
 // External sign-in settings (docs/architecture/external-sign-in.md).
 const (
 	// AuthLocalPasswordLoginSettingKey turns local password sign-in on or off
@@ -510,6 +553,7 @@ var adminSettingDefaults = map[string]string{
 	ServerLANDiscoverySettingKey:              "true",
 	ServerLocalURLSettingKey:                  "",
 	WebMediaURLSettingKey:                     "",
+	PublicURLPrivateConfirmedSettingKey:       "",
 	AuthLocalPasswordLoginSettingKey:          "true",
 	AuthAppKeySignInSettingKey:                "true",
 	AuthEmailAutoMatchSettingKey:              "false",
@@ -1178,7 +1222,11 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 	case AITextProviderSettingKey, AISpeechProviderSettingKey, EmbeddingProviderSettingKey, UnderstoryChatModelSettingKey:
 		return value, nil
 
-	case "server.public_url", "jellyfin_compat.public_url",
+	case ServerPublicURLSettingKey:
+		return normalizePublicURL(key, value)
+	case PublicURLPrivateConfirmedSettingKey:
+		return normalizeAdminURL(key, value)
+	case "jellyfin_compat.public_url",
 		"s3.public_endpoint", "s3.public_read_endpoint", "s3.private_endpoint",
 		"s3.user_db_endpoint", "catalog.search.meilisearch.url":
 		return normalizeAdminURL(key, value)
@@ -1767,6 +1815,20 @@ func normalizeOriginURL(key, value string) (string, error) {
 		return "", fmt.Errorf("%s must be a scheme, host and optional port, such as https://media.example.com or http://192.168.1.20:8080", key)
 	}
 	return parsed.Scheme + "://" + parsed.Host, nil
+}
+
+// normalizePublicURL refuses an address no link can be built on. One that only
+// some people can open is accepted: whether links use it is decided when they
+// are made (publicurl.Approval).
+func normalizePublicURL(key, value string) (string, error) {
+	normalized, err := normalizeAdminURL(key, value)
+	if err != nil {
+		return "", err
+	}
+	if publicurl.Classify(normalized) == publicurl.ReachUnusable {
+		return "", fmt.Errorf("%s must be an address people can open, such as https://silo.example.com, without a username, password, query or fragment", key)
+	}
+	return normalized, nil
 }
 
 func normalizeAdminURL(key, value string) (string, error) {

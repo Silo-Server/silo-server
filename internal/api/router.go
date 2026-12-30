@@ -891,7 +891,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 				mail.NewSMTPSender(settingsRepo),
 				settingsRepo,
 				deps.EmailBrand,
-				"",
 			)
 			passwordResetService = passwordreset.NewService(
 				passwordreset.NewRepository(deps.DB),
@@ -900,7 +899,6 @@ func newChiRouter(deps Dependencies) chi.Router {
 				mail.NewSMTPSender(settingsRepo),
 				settingsRepo,
 				deps.EmailBrand,
-				"",
 			)
 			passwordResetService.OnSessionsRevoked(deps.OnUserSessionsRevoked)
 		}
@@ -3092,9 +3090,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		authHandler.SetOAuthRoutesAvailable(oauthHandler != nil)
 	}
 	if deps.Notifications != nil {
-		// Tokenized email links are built against the public URL, and
-		// notification artwork resolves through the detail service.
-		deps.Notifications.SetPublicURL(deps.PublicURL)
+		// Notification artwork resolves through the detail service.
 		if detailSvc != nil {
 			deps.Notifications.SetImageResolver(detailSvc)
 		}

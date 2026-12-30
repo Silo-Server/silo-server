@@ -19,6 +19,9 @@ no-store responses:
   for `metadata.saved_languages`. Profiles that follow the library or each
   title's original language add none. The list is empty when no profile sets a
   metadata language, and on servers that keep user data in SQLite.
+- `GET /api/v2/admin/settings/public-url-status`: who can open the server's
+  public URL and whether links are built on it (see
+  [public URL](#public-url)).
 - `GET /api/v2/admin/settings/sensitive-status`: configured secret key names,
   `managed_by_env` names, and `managed_by_env_vars`. Values are never returned.
   `configured` and `managed_by_env` are arrays and `managed_by_env_vars` is an
@@ -70,6 +73,43 @@ settings storage.
 The web settings pages read the effective settings, restart metadata, and
 sensitive status, and write through the operations in
 [settings writes](#settings-writes).
+
+## Public URL
+
+Account links (invitations, password resets, sign-in links), the links in
+emails, and server artwork in Discord messages are built on `server.public_url`.
+The server judges who can open that address by its text alone and never resolves
+the name:
+
+| `reach` | Addresses | Links and emails |
+|---|---|---|
+| `unset` | Blank | None |
+| `unusable` | `0.0.0.0` and other addresses no one can connect to, a wildcard or malformed name, a username or password, a query, a fragment | A write is refused with `422 validation_failed`. An address stored before this check gets none |
+| `this_machine` | `localhost`, `127.0.0.0/8`, `::1` | None; the address can be saved |
+| `private` | Private, link-local and `100.64.0.0/10` addresses, single-label names, names ending in `.local`, `.localdomain`, `.internal`, `.lan`, `.home`, `.home.arpa` or `.ts.net` | Held until an administrator confirms the address |
+| `public` | Anything else | Built on the address |
+
+To confirm a private address, write the same address to
+`server.public_url_private_confirmed`. The confirmation belongs to that address:
+it stops counting when `server.public_url` changes, and counts again if the
+address comes back.
+
+A server that already had a private public URL when Silo began asking keeps
+building links on it without a confirmation. The exception ends when the public
+URL changes, from the API or the environment, or when
+`server.public_url_private_confirmed` is written with any value.
+
+`GET /api/v2/admin/settings/public-url-status` answers `address`, `reach`,
+`confirmed` and `links_available` for the saved public URL.
+`POST /api/v2/admin/settings/public-url-status` with `{ "address": "..." }`
+answers the same for an address that is not saved yet. It stores and contacts
+nothing, and takes the address in the body because a pasted one can carry a
+password. `links_available` is false while links are held, and issuing one then
+fails as it does with no public URL.
+
+`SILO_PUBLIC_URL` follows the same rules. An `unusable` value stops startup,
+unless the server already ran on that value; it then starts, logs a warning and
+builds no links.
 
 ## Settings writes
 

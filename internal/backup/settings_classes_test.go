@@ -34,7 +34,7 @@ func settingRegistry() []string {
 	}
 	// Settings the server writes with no admin default, by the constants
 	// that name them where there is one.
-	keys = append(keys, serveridentity.Key, plugins.ProvisionRestoreHoldKey, settingJWTSecret, settingABSJWTSecret,
+	keys = append(keys, serveridentity.Key, config.PublicURLPrivateKeptSettingKey, plugins.ProvisionRestoreHoldKey, settingJWTSecret, settingABSJWTSecret,
 		catalog.SearchSettingProvider, catalog.SearchSettingMeilisearchURL, catalog.SearchSettingMeilisearchAPIKey,
 		catalog.SearchSettingMeilisearchIndex, catalog.SearchSettingMeilisearchIndexTypes,
 		config.AITextProviderSettingKey, config.AISpeechProviderSettingKey, config.EmbeddingProviderSettingKey,

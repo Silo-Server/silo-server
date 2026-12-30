@@ -39,7 +39,8 @@ const (
 // among what its own AI providers and ChatGPT account offer, which only
 // they can validate.
 var serverSpecificSettings = append(strings.Fields(`
-	server.identity_id server.public_url server.local_url server.web_media_url
+	server.identity_id server.public_url server.public_url_private_confirmed
+	server.public_url_private_kept server.local_url server.web_media_url
 	database. redis. userdb. storage. artwork. s3. backup. setup.
 	auth.jwt_secret auth.stream_signing_keys audiobooks.abs.jwt_secret
 	ratelimit.

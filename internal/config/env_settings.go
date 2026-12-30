@@ -184,7 +184,13 @@ func ReadEnvSettings(getenv func(string) string, secretKeys map[string]bool) (En
 				continue
 			}
 		}
-		normalized, err := NormalizeAdminSetting(v.Key, raw)
+		normalize := NormalizeAdminSetting
+		if v.Key == ServerPublicURLSettingKey {
+			// The startup check judges who can open it, against the stored
+			// value: an address the server already ran on doesn't stop it.
+			normalize = normalizeAdminURL
+		}
+		normalized, err := normalize(v.Key, raw)
 		if err != nil {
 			return nil, fmt.Errorf("invalid %s: %w", v.Var, err)
 		}

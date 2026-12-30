@@ -43,20 +43,10 @@ func hashEmailToken(token string) string {
 }
 
 // emailLinkBase is the externally reachable base URL for tokenized email
-// links: the admin's server.public_url setting.
+// links: the admin's server.public_url setting. Empty while links can't be
+// made (mail.AccountLinkBase).
 func (s *System) emailLinkBase(ctx context.Context) string {
-	if base := s.Settings.EmailExternalURL(ctx); base != "" {
-		return base
-	}
-	return s.publicURL
-}
-
-// SetPublicURL wires the server's externally reachable base URL, used as the
-// fallback for verification links when the setting is unavailable. Optional.
-func (s *System) SetPublicURL(url string) {
-	if s != nil {
-		s.publicURL = strings.TrimRight(url, "/")
-	}
+	return s.Settings.EmailExternalURL(ctx)
 }
 
 // ClearEmailAddress removes the profile's verified address (and any

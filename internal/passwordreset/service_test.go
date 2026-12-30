@@ -162,6 +162,30 @@ func TestRequestIsSilentWhenNothingShouldBeSent(t *testing.T) {
 	}
 }
 
+// "Forgot password?" follows the same rule as an administrator's link: no
+// email carries an address only some people can open.
+func TestRequestFollowsPublicURLReach(t *testing.T) {
+	const private = "http://192.168.1.20:8080"
+	for name, tc := range map[string]struct {
+		publicURL, confirmed string
+		sent                 int
+	}{
+		"this machine":      {"http://localhost:8080", "", 0},
+		"private":           {private, "", 0},
+		"private confirmed": {private, private, 1},
+	} {
+		repo, sender := &fakeRepo{}, &fakeMail{enabled: true}
+		settings := selfServiceSettings()
+		settings["server.public_url"] = tc.publicURL
+		settings["server.public_url_private_confirmed"] = tc.confirmed
+		s := newTestService(repo, sender, settings)
+		err := s.Request(t.Context(), "alice")
+		if refused := errors.Is(err, ErrSelfServiceNotConfigured); refused != (tc.sent == 0) || len(sender.sent) != tc.sent {
+			t.Errorf("%s: err = %v, sent %d emails, want %d", name, err, len(sender.sent), tc.sent)
+		}
+	}
+}
+
 func TestIssueRefusesBeforeMinting(t *testing.T) {
 	repo := &fakeRepo{}
 	s := newTestService(repo, &fakeMail{}, fakeSettings{"server.public_url": "https://silo.example.test"})

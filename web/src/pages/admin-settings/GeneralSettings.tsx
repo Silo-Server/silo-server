@@ -6,6 +6,8 @@ import { useRestartKeys } from "@/hooks/useRestartKeys";
 import { useT } from "@/i18n";
 import { SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PUBLIC_URL_KEYS } from "./publicUrl";
+import { PublicUrlFields } from "./PublicUrlFields";
 import { SettingField } from "./SettingField";
 import { SaveBar } from "@/components/SaveBar";
 import { FieldGroup } from "./FieldGroup";
@@ -26,7 +28,7 @@ const TRUSTED_PROXIES_KEY = "clientip.trusted_proxies";
 // network, where the advert never leaves the container and names the wrong port.
 const LOCAL_URL_KEY = "server.local_url";
 const NETWORK_KEYS = [
-  "server.public_url",
+  ...PUBLIC_URL_KEYS,
   "server.lan_discovery",
   LOCAL_URL_KEY,
   TRUSTED_PROXIES_KEY,
@@ -154,17 +156,11 @@ export default function GeneralSettings() {
           restartAll={allRestart(NETWORK_KEYS)}
           dirty={anyDirty(NETWORK_KEYS)}
         >
-          <SettingField
+          <PublicUrlFields
+            form={form}
             label={t("web.admin.settings.general.network.publicUrl.label")}
-            dirty={form.isDirty("server.public_url")}
             description={t("web.admin.settings.general.network.publicUrl.description")}
-            // eslint-disable-next-line formatjs/no-literal-string-in-jsx -- an example value, not text
-            hint="https://silo.example.com"
-            dir="ltr"
-            value={form.getValue("server.public_url")}
-            onChange={(v) => form.setValue("server.public_url", v)}
             restartRequired={restartKeys.has("server.public_url")}
-            managedByEnv={form.envVar("server.public_url")}
           />
           <SettingField
             label={t("web.admin.settings.general.network.lanDiscovery.label")}
