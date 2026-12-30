@@ -842,17 +842,6 @@ func TestCleanupTakesOnlyDeletedRowsCollectionsDB(t *testing.T) {
 	if f.leftoverKept(t, shared) || f.leftoverKept(t, other) {
 		t.Error("the collections of the deleted rows stayed")
 	}
-	restored := f.managedCollection(t, "Restored")
-	row := f.admin(t, "On a page set back to its defaults", 1, f.a)
-	f.edit(t, row, func(r *sections.PageSection) {
-		r.SectionType, r.Config = sections.SectionCollection, collectionConfig(restored)
-	})
-	if _, err := f.repo.RestoreDefaults(t.Context(), "library", &f.a, nil); err != nil {
-		t.Fatal(err)
-	}
-	if f.leftoverKept(t, restored) {
-		t.Error("the collection of a row that restoring the defaults deleted stayed")
-	}
 	if !f.leftoverKept(t, rowless) {
 		t.Error("a collection no deleted row left behind was deleted")
 	}

@@ -44,8 +44,10 @@ A cluster-wide lock lets one server back up; the others record a skip. See
 by default: processed search index events, activity log, task history, autoscan
 events, expired login sessions, device sign-in requests, OAuth sign-in flows, policy
 decision log, notifications, and collections made for a section that was since
-deleted, once no page, limited profile or card overlay uses them. A row an
-administrator pointed at another collection leaves the old one alone. While
+deleted, once no page, limited profile or card overlay uses them. Deleting a
+section also checks its collection a few minutes later, without waiting for the
+sweep. A row an administrator pointed at another collection leaves the old one
+alone, and so does restoring a page's defaults. While
 servers of an earlier version still run, a profile that saves a row of such a
 collection through one of them during the step can lose the collection; those
 servers delete it with the section, whatever profiles saved. The log steps also
