@@ -119,30 +119,36 @@ func TestItemChangeQueuePlanFromAnEmptyCatalogDB(t *testing.T) {
 	// Rolled back with everything else.
 	exec(`TRUNCATE media_items, episodes CASCADE`)
 	exec(`ANALYZE media_items, episodes`)
+	// ANALYZE leaves an empty table the column statistics of its former rows.
+	exec(`SELECT pg_clear_attribute_stats(schemaname, tablename, attname, inherited) FROM pg_stats
+		WHERE tablename IN (SELECT unnest(ARRAY[indrelid, indexrelid])::regclass::text FROM pg_index WHERE indrelid IN ('media_items'::regclass, 'episodes'::regclass))`)
 	queue()
 	exec(`INSERT INTO media_items (content_id, type, title) VALUES ('queue-plan-show', 'series', 'Title')`)
 	exec(`INSERT INTO seasons (content_id, series_id, season_number, title) VALUES ('queue-plan-season', 'queue-plan-show', 1, 'Title')`)
 	exec(`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ('queue-plan-episode', 'queue-plan-show', 'queue-plan-season', 1, 1, 'Title')`)
-	scans := func() (byID, other int) {
+	exec(`INSERT INTO media_items (content_id, type, title) SELECT 'queue-plan-' || n, 'movie', 'Title' FROM generate_series(1, 100) n`)
+	exec(`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title)
+		SELECT 'queue-plan-' || n, 'queue-plan-show', 'queue-plan-season', 1, n + 1, 'Title' FROM generate_series(1, 100) n`)
+	reads := func() (entries, otherScans int) {
 		t.Helper()
 		if err := tx.QueryRow(ctx, `
-			SELECT sum(pg_stat_get_xact_numscans(indexrelid)) FILTER (WHERE key.attname = 'content_id'),
+			SELECT sum(pg_stat_get_xact_tuples_returned(indexrelid)),
 				sum(pg_stat_get_xact_numscans(indexrelid)) FILTER (WHERE key.attname IS DISTINCT FROM 'content_id')
 					+ (SELECT sum(seq_scan) FROM pg_stat_xact_user_tables WHERE relid IN ('media_items'::regclass, 'episodes'::regclass))
 			FROM pg_index LEFT JOIN pg_attribute key ON key.attrelid = indrelid AND key.attnum = indkey[0]
-			WHERE indrelid IN ('media_items'::regclass, 'episodes'::regclass)`).Scan(&byID, &other); err != nil {
+			WHERE indrelid IN ('media_items'::regclass, 'episodes'::regclass)`).Scan(&entries, &otherScans); err != nil {
 			t.Fatal(err)
 		}
-		return byID, other
+		return entries, otherScans
 	}
-	byID, other := scans()
+	entries, otherScans := reads()
 	queue()
-	byIDAfter, otherAfter := scans()
+	entriesAfter, otherScansAfter := reads()
 	// The item, the episode and its show.
-	if got := byIDAfter - byID; got != 3*calls {
-		t.Errorf("%d calls looked %d rows up by content_id, want %d", calls, got, 3*calls)
+	if got := entriesAfter - entries; got != 3*calls {
+		t.Errorf("%d calls read %d index entries, want %d", calls, got, 3*calls)
 	}
-	if got := otherAfter - other; got != 0 {
-		t.Errorf("%d calls read another index or a whole table %d times", calls, got)
+	if got := otherScansAfter - otherScans; got != 0 {
+		t.Errorf("%d calls read a whole table, or an index that doesn't start with content_id, %d times", calls, got)
 	}
 }
