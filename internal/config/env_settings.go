@@ -81,6 +81,7 @@ var envSettingVars = []EnvSettingVar{
 	{"SILO_ARTWORK_PATH", "artwork.local_path", EnvScopeStored},
 	{"SILO_S3_PUBLIC_ENDPOINT", "s3.public_endpoint", EnvScopeStored},
 	{"SILO_S3_PUBLIC_READ_ENDPOINT", "s3.public_read_endpoint", EnvScopeStored},
+	{"SILO_S3_PUBLIC_SIGNED_ENDPOINT", S3PublicSignedEndpointSettingKey, EnvScopeStored},
 	{"SILO_S3_PUBLIC_REGION", "s3.public_region", EnvScopeStored},
 	{"SILO_S3_PUBLIC_BUCKET", "s3.public_bucket", EnvScopeStored},
 	{"SILO_S3_PUBLIC_KEY_PREFIX", "s3.public_key_prefix", EnvScopeStored},

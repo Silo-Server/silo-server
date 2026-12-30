@@ -53,6 +53,7 @@ const PUBLIC_S3_KEYS = [
   "s3.public_key_prefix",
   "s3.public_access_key",
   "s3.public_secret_key",
+  "s3.public_signed_endpoint",
   "s3.public_read_endpoint",
   "s3.public_url_auth",
   "s3.public_token_secret",
@@ -113,6 +114,8 @@ const KEYS = [...STORAGE_GROUP_KEYS, ...PUBLIC_S3_KEYS, ...PRIVATE_S3_KEYS];
 
 // An example absolute path, shown as the hint of the local path fields.
 const LOCAL_PATH_EXAMPLE = "/var/lib/silo/artwork";
+
+const SIGNED_ENDPOINT_KEY = "s3.public_signed_endpoint";
 
 function countDirty(form: SettingsForm, keys: string[]): number {
   return keys.filter((key) => form.isDirty(key)).length;
@@ -313,6 +316,24 @@ function S3Group({
   const advancedCount = PUBLIC_S3_ADVANCED_KEYS.filter(showsAdvanced).length;
   const advancedChanged = countDirty(form, PUBLIC_S3_ADVANCED_KEYS);
 
+  // Moving stored artwork to another endpoint clears the client address on the
+  // server unless the request sends one, so clear it here too, where the admin
+  // sees it and Check connection tests what the move will save.
+  function setEndpoint(value: string) {
+    const endpointKey = key("endpoint");
+    form.setValue(endpointKey, value);
+    if (scope !== "public" || artworkLockedBackend !== "s3") return;
+    const moves =
+      normalizeLocationValue(endpointKey, value) !==
+      normalizeLocationValue(endpointKey, form.getPersistedValue(endpointKey));
+    const address = form.getValue(SIGNED_ENDPOINT_KEY);
+    if (moves && address && !form.isDirty(SIGNED_ENDPOINT_KEY)) {
+      form.setValue(SIGNED_ENDPOINT_KEY, "");
+    } else if (!moves && !address) {
+      form.resetValue(SIGNED_ENDPOINT_KEY);
+    }
+  }
+
   async function handleCheckConnection() {
     try {
       setConnectionResult(
@@ -338,7 +359,7 @@ function S3Group({
         hint="https://s3.us-east-1.amazonaws.com"
         dir="ltr"
         value={form.getValue(key("endpoint"))}
-        onChange={(v) => form.setValue(key("endpoint"), v)}
+        onChange={setEndpoint}
         disabled={secrets.disabled || locationFieldsDisabled}
         restartRequired={restartKeys.has(key("endpoint"))}
         managedByEnv={form.envVar(key("endpoint"))}
@@ -461,6 +482,23 @@ function S3Group({
             restartRequired={restartKeys.has("s3.public_url_auth")}
             managedByEnv={form.envVar("s3.public_url_auth")}
           />
+          {(urlAuth === "presigned" || form.isDirty(SIGNED_ENDPOINT_KEY)) && (
+            <SettingField
+              label={t("web.admin.settings.storage.s3.readEndpoint")}
+              description={t("web.admin.settings.storage.s3.signedEndpointDescription")}
+              dirty={urlAuth !== "presigned"}
+              // eslint-disable-next-line formatjs/no-literal-string-in-jsx -- an example value, not text
+              hint="https://s3.example.com"
+              dir="ltr"
+              value={form.getValue(SIGNED_ENDPOINT_KEY)}
+              // Typing the saved address again keeps it through a move, so it counts as an edit.
+              onChange={(v) =>
+                form.setValue(SIGNED_ENDPOINT_KEY, v, { stage: form.isDirty(key("endpoint")) })
+              }
+              restartRequired={restartKeys.has(SIGNED_ENDPOINT_KEY)}
+              managedByEnv={form.envVar(SIGNED_ENDPOINT_KEY)}
+            />
+          )}
           {advancedCount > 0 && (
             <AdvancedSection
               id="storage.s3.public"

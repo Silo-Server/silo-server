@@ -698,6 +698,26 @@ func convertLegacyAIProviders(ctx context.Context, settings *serversettings.Encr
 	}
 }
 
+// foldLegacyStorageSettings moves the storage settings of older builds into the
+// keys that replaced them, once, as convertLegacyAIProviders does. It runs here
+// and not in a SQL migration because a secret is encrypted for its own key.
+// After a failure the old rows are still read.
+func foldLegacyStorageSettings(ctx context.Context, settings *serversettings.EncryptedSettingsRepo) {
+	folded := false
+	err := settings.UpdateAtomic(ctx, func(current map[string]string) (map[string]string, error) {
+		writes := config.PlanLegacyStorageFold(current)
+		folded = len(writes) > 0
+		return writes, nil
+	})
+	if err != nil {
+		slog.ErrorContext(ctx, "moving older storage settings failed", "component", "app", "error", err)
+		return
+	}
+	if folded {
+		slog.InfoContext(ctx, "older storage settings moved to the public and private storage keys", "component", "app")
+	}
+}
+
 // settingsLoadError formats a startup settings read failure. A SECRET_KEY
 // mismatch gets the fix and this key's check value, which the GCM error alone
 // does not point to.
@@ -806,7 +826,7 @@ func normalizeLoadedConfig(cfg *config.Config) {
 // their configured ports differ from the defaults.
 func reserveLiveTVPorts(ctx context.Context, cfg *config.Config, db *pgx.ConnConfig, searchURL string) {
 	addresses := []string{cfg.Server.Listen, cfg.JellyfinCompat.Listen, cfg.AudiobookshelfCompat.Listen, metricsListenAddress()}
-	for _, endpoint := range []string{searchURL, cfg.S3.Public.Endpoint, cfg.S3.Public.ReadEndpoint, cfg.S3.Private.Endpoint} {
+	for _, endpoint := range []string{searchURL, cfg.S3.Public.Endpoint, cfg.S3.Public.ReadEndpoint, cfg.S3.Public.SignedEndpoint, cfg.S3.Private.Endpoint} {
 		if u, err := url.Parse(endpoint); err == nil && u.Hostname() != "" {
 			addresses = append(addresses, net.JoinHostPort(u.Hostname(), livetv.HTTPPort(u)))
 		}
@@ -1174,6 +1194,7 @@ func main() {
 		}
 		runCredentialBackfills(ctx, pool, dataCipher, settingsRepo)
 		convertLegacyAIProviders(ctx, settingsRepo)
+		foldLegacyStorageSettings(ctx, settingsRepo)
 	}
 	settings, err := settingsRepo.GetAll(ctx)
 	if err != nil {
@@ -5263,6 +5284,7 @@ func configureS3Clients(cfg *config.Config, deps *api.Dependencies) {
 		Role:           "metadata",
 		Endpoint:       cfg.S3.Public.Endpoint,
 		PublicEndpoint: cfg.S3.Public.ReadEndpoint,
+		SignedEndpoint: cfg.S3.Public.SignedEndpoint,
 		Region:         cfg.S3.Public.Region,
 		Bucket:         cfg.S3.Public.Bucket,
 		KeyPrefix:      cfg.S3.Public.KeyPrefix,

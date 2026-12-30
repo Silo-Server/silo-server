@@ -86,6 +86,10 @@ type DirectURLer interface {
 	// Calls within the same window, on any replica, return the same URL; a zero
 	// window issues a fresh URL per call.
 	DirectURL(ctx context.Context, key string, ttl, window time.Duration) (string, time.Time, error)
+	// ServerURL returns the URL for the server's own read of clientURL, a URL
+	// that names key. One that DirectURL issued moves to an address the server
+	// can reach. Any other comes back unchanged, and never signed.
+	ServerURL(ctx context.Context, key, clientURL string) (string, error)
 }
 
 type ObjectInfo struct {

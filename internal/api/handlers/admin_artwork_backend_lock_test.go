@@ -84,7 +84,6 @@ func TestArtworkIdentityFieldsLockOnceStorageIsRecorded(t *testing.T) {
 		// managed transition.
 		{"private bucket under local", batch(local(), map[string]string{"s3.private_endpoint": "https://private-s3.example", "s3.private_bucket": "private"}), true},
 		{"changed private bucket under local", single(localPrivate(), "s3.private_bucket", "other-private"), true},
-		{"legacy operational bucket under local", single(local(), "s3.operational_bucket", "legacy"), true},
 		{"private credentials under local", single(localPrivate(), "s3.private_region", "eu-central-1"), false},
 		// A leftover prefix with no bucket names no location, and a prefix
 		// that normalizes to the same value names the same one.

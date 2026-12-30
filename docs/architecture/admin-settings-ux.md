@@ -334,8 +334,8 @@ not folded into this pass:
   `playback.*`).
 - Deriving `jellyfin_compat.public_url` and friends from `server.public_url`,
   which already exists.
-- Deleting the legacy `s3.operational_*` rows that a past migration copied and
-  never removed.
+- Deleting the legacy `s3.operational_*` rows. Startup moves their values into
+  the current keys and leaves the rows empty.
 
 Each still applies via its existing key and behavior; only the UI
 reorganization and tiering in this document shipped now.

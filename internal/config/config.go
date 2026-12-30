@@ -53,10 +53,14 @@ type S3BucketSettings struct {
 type S3PublicAssetsSettings struct {
 	S3BucketSettings
 	ReadEndpoint string // custom domain / public read endpoint for public or tokenized reads
-	URLAuth      string // "presigned" (default), "public", or "cloudflare_token"
-	TokenSecret  string // HMAC secret for cloudflare_token auth
-	TokenParam   string // query param name (default: "verify")
-	TokenTTL     int    // token lifetime in seconds (default: 10800)
+	// SignedEndpoint is the S3 API address presigned links use when clients
+	// can't reach Endpoint. ReadEndpoint can't serve them: it maps to the
+	// bucket itself and need not verify S3 signatures.
+	SignedEndpoint string
+	URLAuth        string // "presigned" (default), "public", or "cloudflare_token"
+	TokenSecret    string // HMAC secret for cloudflare_token auth
+	TokenParam     string // query param name (default: "verify")
+	TokenTTL       int    // token lifetime in seconds (default: 10800)
 }
 
 // S3Config holds S3-compatible object storage settings.

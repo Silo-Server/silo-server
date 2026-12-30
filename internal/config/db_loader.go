@@ -170,6 +170,7 @@ func LoadFromDB(m map[string]string) (*Config, error) {
 	// S3 — Public assets
 	cfg.S3.Public.Endpoint = firstConfiguredString(m, "", "s3.public_endpoint", "s3.operational_endpoint")
 	cfg.S3.Public.ReadEndpoint = firstConfiguredString(m, "", "s3.public_read_endpoint", "s3.operational_public_endpoint")
+	cfg.S3.Public.SignedEndpoint = stringOr(m, S3PublicSignedEndpointSettingKey, "")
 	cfg.S3.Public.Region = firstConfiguredString(m, "", "s3.public_region", "s3.operational_region")
 	publicPathStyle, err := firstConfiguredBool(m, true, "s3.public_path_style", "s3.operational_path_style")
 	if err != nil {

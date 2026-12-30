@@ -590,7 +590,7 @@ func (c collectionCollageComposer) CollectionCollagePath(collectionID, key strin
 // is read from the store directly, as offline downloads do. Otherwise it is a
 // direct URL to the artwork store, which may be on the local network, or a
 // metadata provider's URL that was not cached, which is untrusted.
-// artworkurl.FetchContext tells those apart, and netguard refuses blocked
+// artworkurl.FetchTarget tells those apart, and netguard refuses blocked
 // addresses either way.
 func (c collectionCollageComposer) fetchImage(ctx context.Context, imageURL string) ([]byte, error) {
 	if c.store != nil && c.signer != nil {
@@ -606,7 +606,8 @@ func (c collectionCollageComposer) fetchImage(ctx context.Context, imageURL stri
 	if c.httpClient == nil {
 		return nil, errors.New("collage downloads have no HTTP client")
 	}
-	req, err := http.NewRequestWithContext(artworkurl.FetchContext(ctx, c.store, imageURL), http.MethodGet, imageURL, nil)
+	ctx, imageURL = artworkurl.FetchTarget(ctx, c.store, imageURL)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, imageURL, nil)
 	if err != nil {
 		return nil, err
 	}

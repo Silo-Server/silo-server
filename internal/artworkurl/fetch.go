@@ -11,51 +11,60 @@ import (
 	"github.com/Silo-Server/silo-server/internal/netguard"
 )
 
-// originProbeKey names no object. FetchContext presigns it only to learn the
+// originProbeKey names no object. FetchTarget presigns it only to learn the
 // origin the store's direct URLs use.
 const originProbeKey = "origin-probe"
 
-// FetchContext returns the context for the server's own request to an
-// artwork URL it resolved, sent through a netguard transport. A direct URL to
-// store's objects may reach the server's local network, where S3-compatible
-// storage often runs. Any other URL reaches public addresses only: catalog
-// artwork can still be a metadata provider's URL, kept when caching it
-// failed or not yet cached, and a provider's URL is untrusted. See
+// FetchTarget returns the context and URL for the server's own request to an
+// artwork URL it resolved, sent through a netguard transport. Resolved URLs are
+// made for clients, so one store issued is replaced with its ServerURL: the
+// server may be unable to reach the address clients use. A URL under store's
+// address may reach the server's local network, where S3-compatible storage
+// often runs. Any other URL reaches public addresses only: catalog artwork can
+// still be a metadata provider's URL, kept when caching it failed or not yet
+// cached, and a provider's URL is untrusted. One that names an object in store
+// is fetched as it came, without a signature. See
 // docs/architecture/outbound-address-guard.md.
-func FetchContext(ctx context.Context, store blobstore.Store, rawURL string) context.Context {
-	if isDirectStoreURL(ctx, store, rawURL) {
-		return netguard.WithPrivateAccess(ctx)
-	}
-	return ctx
-}
-
-// isDirectStoreURL reports whether rawURL is under the scheme, host, and path
-// prefix (bucket, key prefix, or read endpoint path) of the URLs store's
-// DirectURL issues. The path must already be clean, so dot segments cannot
-// step outside the prefix.
-func isDirectStoreURL(ctx context.Context, store blobstore.Store, rawURL string) bool {
+func FetchTarget(ctx context.Context, store blobstore.Store, rawURL string) (context.Context, string) {
 	direct, ok := store.(blobstore.DirectURLer)
 	if !ok {
-		return false
+		return ctx, rawURL
 	}
+	key, ok := directStoreKey(ctx, direct, rawURL)
+	if !ok {
+		return ctx, rawURL
+	}
+	if serverURL, err := direct.ServerURL(ctx, key, rawURL); err == nil {
+		rawURL = serverURL
+	}
+	return netguard.WithPrivateAccess(ctx), rawURL
+}
+
+// directStoreKey returns the object key rawURL reads when it is under the
+// scheme, host, and path prefix (bucket, key prefix, or read endpoint path) of
+// the URLs direct's DirectURL issues. The path must already be clean, so dot
+// segments cannot step outside the prefix.
+func directStoreKey(ctx context.Context, direct blobstore.DirectURLer, rawURL string) (string, bool) {
 	target, err := url.Parse(rawURL)
 	if err != nil || target.Host == "" || target.Path == "" || path.Clean(target.Path) != target.Path {
-		return false
+		return "", false
 	}
 	probeURL, _, err := direct.DirectURL(ctx, originProbeKey, time.Minute, 0)
 	if err != nil {
-		return false
+		return "", false
 	}
 	probe, err := url.Parse(probeURL)
 	if err != nil || probe.Host == "" {
-		return false
+		return "", false
 	}
 	prefix, ok := strings.CutSuffix(probe.Path, originProbeKey)
 	if !ok {
-		return false
+		return "", false
 	}
-	return equalASCIIFold(probe.Scheme, target.Scheme) && equalASCIIFold(probe.Host, target.Host) &&
-		strings.HasPrefix(target.Path, prefix)
+	if !equalASCIIFold(probe.Scheme, target.Scheme) || !equalASCIIFold(probe.Host, target.Host) {
+		return "", false
+	}
+	return strings.CutPrefix(target.Path, prefix)
 }
 
 // equalASCIIFold compares a and b ignoring ASCII case only. Unicode folding

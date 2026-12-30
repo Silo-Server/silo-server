@@ -60,6 +60,10 @@ func CheckDeploymentSettings(stored map[string]string, env config.EnvSettings, d
 	maps.Copy(prospective, stored)
 	maps.Copy(prospective, normalized)
 
+	if err := config.CheckStorageLinkLifetimes(config.EffectiveAdminSettings(stored), config.EffectiveAdminSettings(prospective)); err != nil {
+		return nil, fmt.Errorf("the settings from the environment are invalid (%s): %w", strings.Join(checked.VarsFor(storageLinkLifetimeKeys), ", "), err)
+	}
+
 	if artworkStorageLocked(stored) {
 		if err := rejectArtworkIdentityChange(stored[blobstore.IdentitySettingKey], stored[blobstore.OperationalIdentitySettingKey],
 			config.EffectiveAdminSettings(stored), config.EffectiveAdminSettings(prospective)); err != nil {
@@ -102,6 +106,10 @@ func skipBindingsOutsideDeclaration(prospective, fromEnvironment map[string]stri
 		}
 	}
 }
+
+// storageLinkLifetimeKeys are the settings of the environment that
+// config.CheckStorageLinkLifetimes compares.
+var storageLinkLifetimeKeys = map[string]bool{"s3.public_token_ttl": true}
 
 // storageLocationKeys are the settings rejectArtworkIdentityChange compares.
 var storageLocationKeys = map[string]bool{

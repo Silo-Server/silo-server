@@ -693,7 +693,11 @@ Offline-download artwork sends the Week value.
 Branding assets send the Month value on an exact content-version request, and
 overlay images, whose keys name their content digest, send it on every request.
 
-S3 installations use direct presigned or public URLs. A versioned key's
+S3 installations use direct presigned or public URLs. A SigV4 signature covers
+the host, so presigned URLs are signed for `s3.public_signed_endpoint` when
+clients can't reach the endpoint the server uses. It is a separate setting from
+`s3.public_read_endpoint`, a domain mapped to the bucket that need not verify S3
+signatures; an install that once used one can still have it stored. A versioned key's
 presigned URL at the default lifetime is signed at the start of its Window and
 expires Window + Grace later (`X-Amz-Expires` 273,600 s at the default), so
 every replica mints the same URL. That relies on every replica signing with the

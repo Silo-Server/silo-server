@@ -60,6 +60,7 @@ var (
 	checkMessageTextAIUnavailable     = newCheckMessage("textAIUnavailable", "Text AI provider is temporarily unavailable. Try again later.")
 	checkMessageMeilisearchRedirected = newCheckMessage("meilisearchRedirected", adminMeilisearchRedirectMessage)
 	checkMessageMeilisearchKey        = newCheckMessage("meilisearchKeyRejected", adminMeilisearchKeyRejectedMessage)
+	checkMessageS3ClientAddressFailed = newCheckMessage("s3ClientAddressFailed", "Storage works, but this server couldn't download a test file from the client address. Check that the address reaches the same storage.")
 	checkMessageS3Verified            = newCheckMessage("s3Verified", "S3 connection and object read/write/delete permissions verified.")
 )
 
@@ -92,7 +93,12 @@ type s3SettingsCheckClient interface {
 	PutObject(ctx context.Context, bucket, key string, data []byte) error
 	GetObject(ctx context.Context, bucket, key string) ([]byte, error)
 	DeleteObject(ctx context.Context, bucket, key string) error
+	CheckSignedEndpoint(ctx context.Context, bucket, key string, want []byte) error
 }
+
+// errS3ClientAddress wraps a failed download through the address signed links
+// use, after the storage itself answered.
+var errS3ClientAddress = errors.New("download from the client address")
 
 type embeddingsSettingsCheckClient interface {
 	Embed(ctx context.Context, texts []string) ([][]float32, error)
@@ -521,6 +527,7 @@ func checkS3PublicConnection(ctx context.Context, cfg *config.Config) connection
 	client := newAdminS3SettingsCheckClient(s3client.BucketConfig{
 		Endpoint:       cfg.S3.Public.Endpoint,
 		PublicEndpoint: cfg.S3.Public.ReadEndpoint,
+		SignedEndpoint: cfg.S3.Public.SignedEndpoint,
 		Region:         cfg.S3.Public.Region,
 		Bucket:         cfg.S3.Public.Bucket,
 		KeyPrefix:      cfg.S3.Public.KeyPrefix,
@@ -542,6 +549,9 @@ func checkS3PublicConnection(ctx context.Context, cfg *config.Config) connection
 		}
 	}
 	if err := checkS3ObjectPermissions(checkCtx, client, cfg.S3.Public.Bucket); err != nil {
+		if errors.Is(err, errS3ClientAddress) {
+			return checkFailed(checkMessageS3ClientAddressFailed)
+		}
 		return connectionCheckResponse{Success: false, Message: fmt.Sprintf("S3 object permission check failed: %v", err)}
 	}
 
@@ -615,6 +625,9 @@ func checkS3ObjectPermissions(
 	}
 	if !bytes.Equal(read, payload) {
 		return fmt.Errorf("read probe object returned unexpected content")
+	}
+	if err := client.CheckSignedEndpoint(ctx, bucket, key, payload); err != nil {
+		return fmt.Errorf("%w: %w", errS3ClientAddress, err)
 	}
 	if err := client.DeleteObject(ctx, bucket, key); err != nil {
 		return fmt.Errorf("delete probe object: %w", err)

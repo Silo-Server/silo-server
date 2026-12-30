@@ -2,6 +2,9 @@ package s3client
 
 import (
 	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
@@ -144,5 +147,52 @@ func TestPresignGetURLAtTokenWindowByLifetime(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A signature covers the host, so a link for a separate client address must be
+// the one a client of that address would sign. The server keeps its endpoint.
+func TestPresignGetURLSignsForTheClientAddress(t *testing.T) {
+	const clientAddress = "https://images.example.test"
+	now := time.Date(2026, 1, 2, 3, 7, 0, 0, time.UTC)
+	presign := func(cfg BucketConfig) string {
+		t.Helper()
+		u, _, err := NewClient(cfg).PresignGetURLAt(context.Background(), "silo", windowTestKey, now, time.Hour, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u
+	}
+	separate, native := windowTestConfig(), windowTestConfig()
+	separate.Endpoint, separate.SignedEndpoint = "http://minio:9000", clientAddress
+	native.Endpoint = clientAddress
+	if got, want := presign(separate), presign(native); got != want {
+		t.Fatalf("link = %s\nwant %s", got, want)
+	}
+	if got := NewClient(separate).s3Client.Options().BaseEndpoint; *got != separate.Endpoint {
+		t.Fatalf("storage calls go to %s", *got)
+	}
+}
+
+// Any site can answer 200 on a wrong address, so only the object's own bytes
+// prove that signed links work there.
+func TestCheckSignedEndpointRequiresTheObject(t *testing.T) {
+	want := []byte("silo-storage-check")
+	for _, tc := range []struct {
+		name, body string
+		ok         bool
+	}{
+		{"the object", string(want), true},
+		{"a web page", "<!doctype html><title>Welcome</title>", false},
+		{"the object and more", string(want) + "\n", false},
+	} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, tc.body) }))
+		cfg := windowTestConfig()
+		cfg.SignedEndpoint = server.URL
+		err := NewClient(cfg).CheckSignedEndpoint(t.Context(), "silo", "probe", want)
+		server.Close()
+		if (err == nil) != tc.ok {
+			t.Errorf("%s: error = %v, want ok %t", tc.name, err, tc.ok)
+		}
 	}
 }

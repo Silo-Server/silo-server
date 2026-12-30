@@ -337,7 +337,8 @@ func buildABSCoverFetcher(store blobstore.Store, signer *artworkurl.Signer) func
 		if !strings.HasPrefix(target, "http://") && !strings.HasPrefix(target, "https://") {
 			return nil, errors.New("unsupported cover URL")
 		}
-		req, err := http.NewRequestWithContext(artworkurl.FetchContext(ctx, store, target), http.MethodGet, target, nil)
+		ctx, target = artworkurl.FetchTarget(ctx, store, target)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 		if err != nil {
 			return nil, err
 		}

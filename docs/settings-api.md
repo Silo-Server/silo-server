@@ -1077,8 +1077,8 @@ location is rejected with `409` (problem type `conflict`): a change of `artwork.
 `artwork.local_path` for a local store, of `s3.public_endpoint`,
 `s3.public_bucket`, or `s3.public_key_prefix` for an S3 store, or of
 `s3.private_bucket` on either backend. While a private bucket is configured, its
-`s3.private_endpoint` and `s3.private_key_prefix` are locked too, and the legacy
-`s3.operational_*` aliases count as the keys they fill. When only the private
+`s3.private_endpoint` and `s3.private_key_prefix` are locked too. Clearing a legacy
+`s3.operational_*` alias counts as a change of the keys it fills. When only the private
 bucket is recorded, only its keys are locked. Adding a public bucket
 while an `auto` backend is recorded as local is also rejected, since it would
 change what `auto` resolves to. Re-saving the current values is accepted, and a
@@ -1089,6 +1089,25 @@ artwork location and `artwork_storage.private_locked` for the operational
 location. `artwork_storage.status_known` is true only when the server read the
 settings successfully; when false, the lock values must not be used to permit
 location edits.
+
+With `s3.public_url_auth` `presigned`, artwork links are signed for
+`s3.public_signed_endpoint` when it is set and for `s3.public_endpoint`
+otherwise. It is another address of the same S3 API, for clients that cannot
+reach the one the server uses. The server's own artwork downloads stay on
+`s3.public_endpoint`. A storage transition to another endpoint clears the client
+address unless the request sets it. `s3.public_read_endpoint` is used only by the
+`public` and `cloudflare_token` modes, where it maps to the bucket itself.
+
+A write that changes `s3.public_token_ttl` to less than 900 seconds, or
+`s3.metadata_presign_expiry` to less than 15 minutes, is refused. A shorter value
+stored earlier keeps working and does not block other changes.
+
+At startup an API server moves values left in the legacy `s3.operational_*` keys
+into the empty `s3.public_*` and `s3.private_*` keys they fill, then empties the
+legacy keys, so a storage field cleared later stays cleared. A new value for a
+legacy key is refused with an error naming the current keys. Sending back the
+stored value or an empty one is accepted.
+
 If the artwork location is still unlocked, selecting `s3` without a configured
 `s3.public_bucket` or clearing the bucket while `s3` is selected returns
 `422 validation_failed`. A change to a locked location returns `409 conflict` first.
