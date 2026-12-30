@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	// tvEndViewersBudget bounds ending the plays of a replaced program, and
+	// tvEndViewersBudget is how long the plays of a replaced program are waited for, and
 	// tvEndViewersAtOnce how many are ended at a time: one held by another
 	// server waits for its answer.
 	tvEndViewersBudget = 15 * time.Second
@@ -145,13 +145,14 @@ func (h *TVAdminHandler) endViewers(ctx context.Context, program tv.Program, act
 // endPlaysOf ends the plays of program, on air until at, and says how many.
 // The write that replaced it is stored, so a play that cannot be ended is
 // logged: it goes on to the end of its file or until its player tunes again.
+// It waits tvEndViewersBudget at most.
 func (h *TVAdminHandler) endPlaysOf(ctx context.Context, program tv.Program, at time.Time, actorID int) int {
 	if h.endPlay == nil {
 		return 0
 	}
-	ctx, cancel := context.WithTimeout(ctx, tvEndViewersBudget)
+	wait, cancel := context.WithTimeout(ctx, tvEndViewersBudget)
 	defer cancel()
-	sessions, err := h.viewersOf(ctx, program, at)
+	sessions, err := h.viewersOf(wait, program, at)
 	if err != nil {
 		slog.WarnContext(ctx, "viewers of a replaced TV program not read", "component", "tv", "tv_channel_id", program.ChannelID, "error", err)
 		return 0
@@ -161,19 +162,31 @@ func (h *TVAdminHandler) endPlaysOf(ctx context.Context, program tv.Program, at 
 		ended  atomic.Int64
 	)
 	ending.SetLimit(tvEndViewersAtOnce)
-	for _, id := range sessions {
-		ending.Go(func() error {
-			err := h.endPlay(ctx, id, actorID)
-			switch {
-			case err == nil:
-				ended.Add(1)
-			case !errors.Is(err, playback.ErrSessionNotFound): // one that ended meanwhile
-				slog.WarnContext(ctx, "play of a replaced TV program not ended", "component", "tv", "tv_channel_id", program.ChannelID,
-					"playback_session_id", id, "error", err)
-			}
-			return nil
-		})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for _, id := range sessions {
+			ending.Go(func() error {
+				err := h.endPlay(ctx, id, actorID)
+				switch {
+				case err == nil:
+					ended.Add(1)
+				case !errors.Is(err, playback.ErrSessionNotFound): // one that ended meanwhile
+					slog.WarnContext(ctx, "play of a replaced TV program not ended", "component", "tv", "tv_channel_id", program.ChannelID,
+						"playback_session_id", id, "error", err)
+				}
+				return nil
+			})
+		}
+		_ = ending.Wait()
+	}()
+	select {
+	case <-done:
+	case <-wait.Done():
+		// Each ending is bounded by itself, and goes on: a server that does not
+		// answer holds up neither the save nor the other viewers.
+		slog.WarnContext(ctx, "still ending the plays of a replaced TV program", "component", "tv", "tv_channel_id", program.ChannelID,
+			"viewers", len(sessions), "ended", ended.Load())
 	}
-	_ = ending.Wait()
 	return int(ended.Load())
 }
