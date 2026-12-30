@@ -255,9 +255,10 @@ func TestHistoryCursorRecentPlaysDB(t *testing.T) {
 	// oldest movie to the front.
 	batchEquivExec(t, pool, `INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at)
 		SELECT n::text, $1, 'p', CASE n WHEN 1 THEN $2 WHEN 2 THEN $3 WHEN 4 THEN $4
-			WHEN 0 THEN $5 WHEN 2048 THEN $5 WHEN 5 THEN $8 WHEN 6 THEN $9 ELSE $6 END,
+			WHEN 0 THEN $5 WHEN 4200 THEN $5 WHEN 5 THEN $8 WHEN 6 THEN $9 ELSE $6 END,
 			$7::timestamptz - (CASE n WHEN 0 THEN -1 WHEN 4 THEN 3 ELSE n END) * interval '1 second'
-		FROM generate_series(0,2048) n`, user, anchored, legacy, movies[2], movies[0], movies[1], snapshot, third, fourth)
+		FROM generate_series(0,4200) n`, user, anchored, legacy, movies[2], movies[0], movies[1], snapshot, third, fourth)
+	batchEquivExec(t, pool, "ANALYZE user_watch_history")
 
 	viewer := AccessFilter{UserID: user, ProfileID: "p"}
 	req := CatalogRequest{Source: CatalogSourceHistory, Limit: 2, UseSourceOrder: true, CursorPaging: true, SnapshotAt: &snapshot}
@@ -289,8 +290,8 @@ func TestHistoryCursorRecentPlaysDB(t *testing.T) {
 		t.Fatalf("recent episodes: %+v, %v", episodePage, err)
 	}
 
-	// The only allowed title is beyond all the recent plays. An empty
-	// prefix must not end a traversal, even without a count.
+	// The only allowed title is older than the widened read reaches. An
+	// empty page must not end a traversal, even without a count.
 	limited := viewer
 	limited.AllowedContentIDs = movies[:1]
 	req.SkipTotal = true
@@ -350,7 +351,14 @@ func TestHistoryCursorWidensForBingesDB(t *testing.T) {
 	batchEquivExec(t, pool, `INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at)
 		SELECT $2::text || n, $1, 'p', $2::text || CASE WHEN n < 600 THEN n % 3 WHEN n < 607 THEN n - 597 ELSE n % 10 END,
 			$3::timestamptz - n * interval '1 second'
-		FROM generate_series(0, $4::int - 1) n`, user, key, snapshot, plays)
+		FROM generate_series(0, $4::int - 1) n ORDER BY n DESC`, user, key, snapshot, plays)
+	// Another profile's plays are all newer. This viewer has most of the plays,
+	// so PostgreSQL expects a walk of everyone's plays in time order to be
+	// short, but it would read the other profile's first. Both are stored in
+	// time order, like live plays. The third profile has two plays.
+	batchEquivExec(t, pool, `INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at)
+		SELECT $2::text || p || n, $1, p, $2::text || n % 10, $3::timestamptz - n * interval '1 millisecond'
+		FROM (VALUES ('recent', $4::int), ('few', 2)) v(p, plays), generate_series(0, plays - 1) n ORDER BY n DESC`, user, key, snapshot, plays*3/10)
 	batchEquivExec(t, pool, "ANALYZE user_watch_history")
 
 	tracer := &listingCountTracer{}
@@ -364,8 +372,29 @@ func TestHistoryCursorWidensForBingesDB(t *testing.T) {
 	if _, err := traced.Exec(ctx, "SET jit=off; SET enable_seqscan=off; SET enable_bitmapscan=off"); err != nil {
 		t.Fatal(err)
 	}
-	tracer.sent = nil
 	resolver := NewCatalogResolver(NewBrowseRepository(traced), NewItemRepository(traced)).WithUserStoreProvider(postgresCatalogStateProvider{})
+	isPage := func(sql string) bool {
+		return strings.Contains(sql, "FROM user_watch_history h") && strings.Contains(sql, "LIMIT")
+	}
+
+	// The first read already holds every play, so reading more finds nothing.
+	tracer.sent = nil
+	few, err := resolver.Resolve(ctx, CatalogRequest{Source: CatalogSourceHistory, Limit: 5, UseSourceOrder: true, CursorPaging: true, SkipTotal: true, SnapshotAt: &snapshot},
+		AccessFilter{UserID: user, ProfileID: "few"})
+	if err != nil || len(few.Items) != 2 || few.HasMore {
+		t.Fatalf("short history = %+v, %v", few, err)
+	}
+	pages := 0
+	for _, sent := range tracer.sent {
+		if isPage(sent.SQL) {
+			pages++
+		}
+	}
+	if pages != 1 {
+		t.Errorf("a two-play history took %d page reads, want 1", pages)
+	}
+
+	tracer.sent = nil
 	page, err := resolver.Resolve(ctx, CatalogRequest{Source: CatalogSourceHistory, Limit: 5, UseSourceOrder: true, CursorPaging: true, SkipTotal: true, SnapshotAt: &snapshot},
 		AccessFilter{UserID: user, ProfileID: "p"})
 	if err != nil {
@@ -384,7 +413,7 @@ func TestHistoryCursorWidensForBingesDB(t *testing.T) {
 	var reads float64
 	for _, sent := range slices.Clone(tracer.sent) {
 		// The exact count reads the whole history by definition.
-		if !strings.Contains(sent.SQL, "FROM user_watch_history h") || !strings.Contains(sent.SQL, "LIMIT") {
+		if !isPage(sent.SQL) {
 			continue
 		}
 		var plan []byte

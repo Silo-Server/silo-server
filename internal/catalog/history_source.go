@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 const (
@@ -189,19 +191,42 @@ func (e *QueryExecutor) recentHistoryLimit(def QueryDefinition, consumed, limit 
 }
 
 // Limit raw plays before checking removal cutoffs and catalog access. A
-// short page retries without the limit unless its exact total proves it full.
+// short page reads more unless its exact total proves it full.
+//
+// A limited read must use the viewer's own index. With a plain equality
+// PostgreSQL can walk every viewer's plays in time order instead, and reads
+// them all when this viewer has few or only old ones. The range and the extra
+// sort key match the same rows but fit only that index.
 func historyPlaysQuery(access AccessFilter, snapshot *time.Time, limit int) (string, []any) {
+	profile := "= $2"
+	if limit > 0 {
+		profile = "BETWEEN $2 AND $2"
+	}
 	plays := `SELECT h.user_id, h.profile_id, h.media_item_id, h.watched_at FROM user_watch_history h
-		WHERE h.user_id = $1 AND h.profile_id = $2`
+		WHERE h.user_id = $1 AND h.profile_id ` + profile
 	args := []any{access.UserID, access.ProfileID}
 	if snapshot != nil {
 		plays += " AND h.watched_at <= $3"
 		args = append(args, *snapshot)
 	}
 	if limit > 0 {
-		plays += fmt.Sprintf(" ORDER BY h.watched_at DESC FETCH FIRST %d ROWS WITH TIES", limit)
+		plays += fmt.Sprintf(" ORDER BY h.profile_id, h.watched_at DESC FETCH FIRST %d ROWS WITH TIES", limit)
 	}
 	return plays, args
+}
+
+// historyPlayCount counts the viewer's plays, stopping past historyWiderPlays.
+func (e *QueryExecutor) historyPlayCount(ctx context.Context, q rowQuerier, access AccessFilter) (int, error) {
+	plays, args := historyPlaysQuery(access, e.SnapshotAt, historyWiderPlays+1)
+	rows, err := e.query(ctx, q, "SELECT COUNT(*) FROM ("+plays+") plays", args)
+	if err != nil {
+		return 0, fmt.Errorf("counting history plays: %w", err)
+	}
+	count, err := pgx.CollectExactlyOneRow(rows, pgx.RowTo[int])
+	if err != nil {
+		return 0, fmt.Errorf("counting history plays: %w", err)
+	}
+	return count, nil
 }
 
 // historyTitleCursorCTE leaves access and catalog membership to the outer

@@ -320,13 +320,19 @@ func (e *QueryExecutor) executeCursorPage(ctx context.Context, def QueryDefiniti
 	complete := func() bool {
 		return len(items) > plan.limit || includeTotal && after == nil && len(items) == total
 	}
-	if e.recentHistoryLimit(def, consumed, plan.limit) > 0 {
+	if read := e.recentHistoryLimit(def, consumed, plan.limit); read > 0 && !complete() {
+		// Most viewers have few plays, and the prefix already read them all.
+		played, err := e.historyPlayCount(ctx, q, access)
+		if err != nil {
+			return QueryCursorPage{}, err
+		}
 		// A viewer who binges a few shows needs more plays than the prefix,
 		// but rarely all of them. Widen once before reading everything.
 		for _, plays := range []int{historyWiderPlays, 0} {
-			if complete() {
+			if complete() || played <= read {
 				break
 			}
+			read = plays
 			wider := *e
 			wider.SourceCTE, _ = historyCursorProjection(access, e.SnapshotAt, def.MediaScope, plays)
 			full, err := wider.buildPreviewPagePlan(def, access, plan.limit, 0)

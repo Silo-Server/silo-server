@@ -593,7 +593,7 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	} else if baseRelation == mediaItemsBaseRelation {
 		// Other relations (episodes, the search cursor's pre-filtered union)
 		// carry their own membership.
-		conditions = append(conditions, listingMembershipWhere(e.historySource, "mi.content_id"))
+		conditions = append(conditions, listingMembershipWhere(e.historySource))
 	}
 	if libraryScopeEmpty {
 		conditions = append(conditions, "1 = 0")
