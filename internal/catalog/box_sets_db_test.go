@@ -217,10 +217,13 @@ func TestBoxSetSearchDB(t *testing.T) {
 	}
 }
 
+// boxSetQueryTrace keeps the last query a search read box sets with.
 type boxSetQueryTrace struct{ pgx.TraceQueryStartData }
 
 func (c *boxSetQueryTrace) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
-	c.TraceQueryStartData = data
+	if strings.Contains(data.SQL, "tmdb_collection_id") {
+		c.TraceQueryStartData = data
+	}
 	return ctx
 }
 
@@ -234,11 +237,11 @@ func TestBoxSetShortSearchDB(t *testing.T) {
 	t.Cleanup(func() { boxSetSearchMinTitles = minTitles })
 	capture := new(boxSetQueryTrace)
 	e := &QueryExecutor{Pool: searchOptimizationPool(t, capture)}
-	search := func(limit, offset int, want ...int64) {
+	search := func(query string, limit, offset int, want ...int64) {
 		t.Helper()
-		got, err := e.searchBoxSetCollections(ctx, "ka", []int{f.lib}, AccessFilter{}, limit, offset)
+		got, err := e.searchBoxSetCollections(ctx, query, []int{f.lib}, AccessFilter{}, limit, offset)
 		if err != nil || !slices.Equal(got, want) {
-			t.Fatalf("short search limit %d offset %d = %v (%v), want %v", limit, offset, got, err, want)
+			t.Fatalf("search %q limit %d offset %d = %v (%v), want %v", query, limit, offset, got, err, want)
 		}
 	}
 	// Put 512 larger sets ahead of the franchise in the title-only order.
@@ -270,8 +273,23 @@ func TestBoxSetShortSearchDB(t *testing.T) {
 	if _, err := f.pool.Exec(ctx, "ANALYZE media_items, media_item_libraries, media_item_tmdb_collections, tmdb_movie_collections"); err != nil {
 		t.Fatal(err)
 	}
-	search(2, 0, f.single, f.franchise)
-	search(1, 1, f.franchise)
+	search("ka", 2, 0, f.single, f.franchise)
+	search("ka", 1, 1, f.franchise)
+	// Three sets share a name. The first two store six links but show one
+	// movie each. The third stores five and shows all of them, so it wins
+	// although a page of one checks only the first two.
+	if _, err := f.pool.Exec(ctx, `UPDATE tmdb_movie_collections SET name = 'Zyla Collection' WHERE tmdb_collection_id BETWEEN $1::bigint + 1 AND $1::bigint + 3`, f.single); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE media_item_tmdb_collections SET checked_tmdb_id = 998
+		WHERE tmdb_collection_id BETWEEN $1::bigint + 1 AND $1::bigint + 2 AND checked_tmdb_id % 6 <> 0`, f.single); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE media_item_tmdb_collections SET tmdb_collection_id = NULL
+		WHERE tmdb_collection_id = $1::bigint + 3 AND checked_tmdb_id % 6 = 0`, f.single); err != nil {
+		t.Fatal(err)
+	}
+	search("zy", 1, 0, f.single+3)
 	// The larger set by stored links now has the same name but only
 	// two current members. It must lose to the one with three.
 	if _, err := f.pool.Exec(ctx, `UPDATE tmdb_movie_collections SET name = 'Kappa Collection' WHERE tmdb_collection_id = $1`, f.franchise); err != nil {
@@ -283,9 +301,29 @@ func TestBoxSetShortSearchDB(t *testing.T) {
 	if _, err := f.pool.Exec(ctx, `UPDATE media_item_tmdb_collections SET checked_tmdb_id = 998 WHERE content_id = $1`, f.id("hidden")); err != nil {
 		t.Fatal(err)
 	}
-	search(1, 0, f.single)
+	search("ka", 1, 0, f.single)
 	// The two name matches settle the page, so the other seeded movies
 	// need no membership checks, even when the first lookup is stale.
+	if n := membershipsRead(t, f.pool, capture); n >= 192 {
+		t.Errorf("first short search match read %g memberships for two name matches", n)
+	}
+	// Too many sets match this one to list them all first.
+	search("ot", 1, 0, f.single+4)
+	if n := membershipsRead(t, f.pool, capture); n >= 192 {
+		t.Errorf("first page of a broad search read %g memberships", n)
+	}
+	// Three matches cannot fill a page, and the search must not rank every
+	// box set to find that out.
+	search("zy", 50, 0, f.single+3, f.single+1, f.single+2)
+	if n := membershipsRead(t, f.pool, capture); n >= 192 {
+		t.Errorf("short search with three matches read %g memberships", n)
+	}
+}
+
+// membershipsRead runs the traced query again and counts the library
+// memberships it reads.
+func membershipsRead(t *testing.T, pool *pgxpool.Pool, query *boxSetQueryTrace) (memberships float64) {
+	t.Helper()
 	type plan struct {
 		Relation string  `json:"Relation Name"`
 		Loops    int     `json:"Actual Loops"`
@@ -293,10 +331,9 @@ func TestBoxSetShortSearchDB(t *testing.T) {
 		Plans    []plan  `json:"Plans"`
 	}
 	var result []struct{ Plan plan }
-	if err := f.pool.QueryRow(ctx, "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) "+capture.SQL, capture.Args...).Scan(&result); err != nil {
+	if err := pool.QueryRow(t.Context(), "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) "+query.SQL, query.Args...).Scan(&result); err != nil {
 		t.Fatal(err)
 	}
-	var memberships float64
 	var check func(plan)
 	check = func(p plan) {
 		if p.Relation == "media_item_libraries" {
@@ -307,9 +344,7 @@ func TestBoxSetShortSearchDB(t *testing.T) {
 		}
 	}
 	check(result[0].Plan)
-	if memberships >= 192 {
-		t.Errorf("first short search match read %g memberships for two name matches", memberships)
-	}
+	return memberships
 }
 
 // afterMatchTracer calls change between a box set search's two reads.

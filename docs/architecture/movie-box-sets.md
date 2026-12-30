@@ -63,21 +63,31 @@ that pass the viewer's access filter. The box set page and search read it.
 name and a visible movie in the searched libraries, or at least two visible
 movies matching every query word.
 
-Above 20,000 titles in the viewer's searched libraries, `boxSetSearchMatches`
-narrows candidates using the partial movie-title trigram index
-(`idx_media_items_movie_title_trgm`) when any word outside `commonShortWords`
-has three consecutive ASCII `a-z` or `0-9` characters. Narrowing stops above
-one-tenth of stored collections, and the final query always checks current
-visibility and ranking.
+On large libraries, a search tries to avoid ranking every box set. That path
+runs when the viewer's searched libraries hold more than 20,000 titles and the
+query has an index word, or on a first page without an index word when the
+viewer has no maturity rules or content ID allowlist and those libraries hold
+more than both 20,000 titles and about half of the server's titles. Its reads
+share one read-only repeatable-read snapshot, and the order of its two steps
+depends on the query:
 
-On large scopes without narrowing, first-page queries with no maturity rules or
-content ID allowlist run `firstBroadBoxSetPageSQL`. A guard skips misses unless
-a collection name contains a query word or two movie titles match all words. It
-checks up to `min(12 * limit, 512)` sets in best possible stored-count order,
-keeps up to `2 * limit` qualifying sets, and reranks by visible counts. It
-returns a full page only when its last actual key cannot be overtaken past the
-last checked bound, otherwise falling back via `COALESCE` to full ranking in
-the same snapshot.
+- `boxSetSearchMatches` lists the collections that could match, so the final
+  query ranks only those while still checking current visibility (or returns
+  empty when none match). It gives up above one-tenth of stored collections. It
+  runs first when a word outside `commonShortWords` has three consecutive ASCII
+  `a-z` or `0-9` characters, because the partial movie-title trigram index
+  (`idx_media_items_movie_title_trgm`) can look that word up. Without an index
+  word, `boxSetSearchMatches` reads every movie title on the server, so it runs
+  only after `firstBroadBoxSetPageSQL` finds no page.
+- `firstBroadBoxSetPageSQL` finds a full first page when many sets match and
+  the viewer has no maturity rules or content ID allowlist. It checks up to
+  `min(12 * limit, 512)` sets in best possible rank order using stored member
+  counts as an upper bound, keeps up to `2 * limit` qualifying sets, and
+  reranks them by visible counts. It returns a page only when it finds `limit`
+  sets and no unchecked set can overtake the last ranked set.
+
+When neither step settles the search, or the query does not enter that path,
+the final query ranks every visible box set.
 
 ## Movie page
 
