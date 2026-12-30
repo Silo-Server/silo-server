@@ -20,6 +20,8 @@
 # A manual refresh during a storage outage runs until storage is back, and blocks
 # the server's other admin jobs.
 ./internal/metadata TestManualRefreshTriesWaitingArtworkOnceDB
+# A show looks freshly updated even when every episode write failed.
+./internal/metadata TestOnDemandSeriesRefreshEpisodeWritesDB
 # Two passes matching one new show at once leave an empty copy that holds its
 # episodes' provider IDs, so the real show keeps titles like "Episode 1".
 ./internal/metadata TestRebindDeletesSourceMatchedMeanwhileDB
