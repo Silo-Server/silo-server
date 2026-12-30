@@ -211,6 +211,16 @@ func TestALateRefusalReadsAsTheProblemItWas(t *testing.T) {
 	}
 }
 
+// A player that is told to start a fraction of a second further back than whole seconds say
+// would begin after the only keyframe there is.
+func TestALiveOffsetIsNeverLessThanThePlaylists(t *testing.T) {
+	for offset, want := range map[time.Duration]any{0: nil, 6 * time.Second: 6.0, 6500 * time.Millisecond: 7.0} {
+		if got := asMap(t, tvLiveSessionOf(livetv.Session{ID: "s", State: livetv.SessionReady, StartOffset: offset, ExpiresAt: time.Now()}))["live_offset_seconds"]; got != want {
+			t.Errorf("%v is said to be %v, want %v", offset, got, want)
+		}
+	}
+}
+
 // Each viewer on the stream list has what they themselves are given, how soon the
 // channel was ready and how far ahead a direct player got.
 func TestAStreamListViewerHasTheirOwnPlayback(t *testing.T) {

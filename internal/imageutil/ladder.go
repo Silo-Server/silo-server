@@ -12,6 +12,9 @@ typedef struct {
 	size_t len;
 } silo_blob;
 
+// SILO_STRIP is how many rows silo_to_memory computes at a time.
+#define SILO_STRIP 16
+
 static guint32 silo_icc_u32(const unsigned char *p) {
 	return ((guint32) p[0] << 24) | ((guint32) p[1] << 16) | ((guint32) p[2] << 8) | (guint32) p[3];
 }
@@ -78,6 +81,48 @@ static gboolean silo_profile_is_srgb(VipsImage *in) {
 	return silo_icc_is_srgb((const unsigned char *) data, len);
 }
 
+// Returns in's pixels as an image held in memory, computed on the calling
+// thread. vips_image_copy_memory gives the same pixels but computes them in
+// libvips' thread pool, whose threads outlive the call and are shared: a
+// thread started for a low-priority encode would keep its priority and then
+// work on someone else's image. Returns NULL on failure.
+static VipsImage *silo_to_memory(VipsImage *in) {
+	VipsImage *out;
+	VipsRegion *region = NULL;
+	int y;
+
+	if (in->dtype == VIPS_IMAGE_SETBUF || in->dtype == VIPS_IMAGE_SETBUF_FOREIGN) {
+		g_object_ref(in);
+		return in;
+	}
+	out = vips_image_new_memory();
+	if (vips_image_pipelinev(out, VIPS_DEMAND_STYLE_ANY, in, NULL) || vips_image_write_prepare(out)) {
+		goto fail;
+	}
+	region = vips_region_new(in);
+	for (y = 0; y < in->Ysize; y += SILO_STRIP) {
+		VipsRect strip = {0, y, in->Xsize, VIPS_MIN(SILO_STRIP, in->Ysize - y)};
+		int row;
+		if (vips_region_prepare(region, &strip)) {
+			goto fail;
+		}
+		for (row = y; row < y + strip.height; row++) {
+			memcpy(VIPS_IMAGE_ADDR(out, 0, row), VIPS_REGION_ADDR(region, 0, row), VIPS_IMAGE_SIZEOF_LINE(in));
+		}
+	}
+	g_object_unref(region);
+	// Every row is read, so the loader can drop its buffers, as
+	// vips_image_write lets it.
+	vips_image_minimise_all(in);
+	return out;
+fail:
+	if (region) {
+		g_object_unref(region);
+	}
+	g_object_unref(out);
+	return NULL;
+}
+
 // Decodes buf once, in one sequential pass, into an 8-bit sRGB image held
 // in memory and turned upright by its EXIF orientation. The embedded ICC
 // profile is applied to the image as stored, a grey one while the image
@@ -118,13 +163,13 @@ static VipsImage *silo_ladder_decode(void *buf, size_t len) {
 		}
 		in = t[2];
 	}
-	if (!(t[3] = vips_image_copy_memory(in))) {
+	if (!(t[3] = silo_to_memory(in))) {
 		goto done;
 	}
 	in = t[3];
 	if (orientation >= 2 && orientation <= 8) {
 		// The decoded copy reads in any order, which a turn needs.
-		if (vips_autorot(in, &t[4], NULL) || !(t[5] = vips_image_copy_memory(t[4]))) {
+		if (vips_autorot(in, &t[4], NULL) || !(t[5] = silo_to_memory(t[4]))) {
 			goto done;
 		}
 		in = t[5];
@@ -169,7 +214,7 @@ static VipsImage *silo_ladder_resize(VipsImage *in, int width, int height) {
 		vips_error("silo_ladder_resize", "resized to %dx%d, want %dx%d", x->Xsize, x->Ysize, width, height);
 		goto done;
 	}
-	out = vips_image_copy_memory(x);
+	out = silo_to_memory(x);
 done:
 	g_object_unref(context);
 	return out;
@@ -194,7 +239,7 @@ static silo_blob silo_ladder_webp(VipsImage *in) {
 
 	if (x->Bands < 3) {
 		if (vips_colourspace(x, &t[0], VIPS_INTERPRETATION_sRGB, NULL) ||
-			!(t[1] = vips_image_copy_memory(t[0]))) {
+			!(t[1] = silo_to_memory(t[0]))) {
 			goto done;
 		}
 		x = t[1];
@@ -248,33 +293,47 @@ done:
 // sRGB, from silo_ladder_decode or silo_ladder_resize. Returns no data on
 // failure.
 static silo_blob silo_ladder_rgba(VipsImage *in) {
-	VipsImage *context = vips_image_new();
-	VipsImage **t = (VipsImage **) vips_object_local_array(VIPS_OBJECT(context), 2);
-	VipsImage *x = in;
+	VipsImage *srgb = NULL;
+	VipsImage *pixels = NULL;
 	silo_blob out = {NULL, 0};
+	const VipsPel *from;
+	VipsPel *to;
+	size_t i, count;
 
-	if (x->Bands < 3) {
-		if (vips_colourspace(x, &t[0], VIPS_INTERPRETATION_sRGB, NULL)) {
-			goto done;
-		}
-		x = t[0];
-	}
-	if (x->Bands == 3) {
-		if (vips_bandjoin_const1(x, &t[1], 255, NULL)) {
-			goto done;
-		}
-		x = t[1];
-	}
-	if (x->Bands != 4 || x->BandFmt != VIPS_FORMAT_UCHAR) {
-		vips_error("silo_ladder_rgba", "a %d-band image is not RGBA", x->Bands);
+	if (in->Bands < 3 && vips_colourspace(in, &srgb, VIPS_INTERPRETATION_sRGB, NULL)) {
 		goto done;
 	}
-	out.data = vips_image_write_to_memory(x, &out.len);
-	if (!out.data) {
-		out.len = 0;
+	if (!(pixels = silo_to_memory(srgb ? srgb : in))) {
+		goto done;
+	}
+	if ((pixels->Bands != 3 && pixels->Bands != 4) || pixels->BandFmt != VIPS_FORMAT_UCHAR) {
+		vips_error("silo_ladder_rgba", "a %d-band image is not RGBA", pixels->Bands);
+		goto done;
+	}
+	count = VIPS_IMAGE_N_PELS(pixels);
+	if (!(out.data = g_try_malloc(4 * count))) {
+		vips_error("silo_ladder_rgba", "out of memory for %zu pixels", count);
+		goto done;
+	}
+	out.len = 4 * count;
+	from = VIPS_IMAGE_ADDR(pixels, 0, 0);
+	to = out.data;
+	// vips_bandjoin_const1 would use the thread pool (silo_to_memory).
+	for (i = 0; i < count; i++) {
+		to[0] = from[0];
+		to[1] = from[1];
+		to[2] = from[2];
+		to[3] = pixels->Bands == 4 ? from[3] : 255;
+		from += pixels->Bands;
+		to += 4;
 	}
 done:
-	g_object_unref(context);
+	if (srgb) {
+		g_object_unref(srgb);
+	}
+	if (pixels) {
+		g_object_unref(pixels);
+	}
 	return out;
 }
 
@@ -359,6 +418,30 @@ func decodeUpright(data []byte) (*vipsImage, error) {
 		return nil, fmt.Errorf("imageutil: decode: %s", takeVipsError())
 	}
 	return newVipsImage(ptr), nil
+}
+
+// webpUsesThreadPool reports whether libvips decodes WebP in its thread pool.
+// Before 8.19 it did not mark its WebP loader as sequential, and reads such a
+// source whole in the pool.
+func webpUsesThreadPool() bool {
+	major, minor, _ := vipsVectorState()
+	return major < 8 || major == 8 && minor < 19
+}
+
+// decodeUprightOffThread is decodeUpright on another goroutine's thread, so the
+// threads it leaves in libvips' pool do not have the caller's priority.
+func decodeUprightOffThread(data []byte) (*vipsImage, error) {
+	type result struct {
+		img *vipsImage
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		img, err := decodeUpright(data)
+		done <- result{img, err}
+	}()
+	r := <-done
+	return r.img, r.err
 }
 
 // resized returns a reference to img resized to exactly width×height: img
@@ -453,7 +536,18 @@ func scaledEdge(edge, num, den int) int {
 // memory between steps, so nothing is decoded twice or re-encoded lossily on
 // the way down, and each image is freed once nothing left to make needs it.
 func GenerateVariantsWithThumbhash(data []byte, widths []int) (*VariantResult, string, error) {
-	return generateLadder(data, widths, true)
+	return generateLadder(data, widths, true, false)
+}
+
+// GenerateVariantsOnThread is GenerateVariantsWithThumbhash with its work on the
+// calling goroutine, so a caller that lowered the priority of its thread keeps
+// the work at that priority, apart from the decode of a WebP source before
+// libvips 8.19 (webpUsesThreadPool). It never uses an idle core as well, and
+// starts no thread that outlives it: libwebp may decode a WebP source with a
+// second one, which has the caller's priority too. data must be a format
+// NeedsRasterizing does not name.
+func GenerateVariantsOnThread(data []byte, widths []int) (*VariantResult, string, error) {
+	return generateLadder(data, widths, true, true)
 }
 
 // activeLadders counts the ladders running now, and spareEncodeCPUs the
@@ -473,7 +567,8 @@ var (
 
 // ladderEncodes collects a ladder's encoded variants in order.
 type ladderEncodes struct {
-	variants []Variant
+	oneThread bool // encode on the calling goroutine only
+	variants  []Variant
 	// sameAs[i] is the index of the earlier variant whose bytes variant i
 	// copies, or -1.
 	sameAs []int
@@ -506,7 +601,7 @@ func (e *ladderEncodes) add(key string, img *vipsImage, errFormat string) {
 		e.variants[idx].Data = out
 	}
 	spare := spareEncodeCPUs()
-	if activeLadders.Load() > 1 || !spare.TryAcquire(1) {
+	if e.oneThread || activeLadders.Load() > 1 || !spare.TryAcquire(1) {
 		encode()
 		return
 	}
@@ -540,8 +635,9 @@ func (e *ladderEncodes) wait() ([]Variant, error) {
 }
 
 // generateLadder is GenerateVariantsWithThumbhash, without the thumbhash
-// unless withThumbhash.
-func generateLadder(data []byte, widths []int, withThumbhash bool) (*VariantResult, string, error) {
+// unless withThumbhash. oneThread keeps all of the work on the calling
+// goroutine.
+func generateLadder(data []byte, widths []int, withThumbhash, oneThread bool) (*VariantResult, string, error) {
 	meta, err := readHeader(data)
 	if err != nil {
 		return nil, "", err
@@ -555,11 +651,15 @@ func generateLadder(data []byte, widths []int, withThumbhash bool) (*VariantResu
 	activeLadders.Add(1)
 	defer activeLadders.Add(-1)
 
-	base, err := decodeUpright(data)
+	decode := decodeUpright
+	if oneThread && meta.Type == "webp" && webpUsesThreadPool() {
+		decode = decodeUprightOffThread
+	}
+	base, err := decode(data)
 	if err != nil {
 		return nil, "", err
 	}
-	encodes := &ladderEncodes{variants: make([]Variant, 0, len(widths)+1)}
+	encodes := &ladderEncodes{oneThread: oneThread, variants: make([]Variant, 0, len(widths)+1)}
 	// last is the image the latest variant was made from, and smallest the
 	// smallest made so far, which the thumbhash is taken from. Every
 	// reference is dropped on every return; the encodes hold their own.

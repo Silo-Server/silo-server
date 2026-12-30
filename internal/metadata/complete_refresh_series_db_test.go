@@ -449,7 +449,7 @@ func TestCompleteRefreshKeepsHandMatchedFolderVisibleDB(t *testing.T) {
 	queue := metadata.NewSeriesRootMatchQueueRepository(h.pool)
 	claim := func() []models.SeriesRootMatchJob {
 		t.Helper()
-		jobs, err := queue.ClaimsByFolderAndPathPrefix(ctx, folder.ID, req.ScanPath, time.Time{})(ctx, 1)
+		jobs, err := queue.ClaimByFolderAndPathPrefix(ctx, folder.ID, req.ScanPath, 1, time.Time{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -560,6 +560,10 @@ func TestFailedSaveAfterMoveKeepsFileVisibleDB(t *testing.T) {
 					t.Fatalf("file linked to %v before the retry, want an unmatched series with an episode", got)
 				}
 				show.title, show.overview = "Moved Show", unsavable
+				// The pass leaves out titles that wait in the queue.
+				if _, err := h.pool.Exec(ctx, `DELETE FROM series_root_match_queue WHERE media_folder_id = $1`, folderID); err != nil {
+					t.Fatal(err)
+				}
 				retried, unmatched, err := h.worker.RetryUnmatchedItemsByFolderAndPathPrefix(ctx, folderID, root)
 				if err != nil || retried != 1 || unmatched != 1 {
 					t.Fatalf("scoped retry = %d retried, %d unmatched, %v; want 1, 1", retried, unmatched, err)

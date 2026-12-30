@@ -157,6 +157,9 @@ type Attachment struct {
 	// or, when that one gave up meanwhile, the first of those that waited, or
 	// the first to join a channel that nobody was watching any more.
 	StartedTranscode bool
+	// InParts reports that its player takes parts and the rendition lists them
+	// (InParts).
+	InParts bool
 	// Direct reports a viewer who is given the stream as it came. There is no
 	// rendition then.
 	Direct bool

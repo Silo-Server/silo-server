@@ -24,7 +24,10 @@ type SeriesRootMatchQueueRepository struct {
 }
 
 func NewSeriesRootMatchQueueRepository(pool *pgxpool.Pool) *SeriesRootMatchQueueRepository {
-	return &SeriesRootMatchQueueRepository{matchQueue{pool: pool, table: "series_root_match_queue", revision: seriesMatcherRevision}}
+	return &SeriesRootMatchQueueRepository{matchQueue{
+		pool: pool, table: "series_root_match_queue", key: "observed_root_path", keyType: "text",
+		filesSQL: `mf.media_folder_id = q.media_folder_id AND mf.observed_root_path = q.observed_root_path`, revision: seriesMatcherRevision,
+	}}
 }
 
 // seriesRootFileEligibleSQL is what a file must satisfy to keep its root in the
@@ -61,9 +64,6 @@ const seriesRootQueueDue = `
 			WHERE q.state = 'pending'
 			  AND q.available_at <= NOW()`
 
-const seriesRootQueueClaimOrder = `
-			ORDER BY q.available_at ASC, q.last_attempted_at ASC NULLS FIRST, q.media_folder_id ASC, q.observed_root_path ASC`
-
 // A season scan covers its parent show through the files in that season.
 // Use the same scope when making the first attempt due and when claiming it.
 const seriesRootInScopeSQL = `(
@@ -96,7 +96,7 @@ func (r *SeriesRootMatchQueueRepository) EnqueueSeriesRoot(ctx context.Context, 
 	args := []any{folderID, filepath.Clean(observedRootPath)}
 	return r.syncRoots(ctx,
 		queueFilter{`mf.media_folder_id = $1 AND mf.observed_root_path = $2`, args},
-		queueFilter{`q.media_folder_id = $1 AND q.observed_root_path = $2`, args})
+		queueFilter{`q.media_folder_id = $1 AND q.observed_root_path = $2 AND NOT ` + seriesRootClaimableSQL, args})
 }
 
 // SyncForFolder brings the queue in line with a whole library.
@@ -105,7 +105,7 @@ func (r *SeriesRootMatchQueueRepository) SyncForFolder(ctx context.Context, fold
 		return err
 	}
 	args := []any{folderID}
-	return r.syncRoots(ctx, queueFilter{`mf.media_folder_id = $1`, args}, queueFilter{`q.media_folder_id = $1`, args})
+	return r.syncRoots(ctx, queueFilter{`mf.media_folder_id = $1`, args}, queueFilter{`q.media_folder_id = $1 AND NOT ` + seriesRootClaimableSQL, args})
 }
 
 // SyncInScope brings the queue in line with the roots of one directory.
@@ -115,7 +115,8 @@ func (r *SeriesRootMatchQueueRepository) SyncForFolder(ctx context.Context, fold
 // an ancestor), so a scope that covers a root's path covers its files and a
 // scope inside a root covers only that root's files. The file_path range
 // keeps root discovery on idx_media_files_folder_file_path_pattern under a
-// generic plan; no clause on observed_root_path is needed.
+// generic plan; no clause on observed_root_path is needed. Rows whose root has
+// no files left are always in scope.
 func (r *SeriesRootMatchQueueRepository) SyncInScope(ctx context.Context, folderID int, scopePath string) error {
 	if err := requirePositiveID("folder id", folderID); err != nil {
 		return err
@@ -125,32 +126,45 @@ func (r *SeriesRootMatchQueueRepository) SyncInScope(ctx context.Context, folder
 	}
 	scopePath = filepath.Clean(scopePath)
 	clauses, args := pathscope.RangeCoverageClauses("mf.file_path", []string{scopePath}, 2)
+	// The same placeholders bind the root path's clauses: only the column differs.
+	rootClauses, _ := pathscope.RangeCoverageClauses("q.observed_root_path", []string{scopePath}, 2)
+	// A root outside the scope holds files in it only from above.
+	var above []string
+	for dir := filepath.Dir(scopePath); ; dir = filepath.Dir(dir) {
+		above = append(above, dir)
+		if filepath.Dir(dir) == dir {
+			break
+		}
+	}
 	return r.syncRoots(ctx,
 		queueFilter{`mf.media_folder_id = $1 AND ` + clauses[0], append([]any{folderID}, args...)},
+		// OFFSET 0 and the inner SELECT keep the checks lookups of the row's own
+		// files. Joined in, they read every file of the library once enough shows
+		// are queued, or were when the queue was last analyzed. A root without
+		// files has none left to match.
 		queueFilter{`q.media_folder_id = $1 AND (
-			EXISTS (
+			((` + rootClauses[0] + ` OR (q.observed_root_path = ANY($6::text[]) AND EXISTS (
 				SELECT 1
-				FROM media_files touched
-				WHERE touched.media_folder_id = q.media_folder_id
-				  AND touched.observed_root_path = q.observed_root_path
-				  AND (
-					touched.file_path = $2 OR touched.file_path LIKE $3 ESCAPE '\' OR
-					touched.observed_root_path = $2 OR touched.observed_root_path LIKE $3 ESCAPE '\'
-				  )
-			)
+				FROM media_files mf
+				WHERE mf.media_folder_id = q.media_folder_id
+				  AND mf.observed_root_path = q.observed_root_path
+				  AND ` + clauses[0] + `
+				OFFSET 0
+			))) AND NOT (SELECT ` + seriesRootClaimableSQL + `))
 			OR NOT EXISTS (
 				SELECT 1
 				FROM media_files any_rows
 				WHERE any_rows.media_folder_id = q.media_folder_id
 				  AND any_rows.observed_root_path = q.observed_root_path
+				OFFSET 0
 			)
-		  )`, []any{folderID, scopePath, pathscope.PrefixLike(scopePath)}})
+		  )`, append(append([]any{folderID}, args...), above)})
 }
 
-// syncRoots syncs the roots of the files (mf) matching files and the rows (q)
-// matching rows. A new row waits out the quiet window, so a burst of file
+// syncRoots queues the roots of the files (mf) matching files and deletes the
+// rows (q) matching stale. A new row waits out the quiet window, so a burst of file
 // events makes one attempt.
-func (r *SeriesRootMatchQueueRepository) syncRoots(ctx context.Context, files, rows queueFilter) error {
+func (r *SeriesRootMatchQueueRepository) syncRoots(ctx context.Context, files, stale queueFilter) error {
 	return r.sync(ctx, queueFilter{`
 		WITH eligible_roots AS (
 			SELECT DISTINCT mf.media_folder_id, mf.observed_root_path, COALESCE(folders.metadata_language, '') AS metadata_language
@@ -165,10 +179,9 @@ func (r *SeriesRootMatchQueueRepository) syncRoots(ctx context.Context, files, r
 		SELECT roots.media_folder_id, roots.observed_root_path,
 			` + seriesMatchQueueInputFingerprintSQL("roots.observed_root_path", "roots.media_folder_id", "roots.metadata_language") + `,
 			` + strconv.Itoa(seriesMatcherRevision) + `, NOW() + '` + intervalLiteral(seriesRootQueueQuietWindow) + `'::interval, NOW()
-		FROM eligible_roots roots` + r.upsertSQL("media_folder_id, observed_root_path", ""), files.args}, queueFilter{`
+		FROM eligible_roots roots` + r.upsertSQL("media_folder_id, observed_root_path"), files.args}, queueFilter{`
 		DELETE FROM series_root_match_queue q
-		WHERE ` + rows.sql + `
-		  AND NOT ` + seriesRootClaimableSQL, rows.args})
+		WHERE ` + stale.sql, stale.args})
 }
 
 func requireSeriesRoot(folderID int, observedRootPath string) error {
@@ -184,37 +197,36 @@ func (r *SeriesRootMatchQueueRepository) HasDue(ctx context.Context) (bool, erro
 }
 
 func (r *SeriesRootMatchQueueRepository) Claim(ctx context.Context, limit int) ([]models.SeriesRootMatchJob, error) {
-	return r.claim(ctx, limit, seriesRootQueueClaimOrder)
+	return r.claim(ctx, limit, "")
 }
 
-// seriesRootQueueInDirectory narrows a claim to a matchQueueDirectory.
-const seriesRootQueueInDirectory = `
+func (r *SeriesRootMatchQueueRepository) ClaimByFolderAndPathPrefix(
+	ctx context.Context,
+	folderID int,
+	pathPrefix string,
+	limit int,
+	attemptBefore time.Time,
+) ([]models.SeriesRootMatchJob, error) {
+	if err := requirePositiveID("folder id", folderID); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(pathPrefix) == "" {
+		return nil, errors.New("path prefix is required")
+	}
+	pathPrefix = filepath.Clean(pathPrefix)
+	return r.claim(ctx, limit, `
 			  AND q.media_folder_id = $1
-			  AND ` + seriesRootInScopeSQL + `
-			  AND ($4::timestamptz IS NULL OR q.last_attempted_at IS NULL OR q.last_attempted_at < $4)`
-
-// ClaimsByFolderAndPathPrefix returns the claim for one drain of the due roots
-// in a directory.
-func (r *SeriesRootMatchQueueRepository) ClaimsByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string, attemptBefore time.Time) matchQueueClaim[models.SeriesRootMatchJob] {
-	dir := matchQueueDirectory[string]{folderID: folderID, path: pathPrefix, attemptBefore: attemptBefore}
-	return matchQueueClaims(dir.keptList(ctx), matchQueueSource[string, models.SeriesRootMatchJob]{
-		list: func(ctx context.Context) ([]string, error) {
-			return dir.readDue(ctx, r.pool, `SELECT q.observed_root_path`+seriesRootQueueDue+seriesRootQueueInDirectory+seriesRootQueueClaimOrder)
-		},
-		lease: func(ctx context.Context, roots []string) ([]models.SeriesRootMatchJob, error) {
-			args, err := dir.args()
-			if err != nil {
-				return nil, err
-			}
-			keys, arg := matchQueueKeys("q.observed_root_path", "text", roots)
-			return r.claim(ctx, 1, seriesRootQueueInDirectory+keys, append(args, arg)...)
-		},
-		key: func(job models.SeriesRootMatchJob) string { return job.ObservedRootPath },
-	})
+			  AND `+seriesRootInScopeSQL+`
+			  AND ($4::timestamptz IS NULL OR q.last_attempted_at IS NULL OR q.last_attempted_at < $4)`,
+		folderID, pathPrefix, pathscope.PrefixLike(pathPrefix), nullTime(attemptBefore))
 }
 
-// claim leases the next limit due roots of scope: further conditions on q and
-// the order, whose placeholders are numbered from $1 to match scopeArgs.
+func (r *SeriesRootMatchQueueRepository) waitingInScope(ctx context.Context, folderID int, pathPrefix string) ([]waitingMatch, error) {
+	return r.waiting(ctx, folderID, seriesRootInScopeSQL, pathPrefix)
+}
+
+// claim leases the next limit due roots that also satisfy scope, a condition on
+// q whose placeholders are numbered from $1 to match scopeArgs.
 func (r *SeriesRootMatchQueueRepository) claim(ctx context.Context, limit int, scope string, scopeArgs ...any) ([]models.SeriesRootMatchJob, error) {
 	if limit <= 0 {
 		limit = 500
@@ -226,6 +238,7 @@ func (r *SeriesRootMatchQueueRepository) claim(ctx context.Context, limit int, s
 		WITH candidates AS (
 			SELECT q.media_folder_id, q.observed_root_path,
 				(q.rerun_requested OR q.lease_forced_rerun) AS rerun_requested`+seriesRootQueueDue+scope+`
+			ORDER BY q.available_at ASC, q.last_attempted_at ASC NULLS FIRST, q.media_folder_id ASC, q.observed_root_path ASC
 			LIMIT $`+strconv.Itoa(n+1)+`
 			FOR UPDATE OF q SKIP LOCKED
 		),
@@ -269,11 +282,6 @@ func (r *SeriesRootMatchQueueRepository) claim(ctx context.Context, limit int, s
 	return jobs, nil
 }
 
-// Release makes one unfinished job due again.
-func (r *SeriesRootMatchQueueRepository) Release(ctx context.Context, folderID int, observedRootPath, leaseToken string) (int, error) {
-	return r.releaseLease(ctx, leaseToken, ` AND media_folder_id = $2 AND observed_root_path = $3`, folderID, filepath.Clean(observedRootPath))
-}
-
 func (r *SeriesRootMatchQueueRepository) Delete(ctx context.Context, folderID int, observedRootPath, leaseToken string) error {
 	if err := requireLeaseToken(leaseToken); err != nil {
 		return err
@@ -296,7 +304,7 @@ func (r *SeriesRootMatchQueueRepository) UpdateError(ctx context.Context, folder
 }
 
 func (r *SeriesRootMatchQueueRepository) UpdateFailure(ctx context.Context, folderID int, observedRootPath, leaseToken string, failure MatchFailure) error {
-	args, err := matchFailureArgs(failure, seriesRootQueueRetryDelay, leaseToken, nil)
+	args, err := matchFailureArgs(failure, seriesRootQueueRetryDelay, leaseToken)
 	if err != nil {
 		return err
 	}
@@ -393,7 +401,7 @@ func (r *SeriesRootMatchQueueRepository) FlushQuietWindow(ctx context.Context, f
 func (r *SeriesRootMatchQueueRepository) ListByFolder(ctx context.Context, folderID, limit, offset int) ([]models.SeriesRootMatchQueueEntry, int, error) {
 	return listMatchQueue[models.SeriesRootMatchQueueEntry](ctx, r.matchQueue, folderID, limit, offset, `
 			q.media_folder_id, q.observed_root_path, q.first_queued_at, q.available_at,
-			q.last_attempted_at, q.attempt_count, q.last_error, q.state, q.failure_kind, q.failure_detail,
+			q.last_attempted_at, q.attempt_count, q.last_error, q.state, q.failure_kind, q.failure_detail - 'local_digest',
 			q.deterministic_attempt_count, q.input_fingerprint, q.matcher_revision, q.parked_at, q.updated_at`,
 		``, `q.observed_root_path`)
 }

@@ -94,7 +94,7 @@ func Acquire(ctx context.Context, pool *pgxpool.Pool, key int64, wait time.Durat
 	locked, err := LockWithin(ctx, conn, key, time.Until(deadline))
 	if err != nil {
 		// PostgreSQL may have granted the lock just before the error.
-		discard(ctx, conn)
+		_ = conn.Hijack().Close(context.WithoutCancel(ctx))
 		return nil, false, fmt.Errorf("acquiring advisory lock %d: %w", key, err)
 	}
 	if !locked {
@@ -102,14 +102,6 @@ func Acquire(ctx context.Context, pool *pgxpool.Pool, key int64, wait time.Durat
 		return nil, false, nil
 	}
 	return &Lock{conn: conn, key: key}, true, nil
-}
-
-// discard closes conn's session, which drops every lock it holds. Releasing it
-// closed makes the pool drop it, and tells the pool's tracer that it is gone,
-// which Hijack does not.
-func discard(ctx context.Context, conn *pgxpool.Conn) {
-	_ = conn.Conn().Close(context.WithoutCancel(ctx))
-	conn.Release()
 }
 
 // lockNotAvailable is the SQLSTATE PostgreSQL reports when lock_timeout ends a
@@ -141,7 +133,7 @@ func (l *Lock) AcquireAlso(ctx context.Context, key int64, wait time.Duration) (
 	if err != nil {
 		conn := l.conn
 		l.conn = nil
-		discard(ctx, conn)
+		_ = conn.Hijack().Close(context.WithoutCancel(ctx))
 		return false, fmt.Errorf("acquiring advisory lock %d: %w", key, err)
 	}
 	if locked {
@@ -166,7 +158,7 @@ func (l *Lock) Check(ctx context.Context) error {
 	if _, err := l.conn.Exec(ctx, `SELECT 1`); err != nil {
 		conn := l.conn
 		l.conn = nil
-		discard(ctx, conn)
+		_ = conn.Hijack().Close(context.WithoutCancel(ctx))
 		return fmt.Errorf("checking advisory lock session: %w", err)
 	}
 	return nil
@@ -198,7 +190,7 @@ func (l *Lock) ReleaseAlso(ctx context.Context, key int64) error {
 	conn := l.conn
 	l.conn = nil
 	l.also = nil
-	discard(ctx, conn)
+	_ = conn.Hijack().Close(context.WithoutCancel(ctx))
 	if err != nil {
 		return fmt.Errorf("releasing advisory lock %d: %w", key, err)
 	}
@@ -245,8 +237,8 @@ func (l *Lock) Conn() *pgxpool.Conn {
 
 // Release unlocks every key the session holds (the lock's own and any
 // AcquireAlso took) and returns the connection to the pool. If an unlock fails
-// or reports that the lock was not held, the connection is closed so the
-// stranded locks die with it.
+// or reports that the lock was not held, the connection is hijacked out of the
+// pool and closed so the stranded locks die with it.
 //
 // Release is idempotent and safe on a nil Lock.
 func (l *Lock) Release(ctx context.Context) error {
@@ -269,7 +261,8 @@ func (l *Lock) Release(ctx context.Context) error {
 		if err == nil && unlocked {
 			continue
 		}
-		discard(ctx, conn)
+		rawConn := conn.Hijack()
+		_ = rawConn.Close(context.WithoutCancel(ctx))
 		if err != nil {
 			return fmt.Errorf("releasing advisory lock %d: %w", key, err)
 		}

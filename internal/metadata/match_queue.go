@@ -18,9 +18,10 @@ import (
 // fingerprint in the same columns.
 type matchQueue struct {
 	pool *pgxpool.Pool
-	// table is an identifier chosen in this package, never user input.
-	table    string
-	revision int
+	// table and its column key are identifiers chosen in this package, never
+	// user input. filesSQL joins the files (mf) a row (q) covers.
+	table, key, keyType, filesSQL string
+	revision                      int
 }
 
 // queueFilter is a SQL condition and the arguments its placeholders number
@@ -80,17 +81,18 @@ var matchQueueFailureSQL = `last_error = CASE WHEN rerun_requested THEN last_err
 			updated_at = NOW()`
 
 // matchFailureArgs returns the arguments of matchQueueFailureSQL and, as $6,
-// the lease token. extra adds fields to the stored detail.
-func matchFailureArgs(failure MatchFailure, retryDelay time.Duration, leaseToken string, extra map[string]any) ([]any, error) {
+// the lease token.
+func matchFailureArgs(failure MatchFailure, retryDelay time.Duration, leaseToken string) ([]any, error) {
 	if err := requireLeaseToken(leaseToken); err != nil {
 		return nil, err
 	}
 	message := boundedMatchFailureMessage(failure.Message)
-	fields := map[string]any{"message": message, "decision": boundedMatchDecision(failure.Decision)}
-	for name, value := range extra {
-		fields[name] = value
-	}
-	detail, err := json.Marshal(fields)
+	detail, err := json.Marshal(map[string]any{
+		"message":  message,
+		"decision": boundedMatchDecision(failure.Decision),
+		// Internal: ListByFolder leaves it out.
+		"local_digest": failure.inputDigest,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("encoding match failure: %w", err)
 	}
@@ -113,31 +115,21 @@ func requirePositiveID(label string, id int) error {
 	return nil
 }
 
-// upsertSQL ends an INSERT whose rows conflict on key. A changed fingerprint
-// or matcher revision resets the row and wakes it, unless a worker holds it,
-// in which case it runs again afterwards. An unchanged row keeps its backoff.
-// set holds further assignments, each ending in a comma.
-func (q matchQueue) upsertSQL(key, set string) string {
-	return strings.NewReplacer(
-		"CHANGED", "("+q.table+".input_fingerprint <> EXCLUDED.input_fingerprint OR "+q.table+".matcher_revision <> EXCLUDED.matcher_revision)",
-		"QUEUE", q.table,
-	).Replace(`
-		ON CONFLICT (` + key + `) DO UPDATE SET ` + set + `
-			available_at = CASE
-				WHEN CHANGED AND QUEUE.lease_token = '' THEN LEAST(QUEUE.available_at, EXCLUDED.available_at)
-				WHEN CHANGED THEN QUEUE.available_at
-				ELSE GREATEST(QUEUE.available_at, EXCLUDED.available_at)
-			END,
-			state = CASE WHEN CHANGED THEN 'pending' ELSE QUEUE.state END,
-			deterministic_attempt_count = CASE WHEN CHANGED THEN 0 ELSE QUEUE.deterministic_attempt_count END,
-			failure_kind = CASE WHEN CHANGED THEN '' ELSE QUEUE.failure_kind END,
-			failure_detail = CASE WHEN CHANGED THEN '{}'::jsonb ELSE QUEUE.failure_detail END,
-			last_error = CASE WHEN CHANGED THEN '' ELSE QUEUE.last_error END,
-			parked_at = CASE WHEN CHANGED THEN NULL ELSE QUEUE.parked_at END,
-			rerun_requested = CASE WHEN CHANGED THEN true ELSE QUEUE.rerun_requested END,
+// upsertSQL ends an INSERT whose rows conflict on key. A changed fingerprint,
+// matcher revision or library resets the row and schedules it like a new one,
+// unless a worker holds it, in which case it runs again afterwards. An unchanged
+// row is left as it is, with its backoff: every sync of a library passes over
+// all rows that wait.
+func (q matchQueue) upsertSQL(key string) string {
+	return strings.ReplaceAll(`
+		ON CONFLICT (`+key+`) DO UPDATE SET `+matchQueueResetSQL+`,
+			available_at = CASE WHEN QUEUE.lease_token = '' THEN EXCLUDED.available_at ELSE QUEUE.available_at END,
+			rerun_requested = true,
+			media_folder_id = EXCLUDED.media_folder_id,
 			input_fingerprint = EXCLUDED.input_fingerprint,
-			matcher_revision = EXCLUDED.matcher_revision,
-			updated_at = NOW()`)
+			matcher_revision = EXCLUDED.matcher_revision
+		WHERE (QUEUE.media_folder_id, QUEUE.input_fingerprint, QUEUE.matcher_revision)
+			<> (EXCLUDED.media_folder_id, EXCLUDED.input_fingerprint, EXCLUDED.matcher_revision)`, "QUEUE", q.table)
 }
 
 // sync brings the queue in line with its files: insert adds or refreshes the
@@ -199,11 +191,10 @@ func (q matchQueue) leaseSQL(token int) string {
 				updated_at = NOW()`
 }
 
-// releaseLease makes the unfinished rows of a claim immediately claimable.
+// ReleaseLease makes any unfinished rows from one batch immediately claimable.
 // Rows completed, failed, expired, or explicitly retried no longer carry this
-// token and are therefore untouched. key narrows them to one job, whose
-// placeholders number from $2; without it Postgres reads the whole queue.
-func (q matchQueue) releaseLease(ctx context.Context, leaseToken, key string, keyArgs ...any) (int, error) {
+// token and are therefore untouched.
+func (q matchQueue) ReleaseLease(ctx context.Context, leaseToken string) (int, error) {
 	if err := requireLeaseToken(leaseToken); err != nil {
 		return 0, err
 	}
@@ -211,14 +202,15 @@ func (q matchQueue) releaseLease(ctx context.Context, leaseToken, key string, ke
 		UPDATE `+q.table+`
 		SET rerun_requested = rerun_requested OR lease_forced_rerun,
 			attempt_count = GREATEST(attempt_count - 1, 0), `+matchQueueHandBackSQL+`
-		WHERE lease_token = $1 AND state = 'pending'`+key, append([]any{leaseToken}, keyArgs...)...)
+		WHERE lease_token = $1 AND state = 'pending'
+	`, leaseToken)
 }
 
 // releaseClaimAfterError hands back a claim whose rows could not be loaded.
 func (q matchQueue) releaseClaimAfterError(ctx context.Context, leaseToken string, claimErr error) error {
 	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	_, releaseErr := q.releaseLease(releaseCtx, leaseToken, "")
+	_, releaseErr := q.ReleaseLease(releaseCtx, leaseToken)
 	return errors.Join(claimErr, releaseErr)
 }
 

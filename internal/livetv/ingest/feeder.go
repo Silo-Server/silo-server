@@ -244,7 +244,13 @@ func (r *feedRun) streamed(stream livetv.Stream, version time.Time) (done bool, 
 	info := stream.Info()
 	info.LocatorVersion = version
 	r.notify(livetv.FeedReady, info)
-	f.clearUnplayable(ctx, target.ChannelID, info)
+	// Beside the stream, which does not wait for the database.
+	cleared := make(chan struct{})
+	go func() {
+		defer close(cleared)
+		f.clearUnplayable(ctx, target.ChannelID, info)
+	}()
+	defer func() { <-cleared }()
 	up := time.Now()
 	r.pacing.opened(target, r.feed, up)
 	stopOutage := r.outage.opened(ctx, f.stableAfter, up)
@@ -534,6 +540,7 @@ func (r *feedRun) open() (livetv.Stream, time.Time, error) {
 	}
 	// An HLS stream makes further requests under this context, sometimes
 	// before Open returns. They share this feed's source and channel pauses.
+	// The probe asks whom it is for.
 	ctx = context.WithValue(ctx, hlsFeedKey{}, r)
 	stream, err := adapter.Open(ctx, livetv.SourceRef{ID: target.Source.ID, ConfigGeneration: generation}, config, locator)
 	return stream, version, err

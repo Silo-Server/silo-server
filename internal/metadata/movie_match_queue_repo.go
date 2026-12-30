@@ -29,8 +29,11 @@ type MovieMatchQueueRepository struct {
 
 func NewMovieMatchQueueRepository(pool *pgxpool.Pool, fileRepo *scannerrepo.FileRepository) *MovieMatchQueueRepository {
 	return &MovieMatchQueueRepository{
-		matchQueue: matchQueue{pool: pool, table: "movie_match_queue", revision: movieMatcherRevision},
-		fileRepo:   fileRepo,
+		matchQueue: matchQueue{
+			pool: pool, table: "movie_match_queue", key: "media_file_id", keyType: "integer",
+			filesSQL: `mf.id = q.media_file_id`, revision: movieMatcherRevision,
+		},
+		fileRepo: fileRepo,
 	}
 }
 
@@ -87,9 +90,6 @@ const movieQueueDue = `
 			WHERE q.state = 'pending'
 			  AND q.available_at <= NOW()
 			  AND mf.missing_since IS NULL AND mf.extra_id IS NULL`
-
-const movieQueueClaimOrder = `
-			ORDER BY q.available_at ASC, q.last_attempted_at ASC NULLS FIRST, q.media_file_id ASC`
 
 // movieQueueInputs selects what wake needs from the queued files.
 var movieQueueInputs = `
@@ -175,7 +175,7 @@ func (r *MovieMatchQueueRepository) syncFiles(ctx context.Context, scope movieQu
 		WHERE ` + movieQueueFileBaseEligibleCond + `
 		  AND ` + matchQueueFileNeedsMatchSQL + `
 		  AND ` + scope.files + `
-		ORDER BY mf.id` + r.upsertSQL("media_file_id", "media_folder_id = EXCLUDED.media_folder_id,"), args}, queueFilter{`
+		ORDER BY mf.id` + r.upsertSQL("media_file_id"), args}, queueFilter{`
 		WITH recovered AS (
 			UPDATE movie_match_queue q
 			SET ` + matchQueueResetSQL + `, available_at = NOW(), rerun_requested = false
@@ -216,42 +216,36 @@ func (r *MovieMatchQueueRepository) HasDue(ctx context.Context) (bool, error) {
 }
 
 func (r *MovieMatchQueueRepository) Claim(ctx context.Context, limit int) ([]models.MovieMatchJob, error) {
-	return r.claim(ctx, limit, movieQueueClaimOrder)
+	return r.claim(ctx, limit, "")
 }
 
-// movieQueueInDirectory narrows a claim to a matchQueueDirectory.
-const movieQueueInDirectory = `
-			  AND q.media_folder_id = $1
-			  AND (mf.file_path = $2 OR mf.file_path LIKE $3 ESCAPE '\')
-			  AND ($4::timestamptz IS NULL OR q.last_attempted_at IS NULL OR q.last_attempted_at < $4)`
-
-// ClaimsByFolderAndPathPrefix returns the claim for one drain of the due movies
-// in a directory.
-func (r *MovieMatchQueueRepository) ClaimsByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string, attemptBefore time.Time) matchQueueClaim[models.MovieMatchJob] {
-	dir := matchQueueDirectory[int]{folderID: folderID, path: pathPrefix, attemptBefore: attemptBefore}
-	return matchQueueClaims(dir.keptList(ctx), matchQueueSource[int, models.MovieMatchJob]{
-		list: func(ctx context.Context) ([]int, error) {
-			return dir.readDue(ctx, r.pool, `SELECT q.media_file_id`+movieQueueDue+movieQueueInDirectory+movieQueueClaimOrder)
-		},
-		lease: func(ctx context.Context, fileIDs []int) ([]models.MovieMatchJob, error) {
-			return r.claimFirst(ctx, dir, fileIDs...)
-		},
-		key: func(job models.MovieMatchJob) int { return job.File.ID },
-	})
-}
-
-// claimFirst leases the movie of the first of these files that is due in dir.
-func (r *MovieMatchQueueRepository) claimFirst(ctx context.Context, dir matchQueueDirectory[int], fileIDs ...int) ([]models.MovieMatchJob, error) {
-	args, err := dir.args()
-	if err != nil {
+func (r *MovieMatchQueueRepository) ClaimByFolderAndPathPrefix(
+	ctx context.Context,
+	folderID int,
+	pathPrefix string,
+	limit int,
+	attemptBefore time.Time,
+) ([]models.MovieMatchJob, error) {
+	if err := requirePositiveID("folder id", folderID); err != nil {
 		return nil, err
 	}
-	keys, arg := matchQueueKeys("q.media_file_id", "int", fileIDs)
-	return r.claim(ctx, 1, movieQueueInDirectory+keys, append(args, arg)...)
+	if strings.TrimSpace(pathPrefix) == "" {
+		return nil, errors.New("path prefix is required")
+	}
+	pathPrefix = filepath.Clean(pathPrefix)
+	return r.claim(ctx, limit, `
+			  AND q.media_folder_id = $1
+			  AND (mf.file_path = $2 OR mf.file_path LIKE $3 ESCAPE '\')
+			  AND ($4::timestamptz IS NULL OR q.last_attempted_at IS NULL OR q.last_attempted_at < $4)`,
+		folderID, pathPrefix, pathscope.PrefixLike(pathPrefix), nullTime(attemptBefore))
 }
 
-// claim leases the next limit due rows of scope: further conditions on q and mf
-// and the order, whose placeholders are numbered from $1 to match scopeArgs.
+func (r *MovieMatchQueueRepository) waitingInScope(ctx context.Context, folderID int, pathPrefix string) ([]waitingMatch, error) {
+	return r.waiting(ctx, folderID, `(mf.file_path = $2 OR mf.file_path LIKE $3 ESCAPE '\')`, pathPrefix)
+}
+
+// claim leases the next limit due rows that also satisfy scope, a condition on
+// q and mf whose placeholders are numbered from $1 to match scopeArgs.
 func (r *MovieMatchQueueRepository) claim(ctx context.Context, limit int, scope string, scopeArgs ...any) ([]models.MovieMatchJob, error) {
 	if limit <= 0 {
 		limit = 500
@@ -264,6 +258,7 @@ func (r *MovieMatchQueueRepository) claim(ctx context.Context, limit int, scope 
 			SELECT q.media_file_id, q.available_at, q.last_attempted_at,
 				(q.rerun_requested OR q.lease_forced_rerun) AS rerun_requested,
 				eligible.extras_only`+movieQueueDue+scope+`
+			ORDER BY q.available_at ASC, q.last_attempted_at ASC NULLS FIRST, q.media_file_id ASC
 			LIMIT $`+strconv.Itoa(n+1)+`
 			FOR UPDATE OF q SKIP LOCKED
 		),
@@ -309,10 +304,6 @@ func (r *MovieMatchQueueRepository) claim(ctx context.Context, limit int, scope 
 			})
 		}
 	}
-	if len(jobs) == 0 && len(claimed) > 0 {
-		// Every claimed file was just removed. No job must mean no work.
-		return r.claim(ctx, limit, scope, scopeArgs...)
-	}
 	return jobs, nil
 }
 
@@ -340,11 +331,6 @@ func (r *MovieMatchQueueRepository) loadClaimedFiles(ctx context.Context, ids []
 		}
 	}
 	return files, nil
-}
-
-// Release makes one unfinished job due again.
-func (r *MovieMatchQueueRepository) Release(ctx context.Context, mediaFileID int, leaseToken string) (int, error) {
-	return r.releaseLease(ctx, leaseToken, ` AND media_file_id = $2`, mediaFileID)
 }
 
 func (r *MovieMatchQueueRepository) Delete(ctx context.Context, mediaFileID int, leaseToken string) error {
@@ -399,11 +385,7 @@ func (r *MovieMatchQueueRepository) UpdateError(ctx context.Context, mediaFileID
 }
 
 func (r *MovieMatchQueueRepository) UpdateFailure(ctx context.Context, mediaFileID int, leaseToken string, failure MatchFailure) error {
-	var extra map[string]any
-	if normalizeMatchFailureKind(failure.Kind) == MatchOutcomeCandidateRejected && failure.Decision != nil {
-		extra = map[string]any{"local_digest": failure.Decision.localMovieDigest}
-	}
-	args, err := matchFailureArgs(failure, movieQueueRetryDelay, leaseToken, extra)
+	args, err := matchFailureArgs(failure, movieQueueRetryDelay, leaseToken)
 	if err != nil {
 		return err
 	}
