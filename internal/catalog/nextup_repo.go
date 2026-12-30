@@ -374,28 +374,28 @@ func nextUpReleaseScope(q NextUpQuery, argIdx int) (string, []interface{}) {
 	}
 }
 
-// nextUpSeriesProgress reads progress for a known series. As in
+// nextUpSeriesCompletions reads a known series' visible completions. As in
 // droppedSeriesStateQuery, most episode IDs share one primary-key range.
-// idx_episodes_series_unanchored supplies the rest. An ID in the range can
+// idx_episodes_series_unanchored_id supplies the rest. An ID in the range can
 // belong to a different series, so always verify membership against episodes.
 //
 // The inner OFFSET 0 keeps the fallback a lookup by episode. The outer one
-// keeps completion and position filters outside both reads. Otherwise a
-// generic plan can choose a date-ordered partial index and rescan the
-// profile's history for each series. seriesID is a SQL expression or a bind
-// parameter, never a series ID supplied by a caller.
-func nextUpSeriesProgress(seriesID string) string {
+// keeps the completion filter outside both reads. Otherwise a generic plan
+// can choose a date-ordered partial index and rescan the profile's history
+// for each series. seriesID is a SQL expression or a bind parameter, never a
+// series ID supplied by a caller.
+func nextUpSeriesCompletions(seriesID string) string {
 	return fmt.Sprintf(`FROM (
-				SELECT p.media_item_id, p.position_seconds, p.completed, p.updated_at
+				SELECT p.media_item_id, p.completed, p.updated_at
 				FROM user_watch_progress p
 				WHERE p.user_id = $1 AND p.profile_id = $2
 				  AND p.media_item_id >= ('episode-' || substr(%[1]s, 8) || '-') COLLATE "C"
 				  AND p.media_item_id <  ('episode-' || substr(%[1]s, 8) || '.') COLLATE "C"
 				UNION ALL
-				SELECT e.content_id, p.position_seconds, p.completed, p.updated_at
+				SELECT e.content_id, p.completed, p.updated_at
 				FROM episodes e
 				CROSS JOIN LATERAL (
-					SELECT position_seconds, completed, updated_at
+					SELECT completed, updated_at
 					FROM user_watch_progress
 					WHERE user_id = $1 AND profile_id = $2 AND media_item_id = e.content_id
 					OFFSET 0
@@ -405,11 +405,7 @@ func nextUpSeriesProgress(seriesID string) string {
 				OFFSET 0
 			) uwp
 			JOIN episodes e ON e.content_id = uwp.media_item_id
-			WHERE e.series_id = %[1]s`, seriesID)
-}
-
-func nextUpSeriesCompletions(seriesID string) string {
-	return nextUpSeriesProgress(seriesID) + `
+			WHERE e.series_id = %[1]s
 			  AND uwp.completed
 			  AND NOT EXISTS (
 				  SELECT 1
@@ -417,7 +413,7 @@ func nextUpSeriesCompletions(seriesID string) string {
 				  WHERE hhi.user_id = $1 AND hhi.profile_id = $2
 				    AND hhi.media_item_id = e.content_id
 				    AND uwp.updated_at <= hhi.hidden_before
-			  )`
+			  )`, seriesID)
 }
 
 // nextUpAnchorsCTE places each series' anchor for the successor lookup.
@@ -554,21 +550,29 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 	// partial watches should not block the user's current progression. Once the
 	// anchor has moved off a special, a regular episode is measured against the
 	// regular completion the anchor moved to instead (any time, before the
-	// first one). The earlier bound discards stale progress before looking
-	// up the episode's season.
+	// first one). Read the resume points newer than the oldest anchor once for
+	// the whole batch: looking them up per series lists every episode of a
+	// local series, and the profile's older ones cannot suppress anything.
 	inProgressExclusion := ""
 	if !q.EnableResumable {
-		inProgressExclusion = `
-		,
+		inProgressExclusion = `,
+		resumed AS MATERIALIZED (
+			SELECT e.series_id, e.season_number > 0 AS regular, MAX(uwp.updated_at) AS updated_at
+			FROM user_watch_progress uwp
+			JOIN episodes e ON e.content_id = uwp.media_item_id
+			WHERE uwp.user_id = $1
+			  AND uwp.profile_id = $2
+			  AND uwp.position_seconds > 0
+			  AND uwp.updated_at > (SELECT MIN(LEAST(a.anchored_at, a.updated_at)) FROM anchors a)
+			GROUP BY 1, 2
+		),
 		eligible_series AS (
 			SELECT a.*
 			FROM anchors a
 			WHERE NOT EXISTS (
-				SELECT 1
-				` + nextUpSeriesProgress("a.series_id") + `
-				  AND uwp.position_seconds > 0
-				  AND uwp.updated_at > LEAST(a.anchored_at, a.updated_at)
-				  AND uwp.updated_at > CASE WHEN a.moved AND e.season_number > 0 THEN a.anchored_at ELSE a.updated_at END
+				SELECT 1 FROM resumed r
+				WHERE r.series_id = a.series_id
+				  AND r.updated_at > CASE WHEN a.moved AND r.regular THEN a.anchored_at ELSE a.updated_at END
 			)
 		)`
 	}

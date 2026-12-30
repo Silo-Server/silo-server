@@ -23,7 +23,7 @@ import (
 // of episode_libraries, of the progress primary key, and of the completed
 // history index. Every other episode of a series (a generated ID, one kept
 // from before the series matched, every episode of a local series) comes from
-// idx_episodes_series_unanchored. Sparse local series look up the few links
+// idx_episodes_series_unanchored_id. Sparse local series look up the few links
 // in their ID range before checking episode ownership. The two sets
 // cover every episode of any series, anchored or not; catalog's dropped-series
 // read splits them the same way.

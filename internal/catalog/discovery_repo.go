@@ -197,12 +197,17 @@ func buildUnplayedHighRatedQuery(f UnplayedFilter) (string, []any) {
 	// play past the limit rules the title out. A series counts its own plays
 	// and the combined plays of its episodes separately. As in
 	// fetchReturningShows, the episode plays come from the series' episode ID
-	// range plus idx_episodes_series_unanchored, so a show with thousands of
+	// range plus idx_episodes_series_unanchored_id, so a show with thousands of
 	// episodes costs its plays, not its episodes. An ID in the range can belong
 	// to another series, so check the current parent.
+	//
+	// The profile comes from subqueries to hide its values from the planner. A
+	// large import the statistics do not cover yet looks like one row, every
+	// index on the profile then costs the same, and one that reads the whole
+	// history for each title can win.
 	conditions = append(conditions, fmt.Sprintf(`NOT EXISTS (
 			SELECT 1 FROM user_watch_history uwh
-			WHERE uwh.user_id = $%[1]d AND uwh.profile_id = $%[2]d
+			WHERE uwh.user_id = (SELECT $%[1]d::int) AND uwh.profile_id = (SELECT $%[2]d::text)
 			  AND uwh.media_item_id = mi.content_id
 			  AND %[3]s
 			OFFSET $%[4]d
@@ -211,13 +216,13 @@ func buildUnplayedHighRatedQuery(f UnplayedFilter) (string, []any) {
 			SELECT 1 FROM (
 				SELECT h.user_id, h.profile_id, h.media_item_id, h.watched_at
 				FROM user_watch_history h
-				WHERE h.user_id = $%[1]d AND h.profile_id = $%[2]d
+				WHERE h.user_id = (SELECT $%[1]d::int) AND h.profile_id = (SELECT $%[2]d::text)
 				  AND h.media_item_id >= ('episode-' || substr(mi.content_id, 8) || '-') COLLATE "C"
 				  AND h.media_item_id <  ('episode-' || substr(mi.content_id, 8) || '.') COLLATE "C"
 				UNION ALL
 				SELECT h.user_id, h.profile_id, h.media_item_id, h.watched_at
 				FROM user_watch_history h
-				WHERE h.user_id = $%[1]d AND h.profile_id = $%[2]d
+				WHERE h.user_id = (SELECT $%[1]d::int) AND h.profile_id = (SELECT $%[2]d::text)
 				  AND h.media_item_id = ANY(ARRAY(
 					SELECT e.content_id FROM episodes e
 					WHERE e.series_id = mi.content_id

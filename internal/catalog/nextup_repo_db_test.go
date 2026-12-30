@@ -13,7 +13,8 @@ import (
 
 // In a full batch of specials, looking up each show's last regular episode
 // must not rescan the viewer's entire history. Older resume points cannot
-// suppress any of these series either.
+// suppress any of these series, and checking a long local show for newer ones
+// must not look up each of its episodes.
 func TestNextUpProgressReadBudgetPostgres(t *testing.T) {
 	pool, capture := openPlayableTargetPlanDB(t)
 	matchProductionProgressSchema(t, pool)
@@ -25,11 +26,14 @@ func TestNextUpProgressReadBudgetPostgres(t *testing.T) {
 			FROM generate_series(1, 500) s, generate_series(0, 18) n;
 		INSERT INTO episodes (content_id, series_id, season_number, episode_number) VALUES
 			('local', 'series-tvdb-1', 1, 19), ('episode-tvdb-2-backfill', 'series-tvdb-300', 1, 19);
+		INSERT INTO media_items VALUES ('local-daily', 'Daily');
+		INSERT INTO episodes SELECT 'daily-' || n, 'local-daily', 1, n FROM generate_series(1, 4000) n;
 		INSERT INTO media_files SELECT row_number() OVER (), series_id, content_id, 1, '1080p' FROM episodes;
 		INSERT INTO user_watch_progress
 			SELECT 1, 'p', 'episode-tvdb-' || s || '-' || n, 0, true, now() - (2*s + n) * interval '1 minute'
-			FROM generate_series(1, 96) s, generate_series(0, 1) n;
+			FROM generate_series(1, 95) s, generate_series(0, 1) n;
 		INSERT INTO user_watch_progress VALUES
+			(1, 'p', 'daily-1', 0, true, now() - interval '1 day'),
 			(1, 'p', 'local', 60, false, now()), (1, 'p', 'episode-tvdb-2-backfill', 60, false, now());
 		INSERT INTO user_watch_progress
 			SELECT 1, 'p', 'a-movie-' || n, 0, true, now() - interval '1 year'
@@ -66,6 +70,9 @@ func TestNextUpProgressReadBudgetPostgres(t *testing.T) {
 	// over either group of unrelated progress rows.
 	if read := plan.progressRowsRead(); read > 2000 {
 		t.Fatalf("Next Up read %.0f progress rows, want at most 2000\n%s", read, raw)
+	}
+	if scans := plan.progressScans(); scans > 2000 {
+		t.Fatalf("Next Up looked up progress %.0f times, want at most 2000\n%s", scans, raw)
 	}
 }
 

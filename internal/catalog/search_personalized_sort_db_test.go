@@ -255,14 +255,20 @@ func TestHiddenGemsReadsOnlyCandidatePlaysDB(t *testing.T) {
 	pool := newBatchEquivTestPool(t)
 	viewer, _, id := seedWatchedEpisodePlays(t, pool)
 	batchEquivExec(t, pool, `UPDATE media_items SET tmdb_vote_count = 500, tmdb_vote_average = 9 WHERE content_id = $1`, id("show"))
-	// A long history of distinct unrelated titles makes the item index
-	// selective. A small fixture with just one repeated play can favor
-	// scanning the whole table even for a single candidate.
+	// A long history of another show, which is not rated, too small a share of
+	// the table to have its statistics refreshed.
 	const unrelatedPlays = 2048
 	batchEquivExec(t, pool, `INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id)
-		SELECT $1::text || n, $2, $3, $4::text || n FROM generate_series(1, $5::int) n`,
-		id("other-play-"), viewer.UserID, viewer.ProfileID, id("unrelated-"), unrelatedPlays)
+		SELECT $1::text || n, $2, $3, $1::text || n FROM generate_series(1, $4::int) n`,
+		id("other-play-"), viewer.UserID, id("other"), 10*unrelatedPlays)
 	batchEquivExec(t, pool, "ANALYZE user_watch_history")
+	batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title) VALUES ($1, 'series', 'Other')`, id("unrelated"))
+	batchEquivExec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title)
+		SELECT $1::text || '-' || n, $1, 1, n, 'Other' FROM generate_series(1, $2::int) n`, id("unrelated"), unrelatedPlays)
+	batchEquivExec(t, pool, `INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id)
+		SELECT 'play-' || content_id, $1, $2, content_id FROM episodes WHERE series_id = $3`,
+		viewer.UserID, viewer.ProfileID, id("unrelated"))
+	batchEquivExec(t, pool, "ANALYZE episodes")
 
 	// The fixture has nine visible plays of the rated show's episodes.
 	f := UnplayedFilter{UserID: viewer.UserID, ProfileID: viewer.ProfileID, Filter: viewer, MinRating: 7.5, MinVotes: 100, Limit: 1}
@@ -323,7 +329,7 @@ func TestHiddenGemsSkipsLongShowEpisodesDB(t *testing.T) {
 		id("daily-1"), id("daily-2"), viewer.UserID, viewer.ProfileID, episode+"7", id("legacy"))
 	// Other tests leave this index with hundreds of empty pages, which price
 	// it out of the plan. The migration builds it compact.
-	batchEquivExec(t, pool, "REINDEX INDEX CONCURRENTLY idx_episodes_series_unanchored")
+	batchEquivExec(t, pool, "REINDEX INDEX CONCURRENTLY idx_episodes_series_unanchored_id")
 	batchEquivExec(t, pool, "ANALYZE episodes")
 
 	f := UnplayedFilter{UserID: viewer.UserID, ProfileID: viewer.ProfileID, Filter: viewer, MinRating: 7.5, MinVotes: 100, Limit: 1}

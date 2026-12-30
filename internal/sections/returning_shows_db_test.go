@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -100,6 +102,34 @@ func TestReturningShowsGoesBySeasonArrivalPostgres(t *testing.T) {
 	addOldRow(hiddenLibrary, newest, 1)
 	addOldRow(library, prefix+"listed-early", 99)
 
+	// history counts the lookups in the plays and the rows they read.
+	history := func(profile string) (lookups, rows float64) {
+		t.Helper()
+		sent := &lastStatement{containing: "FROM user_watch_history"}
+		cfg := pool.Config()
+		cfg.ConnConfig.Tracer = sent
+		traced, err := pgxpool.NewWithConfig(ctx, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer traced.Close()
+		section := ResolvedSection{SectionType: SectionReturningShows, ItemLimit: 20}
+		if _, err := NewFetcher(traced).FetchOne(ctx, section, nil, nil, userID, profile, catalog.AccessFilter{AllowedLibraryIDs: []int{library}}); err != nil {
+			t.Fatal(err)
+		}
+		var plan []byte
+		if err := pool.QueryRow(ctx, "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) "+sent.sql, sent.args...).Scan(&plan); err != nil {
+			t.Fatal(err)
+		}
+		if err := pool.QueryRow(ctx, `SELECT COALESCE(SUM(GREATEST(loops, searches)), 0), COALESCE(SUM(loops * read), 0) FROM (
+				SELECT (node->>'Actual Loops')::float8 AS loops, COALESCE((node->>'Index Searches')::float8, 0) AS searches,
+					(node->>'Actual Rows')::float8 + COALESCE((node->>'Rows Removed by Filter')::float8, 0) AS read
+				FROM jsonb_path_query($1::jsonb, 'strict $.** ? (@."Relation Name" == "user_watch_history")') node
+			) scan`, plan).Scan(&lookups, &rows); err != nil {
+			t.Fatal(err)
+		}
+		return lookups, rows
+	}
 	check := func(profile string, want ...string) {
 		t.Helper()
 		row, err := NewFetcher(pool).FetchOne(ctx, ResolvedSection{SectionType: SectionReturningShows, ItemLimit: 20}, nil, nil, userID, profile, catalog.AccessFilter{AllowedLibraryIDs: []int{library}})
@@ -112,12 +142,25 @@ func TestReturningShowsGoesBySeasonArrivalPostgres(t *testing.T) {
 	}
 	check(profile, newest, prefix+"listed-early")
 
+	// One play of a long local show must not look up each of its episodes.
+	const localEpisodes = 2000
+	exec(`INSERT INTO media_items (content_id, type, title, status) VALUES ($1, 'series', $1, 'matched')`, prefix+"daily")
+	exec(`INSERT INTO episodes (content_id, series_id, season_number, episode_number, title)
+		SELECT $1::text || '-' || n, $1, 1, n, 'Daily' FROM generate_series(1, $2::int) n`, prefix+"daily", localEpisodes)
+	exec(`INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, completed) VALUES ($1, $2, $3, $1, true)`, prefix+"daily-1", userID, profile)
+	if lookups, _ := history(profile); lookups == 0 || lookups >= localEpisodes {
+		t.Errorf("Returning Shows looked up plays %.0f times for a viewer with five", lookups)
+	}
+
 	// Fill the history probe with unrelated IDs that sort before the play
-	// of season one. The release path still has to find the earlier play.
+	// of season one. The release path still has to find the earlier play,
+	// without reading the rest of the history.
+	const unrelatedPlays = 8 * returningShowsHistoryProbe
 	other := uuid.NewString()
 	exec(`INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'Other')`, other, userID)
 	exec(`INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, completed)
-		SELECT '0-play-' || n, $1, $2, '0-play-' || n, true FROM generate_series(1, $3::int) n`, userID, other, returningShowsHistoryProbe)
+		SELECT '0-play-' || n, $1, $2, '0-play-' || n, true FROM generate_series(1, $3::int) n`, userID, other, unrelatedPlays)
+	exec(`ANALYZE user_watch_history`)
 	// Season two's play was hidden. A corrected match moved the season
 	// three episode to another show but kept its original ID.
 	moved, _ := contentid.ForEpisode(newest, 3, 1)
@@ -130,4 +173,36 @@ func TestReturningShowsGoesBySeasonArrivalPostgres(t *testing.T) {
 		SELECT user_id, profile_id, media_item_id, watched_at FROM user_watch_history
 		WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`, userID, other, hidden)
 	check(other, newest)
+	if _, rows := history(other); rows == 0 || rows >= unrelatedPlays {
+		t.Errorf("Returning Shows read %.0f plays of a history of %d", rows, unrelatedPlays)
+	}
 }
+
+// lastStatement keeps the last query sent that contains the given text.
+type lastStatement struct {
+	containing, sql string
+	args            []any
+}
+
+func (s *lastStatement) keep(sql string, args []any) {
+	if strings.Contains(sql, s.containing) {
+		s.sql, s.args = sql, args
+	}
+}
+
+func (s *lastStatement) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	s.keep(data.SQL, data.Args)
+	return ctx
+}
+
+func (s *lastStatement) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+func (s *lastStatement) TraceBatchStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchStartData) context.Context {
+	return ctx
+}
+
+func (s *lastStatement) TraceBatchQuery(_ context.Context, _ *pgx.Conn, data pgx.TraceBatchQueryData) {
+	s.keep(data.SQL, data.Args)
+}
+
+func (s *lastStatement) TraceBatchEnd(context.Context, *pgx.Conn, pgx.TraceBatchEndData) {}

@@ -17,6 +17,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/database/readtx"
 	"github.com/Silo-Server/silo-server/internal/embeddingvectors"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -2860,7 +2861,10 @@ func (r *Repo) cachedRowExclusions(ctx context.Context, userID int, profileID st
 			SELECT media_item_id FROM user_ratings
 			WHERE $4 AND user_id = $1 AND profile_id = $2
 		), probe AS MATERIALIZED (
-			SELECT media_item_id FROM user_watch_progress WHERE user_id = $1 AND profile_id = $2
+			-- Any order would do. This one keeps the read on the primary key:
+			-- a scan of the table can pass everyone else's rows first.
+			(SELECT media_item_id FROM user_watch_progress WHERE user_id = $1 AND profile_id = $2
+			ORDER BY media_item_id LIMIT $5::int + 1)
 			UNION ALL SELECT media_item_id FROM marked
 			LIMIT $5::int + 1
 		), leaves AS MATERIALIZED (
@@ -2870,10 +2874,10 @@ func (r *Repo) cachedRowExclusions(ctx context.Context, userID int, profileID st
 			UNION ALL
 			-- A long history: read each candidate series' marks by its episode
 			-- ID range, and look up the few IDs outside it
-			-- (idx_episodes_series_unanchored). Listing the series' episodes
+			-- (idx_episodes_series_unanchored_id). Listing the series' episodes
 			-- instead costs their number, which is thousands for a daily show.
 			SELECT leaf.id
-			FROM unnest($3::text[]) series(id)
+			FROM (SELECT DISTINCT unnest($3::text[]) AS id) series
 			CROSS JOIN LATERAL (
 				SELECT ('episode-' || substr(series.id, 8) || '-') COLLATE "C" AS lo,
 				       ('episode-' || substr(series.id, 8) || '.') COLLATE "C" AS hi
@@ -2907,13 +2911,18 @@ func (r *Repo) cachedRowExclusions(ctx context.Context, userID int, profileID st
 		UNION
 		SELECT media_item_id FROM user_not_interested
 		WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ANY($3)`
-	rows, err := r.pool.Query(ctx, "WITH "+watchedActivityCTE+query, userID, profileID, ids, excludeRated, signalPageSize)
+	// A plan for this profile's values can expect one row from a history the
+	// statistics do not cover yet, as after a large import. Every index on
+	// the profile then costs the same, and one that reads its whole history
+	// can win. The generic plan expects an average profile.
+	var excluded []string
+	err := readtx.Query(ctx, r.pool, "WITH "+watchedActivityCTE+query, []any{userID, profileID, ids, excludeRated, signalPageSize}, func(rows pgx.Rows) error {
+		var err error
+		excluded, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		return err
+	}, readtx.NoJIT, readtx.GenericPlan)
 	if err != nil {
 		return nil, fmt.Errorf("filter cached recommendation rows: %w", err)
-	}
-	excluded, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return nil, fmt.Errorf("read recommendation exclusions: %w", err)
 	}
 	return scoredItemIDSet(excluded), nil
 }

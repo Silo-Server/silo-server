@@ -4,7 +4,7 @@ package episodequery
 // SparseSeries returns CTEs for a unique set of series_key values. A long
 // local series may have thousands of scheduled episodes but only a few
 // files or library links. Seek the ends of its actual ID range in
-// idx_episodes_series_unanchored, then read at most 129 links in that range.
+// idx_episodes_series_unanchored_id, then read at most 129 links in that range.
 // Other series' IDs can interleave and a single ID can have multiple links.
 // Callers must recheck ownership and use the full lookup on overflow.
 //

@@ -82,6 +82,18 @@ func (p playableTargetPlan) progressRowsRead() float64 {
 	return rows
 }
 
+// progressScans counts how often the plan starts a scan of the progress rows.
+func (p playableTargetPlan) progressScans() float64 {
+	var scans float64
+	if p.Relation == "user_watch_progress" {
+		scans = p.Loops
+	}
+	for _, child := range p.Children {
+		scans += child.progressScans()
+	}
+	return scans
+}
+
 // explainPlayableTargetPlan runs EXPLAIN ANALYZE on the generic plan the
 // resolver keeps for its statement.
 func explainPlayableTargetPlan(t *testing.T, conn *pgx.Conn, query string, args []any) []byte {

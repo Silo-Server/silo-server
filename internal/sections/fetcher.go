@@ -4449,14 +4449,14 @@ func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, li
 		limit = 20
 	}
 
-	// Start from the profile's plays when the whole history fits in one
+	// Use the profile's plays themselves when the whole history fits in one
 	// bounded index read. Otherwise start from series with a release in the
-	// window. Both paths check the current parent and visible plays below.
-	// As in seriesWatchCountsSQL, read the profile's plays by episode ID
-	// range, plus the IDs from idx_episodes_series_unanchored. An ID in
-	// range can now belong to another series, so check the current parent.
-	// OFFSET 0 keeps this a pair of index probes per candidate instead of
-	// allowing the planner to read the profile's entire history.
+	// window and, as in seriesWatchCountsSQL, read the profile's plays of
+	// each by episode ID range, plus the IDs from
+	// idx_episodes_series_unanchored_id. An ID in range can now belong to
+	// another series, so check the current parent. OFFSET 0 keeps this a
+	// pair of index probes per candidate instead of allowing the planner to
+	// read the profile's entire history.
 	//
 	// A season counts only if its earliest availability row is a release.
 	// The table keeps rows for deleted libraries and episodes removed by a
@@ -4464,15 +4464,11 @@ func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, li
 	// again keeps its row under the old ID.
 	query := fmt.Sprintf(
 		`WITH plays AS MATERIALIZED (
-			SELECT media_item_id FROM user_watch_history
+			SELECT user_id, profile_id, media_item_id, watched_at FROM user_watch_history
 			WHERE user_id = $1 AND profile_id = $2
 			ORDER BY media_item_id
 			LIMIT %[1]d
 		), candidates AS MATERIALIZED (
-			SELECT DISTINCT e.series_id
-			FROM plays p JOIN episodes e ON e.content_id = p.media_item_id
-			WHERE (SELECT COUNT(*) FROM plays) < %[1]d
-			UNION ALL
 			SELECT DISTINCT ea.series_id
 			FROM episode_availability ea
 			JOIN media_folders lib ON lib.id = ea.library_id
@@ -4480,7 +4476,13 @@ func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, li
 			  AND ea.released_at > NOW() - make_interval(days => $3)
 			  AND ea.season_number > 0%s
 		), watched AS MATERIALIZED (
-			SELECT s.series_id, MAX(we.season_number) AS max_season
+			SELECT we.series_id, MAX(we.season_number) AS max_season
+			FROM plays uwh JOIN episodes we ON we.content_id = uwh.media_item_id
+			WHERE (SELECT COUNT(*) FROM plays) < %[1]d
+			  AND `+catalog.HistoryCountsAsWatchedSQL("uwh")+`
+			GROUP BY we.series_id
+			UNION ALL
+			SELECT s.series_id, MAX(we.season_number)
 			FROM candidates s
 			CROSS JOIN LATERAL (
 				SELECT h.user_id, h.profile_id, h.media_item_id, h.watched_at
@@ -4503,7 +4505,7 @@ func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, li
 			WHERE `+catalog.HistoryCountsAsWatchedSQL("uwh")+`
 			GROUP BY s.series_id
 		)
-		SELECT %s FROM %s JOIN watched w ON w.series_id = mi.content_id
+		SELECT %[3]s FROM %s JOIN watched w ON w.series_id = mi.content_id
 		CROSS JOIN LATERAL (
 			SELECT MAX(s.arrived_at) AS arrived_at
 			FROM (

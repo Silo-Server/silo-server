@@ -147,8 +147,9 @@ func TestHomeRecommendationRowsShareTheirReadsPostgres(t *testing.T) {
 }
 
 // statementLog records the statements a pool sends while it is on, each
-// statement of a batch on its own, leaving out those that set up a new
-// connection: how many connections a run opens varies.
+// statement of a batch on its own. It leaves out those that set up a new
+// connection, since how many a run opens varies, and those readtx pipelines
+// around a query, since they cost no round trip.
 type statementLog struct {
 	on         atomic.Bool
 	connecting sync.Map // *pgx.Conn in AfterConnect
@@ -156,6 +157,8 @@ type statementLog struct {
 	statements []string
 	// sent keeps each statement as it was sent, for EXPLAIN.
 	sent []sentStatement
+	// settings are the SET LOCAL statements readtx sent with them.
+	settings []string
 }
 
 type sentStatement struct {
@@ -199,6 +202,15 @@ func (*statementLog) TraceBatchStart(ctx context.Context, _ *pgx.Conn, _ pgx.Tra
 }
 
 func (l *statementLog) TraceBatchQuery(_ context.Context, conn *pgx.Conn, data pgx.TraceBatchQueryData) {
+	switch verb, _, _ := strings.Cut(data.SQL, " "); verb {
+	case "BEGIN", "COMMIT":
+		return
+	case "SET":
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.settings = append(l.settings, data.SQL)
+		return
+	}
 	l.record(conn, data.SQL, data.Args)
 }
 
@@ -236,10 +248,20 @@ func TestCachedRowExclusionsSkipLongShowEpisodesPostgres(t *testing.T) {
 	}
 	// The second show was watched under an episode ID from before its match.
 	exec(`INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES ($1, $2, 2, 1, 'Legacy')`, key+"-legacy", legacy)
+	// Import a history that is too small a share of the table to have its
+	// statistics refreshed.
+	const imported = 5000
+	for i := range 10 {
+		other := uuid.NewString()
+		exec(`INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, $3)`, other, userID, "Other "+itoa(i))
+		exec(`INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, completed, updated_at)
+			SELECT $1, $2, 'other-' || n, true, NOW() FROM generate_series(1, $3::int) n`, userID, other, imported)
+	}
+	exec(`ANALYZE user_watch_progress`)
 	exec(`INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, completed, updated_at)
 		SELECT $1::int, $2::text, id, true, NOW() FROM unnest($3::text[]) id
 		UNION ALL SELECT $1::int, $2::text, 'other-' || n, true, NOW() FROM generate_series(1, $4::int) n`,
-		userID, profile, []string{"episode-tvdb-" + key + "1-1-7", key + "-legacy"}, signalPageSize+1)
+		userID, profile, []string{"episode-tvdb-" + key + "1-1-7", key + "-legacy"}, imported)
 	// Hundreds of marks, two of them on candidates' episodes.
 	exec(`INSERT INTO user_favorites (user_id, profile_id, media_item_id)
 		SELECT $1::int, $2::text, 'liked-' || n FROM generate_series(1, 1000) n UNION ALL SELECT $1::int, $2::text, $3`,
@@ -251,9 +273,8 @@ func TestCachedRowExclusionsSkipLongShowEpisodesPostgres(t *testing.T) {
 	exec(`ANALYZE user_ratings`)
 	// Other tests leave this index with hundreds of empty pages, which price
 	// it out of the plan. The migration builds it compact.
-	exec(`REINDEX INDEX CONCURRENTLY idx_episodes_series_unanchored`)
+	exec(`REINDEX INDEX CONCURRENTLY idx_episodes_series_unanchored_id`)
 	exec(`ANALYZE episodes`)
-	exec(`ANALYZE user_watch_progress`)
 
 	cfg := pool.Config()
 	cfg.MaxConns = 1
@@ -283,22 +304,50 @@ func TestCachedRowExclusionsSkipLongShowEpisodesPostgres(t *testing.T) {
 	if !slices.Equal(got, []string{seen, legacy, liked, rated}) {
 		t.Fatalf("excluded %v, want the four shows with a watched, liked or rated episode", got)
 	}
-	read := 0.0
-	for _, sent := range log.sent {
-		var plan []byte
-		if err := counted.QueryRow(ctx, "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) "+sent.sql, sent.args...).Scan(&plan); err != nil {
-			t.Fatal(err)
-		}
-		var rows float64
-		if err := counted.QueryRow(ctx, `SELECT COALESCE(SUM((
-				(node->>'Actual Rows')::float8 + COALESCE((node->>'Rows Removed by Filter')::float8, 0)
-			) * (node->>'Actual Loops')::float8), 0)
-			FROM jsonb_path_query($1::jsonb, 'strict $.** ? (@."Relation Name" == "episodes")') node`, plan).Scan(&rows); err != nil {
-			t.Fatal(err)
-		}
-		read += rows
+	read := map[string]float64{"episodes": 0, "user_watch_progress": 0}
+	tx, err := counted.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if len(log.sent) == 0 || read >= episodes/10 {
-		t.Fatalf("%d statements read %.0f episodes for five shows with %d each", len(log.sent), read, episodes)
+	defer func() { _ = tx.Rollback(ctx) }()
+	for _, setting := range log.settings {
+		if _, err := tx.Exec(ctx, setting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, sent := range log.sent {
+		// EXPLAIN alone always plans for the values. A prepared statement
+		// follows the settings.
+		name := "sent_" + itoa(i)
+		if _, err := tx.Exec(ctx, "PREPARE "+name+" AS "+sent.sql); err != nil {
+			t.Fatal(err)
+		}
+		params := make([]string, len(sent.args))
+		for n := range params {
+			params[n] = "$" + itoa(n+1)
+		}
+		var plan []byte
+		if err := tx.QueryRow(ctx, "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) EXECUTE "+name+"("+strings.Join(params, ", ")+")",
+			append([]any{pgx.QueryExecModeSimpleProtocol}, sent.args...)...).Scan(&plan); err != nil {
+			t.Fatal(err)
+		}
+		for table := range read {
+			var rows float64
+			if err := tx.QueryRow(ctx, `SELECT COALESCE(SUM((
+					(node->>'Actual Rows')::float8 + COALESCE((node->>'Rows Removed by Filter')::float8, 0)
+				) * (node->>'Actual Loops')::float8), 0)
+				FROM jsonb_path_query($1::jsonb, 'strict $.** ? (@."Relation Name" == $table)', jsonb_build_object('table', $2::text)) node`, plan, table).Scan(&rows); err != nil {
+				t.Fatal(err)
+			}
+			read[table] += rows
+		}
+	}
+	if len(log.sent) == 0 || read["episodes"] >= episodes/10 {
+		t.Fatalf("%d statements read %.0f episodes for five shows with %d each", len(log.sent), read["episodes"], episodes)
+	}
+	// The history probe stops past signalPageSize rows. The rest of the
+	// import must not be read.
+	if read["user_watch_progress"] >= imported/2 {
+		t.Fatalf("read %.0f progress rows of %d for five shows", read["user_watch_progress"], imported)
 	}
 }
