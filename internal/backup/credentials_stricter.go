@@ -224,6 +224,7 @@ var restoredFlagColumns = map[string]string{
 	"admin_playback_history.history_removed":                  whyHistory,
 	"admin_playback_history.measured":                         whyHistory,
 	"admin_playback_history.route_facts_recorded":             whyHistory,
+	"auth_second_factor_accounts.enrolled":                    "it goes with the authenticator app and recovery codes the backup has: turned on without them, the account could not sign in with a password at all",
 	"autoscan_settings.id":                                    whyKey,
 	"custom_overlays.default_enabled":                         whyShown,
 	"download_artifacts.progress_unavailable":                 whyFacts,

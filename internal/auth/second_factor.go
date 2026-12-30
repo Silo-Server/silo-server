@@ -104,7 +104,7 @@ func (secondFactorUnsupportedError) Error() string {
 }
 
 func (secondFactorUnsupportedError) Is(target error) bool {
-	return target == ErrSecondFactorRequired || target == ErrLocalLoginDisabled //nolint:errorlint // Is compares the target itself
+	return target == ErrSecondFactorRequired || target == ErrLocalLoginDisabled
 }
 
 // SecondFactorRequiredError is a password sign-in that waits for its second
@@ -117,7 +117,7 @@ type SecondFactorRequiredError struct {
 }
 
 func (*SecondFactorRequiredError) Error() string        { return ErrSecondFactorRequired.Error() }
-func (*SecondFactorRequiredError) Is(target error) bool { return target == ErrSecondFactorRequired } //nolint:errorlint // Is compares the target itself
+func (*SecondFactorRequiredError) Is(target error) bool { return target == ErrSecondFactorRequired }
 
 // SecondFactorThrottledError refuses an answer unchecked: the account has
 // used its budget of wrong answers of this kind.

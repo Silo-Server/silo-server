@@ -572,6 +572,9 @@ func TestSecondFactorAccountChangesDB(t *testing.T) {
 		}
 		actions = append(actions, strings.TrimPrefix(action, "user."))
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	want := "second_factor_added second_factor_added recovery_code_used recovery_codes_regenerated recovery_code_used second_factor_removed"
 	if got := strings.Join(actions, " "); got != want {
 		t.Fatalf("audit = %s, want %s", got, want)
