@@ -3,7 +3,13 @@ import { useMutation, useQuery, useQueries, useQueryClient } from "@tanstack/rea
 import type { ItemDetail } from "@/api/types";
 import { StaleApiRequestContextError, type ProfileRequestContextSnapshot } from "@/api/client";
 import { catalogItemFromV2, type CatalogCardItem } from "@/api/v2/catalog";
-import { v2, V2ProblemError, V2TransportError, type V2Result } from "@/api/v2/request";
+import {
+  v2,
+  V2ProblemError,
+  v2RetryDelayMs,
+  V2TransportError,
+  type V2Result,
+} from "@/api/v2/request";
 import { artworkQuery } from "@/lib/artworkWidths";
 import { catalogKeys, progressKeys } from "./keys";
 import { fetchCatalogItemDetail } from "./catalogRead";
@@ -57,6 +63,10 @@ function searchUnavailable(error: unknown) {
   );
 }
 
+// The cards wait for the retry, so skip it when the server asks for longer.
+const DISCOVERY_RETRY_MS = 1000;
+const DISCOVERY_RETRY_MAX_MS = 5000;
+
 async function fetchOnDeckCards(ids: string[], signal: AbortSignal) {
   try {
     const result = await v2("POST /api/v2/catalog/items/batch", {
@@ -90,7 +100,18 @@ export function useContinueWatching(
   // cancelled even though the player stays mounted.
   const entries = enabled ? (progress.data?.items ?? []) : [];
   const ids = entries.map((entry) => entry.media_item_id);
-  const capabilities = useQuery({ ...catalogSearchCapabilitiesQuery(), enabled, retry: false });
+  const capabilities = useQuery({
+    ...catalogSearchCapabilitiesQuery(),
+    enabled,
+    // A refusal for a moment must not leave the rail empty until the next
+    // post-roll. An answer the individual reads handle needs no second try.
+    retry: (failures, error) =>
+      failures < 1 &&
+      !unsupportedRoute(error) &&
+      !searchUnavailable(error) &&
+      v2RetryDelayMs(error, DISCOVERY_RETRY_MS) <= DISCOVERY_RETRY_MAX_MS,
+    retryDelay: (_, error) => v2RetryDelayMs(error, DISCOVERY_RETRY_MS),
+  });
   const supportsBatch = capabilities.data?.items_batch === true;
   // A stale list is still on screen while it refreshes. Wait for the
   // current IDs before asking for their cards.

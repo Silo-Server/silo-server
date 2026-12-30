@@ -197,22 +197,36 @@ it("stays on individual reads until the next post-roll after an older replica re
   expect(retry?.aborted).toBe(true);
 });
 
-it("does not fan out to title details when refreshing a capability is throttled", async () => {
-  client.setQueryData(progressKeys.list("in_progress"), progress);
-  client.setQueryData(
-    personKeys.searchCapabilities(),
-    { ...capabilities, items_batch: undefined },
-    { updatedAt: 1 },
-  );
-  const fetch = vi.fn(async () =>
-    jsonResponse({ status: 429, title: "Busy", type: "about:blank" }, 429),
-  );
-  vi.stubGlobal("fetch", fetch);
-  const { result, rerender } = mountDeck();
-  rerender(true);
-  await waitFor(() =>
-    expect(client.getQueryState(personKeys.searchCapabilities())?.status).toBe("error"),
-  );
-  await waitFor(() => expect(result.current.items[0]?.isLoading).toBe(false));
-  expect(fetch).toHaveBeenCalledTimes(1);
-});
+it.each([
+  { wait: "2", calls: 2 },
+  { wait: "60", calls: 1 },
+])(
+  "asks once more, without title details, when discovery is throttled for $wait s",
+  async ({ wait, calls }) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      client.setQueryData(progressKeys.list("in_progress"), progress);
+      client.setQueryData(
+        personKeys.searchCapabilities(),
+        { ...capabilities, items_batch: undefined },
+        { updatedAt: 1 },
+      );
+      const fetch = vi.fn(async () => {
+        const response = jsonResponse({ status: 429, title: "Busy", type: "about:blank" }, 429);
+        response.headers.set("Retry-After", wait);
+        return response;
+      });
+      vi.stubGlobal("fetch", fetch);
+      const { result, rerender } = mountDeck();
+      rerender(true);
+      await act(() => vi.advanceTimersByTimeAsync(1900));
+      expect(fetch).toHaveBeenCalledTimes(1);
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(client.getQueryState(personKeys.searchCapabilities())?.status).toBe("error");
+      expect(result.current.items[0]?.isLoading).toBe(false);
+      expect(fetch).toHaveBeenCalledTimes(calls);
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
