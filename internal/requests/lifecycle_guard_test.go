@@ -383,6 +383,107 @@ func TestDelayedAddAfterIDReplacementDatabase(t *testing.T) {
 	}
 }
 
+// Search and detail know only the TMDB ID they show, while creation also
+// refuses a request made under another ID stored for the title. The state has
+// to say what creation answers, without covering anything else.
+func TestRequestStateReadsStoredAliasesDatabase(t *testing.T) {
+	repo, pool, svc, input := completedDownloadService(t)
+	ctx := t.Context()
+	const currentID, openID, otherID = 551, 549, 777
+	formerID := input.TMDBID
+	insertLifecycleRequest(t, repo, "open", 3, openID, StatusPending)
+	insertLifecycleRequest(t, repo, "other", 3, otherID, StatusApproved)
+	// A series can have the same numbers. Its aliases say nothing about the
+	// movie, so the other movie's request does not cover this one.
+	if _, err := pool.Exec(ctx, `INSERT INTO watchlist_title_aliases (title_id, media_type, provider, provider_id) VALUES
+		(1, 'movie', 'tmdb', $1::int::text), (1, 'movie', 'tmdb', $2::int::text),
+		(2, 'series', 'tmdb', $2::int::text), (2, 'series', 'tmdb', $3::int::text)`, formerID, currentID, otherID); err != nil {
+		t.Fatal(err)
+	}
+	client := svc.tmdb.(*fakeTMDBClient)
+	client.detail = &tmdb.MediaDetail{ID: currentID, MediaType: "movie", Title: input.Title}
+	client.page = &tmdb.MediaPage{Results: []tmdb.MediaResult{
+		{ID: currentID, MediaType: "movie", Title: input.Title},
+		{ID: formerID, MediaType: "movie", Title: input.Title},
+		{ID: otherID, MediaType: "movie", Title: "Another movie"},
+	}}
+	search := func(viewer Viewer) map[int]RequestState {
+		t.Helper()
+		page, err := svc.Search(ctx, viewer, input.Title, MediaTypeMovie, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		states := map[int]RequestState{}
+		for _, result := range page.Results {
+			states[result.TMDBID] = result.Request
+		}
+		if len(states) != len(client.page.Results) {
+			t.Fatalf("search states = %+v, want one per result under its own id", states)
+		}
+		return states
+	}
+	detail := func(viewer Viewer) RequestState {
+		t.Helper()
+		got, err := svc.GetDetail(ctx, viewer, MediaTypeMovie, currentID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.TMDBID != currentID {
+			t.Fatalf("detail id = %d, want the requested %d", got.TMDBID, currentID)
+		}
+		return got.Request
+	}
+
+	viewer := testViewer(2)
+	create := CreateRequestInput{MediaType: MediaTypeMovie, TMDBID: currentID, Title: input.Title}
+	if _, err := svc.CreateRequest(ctx, viewer, create); !errors.Is(err, ErrAlreadyRequested) {
+		t.Fatalf("create under the current id: err = %v, want ErrAlreadyRequested", err)
+	}
+	blocked := RequestState{Reason: "already_requested"}
+	states := search(viewer)
+	if got := detail(viewer); got != blocked || states[currentID] != blocked || states[formerID] != blocked {
+		t.Errorf("completed under a former id: detail = %+v, search = %+v, want already_requested", got, states)
+	}
+	if states[otherID].Status != StatusApproved {
+		t.Errorf("other movie = %+v, want its own request", states[otherID])
+	}
+
+	// A completed request covers only the IDs the library lacks.
+	svc.presence = presentMovie(formerID)
+	states = search(viewer)
+	if states[formerID].Reason != "already_available" || states[currentID] != blocked {
+		t.Errorf("former id in the library: search = %+v, want it available and the current id requested", states)
+	}
+	svc.presence = &fakePresence{}
+
+	// An open request under any of the IDs wins, and can be followed from the
+	// title it is shown on.
+	if _, err := pool.Exec(ctx, `INSERT INTO watchlist_title_aliases (title_id, media_type, provider, provider_id)
+		VALUES (1, 'movie', 'tmdb', $1::int::text)`, openID); err != nil {
+		t.Fatal(err)
+	}
+	if got := detail(viewer); got.Status != StatusPending || got.Following || got.RequestID != "" {
+		t.Errorf("open request of another account = %+v, want pending, not followed and without its id", got)
+	}
+	if got := detail(testViewer(3)); got.RequestID != "open" {
+		t.Errorf("open request for its own account = %+v, want its id", got)
+	}
+	target := FollowTarget{MediaType: MediaTypeMovie, TMDBID: currentID}
+	if state, err := svc.Follow(ctx, viewer, target); err != nil || !state.Following {
+		t.Fatalf("follow under the current id = %+v, err = %v", state, err)
+	}
+	states = search(viewer)
+	if !detail(viewer).Following || !states[currentID].Following || !states[formerID].Following {
+		t.Errorf("after following: search = %+v, want both ids followed", states)
+	}
+	if err := svc.Unfollow(ctx, viewer, target); err != nil {
+		t.Fatal(err)
+	}
+	if detail(viewer).Following {
+		t.Error("still following after unfollowing under the current id")
+	}
+}
+
 // duringConcurrentCompletion runs attempt while the original request completes
 // under its title lock, and returns the attempt's error once it got the lock.
 func duringConcurrentCompletion(t *testing.T, pool *pgxpool.Pool, input CreateRequestInput, attempt func(context.Context) error) error {

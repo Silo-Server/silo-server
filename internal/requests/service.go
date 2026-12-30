@@ -2013,14 +2013,65 @@ func (s *Service) lookupPresence(ctx context.Context, mediaType MediaType, candi
 	return s.presence.Lookup(ctx, mediaType, candidates)
 }
 
+// requestBlockers returns the request that covers each of the given TMDB IDs,
+// keyed by the given ID. Like creation, it counts a request made under any
+// other ID stored for the title.
 func (s *Service) requestBlockers(ctx context.Context, mediaType MediaType, ids []int, presence map[int]PresenceMatch) (map[int]*Request, error) {
-	var missing []int
-	for _, id := range ids {
+	titles, err := s.storedTitles(ctx, mediaType, ids)
+	if err != nil {
+		return nil, err
+	}
+	var known, missing []int
+	for id, title := range titles {
+		known = append(known, title.tmdbIDs()...)
 		if !presence[id].Available {
-			missing = append(missing, id)
+			missing = append(missing, title.tmdbIDs()...)
 		}
 	}
-	return s.store.ListRequestBlockersByTMDB(ctx, mediaType, ids, missing)
+	requests, err := s.store.ListRequestBlockersByTMDB(ctx, mediaType, known, missing)
+	if err != nil {
+		return nil, err
+	}
+	blockers := make(map[int]*Request, len(requests))
+	for id, title := range titles {
+		req := title.requestOf(requests)
+		// Another ID of the title can be missing while this one is in the
+		// library, where a completed request no longer covers it.
+		if req == nil || req.Status == StatusCompleted && presence[id].Available {
+			continue
+		}
+		blockers[id] = req
+	}
+	return blockers, nil
+}
+
+// storedTitles returns the title each TMDB ID belongs to, keyed by that ID and
+// holding only its IDs: the given one, then the others the watchlist stores.
+func (s *Service) storedTitles(ctx context.Context, mediaType MediaType, ids []int) (map[int]WatchlistTitle, error) {
+	aliases, err := s.store.ListTitleAliasesByTMDB(ctx, mediaType, ids)
+	if err != nil {
+		return nil, err
+	}
+	titles := make(map[int]WatchlistTitle, len(ids))
+	for _, id := range ids {
+		titles[id] = WatchlistTitle{MediaType: mediaType, TMDBID: id, FormerTMDBIDs: aliases[id]}
+	}
+	return titles, nil
+}
+
+// openRequest returns the open request covering a TMDB ID, whichever of its
+// title's stored IDs the request was made under.
+func (s *Service) openRequest(ctx context.Context, mediaType MediaType, tmdbID int) (*Request, error) {
+	titles, err := s.storedTitles(ctx, mediaType, []int{tmdbID})
+	if err != nil {
+		return nil, err
+	}
+	title := titles[tmdbID]
+	active, err := s.store.ListActiveByTMDB(ctx, mediaType, title.tmdbIDs())
+	if err != nil {
+		return nil, err
+	}
+	return title.requestOf(active), nil
 }
 
 func requestPresenceCandidate(req Request) PresenceCandidate {

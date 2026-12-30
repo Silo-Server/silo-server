@@ -462,7 +462,7 @@ func (s *Service) WithdrawWatchlistRequest(ctx context.Context, viewer Viewer, m
 			return err
 		}
 	}
-	return s.store.UnfollowTitle(ctx, FollowTarget{MediaType: mediaType, TMDBID: tmdbID}, viewer)
+	return s.store.UnfollowTitle(ctx, FollowTarget{MediaType: mediaType, TMDBID: tmdbID}, []int{tmdbID}, viewer)
 }
 
 // WithdrawProfileWatchlistRequests cancels the requests a profile's watchlist

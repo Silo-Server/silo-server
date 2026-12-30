@@ -494,6 +494,7 @@ type fakeStore struct {
 	limit        *UserLimit
 	count        int
 	active       map[MediaType]map[int]*Request
+	aliases      map[int][]int // other stored TMDB IDs by TMDB ID
 	created      []CreateRequestRecord
 	integrations []Integration
 	candidates   []*Request
@@ -583,6 +584,10 @@ func (f *fakeStore) ListActiveByTMDB(_ context.Context, mediaType MediaType, ids
 
 func (f *fakeStore) ListTitleTMDBIDs(_ context.Context, _ MediaType, ids []int) ([]int, error) {
 	return ids, nil
+}
+
+func (f *fakeStore) ListTitleAliasesByTMDB(context.Context, MediaType, []int) (map[int][]int, error) {
+	return f.aliases, nil
 }
 
 func (f *fakeStore) ListRequestBlockersByTMDB(ctx context.Context, mediaType MediaType, ids, _ []int) (map[int]*Request, error) {
@@ -931,8 +936,8 @@ func followKey(mediaType MediaType, tmdbID int, userID int, profileID, requestID
 	return fmt.Sprintf("%s/%d/%d/%s/%s", mediaType, tmdbID, userID, profileID, requestID)
 }
 
-func (f *fakeStore) FollowTitle(_ context.Context, target FollowTarget, viewer Viewer) error {
-	mediaType, tmdbID := target.MediaType, target.TMDBID
+func (f *fakeStore) FollowTitle(_ context.Context, target FollowTarget, tmdbID int, viewer Viewer) error {
+	mediaType := target.MediaType
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if req := f.active[mediaType][tmdbID]; req == nil || req.Outcome != OutcomeActive || req.Status == StatusCompleted {
@@ -970,14 +975,15 @@ func (f *fakeStore) seedFollowForLocked(mediaType MediaType, tmdbID int, viewer 
 	f.followFor[key] = requestID
 }
 
-func (f *fakeStore) UnfollowTitle(_ context.Context, target FollowTarget, viewer Viewer) error {
-	mediaType, tmdbID := target.MediaType, target.TMDBID
+func (f *fakeStore) UnfollowTitle(_ context.Context, target FollowTarget, tmdbIDs []int, viewer Viewer) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	prefix := fmt.Sprintf("%s/%d/%d/%s/", mediaType, tmdbID, viewer.UserID, viewer.ProfileID)
-	for key := range f.follows {
-		if strings.HasPrefix(key, prefix) {
-			delete(f.follows, key)
+	for _, tmdbID := range tmdbIDs {
+		prefix := fmt.Sprintf("%s/%d/%d/%s/", target.MediaType, tmdbID, viewer.UserID, viewer.ProfileID)
+		for key := range f.follows {
+			if strings.HasPrefix(key, prefix) {
+				delete(f.follows, key)
+			}
 		}
 	}
 	return nil

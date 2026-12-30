@@ -394,6 +394,35 @@ func (r *Repository) ListTitleTMDBIDs(ctx context.Context, mediaType MediaType, 
 	return titleTMDBIDs(ctx, r.pool, mediaType, tmdbIDs)
 }
 
+func (r *Repository) ListTitleAliasesByTMDB(ctx context.Context, mediaType MediaType, tmdbIDs []int) (map[int][]int, error) {
+	out := map[int][]int{}
+	if len(tmdbIDs) == 0 {
+		return out, nil
+	}
+	rows, err := r.pool.Query(ctx, `
+		SELECT held.provider_id::int, known.provider_id::int
+		FROM watchlist_title_aliases held
+		JOIN watchlist_title_aliases known ON known.title_id = held.title_id AND known.provider = 'tmdb'
+		WHERE held.media_type = $1 AND held.provider = 'tmdb' AND held.provider_id = ANY($2::int[]::text[])
+		  AND known.provider_id <> held.provider_id
+		ORDER BY 1, 2`, mediaType, tmdbIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list title aliases: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, alias int
+		if err := rows.Scan(&id, &alias); err != nil {
+			return nil, fmt.Errorf("list title aliases: %w", err)
+		}
+		out[id] = append(out[id], alias)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list title aliases: %w", err)
+	}
+	return out, nil
+}
+
 func checkRequestTitleConflict(ctx context.Context, tx pgx.Tx, mediaType MediaType, ids []int, titleInLibrary bool) error {
 	var missing []int
 	if !titleInLibrary {

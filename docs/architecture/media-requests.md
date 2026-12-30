@@ -724,8 +724,21 @@ the commit, and the replacement waits for a create that is under way.
 Every transaction takes these title locks first, before the quota lock and
 before any row, including the watchlist's title rows, which request creation
 never locks. A transaction waiting for a title lock therefore holds nothing
-another one waits for. A title no watchlist holds has no stored aliases, and its
-detail and search state check only the ID they were given.
+another one waits for.
+
+Detail, search, Discover and season cards read the same stored aliases, one
+query per media type and page, so they don't offer a request that creation would
+refuse. Each result keeps the TMDB ID it was shown under. Following or
+unfollowing a title under that ID acts on the request that covers it, whichever
+of the title's IDs that request has. A title no watchlist holds has no stored
+aliases, so only the ID given is checked.
+
+Library presence is read before the transaction, and scans don't take the title
+locks, so an import or removal can commit between that read and the check. A
+retry then gets an answer it could have had just before or just after the
+change. One refused because the title had only just arrived succeeds when it is
+tried again. Reading presence again under the title lock would not close the
+gap.
 
 ## What a requester sees
 

@@ -18,6 +18,9 @@ type Store interface {
 	// ListTitleTMDBIDs returns the given TMDB IDs of a title with every other
 	// one the watchlist stores for it.
 	ListTitleTMDBIDs(ctx context.Context, mediaType MediaType, tmdbIDs []int) ([]int, error)
+	// ListTitleAliasesByTMDB returns, for each given TMDB ID, the other ones
+	// the watchlist stores for its title. An ID without any has no entry.
+	ListTitleAliasesByTMDB(ctx context.Context, mediaType MediaType, tmdbIDs []int) (map[int][]int, error)
 	// ListRequestedTMDB reports which of the TMDB IDs the viewer's profile
 	// made a request under for the media type, in any outcome.
 	ListRequestedTMDB(ctx context.Context, viewer Viewer, mediaType MediaType, tmdbIDs []int) (map[int]bool, error)
@@ -106,9 +109,11 @@ type Store interface {
 	// follows, keyed by account, profile and request; ListRequestFollowers and
 	// ClearRequestFollowers serve a request's fulfilled notification. All are
 	// idempotent. FollowTitle answers ErrNotRequested when the title has no
-	// open request.
-	FollowTitle(ctx context.Context, target FollowTarget, viewer Viewer) error
-	UnfollowTitle(ctx context.Context, target FollowTarget, viewer Viewer) error
+	// open request under requestTMDBID, which differs from the target's ID when
+	// the request was made under another of the title's IDs. UnfollowTitle
+	// removes the follows under every given ID.
+	FollowTitle(ctx context.Context, target FollowTarget, requestTMDBID int, viewer Viewer) error
+	UnfollowTitle(ctx context.Context, target FollowTarget, tmdbIDs []int, viewer Viewer) error
 	FollowedRequests(ctx context.Context, requestIDs []string, viewer Viewer) (map[string]bool, error)
 	ListRequestFollowers(ctx context.Context, req Request) ([]Follower, error)
 	ClearRequestFollowers(ctx context.Context, req Request, followers []Follower) error

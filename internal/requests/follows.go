@@ -78,16 +78,15 @@ func (s *Service) Follow(ctx context.Context, viewer Viewer, target FollowTarget
 	}
 	// An open request is what makes a title followable: a series partly in
 	// the library can have one for its missing seasons.
-	active, err := s.store.ListActiveByTMDB(ctx, mediaType, []int{tmdbID})
+	req, err := s.openRequest(ctx, mediaType, tmdbID)
 	if err != nil {
 		return RequestState{}, err
 	}
-	req := active[tmdbID]
 	if req == nil {
 		return RequestState{}, ErrNotRequested
 	}
 	if !req.requestedBy(viewer) {
-		if err := s.store.FollowTitle(ctx, target, viewer); err != nil {
+		if err := s.store.FollowTitle(ctx, target, req.TMDBID, viewer); err != nil {
 			return RequestState{}, err
 		}
 	}
@@ -114,14 +113,20 @@ func (s *Service) Unfollow(ctx context.Context, viewer Viewer, target FollowTarg
 	if tmdbID <= 0 {
 		return fmt.Errorf("%w: tmdb id is required", ErrInvalidInput)
 	}
-	return s.store.UnfollowTitle(ctx, target, viewer)
+	// A follow is stored under its request's ID.
+	titles, err := s.storedTitles(ctx, mediaType, []int{tmdbID})
+	if err != nil {
+		return err
+	}
+	return s.store.UnfollowTitle(ctx, target, titles[tmdbID].tmdbIDs(), viewer)
 }
 
 // followedTitles reports which of the titles with an active request the viewer
 // is waiting on, either as the requesting profile or as a follower.
 func (s *Service) followedTitles(ctx context.Context, viewer Viewer, mediaType MediaType, active map[int]*Request) (map[int]bool, error) {
 	out := map[int]bool{}
-	others := map[string]int{}
+	// Two IDs of one title share its request.
+	others := map[string][]int{}
 	for tmdbID, req := range active {
 		if req == nil || req.Status == StatusCompleted {
 			continue
@@ -130,7 +135,7 @@ func (s *Service) followedTitles(ctx context.Context, viewer Viewer, mediaType M
 			out[tmdbID] = true
 			continue
 		}
-		others[req.ID] = tmdbID
+		others[req.ID] = append(others[req.ID], tmdbID)
 	}
 	if len(others) == 0 || strings.TrimSpace(viewer.ProfileID) == "" {
 		return out, nil
@@ -140,8 +145,11 @@ func (s *Service) followedTitles(ctx context.Context, viewer Viewer, mediaType M
 		return nil, err
 	}
 	for id, ok := range followed {
-		if ok {
-			out[others[id]] = true
+		if !ok {
+			continue
+		}
+		for _, tmdbID := range others[id] {
+			out[tmdbID] = true
 		}
 	}
 	return out, nil
@@ -179,7 +187,7 @@ func (r *Repository) writeFollow(ctx context.Context, target FollowTarget, write
 // follow cleanup cannot run, between the read and the insert. A follow that
 // waited on a close re-checks the updated row, finds it closed, and inserts
 // nothing.
-func (r *Repository) FollowTitle(ctx context.Context, target FollowTarget, viewer Viewer) error {
+func (r *Repository) FollowTitle(ctx context.Context, target FollowTarget, requestTMDBID int, viewer Viewer) error {
 	return r.writeFollow(ctx, target, func(db requestExecutor) error {
 		var open bool
 		if err := db.QueryRow(ctx, `
@@ -195,7 +203,7 @@ func (r *Repository) FollowTitle(ctx context.Context, target FollowTarget, viewe
 			ON CONFLICT (user_id, profile_id, request_id) DO NOTHING
 		)
 		SELECT EXISTS (SELECT 1 FROM open_request)
-	`, target.MediaType, target.TMDBID, viewer.UserID, viewer.ProfileID).Scan(&open); err != nil {
+	`, target.MediaType, requestTMDBID, viewer.UserID, viewer.ProfileID).Scan(&open); err != nil {
 			return fmt.Errorf("follow title: %w", err)
 		}
 		if !open {
@@ -245,12 +253,12 @@ func adoptTitleFollows(ctx context.Context, exec requestExecutor, req *Request) 
 }
 
 // UnfollowTitle removes the profile's follows on every request of the title.
-func (r *Repository) UnfollowTitle(ctx context.Context, target FollowTarget, viewer Viewer) error {
+func (r *Repository) UnfollowTitle(ctx context.Context, target FollowTarget, tmdbIDs []int, viewer Viewer) error {
 	return r.writeFollow(ctx, target, func(db requestExecutor) error {
 		if _, err := db.Exec(ctx, `
 		DELETE FROM media_request_follows
-		WHERE media_type = $1 AND tmdb_id = $2 AND user_id = $3 AND profile_id = $4
-	`, target.MediaType, target.TMDBID, viewer.UserID, viewer.ProfileID); err != nil {
+		WHERE media_type = $1 AND tmdb_id = ANY($2) AND user_id = $3 AND profile_id = $4
+	`, target.MediaType, tmdbIDs, viewer.UserID, viewer.ProfileID); err != nil {
 			return fmt.Errorf("unfollow title: %w", err)
 		}
 		return nil
