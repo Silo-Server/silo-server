@@ -190,17 +190,22 @@ both rank every page and every named setting against a plain question, best
 first; picking a setting opens its page, scrolls to it, and marks it. The admin
 palette also finds the admin's own personal settings, ranked slightly lower.
 
-Search runs in the browser (`web/src/lib/settingsSearch/`). It makes no server
-or AI provider request, so it works the same on every server. A result's score
-adds two parts:
+Search runs in the browser (`web/src/lib/settingsSearch/`). It uses no model and
+makes no server or AI provider request, so it works the same on every server and
+answers in under a millisecond. It compares words, so what it can find is decided
+by the words it is given:
 
-- **Words** (`rank.ts`): rare words count for more, and word starts, endings and
+- **Phrases** (`phrases.ts`): for every page and setting, short everyday ways to ask
+  for it. This is what makes plain questions work, far more than the scoring.
+- **Synonyms** (`synonyms.ts`): words for the same thing, such as movie and film, so
+  a phrase need not repeat them.
+- **Scoring** (`rank.ts`): rare words count for more, and word starts, endings and
   one-letter typos still match. Not every word has to match, so the filler in a
-  question does no harm. This part works in every interface language.
-- **Meaning**: a table of English word vectors (`wordVectors.bin`, 1.1 MB,
-  built by `web/scripts/build-settings-search-vectors.py`). It loads when search
-  first opens and is used only in English; while it loads, after a failed load,
-  under Save-Data or 2G, or in other languages, words alone decide.
+  question does no harm. A phrase that covers the whole question beats one that
+  shares a word with it.
+
+Phrases and synonyms are English. In another interface language the translated
+labels and descriptions match as well, by the same rules.
 
 The index comes from the page registries: `adminSettingsSearch.ts`
 (`ADMIN_SETTINGS_NAV`), `adminNavigation.ts`, and `userSettingsNav.ts`. When a
@@ -210,9 +215,9 @@ setting is added, renamed, or moved:
   page shows**. Search finds the row by that text (`settingReveal.ts`), and a
   copy of the label drifts and is translated differently.
 - Update or move any entry for it in `phrases.ts`, which keys phrases by page
-  path and label message id (checked by `search.test.ts`). If its label is not
-  what a newcomer would type, add a few everyday phrases there: a problem, a
-  wish, or another product's name for it.
+  path and label message id (checked by `search.test.ts`). Give a new setting 4 to
+  8 phrases a newcomer would type: a problem, a wish, or another product's name
+  for it. A phrase should fit this setting better than any other.
 
 When a picked setting is hidden behind another setting, `settingReveal.ts`
 scrolls to the closest visible setting listed above it in the registry without
@@ -222,7 +227,9 @@ what the admin's browser remembers.
 
 An AI provider was considered for matching and for written answers. Most servers
 have none, and it would send each search outside the server and add seconds and
-cost.
+cost. A small table of word vectors in the browser was tried and removed: on
+questions neither had seen, phrases for every setting put the right page in the
+top three for 93%, against 80% for vectors with phrases for only some of them.
 
 ## Visual system
 

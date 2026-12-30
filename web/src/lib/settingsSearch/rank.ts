@@ -1,5 +1,5 @@
-import { isOneTypoApart, searchWords, stem } from "./words";
-import type { WordVectors } from "./wordVectors";
+import { meaningOf } from "./synonyms";
+import { isFiller, isOneTypoApart, searchWords, stem } from "./words";
 
 /** One thing search can find: a settings page, or one setting on it. */
 export interface SearchDocument {
@@ -9,172 +9,174 @@ export interface SearchDocument {
   /** Where it sits: its section, and for a setting its page. */
   context: string;
   description?: string;
-  /** Other ways to say it. */
+  /** Topics it touches; a page can share these with others. */
+  keywords?: readonly string[];
+  /** Ways to ask for it. */
   phrases: readonly string[];
 }
 
+const TITLE_WEIGHT = 0.8;
+const PHRASE_WEIGHT = 0.75;
+const KEYWORD_WEIGHT = 0.5;
+const DESCRIPTION_WEIGHT = 0.6;
+const CONTEXT_WEIGHT = 0.7;
+/** How much a long text dilutes a match on one of its words. */
+const LENGTH_PENALTY = 0.03;
+/** What a title or phrase adds for how much of the question it covers by itself. */
+const WHOLE_TEXT_WEIGHT = 0.4;
+
+/** What a filler word counts for: enough to tell two close phrases apart. */
+const FILLER_SHARE = 0.2;
+
+const SYNONYM_MATCH = 0.8;
+const PREFIX_MATCH = 0.7;
+const TYPO_MATCH = 0.75;
+const INSIDE_MATCH = 0.5;
+
+/** A text of a document. */
 interface Field {
-  weight: number;
-  words: readonly number[];
+  document: number;
+  /** What one matched word of it is worth. */
+  wordValue: number;
+  /** Its weight when compared as a whole; 0 for a description or context. */
+  wholeWeight: number;
+  /** The summed rarity of its telling words. */
+  rarity: number;
+}
+
+interface Word {
+  text: string;
+  meaning: string;
+  /** Rare words say more about a document than common ones. */
+  rarity: number;
+  /** The fields that contain it, by number. */
+  fields: number[];
 }
 
 export interface SearchIndex {
-  fields: readonly (readonly Field[])[];
-  /** Every indexed word stem, by the number `Field.words` uses. */
-  vocabulary: readonly string[];
-  /** How much each word says: rare words count for more than common ones. */
-  rarity: readonly number[];
-  meaning?: { vectors: WordVectors; rows: Float32Array; owners: readonly number[] };
+  documents: number;
+  fields: Field[];
+  words: Word[];
 }
 
-const TITLE_WEIGHT = 1;
-const PHRASE_WEIGHT = 0.75;
-const DESCRIPTION_WEIGHT = 0.4;
-const CONTEXT_WEIGHT = 0.33;
-/** How much a long text dilutes a match on one of its words. */
-const LENGTH_PENALTY = 0.12;
-const PREFIX_MATCH = 0.7;
-const TYPO_MATCH = 0.6;
-const INSIDE_MATCH = 0.5;
-const MEANING_WEIGHT = 0.5;
-
-/** Words of a question that say nothing about which setting it is about. */
-const FILLER = new Set(
-  (
-    "how do does did i to the a an my is are can you it in on of for me and or what where why when not with " +
-    "be from this that at so if im dont cant wont doesnt isnt want turn set make change keep stop let have has " +
-    "there their they them we us our your any all some up off out by as was will would should could please help " +
-    "need way one everyone everybody someone somebody something anything people see"
-  )
-    .split(" ")
-    .map(stem),
-);
-
-export function buildSearchIndex(
-  documents: readonly SearchDocument[],
-  vectors?: WordVectors,
-): SearchIndex {
-  const numbers = new Map<string, number>();
-  const wordNumbers = (text: string) =>
-    searchWords(text).map((word) => {
-      const key = stem(word);
-      const known = numbers.get(key);
-      if (known !== undefined) return known;
-      numbers.set(key, numbers.size);
-      return numbers.size - 1;
-    });
-
-  const fields = documents.map((document) => [
-    { weight: TITLE_WEIGHT, words: wordNumbers(document.title) },
-    { weight: TITLE_WEIGHT, words: wordNumbers(document.englishTitle ?? "") },
-    { weight: CONTEXT_WEIGHT, words: wordNumbers(document.context) },
-    { weight: DESCRIPTION_WEIGHT, words: wordNumbers(document.description ?? "") },
-    ...document.phrases.map((phrase) => ({ weight: PHRASE_WEIGHT, words: wordNumbers(phrase) })),
-  ]);
-
-  const uses = new Array<number>(numbers.size).fill(0);
-  for (const document of fields) {
-    for (const word of new Set(document.flatMap((field) => field.words))) uses[word]! += 1;
-  }
-
-  return {
-    fields,
-    vocabulary: [...numbers.keys()],
-    rarity: uses.map((count) => Math.log(1 + documents.length / (count + 0.5))),
-    meaning: vectors && indexMeaning(documents, vectors),
+export function buildSearchIndex(documents: readonly SearchDocument[]): SearchIndex {
+  const fields: Field[] = [];
+  const words = new Map<string, Word>();
+  // The same few thousand words come up again and again.
+  const stems = new Map<string, string>();
+  const stemOnce = (word: string) => {
+    let stemmed = stems.get(word);
+    if (stemmed === undefined) stems.set(word, (stemmed = stem(word)));
+    return stemmed;
   };
-}
 
-function indexMeaning(documents: readonly SearchDocument[], vectors: WordVectors) {
-  const texts = documents.flatMap((document, owner) =>
-    [
-      `${document.title} ${document.context} ${document.description ?? ""}`,
-      document.title,
-      ...document.phrases,
-    ].map((text) => ({ owner, text })),
-  );
-  const rows = new Float32Array(texts.length * vectors.dimensions);
-  texts.forEach(({ text }, row) => vectors.embed(text, rows, row * vectors.dimensions));
-  return { vectors, rows, owners: texts.map(({ owner }) => owner) };
+  documents.forEach((document, number) => {
+    const add = (text: string | undefined, weight: number, comparedWhole: boolean) => {
+      const stemmedWords = text ? searchWords(text).map(stemOnce) : [];
+      if (stemmedWords.length === 0) return;
+      const field = fields.length;
+      fields.push({
+        document: number,
+        wordValue: weight / (1 + LENGTH_PENALTY * stemmedWords.length),
+        wholeWeight: comparedWhole ? weight : 0,
+        rarity: 0,
+      });
+      for (const stemmed of new Set(stemmedWords)) {
+        let word = words.get(stemmed);
+        if (!word) {
+          word = { text: stemmed, meaning: meaningOf(stemmed), rarity: 0, fields: [] };
+          words.set(stemmed, word);
+        }
+        word.fields.push(field);
+      }
+    };
+    add(document.title, TITLE_WEIGHT, true);
+    add(document.englishTitle, TITLE_WEIGHT, true);
+    add(document.context, CONTEXT_WEIGHT, false);
+    add(document.description, DESCRIPTION_WEIGHT, false);
+    for (const keyword of document.keywords ?? []) add(keyword, KEYWORD_WEIGHT, true);
+    for (const phrase of document.phrases) add(phrase, PHRASE_WEIGHT, true);
+  });
+
+  for (const word of words.values()) {
+    const uses = new Set(word.fields.map((field) => fields[field]!.document)).size;
+    word.rarity = Math.log(1 + documents.length / (uses + 0.5));
+    if (isFiller(word.text)) continue;
+    for (const field of word.fields) fields[field]!.rarity += word.rarity;
+  }
+  return { documents: documents.length, fields, words: [...words.values()] };
 }
 
 /** How well each document answers `query`, in index order. 0 means not at all. */
-export function scoreDocuments(index: SearchIndex, query: string): number[] {
-  const scores = new Array<number>(index.fields.length).fill(0);
-  addWordScores(index, query, scores);
-  if (index.meaning) addMeaningScores(index.meaning, query, scores);
+export function scoreDocuments(index: SearchIndex, query: string): Float64Array {
+  const scores = new Float64Array(index.documents);
+  const all = [...new Set(searchWords(query).map(stem))];
+  const onlyFiller = all.every(isFiller);
+  // The last word may still be being typed, so any start of it counts.
+  const last = all.at(-1);
+  const asked = all.map((text) => {
+    const matches = matchingWords(index.words, text, text === last ? 1 : 3);
+    // A word nothing here mentions still counts as unanswered, as a rare one would.
+    const rarity =
+      matches.length > 0
+        ? Math.max(...matches.map(({ word }) => word.rarity))
+        : Math.log(1 + index.documents);
+    return { matches, rarity: onlyFiller || !isFiller(text) ? rarity : rarity * FILLER_SHARE };
+  });
+  const total = asked.reduce((sum, { rarity }) => sum + rarity, 0);
+  if (total === 0) return scores;
+
+  // For each field: how much of the question it covers, and with how much of itself.
+  const covered = new Map<number, { asked: number; own: number }>();
+  for (const { matches, rarity } of asked) {
+    const bestInField = new Map<number, { certainty: number; word: Word }>();
+    for (const { word, certainty } of matches) {
+      for (const field of word.fields) {
+        if (certainty > (bestInField.get(field)?.certainty ?? 0)) {
+          bestInField.set(field, { certainty, word });
+        }
+      }
+    }
+    const bestInDocument = new Map<number, number>();
+    for (const [number, { certainty, word }] of bestInField) {
+      const field = index.fields[number]!;
+      const value = field.wordValue * certainty;
+      if (value > (bestInDocument.get(field.document) ?? 0)) {
+        bestInDocument.set(field.document, value);
+      }
+      if (field.wholeWeight === 0) continue;
+      const cover = covered.get(number) ?? { asked: 0, own: 0 };
+      cover.asked += certainty * rarity;
+      if (!isFiller(word.text)) cover.own += word.rarity;
+      covered.set(number, cover);
+    }
+    for (const [document, value] of bestInDocument) scores[document]! += (value * rarity) / total;
+  }
+
+  const bestWhole = new Map<number, number>();
+  for (const [number, { asked: answered, own }] of covered) {
+    const field = index.fields[number]!;
+    const ownShare = field.rarity > 0 ? Math.min(1, own / field.rarity) : 1;
+    const value = field.wholeWeight * (answered / total) * Math.sqrt(ownShare);
+    if (value > (bestWhole.get(field.document) ?? 0)) bestWhole.set(field.document, value);
+  }
+  for (const [document, value] of bestWhole) scores[document]! += WHOLE_TEXT_WEIGHT * value;
   return scores;
 }
 
-function addWordScores(index: SearchIndex, query: string, scores: number[]) {
-  const all = [...new Set(searchWords(query).map(stem))];
-  const telling = all.filter((word) => !FILLER.has(word));
-  // The last word may still be being typed, so any start of it counts.
-  const last = all.at(-1);
-  const words = (telling.length > 0 ? telling : all).map((word) => {
-    const matches = matchingWords(index.vocabulary, word, word === last ? 1 : 3);
-    // A word nothing here mentions still counts as unanswered, as a rare one would.
-    const rarity =
-      matches.size > 0
-        ? Math.max(...[...matches.keys()].map((match) => index.rarity[match]!))
-        : Math.log(1 + index.fields.length);
-    return { matches, rarity };
-  });
-  const total = words.reduce((sum, { rarity }) => sum + rarity, 0);
-  if (total === 0) return;
-
-  index.fields.forEach((fields, document) => {
-    for (const { matches, rarity } of words) {
-      if (matches.size === 0) continue;
-      let best = 0;
-      for (const field of fields) {
-        let match = 0;
-        for (const word of field.words) match = Math.max(match, matches.get(word) ?? 0);
-        if (match > 0) {
-          best = Math.max(best, (field.weight * match) / (1 + LENGTH_PENALTY * field.words.length));
-        }
-      }
-      scores[document]! += (best * rarity) / total;
-    }
-  });
-}
-
-/** The indexed words `word` may stand for, and how sure each match is. */
-function matchingWords(
-  vocabulary: readonly string[],
-  word: string,
-  minPrefix: number,
-): Map<number, number> {
-  const matches = new Map<number, number>();
-  const exact = vocabulary.indexOf(word);
-  if (exact >= 0) matches.set(exact, 1);
-  vocabulary.forEach((candidate, number) => {
-    if (number === exact) return;
-    if (word.length >= minPrefix && candidate.startsWith(word)) matches.set(number, PREFIX_MATCH);
-    else if (word.length >= 4 && candidate.includes(word)) matches.set(number, INSIDE_MATCH);
-    else if (exact < 0 && word.length >= 4 && isOneTypoApart(word, candidate)) {
-      matches.set(number, TYPO_MATCH);
-    }
-  });
+/** The indexed words `text` may stand for, and how sure each match is. */
+function matchingWords(words: readonly Word[], text: string, minPrefix: number) {
+  const matches: { word: Word; certainty: number }[] = [];
+  const meaning = meaningOf(text);
+  const known = words.some((word) => word.text === text);
+  for (const word of words) {
+    let certainty = 0;
+    if (word.text === text) certainty = 1;
+    else if (word.meaning === meaning) certainty = SYNONYM_MATCH;
+    else if (text.length >= minPrefix && word.text.startsWith(text)) certainty = PREFIX_MATCH;
+    else if (!known && text.length >= 4 && isOneTypoApart(text, word.text)) certainty = TYPO_MATCH;
+    else if (text.length >= 4 && word.text.includes(text)) certainty = INSIDE_MATCH;
+    if (certainty > 0) matches.push({ word, certainty });
+  }
   return matches;
-}
-
-function addMeaningScores(
-  { vectors, rows, owners }: NonNullable<SearchIndex["meaning"]>,
-  query: string,
-  scores: number[],
-) {
-  const { dimensions } = vectors;
-  const wanted = new Float32Array(dimensions);
-  if (!vectors.embed(query, wanted, 0)) return;
-  const best = new Array<number>(scores.length).fill(0);
-  owners.forEach((owner, row) => {
-    let similarity = 0;
-    const start = row * dimensions;
-    for (let i = 0; i < dimensions; i += 1) similarity += rows[start + i]! * wanted[i]!;
-    if (similarity > best[owner]!) best[owner] = similarity;
-  });
-  best.forEach((similarity, document) => {
-    scores[document]! += MEANING_WEIGHT * similarity;
-  });
 }

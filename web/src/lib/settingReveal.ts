@@ -35,7 +35,7 @@ export function settingToReveal(state: unknown): readonly string[] | null {
   return Array.isArray(labels) && labels.length > 0 ? labels : null;
 }
 
-/** Bubbles from a revealed row, so a disclosure around it stays open. */
+/** Bubbles from a revealed row, so a disclosure around it stays open and a hidden pane opens. */
 export const SETTING_REVEALED_EVENT = "silo:setting-revealed";
 
 /** How long a page gets to load the setting's row. */
@@ -101,18 +101,17 @@ function showRow(label: Element, exact: boolean) {
   const row = label.closest<HTMLElement>("[data-setting-row]") ?? label.parentElement;
   if (!row) return;
   row.dispatchEvent(new Event(SETTING_REVEALED_EVENT, { bubbles: true }));
-  // Next frame: sections opened only for the search close first, and one above
-  // the row would move it.
+  // Next frame: sections opened only for the search close first, since one above
+  // the row would move it, and a page can bring a hidden row into view.
   requestAnimationFrame(() => {
+    // Focus goes along, so a screen reader reads the row and Tab reaches its control next.
+    if (!row.hasAttribute("tabindex")) {
+      row.tabIndex = -1;
+      row.addEventListener("blur", () => row.removeAttribute("tabindex"), { once: true });
+    }
+    row.focus({ preventScroll: true });
     row.scrollIntoView?.({ block: "center", behavior: motionScrollBehavior() });
   });
-
-  // Focus follows, so a screen reader reads the row and Tab reaches its control next.
-  if (!row.hasAttribute("tabindex")) {
-    row.tabIndex = -1;
-    row.addEventListener("blur", () => row.removeAttribute("tabindex"), { once: true });
-  }
-  row.focus({ preventScroll: true });
   if (!exact) return;
   row.dataset.settingRevealed = "";
   window.setTimeout(() => delete row.dataset.settingRevealed, MARK_MS);

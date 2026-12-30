@@ -1,17 +1,10 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { buildAdminCommandNavSections } from "@/lib/adminNavigation";
 import { visibleUserSettingsGroups } from "@/lib/userSettingsNav";
 import { SETTINGS_SEARCH_PHRASES } from "./phrases";
-import { createSettingsSearch, type SettingsSearchData } from "./search";
-import { parseWordVectors } from "./wordVectors";
+import { createSettingsSearch } from "./search";
 
-const file = readFileSync(path.resolve("src/lib/settingsSearch/wordVectors.bin"));
-const vectors = parseWordVectors(
-  file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer,
-);
 const admin = buildAdminCommandNavSections([], { policyEditorAvailable: true });
 const personal = visibleUserSettingsGroups({
   canManageProfiles: true,
@@ -19,10 +12,12 @@ const personal = visibleUserSettingsGroups({
   apiKeys: { userKeysEnabled: true, holdsKeys: true },
 });
 
-function find(query: string, area: "admin" | "personal", data: SettingsSearchData) {
-  const search =
-    area === "admin" ? createSettingsSearch(admin, data) : createSettingsSearch(personal, data);
-  return search(query).map(({ item, setting }) => `${item.href} ${setting?.label ?? ""}`.trim());
+const searches = { admin: createSettingsSearch(admin), personal: createSettingsSearch(personal) };
+
+function find(query: string, area: keyof typeof searches) {
+  return searches[area](query).map(({ item, setting }) =>
+    `${item.href} ${setting?.label ?? ""}`.trim(),
+  );
 }
 
 describe("settings search", () => {
@@ -44,20 +39,17 @@ describe("settings search", () => {
     ["personal", "stop kids watching scary movies", "/settings/profiles Maximum content rating"],
     ["personal", "voices dont match their mouths", "/settings/devices Audio sync offset"],
   ] as const)("answers a plain %s question: %s", (area, query, expected) => {
-    const found = find(query, area, { phrases: SETTINGS_SEARCH_PHRASES, vectors });
+    const found = find(query, area);
     expect(found.slice(0, 3)).toContain(expected);
   });
 
-  it("understands a word no label, keyword or phrase has", () => {
-    const query = "nightly archive";
-    expect(find(query, "admin", { vectors })[0]).toBe("/admin/backups");
+  it("treats words for the same thing alike", () => {
+    // No label or phrase says "flicks"; "movie" is what they say.
+    expect(find("group flicks together", "admin")[0]).toBe("/admin/collections");
   });
 
-  it("ranks labels and shows nothing for nonsense before anything has loaded", () => {
-    expect(find("hardware acceleration", "admin", {})[0]).toBe(
-      "/admin/settings/playback Hardware acceleration",
-    );
-    expect(find("xqzv", "admin", {})).toEqual([]);
+  it("shows nothing for nonsense", () => {
+    expect(find("xqzv", "admin")).toEqual([]);
   });
 
   it("has phrases only for pages and settings that exist", () => {

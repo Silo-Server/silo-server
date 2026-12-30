@@ -5,7 +5,6 @@ import { Input } from "@/components/ui/input";
 import { useT } from "@/i18n";
 import { SEARCH_SHORTCUT_LABEL } from "@/lib/keyboardShortcut";
 import { isImeComposing } from "@/lib/imeComposition";
-import { loadSettingsSearchData } from "@/lib/settingsSearch/data";
 import { cn } from "@/lib/utils";
 
 interface SettingsSearchInputProps {
@@ -93,7 +92,6 @@ export function SettingsSearchInput({
           value={value}
           placeholder={placeholder}
           onChange={(event) => onChange(event.target.value)}
-          onFocus={loadSettingsSearchData}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !isImeComposing(event)) onSubmit?.();
           }}

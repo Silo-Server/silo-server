@@ -1,12 +1,7 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo } from "react";
 
 import type { SettingsSearchGroup } from "@/components/settings/settingsSearch";
 import { useAppLanguage } from "@/i18n";
-import {
-  settingsSearchData,
-  subscribeSettingsSearchData,
-  VECTOR_LANGUAGE,
-} from "@/lib/settingsSearch/data";
 import {
   createSettingsSearch,
   type SearchableSettingsItem,
@@ -15,25 +10,28 @@ import {
 
 /**
  * The settings and pages that best answer `query`, best first, or null while
- * nothing is typed. `groups` must keep its identity between renders. The search
- * box calls `loadSettingsSearchData` when it opens or gets focus.
+ * nothing is typed. `groups` must keep its identity between renders.
+ * `expected` says a query is about to be typed, so the index is built just
+ * before and the first letter doesn't wait for it.
  */
 export function useSettingsSearch<T extends SearchableSettingsItem>(
   groups: readonly SettingsSearchGroup<T>[],
   query: string,
+  expected = false,
 ): SettingsSearchResult<T>[] | null {
-  const typing = query.trim().length > 0;
-  const { phrases, vectors } = useSyncExternalStore(
-    subscribeSettingsSearchData,
-    settingsSearchData,
-  );
   const language = useAppLanguage();
-  const usableVectors = language === VECTOR_LANGUAGE ? vectors : undefined;
-
   const search = useMemo(
-    () => (typing ? createSettingsSearch(groups, { phrases, vectors: usableVectors }) : null),
+    () => createSettingsSearch(groups),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- labels are read in the current language
-    [typing, groups, phrases, usableVectors, language],
+    [groups, language],
   );
-  return useMemo(() => search?.(query) ?? null, [search, query]);
+
+  useEffect(() => {
+    // Safari has no idle callback; a short wait lets the dialog paint first.
+    if (!expected) return;
+    const timer = window.setTimeout(() => search(""), 50);
+    return () => window.clearTimeout(timer);
+  }, [expected, search]);
+
+  return useMemo(() => (query.trim() ? search(query) : null), [search, query]);
 }

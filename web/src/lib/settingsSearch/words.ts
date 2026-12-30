@@ -14,8 +14,10 @@ function spaceWords(text: string): string {
  * matched in the interface language.
  */
 export function searchWords(text: string): string[] {
-  const normalized = spaceWords(text)
-    .toLowerCase()
+  const lower = text.toLowerCase();
+  // Most phrases are plain English, which needs none of the slower steps.
+  if (/^[\x20-\x7e]*$/.test(lower)) return lower.replaceAll("'", "").match(/[a-z0-9]+/g) ?? [];
+  const normalized = spaceWords(lower)
     .normalize("NFKD")
     .replace(/[\u0300-\u036f'’]/g, "")
     .replace(/[^\p{L}\p{N}\p{M}]+/gu, " ")
@@ -48,4 +50,21 @@ export function isOneTypoApart(a: string, b: string): boolean {
     a.slice(i + 1) === b.slice(i) ||
     (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2))
   );
+}
+
+/** Words of a question that say nothing about which setting it is about. */
+const FILLER = new Set(
+  (
+    "how do does did i to the a an my is are can you it in on of for me and or what where why when not with " +
+    "be from this that at so if im dont cant wont doesnt isnt want turn set make change keep stop let have has " +
+    "there their they them we us our your any all some up off out by as was will would should could please help " +
+    "need way one everyone everybody someone somebody something anything people see " +
+    "use using used get getting got just really always still even also too very"
+  )
+    .split(" ")
+    .map(stem),
+);
+
+export function isFiller(stemmedWord: string): boolean {
+  return FILLER.has(stemmedWord);
 }

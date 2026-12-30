@@ -13,7 +13,6 @@ import { useUserSettingsGroups } from "@/hooks/useUserSettingsGroups";
 import { navigateToPluginRoute } from "@/lib/buildPluginHref";
 import type { AdminNavGroup, AdminNavItem } from "@/lib/adminNavigation";
 import { revealSettingState } from "@/lib/settingReveal";
-import { loadSettingsSearchData } from "@/lib/settingsSearch/data";
 import type { SettingsSearchResult } from "@/lib/settingsSearch/search";
 import { cn } from "@/lib/utils";
 import { isImeComposing } from "@/lib/imeComposition";
@@ -107,8 +106,6 @@ function AdminCommandPalette({
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
 
-  useEffect(loadSettingsSearchData, []);
-
   const personalGroups = useUserSettingsGroups();
   const searchable = useMemo(
     () => [
@@ -117,7 +114,7 @@ function AdminCommandPalette({
     ],
     [sections, personalGroups],
   );
-  const matches = useSettingsSearch(searchable, query);
+  const matches = useSettingsSearch(searchable, query, true);
   const results: PaletteResult[] = useMemo(
     () => matches ?? sections.flatMap((group) => group.items.map((item) => ({ group, item }))),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- labels are resolved while listing

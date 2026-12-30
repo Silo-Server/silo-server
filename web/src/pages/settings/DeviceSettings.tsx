@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, Info, Pencil, ShieldCheck, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
@@ -51,6 +52,7 @@ import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 import { deviceSettingKeysForRevision } from "@/lib/settingsDisplay";
 import { useLiveBufferDefault, useLiveTVAvailable } from "@/hooks/queries/tv";
 import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
+import { SETTING_REVEALED_EVENT } from "@/lib/settingReveal";
 import { parseSubtitleAppearance, type SubtitleAppearance } from "@/lib/subtitleAppearance";
 import { cn } from "@/lib/utils";
 
@@ -85,6 +87,14 @@ export default function DeviceSettings() {
    * ignored.
    */
   const [showDetailOnMobile, setShowDetailOnMobile] = useState(false);
+  // A setting picked in search sits in the detail view, so below xl that opens.
+  // After the event, since React can be mid-commit; before the next frame, when
+  // the row is scrolled to and focused.
+  const detailRef = useCallback((detail: HTMLDivElement | null) => {
+    const showDetail = () => queueMicrotask(() => flushSync(() => setShowDetailOnMobile(true)));
+    detail?.addEventListener(SETTING_REVEALED_EVENT, showDetail);
+    return () => detail?.removeEventListener(SETTING_REVEALED_EVENT, showDetail);
+  }, []);
   // One clock for the whole screen, taken once per mount: relative labels only
   // need to be right to the minute, and reading the clock during render is not
   // something a pure component may do.
@@ -189,7 +199,7 @@ export default function DeviceSettings() {
             className={cn("h-96 rounded-[1.5rem]", !showDetailOnMobile && "hidden xl:block")}
           />
         ) : selected ? (
-          <div className={cn(!showDetailOnMobile && "hidden xl:block")}>
+          <div ref={detailRef} className={cn(!showDetailOnMobile && "hidden xl:block")}>
             <DeviceDetail
               key={`${selected.profile_id}:${selected.device_id}`}
               device={selected}
