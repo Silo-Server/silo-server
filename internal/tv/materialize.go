@@ -370,14 +370,14 @@ func (r *Repository) endSlotOnAir(ctx context.Context, stored []Program, followe
 // ProgramOnAir is the scheduled slot a channel has on air at now, or
 // ErrNotFound.
 func (r *Repository) ProgramOnAir(ctx context.Context, channelID string, now time.Time) (Program, error) {
-	stored, err := r.listScheduledPrograms(ctx, channelID, now)
+	slots, err := r.listSlotsAround(ctx, []string{channelID}, now, 0)
 	if err != nil {
 		return Program{}, err
 	}
-	if len(stored) == 0 || !stored[0].Slot().OnAir(now) {
+	if len(slots) == 0 || slots[0].Origin != ProgramOriginScheduled || !slots[0].Slot().OnAir(now) {
 		return Program{}, ErrNotFound
 	}
-	return stored[0], nil
+	return slots[0], nil
 }
 
 // playableSlots is the slots of stored programs, without one on air whose

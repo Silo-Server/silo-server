@@ -9,6 +9,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useTVTimeZone } from "@/hooks/useTVTimeZone";
 import { numberText, useT } from "@/i18n";
 import { formatTime } from "@/lib/datetime";
 import { TOUCH_TARGETS } from "@/lib/touchTargets";
@@ -28,6 +29,7 @@ export function OnAirDialog({
   onSave: (replace: boolean) => void;
 }) {
   const t = useT();
+  const { timeZone } = useTVTimeZone();
   const program = onAir?.program;
   if (!program) return null;
   const count = onAir.viewer_count;
@@ -41,7 +43,7 @@ export function OnAirDialog({
               <p>
                 {t("web.admin.tv.builder.onAir.playing", {
                   title: program.title,
-                  time: formatTime(Date.parse(program.end_at)),
+                  time: formatTime(Date.parse(program.end_at), { timeZone }),
                 })}
               </p>
               <p className={count > 0 ? "text-destructive font-medium" : undefined}>
