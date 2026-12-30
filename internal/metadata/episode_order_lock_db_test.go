@@ -8,7 +8,94 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 )
+
+// A scanner links a file that arrived after the numbering pass locked the
+// series' files, while that pass is still open. Only production writers run;
+// the gate just holds one unrelated entry to make the overlap repeatable.
+func TestEpisodeLinkDuringFileNumberingDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	series, _, _ := insertRenumberTestSeries(t, pool, 685_100_000, "scanner link")
+	var folder int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders(type,name,enabled) VALUES('series',$1,true) RETURNING id`, series).Scan(&folder); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id=$1`, folder) })
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	exec(`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, series, folder)
+	covered, anchor, other, gateEp := series+"-b", series+"-m", series+"-o", series+"-z"
+	exec(`INSERT INTO episodes(content_id,series_id,season_number,episode_number,metadata_source,title) VALUES
+		($1,$5,1,2,'provider','Covered'),($2,$5,1,1,'provider','Anchor'),($3,$5,1,8,'provider','Other'),($4,$5,1,9,'provider','Gate')`,
+		covered, anchor, other, gateEp, series)
+	exec(`INSERT INTO episode_libraries(episode_id,media_folder_id) SELECT content_id,$2 FROM episodes WHERE series_id=$1`, series, folder)
+	exec(`INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,bitrate) VALUES
+		($1,$2,$6,$1||'/2',800),($1,$3,$6,$1||'/1',500),($1,$4,$6,$1||'/8',1000),($1,$5,$6,$1||'/9',100)`, series, covered, anchor, other, gateEp, folder)
+	gate, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = gate.Rollback(context.Background()) }()
+	if _, err := gate.Exec(ctx, `SELECT 1 FROM episode_catalog_entries WHERE episode_id=$1 FOR UPDATE`, gateEp); err != nil {
+		t.Fatal(err)
+	}
+	target := func(shown, file int) EpisodeResult {
+		return EpisodeResult{SeasonNumber: 1, EpisodeNumber: shown, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: file}
+	}
+	numbered := make(chan error, 1)
+	go func() {
+		numbered <- (&MetadataService{dbPool: pool}).storeEpisodeFileNumbers(ctx, series,
+			[]EpisodeResult{target(1, 21), target(2, 2), target(8, 8), target(9, 29)}, false)
+	}()
+	// The numbering pass has moved the anchor and is waiting on the
+	// last episode. The new file is outside the set it locked.
+	pid := waitAnyPIDBlockedBy(t, ctx, pool, int(gate.Conn().PgConn().PID()), "numbering", numbered)
+	var fileID int
+	path := "/" + series + "/S01E01-E02.mkv"
+	if err := pool.QueryRow(ctx, `INSERT INTO media_files(content_id,media_folder_id,file_path,bitrate,season_number,episode_number,multi_episode_start,multi_episode_end)
+		VALUES($1,$2,$3,2000,1,1,1,2) RETURNING id`, series, folder, path).Scan(&fileID); err != nil {
+		t.Fatal(err)
+	}
+	linked := make(chan error, 1)
+	go func() { linked <- scanner.NewFileRepository(pool).UpdateEpisodeLink(ctx, fileID, path, anchor, 1, 1) }()
+	// The scanner refreshes the lower-ID covered episode before it
+	// waits on the anchor's catalog entry.
+	waitAnyPIDBlockedBy(t, ctx, pool, pid, "scanner link", linked)
+	if err := gate.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-numbered; err != nil {
+		t.Fatalf("numbering: %v", err)
+	}
+	if err := <-linked; err != nil {
+		t.Fatalf("link: %v", err)
+	}
+	ex := &catalog.QueryExecutor{Pool: pool, Scope: "episode"}
+	def := catalog.QueryDefinition{MediaScope: "episode", LibraryIDs: []int{folder}, Sort: catalog.QuerySort{Field: "bitrate", Order: "desc"}}
+	for i := range 2 {
+		items, total, more, err := ex.PreviewPage(ctx, def, catalog.AccessFilter{AllowedLibraryIDs: []int{folder}}, 2, 0, true)
+		if err != nil || total != 4 || !more || len(items) != 2 || items[0].ContentID != anchor || items[1].ContentID != other {
+			t.Errorf("preview %d: want anchor and other first of four, total %d, more %t, err %v", i, total, more, err)
+		}
+		var cached, live, pending int
+		if err := pool.QueryRow(ctx, `SELECT max_bitrate,
+			(SELECT max(bitrate) FROM episode_serving_files($1,$2)),
+			(SELECT count(*) FROM episode_catalog_span_reconcile WHERE media_folder_id=$2)
+			FROM episode_catalog_entries WHERE episode_id=$1 AND media_folder_id=$2`, covered, folder).Scan(&cached, &live, &pending); err != nil {
+			t.Fatal(err)
+		}
+		if cached != 800 || live != cached || pending != 0 {
+			t.Errorf("preview %d: cached %d, live %d, pending %d, want 800, 800, 0", i, cached, live, pending)
+		}
+	}
+}
 
 // The series and file writers visit entries in ID order, A before Z. A
 // listed insert must not take the parked entry Z before its air-date refresh

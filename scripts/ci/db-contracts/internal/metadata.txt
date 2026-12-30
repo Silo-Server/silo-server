@@ -3,6 +3,8 @@
 ./internal/metadata TestApplyEpisodeRenumberNoDeadlockWithSharedFileUpdateDB
 # A listed insert or file-number update can deadlock a series or shared file edit.
 ./internal/metadata TestEpisodePlacementConcurrentCatalogRefreshDB
+# A scanner can link a new spanning file after numbering locked the old files.
+./internal/metadata TestEpisodeLinkDuringFileNumberingDB
 # Merging duplicate provider IDs brings a removed play back into the profile's recap.
 ./internal/metadata TestCanonicalizePreservesHistoryRemovalPostgres
 # Merging two books keeps the work id the moved files name over the one a

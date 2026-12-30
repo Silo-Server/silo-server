@@ -160,6 +160,8 @@ DECLARE
     new_span_folder integer;
     new_span_start integer;
     new_span_end integer;
+    old_anchor record;
+    new_anchor record;
     rec record;
 BEGIN
     IF TG_OP IN ('DELETE', 'UPDATE') THEN
@@ -230,52 +232,48 @@ BEGIN
         END IF;
     END IF;
 
-    -- Refresh direct and spanned targets in ascending (episode_id, media_folder_id)
-    -- order, matching refresh_episode_catalog_entries_for_episode and
-    -- content_id-ordered episode updates so concurrent refreshes never take
-    -- entry locks in opposite orders.
+    -- Keep the exact placements used to choose targets. A new scanner link
+    -- can refresh a lower-ID sibling, then wait on an anchor being moved by
+    -- a numbering pass that could not see the new file.
+    SELECT series_id, COALESCE(file_season_number, season_number) AS file_season,
+           COALESCE(file_episode_number, episode_number) AS file_episode
+    INTO old_anchor
+    FROM public.episodes WHERE content_id = old_span_ep;
+    SELECT series_id, COALESCE(file_season_number, season_number) AS file_season,
+           COALESCE(file_episode_number, episode_number) AS file_episode
+    INTO new_anchor
+    FROM public.episodes WHERE content_id = new_span_ep;
+
+    -- Match the (episode_id, media_folder_id) lock order of series refreshes.
     FOR rec IN
-        SELECT DISTINCT target.episode_id, target.media_folder_id
-        FROM (
-            SELECT old_direct_ep AS episode_id, old_direct_folder AS media_folder_id
-            WHERE old_direct_ep IS NOT NULL AND old_direct_folder IS NOT NULL
-            UNION ALL
-            SELECT new_direct_ep, new_direct_folder
-            WHERE new_direct_ep IS NOT NULL AND new_direct_folder IS NOT NULL
-            UNION ALL
-            SELECT covered.content_id, old_span_folder
-            FROM public.episodes first
-            JOIN public.episodes covered ON covered.series_id = first.series_id
-                 AND COALESCE(covered.file_season_number, covered.season_number) = COALESCE(first.file_season_number, first.season_number)
-                 AND COALESCE(covered.file_episode_number, covered.episode_number)
-                     BETWEEN COALESCE(first.file_episode_number, first.episode_number) + 1
-                         AND COALESCE(first.file_episode_number, first.episode_number) + 10
-                 AND COALESCE(covered.file_episode_number, covered.episode_number) BETWEEN old_span_start AND old_span_end
-            WHERE old_span_ep IS NOT NULL
-              AND old_span_folder IS NOT NULL
-              AND first.content_id = old_span_ep
-            UNION ALL
-            SELECT covered.content_id, new_span_folder
-            FROM public.episodes first
-            JOIN public.episodes covered ON covered.series_id = first.series_id
-                 AND COALESCE(covered.file_season_number, covered.season_number) = COALESCE(first.file_season_number, first.season_number)
-                 AND COALESCE(covered.file_episode_number, covered.episode_number)
-                     BETWEEN COALESCE(first.file_episode_number, first.episode_number) + 1
-                         AND COALESCE(first.file_episode_number, first.episode_number) + 10
-                 AND COALESCE(covered.file_episode_number, covered.episode_number) BETWEEN new_span_start AND new_span_end
-            WHERE new_span_ep IS NOT NULL
-              AND new_span_folder IS NOT NULL
-              AND first.content_id = new_span_ep
-        ) target
-        ORDER BY target.episode_id, target.media_folder_id
+        SELECT old_direct_ep AS episode_id, old_direct_folder AS media_folder_id
+        WHERE old_direct_ep IS NOT NULL AND old_direct_folder IS NOT NULL
+        UNION
+        SELECT new_direct_ep, new_direct_folder
+        WHERE new_direct_ep IS NOT NULL AND new_direct_folder IS NOT NULL
+        UNION
+        SELECT covered.content_id, s.folder
+        FROM (VALUES
+            (old_anchor.series_id, old_anchor.file_season, old_anchor.file_episode,
+             old_span_folder, old_span_start, old_span_end),
+            (new_anchor.series_id, new_anchor.file_season, new_anchor.file_episode,
+             new_span_folder, new_span_start, new_span_end)
+        ) s(series_id, season, episode, folder, span_start, span_end)
+        JOIN public.episodes covered ON covered.series_id = s.series_id
+             AND COALESCE(covered.file_season_number, covered.season_number) = s.season
+             AND COALESCE(covered.file_episode_number, covered.episode_number)
+                 BETWEEN s.episode + 1 AND s.episode + 10
+             AND COALESCE(covered.file_episode_number, covered.episode_number)
+                 BETWEEN s.span_start AND s.span_end
+        WHERE s.folder IS NOT NULL
+        ORDER BY episode_id, media_folder_id
     LOOP
         PERFORM public.refresh_episode_catalog_entry(rec.episode_id, rec.media_folder_id);
     END LOOP;
 
-    -- Record an uncontended post-commit marker (including both old and new
-    -- file-order spans so disappearing coverage is preserved) when the folder
-    -- still exists (skipping cascading folder deletes to avoid 23503) and the
-    -- write actually changes span membership, presence, resolution, or bitrate.
+    -- Recheck both the ranges refreshed above and the ones visible after
+    -- waiting. The anchor may have changed season, series or file number.
+    -- Deduplicate unchanged ranges and skip folders being cascade-deleted.
     IF TG_OP IN ('INSERT', 'DELETE') OR
        ROW(OLD.episode_id, OLD.media_folder_id, OLD.missing_since IS NULL,
            OLD.multi_episode_start, OLD.multi_episode_end, OLD.resolution, OLD.bitrate)
@@ -285,22 +283,25 @@ BEGIN
         INSERT INTO public.episode_catalog_span_reconcile (
             media_folder_id, series_id, file_season, span_start, span_end
         )
-        SELECT DISTINCT
-            s.media_folder_id,
-            e.series_id,
-            COALESCE(e.file_season_number, e.season_number),
-            GREATEST(s.span_start, COALESCE(e.file_episode_number, e.episode_number) + 1),
-            LEAST(s.span_end, COALESCE(e.file_episode_number, e.episode_number) + 10)
-        FROM (
-            SELECT old_span_ep AS episode_id, old_span_folder AS media_folder_id,
-                   old_span_start AS span_start, old_span_end AS span_end
-            WHERE old_span_ep IS NOT NULL AND old_span_folder IS NOT NULL
+        SELECT DISTINCT s.folder, a.series_id, a.season,
+               GREATEST(s.span_start, a.episode + 1),
+               LEAST(s.span_end, a.episode + 10)
+        FROM (VALUES
+            (old_span_ep, old_span_folder, old_span_start, old_span_end,
+             old_anchor.series_id, old_anchor.file_season, old_anchor.file_episode),
+            (new_span_ep, new_span_folder, new_span_start, new_span_end,
+             new_anchor.series_id, new_anchor.file_season, new_anchor.file_episode)
+        ) s(episode_id, folder, span_start, span_end, series_id, season, episode)
+        JOIN public.media_folders f ON f.id = s.folder
+        CROSS JOIN LATERAL (
+            SELECT s.series_id, s.season, s.episode
             UNION ALL
-            SELECT new_span_ep, new_span_folder, new_span_start, new_span_end
-            WHERE new_span_ep IS NOT NULL AND new_span_folder IS NOT NULL
-        ) s
-        JOIN public.episodes e ON e.content_id = s.episode_id
-        JOIN public.media_folders f ON f.id = s.media_folder_id;
+            SELECT e.series_id, COALESCE(e.file_season_number, e.season_number),
+                   COALESCE(e.file_episode_number, e.episode_number)
+            FROM public.episodes e WHERE e.content_id = s.episode_id
+        ) a
+        WHERE a.series_id IS NOT NULL AND a.episode < s.span_end
+          AND a.episode + 10 >= s.span_start;
     END IF;
 
     IF TG_OP = 'DELETE' THEN
@@ -391,7 +392,8 @@ BEGIN
 
     -- The foreign key can already hold the deleted entry when the AFTER
     -- trigger runs. Do not acquire a parked sibling's entry in reverse order
-    -- to a concurrent file insert. Keep the old position for the next page.
+    -- to a concurrent file insert. A listed sibling may be parked before
+    -- this delete commits, so keep every collision at a mapped position.
     IF NOT OLD.unlisted THEN
         INSERT INTO public.episode_catalog_span_reconcile (
             media_folder_id, series_id, file_season, span_start, span_end
@@ -404,8 +406,8 @@ BEGIN
         JOIN public.episode_libraries el ON el.episode_id = e.content_id
         JOIN public.media_folders f ON f.id = el.media_folder_id
         WHERE e.series_id = OLD.series_id
-          AND e.unlisted
-          AND e.metadata_source IS DISTINCT FROM 'scanner_fallback'
+          AND e.content_id <> OLD.content_id
+          AND COALESCE(OLD.file_episode_number, OLD.episode_number) >= 0
           AND COALESCE(e.file_season_number, e.season_number) = COALESCE(OLD.file_season_number, OLD.season_number)
           AND COALESCE(e.file_episode_number, e.episode_number) = COALESCE(OLD.file_episode_number, OLD.episode_number);
     END IF;
@@ -463,6 +465,7 @@ BEGIN
         -- BulkUpsert locks the parent for its air-date refresh after this
         -- insert. A series edit already owns the parent before it refreshes
         -- parked entries, so defer the sibling refresh as for a relist.
+        -- Include listed siblings that could be parked before we commit.
         IF NOT NEW.unlisted THEN
             new_file_season := COALESCE(NEW.file_season_number, NEW.season_number);
             new_file_episode := COALESCE(NEW.file_episode_number, NEW.episode_number);
@@ -474,8 +477,8 @@ BEGIN
             FROM public.episodes e
             JOIN public.episode_libraries el ON el.episode_id = e.content_id
             WHERE e.series_id = NEW.series_id
-              AND e.unlisted
-              AND e.metadata_source IS DISTINCT FROM 'scanner_fallback'
+              AND e.content_id <> NEW.content_id
+              AND new_file_episode >= 0
               AND COALESCE(e.file_season_number, e.season_number) = new_file_season
               AND COALESCE(e.file_episode_number, e.episode_number) = new_file_episode;
         END IF;

@@ -12,6 +12,8 @@
 ./internal/catalog TestEpisodeMultiEpisodeFileRulesDB
 # A new spanning file can race a relist or deadlock a listed rival's deletion.
 ./internal/catalog TestEpisodeListingConcurrentSpanPostgres
+# A scanner link racing an anchor move can leave the old season in the wrong order.
+./internal/catalog TestEpisodeAnchorMoveConcurrentSpanPostgres
 # A provider's answer, a reset or an Identify replaces the work id a book's own
 # files name.
 ./internal/catalog TestFileWorkIDOutranksProviderDB

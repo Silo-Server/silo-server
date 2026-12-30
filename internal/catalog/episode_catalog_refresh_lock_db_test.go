@@ -17,6 +17,8 @@ import (
 // with two 720p files and a catalog entry.
 type episodeCatalogRaceFixture struct {
 	pool    *pgxpool.Pool
+	series  string
+	folder  int
 	episode string
 	files   [2]int64
 }
@@ -56,7 +58,7 @@ func newEpisodeCatalogRaceFixture(t *testing.T) episodeCatalogRaceFixture {
 	exec("INSERT INTO media_items(content_id,type,title,year) VALUES($1,'series','Lock Series',2020)", series)
 	exec("INSERT INTO episodes(content_id,series_id,season_number,episode_number,title) VALUES($1,$2,1,1,'Zulu')", episode, series)
 	exec("INSERT INTO episode_libraries(episode_id,media_folder_id) VALUES($1,$2)", episode, folder)
-	f := episodeCatalogRaceFixture{pool: pool, episode: episode}
+	f := episodeCatalogRaceFixture{pool: pool, series: series, folder: folder, episode: episode}
 	for i := range f.files {
 		if err := pool.QueryRow(ctx, "INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,resolution) VALUES($1,$2,$3,$4,'720p') RETURNING id",
 			series, episode, folder, fmt.Sprintf("%s-%d.mkv", prefix, i)).Scan(&f.files[i]); err != nil {
@@ -120,16 +122,61 @@ func (f episodeCatalogRaceFixture) updateBehind(t *testing.T, holder int, sql st
 	}
 }
 
+// The old season loses coverage and the new season gains it. Either
+// writer can have selected its refresh targets before seeing the other.
+func TestEpisodeAnchorMoveConcurrentSpanPostgres(t *testing.T) {
+	for _, first := range []string{"move", "file"} {
+		t.Run(first+" first", func(t *testing.T) {
+			f := newEpisodeCatalogRaceFixture(t)
+			ctx := t.Context()
+			oldID, newID := "a-"+f.series, "z-"+f.series
+			if _, err := f.pool.Exec(ctx, `INSERT INTO episodes(content_id, series_id, season_number, episode_number, title)
+				VALUES ($1,$3,1,2,'Old'), ($2,$3,2,2,'New')`, oldID, newID, f.series); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.pool.Exec(ctx, `INSERT INTO episode_libraries(episode_id, media_folder_id)
+				VALUES ($1,$3), ($2,$3)`, oldID, newID, f.folder); err != nil {
+				t.Fatal(err)
+			}
+			one := "UPDATE episodes SET file_season_number = 2, file_episode_number = 1 WHERE content_id = $1"
+			oneArgs := []any{f.episode}
+			two := `INSERT INTO media_files(content_id, episode_id, media_folder_id, file_path, bitrate,
+				multi_episode_start, multi_episode_end) VALUES ($1,$2,$3,$1,2000,1,2)`
+			twoArgs := []any{f.series, f.episode, f.folder}
+			if first == "file" {
+				one, two = two, one
+				oneArgs, twoArgs = twoArgs, oneArgs
+			}
+			tx, pid := f.begin(t)
+			if _, err := tx.Exec(ctx, one, oneArgs...); err != nil {
+				t.Fatal(err)
+			}
+			done := f.updateBehind(t, pid, two, twoArgs...)
+			if err := tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			if err := (&QueryExecutor{Pool: f.pool}).reconcileEpisodeCatalogSpans(ctx, f.folder); err != nil {
+				t.Fatal(err)
+			}
+			for id, want := range map[string]int{oldID: 0, newID: 2000} {
+				var got int
+				if err := f.pool.QueryRow(ctx, "SELECT COALESCE(max_bitrate,0) FROM episode_catalog_entries WHERE episode_id=$1", id).Scan(&got); err != nil || got != want {
+					t.Errorf("%s bitrate = %d, err = %v, want %d", id, got, err, want)
+				}
+			}
+		})
+	}
+}
+
 func TestEpisodeListingConcurrentSpanPostgres(t *testing.T) {
-	for _, change := range []string{"relist", "delete"} {
+	for _, change := range []string{"relist", "delete", "insert during parking", "delete during parking"} {
 		t.Run(change, func(t *testing.T) {
 			f := newEpisodeCatalogRaceFixture(t)
 			ctx := t.Context()
-			var series string
-			var folder int
-			if err := f.pool.QueryRow(ctx, "SELECT series_id, media_folder_id FROM episode_catalog_entries WHERE episode_id = $1", f.episode).Scan(&series, &folder); err != nil {
-				t.Fatal(err)
-			}
+			series, folder := f.series, f.folder
 			exec := func(sql string, args ...any) {
 				t.Helper()
 				if _, err := f.pool.Exec(ctx, sql, args...); err != nil {
@@ -152,8 +199,10 @@ func TestEpisodeListingConcurrentSpanPostgres(t *testing.T) {
 			const span = `INSERT INTO media_files(content_id, episode_id, media_folder_id, file_path,
 				bitrate, multi_episode_start, multi_episode_end) VALUES($1, $2, $3, $1, 2000, 1, 2)`
 			target, rival := series+"-m", series+"-z"
-			add(target, 2, true)
-			if change == "relist" {
+			want := 2000
+			add(target, 2, change == "relist" || change == "delete")
+			switch change {
+			case "relist":
 				drain()
 				tx, _ := f.begin(t)
 				if _, err := tx.Exec(ctx, "UPDATE episodes SET unlisted = false WHERE content_id = $1", target); err != nil {
@@ -167,7 +216,7 @@ func TestEpisodeListingConcurrentSpanPostgres(t *testing.T) {
 				if err := tx.Commit(ctx); err != nil {
 					t.Fatal(err)
 				}
-			} else {
+			case "delete":
 				gateID := series + "-q"
 				add(gateID, 4, true)
 				add(rival, 3, false)
@@ -188,11 +237,34 @@ func TestEpisodeListingConcurrentSpanPostgres(t *testing.T) {
 				if err := <-done; err != nil || deleteErr != nil {
 					t.Fatalf("insert span = %v, delete rival = %v", err, deleteErr)
 				}
+			case "insert during parking", "delete during parking":
+				exec(span, series, f.episode, folder)
+				if change == "delete during parking" {
+					add(rival, 3, false)
+				}
+				drain()
+				tx, _ := f.begin(t)
+				if change == "insert during parking" {
+					want = 0
+					if _, err := tx.Exec(ctx, `INSERT INTO episodes(content_id, series_id, season_number,
+						episode_number, file_episode_number) VALUES($1, $2, 1, 3, 2)`, rival, series); err != nil {
+						t.Fatal(err)
+					}
+				} else if _, err := tx.Exec(ctx, "DELETE FROM episodes WHERE content_id = $1", rival); err != nil {
+					t.Fatal(err)
+				}
+				// At the time of the insert/delete the target was listed.
+				// Its parking marker can be consumed before the rival commits.
+				exec("UPDATE episodes SET unlisted = true WHERE content_id = $1", target)
+				drain()
+				if err := tx.Commit(ctx); err != nil {
+					t.Fatal(err)
+				}
 			}
 			drain()
 			var bitrate int
-			if err := f.pool.QueryRow(ctx, "SELECT COALESCE(max_bitrate, 0) FROM episode_catalog_entries WHERE episode_id = $1", target).Scan(&bitrate); err != nil || bitrate != 2000 {
-				t.Fatalf("cached bitrate = %d, err = %v, want 2000", bitrate, err)
+			if err := f.pool.QueryRow(ctx, "SELECT COALESCE(max_bitrate, 0) FROM episode_catalog_entries WHERE episode_id = $1", target).Scan(&bitrate); err != nil || bitrate != want {
+				t.Fatalf("cached bitrate = %d, err = %v, want %d", bitrate, err, want)
 			}
 		})
 	}
