@@ -692,7 +692,11 @@ export function PolicyLimitFields({
             })
           }
         >
-          <SelectTrigger id={qualityId} className="w-full">
+          <SelectTrigger
+            id={qualityId}
+            aria-describedby={qualityValue === "standard" ? `${qualityId}-hint` : undefined}
+            className="w-full"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -717,6 +721,11 @@ export function PolicyLimitFields({
             ? t(DEFAULT_SOURCE_TEXT[source].quality)
             : PLAYBACK_QUALITY_OPTIONS.find((option) => option.value === qualityValue)?.description}
         </p>
+        {qualityValue === "standard" ? (
+          <p id={`${qualityId}-hint`} className="text-muted-foreground text-xs">
+            {t("web.profiles.helpers.quality.standardHint")}
+          </p>
+        ) : null}
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <StreamBitratePolicyField

@@ -588,6 +588,11 @@ export function PlaybackCard({
           <RowGroupTitle>{t("web.admin.streamLimits.headingQuality")}</RowGroupTitle>
           <ChoicePolicyEdit
             label={t(LABELS.quality)}
+            description={
+              d.quality.custom && playbackQualityPresetFromValue(d.quality.value) === "standard"
+                ? t("web.profiles.helpers.quality.standardHint")
+                : undefined
+            }
             row={d.quality}
             saved={rowOverride(saved.quality) ?? null}
             inherited={
