@@ -24,6 +24,7 @@ export function preview(overrides: Partial<AdminTvSchedulePreview> = {}): AdminT
     truncated: false,
     airtime: [],
     capped: false,
+    above_1080p_count: 0,
     runtime_seconds: 84_240,
     repeats_after_seconds: 84_240,
     from: iso(START),

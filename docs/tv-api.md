@@ -2820,6 +2820,7 @@ aired nothing. It answers:
 | `first_repeat_seconds`, `first_repeat_title` | How long the channel plays before any file airs again, and the movie or series it is of. Absent when nothing repeats in the 14 days laid out. With a rotation, read this and not `repeats_after_seconds`. |
 | `airtime` | `[{media_item_id, title, share}]`: the five series that take the most of those 14 days, most first. The movies count together as one entry without an id or title. |
 | `capped` | The files are so short that the timeline would stop 20,000 slots ahead. |
+| `above_1080p_count` | Programs from `from` to `to` scheduled from a file above 1080p, each one in a block included. A profile whose playback quality is limited to 1080p sees no program there, also when the title has a smaller version; `versions: skip_4k_only` schedules that version instead. A program already on air that the rule no longer plays is in `slots` but not counted. Absent from a `count_only` answer and from a server older than this member. |
 | `from`, `to` | The stretch `slots` covers: 24 hours from now, less when 1,500 entries did not reach that far. |
 | `slots` | The channel's guide row over that stretch. |
 

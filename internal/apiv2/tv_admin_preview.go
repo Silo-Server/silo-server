@@ -47,6 +47,7 @@ type AdminTVSchedulePreview struct {
 	FirstRepeatSeconds  *int64                       `json:"first_repeat_seconds,omitempty" minimum:"0" doc:"How long the channel plays before any file airs again. Absent when nothing repeats in the 14 days laid out"`
 	FirstRepeatTitle    string                       `json:"first_repeat_title,omitempty" doc:"The movie or series that repeats first"`
 	Airtime             []AdminTVAirtimeShare        `json:"airtime" maxItems:"5" doc:"What takes the most of the next 14 days, most first; empty, never null"`
+	Above1080pCount     *int                         `json:"above_1080p_count,omitempty" minimum:"0" doc:"Programs from from to to, each one in a block included, scheduled from a file above 1080p. A profile whose playback quality is limited to 1080p sees no program there, also when the title has a smaller version. A program already on air that the rule no longer plays is not counted. Absent from a count_only answer, which schedules nothing"`
 	From                Instant                      `json:"from" doc:"Where slots start: now"`
 	To                  Instant                      `json:"to" doc:"Where slots end: 24 hours after from, or earlier when 1,500 entries did not reach that far"`
 	Slots               []AdminTVSchedulePreviewSlot `json:"slots" maxItems:"1500" doc:"The channel's guide row from from to to; empty, never null. The first one may have started already"`
@@ -120,6 +121,9 @@ func adminTVSchedulePreviewOf(preview tv.RulePreview) AdminTVSchedulePreview {
 	}
 	if preview.FirstRepeat > 0 {
 		out.FirstRepeatSeconds, out.FirstRepeatTitle = new(int64(preview.FirstRepeat/time.Second)), preview.FirstRepeatTitle
+	}
+	if !preview.CountOnly {
+		out.Above1080pCount = new(preview.Above1080p)
 	}
 	if preview.TotalCounted {
 		out.TotalTitleCount = new(preview.TotalMovies + preview.TotalSeries)

@@ -34194,6 +34194,11 @@ export interface components {
       media_scope: "movie" | "series" | "video";
     };
     AdminTVSchedulePreview: {
+      /**
+       * Format: int64
+       * @description Programs from from to to, each one in a block included, scheduled from a file above 1080p. A profile whose playback quality is limited to 1080p sees no program there, also when the title has a smaller version. A program already on air that the rule no longer plays is not counted. Absent from a count_only answer, which schedules nothing
+       */
+      above_1080p_count?: number;
       /** @description What takes the most of the next 14 days, most first; empty, never null */
       airtime: components["schemas"]["AdminTVAirtimeShare"][];
       /**

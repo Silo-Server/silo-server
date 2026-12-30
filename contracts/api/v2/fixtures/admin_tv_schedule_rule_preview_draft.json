@@ -10,6 +10,7 @@
   "runtime_seconds": 7020,
   "repeats_after_seconds": 7020,
   "airtime": [],
+  "above_1080p_count": 0,
   "from": "2026-01-02T09:00:00.000Z",
   "to": "2026-01-03T09:00:00.000Z",
   "slots": [

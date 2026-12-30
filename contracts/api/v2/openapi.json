@@ -36824,6 +36824,12 @@
       "AdminTVSchedulePreview": {
         "additionalProperties": false,
         "properties": {
+          "above_1080p_count": {
+            "description": "Programs from from to to, each one in a block included, scheduled from a file above 1080p. A profile whose playback quality is limited to 1080p sees no program there, also when the title has a smaller version. A program already on air that the rule no longer plays is not counted. Absent from a count_only answer, which schedules nothing",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "airtime": {
             "description": "What takes the most of the next 14 days, most first; empty, never null",
             "items": {

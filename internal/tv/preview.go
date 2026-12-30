@@ -5,8 +5,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 const (
@@ -70,6 +76,12 @@ type RulePreview struct {
 	// Capped reports files so short that the timeline would stop at the slot
 	// limit, before the window's end.
 	Capped bool
+	// Above1080p is how many slots from From to To play a file above the 1080p
+	// playback quality limit: a profile with that limit sees no program there,
+	// also when the title has a smaller version (rule 6a in access.go). Each
+	// slot of a block counts. A slot on air that is no longer the rule's does
+	// not.
+	Above1080p int
 	// From and To bound the stretch Entries cover. To is earlier than
 	// PreviewWindow after From when MaxPreviewEntries cut the entries.
 	From, To time.Time
@@ -187,7 +199,35 @@ func (m *Materializer) Preview(ctx context.Context, rule Rule, now time.Time, op
 		}
 		out.Entries = append(out.Entries, preview)
 	}
+	slotsOf := map[int]int{} // the slots shown, by file
+	for _, slot := range timeline {
+		if slot.EndAt.After(out.From) && slot.StartAt.Before(out.To) && byFile[slot.FileID].ItemID != "" {
+			slotsOf[slot.FileID]++
+		}
+	}
+	above, err := m.repo.filesAbove1080p(ctx, slices.Collect(maps.Keys(slotsOf)))
+	if err != nil {
+		return RulePreview{}, err
+	}
+	for _, id := range above {
+		out.Above1080p += slotsOf[id]
+	}
 	return out, nil
+}
+
+// filesAbove1080p returns those of fileIDs a profile limited to 1080p may not
+// play, by the condition the guide and playback apply.
+func (r *Repository) filesAbove1080p(ctx context.Context, fileIDs []int) ([]int, error) {
+	if len(fileIDs) == 0 {
+		return nil, nil
+	}
+	rows, _ := r.db.Query(ctx, `SELECT mf.id FROM media_files mf WHERE mf.id = ANY($1::bigint[]) AND NOT (`+
+		catalog.MediaFileQualityCeilingSQL("mf", access.PlaybackQualityStandard)+`)`, fileIDs)
+	above, err := pgx.CollectRows(rows, pgx.RowTo[int])
+	if err != nil {
+		return nil, fmt.Errorf("tv: read previewed files' quality: %w", err)
+	}
+	return above, nil
 }
 
 // airedOn is what a build of the channel would go on from: its slots, none of

@@ -330,7 +330,8 @@ The slot's file sets the slot's length, not the version every viewer gets.
 [Playing a tuned channel](../tv-api.md#playing-a-tuned-channel) says how the
 client and the server choose one. The schedule, the guide and tune don't change
 with the version played. A profile that may not play the slot's file itself, by
-library or quality ceiling, still sees unavailable time.
+library or quality ceiling, still sees unavailable time. The rule preview counts
+the programs a 1080p ceiling hides this way (`above_1080p_count`).
 
 A start body that fails validation answers `422` on
 `POST /api/v2/playback/start`: an unknown `origin`, and `origin: "tv"` without
