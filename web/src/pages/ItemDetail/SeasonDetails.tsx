@@ -95,6 +95,7 @@ function SeasonInfo({
       ? {
           content_id: firstUnwatched.content_id,
           title: firstUnwatched.title,
+          episode_number: firstUnwatched.episode_number,
           subtitle: episodeSubtitle(
             item.episode_labels,
             firstUnwatched.air_date,

@@ -545,7 +545,7 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 	if limit <= 0 {
 		limit = 20
 	}
-	continueType := ContinueTypeFromConfig(resolved.Config)
+	scope := continueProgressScope{kind: ContinueTypeFromConfig(resolved.Config), itemTypes: resolved.ResumeItemTypes}
 
 	cfgFilters := ParseConfigFilters(resolved.Config)
 	configLibraryIDs := cfgFilters.LibraryIDs()
@@ -570,8 +570,8 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 	// watch-progress store, so reading sections pull from that table and skip
 	// the next-up handling below. In-progress chapters of one manga collapse
 	// to one card while paging, as episodes do.
-	if continueType == ContinueTypeReading {
-		orderedItems, err = f.collectContinueProgressItems(ctx, store, profileID, dismissals, catalog.DroppedSeriesSet{}, continueType, effectiveLibID, effectiveLibraryIDs, filter, limit, true, orderedItems, itemMeta, completedCache,
+	if scope.kind == ContinueTypeReading {
+		orderedItems, err = f.collectContinueProgressItems(ctx, store, profileID, dismissals, catalog.DroppedSeriesSet{}, scope, effectiveLibID, effectiveLibraryIDs, filter, limit, true, orderedItems, itemMeta, completedCache,
 			func(pageLimit, offset int) ([]userstore.WatchProgress, error) {
 				entries, err := f.listEbookContinueWatchingProgress(ctx, userID, profileID, pageLimit, offset)
 				if err != nil {
@@ -590,7 +590,7 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 		}, nil
 	}
 
-	combined := ContinueTypeAllowsNextUp(continueType) && !resolved.SuppressNextUp &&
+	combined := ContinueTypeAllowsNextUp(scope.kind) && !resolved.SuppressNextUp &&
 		NextUpMode(ctx, store, f.AdminDefaults, profileID) == NextUpModeCombined
 
 	// Home rows show one card per series, separate or combined with next up.
@@ -599,10 +599,10 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 	// Only an episode belongs to a dropped series, so a row that never shows
 	// episodes (Continue Listening) skips reading the drops.
 	var dropped catalog.DroppedSeriesSet
-	if ContinueTypeMatchesItem(continueType, "episode") {
+	if scope.matches("episode") {
 		dropped = f.activeDroppedSeries(ctx, userID, profileID)
 	}
-	orderedItems, err = f.collectContinueProgressItems(ctx, store, profileID, dismissals, dropped, continueType, effectiveLibID, effectiveLibraryIDs, filter, limit, collapseSeries, orderedItems, itemMeta, completedCache,
+	orderedItems, err = f.collectContinueProgressItems(ctx, store, profileID, dismissals, dropped, scope, effectiveLibID, effectiveLibraryIDs, filter, limit, collapseSeries, orderedItems, itemMeta, completedCache,
 		func(pageLimit, offset int) ([]userstore.WatchProgress, error) {
 			entries, err := store.ListProgress(ctx, profileID, "in_progress", pageLimit, offset)
 			if err != nil {
@@ -657,6 +657,15 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 	}, nil
 }
 
+type continueProgressScope struct {
+	kind      ContinueType
+	itemTypes map[string]bool
+}
+
+func (s continueProgressScope) matches(itemType string) bool {
+	return ContinueTypeMatchesItem(s.kind, itemType) && (len(s.itemTypes) == 0 || s.itemTypes[itemType])
+}
+
 // collectContinueProgressItems pages through in-progress entries from
 // listPage, drops dismissed entries and episodes of dropped series, resolves
 // the remainder to media items,
@@ -672,7 +681,7 @@ func (f *Fetcher) collectContinueProgressItems(
 	profileID string,
 	dismissals catalog.HomeDismissalIndex,
 	dropped catalog.DroppedSeriesSet,
-	continueType ContinueType,
+	scope continueProgressScope,
 	libraryID *int,
 	libraryIDs []int,
 	filter catalog.AccessFilter,
@@ -711,12 +720,12 @@ func (f *Fetcher) collectContinueProgressItems(
 			progressEntries = filtered
 		}
 
-		pageItems, pageMeta, err := f.fetchContinueProgressItems(ctx, store, profileID, progressEntries, continueType, libraryID, libraryIDs, filter, completedCache)
+		pageItems, pageMeta, err := f.fetchContinueProgressItems(ctx, store, profileID, progressEntries, scope, libraryID, libraryIDs, filter, completedCache)
 		if err != nil {
 			return nil, err
 		}
 		maps.Copy(itemMeta, pageMeta)
-		if continueType == ContinueTypeReading {
+		if scope.kind == ContinueTypeReading {
 			// Manga chapters are ebooks; link each to its series so the
 			// collapse below groups them like a series' episodes.
 			f.applyMangaChapterSeriesMeta(ctx, pageItems, itemMeta)
@@ -836,7 +845,7 @@ const (
 	continueProgressMaxScanned = 1000
 )
 
-func (f *Fetcher) fetchContinueProgressItems(ctx context.Context, store userstore.UserStore, profileID string, entries []userstore.WatchProgress, continueType ContinueType, libraryID *int, libraryIDs []int, filter catalog.AccessFilter, completedCache *catalog.CompletedProgressCache) ([]*models.MediaItem, map[string]SectionItemMeta, error) {
+func (f *Fetcher) fetchContinueProgressItems(ctx context.Context, store userstore.UserStore, profileID string, entries []userstore.WatchProgress, scope continueProgressScope, libraryID *int, libraryIDs []int, filter catalog.AccessFilter, completedCache *catalog.CompletedProgressCache) ([]*models.MediaItem, map[string]SectionItemMeta, error) {
 	if len(entries) == 0 {
 		return nil, map[string]SectionItemMeta{}, nil
 	}
@@ -868,7 +877,7 @@ func (f *Fetcher) fetchContinueProgressItems(ctx context.Context, store userstor
 	hasEpisodeEntries := false
 	for _, entry := range entries {
 		item, ok := itemByID[entry.MediaItemID]
-		if !ok || !ContinueTypeMatchesItem(continueType, item.Type) {
+		if !ok || !scope.matches(item.Type) {
 			continue
 		}
 		if item.Type == "episode" {
@@ -876,7 +885,7 @@ func (f *Fetcher) fetchContinueProgressItems(ctx context.Context, store userstor
 		}
 		matchingEntries = append(matchingEntries, entry)
 	}
-	if ContinueTypeAllowsNextUp(continueType) && hasEpisodeEntries {
+	if ContinueTypeAllowsNextUp(scope.kind) && hasEpisodeEntries {
 		supersededEpisodeProgress, err := f.progressFilter.SupersededEpisodeProgressIDsCached(ctx, store, profileID, matchingEntries, completedCache)
 		if err != nil {
 			return nil, nil, err

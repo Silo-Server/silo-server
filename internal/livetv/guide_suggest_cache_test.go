@@ -157,6 +157,38 @@ func TestGuideNamesStayWithinTheirBound(t *testing.T) {
 	}
 }
 
+// Each pair fits its pre-index budget. The numeric alias saves enough for
+// the bucket offsets alone, so the final check must count the candidates too.
+func TestGuideIndexPreservesNameSuggestionsAtTheCacheLimit(t *testing.T) {
+	for _, tc := range []struct {
+		format      string
+		numberAlias bool
+		budget      int64
+	}{
+		{"The Alpha TV Network %05d", false, 41 << 10},
+		{"The %05d Alpha TV Network", false, 41 << 10},
+		{"%05d Alpha", true, 48 << 10},
+	} {
+		shelf := newGuideShelf()
+		guides := []GuideSource{shelf.shelfGuide("a", 31, 1), shelf.shelfGuide("b", 31, 1)}
+		for _, channels := range shelf.listed {
+			for i := range channels {
+				channels[i].DisplayNames = []string{fmt.Sprintf(tc.format, i)}
+				if tc.numberAlias {
+					channels[i].DisplayNames = append(channels[i].DisplayNames, fmt.Sprintf("%05d", i))
+				}
+			}
+		}
+		beacon := strings.Replace(fmt.Sprintf(tc.format, 31), "Alpha", "Beacon", 1)
+		shelf.listed["b"][31].DisplayNames[0] = beacon
+		cache := &GuideNamesCache{MaxBytes: tc.budget}
+		got, err := cache.Suggest(t.Context(), MappableChannel{Name: beacon + " HD"}, guides, 5, shelf)
+		if err != nil || got.Partial || !slices.Equal(suggestKeys(got.Items), []string{"b/b-zed.test:similar"}) {
+			t.Errorf("%q: got %+v, %v; want the second guide's similar name", beacon, got, err)
+		}
+	}
+}
+
 // One guide source's names are built at a time in the whole cache, however
 // many requests ask for different ones at once.
 func TestOneGuideIsBuiltAtATime(t *testing.T) {

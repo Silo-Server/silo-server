@@ -48,6 +48,7 @@
  */
 import type { TVLiveEndReason, TVLiveSession } from "@/api/v2/tvLive";
 
+import { nextReadMs, readStarting } from "./heldRead";
 import { NO_STALLS, type Stalled, withStall } from "./liveRefill";
 import {
   type Flight,
@@ -65,7 +66,6 @@ import {
   RESTARTS,
   START_DEADLINE_MS,
   START_GIVE_UP_MS,
-  START_POLL_MS,
   SUSPENDED_CHECK_MS,
   type Timer,
   UNAVAILABLE_GIVE_UP_MS,
@@ -491,7 +491,7 @@ export class LiveSessionController {
       this.refuse(channelId, notStarting(this.deps.now(), this.unavailableFailures), mine.hevc);
       return;
     }
-    this.timers.poll = setTimeout(() => this.readAgain(mine), START_POLL_MS);
+    this.timers.poll = setTimeout(() => this.readAgain(mine), nextReadMs(this.deps, mine));
   }
 
   /** Reads a session that is not ready, now: a read that is waiting, or on its way, is not heard. */
@@ -503,16 +503,14 @@ export class LiveSessionController {
       generation === this.generation &&
       read === mine.reads &&
       (mine === this.opening || mine === this.held);
-    this.deps.read(mine.session.id).then(
+    readStarting(this.deps, mine).then(
       (next) => {
         if (!current()) return;
         mine.session = next;
         this.follow(mine);
       },
-      () => {
-        // A read that failed in passing is made again; the give-up time still counts.
-        if (current()) this.follow(mine);
-      },
+      // A read that failed in passing is made again; the give-up time still counts.
+      () => current() && this.follow(mine),
     );
   }
 
@@ -613,6 +611,7 @@ export class LiveSessionController {
   private drop(mine: Held | null) {
     if (mine?.heartbeat) clearTimeout(mine.heartbeat);
     if (mine) mine.heartbeat = null;
+    mine?.reading?.abort();
   }
 
   private async beat(mine: Held) {

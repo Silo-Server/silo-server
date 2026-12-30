@@ -266,6 +266,7 @@ func (s *tsSource) block(discontinuity bool) []byte {
 // "heavy" converts HDR at half the speed while another fake runs, and all else
 // fast.
 // "wornhw" is a GPU that works for one start, and a CPU that is "late".
+// "through" writes what it reads.
 const (
 	fakeEnv     = "SILO_HLS_TEST_FAKE_FFMPEG"
 	fakePIDsEnv = "SILO_HLS_TEST_FAKE_PIDS"
@@ -299,6 +300,7 @@ func TestMain(m *testing.M) {
 func runFakeFFmpeg(args []string) int {
 	out := args[len(args)-1]
 	dir := filepath.Dir(out)
+	stream := fakeStream{to: os.Stdout}
 	fakeLogf("start, mode %q, writing %s", os.Getenv(fakeModeEnv), out)
 	earlier, _ := os.ReadFile(os.Getenv(fakePIDsEnv))
 	firstStart := len(bytes.TrimSpace(earlier)) == 0
@@ -311,6 +313,10 @@ func runFakeFFmpeg(args []string) int {
 		fmt.Fprintln(os.Stderr, "Error opening input http://203.0.113.9/secret: Invalid data found when processing input")
 		fmt.Fprintln(os.Stderr, "Invalid data found when processing input")
 		return 1
+	case "through":
+		// What it reads is a stream FFmpeg could have written.
+		_, _ = io.Copy(os.Stdout, os.Stdin)
+		return 0
 	case "stall":
 		_, _ = io.Copy(io.Discard, os.Stdin)
 		return 0
@@ -350,6 +356,13 @@ func runFakeFFmpeg(args []string) int {
 		if mode == "heavy" && hdr && othersRun() {
 			time.Sleep(200 * time.Millisecond) //nolint:forbidigo // as above
 		}
+		if out == ffmpegOutput {
+			if err := stream.segment(buf[:read], fakeSeconds(mode, args, n, firstStart)); err != nil {
+				return 1
+			}
+			fakeLogf("segment %d, %d bytes, read %v", n, read, err)
+			continue
+		}
 		name := fmt.Sprintf("seg_%06d.ts", n)
 		if err := os.WriteFile(filepath.Join(dir, name+".tmp"), buf[:read], 0o600); err != nil {
 			return 1
@@ -360,27 +373,8 @@ func runFakeFFmpeg(args []string) int {
 		var b bytes.Buffer
 		b.WriteString("#EXTM3U\n#EXT-X-TARGETDURATION:4\n")
 		for i := max(1, n-9); i <= n; i++ {
-			// Each segment as long as -hls_time asks, as FFmpeg cuts them.
-			duration := 4.0
-			if at := slices.Index(args, "-hls_time"); at >= 0 && at+1 < len(args) {
-				duration, _ = strconv.ParseFloat(args[at+1], 64)
-			}
-			if mode == "huge" {
-				duration = 100000
-			}
-			if mode == "sixes" {
-				duration = 6
-			}
-			if slices.Contains([]string{"tenths", "late", "tires", "room", "wornhw", "heavy"}, mode) {
-				duration = 0.1
-			}
-			if mode == "wider" && !firstStart {
-				duration = 4
-			}
-			if (mode == "long" && i == 3) || (mode == "sixes" && i%3 == 0) {
-				duration = 12
-			}
-			fmt.Fprintf(&b, "#EXTINF:%.6f,\n#EXT-X-PROGRAM-DATE-TIME:2026-12-07T10:00:%02d.000+0000\nseg_%06d.ts\n", duration, i%60, i)
+			fmt.Fprintf(&b, "#EXTINF:%.6f,\n#EXT-X-PROGRAM-DATE-TIME:2026-12-07T10:00:%02d.000+0000\nseg_%06d.ts\n",
+				fakeSeconds(mode, args, i, firstStart), i%60, i)
 		}
 		if err := os.WriteFile(out+".tmp", b.Bytes(), 0o600); err != nil {
 			return 1
@@ -391,6 +385,80 @@ func runFakeFFmpeg(args []string) int {
 		}
 		fakeLogf("segment %d, %d bytes, read %v", n, read, err)
 	}
+}
+
+// tenthModes are the modes whose segments last a tenth of a second.
+var tenthModes = []string{"tenths", "late", "tires", "room", "wornhw", "heavy"}
+
+// fakeSeconds is how long the fake's n-th segment lasts: as long as -hls_time
+// asks, or a cutter cuts at, unless its mode says otherwise.
+func fakeSeconds(mode string, args []string, n int, firstStart bool) float64 {
+	seconds := float64(copyCut)
+	if at := slices.Index(args, "-hls_time"); at >= 0 && at+1 < len(args) {
+		seconds, _ = strconv.ParseFloat(args[at+1], 64)
+	}
+	switch {
+	case mode == "huge":
+		seconds = 20000
+	case mode == "sixes":
+		seconds = 6
+	case slices.Contains(tenthModes, mode):
+		seconds = 0.1
+	case mode == "wider" && !firstStart:
+		seconds = 4
+	}
+	if (mode == "long" && n == 3) || (mode == "sixes" && n%3 == 0) {
+		seconds = 12
+	}
+	return seconds
+}
+
+// fakeStream is the fake's output as FFmpeg writes a transport stream: each
+// segment's input as it came, behind a keyframe that says when it is shown. The
+// next one's keyframe follows at once, so a segment is over when it is written.
+type fakeStream struct {
+	to     io.Writer
+	shown  int64
+	tables []byte
+}
+
+func (s *fakeStream) segment(input []byte, seconds float64) error {
+	// The program is the input's, as it is mapped.
+	for off := 0; off+376 <= len(input); off += 188 {
+		if startsWithPAT(input[off:]) {
+			s.tables = bytes.Clone(input[off : off+376])
+			break
+		}
+	}
+	if s.tables == nil {
+		s.tables = append(patPacket(), pmtPacket(h264Program())...)
+	}
+	var b bytes.Buffer
+	if s.shown == 0 {
+		s.shown = pcrHz
+		b.Write(s.tables)
+		b.Write(fakeKeyframe(s.shown))
+	}
+	b.Write(input[:len(input)-len(input)%188])
+	s.shown += int64(seconds * pcrHz)
+	b.Write(s.tables)
+	b.Write(fakeKeyframe(s.shown))
+	_, err := s.to.Write(b.Bytes())
+	return err
+}
+
+// fakeKeyframe is the packet a keyframe begins with, with nothing of its picture.
+func fakeKeyframe(shown int64) []byte {
+	return tsPacket(testVideoPID, true, []byte{0x40}, pesHeader(shown, shown))
+}
+
+// pesHeader begins a picture's packet unit.
+func pesHeader(shown, decoded int64) []byte {
+	stamp := func(mark byte, t int64) []byte {
+		t &= pcrWrap - 1
+		return []byte{mark<<4 | byte(t>>29)&0x0E | 1, byte(t >> 22), byte(t>>14) | 1, byte(t >> 7), byte(t<<1) | 1}
+	}
+	return slices.Concat([]byte{0, 0, 1, 0xE0, 0, 0, 0x80, 0xC0, 10}, stamp(3, shown), stamp(1, decoded))
 }
 
 // othersRun reports a fake that runs beside this one.
@@ -423,6 +491,11 @@ func useFakeFFmpeg(t *testing.T, mode string) fakeFFmpeg {
 	t.Setenv(fakeEnv, "1")
 	t.Setenv(fakePIDsEnv, f.pids)
 	t.Setenv(fakeModeEnv, mode)
+	if slices.Contains(tenthModes, mode) {
+		old := cutEvery
+		cutEvery = 0.1
+		t.Cleanup(func() { cutEvery = old })
+	}
 	f.log = filepath.Join(t.TempDir(), "fake.log")
 	t.Setenv(fakeLogEnv, f.log)
 	return f

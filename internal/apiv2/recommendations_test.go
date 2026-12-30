@@ -92,7 +92,7 @@ func (f *fakeRecommendations) SimilarUsersCards(_ context.Context, _ int, _ stri
 	return f.cards(limit)
 }
 
-func (f *fakeRecommendations) TasteProfile(_ context.Context, _ int, _ string) recommendations.TasteProfileSummary {
+func (f *fakeRecommendations) TasteProfile(context.Context, int, string, catalogpkg.AccessFilter) recommendations.TasteProfileSummary {
 	return recommendations.TasteProfileSummary{TopGenres: []string{"Crime", "Thriller"}, FavoriteDirectors: []string{"Michael Mann"}, SignalCounts: map[string]int{"rated": 4, "favorited": 2}, UpdatedAt: "2026-01-02T03:04:05Z"}
 }
 

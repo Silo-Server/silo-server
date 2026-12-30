@@ -526,21 +526,21 @@ func (d *Dependencies) CurrentConfig() *config.Config {
 	return d.Config
 }
 
-// watchCompanionEnabled reads the live watch_companion.enabled setting.
-func (d *Dependencies) watchCompanionEnabled() bool {
+// understoryEnabled reads the live understory.enabled setting.
+func (d *Dependencies) understoryEnabled() bool {
 	cfg := d.CurrentConfig()
-	return cfg != nil && cfg.WatchCompanion.Enabled
+	return cfg != nil && cfg.Understory.Enabled
 }
 
-// storedWatchCompanionEnabled reads watch_companion.enabled from the database.
+// storedUnderstoryEnabled reads understory.enabled from the database.
 // The live config trails a save until it reloads, up to a minute on a node that
 // missed the event, and nothing may be sent once the admin has turned it off.
 // No environment variable sets the key, so the row alone decides.
-func storedWatchCompanionEnabled(settings interface {
+func storedUnderstoryEnabled(settings interface {
 	Get(ctx context.Context, key string) (string, error)
 }) func(ctx context.Context) (bool, error) {
 	return func(ctx context.Context) (bool, error) {
-		value, err := settings.Get(ctx, config.WatchCompanionEnabledSettingKey)
+		value, err := settings.Get(ctx, config.UnderstoryEnabledSettingKey)
 		if err != nil || value == "" {
 			return false, err
 		}
@@ -2391,7 +2391,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 
 	// Dialogue transcripts are built, stored and read only when a viewer asks,
-	// and the v2 operations answer 409 while watch_companion.enabled is off. The
+	// and the v2 operations answer 409 while understory.enabled is off. The
 	// services exist either way, so the setting takes effect without a restart.
 	dialogueWired := false
 	var (
@@ -2468,8 +2468,8 @@ func newChiRouter(deps Dependencies) chi.Router {
 			Status:      dialogueStore,
 			Sources:     dialogueLister,
 			Transcripts: dialogueService,
-			Chat:        aiClient,
-			Consent:     companion.Consent{Enabled: storedWatchCompanionEnabled(settingsRepo), Libraries: deps.FolderRepo, Files: deps.FileRepo},
+			Chat:        newCompanionChat(aiClient, chatGPT),
+			Consent:     companion.Consent{Enabled: storedUnderstoryEnabled(settingsRepo), Libraries: deps.FolderRepo, Files: deps.FileRepo},
 			Slots:       companion.NewSlots(deps.AppContext, aiSem),
 			Payloads:    dialogueStore,
 			Freshness:   dialogueLister,
@@ -3941,7 +3941,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 	if catalogResourceHandler != nil {
 		v2deps.CatalogItems = catalogResourceHandler
 	}
-	v2deps.WatchCompanionEnabled = deps.watchCompanionEnabled
+	v2deps.UnderstoryEnabled = deps.understoryEnabled
 	if dialogueWired {
 		v2deps.WatchCompanion = catalogResourceHandler
 		if watchCompanionHandler != nil {
@@ -4720,6 +4720,28 @@ func llmConfigFromServer(cfg *config.Config) llm.Config {
 		ASRAPIKey:       cfg.AI.ASRAPIKey,
 		ASRModel:        cfg.AI.ASRModel,
 	}
+}
+
+// companionChat is the shared AI client asked with Understory's own
+// text model, when an administrator has set one. A call pinned with
+// llm.WithTextConfig keeps the settings it was pinned to.
+type companionChat struct {
+	*llm.Client
+	textConfig func(context.Context) (llm.Config, error)
+}
+
+func newCompanionChat(client *llm.Client, settings *chatgpt.Service) companion.Chat {
+	if settings == nil {
+		return client
+	}
+	return companionChat{Client: client, textConfig: settings.UnderstoryTextConfig}
+}
+
+// TextConfig bounds the settings read as the shared client does.
+func (c companionChat) TextConfig(ctx context.Context) (llm.Config, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return c.textConfig(ctx)
 }
 
 // effectiveSubtitleAIConfig derives the subtitle AI service config from the server config.

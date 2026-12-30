@@ -84,3 +84,44 @@ func TestMatchLinkRefusedAfterRetitleDB(t *testing.T) {
 		})
 	}
 }
+
+// A complete refresh takes its ownership snapshot before unlinking files.
+// If a restore commits in between, a retry must see and remove its membership.
+func TestClearSeriesDuringMembershipRestoreDB(t *testing.T) {
+	ctx := t.Context()
+	pool := newScannerTestPool(t)
+	id := strconv.FormatInt(time.Now().UnixNano(), 10)
+	folder := seedDeadRootTestFolder(t, pool, "series", "clear-"+id)
+	series, episode := seedRelinkItem(t, pool, "series", id)
+	path := filepath.Join(t.TempDir(), "episode.mkv")
+	if _, err := pool.Exec(ctx, `INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path)
+		VALUES($1,$2,$3,$4)`, series, episode, folder, path); err != nil {
+		t.Fatal(err)
+	}
+	restore, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = restore.Rollback(ctx) }()
+	if _, err := restore.Exec(ctx, "INSERT INTO episode_libraries(episode_id,media_folder_id) VALUES($1,$2)", episode, folder); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- NewFileRepository(pool).ClearSeriesForRefresh(ctx, folder, path, "", series, "refresh")
+	}()
+	waitForBlockedBy(t, pool, backendPID(t, restore))
+	if err := restore.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	var cleared bool
+	if err := pool.QueryRow(ctx, `
+		SELECT episode_id IS NULL AND content_id IS NULL AND
+			NOT EXISTS (SELECT FROM episode_libraries WHERE episode_id=$2)
+		FROM media_files WHERE file_path=$1`, path, episode).Scan(&cleared); err != nil || !cleared {
+		t.Fatalf("file or restored membership still linked after refresh: %v", err)
+	}
+}

@@ -28,8 +28,8 @@ const (
 	SettingDetectCredits = "markers.detect_credits"
 	// SettingShareByDefault lets a provider whose manifest declares
 	// default_contribute_enabled start with contribution on. Only an explicit
-	// true does: the setup wizard saves the admin's choice, and a new server
-	// that skipped it shares nothing by default.
+	// true does. Setup doesn't ask, so a new server shares nothing until its
+	// admin turns sharing on for a provider.
 	SettingShareByDefault = "markers.share_by_default"
 )
 

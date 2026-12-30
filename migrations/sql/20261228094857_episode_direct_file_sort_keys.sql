@@ -1,21 +1,31 @@
 -- +goose Up
+-- Take a fresh snapshot for the backfill after draining writers, even
+-- when the database default would keep the lock loop's first snapshot.
+SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+
 -- A trigger can be inside the old refresh before it takes its first entry
 -- lock. Drain writes to all four trigger sources before locking the entries
 -- so the backfill sees their commits. Scans touch the sources in different
 -- orders. On contention the exception block releases the whole partial set
--- before retrying, with the migration deadline bounding the loop.
+-- before retrying. Report only lock acquisition failures as SL723 so
+-- startup can leave the optimization pending without hiding DDL errors.
 -- +goose StatementBegin
 DO $$
 DECLARE
     previous_timeout text := current_setting('lock_timeout');
+    deadline timestamptz := clock_timestamp() + interval '1 second';
 BEGIN
     LOOP
         BEGIN
             SET LOCAL lock_timeout = '100ms';
-            LOCK TABLE public.media_files, public.episodes, public.episode_libraries, public.media_items IN SHARE MODE;
+            LOCK TABLE public.media_files, public.episodes, public.media_items IN SHARE MODE;
+            LOCK TABLE public.episode_libraries IN SHARE ROW EXCLUSIVE MODE;
             LOCK TABLE public.episode_catalog_entries IN ACCESS EXCLUSIVE MODE;
             EXIT;
         EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
+            IF clock_timestamp() >= deadline THEN
+                RAISE EXCEPTION 'episode catalog tables are busy' USING ERRCODE = 'SL723';
+            END IF;
             PERFORM pg_sleep(0.05);
         END;
     END LOOP;
@@ -52,9 +62,7 @@ BEGIN
     -- Each pass locks the entry, then reads every input and writes. Each
     -- write to an input (episode, series, file, or membership) refreshes this
     -- entry in its own transaction, so the lock makes a refresh wait for one
-    -- in flight and then read what it committed. A missing entry has no row to
-    -- lock: when another session inserts it first, the INSERT below conflicts
-    -- and the pass starts over with the lock.
+    -- in flight and then read what it committed.
     LOOP
         PERFORM 1
         FROM public.episode_catalog_entries
@@ -62,6 +70,18 @@ BEGIN
           AND episode_id = p_episode_id
         FOR NO KEY UPDATE;
         locked := FOUND;
+
+        IF NOT locked THEN
+            -- A file edit and a restore can each miss the other's commit.
+            -- Either one may have a fixed snapshot, so even a READ COMMITTED
+            -- writer must publish a row version. A lock alone would let the
+            -- stale transaction commit instead of failing with 40001.
+            UPDATE public.episodes SET updated_at = updated_at WHERE content_id = p_episode_id;
+            IF EXISTS (SELECT 1 FROM public.episode_catalog_entries
+                       WHERE media_folder_id = p_media_folder_id AND episode_id = p_episode_id) THEN
+                CONTINUE;
+            END IF;
+        END IF;
 
         SELECT
             e.series_id,
@@ -172,12 +192,8 @@ BEGIN
             src.direct_bitrate := NULL;
         END IF;
 
-        -- Update an existing entry in place, and only when a stored value changed:
-        -- rewriting an unchanged entry still writes a new row version and an entry
-        -- in each of its indexes. Missing search documents still get rebuilt by the
-        -- BEFORE UPDATE trigger. An upsert fires the BEFORE INSERT trigger, which
-        -- rebuilds both search documents before ON CONFLICT discards them. The
-        -- two ROW comparisons must list every column the UPDATE assigns.
+        -- Only rewrite the projection and advance updated_at when a stored
+        -- value changes or the search trigger needs to rebuild a document.
         UPDATE public.episode_catalog_entries SET
             series_id = src.series_id,
             sort_key = src.sort_key,
@@ -238,30 +254,15 @@ BEGIN
             OR search_overview_vector IS NULL);
         EXIT WHEN FOUND;
 
-        -- The entry already holds these values.
-        PERFORM 1
-        FROM public.episode_catalog_entries
-        WHERE media_folder_id = p_media_folder_id
-          AND episode_id = p_episode_id
-          AND ROW(series_id, sort_key, title, added_at, episode_air_date, year, genres,
-                  studios, networks, countries, original_language, content_rating,
-                  content_rating_label, content_rating_age, advisory_age, status,
-                  runtime, rating_imdb, rating_tmdb, file_sort_override,
-                  direct_resolution_rank, direct_bitrate, max_resolution_rank,
-                  resolution_codes, max_bitrate, min_bitrate, has_hdr, has_non_hdr,
-                  has_dolby_vision, has_non_dolby_vision, audio_language_codes,
-                  subtitle_language_codes, episode_created_at)
-              IS NOT DISTINCT FROM ROW(src.series_id, src.sort_key, src.title, src.added_at,
-                  src.episode_air_date, src.year, src.genres, src.studios, src.networks,
-                  src.countries, src.original_language, src.content_rating,
-                  src.content_rating_label, src.content_rating_age, src.advisory_age,
-                  src.status, src.runtime, src.rating_imdb, src.rating_tmdb,
-                  src.file_sort_override, src.direct_resolution_rank, src.direct_bitrate,
-                  src.max_resolution_rank, src.resolution_codes, src.max_bitrate,
-                  src.min_bitrate, src.has_hdr, src.has_non_hdr, src.has_dolby_vision,
-                  src.has_non_dolby_vision, src.audio_language_codes,
-                  src.subtitle_language_codes, src.episode_created_at);
-        EXIT WHEN FOUND;
+        IF locked THEN
+            -- A change below the maximum can become visible when another
+            -- writer lowers the maximum. Publish a version even if the keys
+            -- still match, so an older snapshot fails at FOR NO KEY UPDATE
+            -- with 40001. Keep the timestamp and search documents intact.
+            UPDATE public.episode_catalog_entries SET updated_at = updated_at
+            WHERE media_folder_id = p_media_folder_id AND episode_id = p_episode_id;
+            RETURN;
+        END IF;
 
         INSERT INTO public.episode_catalog_entries (
             media_folder_id,
@@ -345,6 +346,113 @@ END;
 $$;
 -- +goose StatementEnd
 
+-- Reserve the episode before competing for the membership's unique key.
+-- A file writer can already hold the episode and insert the same link later
+-- in its transaction. Waiting for it after INSERT would deadlock.
+-- +goose StatementBegin
+CREATE FUNCTION public.reserve_episode_catalog_link() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    held_ids bigint[];
+    busy_file bigint;
+    waiting boolean;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM public.episode_catalog_entries
+                   WHERE media_folder_id = NEW.media_folder_id AND episode_id = NEW.episode_id) THEN
+        -- The first-seen trigger clears every held date after insertion.
+        SELECT array_agg(id ORDER BY id) INTO held_ids FROM public.media_files
+        WHERE episode_id = NEW.episode_id AND media_folder_id = NEW.media_folder_id
+          AND held_episode_first_seen_at IS NOT NULL;
+
+        IF held_ids IS NULL THEN
+            PERFORM 1 FROM public.episodes WHERE content_id = NEW.episode_id FOR NO KEY UPDATE;
+            RETURN NEW;
+        END IF;
+
+        -- A file editor may also insert this link. Never wait for its file
+        -- while holding another file or the episode. On contention the
+        -- exception block releases this attempt's locks. Wait only for the
+        -- busy row on the next pass, then try the whole set again.
+        LOOP
+            BEGIN
+                waiting := true;
+                IF busy_file IS NULL THEN
+                    PERFORM 1 FROM public.episodes WHERE content_id = NEW.episode_id FOR NO KEY UPDATE;
+                    waiting := false;
+                ELSE
+                    PERFORM 1 FROM public.media_files WHERE id = busy_file FOR NO KEY UPDATE;
+                    waiting := false;
+                    busy_file := NULL;
+                    PERFORM 1 FROM public.episodes WHERE content_id = NEW.episode_id FOR NO KEY UPDATE NOWAIT;
+                END IF;
+                FOREACH busy_file IN ARRAY held_ids LOOP
+                    PERFORM 1 FROM public.media_files WHERE id = busy_file FOR NO KEY UPDATE NOWAIT;
+                END LOOP;
+                EXIT;
+            EXCEPTION WHEN lock_not_available THEN
+                -- Respect lock_timeout on a blocking wait.
+                IF waiting THEN RAISE; END IF;
+            END;
+        END LOOP;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+-- +goose StatementEnd
+
+CREATE TRIGGER episode_catalog_reserve_link BEFORE INSERT ON public.episode_libraries
+FOR EACH ROW EXECUTE FUNCTION public.reserve_episode_catalog_link();
+
+-- A concurrent series edit enumerates only committed memberships. Lock
+-- parents after the entire batch of episodes, in the same order as the
+-- series air-date update. Only then take the refresh's input snapshot.
+-- +goose StatementBegin
+CREATE FUNCTION public.refresh_new_episode_catalog_links() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1 FROM public.media_items si
+    WHERE si.content_id IN (
+        SELECT e.series_id FROM new_links n JOIN public.episodes e ON e.content_id = n.episode_id
+    )
+    ORDER BY si.content_id FOR NO KEY UPDATE;
+
+    -- A series edit with an older snapshot cannot enumerate the new
+    -- membership. Publish a parent version so that edit has to retry.
+    UPDATE public.media_items SET updated_at = updated_at
+    WHERE content_id IN (
+        SELECT e.series_id FROM new_links n JOIN public.episodes e ON e.content_id = n.episode_id
+    );
+
+    PERFORM public.refresh_episode_catalog_entry(n.episode_id, n.media_folder_id)
+    FROM new_links n;
+    RETURN NULL;
+END;
+$$;
+-- +goose StatementEnd
+
+CREATE OR REPLACE TRIGGER trg_episode_catalog_entries_episode_libraries AFTER UPDATE OR DELETE ON public.episode_libraries
+FOR EACH ROW EXECUTE FUNCTION public.episode_catalog_entries_episode_libraries_trigger();
+CREATE TRIGGER episode_catalog_new_links AFTER INSERT ON public.episode_libraries
+REFERENCING NEW TABLE AS new_links FOR EACH STATEMENT EXECUTE FUNCTION public.refresh_new_episode_catalog_links();
+
+-- Before this migration a membership restored alongside a metadata edit
+-- could keep the old title, series or filters. Refresh only mismatches
+-- before the cursor starts relying on those columns.
+SELECT public.refresh_episode_catalog_entry(c.episode_id, c.media_folder_id)
+FROM public.episode_catalog_entries c
+JOIN public.episodes e ON e.content_id = c.episode_id
+JOIN public.media_items si ON si.content_id = e.series_id
+WHERE ROW(c.series_id, c.sort_key, c.episode_air_date, c.episode_created_at, c.rating_imdb,
+          c.year, c.genres, c.studios, c.networks, c.countries, c.original_language,
+          c.content_rating, c.content_rating_age, c.advisory_age, c.status)
+      IS DISTINCT FROM
+      ROW(e.series_id,
+          LOWER(COALESCE(NULLIF(BTRIM(e.sort_title), ''), NULLIF(BTRIM(e.title), ''), 'Episode ' || e.episode_number::text)),
+          e.air_date, e.created_at, e.rating_imdb,
+          COALESCE(si.year, EXTRACT(YEAR FROM e.air_date)::integer, 0),
+          COALESCE(si.genres, '{}'::text[]), COALESCE(si.studios, '{}'::text[]),
+          COALESCE(si.networks, '{}'::text[]), COALESCE(si.countries, '{}'::text[]),
+          COALESCE(si.original_language, ''), COALESCE(si.content_rating, ''),
+          si.content_rating_age, si.advisory_age, COALESCE(NULLIF(BTRIM(si.status), ''), 'matched'));
+
 WITH files AS (
     SELECT media_folder_id, episode_id,
            MAX(public.episode_catalog_resolution_rank(resolution)) AS rank,
@@ -376,34 +484,6 @@ RETURNS bigint LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
 $$;
 -- +goose StatementEnd
 
-CREATE INDEX idx_episode_catalog_entries_direct_resolution
-ON public.episode_catalog_entries (
-    media_folder_id,
-    public.episode_catalog_file_order(CASE WHEN file_sort_override THEN direct_resolution_rank ELSE max_resolution_rank END, true),
-    sort_key, episode_id
-);
-
-CREATE INDEX idx_episode_catalog_entries_direct_bitrate
-ON public.episode_catalog_entries (
-    media_folder_id,
-    public.episode_catalog_file_order(CASE WHEN file_sort_override THEN direct_bitrate ELSE max_bitrate END, true),
-    sort_key, episode_id
-);
-
-CREATE INDEX idx_episode_catalog_entries_direct_resolution_asc
-ON public.episode_catalog_entries (
-    media_folder_id,
-    public.episode_catalog_file_order(CASE WHEN file_sort_override THEN direct_resolution_rank ELSE max_resolution_rank END, false),
-    sort_key, episode_id
-);
-
-CREATE INDEX idx_episode_catalog_entries_direct_bitrate_asc
-ON public.episode_catalog_entries (
-    media_folder_id,
-    public.episode_catalog_file_order(CASE WHEN file_sort_override THEN direct_bitrate ELSE max_bitrate END, false),
-    sort_key, episode_id
-);
-
 -- +goose Down
 -- Drain the same writers before removing columns their refresh can use.
 -- +goose StatementBegin
@@ -425,6 +505,13 @@ BEGIN
 END;
 $$;
 -- +goose StatementEnd
+
+DROP TRIGGER episode_catalog_new_links ON public.episode_libraries;
+DROP TRIGGER episode_catalog_reserve_link ON public.episode_libraries;
+DROP FUNCTION public.refresh_new_episode_catalog_links();
+DROP FUNCTION public.reserve_episode_catalog_link();
+CREATE OR REPLACE TRIGGER trg_episode_catalog_entries_episode_libraries AFTER INSERT OR UPDATE OR DELETE ON public.episode_libraries
+FOR EACH ROW EXECUTE FUNCTION public.episode_catalog_entries_episode_libraries_trigger();
 
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION public.refresh_episode_catalog_entry(p_episode_id text, p_media_folder_id integer)

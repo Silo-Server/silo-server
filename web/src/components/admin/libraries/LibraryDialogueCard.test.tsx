@@ -127,7 +127,7 @@ beforeEach(() => {
   setProfileToken("pin-a");
 });
 
-describe("Process dialogue card in the library editor", () => {
+describe("Understory card in the library editor", () => {
   // The consent switch must always be reachable for turning off: with no AI
   // provider set, a library that is on can still be switched off and saved.
   it("lets an admin turn the switch off when no AI provider is set", async () => {
@@ -135,7 +135,7 @@ describe("Process dialogue card in the library editor", () => {
     const user = userEvent.setup();
     renderEditor();
 
-    const dialogue = await screen.findByRole("switch", { name: "Process dialogue" });
+    const dialogue = await screen.findByRole("switch", { name: "Understory" });
     expect(dialogue).toBeEnabled();
     await user.click(dialogue);
     await user.click(screen.getByRole("button", { name: "Save" }));
@@ -182,7 +182,7 @@ describe("Process dialogue card in the library editor", () => {
       serve(capability, providers);
       renderEditor();
 
-      await screen.findByRole("switch", { name: "Process dialogue" });
+      await screen.findByRole("switch", { name: "Understory" });
       await waitFor(() =>
         expect(screen.queryByText(expected), "the card's description with Ask").not.toBeNull(),
       );
@@ -223,7 +223,7 @@ describe("Process dialogue card in the library editor", () => {
     await screen.findByText("Provider saved");
     await user.click(screen.getByRole("button", { name: "Open editor" }));
 
-    expect(await screen.findByText(/now Example Cloud/)).toBeInTheDocument();
+    expect(await screen.findByText(/questions to Example Cloud\./)).toBeInTheDocument();
     expect(screen.queryByText(/No text provider is set/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Set up a text provider/)).not.toBeInTheDocument();
   });
@@ -238,7 +238,7 @@ describe("Process dialogue card in the library editor", () => {
       serve({ state: "available", recaps: false, text_provider: textProvider });
       renderEditor({ ...movies, dialogue_processing_enabled: false });
 
-      expect(await screen.findByRole("switch", { name: "Process dialogue" })).toBeEnabled();
+      expect(await screen.findByRole("switch", { name: "Understory" })).toBeEnabled();
       expect(screen.getByText(/set in AI Services/)).toBeInTheDocument();
       expect(screen.queryByText(/No text provider is set/)).not.toBeInTheDocument();
       expect(screen.queryByText(/Set up a text provider/)).not.toBeInTheDocument();
@@ -260,7 +260,7 @@ describe("Process dialogue card in the library editor", () => {
       ),
     );
     await waitFor(() => expect(client.isFetching()).toBe(0));
-    expect(screen.queryByRole("switch", { name: "Process dialogue" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "Understory" })).not.toBeInTheDocument();
 
     await user.click(credits);
     await user.click(screen.getByRole("button", { name: "Save" }));

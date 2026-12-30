@@ -150,6 +150,7 @@ These are the protocol-v3 feature strings this server version advertises:
 | `progressive_range_refusal_v1` | Sent by the client in `deliveries.progressive.features` rather than `client_features`. The client reopens a progressive remux at its current position when the stream refuses a mid-stream range. Its `server_remux_progressive` URLs then carry `remux_range=refuse`, except one served by a proxy that does not advertise `remux_range_refusal_v1` (§4.1), and a GET whose `Range` starts past byte 0, or is a suffix range, answers `409` before the remux starts instead of streaming from the origin, which a browser would read again from byte zero ([playback API](../playback-api.md#delivery)) |
 | `surround_bitstream_conversion_v1` | Advertised only. A client whose exact audio evidence shows it would decode a surround track to PCM, while its sink validates E-AC-3 or AC-3 5.1 but not the source codec, may receive a copy-video `server_remux_hls` that converts the track to that codec (`decision_reason: surround_bitstream_conversion`, §11) |
 | `hls_transport_marker_v1` | Sent by the client in `deliveries.hls.features` rather than `client_features`. The client accepts `silo_transport` on the HLS URLs a plan publishes and follows the playlist's URIs as given; a request from a playlist a replan replaced then answers `404 playback_transport_superseded` instead of driving the new transport. Without it the URLs stay unmarked (§6, superseded transports) |
+| `hls_client_cache_v1` | Sent by the client in `deliveries.hls.features` rather than `client_features`. The client keeps the HLS segments it downloads. The server then asks for a keyframe plan on a copy remux regardless of `playback.copy_keyframe_playlist`, and plans a resume from the source's start so the whole title is one timeline (§5). Because the client cannot keep the bytes of `original_http` or `server_remux_progressive`, the server also chooses an HLS copy over either route when the copy converts only what that route would convert the same way. A copy of a source without a usable keyframe index resumes as it does without the feature |
 | `parallel_range_origin_v1` | The client sends it in `client_features`; the plan's `stream.parallel_range_url` may then name where to read the file's ranges over several connections (§4.2), unless the client also sends `header_authenticated_media_v1`. The client promises to use that URL exactly as given, adding no account token to it, and to read `stream.url` when the plan has none |
 | `paused_timeout_v1` | The client sends it in `client_features` and promises to leave the player, with its own notice, on `410 playback_session_paused_timeout`: the server ended the session because it stayed paused longer than the administrator allows (§6.3). A client without it gets `410 playback_session_ended` for the same end. Attempt-sticky |
 | `dv8_base_layer_compatibility_ids_v1` | The server honors `dv8_base_layer_compatibility_ids` on an `original_http` delivery, which limits `client_dv8_base_layer_fallback_v1` to the base-layer compatibility ids it names (§3). A server without it does not honor the list, and one whose delivery schema is closed rejects it as an unknown field, so a client sends the list only when this is advertised |
@@ -1440,7 +1441,8 @@ A copy remux the server plans from the source's keyframe index serves one
 complete VOD playlist instead (`#EXT-X-PLAYLIST-TYPE:VOD`, every segment and
 `#EXT-X-ENDLIST` from the first fetch). Every MPEG-TS copy of H.264 or HEVC
 asks for a plan; an fMP4 copy asks when `playback.copy_keyframe_playlist`, off
-by default, is on ([transcode node API](../transcode-node-api.md)). Its segments are
+by default, is on ([transcode node API](../transcode-node-api.md)) or the
+client's hls delivery lists `hls_client_cache_v1`. Its segments are
 cut at fixed keyframes, so FFmpeg can restart anywhere and still write the
 listed bytes. Once the executor reports that it serves the plan, the timeline
 says so:
@@ -1451,6 +1453,12 @@ says so:
 | Resume (origin > 0) | `seek_window_start_seconds` the origin and `seek_window_end_seconds` the origin plus the playlist's length, `can_seek_anywhere: false`, `seek_restoration: source_position`: a seek inside the window is local, one before the origin reanchors |
 | From the start, but the playlist is more than one segment shorter than the source (audio starts early or ends late) | The resume shape, with the window from 0 to the playlist's length |
 | Not planned | The open window above |
+
+With `hls_client_cache_v1`, a resume is planned from the source's start and takes
+the first or third row: the session begins at
+the source's start and the player seeks to `player_start`, where the executor
+restarts FFmpeg. If the executor reports no plan, the server stops that
+transport and starts an ordinary resume at the requested position.
 
 Both shapes need the playlist's length, which a transcode node reports as
 `keyframe_plan_seconds`; a copy on a node that predates the field keeps the
