@@ -77,9 +77,10 @@ const TIMER_TICK_MS = 30_000;
 // Schedule events that arrive within this long are answered by one tune.
 const EVENT_SETTLE_MS = 1_500;
 // A file that ends this close to the end of its slot is the ordinary case of
-// a slot as long as its file: the picture holds its last frame until the next
-// program, instead of a "nothing playing" card for a moment.
-const BETWEEN_GRACE_MS = 3_000;
+// a slot as long as its file, or of a version up to 5 seconds shorter: the
+// picture holds its last frame until the next program, instead of a "nothing
+// playing" card for a moment.
+const BETWEEN_GRACE_MS = 5_000 + SLOT_END_SLACK_MS;
 
 /** Seconds into the file where the channel is at `nowMs` on this device's clock. */
 export function livePositionSeconds(tune: OnAirTune, nowMs: number): number {

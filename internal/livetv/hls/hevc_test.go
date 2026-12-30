@@ -347,10 +347,16 @@ func TestRealFFmpegWaitsForASegmentThatCantBeRead(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			cmd := exec.CommandContext(t.Context(), ffmpeg, ffmpegArgs(plan, Encoder{Backend: BackendNone}, "", ep.number, ep.dir)...)
+			cmd := exec.CommandContext(t.Context(), ffmpeg, ffmpegArgs(plan, info, Encoder{Backend: BackendNone}, "", ep.number, ep.dir)...)
 			cmd.Stdin = bytes.NewReader(tc.stream)
-			if out, err := cmd.CombinedOutput(); err != nil {
-				t.Fatalf("%v\n%s", err, out)
+			made, err := cmd.Output()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ep.cut != nil {
+				if err := ep.cut.run(bytes.NewReader(made)); err != nil {
+					t.Fatal(err)
+				}
 			}
 			third := segmentFile(plan, 3)
 			whole, err := ep.root.ReadFile(third)
@@ -392,15 +398,123 @@ func TestRealFFmpegKeepsHEVCInStepWithItsSound(t *testing.T) {
 			if same := soundInStep(t, ffmpeg, ffprobe, r, stream); same < 100 {
 				t.Errorf("%d of the source's frames of sound are served", same)
 			}
-			// Players start with two or three segments, so they are not cut
-			// short, though there is a keyframe every second. The first can be:
-			// FFmpeg counts from the sound that was sent before it.
+			// The first segments are cut at each keyframe. Players that start with two
+			// or three wait for more when they are short.
 			r.mu.Lock()
 			defer r.mu.Unlock()
 			for _, seg := range r.cur.segs[1:] {
-				if seg.duration < copyCut-0.2 {
+				if seg.duration < openingCut-0.2 {
 					t.Errorf("%s is %.2f s long", seg.name, seg.duration)
 				}
+			}
+			select {
+			case <-r.ready:
+				if held := durationOf(r.cur.segs); held < 3800*time.Millisecond {
+					t.Errorf("players are told to begin on %s", held)
+				}
+			default:
+			}
+		})
+	}
+}
+
+// The first segment is cut early for the player that begins on one. The others are not
+// let in then, nor with a second as short: they would have little to go on.
+func TestRealFFmpegHEVCIsBegunOnWithItsFirstSegment(t *testing.T) {
+	ffmpeg, _ := requireFFmpeg(t)
+	stream := hevcStream(t, ffmpeg, "25", "12", "keyint=48:min-keyint=48:open-gop=0", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "2")
+	r, ring := startHEVC(t, ffmpeg, stream)
+	// The source stops at a keyframe. FFmpeg then has all segments but the one that ends there.
+	third, fourth := untilKeyframe(stream, 3), untilKeyframe(stream, 4)
+	segments := func() int {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return len(r.cur.segs)
+	}
+	writePaced(t, ring, stream[:third], 4, 8)
+	select {
+	case <-r.Opened():
+	case <-time.After(20 * time.Second):
+		t.Fatal("nobody can begin on the first segment")
+	}
+	if n := segments(); n != 1 || isClosed(r.Ready()) {
+		t.Fatalf("with %d segments, players that start with more are let in: %t; want one segment, and that they wait", n, isClosed(r.Ready()))
+	}
+	writePaced(t, ring, stream[third:fourth], 2, 8)
+	waitFor(t, "a second segment", func() bool { return segments() == 2 })
+	if isClosed(r.Ready()) {
+		t.Fatal("players that start with more are let in with less than a target duration")
+	}
+	writePaced(t, ring, stream[fourth:], 6, 8)
+	select {
+	case <-r.Ready():
+	case <-time.After(20 * time.Second):
+		t.Fatal("players that start with more still wait after twelve seconds")
+	}
+}
+
+// untilKeyframe is how much of a stream there is when its nth keyframe begins.
+func untilKeyframe(stream []byte, n int) int {
+	at := 0
+	for seen := 0; seen < n; at += 188 {
+		if beginsKeyframe(stream[at:]) {
+			seen++
+		}
+	}
+	return at
+}
+
+// beginsKeyframe reports whether a keyframe of FFmpeg's first video stream begins with a packet.
+func beginsKeyframe(pkt []byte) bool {
+	return int(pkt[1]&0x1F)<<8|int(pkt[2]) == 0x100 && pkt[3]&0x20 != 0 && pkt[4] > 0 && pkt[5]&0x40 != 0
+}
+
+// The first segments of a run are cut early, for a channel to be on screen sooner,
+// and those after them are longer. That is no reason to begin another epoch, which
+// costs every viewer their place.
+func TestRealFFmpegHEVCKeepsItsEpochWhenSegmentsGetLonger(t *testing.T) {
+	ffmpeg, _ := requireFFmpeg(t)
+	// Two gaps as wide, and then every fifth is wider.
+	uneven := keyframeTimes(60, func(i int) float64 {
+		if i%5 == 3 {
+			return 1.96
+		}
+		return 1
+	})
+	for name, tc := range map[string]struct {
+		seconds int
+		x265    string
+		args    []string
+		target  int
+	}{
+		"even keyframes":   {seconds: 40, x265: "keyint=32:min-keyint=32", target: 3},
+		"uneven keyframes": {seconds: 60, x265: "keyint=2000:min-keyint=1", args: []string{"-force_key_frames", uneven}, target: 4},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stream := hevcStream(t, ffmpeg, "25", strconv.Itoa(tc.seconds), tc.x265+":open-gop=0",
+				append([]string{"-s", "160x90", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "2"}, tc.args...)...)
+			r, ring := startHEVC(t, ffmpeg, stream)
+			go func() {
+				// From here on a player knows the target duration.
+				<-r.Ready()
+				if _, err := r.Playlist(t.Context(), r.Epoch(), time.Hour); err != nil {
+					t.Error(err)
+				}
+			}()
+			// The first segment is there before more of the keyframes is known.
+			third := untilKeyframe(stream, 3)
+			writePaced(t, ring, stream[:third], 2, 16)
+			<-r.Opened()
+			writePaced(t, ring, stream[third:], float64(tc.seconds-2), 16)
+			waitFor(t, "all of it", func() bool {
+				r.mu.Lock()
+				defer r.mu.Unlock()
+				return r.nextRun > 1 || r.cur != nil && r.cur.media > float64(tc.seconds-6)
+			})
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			if r.nextRun > 1 || r.cur.target != tc.target {
+				t.Errorf("run %d, with a target duration of %d s; want the first, and %d", r.nextRun, r.cur.target, tc.target)
 			}
 		})
 	}
@@ -1299,5 +1413,41 @@ func TestRealFFmpegToneMapsHDR(t *testing.T) {
 				t.Errorf("no brighter than a plain conversion: %d against %d of 255", mapped, plain)
 			}
 		})
+	}
+}
+
+// A player that begins on the first segment of an H.265 copy reads a playlist before
+// anybody knows how far apart the keyframes are. What it is told must not be what the
+// others are held to: a longer segment would begin the packager again for all of them.
+func TestRealFFmpegAnEarlyPlayerSettlesNoTarget(t *testing.T) {
+	ffmpeg, _ := requireFFmpeg(t)
+	stream := hevcStream(t, ffmpeg, "25", "17", "keyint=2000:min-keyint=1:open-gop=0",
+		"-s", "160x90", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "2", "-force_key_frames", "0,1,2,5,8,11,14")
+	r, ring := startHEVC(t, ffmpeg, stream)
+	early := make(chan string, 1)
+	go func() {
+		<-r.Opened()
+		out, _ := r.QuickPlaylist(t.Context(), r.Epoch(), 0, livetv.Await{})
+		// And it loads the segment.
+		_, _ = livetv.Session{Quick: true}.Listing(t.Context(), r, r.Epoch())
+		early <- string(out.Body)
+	}()
+	writePaced(t, ring, stream, 17, 3)
+	waitFor(t, "the last segments", func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return r.cur != nil && r.cur.media > 12
+	})
+	if body := <-early; !strings.Contains(body, "#EXT-X-TARGETDURATION:6\n") || !strings.Contains(body, "CAN-BLOCK-RELOAD=YES,HOLD-BACK=6.0\n") {
+		t.Errorf("it is told:\n%s", body)
+	}
+	late, err := r.QuickPlaylist(t.Context(), r.Epoch(), 0, livetv.Await{})
+	if err != nil || !strings.Contains(string(late.Body), "#EXT-X-TARGETDURATION:6\n") {
+		t.Errorf("the target duration changed: %v\n%s", err, late.Body)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.nextRun != 1 || r.cur.target < 3 {
+		t.Errorf("%d runs and a target duration of %d s, want 1 and room for 3", r.nextRun, r.cur.target)
 	}
 }

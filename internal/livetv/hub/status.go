@@ -96,6 +96,15 @@ func (h *Hub) SessionState(sessionID string) (livetv.IngestState, bool) {
 	return h.viewerStateLocked(in, in.viewers[sessionID]), true
 }
 
+// infoLocked is the stream as its outputs were planned from it, or as it was found
+// where none was.
+func (in *ingest) infoLocked() livetv.StreamInfo {
+	if in.info == (livetv.StreamInfo{}) {
+		return in.latest
+	}
+	return in.info
+}
+
 // Ingests lists what runs on this server, by ingest id.
 func (h *Hub) Ingests() []livetv.IngestStatus {
 	h.mu.Lock()
@@ -103,7 +112,7 @@ func (h *Hub) Ingests() []livetv.IngestStatus {
 	out := make([]livetv.IngestStatus, 0, len(h.byID))
 	for _, in := range h.byID {
 		out = append(out, livetv.IngestStatus{IngestID: in.id, ChannelID: in.channelID, SourceID: in.sourceID, State: in.stateLocked(),
-			StartedAt: in.claimedAt, Viewers: len(in.viewers), Info: in.info, Transcoding: in.encoder != nil, OwnerID: h.cfg.Owners.OwnerID()})
+			StartedAt: in.claimedAt, Viewers: len(in.viewers), Info: in.infoLocked(), Transcoding: in.encoder != nil, OwnerID: h.cfg.Owners.OwnerID()})
 	}
 	slices.SortFunc(out, func(a, b livetv.IngestStatus) int { return strings.Compare(a.IngestID, b.IngestID) })
 	return out

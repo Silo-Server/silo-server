@@ -289,6 +289,13 @@ type MetadataAIConfig struct {
 	OnView string
 }
 
+// UnderstoryConfig holds Understory's server switch.
+type UnderstoryConfig struct {
+	// Enabled offers Understory to viewers. Sending subtitle text to
+	// the AI provider also needs the library's own opt-in.
+	Enabled bool
+}
+
 // DownloadConfig holds server-wide download policy settings.
 type DownloadConfig struct {
 	Enabled              bool
@@ -386,6 +393,7 @@ type Config struct {
 	AI                   AIConfig
 	SubtitleAI           SubtitleAIConfig
 	MetadataAI           MetadataAIConfig
+	Understory           UnderstoryConfig
 	Download             DownloadConfig
 	Policy               PolicyConfig
 	ClientIP             ClientIPConfig

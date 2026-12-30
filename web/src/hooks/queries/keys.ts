@@ -64,6 +64,8 @@ export const itemKeys = {
 
 export const catalogKeys = {
   all: ["catalog"] as const,
+  onDeck: ["catalog", "on-deck"] as const,
+  onDeckDetail: (id: string) => [...catalogKeys.itemDetail(id), "on-deck"] as const,
   list: (params: CatalogParams) => ["catalog", "list", params] as const,
   filters: (params: Omit<CatalogParams, "limit">) => ["catalog", "filters", params] as const,
   allLetters: ["catalog", "letters"] as const,
@@ -449,6 +451,7 @@ export const adminKeys = {
     ["admin", "libraries", "metadataMatchQueue", libraryId] as const,
   filesystemBrowse: (path: string) => ["admin", "filesystem", "browse", path] as const,
   librarySkippedRoots: () => ["admin", "libraries", "skippedRoots"] as const,
+  unlinkedEpisodeFiles: () => ["admin", "libraries", "unlinkedEpisodeFiles"] as const,
   staleMediaIDs: () => ["admin", "libraries", "staleMediaIDs"] as const,
   jobs: (jobType?: string) => ["admin", "jobs", jobType] as const,
   catalogImportSources: () => ["admin", "catalog", "importSources"] as const,

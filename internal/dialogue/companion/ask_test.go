@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -252,6 +253,7 @@ type askHarness struct {
 	shelf    *askShelf
 	provider *askProvider
 	library  *libraryFake
+	off      atomic.Bool // the server's setting is off
 	client   *llm.Client
 	svc      *Service
 }
@@ -269,7 +271,7 @@ func newAskHarness(t *testing.T, shelf *askShelf, reply func(int, providerReques
 	h.client = llm.NewClient(llm.Config{BaseURL: "http://provider.test/v1", ChatModel: "fake-model"})
 	h.svc = NewService(Config{
 		Status: shelf, Transcripts: shelf, Payloads: shelf, Freshness: shelf, Chat: h.client,
-		Consent: Consent{Libraries: h.library, Files: filesFake{shelf.files}},
+		Consent: Consent{Enabled: func(context.Context) (bool, error) { return !h.off.Load(), nil }, Libraries: h.library, Files: filesFake{shelf.files}},
 		Slots:   NewSlots(t.Context(), make(chan struct{}, 4)),
 	})
 	h.svc.digestReads = shelf
@@ -278,7 +280,7 @@ func newAskHarness(t *testing.T, shelf *askShelf, reply func(int, providerReques
 
 // ask reads the playing file and asks, as the handler does.
 func (h *askHarness) ask(ctx context.Context, plan AskPlan, question string) (AskResult, error) {
-	playing, err := h.svc.AskPlaying(ctx, plan.playing.file, []string{"en"})
+	playing, err := h.svc.AskPlaying(ctx, catalog.DialogueFile{File: plan.playing.file}, []string{"en"})
 	if err != nil {
 		return AskResult{}, err
 	}
@@ -501,6 +503,11 @@ func TestAskConsentAcrossRetries(t *testing.T) {
 		message string
 	}{
 		{
+			"the server's setting is turned off",
+			func(h *askHarness) { h.off.Store(true) },
+			ErrLibraryOff, "turning the server's setting off did not stop the retry",
+		},
+		{
 			"the library is turned off",
 			func(h *askHarness) {
 				h.library.mu.Lock()
@@ -720,7 +727,7 @@ func TestAskPlayingStates(t *testing.T) {
 	t.Run("preparing", func(t *testing.T) {
 		s, plan := season(t, "preparing")
 		h := newAskHarness(t, s, citeLast)
-		got, err := h.svc.AskPlaying(t.Context(), plan.playing.file, []string{"en"})
+		got, err := h.svc.AskPlaying(t.Context(), catalog.DialogueFile{File: plan.playing.file}, []string{"en"})
 		if err != nil || got.Status != dialogue.FilePreparing || got.Language != "en" {
 			t.Fatalf("AskPlaying = %+v, %v; want preparing", got, err)
 		}
@@ -739,7 +746,7 @@ func TestAskPlayingStates(t *testing.T) {
 		t.Run(tc.state, func(t *testing.T) {
 			s, plan := season(t, tc.state)
 			h := newAskHarness(t, s, citeLast)
-			playing, err := h.svc.AskPlaying(t.Context(), plan.playing.file, []string{"en"})
+			playing, err := h.svc.AskPlaying(t.Context(), catalog.DialogueFile{File: plan.playing.file}, []string{"en"})
 			if err != nil {
 				t.Fatalf("AskPlaying: %v", err)
 			}
@@ -768,7 +775,7 @@ func TestAskPlayingStates(t *testing.T) {
 		s, plan := season(t, "")
 		s.busy = true
 		h := newAskHarness(t, s, citeLast)
-		if _, err := h.svc.AskPlaying(t.Context(), plan.playing.file, []string{"en"}); !errors.Is(err, dialogue.ErrBusy) {
+		if _, err := h.svc.AskPlaying(t.Context(), catalog.DialogueFile{File: plan.playing.file}, []string{"en"}); !errors.Is(err, dialogue.ErrBusy) {
 			t.Errorf("AskPlaying = %v, want dialogue.ErrBusy", err)
 		}
 	})

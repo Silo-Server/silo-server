@@ -3932,13 +3932,13 @@ func gpuBitmapSubtitleGraph(mainPrefix, subInput, subUpload, gpuOverlay, postTai
 	overlayTail := joinFilters(gpuOverlay, postTail)
 	if !fit {
 		if mainPrefix == "" {
-			return subInput + subUpload + "[sub];[0:v:0][sub]" + overlayTail + "[vout]"
+			return subInput + subUpload + "[sub];[0:V:0][sub]" + overlayTail + "[vout]"
 		}
-		return "[0:v:0]" + mainPrefix + "[vmain];" + subInput + subUpload + "[sub];[vmain][sub]" + overlayTail + "[vout]"
+		return "[0:V:0]" + mainPrefix + "[vmain];" + subInput + subUpload + "[sub];[vmain][sub]" + overlayTail + "[vout]"
 	}
-	mainSplit := "[0:v:0]split=3[bsmain][bsref1][bsref2];"
+	mainSplit := "[0:V:0]split=3[bsmain][bsref1][bsref2];"
 	if mainPrefix != "" {
-		mainSplit = "[0:v:0]" + mainPrefix + ",split=3[bsmain][bsref1][bsref2];"
+		mainSplit = "[0:V:0]" + mainPrefix + ",split=3[bsmain][bsref1][bsref2];"
 	}
 	mainPad, ownPicture := "[bsmain]", ""
 	if gpuOverlay == overlayCUDAFilter {
@@ -4033,12 +4033,12 @@ func joinFilters(filters ...string) string {
 // bitmapSubtitleGraph labels the main video [vmain] after filters, then
 // composites the subtitle and runs tail, ending at [vout]. An empty main chain
 // becomes null, so the composite always reads a labeled pad and a deinterlace
-// prepended to [0:v:0] still feeds it.
+// prepended to [0:V:0] still feeds it.
 func bitmapSubtitleGraph(opts TranscodeOpts, sub, filters, tail string) string {
 	if filters == "" {
 		filters = "null"
 	}
-	graph := "[0:v:0]" + filters + "[vmain];" + bitmapSubtitleComposite(opts, "[vmain]", sub)
+	graph := "[0:V:0]" + filters + "[vmain];" + bitmapSubtitleComposite(opts, "[vmain]", sub)
 	if tail != "" {
 		graph += "," + tail
 	}

@@ -27,6 +27,8 @@ type accountProvider struct {
 	// allows is how many streams the account allows at once: one unless
 	// set (under mu), as a tuner of two would.
 	allows int
+	// chunk is what a stream repeats, set before the first is opened.
+	chunk []byte
 
 	mu        sync.Mutex
 	active    map[int]context.CancelFunc
@@ -43,7 +45,7 @@ type accountProvider struct {
 func newAccountProvider(t *testing.T, refuseNewest bool) *accountProvider {
 	t.Helper()
 	p := &accountProvider{refuseNewest: refuseNewest, allows: 1, active: map[int]context.CancelFunc{}, byPath: map[string]int{}}
-	chunk := makeTS(tsStreamSpec{videoType: streamH264, sps: spsProgressive720(), padding: 20})
+	p.chunk = makeTS(tsStreamSpec{videoType: streamH264, sps: spsProgressive720(), padding: 20})
 	p.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p.mu.Lock()
 		p.dials++
@@ -80,7 +82,7 @@ func newAccountProvider(t *testing.T, refuseNewest bool) *accountProvider {
 		tick := time.NewTicker(40 * time.Millisecond)
 		defer tick.Stop()
 		for {
-			if _, err := w.Write(chunk); err != nil {
+			if _, err := w.Write(p.chunk); err != nil {
 				return
 			}
 			w.(http.Flusher).Flush()

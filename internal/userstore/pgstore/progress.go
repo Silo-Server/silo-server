@@ -1220,12 +1220,19 @@ func (s *PostgresUserStore) ListCompletedProgressSince(ctx context.Context, prof
 	return s.queryProgressRows(ctx, query, s.userID, profileID, nextSecond(since), nextSecond(until), limit)
 }
 
+// progressPageSecond is updated_at at the whole-second precision a progress
+// cursor carries. idx_uwp_profile_page_order indexes this expression; change
+// both together or every page sorts the whole profile. UTC is spelled out
+// because truncating a timestamptz depends on the session's time zone, which
+// an index expression cannot.
+const progressPageSecond = "date_trunc('second', updated_at AT TIME ZONE 'UTC')"
+
 // ListProgressPage pages by keyset. The column keeps microseconds but the
 // WatchProgress.UpdatedAt string the key is built from is whole seconds
 // (timeToString), so both the sort and the comparison run on
-// date_trunc('second', updated_at): the key then round-trips exactly and a
-// sub-second neighbor is never skipped or repeated. Ties within a second are
-// broken by media_item_id, which the primary key makes unique per profile.
+// progressPageSecond: the key then round-trips exactly and a sub-second
+// neighbor is never skipped or repeated. Ties within a second are broken by
+// media_item_id, which the primary key makes unique per profile.
 func (s *PostgresUserStore) ListProgressPage(ctx context.Context, profileID, status string, after *userstore.ProgressKey, limit int) ([]userstore.WatchProgress, error) {
 	args := []any{s.userID, profileID}
 	query := progressListSelect + progressStatusPredicate(status)
@@ -1236,12 +1243,12 @@ func (s *PostgresUserStore) ListProgressPage(ctx context.Context, profileID, sta
 		}
 		args = append(args, updatedAt, after.MediaItemID)
 		query += fmt.Sprintf(`
-		  AND (date_trunc('second', updated_at), media_item_id) < ($%d::timestamptz, $%d)`, len(args)-1, len(args))
+		  AND (%s, media_item_id) < ($%d::timestamptz AT TIME ZONE 'UTC', $%d)`, progressPageSecond, len(args)-1, len(args))
 	}
 	args = append(args, limit)
 	query += fmt.Sprintf(`
-		ORDER BY date_trunc('second', updated_at) DESC, media_item_id DESC
-		LIMIT $%d`, len(args))
+		ORDER BY %s DESC, media_item_id DESC
+		LIMIT $%d`, progressPageSecond, len(args))
 	return s.queryProgressRows(ctx, query, args...)
 }
 
@@ -2194,10 +2201,12 @@ func (s *PostgresUserStore) clearWatchedState(ctx context.Context, tx pgx.Tx, pr
 	return s.deleteClearedProgress(ctx, tx, profileID, mediaItemIDs)
 }
 
-// raiseHistoryCutoffs moves hidden_before to at, or past the newest play when
-// one is dated later, under the imported-history lock. A removal moves
-// removed_before with it. An unmark keeps the listing cutoff: a legacy NULL
-// becomes the old hidden_before it stood for, and a new row stores -infinity.
+// raiseHistoryCutoffs moves hidden_before to at, or past the newest play or
+// ebook position when one is dated later, under the imported-history lock. A
+// device whose clock runs ahead can date either one after at, and a removal
+// keeps the ebook position. A removal moves removed_before with it. An unmark
+// keeps the listing cutoff: a legacy NULL becomes the old hidden_before it
+// stood for, and a new row stores -infinity.
 // A removal returns each item's stored removed_before; an unmark returns nil.
 func (s *PostgresUserStore) raiseHistoryCutoffs(ctx context.Context, tx pgx.Tx, profileID string, mediaItemIDs []string, at time.Time, removal bool) (map[string]time.Time, error) {
 	if at.IsZero() {
@@ -2206,25 +2215,67 @@ func (s *PostgresUserStore) raiseHistoryCutoffs(ctx context.Context, tx pgx.Tx, 
 	if err := LockHistoryCutoff(ctx, tx, s.userID, profileID); err != nil {
 		return nil, err
 	}
+	// Snapshot the playback session IDs at the same time as the watermark.
+	// A concurrent file split can move a session while we wait for its row.
+	// Recheck the owner and session ID on update, not the now-changed item ID.
+	// Lock those IDs in the same order as a catalog move, before taking
+	// cutoff locks. Locking on the item itself would miss a moved play.
+	// A play still in progress has no log row yet. Remember its requested
+	// file in this snapshot too, using the actual removal time so a future
+	// import cannot hide later plays of a different title after a split.
 	rows, err := tx.Query(ctx, `
 		WITH target(media_item_id) AS (
 			SELECT unnest($3::text[])
 		),
+		removed_files AS (
+			INSERT INTO user_history_removed_files (user_id, profile_id, media_file_id, removed_before)
+			SELECT $1, $2, id, $4 FROM (
+				SELECT f.id FROM target t JOIN media_files f ON f.episode_id = t.media_item_id
+				-- A series and its episodes can select the same file. A new
+				-- episode link can also appear after target resolution.
+				UNION
+				SELECT f.id FROM target t JOIN media_files f ON f.content_id = t.media_item_id
+			) files WHERE $5::boolean
+			ON CONFLICT (user_id, profile_id, media_file_id) DO UPDATE SET
+				removed_before = GREATEST(user_history_removed_files.removed_before, EXCLUDED.removed_before)
+		),
 		watermark AS (
 			SELECT
 				t.media_item_id,
-				GREATEST($4::timestamptz, COALESCE(MAX(h.watched_at), $4::timestamptz)) AS hidden_before
+				GREATEST($4::timestamptz, COALESCE(MAX(h.watched_at), $4::timestamptz),
+					COALESCE(MAX(e.updated_at), $4::timestamptz)) AS hidden_before
 			FROM target t
 			LEFT JOIN user_watch_history h
 			  ON h.user_id = $1
 			 AND h.profile_id = $2
 			 AND h.media_item_id = t.media_item_id
+			LEFT JOIN ebook_reader_progress e
+			  ON e.user_id = $1
+			 AND e.profile_id = $2
+			 AND e.content_id = t.media_item_id
 			GROUP BY t.media_item_id
+		),
+		sessions AS MATERIALIZED (
+			SELECT h.session_id FROM admin_playback_history h
+			JOIN watermark w ON w.media_item_id = h.media_item_id
+			WHERE $5::boolean AND h.user_id = $1 AND h.profile_id = $2
+			  AND NOT h.history_removed AND h.started_at <= w.hidden_before
+		),
+		locked AS (
+			SELECT h.session_id FROM admin_playback_history h
+			JOIN sessions s ON s.session_id = h.session_id
+			WHERE h.user_id = $1 AND h.profile_id = $2 AND NOT h.history_removed
+			ORDER BY h.session_id FOR NO KEY UPDATE OF h
+		),
+		marked AS (
+			UPDATE admin_playback_history h SET history_removed = true
+			FROM locked s WHERE h.session_id = s.session_id
+			RETURNING 1
 		)
 		INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before, removed_before, updated_at)
 		SELECT $1, $2, media_item_id, hidden_before,
 			CASE WHEN $5::boolean THEN hidden_before ELSE '-infinity'::timestamptz END, $4
-		FROM watermark
+		FROM watermark CROSS JOIN (SELECT count(*) FROM marked) finished
 		ON CONFLICT (user_id, profile_id, media_item_id) DO UPDATE SET
 			hidden_before = GREATEST(user_history_hidden_items.hidden_before, EXCLUDED.hidden_before),
 			removed_before = GREATEST(
@@ -2232,7 +2283,7 @@ func (s *PostgresUserStore) raiseHistoryCutoffs(ctx context.Context, tx pgx.Tx, 
 				EXCLUDED.removed_before),
 			updated_at = EXCLUDED.updated_at
 		RETURNING media_item_id, CASE WHEN $5::boolean THEN removed_before END
-	`, s.userID, profileID, mediaItemIDs, at.UTC(), removal)
+	`, profilePlanArgs(s.userID, profileID, mediaItemIDs, at.UTC(), removal)...)
 	if err != nil {
 		return nil, fmt.Errorf("upserting hidden history items: %w", err)
 	}

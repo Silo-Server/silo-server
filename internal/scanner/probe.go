@@ -1475,7 +1475,7 @@ func probeVideoPacketDuration(
 	defer cancel()
 	cmd := fspath.CommandContext(packetCtx, ffprobePath,
 		"-v", "error",
-		"-select_streams", "v:0",
+		"-select_streams", "V:0",
 		"-show_entries", "packet=pts_time",
 		"-of", "csv=p=0",
 		filePath,

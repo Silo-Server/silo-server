@@ -42,31 +42,35 @@ func adminTVOutputsOf(reports []livetv.PlaybackReport) []AdminTVOutput {
 
 // AdminTVLiveViewer is one live session.
 type AdminTVLiveViewer struct {
-	SessionID              ID      `json:"session_id"`
-	ChannelID              ID      `json:"channel_id"`
-	IngestID               ID      `json:"ingest_id,omitempty"`
-	UserID                 ID      `json:"user_id"`
-	ProfileID              ID      `json:"profile_id"`
-	State                  string  `json:"state" enum:"starting,ready,reconnecting,ended"`
-	Paused                 bool    `json:"paused"`
-	TimeshiftWindowSeconds int     `json:"timeshift_window_seconds"`
-	StartedAt              Instant `json:"started_at"`
-	ProfileName            string  `json:"profile_name,omitempty"`
-	ChannelName            string  `json:"channel_name,omitempty" doc:"The channel's name now; absent when the channel is gone"`
-	ChannelNumber          string  `json:"channel_number,omitempty"`
-	ChannelColor           string  `json:"channel_color,omitempty" enum:"red,orange,amber,green,teal,cyan,blue,indigo,purple,pink,slate" doc:"The channel's color, as TVChannel.color; absent when it has none. Treat a name the client does not know as absent"`
-	ChannelLogoURL         string  `json:"channel_logo_url,omitempty" format:"uri-reference" doc:"The channel's logo as a viewer's channel list gives it (TVChannel.logo_url): the one an administrator uploaded, else the one a live source names. Signed, short-lived: read the list again rather than storing it. Absent when the channel has none; draw its number or the first letters of its name on its color instead"`
-	ProgramID              *ID     `json:"program_id,omitempty" doc:"The program on air for the viewer, when the guide has one the profile may see"`
-	ProgramTitle           string  `json:"program_title,omitempty"`
-	ClientName             string  `json:"client_name,omitempty" doc:"What the player said it is when the session started (X-Silo-Client)"`
-	ClientVersion          string  `json:"client_version,omitempty"`
-	DevicePlatform         string  `json:"device_platform,omitempty"`
-	WatchedSeconds         float64 `json:"watched_seconds" doc:"Time on air so far, less pauses"`
-	BufferSeconds          int     `json:"buffer_seconds" minimum:"0" doc:"Extra buffer this session was started with (the tv.live_buffer_seconds setting); 0 for none"`
-	StallCount             int     `json:"stall_count" minimum:"0" doc:"How often the player said its picture stopped to wait for more video. 0 too for an app that does not count"`
-	StalledMS              int64   `json:"stalled_ms" minimum:"0" doc:"How long it stood still for that, in all, in milliseconds"`
-	StreamKind             string  `json:"stream_kind,omitempty" enum:"reserved,conditional" doc:"Whether this is one of the account's reserved or conditional live streams now. It can change as the account's other streams end. Absent when the account's settings could not be read"`
-	StreamPriority         *int    `json:"stream_priority,omitempty" minimum:"0" maximum:"100" doc:"The account's live stream priority; present with stream_kind"`
+	SessionID              ID              `json:"session_id"`
+	ChannelID              ID              `json:"channel_id"`
+	IngestID               ID              `json:"ingest_id,omitempty"`
+	UserID                 ID              `json:"user_id"`
+	ProfileID              ID              `json:"profile_id"`
+	State                  string          `json:"state" enum:"starting,ready,reconnecting,ended"`
+	Paused                 bool            `json:"paused"`
+	TimeshiftWindowSeconds int             `json:"timeshift_window_seconds"`
+	StartedAt              Instant         `json:"started_at"`
+	ProfileName            string          `json:"profile_name,omitempty"`
+	ChannelName            string          `json:"channel_name,omitempty" doc:"The channel's name now; absent when the channel is gone"`
+	ChannelNumber          string          `json:"channel_number,omitempty"`
+	ChannelColor           string          `json:"channel_color,omitempty" enum:"red,orange,amber,green,teal,cyan,blue,indigo,purple,pink,slate" doc:"The channel's color, as TVChannel.color; absent when it has none. Treat a name the client does not know as absent"`
+	ChannelLogoURL         string          `json:"channel_logo_url,omitempty" format:"uri-reference" doc:"The channel's logo as a viewer's channel list gives it (TVChannel.logo_url): the one an administrator uploaded, else the one a live source names. Signed, short-lived: read the list again rather than storing it. Absent when the channel has none; draw its number or the first letters of its name on its color instead"`
+	ProgramID              *ID             `json:"program_id,omitempty" doc:"The program on air for the viewer, when the guide has one the profile may see"`
+	ProgramTitle           string          `json:"program_title,omitempty"`
+	ClientName             string          `json:"client_name,omitempty" doc:"What the player said it is when the session started (X-Silo-Client)"`
+	ClientVersion          string          `json:"client_version,omitempty"`
+	DevicePlatform         string          `json:"device_platform,omitempty"`
+	WatchedSeconds         float64         `json:"watched_seconds" doc:"Time on air so far, less pauses"`
+	BufferSeconds          int             `json:"buffer_seconds" minimum:"0" doc:"Extra buffer this session was started with (the tv.live_buffer_seconds setting); 0 for none"`
+	StallCount             int             `json:"stall_count" minimum:"0" doc:"How often the player said its picture stopped to wait for more video. 0 too for an app that does not count"`
+	StalledMS              int64           `json:"stalled_ms" minimum:"0" doc:"How long it stood still for that, in all, in milliseconds"`
+	Delivery               string          `json:"delivery,omitempty" enum:"hls,direct" doc:"What the player is given, once the session is ready. hls: the channel packaged as playlists. direct: the source's own transport stream, as it came"`
+	StartupMS              *int64          `json:"startup_ms,omitempty" minimum:"0" doc:"How long the server took to have the channel ready for this session, in milliseconds. The player's own time to its first picture comes on top. Absent until it is ready"`
+	StartBufferMS          int64           `json:"start_buffer_ms,omitempty" minimum:"0" doc:"For direct: how much of the channel the player was given ahead of playing when it opened the stream, in milliseconds. Absent until measured, and for hls, whose players choose their own"`
+	Playback               *TVLivePlayback `json:"playback,omitempty" doc:"What the server does with the stream for this viewer and why, and how it runs. Two viewers of a channel can be given it in different forms, so read this rather than the ingest's. Absent until the session has one"`
+	StreamKind             string          `json:"stream_kind,omitempty" enum:"reserved,conditional" doc:"Whether this is one of the account's reserved or conditional live streams now. It can change as the account's other streams end. Absent when the account's settings could not be read"`
+	StreamPriority         *int            `json:"stream_priority,omitempty" minimum:"0" maximum:"100" doc:"The account's live stream priority; present with stream_kind"`
 }
 
 // adminTVLiveViewerOf is one live session as the stream list shows it.
@@ -75,14 +79,28 @@ func adminTVLiveViewerOf(s livetv.Session, now time.Time) AdminTVLiveViewer {
 	if s.Stalls != nil {
 		stalls = *s.Stalls
 	}
-	return AdminTVLiveViewer{SessionID: ID(s.ID), ChannelID: ID(s.ChannelID), IngestID: ID(s.IngestID),
+	out := AdminTVLiveViewer{SessionID: ID(s.ID), ChannelID: ID(s.ChannelID), IngestID: ID(s.IngestID),
 		UserID: IDFromInt(int64(s.Viewer.Scope.UserID)), ProfileID: ID(s.Viewer.Scope.ProfileID), State: string(s.State), Paused: s.Paused,
 		TimeshiftWindowSeconds: int(s.Timeshift / time.Second), StartedAt: NewInstant(s.CreatedAt), ProfileName: s.ProfileName,
 		ChannelName: s.ChannelName, ChannelNumber: s.ChannelNumber, ChannelColor: s.ChannelColor, ChannelLogoURL: s.ChannelLogoURL,
 		ProgramID: optionalID(s.ProgramID), ProgramTitle: s.ProgramTitle, ClientName: s.Viewer.Client.Name,
 		ClientVersion: s.Viewer.Client.Version, DevicePlatform: s.Viewer.Client.DevicePlatform,
 		WatchedSeconds: liveWatchedSoFar(s, now),
-		BufferSeconds:  int(s.Delay.Extra / time.Second), StallCount: stalls.Count, StalledMS: stalls.Time.Milliseconds()}
+		BufferSeconds:  int(s.Delay.Extra / time.Second), StallCount: stalls.Count, StalledMS: stalls.Time.Milliseconds(),
+		Playback: tvLivePlaybackOf(s.Playback)}
+	if out.Playback != nil {
+		out.Playback.Reasons = tvLiveReasonsOf(s.Reasons())
+	}
+	if !s.ReadyAt.IsZero() {
+		out.Delivery, out.StartupMS = "hls", new(max(s.ReadyAt.Sub(s.CreatedAt).Milliseconds(), 0))
+		if s.Direct {
+			out.Delivery = "direct"
+		}
+	}
+	if s.Direct && s.Playback != nil {
+		out.StartBufferMS = s.Playback.Lead.Milliseconds()
+	}
+	return out
 }
 
 // AdminTVRestingChannel is a channel whose starts are refused for a while

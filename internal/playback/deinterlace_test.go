@@ -49,7 +49,7 @@ var hardwareDeinterlaceGraphCases = []hardwareDeinterlaceGraphCase{
 			HWAccel: transcodeHWNVENC, SubtitleTrackIndex: 1, SubtitleBurnIn: true, SubtitleCodec: "dvd_subtitle",
 		},
 		hwFilter: cudaBWDIFDeinterlaceFilter,
-		want:     []string{"-filter_complex [0:v:0]bwdif_cuda=mode=send_frame:deint=interlaced[vdeint];[vdeint]scale_cuda=format=yuv420p[vmain];"},
+		want:     []string{"-filter_complex [0:V:0]bwdif_cuda=mode=send_frame:deint=interlaced[vdeint];[vdeint]scale_cuda=format=yuv420p[vmain];"},
 		forbid:   []string{"hwdownload", "bwdif=mode"},
 	},
 	{
@@ -62,7 +62,7 @@ var hardwareDeinterlaceGraphCases = []hardwareDeinterlaceGraphCase{
 			HWAccel: transcodeHWNVENC, SubtitleTrackIndex: 1, SubtitleBurnIn: true, SubtitleCodec: "dvd_subtitle",
 		},
 		hwFilter: "",
-		want:     []string{"-filter_complex [0:v:0]hwdownload,format=nv12,format=yuv420p,bwdif=mode=send_frame:deint=interlaced[vmain];"},
+		want:     []string{"-filter_complex [0:V:0]hwdownload,format=nv12,format=yuv420p,bwdif=mode=send_frame:deint=interlaced[vmain];"},
 		forbid:   []string{"overlay_cuda", "bwdif_cuda"},
 	},
 

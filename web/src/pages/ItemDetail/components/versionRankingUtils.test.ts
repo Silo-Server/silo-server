@@ -3,7 +3,11 @@
 import { describe, expect, it } from "vitest";
 import type { PlaybackVariant } from "@/api/types";
 import { makeFileVersion as makeVersion } from "../itemDetail.test-support";
-import { selectDefaultPlaybackVariantVersion, selectDefaultVersion } from "./versionRankingUtils";
+import {
+  selectChannelVersion,
+  selectDefaultPlaybackVariantVersion,
+  selectDefaultVersion,
+} from "./versionRankingUtils";
 
 function variant(
   editionKey: string,
@@ -57,4 +61,21 @@ describe("selectDefaultPlaybackVariantVersion follows server authority", () => {
     // When nothing fits the cap, the closest resolution above the cap wins in server order.
     expect(selectDefaultVersion([largerRemote, preferredLocal], "720p")).toBe(preferredLocal);
   });
+});
+
+it("starts a channel on Auto's version of the scheduled cut, among those that fill its slot", () => {
+  const sharp = makeVersion({ file_id: 1, resolution: "2160p", duration: 734 });
+  const scheduled = makeVersion({ file_id: 2, resolution: "1080p", duration: 730 });
+  const small = makeVersion({ file_id: 3, resolution: "720p", duration: 734 });
+  const longer = makeVersion({ file_id: 4, resolution: "2160p", duration: 900 });
+  const otherCut = makeVersion({
+    file_id: 5,
+    resolution: "2160p",
+    duration: 730,
+    edition_key: "extended",
+  });
+  const versions = [otherCut, longer, sharp, scheduled, small];
+
+  expect(selectChannelVersion(2, versions, undefined, "auto")).toBe(1);
+  expect(selectChannelVersion(2, versions, undefined, "720p")).toBe(3);
 });

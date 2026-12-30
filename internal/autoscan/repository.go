@@ -558,10 +558,13 @@ func (r *Repository) ListSources(ctx context.Context) ([]Source, error) {
 	return collectSources(rows)
 }
 
+// ListEnabledSources returns the enabled sources, longest since their last run
+// first. A poll cycle works through them in this order, so a source that uses up
+// the task's max runtime goes behind the ones it kept waiting.
 func (r *Repository) ListEnabledSources(ctx context.Context) ([]Source, error) {
 	rows, err := r.pool.Query(ctx, `SELECT `+sourceColumns+`
 		FROM autoscan_sources WHERE enabled = true
-		ORDER BY plugin_id, capability_id`)
+		ORDER BY last_run_at NULLS FIRST, plugin_id, capability_id`)
 	if err != nil {
 		return nil, fmt.Errorf("list enabled autoscan sources: %w", err)
 	}
@@ -764,9 +767,8 @@ type PollFailure struct {
 	// Source is the source row the poll used.
 	Source Source
 	// Connection is the connection row the poll read. It is nil when there is
-	// none to compare: the source has no connection, the poll failed before
-	// reading it, or the caller is a webhook delivery, which doesn't read it.
-	// Without it only the source's own columns are compared.
+	// none to compare: the source has no connection, or the poll failed before
+	// reading it. Without it only the source's own columns are compared.
 	Connection *Connection
 	Message    string
 }
@@ -905,7 +907,11 @@ func (r *Repository) CreateEvent(ctx context.Context, in EventCreate) (int64, er
 		if sourceID != "" {
 			sourceArg = sourceID
 		}
-		row := r.pool.QueryRow(ctx, insertEventSQL, insertArgs(sourceArg)...)
+		// The insert commits on its own, so it needs the same protection from a
+		// cancel as the commit below.
+		insertCtx, cancel := outcomeContext(ctx)
+		defer cancel()
+		row := r.pool.QueryRow(insertCtx, insertEventSQL, insertArgs(sourceArg)...)
 		var id int64
 		if err := row.Scan(&id); err != nil {
 			return 0, fmt.Errorf("create autoscan event: %w", err)
@@ -946,7 +952,11 @@ func (r *Repository) CreateEvent(ctx context.Context, in EventCreate) (int64, er
 	if err := row.Scan(&id); err != nil {
 		return 0, fmt.Errorf("create autoscan event: %w", err)
 	}
-	if err := tx.Commit(ctx); err != nil {
+	// A cancel that interrupts the commit can leave a running event stored whose
+	// ID the caller never learns, so nothing would finish it.
+	commitCtx, cancel := outcomeContext(ctx)
+	defer cancel()
+	if err := tx.Commit(commitCtx); err != nil {
 		return 0, fmt.Errorf("commit autoscan event: %w", err)
 	}
 	return id, nil
