@@ -1065,7 +1065,7 @@ func collectLogicalFilePathsAndSidecars(ctx context.Context, walkRoots []string,
 			slog.InfoContext(ctx, "scanner: scope no longer exists under its library root; reconciling it as empty", "component", "scanner", "path", cleanRoot)
 			continue
 		}
-		rules, ignored, err := ancestorIgnoreRules(cleanRoot, libraryRoots, scanWalkListings(ctx).readAndRemember, false, nil)
+		rules, ignored, err := ancestorIgnoreRules(cleanRoot, libraryRoots, scanWalkListings(ctx).readAncestor, false, nil)
 		if err != nil {
 			recordWalkFailure(&walkFailures, cleanRoot)
 			slog.WarnContext(ctx, "scanner: ignore ancestor read failed", "path", cleanRoot, "error", err)
@@ -2831,12 +2831,16 @@ func (s *Scanner) syncFolderScopedAudioLibraryState(ctx context.Context, folderI
 	// DISTINCT ON: inside, a root holding two items would swap its owner on
 	// every scan. The inner order keeps that owner fixed. The outer one has
 	// overlapping scans lock roots in the same order, so they don't deadlock.
+	// The inner sort reads every file, so it compares bytes: language rules take
+	// several times as long. The select list names the collation so that the sort
+	// holds each path once. The outer sort sees only the roots to write and keeps
+	// the database's order, in which older servers lock them.
 	if _, err := s.fileRepo.Pool().Exec(ctx, `
 		INSERT INTO media_item_roots (media_folder_id, canonical_root_path, content_id)
 		SELECT present.media_folder_id, present.canonical_root_path, present.content_id
 		FROM (
-			SELECT DISTINCT ON (mf.media_folder_id, mf.canonical_root_path)
-				mf.media_folder_id, mf.canonical_root_path, mf.content_id
+			SELECT DISTINCT ON (mf.media_folder_id, mf.canonical_root_path COLLATE "C")
+				mf.media_folder_id, mf.canonical_root_path COLLATE "C" AS canonical_root_path, mf.content_id
 			FROM media_files mf
 			JOIN media_items mi ON mi.content_id = mf.content_id
 			WHERE mf.media_folder_id = $1
@@ -2844,7 +2848,7 @@ func (s *Scanner) syncFolderScopedAudioLibraryState(ctx context.Context, folderI
 			  AND mf.content_id IS NOT NULL
 			  AND COALESCE(mf.canonical_root_path, '') <> ''
 			  AND mi.type IN ('audiobook', 'podcast')
-			ORDER BY mf.media_folder_id, mf.canonical_root_path, mf.content_id
+			ORDER BY mf.media_folder_id, mf.canonical_root_path COLLATE "C", mf.content_id
 		) present
 		WHERE NOT EXISTS (
 			SELECT 1 FROM media_item_roots mir
@@ -2852,7 +2856,7 @@ func (s *Scanner) syncFolderScopedAudioLibraryState(ctx context.Context, folderI
 			  AND mir.canonical_root_path = present.canonical_root_path
 			  AND mir.content_id = present.content_id
 		)
-		ORDER BY present.media_folder_id, present.canonical_root_path
+		ORDER BY present.media_folder_id, present.canonical_root_path COLLATE "default"
 		ON CONFLICT (media_folder_id, canonical_root_path)
 		DO UPDATE SET content_id = EXCLUDED.content_id,
 			last_seen_at = NOW()
@@ -3802,6 +3806,7 @@ func (s *Scanner) processFile(
 					// preserve. Continue through the normal upsert path.
 				}
 			} else {
+				s.confirmAfterFailedProbe(ctx, folder.ID, filePath, fileSize, fileModifiedAt)
 				return actionUnchanged, updateReasons, nil
 			}
 		}
@@ -4550,8 +4555,12 @@ func scanStateGroupAssignmentChanged(existing *scanStateFile, assignment fileGro
 	return !identityEvidenceEqual(existing.IdentityJSON, assignment.EvidenceJSON)
 }
 
+// identityEvidenceEqual compares a row's stored evidence with the evidence of
+// this scan. Every unchanged file gets here, so naming writes the evidence the
+// way PostgreSQL returns it and the two normally differ only in spacing. The
+// rest, such as evidence an override rewrote, is parsed.
 func identityEvidenceEqual(existing, expected []byte) bool {
-	if bytes.Equal(existing, expected) {
+	if sameJSONText(existing, expected) {
 		return true
 	}
 	if len(bytes.TrimSpace(existing)) == 0 || len(bytes.TrimSpace(expected)) == 0 {
@@ -4568,6 +4577,33 @@ func identityEvidenceEqual(existing, expected []byte) bool {
 	}
 
 	return reflect.DeepEqual(existingValue, expectedValue)
+}
+
+// sameJSONText reports whether two valid JSON documents have the same text,
+// ignoring spaces between tokens.
+func sameJSONText(a, b []byte) bool {
+	inString, escaped := false, false
+	for {
+		if !inString {
+			a, b = bytes.TrimLeft(a, " "), bytes.TrimLeft(b, " ")
+		}
+		if len(a) == 0 || len(b) == 0 {
+			return len(a) == len(b)
+		}
+		c := a[0]
+		if c != b[0] {
+			return false
+		}
+		switch {
+		case escaped:
+			escaped = false
+		case inString && c == '\\':
+			escaped = true
+		case c == '"':
+			inString = !inString
+		}
+		a, b = a[1:], b[1:]
+	}
 }
 
 // applyProbeData copies normalized probe facts onto a media file.

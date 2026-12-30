@@ -14,6 +14,9 @@
 ./internal/metadata TestEpisodeRefreshQueuesSeasonForNewEpisodesDB
 # A refresh downloads unchanged artwork again after the 30-day cleanup.
 ./internal/metadata TestImageCacheRefreshAfterCleanupDB
+# A manual refresh during a storage outage runs until storage is back, and blocks
+# the server's other admin jobs.
+./internal/metadata TestManualRefreshTriesWaitingArtworkOnceDB
 
 # An NFO scan moves an unlisted credit to a different person with the same name.
 ./internal/metadata TestReapplyLocalItemKeepsUnlistedCreditsDB

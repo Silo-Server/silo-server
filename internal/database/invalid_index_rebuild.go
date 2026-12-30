@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/pressly/goose/v3"
+	goosedb "github.com/pressly/goose/v3/database"
 )
 
 // invalidIndexRebuildVersion sorts after every migration that built one of
@@ -69,7 +70,7 @@ func rebuildInvalidIndexes(ctx context.Context, db *sql.DB, schema string) error
 // invalid copy an interrupted build left behind is dropped concurrently
 // first. A valid index is never dropped, so a retried migration keeps what an
 // earlier attempt built.
-func ensureIndexConcurrently(ctx context.Context, db *sql.DB, qualifiedName, build string) error {
+func ensureIndexConcurrently(ctx context.Context, db goosedb.DBTxConn, qualifiedName, build string) error {
 	var valid bool
 	if err := db.QueryRowContext(ctx,
 		`SELECT coalesce((SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass($1)), false)`,

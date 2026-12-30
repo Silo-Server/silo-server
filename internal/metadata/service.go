@@ -644,6 +644,7 @@ type MetadataService struct {
 
 	dedupLocks         keyedDedupLocks
 	onDemandRefresh    keyedRefreshSet
+	lastMatchStart     atomic.Int64 // Unix nanoseconds; see Matching
 	seriesWorkMu       sync.Mutex
 	seriesWork         map[string]*seriesEpisodeWork
 	providerRPCSemOnce sync.Once
@@ -887,6 +888,20 @@ func (s *MetadataService) InvalidateChainCache() {
 	s.chainCacheMu.Unlock()
 }
 
+// matchingWindow is how long after the start of a match Matching still counts
+// the server as matching. It covers the gaps between titles and most slow
+// ones, and it lets go of a match that hangs, such as on a dead network share.
+const matchingWindow = time.Minute
+
+// Matching reports whether this server is working through its match queues: an
+// initial match, or a rerun of one, started within matchingWindow. The
+// plugins' request limits are per server, so background work that would take
+// requests from its own matching can wait. Refreshes don't count, and neither
+// does a scan's retry of titles that stayed unmatched.
+func (s *MetadataService) Matching() bool {
+	return time.Since(time.Unix(0, s.lastMatchStart.Load())) < matchingWindow
+}
+
 // Process runs the unified metadata pipeline with per-level chain resolution.
 //
 // When a pass fails after the item was written, Process returns a partial
@@ -897,6 +912,9 @@ func (s *MetadataService) InvalidateChainCache() {
 func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*ProcessResult, error) {
 	if s != nil && s.hooks.process != nil {
 		return s.hooks.process(ctx, req)
+	}
+	if req.Mode == ModeInitialMatch {
+		s.lastMatchStart.Store(time.Now().UnixNano())
 	}
 	// The passes below share one catalog search provider lookup.
 	ctx = catalog.WithSearchIndexProviderMemo(ctx)
@@ -1781,6 +1799,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	// item-level phase: an Identify, and a refresh whose local files conflict
 	// with an admin's Identify choice.
 	skipLocalProvider := req.Mode == ModeIdentify
+	// confirmedTMDBID is the TMDB ID of an initial match that TMDB itself
+	// returned in this run, so its details are unlikely to reject it.
+	var confirmedTMDBID string
 
 	switch req.Mode {
 	case ModeInitialMatch:
@@ -2181,6 +2202,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if matched && winner != nil {
 			maps.Copy(replacedProviderIDKeys,
 				applyCandidateProviderIDConsensus(accumulatedIDs, winner, quarantinedProviderIDKeys))
+			confirmedTMDBID = winner.ConfirmedProviderIDs["tmdb"]
 		}
 
 	case ModeIdentify:
@@ -2410,7 +2432,14 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	// localMetadataUnreadable marks the levels where a fill-empty pass went on
 	// without a local sidecar it could not read (withLocalMetadataUnreadable).
 	var localMetadataUnreadable localArtworkLevel
-	for _, p := range itemChain {
+	var early map[*PluginProvider]*earlyDetails
+	defer func() {
+		for _, lookup := range early { // A run can end before it uses one.
+			lookup.stop()
+			<-lookup.done
+		}
+	}()
+	for i, p := range itemChain {
 		mp, ok := p.(MetadataProvider)
 		if !ok {
 			continue
@@ -2423,7 +2452,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if isIdentityHinter && skipLocalProvider {
 			continue
 		}
-		result, err := mp.GetMetadata(ctx, MetadataRequest{
+		metadataReq := MetadataRequest{
 			ProviderIDs:               accumulatedIDs,
 			ContentType:               contentType,
 			Language:                  req.Language,
@@ -2434,7 +2463,13 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			PrimarySidecarSearchPaths: primarySidecarSearchPaths,
 			GroupTitle:                groupTitle,
 			GroupYear:                 groupYear,
-		})
+		}
+		plugin, isPlugin := p.(*PluginProvider)
+		// Local providers come first in the chain and can still change the IDs.
+		if isPlugin && early == nil && confirmedTMDBID != "" && contentType == matchContentTypeMovie && onlyTMDBID(accumulatedIDs) {
+			early = startEarlyDetails(ctx, itemChain[i+1:], metadataReq)
+		}
+		result, err := early[plugin].orAsk(ctx, mp, metadataReq)
 		if keepStoredValuesOnLocalReadError(req.Mode, err) {
 			return nil, fmt.Errorf("metadata: %s: %w", p.Slug(), err)
 		}

@@ -544,6 +544,9 @@ type CacheImageRequest struct {
 	// content ID and the image type (e.g. the 8-hex content hash of a local
 	// sidecar file) so re-cached art rotates to a fresh key.
 	KeyDiscriminator string
+	// Background encodes the image on the calling goroutine's thread alone.
+	// For a caller that lowered the priority of that thread.
+	Background bool
 }
 
 // CacheImageResult is returned by ImageCacher on success.

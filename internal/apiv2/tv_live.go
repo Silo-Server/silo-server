@@ -25,7 +25,9 @@ const liveDomain = "live TV channels"
 // deployment without the live core, and every live route then answers 501.
 type TVLiveService interface {
 	StartTVLiveSession(ctx context.Context, scope access.Scope, req livetv.StartRequest) (livetv.Session, error)
-	TVLiveSession(ctx context.Context, scope access.Scope, id string) (livetv.Session, error)
+	// TVLiveSession answers a session as it is, or, while it is starting, once
+	// it no longer is or after wait.
+	TVLiveSession(ctx context.Context, scope access.Scope, id string, wait time.Duration) (livetv.Session, error)
 	HeartbeatTVLiveSession(ctx context.Context, scope access.Scope, id string, beat livetv.Beat) (livetv.Session, error)
 	StopTVLiveSession(ctx context.Context, scope access.Scope, id string, release bool) error
 }
@@ -42,6 +44,7 @@ type TVClientCapabilities struct {
 	MaxHeight     int                   `json:"max_height,omitempty" minimum:"0" maximum:"4320"`
 	MaxBitrate    int64                 `json:"max_bitrate,omitempty" minimum:"0" maximum:"200000000" doc:"Most bits a second the player or its connection takes; 0 or absent for no limit. An HEVC channel measured above it is converted for it"`
 	Direct        *TVDirectCapabilities `json:"direct,omitempty" doc:"What the player takes in the source's own transport stream. A channel that fits is given as it came, with delivery direct. Only for a server whose TV capability says live_direct: an older one refuses this member. Leave it out while the player needs what only the playlists give, such as video over AirPlay"`
+	QuickStart    bool                  `json:"quick_start,omitempty" doc:"Declare true when the player supports low-latency HLS parts (EXT-X-PART) and blocking playlist reloads (CAN-BLOCK-RELOAD). The session becomes ready on the first part instead of waiting for whole segments, so the player starts with little buffered and must hold the first picture briefly or play slightly slower until it builds buffer. Passed-on HEVC channels, channels packaged on another node, and sessions with a delay from live or extra buffer serve whole segments only, with quick_start false on the session. direct comes first when both are declared: a session whose delivery is direct has quick_start false too. A server without the live_quick_start capability refuses this field with 422 validation_failed"`
 }
 
 // TVDirectCapabilities are what a player takes in a continuous MPEG transport
@@ -94,7 +97,8 @@ type TVLiveSession struct {
 	StreamURL                string                 `json:"stream_url,omitempty" format:"uri-reference" doc:"With delivery direct, the channel's MPEG transport stream as its source sends it. The path carries the session's grant, as master_url's does. See getTVLiveStream"`
 	TimeshiftWindowSeconds   int                    `json:"timeshift_window_seconds" minimum:"0" doc:"How far behind live this session may seek: the smallest of the server's window, the profile's, and what was asked for. 0 means the live edge only"`
 	WindowStart              *Instant               `json:"window_start,omitempty" doc:"The earliest instant the session can play now. Absent until the first segment exists"`
-	LiveOffsetSeconds        *int                   `json:"live_offset_seconds,omitempty" minimum:"1" doc:"How many seconds behind live to start: the number the playlist gives in EXT-X-START, on a source that sends unevenly and for a viewer who asked for extra buffer (the tv.live_buffer_seconds setting, which the server applies when a session starts). Only for a player that sets its own start position and so overrides the playlist; every other player follows the playlist and ignores this. Read it once state is ready, before loading the playlist. Absent for a source that sends evenly and no extra buffer"`
+	LiveOffsetSeconds        *int                   `json:"live_offset_seconds,omitempty" minimum:"1" doc:"How many seconds behind live to start: the number the playlist gives in EXT-X-START, rounded up to whole seconds, on a source that sends unevenly and for a viewer who asked for extra buffer (the tv.live_buffer_seconds setting, which the server applies when a session starts). Only for a player that sets its own start position and so overrides the playlist; every other player follows the playlist and ignores this. Read it once state is ready, before loading the playlist. Absent when the source sends evenly with no extra buffer, except for a quick_start session joining in a channel's first seconds, which may start back at the channel's first keyframe"`
+	QuickStart               bool                   `json:"quick_start" required:"false" doc:"Whether this session serves low-latency HLS playlists in parts as requested by client_capabilities.quick_start: the first segment is short, subsequent segments are listed in parts as they are written, and playlist requests can be held (RFC 8216bis, 6.2.5.2). False when quick_start was not requested or the session serves whole segments only"`
 	Inventory                TVLiveInventory        `json:"inventory"`
 	Playback                 *TVLiveSessionPlayback `json:"playback,omitempty" doc:"What the server does with the channel's stream and why, and how it has run for this session: for the player's playback information. Absent until the channel has a rendition. For display; a client decides nothing from it"`
 }
@@ -118,6 +122,11 @@ type TVLiveSessionStartInput struct {
 type TVLiveSessionInput struct {
 	SessionID string `path:"session_id" maxLength:"128" doc:"A live session's id"`
 }
+type TVLiveSessionReadInput struct {
+	SessionID   string `path:"session_id" maxLength:"128" doc:"A live session's id"`
+	WaitSeconds int    `query:"wait_seconds" minimum:"0" maximum:"10" doc:"While the session is starting, hold the response for at most this many seconds until the session is ready or ended, instead of polling every second. Absent or 0 returns immediately. Send only when TV capabilities report live_quick_start; a server without it refuses this parameter with 422 validation_failed"`
+}
+
 type TVLiveStopInput struct {
 	SessionID string `path:"session_id" maxLength:"128" doc:"A live session's id"`
 	Release   bool   `query:"release" doc:"Also give the channel's connection to its source back at once when nobody else watches it, instead of keeping it a few seconds for a viewer who comes back. A player sends it when it goes to another channel, as soon as it knows, and starts that one after. Send it for a session whose delivery is direct, or to a server with live_direct: another refuses it with 422 and leaves the session running"`
@@ -146,8 +155,8 @@ func tvLiveSessionOf(s livetv.Session) TVLiveSession {
 	out := TVLiveSession{
 		ID: ID(s.ID), ChannelID: ID(s.ChannelID), Mode: "live", State: string(s.State), EndReason: string(s.EndReason),
 		ExpiresAt: NewInstant(s.ExpiresAt), HeartbeatIntervalSeconds: int(livetv.HeartbeatInterval / time.Second),
-		TimeshiftWindowSeconds: int(s.Timeshift / time.Second),
-		Inventory:              TVLiveInventory{Captions: NonNil(s.Inventory.Captions)},
+		TimeshiftWindowSeconds: int(s.Timeshift / time.Second), QuickStart: s.InParts,
+		Inventory: TVLiveInventory{Captions: NonNil(s.Inventory.Captions)},
 	}
 	if s.EndReason == livetv.EndRefused {
 		out.EndReason, out.Refusal = string(s.Refusal.EndReason()), tvLiveRefusalOf(s, time.Now())
@@ -161,7 +170,8 @@ func tvLiveSessionOf(s livetv.Session) TVLiveSession {
 		case s.State != livetv.SessionStarting:
 			out.Delivery = "hls"
 		}
-		if offset := int(s.StartOffset / time.Second); offset > 0 {
+		// Rounded up: a player that begins later than told can begin where no keyframe is.
+		if offset := int(math.Ceil(s.StartOffset.Seconds())); offset > 0 {
 			out.LiveOffsetSeconds = &offset
 		}
 	}
@@ -401,6 +411,7 @@ func registerTVLive(reg *Registry) {
 				VideoCodecs: in.Body.ClientCapabilities.VideoCodecs, DynamicRanges: in.Body.ClientCapabilities.DynamicRanges,
 				MaxWidth: in.Body.ClientCapabilities.MaxWidth, MaxHeight: in.Body.ClientCapabilities.MaxHeight,
 				MaxBitrate: in.Body.ClientCapabilities.MaxBitrate, Direct: tvDirectOf(in.Body.ClientCapabilities.Direct),
+				QuickStart: in.Body.ClientCapabilities.QuickStart,
 			},
 		}
 		if window := in.Body.MaxTimeshiftWindowSeconds; window != nil {
@@ -421,12 +432,13 @@ func registerTVLive(reg *Registry) {
 	get := reg.liveOperation(humaOp(http.MethodGet, Prefix+"/tv/sessions/{session_id}", "getTVLiveSession", "tv",
 		"Read a live session of the acting profile: its state, and why it ended once it has. A session of another profile answers 404."))
 	get.Errors = append(get.Errors, http.StatusNotFound)
-	Register(reg, get, func(ctx context.Context, in *TVLiveSessionInput) (*TVLiveSessionOutput, error) {
+	get.Untimed = true // held for wait_seconds
+	Register(reg, get, func(ctx context.Context, in *TVLiveSessionReadInput) (*TVLiveSessionOutput, error) {
 		svc, scope, p := reg.tvLive(ctx)
 		if p != nil {
 			return nil, p
 		}
-		session, err := svc.TVLiveSession(ctx, scope, in.SessionID)
+		session, err := svc.TVLiveSession(ctx, scope, in.SessionID, time.Duration(in.WaitSeconds)*time.Second)
 		if err != nil {
 			return nil, liveProblem(err, tvLiveSessionNoun)
 		}
