@@ -95334,6 +95334,18 @@
       "value": "\u200F\u202EClean Removed Media Images\u202C"
     }
   ],
+  "web.admin.tasks.task.cleanup_section_collections.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDeletes collections made for a section that was deleted, once nothing uses them\u202C"
+    }
+  ],
+  "web.admin.tasks.task.cleanup_section_collections.name": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECleanup Unused Section Collections\u202C"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -95361,7 +95373,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EPrunes expired activity and policy logs, task history, autoscan events, login sessions, device sign-in requests, OAuth sign-in flows, search index events, and notifications, and prepares upcoming log partitions\u202C"
+      "value": "\u200F\u202EPrunes expired activity and policy logs, task history, autoscan events, login sessions, device sign-in requests, OAuth sign-in flows, search index events, notifications, and unused collections of deleted sections, and prepares upcoming log partitions\u202C"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [

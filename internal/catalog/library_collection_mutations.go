@@ -154,43 +154,16 @@ func (m libraryCollectionMutation) attempt(ctx context.Context, expected *int64,
 // DeleteIfRevision checks references under the same parent lock used by section
 // writers, then deletes and consumes the caller's witness in one transaction.
 func (r *LibraryCollectionRepository) DeleteIfRevision(ctx context.Context, id string, expected int64) error {
-	_, err := r.deleteCollection(ctx, id, &expected, false)
-	return err
+	return r.deleteCollection(ctx, id, &expected)
 }
 
-// DeleteSectionManagedIfUnreferenced skips collections whose management mode
-// changed before the parent lock was acquired. Callers may clean up external
-// artifacts only when deleted is true and err is nil.
-func (r *LibraryCollectionRepository) DeleteSectionManagedIfUnreferenced(ctx context.Context, id string) (deleted bool, err error) {
-	return r.deleteCollection(ctx, id, nil, true)
-}
-
-// ListUnreferencedSectionManaged returns the section-managed collections created
-// before the given time that no server row references, out of ids or, when nil,
-// of all.
-func (r *LibraryCollectionRepository) ListUnreferencedSectionManaged(ctx context.Context, ids []string, before time.Time) ([]string, error) {
-	rows, err := r.pool.Query(ctx, `SELECT lc.id FROM library_collections lc
-		WHERE lc.management_mode = 'section' AND lc.created_at < $1 AND ($2::text[] IS NULL OR lc.id = ANY($2))
-		  AND NOT EXISTS (SELECT 1 FROM page_sections ps WHERE `+SectionConfigReferencesCollection("ps.config", "lc.id")+`)`, before, ids)
-	if err != nil {
-		return nil, fmt.Errorf("listing unreferenced section collections: %w", err)
-	}
-	return pgx.CollectRows(rows, pgx.RowTo[string])
-}
-
-func (r *LibraryCollectionRepository) deleteCollection(ctx context.Context, id string, expected *int64, sectionManagedOnly bool) (bool, error) {
-	deleted := false
-	err := (libraryCollectionMutation{pool: r.pool, collectionID: id}).run(ctx, expected, func(tx pgx.Tx) error {
-		deleted = false
-		var mode string
-		if err := tx.QueryRow(ctx, `SELECT management_mode FROM library_collections WHERE id=$1 FOR UPDATE`, id).Scan(&mode); err != nil {
+func (r *LibraryCollectionRepository) deleteCollection(ctx context.Context, id string, expected *int64) error {
+	return (libraryCollectionMutation{pool: r.pool, collectionID: id}).run(ctx, expected, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `SELECT id FROM library_collections WHERE id=$1 FOR UPDATE`, id).Scan(new(string)); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrLibraryCollectionNotFound
 			}
 			return err
-		}
-		if sectionManagedOnly && mode != "section" {
-			return nil
 		}
 		var inUse bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM page_sections WHERE `+SectionConfigReferencesCollection("config", "$1")+`)`, id).Scan(&inUse); err != nil {
@@ -199,16 +172,71 @@ func (r *LibraryCollectionRepository) deleteCollection(ctx context.Context, id s
 		if inUse {
 			return ErrLibraryCollectionInUse
 		}
-		if _, err := tx.Exec(ctx, `DELETE FROM library_collections WHERE id=$1`, id); err != nil {
-			return err
-		}
-		deleted = true
-		return nil
+		_, err := tx.Exec(ctx, `DELETE FROM library_collections WHERE id=$1`, id)
+		return err
 	})
+}
+
+// SectionLeftover is a collection the server made for a section that has been
+// deleted since.
+type SectionLeftover struct {
+	ID, Title string
+	NotedAt   time.Time
+}
+
+// leftoverUnused holds for a library_collections row lc that only its deleted
+// section used: no server row, limited profile or card overlay names it.
+var leftoverUnused = `lc.management_mode = 'section'
+	AND NOT EXISTS (SELECT 1 FROM page_sections ps WHERE ` + SectionConfigReferencesCollection("ps.config", "lc.id") + `)
+	AND NOT EXISTS (SELECT 1 FROM profile_server_collection_allowances a WHERE a.collection_id = lc.id)
+	AND NOT EXISTS (SELECT 1 FROM custom_overlays o WHERE o.collection_id = lc.id)`
+
+// ListSectionLeftovers returns the leftovers noted at least age ago that
+// nothing in this database uses, out of ids or, when nil, of all. The rows
+// profiles saved are for the caller to check.
+func (r *LibraryCollectionRepository) ListSectionLeftovers(ctx context.Context, ids []string, age time.Duration) ([]SectionLeftover, error) {
+	rows, err := r.pool.Query(ctx, `SELECT lc.id, lc.title, l.noted_at
+		FROM section_collection_leftovers l JOIN library_collections lc ON lc.id = l.collection_id
+		WHERE l.noted_at <= now() - make_interval(secs => $1) AND ($2::text[] IS NULL OR lc.id = ANY($2)) AND `+leftoverUnused,
+		age.Seconds(), ids)
 	if err != nil {
-		return false, err
+		return nil, fmt.Errorf("listing section leftovers: %w", err)
 	}
-	return deleted, nil
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[SectionLeftover])
+}
+
+// DeleteSectionLeftover deletes a listed leftover, unless something uses it or
+// it was noted again since.
+func (r *LibraryCollectionRepository) DeleteSectionLeftover(ctx context.Context, leftover SectionLeftover) (deleted bool, err error) {
+	err = (libraryCollectionMutation{pool: r.pool, collectionID: leftover.ID}).run(ctx, nil, func(tx pgx.Tx) error {
+		// Whatever starts to use the collection locks one of these two rows
+		// first. The statement after them sees what committed before.
+		for _, lock := range []string{
+			`SELECT 1 FROM library_collections WHERE id=$1 FOR UPDATE`,
+			`SELECT 1 FROM section_collection_leftovers WHERE collection_id=$1 FOR UPDATE`,
+		} {
+			if _, err := tx.Exec(ctx, lock, leftover.ID); err != nil {
+				return err
+			}
+		}
+		tag, err := tx.Exec(ctx, `DELETE FROM library_collections lc WHERE lc.id=$1 AND `+leftoverUnused+`
+			AND EXISTS (SELECT 1 FROM section_collection_leftovers l WHERE l.collection_id = lc.id AND l.noted_at = $2)`, leftover.ID, leftover.NotedAt)
+		deleted = err == nil && tag.RowsAffected() > 0
+		return err
+	})
+	return deleted && err == nil, err
+}
+
+// KeepSectionLeftovers notes those of the collections that are leftovers again.
+// A profile's save calls it before it stores rows naming them, so a cleanup
+// that did not see those rows leaves the collections.
+func (r *LibraryCollectionRepository) KeepSectionLeftovers(ctx context.Context, ids []string) error {
+	_, err := r.pool.Exec(ctx, `UPDATE section_collection_leftovers SET noted_at = clock_timestamp() WHERE collection_id IN (
+		SELECT collection_id FROM section_collection_leftovers WHERE collection_id = ANY($1) ORDER BY collection_id FOR UPDATE)`, ids)
+	if err != nil {
+		return fmt.Errorf("keeping section leftovers: %w", err)
+	}
+	return nil
 }
 
 // AddItemIfAbsent is the native add operation. Existing membership retains its

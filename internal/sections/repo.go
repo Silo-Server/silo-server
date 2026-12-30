@@ -254,14 +254,24 @@ func (r *Repository) deleteGeneratedTemplateBundleFeaturedSections(ctx context.C
 	return nil
 }
 
-// Delete removes a section by ID.
+// Delete removes a section by ID, and notes the collection the server made for
+// it as a leftover to clean up.
 func (r *Repository) delete(ctx context.Context, id string) error {
-	tag, err := r.query(ctx).Exec(ctx, "DELETE FROM page_sections WHERE id = $1", id)
+	var collectionID string
+	err := r.query(ctx).QueryRow(ctx, "DELETE FROM page_sections WHERE id = $1 RETURNING COALESCE(config->>'library_collection_id', '')", id).Scan(&collectionID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrSectionNotFound
+	}
 	if err != nil {
 		return fmt.Errorf("deleting section: %w", err)
 	}
-	if tag.RowsAffected() == 0 {
-		return ErrSectionNotFound
+	if collectionID == "" {
+		return nil
+	}
+	if _, err := r.query(ctx).Exec(ctx, `INSERT INTO section_collection_leftovers (collection_id)
+		SELECT id FROM library_collections WHERE id = $1 AND management_mode = 'section'
+		ON CONFLICT (collection_id) DO UPDATE SET noted_at = clock_timestamp()`, collectionID); err != nil {
+		return fmt.Errorf("noting the collection of a deleted section: %w", err)
 	}
 	return nil
 }

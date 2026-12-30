@@ -929,8 +929,7 @@ func (r *LibraryCollectionRepository) Update(ctx context.Context, input UpdateLi
 }
 
 func (r *LibraryCollectionRepository) Delete(ctx context.Context, id string) error {
-	_, err := r.deleteCollection(ctx, id, nil, false)
-	return err
+	return r.deleteCollection(ctx, id, nil)
 }
 
 // ReplaceItems makes items the collection's membership. It writes only the

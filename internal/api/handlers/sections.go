@@ -836,6 +836,9 @@ func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOver
 	if err := collections.load(ctx, writes); err != nil {
 		return err
 	}
+	if err := h.keepWrittenCollections(ctx, writes); err != nil {
+		return err
+	}
 	err = store.UpdateSectionOverrides(ctx, q.ProfileID, q.Scope, q.LibraryID, func(saved userstore.SectionPage) ([]userstore.SectionOverride, error) {
 		return save.apply(ctx, saved)
 	})
@@ -856,6 +859,27 @@ func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOver
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to save overrides")
 	}
 	h.refreshSavedLists(ctx, save)
+	return nil
+}
+
+// keepWrittenCollections keeps the cleanup of deleted rows' collections off
+// those the save names: it may have read this profile's rows already.
+func (h *SectionHandler) keepWrittenCollections(ctx context.Context, writes []SectionOverrideWrite) error {
+	var ids []string
+	for _, o := range writes {
+		for _, ref := range slices.Concat(sectionCollectionRefsOf(o.Config, "", false), sectionCollectionRefsOf(o.UserConfig, "", false)) {
+			if !ref.wrongType && !ref.personal {
+				ids = append(ids, ref.id)
+			}
+		}
+	}
+	if len(ids) == 0 || h.CollectionRepo == nil {
+		return nil
+	}
+	if err := h.CollectionRepo.KeepSectionLeftovers(ctx, ids); err != nil {
+		slog.ErrorContext(ctx, "saving section overrides", "component", "api", "error", err)
+		return apiError(http.StatusInternalServerError, "internal_error", "Failed to save overrides")
+	}
 	return nil
 }
 

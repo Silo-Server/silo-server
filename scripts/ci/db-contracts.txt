@@ -2736,7 +2736,9 @@
 ./internal/api/handlers TestSectionWritesEndBeforeTheCollectionCleanupDB
 ./internal/api/handlers TestFailedResetKeepsTheChangesDB
 ./internal/api/handlers TestManagedCollectionOutlivesItsFrozenRowDB
-./internal/api/handlers TestScheduledCleanupFollowsLockedRowsDB
+./internal/api/handlers TestCleanupTakesOnlyDeletedRowsCollectionsDB
+./internal/api/handlers TestCleanupKeepsCollectionsUsedElsewhereDB
+./internal/api/handlers TestCleanupLeavesACollectionBeingSavedDB
 ./internal/api/handlers TestLockOutOfReachCanBeUndoneDB
 ./internal/api/handlers TestSendingBackALostHeroLocksNothingDB
 ./internal/api/handlers TestTurningOffTheHeroAfterASwapDB

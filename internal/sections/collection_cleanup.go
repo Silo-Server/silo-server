@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -16,12 +17,8 @@ import (
 // CollectionCleanupDelay is how long after a row is deleted its collection is
 // checked and deleted. A profile that was freezing its pages or locking the row
 // at that moment read the row before it went, and must store it within that
-// time or not at all.
+// time or not at all. So must a profile that saves a row of the collection.
 const CollectionCleanupDelay = 3 * time.Minute
-
-// leftoverCollectionAge is how old a collection no row shows must be before
-// the scheduled cleanup takes it: a new one may still be waiting for its row.
-const leftoverCollectionAge = 24 * time.Hour
 
 // CollectionCleaner deletes the collections the server made for rows that no
 // page shows anymore: no server row, and no row a profile froze, locked or
@@ -35,66 +32,39 @@ type CollectionCleaner struct {
 	Stores userstore.UserStoreProvider
 	// Preferences forgets the sort choices for a deleted collection; optional.
 	Preferences *userstore.CollectionSortPreferenceCleaner
-	// Delay is how long CleanUpLeftovers waits before it deletes.
-	Delay time.Duration
 }
 
-// CleanUp deletes the given collections that no page shows, and returns how
-// many it deleted.
+// CleanUp deletes the leftover collections that nothing shows or uses anymore,
+// out of ids or, without any, of all, and returns how many it deleted. Those of
+// a row that went less than CollectionCleanupDelay ago stay. It reads the
+// accounts only when there is one to delete.
 func (c *CollectionCleaner) CleanUp(ctx context.Context, ids ...string) (int, error) {
-	if len(ids) == 0 {
-		return 0, nil
-	}
-	return c.cleanUp(ctx, ids, time.Now())
-}
-
-// CleanUpLeftovers deletes every collection that outlived its row: a profile
-// still showed it when the row went, or the server stopped before its cleanup.
-// It reads the accounts only when there is such a collection.
-func (c *CollectionCleaner) CleanUpLeftovers(ctx context.Context) (int, error) {
-	before := time.Now().Add(-leftoverCollectionAge)
-	ids, err := c.unused(ctx, nil, before)
-	if err != nil || len(ids) == 0 {
-		return 0, err
-	}
-	// The row may have gone a moment ago.
-	select {
-	case <-ctx.Done():
-		return 0, ctx.Err()
-	case <-time.After(c.Delay):
-	}
-	return c.cleanUp(ctx, ids, before)
-}
-
-func (c *CollectionCleaner) cleanUp(ctx context.Context, ids []string, before time.Time) (int, error) {
-	ids, err := c.unused(ctx, ids, before)
+	leftovers, err := c.unused(ctx, ids)
 	if err != nil {
 		return 0, err
 	}
 	count := 0
 	var errs []error
-	for _, id := range ids {
-		deleted, err := c.Collections.DeleteSectionManagedIfUnreferenced(ctx, id)
+	for _, leftover := range leftovers {
+		deleted, err := c.Collections.DeleteSectionLeftover(ctx, leftover)
 		if err != nil {
-			if !errors.Is(err, catalog.ErrLibraryCollectionNotFound) && !errors.Is(err, catalog.ErrLibraryCollectionInUse) {
-				errs = append(errs, fmt.Errorf("deleting collection %s: %w", id, err))
-			}
+			errs = append(errs, fmt.Errorf("deleting collection %s: %w", leftover.ID, err))
 			continue
 		}
 		if deleted {
 			count++
-			c.Preferences.DeleteForCollection(ctx, userstore.CollectionKindLibrary, id)
+			slog.InfoContext(ctx, "deleted the collection of a deleted section", "component", "sections", "collection_id", leftover.ID, "title", leftover.Title)
+			c.Preferences.DeleteForCollection(ctx, userstore.CollectionKindLibrary, leftover.ID)
 		}
 	}
 	return count, errors.Join(errs...)
 }
 
-// unused returns the collections made for a row before the given time that no
-// page shows, out of ids or, when nil, of all.
-func (c *CollectionCleaner) unused(ctx context.Context, ids []string, before time.Time) ([]string, error) {
-	ids, err := c.Collections.ListUnreferencedSectionManaged(ctx, ids, before)
-	if err != nil || len(ids) == 0 || c.Stores == nil {
-		return ids, err
+// unused returns the leftovers no page shows.
+func (c *CollectionCleaner) unused(ctx context.Context, ids []string) ([]catalog.SectionLeftover, error) {
+	leftovers, err := c.Collections.ListSectionLeftovers(ctx, ids, CollectionCleanupDelay)
+	if err != nil || len(leftovers) == 0 || c.Stores == nil {
+		return leftovers, err
 	}
 	if c.Users == nil {
 		return nil, errors.New("no account list to check collection use")
@@ -112,12 +82,12 @@ func (c *CollectionCleaner) unused(ctx context.Context, ids []string, before tim
 		if err != nil {
 			return nil, fmt.Errorf("reading account %d for collection use: %w", account.ID, err)
 		}
-		ids = slices.DeleteFunc(ids, func(id string) bool { return keepsCollection(live, overrides, freezes, id) })
-		if len(ids) == 0 {
+		leftovers = slices.DeleteFunc(leftovers, func(l catalog.SectionLeftover) bool { return keepsCollection(live, overrides, freezes, l.ID) })
+		if len(leftovers) == 0 {
 			break
 		}
 	}
-	return ids, nil
+	return leftovers, nil
 }
 
 // keepsCollection reports whether a page of the account may show the

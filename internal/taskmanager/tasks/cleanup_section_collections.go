@@ -11,7 +11,7 @@ import (
 // leftoverCollectionCleaner deletes the collections that outlived the row they
 // were made for; *sections.CollectionCleaner satisfies it.
 type leftoverCollectionCleaner interface {
-	CleanUpLeftovers(ctx context.Context) (int, error)
+	CleanUp(ctx context.Context, ids ...string) (int, error)
 }
 
 // SectionCollectionCleanupTask deletes the collections of rows that are gone.
@@ -30,7 +30,7 @@ func NewSectionCollectionCleanupTask(collections leftoverCollectionCleaner) *Sec
 func (t *SectionCollectionCleanupTask) Key() string  { return "cleanup_section_collections" }
 func (t *SectionCollectionCleanupTask) Name() string { return "Cleanup Unused Section Collections" }
 func (t *SectionCollectionCleanupTask) Description() string {
-	return "Deletes collections made for a section that no page shows anymore"
+	return "Deletes collections made for a section that was deleted, once nothing uses them"
 }
 func (t *SectionCollectionCleanupTask) Category() taskmanager.TaskCategory {
 	return taskmanager.TaskCategorySystem
@@ -41,7 +41,7 @@ func (t *SectionCollectionCleanupTask) IsHidden() bool { return false }
 func (t *SectionCollectionCleanupTask) DefaultTriggers() []taskmanager.TriggerConfig { return nil }
 
 func (t *SectionCollectionCleanupTask) Execute(ctx context.Context, progress taskmanager.ProgressReporter) error {
-	deleted, err := t.collections.CleanUpLeftovers(ctx)
+	deleted, err := t.collections.CleanUp(ctx)
 	progress.SetResultData(json.RawMessage(fmt.Sprintf(`{"deleted":%d}`, deleted)))
 	if err != nil {
 		return err

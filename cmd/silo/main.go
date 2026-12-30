@@ -4030,7 +4030,6 @@ func main() {
 			taskMgr.Register(tasks.NewSyncMangaMetadataTask(mangaEnricher))
 		}
 		if userStoreProvider != nil {
-			// Last: it may wait a few minutes before it deletes.
 			accounts := auth.NewUserRepository(deps.DB)
 			maintenanceSteps = append(maintenanceSteps, tasks.NewSectionCollectionCleanupTask(&sections.CollectionCleaner{
 				Pages:       sectionRepo,
@@ -4038,7 +4037,6 @@ func main() {
 				Users:       accounts,
 				Stores:      userStoreProvider,
 				Preferences: userstore.NewCollectionSortPreferenceCleaner(accounts, userStoreProvider),
-				Delay:       sections.CollectionCleanupDelay,
 			}))
 		}
 		taskMgr.Register(tasks.NewDatabaseMaintenanceTask(deps.DB, maintenanceSteps...))

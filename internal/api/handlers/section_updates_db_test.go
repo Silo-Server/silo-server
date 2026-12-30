@@ -769,12 +769,12 @@ func TestManagedCollectionOutlivesItsFrozenRowDB(t *testing.T) {
 				t.Fatal(err)
 			}
 			afterwards()
+			f.ageLeftover(t, collection.ID)
 			cleanUp(t.Context())
 			_, err = f.handler.CollectionRepo.GetByID(t.Context(), collection.ID)
 			if kept := err == nil; kept != tc.kept || (err != nil && !errors.Is(err, catalog.ErrLibraryCollectionNotFound)) {
 				t.Errorf("collection kept = %v (%v), want %v", kept, err, tc.kept)
 			}
-			f.ageCollection(t, collection.ID)
 			if got := f.leftoverKept(t, collection.ID); got != tc.kept {
 				t.Errorf("the scheduled cleanup kept it = %v, want %v", got, tc.kept)
 			}
@@ -787,48 +787,148 @@ func TestManagedCollectionOutlivesItsFrozenRowDB(t *testing.T) {
 	}
 }
 
-// A locked row the administrator pointed at another collection still shows the
-// first one, which then has no server row. The scheduled cleanup takes it when
-// the row goes, and leaves a collection still waiting for its row.
-func TestScheduledCleanupFollowsLockedRowsDB(t *testing.T) {
-	f := newSectionUpdatesFixture(t)
-	f.handler.CollectionRepo = catalog.NewLibraryCollectionRepository(f.pool)
-	create := func(title string) string {
-		collection, err := f.handler.CollectionRepo.Create(t.Context(), catalog.CreateLibraryCollectionInput{
-			LibraryID: f.a, Title: title, CollectionType: "manual", ManagementMode: "section", Visibility: "visible"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return collection.ID
+// managedCollection creates a collection the way the server does for a row.
+func (f *sectionUpdatesFixture) managedCollection(t *testing.T, title string) string {
+	t.Helper()
+	collection, err := catalog.NewLibraryCollectionRepository(f.pool).Create(t.Context(), catalog.CreateLibraryCollectionInput{
+		LibraryID: f.a, Title: title, CollectionType: "manual", ManagementMode: "section", Visibility: "visible"})
+	if err != nil {
+		t.Fatal(err)
 	}
-	first, second, fresh := create("First"), create("Second"), create("Fresh")
-	f.ageCollection(t, first)
-	f.ageCollection(t, second)
-	row := f.admin(t, "Collection", 1, 0)
-	show := func(id string, enabled bool) {
-		f.edit(t, row, func(r *sections.PageSection) {
-			r.SectionType, r.Enabled, r.Config = sections.SectionCollection, enabled, json.RawMessage(fmt.Sprintf(`{"library_collection_id":%q}`, id))
-		})
-	}
-	show(first, true)
-	f.save(t, 0, []string{row.ID}, SectionOverrideWrite{SectionID: row.ID, Title: "Mine"})
-	show(second, true)
-	if !f.leftoverKept(t, first) {
-		t.Fatal("the collection a locked row shows was deleted")
-	}
-	show(second, false)
-	if !f.leftoverKept(t, first) {
-		t.Fatal("the collection of a locked row that is turned off was deleted")
-	}
+	return collection.ID
+}
+
+func collectionConfig(id string) json.RawMessage {
+	return json.RawMessage(fmt.Sprintf(`{"library_collection_id":%q}`, id))
+}
+
+// collectionRow creates a Home row of the collection.
+func (f *sectionUpdatesFixture) collectionRow(t *testing.T, name string, position int, id string) *sections.PageSection {
+	t.Helper()
+	row := f.admin(t, name, position, 0)
+	f.edit(t, row, func(r *sections.PageSection) {
+		r.SectionType, r.Config = sections.SectionCollection, collectionConfig(id)
+	})
+	return row
+}
+
+func (f *sectionUpdatesFixture) deleteRow(t *testing.T, row *sections.PageSection) {
+	t.Helper()
 	if err := f.repo.Delete(t.Context(), row.ID); err != nil {
 		t.Fatal(err)
 	}
-	if f.leftoverKept(t, first) || f.leftoverKept(t, second) {
-		t.Error("the collections of the deleted row stayed")
+}
+
+// The cleanup takes only the collection of a row that was deleted. One a locked
+// row still shows stays until that row goes, also while the row is turned off.
+// One without a row that no deletion left behind may be the administrator's own
+// use of it, and always stays.
+func TestCleanupTakesOnlyDeletedRowsCollectionsDB(t *testing.T) {
+	f := newSectionUpdatesFixture(t)
+	f.handler.CollectionRepo = catalog.NewLibraryCollectionRepository(f.pool)
+	shared, other, rowless := f.managedCollection(t, "Shared"), f.managedCollection(t, "Other"), f.managedCollection(t, "Rowless")
+	deleted, locked := f.collectionRow(t, "Deleted", 1, shared), f.collectionRow(t, "Locked", 2, shared)
+	f.save(t, 0, nil, SectionOverrideWrite{SectionID: locked.ID, Title: "Mine"})
+	f.edit(t, locked, func(r *sections.PageSection) { r.Config = collectionConfig(other) })
+	f.deleteRow(t, deleted)
+	if !f.leftoverKept(t, shared) {
+		t.Fatal("the collection a locked row shows was deleted")
 	}
-	if !f.leftoverKept(t, fresh) {
-		t.Error("a collection still waiting for its row was deleted")
+	f.edit(t, locked, func(r *sections.PageSection) { r.Enabled = false })
+	if !f.leftoverKept(t, shared) {
+		t.Fatal("the collection of a locked row that is turned off was deleted")
 	}
+	f.deleteRow(t, locked)
+	if f.leftoverKept(t, shared) || f.leftoverKept(t, other) {
+		t.Error("the collections of the deleted rows stayed")
+	}
+	if !f.leftoverKept(t, rowless) {
+		t.Error("a collection no deleted row left behind was deleted")
+	}
+}
+
+// A collection that a limited profile may open, or a card overlay reads, is not
+// left over when its row goes.
+func TestCleanupKeepsCollectionsUsedElsewhereDB(t *testing.T) {
+	f := newSectionUpdatesFixture(t)
+	for name, use := range map[string]struct{ start, end string }{
+		"limited profile": {
+			`INSERT INTO profile_server_collection_allowances (user_id, profile_id, collection_id) VALUES ($2, $3, $1)`,
+			`DELETE FROM profile_server_collection_allowances WHERE collection_id = $1 AND user_id = $2 AND profile_id = $3`,
+		},
+		"card overlay": {
+			`INSERT INTO custom_overlays (slug, name, source, collection_id) SELECT 'cleanup-' || $2::int, $3::text, 'collection', $1`,
+			`UPDATE custom_overlays SET collection_id = NULL WHERE collection_id = $1 AND $2::int > 0 AND $3::text <> ''`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			id := f.managedCollection(t, "Used")
+			row := f.collectionRow(t, "Row", 1, id)
+			f.deleteRow(t, row)
+			f.ageLeftover(t, id)
+			repo := catalog.NewLibraryCollectionRepository(f.pool)
+			listed, err := repo.ListSectionLeftovers(t.Context(), []string{id}, sections.CollectionCleanupDelay)
+			if err != nil || len(listed) != 1 {
+				t.Fatalf("leftovers = %v, %v", listed, err)
+			}
+			if _, err := f.pool.Exec(t.Context(), use.start, id, f.account, f.profile); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				_, _ = f.pool.Exec(context.Background(), `DELETE FROM custom_overlays WHERE slug = 'cleanup-' || $1::int`, f.account)
+			})
+			// The use began after the cleanup listed the collection.
+			if deleted, err := repo.DeleteSectionLeftover(t.Context(), listed[0]); deleted || err != nil {
+				t.Fatalf("deleted a listed collection now in use: %v, %v", deleted, err)
+			}
+			if !f.leftoverKept(t, id) {
+				t.Fatal("a collection in use was deleted")
+			}
+			if _, err := f.pool.Exec(t.Context(), use.end, id, f.account, f.profile); err != nil {
+				t.Fatal(err)
+			}
+			if f.leftoverKept(t, id) {
+				t.Error("the collection stayed once nothing used it")
+			}
+		})
+	}
+}
+
+// A profile that builds a row of a leftover collection while the cleanup runs
+// keeps the collection, wherever the cleanup is: before it reads the profile's
+// rows, or between that and the deletion.
+func TestCleanupLeavesACollectionBeingSavedDB(t *testing.T) {
+	eachSectionStore(t, func(t *testing.T, f *sectionUpdatesFixture) {
+		repo := catalog.NewLibraryCollectionRepository(f.pool)
+		f.handler.CollectionRepo = repo
+		stores := f.handler.StoreProvider
+		id := f.managedCollection(t, "Picked")
+		f.deleteRow(t, f.collectionRow(t, "Row", 1, id))
+		f.ageLeftover(t, id)
+		listed, err := repo.ListSectionLeftovers(t.Context(), []string{id}, sections.CollectionCleanupDelay)
+		if err != nil || len(listed) != 1 {
+			t.Fatalf("leftovers = %v, %v", listed, err)
+		}
+		cleaned := false
+		f.handler.StoreProvider = beforeWriteStores{stores, func(ctx context.Context) {
+			cleaned = true
+			if deleted, err := repo.DeleteSectionLeftover(ctx, listed[0]); deleted || err != nil {
+				t.Errorf("a cleanup that read the rows before the save: deleted %v, %v", deleted, err)
+			}
+			cleaner := &sections.CollectionCleaner{Pages: f.repo, Collections: repo, Users: auth.NewUserRepository(f.pool), Stores: stores}
+			if deleted, err := cleaner.CleanUp(ctx, id); deleted != 0 || err != nil {
+				t.Errorf("a cleanup during the save: deleted %d, %v", deleted, err)
+			}
+		}}
+		f.save(t, 0, []string{}, SectionOverrideWrite{ID: "own-" + f.profile, IsUserAdded: true, UserSectionType: "collection", UserTitle: "Own", UserConfig: collectionConfig(id)})
+		f.handler.StoreProvider = stores
+		if !cleaned {
+			t.Fatal("no cleanup ran during the save")
+		}
+		if !f.leftoverKept(t, id) {
+			t.Error("the collection of a saved row was deleted")
+		}
+	})
 }
 
 func (f *sectionUpdatesFixture) serverRow(t *testing.T, id string) *sections.PageSection {
@@ -840,9 +940,10 @@ func (f *sectionUpdatesFixture) serverRow(t *testing.T, id string) *sections.Pag
 	return row
 }
 
-func (f *sectionUpdatesFixture) ageCollection(t *testing.T, id string) {
+// ageLeftover makes a leftover collection old enough for the cleanup.
+func (f *sectionUpdatesFixture) ageLeftover(t *testing.T, id string) {
 	t.Helper()
-	if _, err := f.pool.Exec(t.Context(), `UPDATE library_collections SET created_at = now() - interval '2 days' WHERE id = $1`, id); err != nil {
+	if _, err := f.pool.Exec(t.Context(), `UPDATE section_collection_leftovers SET noted_at = now() - $2::interval WHERE collection_id = $1`, id, sections.CollectionCleanupDelay); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -851,9 +952,10 @@ func (f *sectionUpdatesFixture) ageCollection(t *testing.T, id string) {
 // still there.
 func (f *sectionUpdatesFixture) leftoverKept(t *testing.T, id string) bool {
 	t.Helper()
+	f.ageLeftover(t, id)
 	cleaner := &sections.CollectionCleaner{Pages: f.repo, Collections: catalog.NewLibraryCollectionRepository(f.pool),
 		Users: auth.NewUserRepository(f.pool), Stores: f.handler.StoreProvider}
-	if _, err := cleaner.CleanUpLeftovers(t.Context()); err != nil {
+	if _, err := cleaner.CleanUp(t.Context(), id); err != nil {
 		t.Fatal(err)
 	}
 	_, err := cleaner.Collections.GetByID(t.Context(), id)
