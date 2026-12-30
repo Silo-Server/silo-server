@@ -71,8 +71,14 @@
 ./internal/catalog TestSearchCursorPostgres
 ./internal/catalog TestEpisodeSearchPostgresAndDocumentSource
 
+# Short box-set searches stop checking memberships once the page is settled.
+./internal/catalog TestBoxSetShortSearchDB
+
 # List totals: counting a type's titles reads the index, not the wide rows.
 ./internal/catalog TestListTotalReadsOnlyTheIndexDB
+
+# A recent history page can stop after a prefix of the newest plays.
+./internal/catalog TestHistoryCursorRecentPlaysDB
 
 # Card play targets: leaf cards and a validated anchor hint resolve without a
 # watch-progress query, a page of cards reads the profile's resumable progress

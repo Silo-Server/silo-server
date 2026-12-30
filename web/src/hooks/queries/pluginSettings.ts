@@ -25,9 +25,10 @@ function installationFromV2(
   return { ...installation, id: Number(installation.id) };
 }
 
-export function usePluginSettingsList() {
+export function usePluginSettingsList(enabled = true) {
   return useQuery({
     queryKey: settingsKeys.plugins(),
+    enabled,
     queryFn: async (): Promise<PluginSettingsList> => {
       const list = await v2("GET /api/v2/settings/plugins");
       return { installations: list.items.map(installationFromV2) };

@@ -263310,7 +263310,15 @@
                 }
               }
             },
-            "description": "OK"
+            "description": "OK",
+            "headers": {
+              "X-Silo-User-State-Marker": {
+                "schema": {
+                  "description": "Opaque process-local marker recorded before reading Home for the acting account and profile, used only for equality with the first user_state subscribed frame as a hint to keep a fresh Home read",
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
