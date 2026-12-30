@@ -2740,7 +2740,10 @@ export interface paths {
     /** Manage emailed invitations. */
     get: operations["listAdminInvitations"];
     put?: never;
-    /** Manage emailed invitations. */
+    /**
+     * Manage emailed invitations.
+     * @description Creates an invitation. An administrator with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor) to invite an administrator; any other invitation needs none. An API key of such an administrator cannot do it (403 permission_denied).
+     */
     post: operations["createAdminInvitation"];
     delete?: never;
     options?: never;
@@ -2775,7 +2778,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Manage emailed invitations. */
+    /**
+     * Manage emailed invitations.
+     * @description Replaces an invitation with a new one. An administrator with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor) when the invitation is for an administrator; any other needs none. An API key of such an administrator cannot do it (403 permission_denied).
+     */
     post: operations["resendAdminInvitation"];
     delete?: never;
     options?: never;
@@ -7891,7 +7897,10 @@ export interface paths {
     /** List login accounts with their policy overrides and effective policy, in account id order. */
     get: operations["listAdminUsers"];
     put?: never;
-    /** Manage login accounts and their household configuration. */
+    /**
+     * Manage login accounts and their household configuration.
+     * @description Creates an account. An administrator with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor) to create an administrator; any other account needs none. An API key of such an administrator cannot do it (403 permission_denied).
+     */
     post: operations["createAdminUser"];
     delete?: never;
     options?: never;
@@ -7910,7 +7919,7 @@ export interface paths {
     get: operations["getAdminUser"];
     /**
      * Manage login accounts and their household configuration.
-     * @description An administrator with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor) to set a password, to change the break-glass flag, or to change another account's email address, which receives its password reset links. One request that carries any of them is refused whole.
+     * @description An administrator with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor) to make an account an administrator, to set a password, to change the break-glass flag, or to change another account's email address, which receives its password reset links. One request that carries any of them is refused whole.
      */
     put: operations["updateAdminUser"];
     post?: never;
@@ -9479,7 +9488,7 @@ export interface paths {
     put?: never;
     /**
      * Turn an account's two-step sign-in off, for a person who lost their authenticator app and recovery codes.
-     * @description Removes the account's authenticator app, recovery codes and wrong-code counts, and signs it out everywhere: login sessions, Jellyfin and Audiobookshelf sign-ins, device sign-ins, app keys, app codes, sign-in links and password reset links end with it. The password alone signs in again. Any administrator may reset an ordinary account; only the server Owner may reset another administrator, nobody resets the Owner here, and nobody their own account (403 permission_denied): the server's command line can (silo auth second-factor reset). An administrator with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor). An account without two-step sign-in is 409 conflict. The person is told by email when the server sends mail and the account has an address; the email is best effort, and delivery_status says what became of it. Audited as user.second_factor_reset.
+     * @description Removes the account's authenticator app, recovery codes and wrong-code counts, and signs it out everywhere: login sessions, Jellyfin and Audiobookshelf sign-ins, device sign-ins, app keys, app codes, sign-in links and password reset links end with it. If the account signs in with a password, the password alone is enough again. Any administrator may reset an ordinary account; only the server Owner may reset another administrator, nobody resets the Owner here, and nobody their own account (403 permission_denied): the server's command line can (silo auth second-factor reset). An administrator with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor). An account without two-step sign-in is 409 conflict. If the server sends mail and the account has an address, the person is told by email. That email is best effort: delivery_status says whether it was sent, and unless it was, tell the person yourself. Audited as user.second_factor_reset.
      */
     post: operations["resetAdminUserSecondFactor"];
     delete?: never;

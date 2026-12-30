@@ -244,9 +244,9 @@ asks for a second step.
 `POST /api/v2/admin/users/{user_id}/second-factor/reset` (`resetAdminUserSecondFactor`) turns
 it off for a person who lost their authenticator app and recovery codes. It removes the app,
 the codes and the wrong-code counts, and signs the account out everywhere, app keys and links
-included. The password stays, and signs in alone again. It is audited as
-`user.second_factor_reset`, and the person gets an email when the server sends mail and the
-account has an address. The email is best effort. The answer's `delivery_status` is `sent`,
+included. A password the account has stays. If the account signs in with one, it is enough on
+its own again. The reset is audited as `user.second_factor_reset`. If the server sends mail and
+the account has an address, the person is told by email, on a best-effort basis. The answer's `delivery_status` is `sent`,
 `not_configured`, `no_address` or `failed_or_unknown`; unless it is `sent`, tell the person
 yourself.
 

@@ -341,6 +341,7 @@ func registerAdminAccounts(reg *Registry) {
 	})
 	create := adminAccountOperation(http.MethodPost, "", "createAdminUser", false)
 	create.DefaultStatus = 201
+	create.Description = "Creates an account. An administrator with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor) to create an administrator; any other account needs none. An API key of such an administrator cannot do it (403 permission_denied)."
 	// A taken username or email, or an access group on a server without
 	// access groups, is 409; a default profile the user store cannot create
 	// in the same transaction is 501 capability_unsupported.
@@ -348,7 +349,7 @@ func registerAdminAccounts(reg *Registry) {
 	Register(reg, create, reg.createAdminAccount)
 	update := adminAccountOperation(http.MethodPut, "/{id}", "updateAdminUser", true)
 	update.DefaultStatus = 204
-	update.Description = "An administrator with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor) to set a password, to change the break-glass flag, or to change another account's email address, which receives its password reset links. One request that carries any of them is refused whole."
+	update.Description = "An administrator with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor) to make an account an administrator, to set a password, to change the break-glass flag, or to change another account's email address, which receives its password reset links. One request that carries any of them is refused whole."
 	// A taken username or email is 409 conflict; demoting, disabling or
 	// clearing the last usable break-glass admin while local password
 	// sign-in is off is 409 break_glass_required.
