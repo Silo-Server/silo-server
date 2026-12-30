@@ -124,6 +124,15 @@ func TestMatroskaChaptersFollowFFmpeg(t *testing.T) {
 	}
 }
 
+func TestOpenChapterEndsWithFileBehindAudioPriming(t *testing.T) {
+	data := ebmlElement(0x45B9, ebmlElement(0xB6, ebmlUintElement(0x73C4, 1), ebmlUintElement(0x91, 0)))
+	f := mkvProbeFile{r: bytes.NewReader(data), elements: map[uint64]byteSpan{matroska.IDChapters: {end: int64(len(data))}}}
+	p := ContainerProbe{Start: -0.021, Duration: 5}
+	if !f.readChapters(&p) || len(p.Chapters) != 1 || p.Chapters[0].End != 5 {
+		t.Fatalf("chapters = %+v, want one that ends at 5 s like the bundled FFprobe's", p.Chapters)
+	}
+}
+
 type countedProbeReader struct {
 	io.ReaderAt
 	reads int
