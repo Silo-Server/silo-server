@@ -219051,7 +219051,7 @@
     },
     "/api/v2/auth/app-sign-in/{flow}/cancel": {
       "post": {
-        "description": "The redirect carries error=canceled. The page works only in the browser that opened it: an unknown, used or expired flow, or one without its cookie, is 404 not_found, and the person starts again in the app. Cross-site requests are refused. No session is opened and no token is answered here: the app's session opens when it redeems the code with completeOAuthLogin, which checks the account again.",
+        "description": "The redirect carries error=canceled. Spends no sign-in budget. The page works only in the browser that opened it: an unknown, used or expired flow, or one without its cookie, is 404 not_found, and the person starts again in the app. Cross-site requests are refused. No session is opened and no token is answered here: the app's session opens when it redeems the code with completeOAuthLogin, which checks the account again.",
         "operationId": "cancelAppSignIn",
         "parameters": [
           {
@@ -219130,16 +219130,6 @@
               }
             },
             "description": "Unprocessable Entity"
-          },
-          "429": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Too Many Requests"
           },
           "500": {
             "content": {

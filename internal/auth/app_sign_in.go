@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -207,6 +209,10 @@ func (a *AppSignIns) Cancel(ctx context.Context, flow AppSignInFlow) (string, er
 func (a *AppSignIns) Password(ctx context.Context, flow AppSignInFlow, username, password, deviceName, ip string) (string, error) {
 	if err := a.check(ctx, flow); err != nil {
 		return "", err
+	}
+	if !utf8.ValidString(username) || strings.ContainsRune(username, 0) {
+		// Text the database cannot compare, so no account has this name.
+		return "", ErrInvalidCredentials
 	}
 	target := &appSignInTarget{flow: flow}
 	if _, _, err := a.service.budgetedLogin(ctx, "", username, password, deviceName, ip,

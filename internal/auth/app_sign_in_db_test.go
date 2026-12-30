@@ -190,9 +190,12 @@ func TestAppSignInCannotBeTakenOverDB(t *testing.T) {
 		}
 	}
 
+	_, err := rig.page.Password(t.Context(), flow, "a\x00", localTestPassword, "", "")
+	wantErr(t, err, ErrInvalidCredentials)
+
 	// A login challenge and a page's challenge do not stand in for each other.
 	answer := SecondFactorAnswer{Method: SecondFactorTOTP, Code: app.next(t)}
-	_, err := rig.page.SecondFactor(t.Context(), flow, SecondFactorSignIn{Challenge: rig.challenge(t, user.Username, localTestPassword), Answer: answer})
+	_, err = rig.page.SecondFactor(t.Context(), flow, SecondFactorSignIn{Challenge: rig.challenge(t, user.Username, localTestPassword), Answer: answer})
 	wantErr(t, err, ErrSecondFactorChallengeInvalid)
 	_, err = rig.page.Password(t.Context(), flow, user.Username, localTestPassword, "", "")
 	required, ok := errors.AsType[*SecondFactorRequiredError](err)

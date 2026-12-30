@@ -9668,7 +9668,7 @@ export interface paths {
     put?: never;
     /**
      * Stop an app's sign-in and return to the app.
-     * @description The redirect carries error=canceled. The page works only in the browser that opened it: an unknown, used or expired flow, or one without its cookie, is 404 not_found, and the person starts again in the app. Cross-site requests are refused. No session is opened and no token is answered here: the app's session opens when it redeems the code with completeOAuthLogin, which checks the account again.
+     * @description The redirect carries error=canceled. Spends no sign-in budget. The page works only in the browser that opened it: an unknown, used or expired flow, or one without its cookie, is 404 not_found, and the person starts again in the app. Cross-site requests are refused. No session is opened and no token is answered here: the app's session opens when it redeems the code with completeOAuthLogin, which checks the account again.
      */
     post: operations["cancelAppSignIn"];
     delete?: never;
@@ -143553,15 +143553,6 @@ export interface operations {
       };
       /** @description Unprocessable Entity */
       422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Too Many Requests */
-      429: {
         headers: {
           [name: string]: unknown;
         };

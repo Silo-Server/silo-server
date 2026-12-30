@@ -132,8 +132,11 @@ func registerAppSignIn(reg *Registry) {
 	proceed.Origins = grantedRefusedSignIn
 	Register(reg, proceed, reg.continueAppSignIn)
 
-	Register(reg, step("cancel", "cancelAppSignIn", "Stop an app's sign-in and return to the app.",
-		"The redirect carries error=canceled."), reg.cancelAppSignIn)
+	// Out of sign-in budget, a person can still go back to the app.
+	stop := step("cancel", "cancelAppSignIn", "Stop an app's sign-in and return to the app.",
+		"The redirect carries error=canceled. Spends no sign-in budget.")
+	stop.RateLimitBucket = ""
+	Register(reg, stop, reg.cancelAppSignIn)
 }
 
 func (reg *Registry) getAppSignIn(ctx context.Context, in *CancelAppSignInInput) (*AppSignInOutput, error) {
@@ -165,7 +168,7 @@ func (reg *Registry) completeAppSignInSecondFactor(ctx context.Context, in *AppS
 	if reg.deps.AppSignIns == nil {
 		return nil, unavailable(appSignInDomain)
 	}
-	redirect, err := reg.deps.AppSignIns.SecondFactor(ctx, in.AppSignInFlowParam.domain(ctx), auth.SecondFactorSignIn{
+	redirect, err := reg.deps.AppSignIns.SecondFactor(ctx, in.domain(ctx), auth.SecondFactorSignIn{
 		Challenge: in.Body.Challenge, Answer: *in.Body.domain(), DeviceName: userAgentOf(ctx), IP: clientip.FromContext(ctx),
 	})
 	return appSignInRedirect(ctx, redirect, err, "code")
