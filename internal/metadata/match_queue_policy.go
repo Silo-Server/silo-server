@@ -81,9 +81,33 @@ func matchQueueGroupOverrideSQL(fileAlias string) string {
 	), '')`, fileAlias, matchQueueGroupOverrideHashSQL)
 }
 
+// matchQueuePluginConfigSQL sums up the settings of a plugin installation.
+const matchQueuePluginConfigSQL = `COALESCE((
+				SELECT string_agg(config.config_key || ':' || config.updated_at::text, ',' ORDER BY config.config_key)
+				FROM plugin_runtime_configs config
+				WHERE config.plugin_installation_id = installation.id
+			), '')`
+
+// matchQueueFallbackChainSQL sums up the providers of a library whose chain has
+// none enabled for the title's level, which are all that are installed (see
+// ResolveChain). A library without rows for that level uses its flat chain, whose
+// level is empty (see GetChain).
+const matchQueueFallbackChainSQL = `COALESCE((
+			SELECT '|fallback:' || string_agg(
+				installation.id::text || ':' || installation.enabled::text || ':' || installation.version || ':' || ` + matchQueuePluginConfigSQL + `,
+				'|' ORDER BY installation.id
+			)
+			FROM plugin_installations installation
+			WHERE EXISTS (
+				SELECT 1 FROM plugin_capabilities capability
+				WHERE capability.plugin_installation_id = installation.id AND capability.capability_type = 'metadata_provider.v1'
+			)
+		), '')`
+
 // matchQueueInputFingerprintSQL returns a deterministic SQL expression for
 // inputs that can change a result without changing the queue key. Arguments
-// are internal SQL expressions selected by repository code, never user input.
+// are internal SQL expressions selected by repository code, never user input;
+// typeExpression is the content level the title is matched at.
 //
 // The english-titles mark wakes the rows rejected before matching fell back to
 // English titles. It is limited to the libraries that fallback applies to, so
@@ -96,18 +120,18 @@ func matchQueueInputFingerprintSQL(pathExpression, typeExpression, folderIDExpre
 			chain.priority::text || ':' || installation.id::text || ':' || installation.plugin_id || ':' ||
 			chain.capability_id || ':' || chain.content_level || ':' ||
 			chain.enabled::text || ':' || installation.enabled::text || ':' || installation.version || ':' ||
-			COALESCE((
-				SELECT string_agg(config.config_key || ':' || config.updated_at::text, ',' ORDER BY config.config_key)
-				FROM plugin_runtime_configs config
-				WHERE config.plugin_installation_id = installation.id
-			), ''),
+			%[6]s,
 			'|' ORDER BY chain.priority, installation.id, chain.capability_id, chain.content_level
-		)
+		) || CASE WHEN COALESCE(
+			bool_or(chain.enabled) FILTER (WHERE chain.content_level = %[2]s),
+			bool_or(chain.enabled) FILTER (WHERE chain.content_level = '')
+		) THEN '' ELSE %[7]s END
 		FROM library_provider_chains chain
 		JOIN plugin_installations installation ON installation.id = chain.plugin_installation_id
-		WHERE chain.media_folder_id = %s
+		WHERE chain.media_folder_id = %[5]s
 		  AND chain.capability_type = 'metadata_provider.v1'
-	), ''))`, pathExpression, typeExpression, languageExpression, matcherRevision, folderIDExpression)
+	), %[7]s))`, pathExpression, typeExpression, languageExpression, matcherRevision, folderIDExpression,
+		matchQueuePluginConfigSQL, matchQueueFallbackChainSQL)
 }
 
 // seriesMatchQueueInputFingerprintSQL includes the active file-path set because

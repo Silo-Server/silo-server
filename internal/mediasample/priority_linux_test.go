@@ -14,58 +14,18 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/Silo-Server/silo-server/internal/procgroup"
 )
-
-// Keep the main goroutine on the main thread past initialization, so TestMain
-// can start a background child from the main thread.
-func init() { runtime.LockOSThread() }
-
-// mainThreadStart records a background start made from the main thread.
-var mainThreadStart struct {
-	onMainThread bool
-	err          error
-	// baseNice is the main thread's nice value before the start.
-	baseNice int
-	// childNice, threadNice, and threadIO are the child's nice value and the
-	// main thread's nice value and I/O priority after the start.
-	childNice, threadNice, threadIO int
-}
-
-func TestMain(m *testing.M) {
-	mainThreadStart.onMainThread = unix.Gettid() == unix.Getpid()
-	mainThreadStart.baseNice, _ = readNice("/proc/self/stat")
-	cmd := exec.Command("sleep", "30")
-	mainThreadStart.err = startFromMainThread(cmd)
-	if mainThreadStart.err == nil {
-		mainThreadStart.childNice, _ = readNice(fmt.Sprintf("/proc/%d/stat", cmd.Process.Pid))
-		mainThreadStart.threadNice, _ = readNice("/proc/self/stat")
-		prio, _, _ := unix.Syscall(unix.SYS_IOPRIO_GET, ioprioWhoProcess, uintptr(unix.Getpid()), 0)
-		mainThreadStart.threadIO = int(prio)
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-	}
-	os.Exit(m.Run())
-}
-
-// startFromMainThread runs the background start path on the calling thread,
-// as the goroutine startBackground spawns would.
-func startFromMainThread(cmd *exec.Cmd) error {
-	started := make(chan error, 1)
-	startFromDiscardedThread(cmd, started)
-	return <-started
-}
 
 // requirePriorityLowering skips the test when this environment does not allow
 // lowering a thread's priority, for example under a seccomp profile that
-// blocks ioprio_set. The probe runs on a locked thread that is discarded.
+// blocks ioprio_set.
 func requirePriorityLowering(t *testing.T) {
 	t.Helper()
-	probe := make(chan error, 1)
-	go func() {
-		runtime.LockOSThread() // never unlocked: the thread is discarded
-		probe <- lowerThreadPriority()
-	}()
-	if err := <-probe; err != nil {
+	var err error
+	procgroup.OnDiscardedThread(func() { err = lowerThreadPriority() })
+	if err != nil {
 		t.Skipf("cannot lower thread priority here: %v", err)
 	}
 }
