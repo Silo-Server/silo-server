@@ -258,8 +258,8 @@ func TestCachedRowExclusionsSkipLongShowEpisodesPostgres(t *testing.T) {
 	}
 	exec(`INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'Viewer')`, profile, userID)
 	const episodes = 2000
-	seen, legacy, unseen := prefix+"1", prefix+"2", prefix+"3"
-	ids := []string{seen, legacy, unseen}
+	seen, legacy, unseen, liked, rated := prefix+"1", prefix+"2", prefix+"3", prefix+"4", prefix+"5"
+	ids := []string{seen, legacy, unseen, liked, rated}
 	for i, id := range ids {
 		seedRecoMediaItem(t, pool, id, "series", "matched")
 		exec(`INSERT INTO episodes (content_id, series_id, season_number, episode_number, title)
@@ -272,6 +272,15 @@ func TestCachedRowExclusionsSkipLongShowEpisodesPostgres(t *testing.T) {
 		SELECT $1::int, $2::text, id, true, NOW() FROM unnest($3::text[]) id
 		UNION ALL SELECT $1::int, $2::text, 'other-' || n, true, NOW() FROM generate_series(1, $4::int) n`,
 		userID, profile, []string{"episode-tvdb-" + key + "1-1-7", key + "-legacy"}, signalPageSize+1)
+	// Hundreds of marks, two of them on candidates' episodes.
+	exec(`INSERT INTO user_favorites (user_id, profile_id, media_item_id)
+		SELECT $1::int, $2::text, 'liked-' || n FROM generate_series(1, 1000) n UNION ALL SELECT $1::int, $2::text, $3`,
+		userID, profile, "episode-tvdb-"+key+"4-1-9")
+	exec(`INSERT INTO user_ratings (user_id, profile_id, media_item_id, rating)
+		SELECT $1::int, $2::text, 'rated-' || n, 8 FROM generate_series(1, 1000) n UNION ALL SELECT $1::int, $2::text, $3, 9`,
+		userID, profile, "episode-tvdb-"+key+"5-1-9")
+	exec(`ANALYZE user_favorites`)
+	exec(`ANALYZE user_ratings`)
 	// Other tests leave this index with hundreds of empty pages, which price
 	// it out of the plan. The migration builds it compact.
 	exec(`REINDEX INDEX CONCURRENTLY idx_episodes_series_unanchored`)
@@ -287,7 +296,7 @@ func TestCachedRowExclusionsSkipLongShowEpisodesPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(counted.Close)
-	if _, err := counted.Exec(ctx, "SET jit=off; SET enable_seqscan=off"); err != nil {
+	if _, err := counted.Exec(ctx, "SET jit=off"); err != nil {
 		t.Fatal(err)
 	}
 	log.on.Store(true)
@@ -303,8 +312,8 @@ func TestCachedRowExclusionsSkipLongShowEpisodesPostgres(t *testing.T) {
 		}
 	}
 	slices.Sort(got)
-	if !slices.Equal(got, []string{seen, legacy}) {
-		t.Fatalf("excluded %v, want the two shows with a watched episode", got)
+	if !slices.Equal(got, []string{seen, legacy, liked, rated}) {
+		t.Fatalf("excluded %v, want the four shows with a watched, liked or rated episode", got)
 	}
 	read := 0.0
 	for _, sent := range log.sent {
@@ -322,6 +331,6 @@ func TestCachedRowExclusionsSkipLongShowEpisodesPostgres(t *testing.T) {
 		read += rows
 	}
 	if len(log.sent) == 0 || read >= episodes/10 {
-		t.Fatalf("%d statements read %.0f episodes for three shows with %d each", len(log.sent), read, episodes)
+		t.Fatalf("%d statements read %.0f episodes for five shows with %d each", len(log.sent), read, episodes)
 	}
 }
