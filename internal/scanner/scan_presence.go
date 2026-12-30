@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Silo-Server/silo-server/internal/database/pglock"
+	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
 )
 
@@ -318,6 +319,41 @@ func (s *Scanner) confirmUnchangedFilesAt(ctx context.Context, folderID int, pat
 		return true
 	}
 	return s.confirmSightings(ctx, folderID, paths, observedAt, observedAt == nil || s.fullScanInProgress(ctx, folderID))
+}
+
+// confirmAfterFailedProbe records that a scoped scan saw a file whose row it
+// left alone because the probe failed. A full scan that missed the file
+// earlier would otherwise mark it missing. The probe can have run for a while,
+// so look at the file again: an older sighting would hide a deletion.
+func (s *Scanner) confirmAfterFailedProbe(ctx context.Context, folderID int, path string, size int64, modifiedAt time.Time) {
+	if scoped, _ := ctx.Value(scopedScanKey{}).(bool); !scoped {
+		return
+	}
+	// Take the time before checking for a full scan, so that one starting in
+	// between, which walks the file itself, has a later inventory time.
+	observedAt, err := s.scanInventoryTime(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "scanner: recording a file after a failed probe failed", "component", "scanner", "path", path, "error", err)
+		return
+	}
+	if !s.fullScanInProgress(ctx, folderID) {
+		return
+	}
+	// The storage may be why the probe failed, so a stat that hangs must not
+	// hold up a canceled scan. StatContext could join a stat from before a
+	// deletion.
+	unchanged := make(chan bool, 1)
+	go func() {
+		info, err := fspath.Stat(path)
+		unchanged <- err == nil && info.Size() == size && normalizeFileModifiedAt(info.ModTime()).Equal(modifiedAt)
+	}()
+	select {
+	case <-ctx.Done():
+	case ok := <-unchanged:
+		if ok {
+			s.confirmSightings(ctx, folderID, []string{path}, &observedAt, true)
+		}
+	}
 }
 
 // confirmSightings writes the scoped sighting when record is set and
