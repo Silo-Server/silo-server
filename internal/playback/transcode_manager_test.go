@@ -80,6 +80,10 @@ func (f *fakeSessionRegistry) CaptureReconstructedExecution(sessionID string) (*
 	return current, current.streamRevision
 }
 
+func (f *fakeSessionRegistry) CaptureTokenExecution(sessionID string) (*Session, uint64) {
+	return f.CaptureReconstructedExecution(sessionID)
+}
+
 func (f *fakeSessionRegistry) ConfirmReconstructedExecution(expected *Session, revision uint64, mode tonemap.Mode, encoderHWAccel string) *Session {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -341,6 +345,53 @@ func TestLoadOrReconstructTranscode_ConcurrentReplacementKeepsItsEncoder(t *test
 				t.Fatal(err)
 			}
 			checkReplacement("second lookup", current)
+		})
+	}
+}
+
+// A request that finds no runtime builds one from its token. After a replan was
+// rolled back that is the session's own execution again; while a replan is in
+// force, or the transcode runs on a node, it is not.
+func TestRebuildNamesItsEncoderOnlyOnTheTokensRoute(t *testing.T) {
+	for name, tc := range map[string]struct {
+		state    SessionStreamState
+		rollback bool
+		want     string
+	}{
+		"replan rolled back": {state: SessionStreamState{PlanID: "new"}, rollback: true, want: string(HWAccelNone)},
+		"replan in force":    {state: SessionStreamState{PlanID: "new"}, want: transcodeHWQSV},
+		"moved to a node":    {state: SessionStreamState{TranscodeNodeURL: "http://node"}, want: transcodeHWQSV},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sessions := NewSessionManager(0, 0)
+			m := NewTranscodeManager()
+			m.Sessions = sessions
+			m.Config = func() TranscodeRuntimeConfig { return TranscodeRuntimeConfig{HWAccel: HWAccelNone} }
+			m.startTranscode = func(_ context.Context, opts TranscodeOpts) (*TranscodeSession, error) {
+				return &TranscodeSession{opts: opts}, nil
+			}
+			sessions.RegisterReconstructed(&Session{ID: "s", UserID: 5, PlayMethod: PlayTranscode, TranscodeHWAccel: transcodeHWQSV})
+			tc.state.PlayMethod, tc.state.TranscodeRouteSet, tc.state.TranscodeHWAccel = PlayTranscode, true, transcodeHWQSV
+			rollback, err := sessions.ApplyReplacement("s", SessionReplacement{EffectiveMediaFileID: 77, StreamState: tc.state})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.rollback {
+				if err := sessions.RollbackReplacement("s", rollback); err != nil {
+					t.Fatal(err)
+				}
+			}
+			card := NewRecipeCard(5, "p", 77, "", TranscodeOpts{SessionID: "s", TargetCodecVideo: "h264"})
+			if runtime, err := m.ReconstructServedTranscode(t.Context(), "s", -1, card); err != nil || runtime == nil {
+				t.Fatalf("runtime %v, err %v", runtime, err)
+			}
+			got, err := sessions.GetSession("s")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.TranscodeHWAccel != tc.want {
+				t.Errorf("encoder = %q, want %q", got.TranscodeHWAccel, tc.want)
+			}
 		})
 	}
 }

@@ -53,6 +53,7 @@ type sessionReconstructor interface {
 type atomicSessionReconstructor interface {
 	RollbackReconstructedToneMap(expected *Session) bool
 	CaptureReconstructedExecution(sessionID string) (*Session, uint64)
+	CaptureTokenExecution(sessionID string) (*Session, uint64)
 	ConfirmReconstructedExecution(expected *Session, revision uint64, mode tonemap.Mode, encoderHWAccel string) *Session
 }
 
@@ -708,9 +709,9 @@ func (m *TranscodeManager) doLoadOrReconstructTranscode(
 	expected, revision := atomicSessions.CaptureReconstructedExecution(sessionID)
 	session, err := getSession(sessionID)
 	if err == nil && expected == nil {
-		// Another request registered it between the reads. Keep revision
-		// zero so a replan since registration keeps its own execution facts.
-		expected, _ = atomicSessions.CaptureReconstructedExecution(sessionID)
+		// Another request registered it between the reads. A replan since
+		// registration keeps its own execution facts.
+		expected, revision = atomicSessions.CaptureTokenExecution(sessionID)
 		session, err = getSession(sessionID)
 	}
 	var inserted *Session
@@ -727,7 +728,8 @@ func (m *TranscodeManager) doLoadOrReconstructTranscode(
 		}
 		// Even if a subtitle request registered this session first, the
 		// card can confirm only the original execution.
-		expected, revision = session, 0
+		expected = session
+		_, revision = atomicSessions.CaptureTokenExecution(sessionID)
 	}
 	if requestUserID != 0 && session.UserID != requestUserID {
 		return transcodeLoadResult{status: SessionForbidden}
@@ -1069,13 +1071,16 @@ func (m *TranscodeManager) ReconstructServedTranscode(ctx context.Context, sessi
 	if !ok {
 		return m.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, card)
 	}
-	// A replan can have published its session state while the old runtime
-	// is still cached. That runtime can confirm only the original execution.
-	expected, _ := sessions.CaptureReconstructedExecution(sessionID)
+	expected, revision := sessions.CaptureTokenExecution(sessionID)
+	if m.GetTranscodeSession(sessionID) != nil {
+		// A replan can have published its session state while the old runtime
+		// is still cached. That runtime can confirm only the original execution.
+		revision = 0
+	}
 	runtime, err := m.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, card)
 	if runtime != nil && expected != nil {
 		opts := runtime.Opts()
-		sessions.ConfirmReconstructedExecution(expected, 0, opts.ToneMapMode, opts.EffectiveEncoderHWAccel())
+		sessions.ConfirmReconstructedExecution(expected, revision, opts.ToneMapMode, opts.EffectiveEncoderHWAccel())
 	}
 	return runtime, err
 }

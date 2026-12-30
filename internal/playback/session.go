@@ -1167,6 +1167,21 @@ func (m *SessionManager) CaptureReconstructedExecution(sessionID string) (*Sessi
 	return current, revision
 }
 
+// CaptureTokenExecution is CaptureReconstructedExecution for a runtime about to
+// be built from the client's token, which names the original route. While a
+// replan's plan or a node owns the session it returns revision zero, so that
+// runtime can confirm only the original execution.
+func (m *SessionManager) CaptureTokenExecution(sessionID string) (*Session, uint64) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	current := m.sessions[sessionID]
+	if current == nil || current.PlanID != "" || current.TranscodeNodeURL != "" {
+		return current, 0
+	}
+	revision := current.executionRevisionLocked()
+	return current, revision
+}
+
 // ConfirmReconstructedExecution publishes the executors selected by a successful
 // runtime reconstruction only while expected still owns the session ID. It
 // returns the current session so callers yield to a concurrent legitimate
