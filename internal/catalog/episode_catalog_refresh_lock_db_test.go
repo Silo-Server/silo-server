@@ -765,6 +765,18 @@ func TestEpisodeListingConcurrentSpanPostgres(t *testing.T) {
 	}
 }
 
+type stallSpanRefresh struct{ seen bool }
+
+func (tr *stallSpanRefresh) TraceQueryStart(ctx context.Context, _ *pgx.Conn, query pgx.TraceQueryStartData) context.Context {
+	if query.SQL == "SELECT public.refresh_episode_catalog_entry($1, $2)" {
+		tr.seen = true
+		<-ctx.Done()
+	}
+	return ctx
+}
+
+func (*stallSpanRefresh) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
 // Run a competing write after the cleanup commits, before PreviewPage
 // takes the snapshot that will determine the page.
 type afterSpanCleanup struct{ write func() }

@@ -739,7 +739,7 @@ func (e *QueryExecutor) episodeCatalogPreviewPage(
 				if episodeCatalogEntriesUnavailable(recErr) {
 					return nil, 0, false, false, nil
 				}
-				if !errors.Is(recErr, errSpanCleanup) && !isLockNotAvailable(recErr) {
+				if !errors.Is(recErr, errSpanRepairPending) && !isLockNotAvailable(recErr) {
 					return nil, 0, false, true, recErr
 				}
 			} else {
@@ -748,7 +748,7 @@ func (e *QueryExecutor) episodeCatalogPreviewPage(
 				pageRows, needsReconcile, err = e.queryEpisodeCatalogEntryPageWithReconcile(ctx, probeSQL, pageArgs...)
 			}
 			if err == nil && needsReconcile {
-				// A writer raced the repair or cleanup failed. Order pending
+				// Work remains or a writer raced the repair. Order pending
 				// series by live files in the same statement that reads the
 				// markers. Don't retry cleanup on a busy library.
 				orderBy := episodeCatalogFileOrderBy(NormalizeQuerySort(def.Sort), q.libraryArgIdx)
@@ -1248,7 +1248,7 @@ func (e *QueryExecutor) queryEpisodeCatalogEntryPageWithReconcile(
 
 const episodeCatalogSpanReconcileBatch = 100
 
-var errSpanCleanup = errors.New("clearing episode catalog span markers")
+var errSpanRepairPending = errors.New("episode catalog span repair pending")
 
 // A preview can repair cached keys opportunistically, but a metadata edit
 // must not hold up the page. Keep the timeout local to this transaction. Each
@@ -1331,68 +1331,75 @@ func clearEpisodeCatalogSpans(ctx context.Context, tx pgx.Tx, libraryID int, mar
 	return err
 }
 
-// reconcileEpisodeCatalogSpans drains visible span-reconcile markers for
-// libraryID in bounded batches. Each batch refreshes only the entries whose
-// stored sort keys differ from their live files, since immediate triggers
-// leave most of them fresh. Each refresh has its own short transaction and
-// holds one entry lock, so a renumber locking entries in display order cannot
-// deadlock with it. Then it clears only the completed batch's markers.
+// Spend at most half the remaining request time on one batch, leaving the
+// caller's context available for a live page even if a refresh times out.
 func (e *QueryExecutor) reconcileEpisodeCatalogSpans(ctx context.Context, libraryID int) error {
-	for {
-		var (
-			markerIDs      []int64
-			staleTargetIDs []string
+	budget := 2 * time.Second
+	if deadline, ok := ctx.Deadline(); ok {
+		budget = min(budget, time.Until(deadline)/2)
+	}
+	repairCtx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	err := e.repairEpisodeCatalogSpanBatch(repairCtx, libraryID)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if repairCtx.Err() != nil {
+		return errSpanRepairPending
+	}
+	return err
+}
+
+// A single marker can cover many stale entries. Limit both markers and
+// refreshes. Each refresh commits independently so the next preview can
+// continue and a renumber locking entries in display order cannot deadlock
+// with us. Cleanup rechecks every covered entry before deleting markers.
+func (e *QueryExecutor) repairEpisodeCatalogSpanBatch(ctx context.Context, libraryID int) error {
+	var (
+		markerIDs      []int64
+		staleTargetIDs []string
+	)
+	if err := e.Pool.QueryRow(ctx, `
+		WITH markers AS MATERIALIZED (
+			SELECT id
+			FROM public.episode_catalog_span_reconcile
+			WHERE media_folder_id = $1
+			ORDER BY id
+			LIMIT $2
+		),
+		marker_ids AS MATERIALIZED (
+			SELECT COALESCE(array_agg(id ORDER BY id), ARRAY[]::bigint[]) AS ids FROM markers
+		),
+		targets AS MATERIALIZED (`+episodeCatalogSpanTargetsSQL("(SELECT ids FROM marker_ids)::bigint[]")+`)
+		SELECT ids, ARRAY(
+			SELECT target_id
+			FROM targets
+			WHERE public.episode_catalog_entry_stale(target_id, $1)
+			ORDER BY target_id
+			LIMIT $2
 		)
-		if err := e.Pool.QueryRow(ctx, `
-			WITH markers AS MATERIALIZED (
-				SELECT id
-				FROM public.episode_catalog_span_reconcile
-				WHERE media_folder_id = $1
-				ORDER BY id
-				LIMIT $2
-			),
-			marker_ids AS MATERIALIZED (
-				SELECT COALESCE(array_agg(id ORDER BY id), ARRAY[]::bigint[]) AS ids FROM markers
-			),
-			targets AS MATERIALIZED (`+episodeCatalogSpanTargetsSQL("(SELECT ids FROM marker_ids)::bigint[]")+`)
-			SELECT ids, ARRAY(
-				SELECT target_id
-				FROM targets
-				WHERE public.episode_catalog_entry_stale(target_id, $1)
-				ORDER BY target_id
-			)
-			FROM marker_ids`,
-			libraryID, episodeCatalogSpanReconcileBatch,
-		).Scan(&markerIDs, &staleTargetIDs); err != nil {
-			return fmt.Errorf("reading episode catalog span markers for library %d: %w", libraryID, err)
-		}
-		if len(markerIDs) == 0 {
-			return nil
-		}
-		for _, epID := range staleTargetIDs {
-			if err := e.withSpanLockTimeout(ctx, func(tx pgx.Tx) error {
-				_, err := tx.Exec(ctx, `SELECT public.refresh_episode_catalog_entry($1, $2)`, epID, libraryID)
-				return err
-			}); err != nil {
-				return fmt.Errorf("refreshing episode catalog entry %s for library %d: %w", epID, libraryID, err)
-			}
-		}
-		// A failed or cancelled cleanup leaves the batch available for retry.
-		clearCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-		clearErr := e.withSpanLockTimeout(clearCtx, func(tx pgx.Tx) error {
-			return clearEpisodeCatalogSpans(clearCtx, tx, libraryID, markerIDs)
-		})
-		cancel()
-		if clearErr != nil {
-			return fmt.Errorf("%w for library %d: %w", errSpanCleanup, libraryID, clearErr)
-		}
-		if err := ctx.Err(); err != nil {
+		FROM marker_ids`,
+		libraryID, episodeCatalogSpanReconcileBatch,
+	).Scan(&markerIDs, &staleTargetIDs); err != nil {
+		return fmt.Errorf("reading episode catalog span markers for library %d: %w", libraryID, err)
+	}
+	if len(markerIDs) == 0 {
+		return nil
+	}
+	for _, epID := range staleTargetIDs {
+		if err := e.withSpanLockTimeout(ctx, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `SELECT public.refresh_episode_catalog_entry($1, $2)`, epID, libraryID)
 			return err
-		}
-		if len(markerIDs) < episodeCatalogSpanReconcileBatch {
-			return nil
+		}); err != nil {
+			return fmt.Errorf("refreshing episode catalog entry %s for library %d: %w", epID, libraryID, err)
 		}
 	}
+	if err := e.withSpanLockTimeout(ctx, func(tx pgx.Tx) error {
+		return clearEpisodeCatalogSpans(ctx, tx, libraryID, markerIDs)
+	}); err != nil {
+		return fmt.Errorf("%w for library %d: %w", errSpanRepairPending, libraryID, err)
+	}
+	return nil
 }
 
 func (e *QueryExecutor) hydrateEpisodeCatalogEntryPage(

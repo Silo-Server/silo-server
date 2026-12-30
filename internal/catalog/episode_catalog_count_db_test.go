@@ -2046,35 +2046,60 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 			t.Fatalf("expected 0 markers after ordinary metadata, hdr and listing updates, got %d", ordinaryMarkers)
 		}
 
-		// Multi-batch reconcile drain and cancellation check: enqueue 250
-		// clean markers (> batch size 100), verify a cancelled context fails
-		// cleanly, and verify a live preview drains all 250 markers to 0.
+		// Only the last 50 markers cover Next's stale resolution. A preview
+		// must still put its 1080p file above First's 720p while the first
+		// two batches are being cleared.
+		if _, err := pool.Exec(ctx, `
+			UPDATE episode_catalog_entries SET max_resolution_rank = NULL
+			WHERE episode_id = $1 AND media_folder_id = $2`, nextID, altLib); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO public.episode_catalog_span_reconcile (media_folder_id, series_id, file_season, span_start, span_end)
-			SELECT $1, $2, 2, 2, 2 FROM generate_series(1, 250)`, altLib, altOrderShow); err != nil {
+			SELECT $1, $2, CASE WHEN n <= 200 THEN 99 ELSE 2 END, 2, 2
+			FROM generate_series(1, 250) n ORDER BY n`, altLib, altOrderShow); err != nil {
 			t.Fatal(err)
+		}
+		backlogSort := QueryDefinition{
+			MediaScope: "episode", LibraryIDs: []int{altLib}, Match: "all",
+			Sort: QuerySort{Field: "resolution", Order: "desc"},
 		}
 		canceledCtx, cancelNow := context.WithCancel(ctx)
 		cancelNow()
-		if _, _, _, err := altExec.PreviewPage(canceledCtx, QueryDefinition{
-			MediaScope: "episode", LibraryIDs: []int{altLib}, Match: "all",
-			Sort: QuerySort{Field: "resolution", Order: "desc"},
-		}, altAccess, 10, 0, true); !errors.Is(err, context.Canceled) {
+		if _, _, _, err := altExec.PreviewPage(canceledCtx, backlogSort, altAccess, 1, 0, true); !errors.Is(err, context.Canceled) {
 			t.Fatalf("cancelled preview err = %v, want context.Canceled", err)
 		}
-		if _, _, _, err := altExec.PreviewPage(ctx, QueryDefinition{
-			MediaScope: "episode", LibraryIDs: []int{altLib}, Match: "all",
-			Sort: QuerySort{Field: "resolution", Order: "desc"},
-		}, altAccess, 10, 0, true); err != nil {
-			t.Fatal(err)
+		checkBacklog := func(pageCtx context.Context, ex *QueryExecutor, wantLeft int) {
+			t.Helper()
+			items, total, more, err := ex.PreviewPage(pageCtx, backlogSort, altAccess, 1, 0, true)
+			if err != nil || total != 3 || !more || !slices.Equal(contentIDs(items), []string{nextID}) {
+				t.Fatalf("preview = %v, total %d, more %t, err %v, want Next first of three", contentIDs(items), total, more, err)
+			}
+			var remaining int
+			var stale bool
+			if err := pool.QueryRow(ctx, `
+				SELECT (SELECT count(*) FROM public.episode_catalog_span_reconcile WHERE media_folder_id = $1),
+				       public.episode_catalog_entry_stale($2, $1)`, altLib, nextID).Scan(&remaining, &stale); err != nil {
+				t.Fatal(err)
+			}
+			if remaining != wantLeft || stale != (wantLeft > 0) {
+				t.Fatalf("remaining markers = %d, stale = %t, want %d, %t", remaining, stale, wantLeft, wantLeft > 0)
+			}
 		}
-		var remainingBatchMarkers int
-		if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.episode_catalog_span_reconcile WHERE media_folder_id = $1`, altLib).Scan(&remainingBatchMarkers); err != nil {
-			t.Fatal(err)
+		checkBacklog(ctx, altExec, 150)
+		checkBacklog(ctx, altExec, 50)
+
+		// Exhaust the repair budget during a refresh. The caller still
+		// needs time for live ordering, and the next request can finish.
+		tracer := &stallSpanRefresh{}
+		slowExec := &QueryExecutor{Pool: searchOptimizationPool(t, tracer), Scope: "episode"}
+		slowCtx, cancelSlow := context.WithTimeout(ctx, 3*time.Second)
+		defer cancelSlow()
+		checkBacklog(slowCtx, slowExec, 50)
+		if !tracer.seen {
+			t.Fatal("preview did not try to refresh the stale entry")
 		}
-		if remainingBatchMarkers != 0 {
-			t.Fatalf("expected 0 markers after multi-batch reconcile drain, got %d", remainingBatchMarkers)
-		}
+		checkBacklog(ctx, altExec, 0)
 
 		// Verify deleting the anchor episode clears 720p from nextID's
 		// episode_catalog_entries row as well as all query paths.
