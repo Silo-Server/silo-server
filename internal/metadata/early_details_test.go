@@ -267,3 +267,78 @@ type rejectingClient struct{ *detailsClient }
 func (c *rejectingClient) Search(context.Context, *pluginv1.SearchMetadataRequest) (*pluginv1.SearchMetadataResponse, error) {
 	return &pluginv1.SearchMetadataResponse{}, nil
 }
+
+// A match whose only identity is the TMDB ID in its file name asks MDBList
+// together with its search, and only once. When TMDB is down MDBList is still
+// asked, as it was at its turn. With a second ID, or an NFO that names another
+// film, TMDB may yet reject the ID and the match go on with the other one, so
+// MDBList waits and is asked by the ID that is left.
+func TestTaggedMatchAsksMDBListWithItsSearch(t *testing.T) {
+	advisory, err := structpb.NewStruct(map[string]any{"advisory_source": AdvisorySourceCommonSense, "advisory_age": 16})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dead := map[string]error{"404": status.Error(codes.NotFound, "tmdb: HTTP 404")}
+	type ids = map[string]string
+	for _, tc := range []struct {
+		name     string
+		hints    MatchHints
+		nfo      ids
+		rejects  map[string]error // by TMDB
+		inTurn   bool
+		wantSent []ids // to MDBList
+		wantAge  int
+	}{
+		{name: "a match", hints: MatchHints{TmdbID: "100"}, wantSent: []ids{{"tmdb": "100"}}, wantAge: 16},
+		{
+			name: "TMDB is down", hints: MatchHints{TmdbID: "100"}, rejects: map[string]error{"100": status.Error(codes.Unavailable, "tmdb down")},
+			wantSent: []ids{{"tmdb": "100"}},
+		},
+		{
+			// This lookup is wasted. The match ends without an ID to look up with.
+			name: "TMDB rejects the only ID", hints: MatchHints{TmdbID: "404"}, rejects: dead, wantSent: []ids{{"tmdb": "404"}},
+		},
+		{
+			name: "the NFO agrees with the file name", hints: MatchHints{TmdbID: "100"}, nfo: ids{"tmdb": "100"},
+			wantSent: []ids{{"tmdb": "100"}}, wantAge: 16,
+		},
+		{
+			name: "TMDB rejects the NFO's ID, not the file name's", hints: MatchHints{TmdbID: "100"}, nfo: ids{"tmdb": "404"}, rejects: dead,
+			inTurn: true, wantSent: []ids{{"tmdb": "100"}}, wantAge: 16,
+		},
+		{
+			name: "TMDB rejects one of two IDs", hints: MatchHints{TmdbID: "404", ImdbID: "tt0113277"}, rejects: dead,
+			inTurn: true, wantSent: []ids{{"imdb": "tt0113277"}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				bubbleAfterIDEpoch()
+				var gate *fetchGate
+				if !tc.inTurn {
+					gate = newFetchGate(2)
+				}
+				tmdb := &searchedClient{searchGate: gate, rejects: tc.rejects, detailsClient: &detailsClient{answer: func(sent map[string]string) (*pluginv1.MetadataItem, error) {
+					return &pluginv1.MetadataItem{ProviderId: sent["tmdb"], Title: "Heat", Year: 1995}, tc.rejects[sent["tmdb"]]
+				}}}
+				mdblist := &detailsClient{gate: gate, answer: func(map[string]string) (*pluginv1.MetadataItem, error) {
+					return &pluginv1.MetadataItem{Metadata: advisory}, nil
+				}}
+				tc.hints.Title, tc.hints.Year, tc.hints.Type = "Heat", 1995, "movie"
+				h := newTestHarness()
+				if _, err := h.service.ProcessWithProviders(context.Background(), ProcessRequest{Hints: &tc.hints, Language: "en", Mode: ModeInitialMatch}, []Provider{
+					&localHintStubProvider{hints: tc.nfo}, newTestPluginProvider(t, "tmdb", tmdb), newEnrichmentProvider(t, "mdblist", mdblist),
+				}); err != nil {
+					t.Fatalf("match: %v", err)
+				}
+				if gate != nil && gate.timedOut {
+					t.Error("MDBList was not asked during the search")
+				}
+				if !slices.EqualFunc(mdblist.sent, tc.wantSent, maps.Equal) {
+					t.Errorf("MDBList was sent %v, want %v", mdblist.sent, tc.wantSent)
+				}
+				checkStoredAge(t, h, tc.wantAge)
+			})
+		})
+	}
+}
