@@ -28,7 +28,6 @@ func viewerLanguage(ctx context.Context) string {
 type localizedTMDB interface {
 	GetMediaDetailInLanguage(ctx context.Context, mediaType string, id int, language string) (*tmdb.MediaDetail, error)
 	LocalizedCards(ctx context.Context, language string, cards []tmdb.MediaResult)
-	CachedMediaCard(language, mediaType string, id int) (tmdb.MediaResult, bool)
 }
 
 // A Discover list is a shared snapshot. Localize only the visible cards,
@@ -78,12 +77,7 @@ func (s *Service) localizedDetail(ctx context.Context, base *tmdb.MediaDetail) *
 	out.Tagline = cmp.Or(strings.TrimSpace(local.Tagline), base.Tagline)
 	out.PosterPath = cmp.Or(tmdbImagePathOrEmpty(local.PosterPath), base.PosterPath)
 	out.BackdropPath = cmp.Or(tmdbImagePathOrEmpty(local.BackdropPath), base.BackdropPath)
-	if len(local.Genres) > 0 {
-		out.Genres = local.Genres
-	}
-	if len(local.Recommendations) > 0 {
-		out.Recommendations = local.Recommendations
-	}
+	out.LocalizeRelated(local)
 	if len(local.Seasons) > 0 {
 		names := make(map[int]tmdb.SeasonSummary, len(local.Seasons))
 		for _, season := range local.Seasons {
@@ -125,6 +119,7 @@ func (s *Service) localizedRequests(ctx context.Context, rows []*Request) []*Req
 			continue
 		}
 		row := *req
+		row.storedPosterPath = new(req.PosterPath)
 		out[i] = &row
 		cards[i] = tmdb.MediaResult{ID: row.TMDBID, MediaType: string(row.MediaType)}
 		if id := row.LibraryContentID; id != "" {

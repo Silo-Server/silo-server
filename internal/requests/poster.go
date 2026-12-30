@@ -30,9 +30,19 @@ func tmdbImagePathOrEmpty(path string) string {
 	return path
 }
 
+// HasStoredPoster reports whether the admin poster endpoint can serve
+// this request, independently of the viewer's translated poster_path.
+func (r *Request) HasStoredPoster() bool {
+	if r.storedPosterPath != nil {
+		return ValidTMDBImagePath(*r.storedPosterPath)
+	}
+	return ValidTMDBImagePath(r.PosterPath)
+}
+
 // AdminRequestPosterURL returns the TMDB URL of the poster of the request id
-// names. Prefer the cached localized poster from the queue and fall back to
-// the stored path, including while requests are turned off.
+// names, or "" when its poster_path is not a TMDB image path. It reads the
+// stored row only, so it answers while requests are turned off, as the admin
+// request list does.
 func (s *Service) AdminRequestPosterURL(ctx context.Context, viewer Viewer, id string) (string, error) {
 	if !viewer.IsAdmin {
 		return "", ErrForbidden
@@ -40,12 +50,6 @@ func (s *Service) AdminRequestPosterURL(ctx context.Context, viewer Viewer, id s
 	req, err := s.store.GetRequest(ctx, strings.TrimSpace(id))
 	if err != nil {
 		return "", err
-	}
-	if client, ok := s.tmdb.(localizedTMDB); ok {
-		card, found := client.CachedMediaCard(viewerLanguage(ctx), string(req.MediaType), req.TMDBID)
-		if found && ValidTMDBImagePath(card.PosterPath) {
-			return tmdbPosterBase + card.PosterPath, nil
-		}
 	}
 	if !ValidTMDBImagePath(req.PosterPath) {
 		return "", nil

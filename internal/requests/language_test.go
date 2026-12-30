@@ -139,10 +139,14 @@ func TestRequestTranslationFallback(t *testing.T) {
 		switch r.URL.Path {
 		case "/tv/42":
 			if r.URL.Query().Get("language") == "fr-CA" {
-				_, _ = fmt.Fprint(w, `{"id":42,"name":"Le pont","overview":" ","seasons":[{"season_number":1,"name":"Été"}]}`)
+				_, _ = fmt.Fprint(w, `{"id":42,"name":"Le pont","overview":" ","seasons":[{"season_number":1,"name":"Été"}],
+					"genres":[{"id":35,"name":" "},{"id":18,"name":"Drame"}],
+					"recommendations":{"results":[{"id":8,"overview":"Chez nous"},{"id":7,"name":"Le lac"}]}}`)
 				return
 			}
-			_, _ = fmt.Fprint(w, `{"id":42,"name":"The bridge","overview":"Across the river","poster_path":"/bridge.jpg","seasons":[{"season_number":1,"name":"Summer","episode_count":3}]}`)
+			_, _ = fmt.Fprint(w, `{"id":42,"name":"The bridge","overview":"Across the river","poster_path":"/bridge.jpg","seasons":[{"season_number":1,"name":"Summer","episode_count":3}],
+				"genres":[{"id":18,"name":"Drama"},{"id":35,"name":"Comedy"}],
+				"recommendations":{"results":[{"id":7,"name":"The lake","overview":"By the lake"},{"id":8,"name":"Home","overview":"Our house"}]}}`)
 		case "/search/tv":
 			if r.URL.Query().Get("language") == "fr-CA" {
 				_, _ = fmt.Fprint(w, `{"results":[{"id":42,"name":"Le pont"}]}`)
@@ -172,6 +176,13 @@ func TestRequestTranslationFallback(t *testing.T) {
 	}
 	if len(detail.Seasons) != 1 || detail.Seasons[0].Name != "Été" || detail.Seasons[0].EpisodeCount != 3 {
 		t.Errorf("translated season changed availability data: %+v", detail.Seasons)
+	}
+	if g := detail.Genres; len(g) != 2 || g[0] != "Drame" || g[1] != "Comedy" {
+		t.Errorf("genre fallback by ID: %v", g)
+	}
+	if rec := detail.Recommendations; len(rec) != 2 || rec[0].Title != "Le lac" || rec[0].Overview != "By the lake" ||
+		rec[1].Title != "Home" || rec[1].Overview != "Chez nous" {
+		t.Errorf("recommendation fallback by ID: %+v", rec)
 	}
 	page, err := svc.Search(ctx, viewer, "pont", MediaTypeSeries, 1)
 	if err != nil {

@@ -38,7 +38,7 @@ func (reg *Registry) requestPosters() (adminRequestPosters, bool) {
 // getAdminRequestPoster path, when the row has a TMDB poster and the server
 // can serve it.
 func (reg *Registry) setRequestPosterURL(out *MediaRequest, r *mediarequests.Request) {
-	if _, ok := reg.requestPosters(); !ok || !mediarequests.ValidTMDBImagePath(r.PosterPath) {
+	if _, ok := reg.requestPosters(); !ok || !r.HasStoredPoster() {
 		return
 	}
 	out.PosterURL = Prefix + "/admin/requests/" + url.PathEscape(r.ID) + "/poster"

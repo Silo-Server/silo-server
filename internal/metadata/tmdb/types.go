@@ -245,6 +245,7 @@ type MediaDetail struct {
 	Year          int
 	Runtime       int
 	Genres        []string
+	genreEntries  []genreEntry // Names and IDs can be missing independently.
 	VoteAverage   float64
 	VoteCount     int
 	Status        string

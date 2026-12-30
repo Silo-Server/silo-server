@@ -76,6 +76,8 @@ type Client struct {
 // ErrNotFound is wrapped by errors for titles TMDB does not have (HTTP 404).
 var ErrNotFound = errors.New("tmdb: not found")
 
+var errInvalidParameters = errors.New("tmdb: invalid parameters")
+
 // Limiter paces a client's requests: Wait returns once the next request may
 // go, or with an error once ctx ends first. *rate.Limiter is one.
 type Limiter interface {
@@ -220,15 +222,18 @@ func (c *Client) doGetLimited(ctx context.Context, path string, dest any, maxBod
 			resp.Body.Close()
 			// A 404 wraps ErrNotFound so callers can tell a missing title
 			// from TMDB being unreachable.
-			var notFound error
-			if resp.StatusCode == http.StatusNotFound {
-				notFound = ErrNotFound
+			var kind error
+			switch resp.StatusCode {
+			case http.StatusNotFound:
+				kind = ErrNotFound
+			case http.StatusBadRequest, http.StatusUnprocessableEntity:
+				kind = errInvalidParameters
 			}
 			var apiErr apiError
 			if err := json.Unmarshal(body, &apiErr); err == nil && apiErr.StatusMessage != "" {
-				return errors.Join(notFound, fmt.Errorf("tmdb: HTTP %d: %s", resp.StatusCode, apiErr.StatusMessage))
+				return errors.Join(kind, fmt.Errorf("tmdb: HTTP %d: %s", resp.StatusCode, apiErr.StatusMessage))
 			}
-			return errors.Join(notFound, fmt.Errorf("tmdb: HTTP %d", resp.StatusCode))
+			return errors.Join(kind, fmt.Errorf("tmdb: HTTP %d", resp.StatusCode))
 		}
 
 		decodeErr := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(dest)
@@ -1152,6 +1157,7 @@ func cloneMediaDetail(detail *MediaDetail) *MediaDetail {
 	}
 	cloned := *detail
 	cloned.Genres = slices.Clone(detail.Genres)
+	cloned.genreEntries = slices.Clone(detail.genreEntries)
 	if detail.Certifications != nil {
 		cloned.Certifications = make(map[string][]string, len(detail.Certifications))
 		for country, certs := range detail.Certifications {
@@ -1187,6 +1193,7 @@ func normalizeMovieDetail(resp *movieDetailResponse) *MediaDetail {
 		Year:             releaseYear(resp.ReleaseDate),
 		Runtime:          resp.Runtime,
 		Genres:           namesFromGenres(resp.Genres),
+		genreEntries:     resp.Genres,
 		VoteAverage:      resp.VoteAverage,
 		VoteCount:        resp.VoteCount,
 		Status:           resp.Status,
@@ -1241,6 +1248,7 @@ func normalizeTVDetail(resp *tvDetailResponse) *MediaDetail {
 		LastAirDate:      resp.LastAirDate,
 		Year:             releaseYear(resp.FirstAirDate),
 		Genres:           namesFromGenres(resp.Genres),
+		genreEntries:     resp.Genres,
 		VoteAverage:      resp.VoteAverage,
 		VoteCount:        resp.VoteCount,
 		Status:           resp.Status,
