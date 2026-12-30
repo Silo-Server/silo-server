@@ -206,18 +206,30 @@ func (q matchQueue) ReleaseLease(ctx context.Context, leaseToken string) (int, e
 	`, leaseToken)
 }
 
-// claimContext returns the context for a claim made under ctx. It ends a few
-// seconds after ctx does, so that a claim under way when a scan is canceled
-// still tells the worker which rows to give back. PostgreSQL ignores a cancel
-// while it writes a commit to disk: a claim cut off then would leave its rows
-// leased with nobody knowing.
-func claimContext(ctx context.Context) (context.Context, context.CancelFunc) {
+// startClaim returns a connection for a claim made under ctx, and the context
+// to make it with. A scan canceled while it waits for the connection claims
+// nothing. After that the context outlasts ctx by a few seconds, so that a claim
+// under way when a scan is canceled still tells the worker which rows to give
+// back. PostgreSQL ignores a cancel while it writes a commit to disk: a claim
+// cut off then would leave its rows leased with nobody knowing.
+//
+// Release the connection before asking the pool for anything else.
+func (q matchQueue) startClaim(ctx context.Context) (*pgxpool.Conn, context.Context, context.CancelFunc, error) {
+	conn, err := q.pool.Acquire(ctx)
+	if err == nil && ctx.Err() != nil {
+		conn.Release()
+		err = ctx.Err()
+	}
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("connecting to claim %s rows: %w", q.table, err)
+	}
 	claimCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	stop := context.AfterFunc(ctx, func() { time.AfterFunc(matchQueueClaimGrace, cancel) })
-	return claimCtx, func() {
+	return conn, claimCtx, func() {
 		stop()
 		cancel()
-	}
+		conn.Release()
+	}, nil
 }
 
 // releaseClaimAfterError hands back a claim whose rows could not be loaded.

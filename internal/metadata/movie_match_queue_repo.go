@@ -250,15 +250,15 @@ func (r *MovieMatchQueueRepository) claim(ctx context.Context, limit int, scope 
 	if limit <= 0 {
 		limit = 500
 	}
-	if err := ctx.Err(); err != nil {
+	conn, ctx, done, err := r.startClaim(ctx)
+	if err != nil {
 		return nil, err
 	}
-	ctx, done := claimContext(ctx)
 	defer done()
 	leaseToken := uuid.NewString()
 	n := len(scopeArgs)
 
-	rows, err := r.pool.Query(ctx, `
+	rows, err := conn.Query(ctx, `
 		WITH candidates AS (
 			SELECT q.media_file_id, q.available_at, q.last_attempted_at,
 				(q.rerun_requested OR q.lease_forced_rerun) AS rerun_requested,
@@ -287,6 +287,7 @@ func (r *MovieMatchQueueRepository) claim(ctx context.Context, limit int, scope 
 		Rerun, ExtrasOnly bool
 	}
 	claimed, err := pgx.CollectRows(rows, pgx.RowToStructByPos[claimedMovie])
+	conn.Release()
 	if err != nil {
 		return nil, r.releaseClaimAfterError(ctx, leaseToken, fmt.Errorf("reading claimed movie queue rows: %w", err))
 	}

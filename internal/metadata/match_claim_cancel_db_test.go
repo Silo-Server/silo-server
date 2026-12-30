@@ -8,16 +8,28 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	scannerrepo "github.com/Silo-Server/silo-server/internal/scanner"
 )
 
-// cancelDuringClaim ends a scan's context as the claim's statement is sent.
-type cancelDuringClaim struct{ cancel context.CancelFunc }
+// cancelDuringClaim ends a scan's context as its claim asks for a connection, or
+// as the claim's statement is sent.
+type cancelDuringClaim struct{ onAcquire, onQuery context.CancelFunc }
+
+func (c *cancelDuringClaim) TraceAcquireStart(ctx context.Context, _ *pgxpool.Pool, _ pgxpool.TraceAcquireStartData) context.Context {
+	if c.onAcquire != nil {
+		c.onAcquire()
+	}
+	return ctx
+}
+
+func (*cancelDuringClaim) TraceAcquireEnd(context.Context, *pgxpool.Pool, pgxpool.TraceAcquireEndData) {
+}
 
 func (c *cancelDuringClaim) TraceQueryStart(ctx context.Context, _ *pgx.Conn, query pgx.TraceQueryStartData) context.Context {
-	if c.cancel != nil && strings.Contains(query.SQL, "SKIP LOCKED") {
-		c.cancel()
+	if c.onQuery != nil && strings.Contains(query.SQL, "SKIP LOCKED") {
+		c.onQuery()
 	}
 	return ctx
 }
@@ -26,7 +38,9 @@ func (*cancelDuringClaim) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQue
 
 // A scan is canceled when the server stops or an admin ends it. A claim under
 // way at that moment must still report the rows it leased: the worker gives
-// back only what it knows of, and the rest waits two hours.
+// back only what it knows of, and the rest waits two hours. A claim that still
+// waits for a connection must take nothing: the titles would count as tried, and
+// the scan that follows would skip them.
 func TestCanceledScanLearnsWhatItClaimedDB(t *testing.T) {
 	during := &cancelDuringClaim{}
 	pool := smallPool(t, 2, during)
@@ -67,11 +81,20 @@ func TestCanceledScanLearnsWhatItClaimedDB(t *testing.T) {
 				) `+queue.enqueue, folderID, root, queue.baseType); err != nil {
 				t.Fatalf("seed queue: %v", err)
 			}
+			waiting, cancelWaiting := context.WithCancel(t.Context())
+			defer cancelWaiting()
+			during.onAcquire = cancelWaiting
+			tokens, err := queue.claim(waiting, folderID, root)
+			during.onAcquire = nil
+			if err == nil || waiting.Err() == nil {
+				t.Fatalf("a scan canceled while it waited for a connection still claimed %d jobs", len(tokens))
+			}
+
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			during.cancel = cancel
-			defer func() { during.cancel = nil }()
-			tokens, err := queue.claim(ctx, folderID, root)
+			during.onQuery = cancel
+			defer func() { during.onQuery = nil }()
+			tokens, err = queue.claim(ctx, folderID, root)
 			if err != nil || len(tokens) != 1 || ctx.Err() == nil {
 				t.Fatalf("claimed %d jobs while the scan was canceled (%v), want the one it leased: %v", len(tokens), ctx.Err(), err)
 			}

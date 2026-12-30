@@ -204,6 +204,8 @@ func TestStoppedServiceIsDoneOnceItsScanHasEndedDB(t *testing.T) {
 	appCtx, shutdown := context.WithCancel(context.Background())
 	defer shutdown()
 	ingester := &shutdownTestIngester{block: true, started: make(chan struct{}), cleanup: make(chan struct{})}
+	cleanUp := sync.OnceFunc(func() { close(ingester.cleanup) })
+	defer cleanUp()
 	folder := &models.MediaFolder{ID: folderID, Type: "series", Enabled: true}
 	svc := NewService(repo, overlapTestFolders{folder: folder}, ingester, nil, appCtx, 1, 1)
 	run, _, err := repo.Create(ctx, CreateInput{LibraryID: folderID, Mode: ModeLibrary, Trigger: "scheduled"})
@@ -222,7 +224,7 @@ func TestStoppedServiceIsDoneOnceItsScanHasEndedDB(t *testing.T) {
 		t.Fatal("the service was done while its scan still cleaned up")
 	case <-time.After(50 * time.Millisecond):
 	}
-	close(ingester.cleanup)
+	cleanUp()
 	waitProcessed(t, svc.Done())
 	if got, err := repo.GetByID(ctx, run.ID); err != nil || got.Status != StatusAccepted {
 		t.Fatalf("run once the service was done = %#v, %v; want it back in the queue", got, err)
