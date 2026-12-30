@@ -47,7 +47,6 @@ hide conceal
 block restrict forbid prevent ban
 allow enable permit
 disable off
-setting option preference
 limit cap restrict maximum max quota
 notification alert notify ping
 email mail newsletter

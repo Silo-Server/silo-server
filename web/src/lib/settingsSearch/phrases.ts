@@ -219,6 +219,9 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
   },
   "/admin/collections": {
     page: [
+      "seasonal collection",
+      "collection for one time of year",
+      "randomize a collection",
       "christmas or holiday collection",
       "collection everyone can browse",
       "group movies together",
@@ -407,6 +410,7 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
         "missing content rating",
       ],
       "web.admin.settings.libraryMetadata.ratings.group": [
+        "show more review sources",
         "rotten tomatoes score",
         "imdb rating",
         "show review scores",
@@ -833,6 +837,8 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
   },
   "/admin/devices": {
     page: [
+      "which app version someone runs",
+      "outdated app version",
       "registered hardware",
       "change something for one person's tablet",
       "which phones and tvs are connected",
@@ -1375,6 +1381,7 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
   },
   "/admin/settings/live-tv": {
     page: [
+      "live tv check boxes",
       "live tv options",
       "turn on live tv",
       "watch television",
@@ -1630,6 +1637,9 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
         "lan and wan",
       ],
       "web.admin.settings.general.network.publicUrl.label": [
+        "use my own ssl certificate",
+        "https instead of not secure",
+        "browser says unsafe website",
         "use my own domain",
         "web address",
         "links in emails go to the wrong address",
@@ -1666,6 +1676,8 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
         "stream directly inside house",
       ],
       "web.admin.settings.general.network.trustedProxies.label": [
+        "reverse proxy for ssl",
+        "bunkerweb or pangolin",
         "nginx",
         "caddy",
         "traefik",
@@ -1813,6 +1825,7 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
         "audio format on poster",
       ],
       "web.admin.settings.appearance.overlays.style.label": [
+        "size of the badges",
         "look of poster labels",
         "colored or plain tags",
         "text or icon labels",
@@ -3241,6 +3254,9 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
         "on demand synopsis translation",
       ],
       "web.admin.settings.ai.features.understory": [
+        "watch companion",
+        "turn off watch companion",
+        "catch me up",
         "recap helper",
         "catch me up",
         "story so far",
