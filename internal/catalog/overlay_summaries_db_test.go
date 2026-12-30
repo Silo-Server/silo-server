@@ -266,3 +266,65 @@ func TestOverlaySummariesReadWinnersFromRankIndexDB(t *testing.T) {
 		}
 	}
 }
+
+// With versions limited to a library, a card must show the version its title
+// page lists there, not a better one from another library. A title the library
+// holds no file for keeps its best accessible file, as its page does.
+func TestOverlaySummariesScopedToALibraryDB(t *testing.T) {
+	pool := newTestPool(t)
+	prefix := fmt.Sprintf("overlay-scope-%d", time.Now().UnixNano())
+	var movies, discs int
+	t.Cleanup(func() {
+		// The files go with their library.
+		if _, err := pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = ANY($1)`, []int{movies, discs}); err != nil {
+			t.Error(err)
+		}
+	})
+	for name, id := range map[string]*int{"movies": &movies, "discs": &discs} {
+		if err := pool.QueryRow(t.Context(), `INSERT INTO media_folders (type, name, enabled)
+			VALUES ('movies', $1, TRUE) RETURNING id`, prefix+name).Scan(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	both, elsewhere, unprobed := prefix+"-both", prefix+"-elsewhere", prefix+"-unprobed"
+	for i, file := range []struct {
+		card       string
+		library    int
+		resolution any
+	}{
+		{both, movies, "1080p"}, {both, discs, "480p"},
+		{elsewhere, movies, "1080p"},
+		// Scanned but not probed yet, so there is nothing to badge.
+		{unprobed, movies, "1080p"}, {unprobed, discs, nil},
+	} {
+		if _, err := pool.Exec(t.Context(), `INSERT INTO media_files (content_id, media_folder_id, file_path, resolution)
+			VALUES ($1, $2, $3, $4)`, file.card, file.library, fmt.Sprintf("/%s/%d", prefix, i), file.resolution); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for name, tc := range map[string]struct {
+		filter                    AccessFilter
+		both, elsewhere, unprobed string
+	}{
+		"discs":                       {AccessFilter{PresentationLibraryID: &discs, ScopeFilesToLibrary: true}, "480p", "1080p", ""},
+		"movies":                      {AccessFilter{PresentationLibraryID: &movies, ScopeFilesToLibrary: true}, "1080p", "1080p", "1080p"},
+		"setting off":                 {AccessFilter{PresentationLibraryID: &discs}, "1080p", "1080p", "1080p"},
+		"viewer limited to the discs": {AccessFilter{PresentationLibraryID: &discs, ScopeFilesToLibrary: true, AllowedLibraryIDs: []int{discs}}, "480p", "", ""},
+		"library the viewer lacks":    {AccessFilter{PresentationLibraryID: &movies, ScopeFilesToLibrary: true, AllowedLibraryIDs: []int{discs}}, "480p", "", ""},
+	} {
+		badges, err := ListOverlaySummaries(t.Context(), pool, []string{both, elsewhere, unprobed}, tc.filter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for card, want := range map[string]string{both: tc.both, elsewhere: tc.elsewhere, unprobed: tc.unprobed} {
+			got := ""
+			if badge := badges[card]; badge != nil {
+				got = badge.Resolution
+			}
+			if got != want {
+				t.Errorf("%s: %s badge %q, want %q", name, card, got, want)
+			}
+		}
+	}
+}

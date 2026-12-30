@@ -185,6 +185,10 @@ func (reg *Registry) getCatalogItemBoxSet(ctx context.Context, in *CatalogItemBo
 		if libraryID, p = in.LibraryID.positive("query.library_id"); p != nil {
 			return nil, p
 		}
+	} else {
+		// The seam then reads the movies in the box set's own library, where
+		// their cards open.
+		viewer.Access.ScopeFilesToLibrary = reg.versionsScopedToLibrary(ctx)
 	}
 	view, err := svc.ItemBoxSet(ctx, viewer, in.ID, libraryID)
 	if err != nil {

@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/imagesize"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/sections"
 )
@@ -28,7 +27,7 @@ func TestBuildSectionsSurvivesALookupPanic(t *testing.T) {
 	response := handler.buildSections(t.Context(), []sections.SectionWithItems{{
 		ResolvedSection: sections.ResolvedSection{ID: "row", SectionType: sections.SectionRecentlyAdded},
 		Items:           []*models.MediaItem{{ContentID: "episode", Type: "episode", Title: "Episode"}},
-	}}, nil, catalog.AccessFilter{}, imagesize.Request{}, false)
+	}}, nil, SectionViewer{})
 	if !resolver.called || len(response.Sections) != 1 || len(response.Sections[0].Items) != 1 {
 		t.Fatalf("resolver called %v, response %+v", resolver.called, response)
 	}

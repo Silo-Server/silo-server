@@ -99,26 +99,53 @@ func (r *ItemRepository) ListOverlaySummaries(ctx context.Context, contentIDs []
 	return listOverlaySummaries(ctx, r.pool, contentIDs, filter)
 }
 
-// listOverlaySummaries looks up each card once, in statements of at most
-// overlaySummaryBatch cards, and stops at the first error or cancellation.
+// listOverlaySummaries badges each card from its best file the viewer can
+// access. A filter with ScopeFilesToLibrary badges from the presentation
+// library's files first, the versions a title page opened there lists; only a
+// card with no such file is badged from the viewer's other libraries.
 func listOverlaySummaries(ctx context.Context, pool *pgxpool.Pool, contentIDs []string, filter AccessFilter) (map[string]*models.OverlaySummary, error) {
 	cards := uniqueExternalIDs(contentIDs)
 	summaries := make(map[string]*models.OverlaySummary, len(cards))
 	if pool == nil || len(cards) == 0 {
 		return summaries, nil
 	}
-	for batch := range slices.Chunk(cards, overlaySummaryBatch) {
-		if err := ctx.Err(); err != nil {
-			return nil, fmt.Errorf("querying overlay summaries: %w", err)
+	if filter.ScopeFilesToLibrary && filter.PresentationLibraryID != nil {
+		if library, none := filter.LibraryScope([]int{*filter.PresentationLibraryID}); !none {
+			scoped := filter
+			scoped.AllowedLibraryIDs = library
+			if err := queryOverlaySummaryBatches(ctx, pool, cards, scoped, summaries); err != nil {
+				return nil, err
+			}
+			cards = slices.DeleteFunc(cards, func(id string) bool {
+				_, found := summaries[id]
+				return found
+			})
 		}
-		if err := queryOverlaySummaries(ctx, pool, batch, filter, summaries); err != nil {
-			return nil, err
-		}
+	}
+	if err := queryOverlaySummaryBatches(ctx, pool, cards, filter, summaries); err != nil {
+		return nil, err
 	}
 	return summaries, nil
 }
 
+// queryOverlaySummaryBatches looks up each card once, in statements of at
+// most overlaySummaryBatch cards, and stops at the first error or
+// cancellation.
+func queryOverlaySummaryBatches(ctx context.Context, pool *pgxpool.Pool, cards []string, filter AccessFilter, summaries map[string]*models.OverlaySummary) error {
+	for batch := range slices.Chunk(cards, overlaySummaryBatch) {
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("querying overlay summaries: %w", err)
+		}
+		if err := queryOverlaySummaries(ctx, pool, batch, filter, summaries); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // queryOverlaySummaries adds the summaries of one batch of cards to summaries.
+// A card whose winning file has nothing to badge, such as one not probed yet,
+// gets a nil entry; a card without an accessible file gets none.
 func queryOverlaySummaries(ctx context.Context, pool *pgxpool.Pool, contentIDs []string, filter AccessFilter, summaries map[string]*models.OverlaySummary) error {
 	query, args := overlaySummariesQuery(contentIDs, filter)
 	rows, err := pool.Query(ctx, query, args...)
@@ -140,9 +167,7 @@ func queryOverlaySummaries(ctx context.Context, pool *pgxpool.Pool, contentIDs [
 		if err != nil {
 			return fmt.Errorf("building overlay summary: %w", err)
 		}
-		if summary != nil {
-			summaries[groupKey] = summary
-		}
+		summaries[groupKey] = summary
 	}
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("iterating overlay summary rows: %w", err)

@@ -24,6 +24,9 @@
 # A lock one editor sets disappears when another changes a different lock at the
 # same moment, so a refresh overwrites the field.
 ./internal/catalog TestLockChangesKeepConcurrentLocksDB
+# With versions limited to a library, a poster is badged with another library's
+# version, or a title the library holds no file for loses its badge.
+./internal/catalog TestOverlaySummariesScopedToALibraryDB
 # A Jellyfin app reading a library page by page misses or repeats titles, or
 # reads on from another viewer's or an earlier reading's place.
 ./internal/catalog TestPageBookmarksReadTheListDB

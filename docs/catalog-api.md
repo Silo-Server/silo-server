@@ -606,6 +606,14 @@ compatibility surface: an item always plays from its full accessible version lis
 No client change is needed: the setting only changes what an existing `library_id`
 request returns.
 
+With the setting on, a list of one library's titles also badges its cards from that
+library: `overlay_summary` describes the best accessible file there, the version the
+title lists when opened from that library. This covers `listCatalogItems` and
+`queryCatalogItems` with one library and no `q`, a library page's sections and their
+`source=section` lists, a `Section` that carries `library_id`, and box sets. A title with
+no accessible file in the library keeps the badge of its best accessible file. Text
+search, collections, and rows over no library or several are unaffected.
+
 A `Section` whose filter names exactly one library the viewer can open carries
 that library as `library_id` (`listHomeSections`, `getHomeLayout`'s `included_sections`,
 `getHomeSectionItems`, and the library section reads). A client sends it as
@@ -910,6 +918,8 @@ non-missing media file: resolution first, then dynamic range. A series includes
 all its eligible episode files even when an episode also appears on the page.
 Library restrictions and the playback quality ceiling apply before selecting the
 file, so a restricted profile's badge describes a file that profile can access.
+With `catalog.scope_versions_to_library` on, a row over one library badges from that
+library's files first; see "Library-scoped version lists".
 
 Each section response reads current committed file metadata. Badge summaries have
 no result cache: a subsequent request sees file updates, removals, and library

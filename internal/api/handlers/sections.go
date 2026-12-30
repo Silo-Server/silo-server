@@ -1181,12 +1181,9 @@ type episodeParentImageURLs struct {
 	seasonBackdropURL string
 }
 
-// buildSections renders sections for a viewer described by its context,
-// access filter and artwork size; it is what v1 and v2 share.
-// includeAvailability is only true for native /api/v2 callers: Availability is
-// json:"-" on the frozen v1 card shape.
-func (h *SectionHandler) buildSections(ctx context.Context, withItems []sections.SectionWithItems, libraryID *int, viewerAccess catalog.AccessFilter, art imagesize.Request, includeAvailability bool) homeSectionsResponse {
-	return h.buildSectionsWithUserStates(ctx, withItems, libraryID, viewerAccess, art, nil, includeAvailability, nil)
+// buildSections renders sections for viewer; it is what v1 and v2 share.
+func (h *SectionHandler) buildSections(ctx context.Context, withItems []sections.SectionWithItems, libraryID *int, viewer SectionViewer) homeSectionsResponse {
+	return h.buildSectionsWithUserStates(ctx, withItems, libraryID, viewer, nil, nil)
 }
 
 type sectionLookup int
@@ -1229,9 +1226,9 @@ func (t *sectionBuildTimings) appendLogAttrs(attrs []slog.Attr) []slog.Attr {
 // already loaded for these items (the Home hide-watched filter does); nil
 // loads them as buildSections does. A non-nil timings receives each lookup's
 // duration.
-func (h *SectionHandler) buildSectionsWithUserStates(ctx context.Context, withItems []sections.SectionWithItems, libraryID *int, viewerAccess catalog.AccessFilter, art imagesize.Request, knownUserStates map[string]*itemUserStateResponse, includeAvailability bool, timings *sectionBuildTimings) homeSectionsResponse {
+func (h *SectionHandler) buildSectionsWithUserStates(ctx context.Context, withItems []sections.SectionWithItems, libraryID *int, viewer SectionViewer, knownUserStates map[string]*itemUserStateResponse, timings *sectionBuildTimings) homeSectionsResponse {
+	viewerAccess, art := viewer.Access, viewer.Artwork()
 	deduplicateSectionItems(ctx, withItems)
-	contentIDs := uniqueSectionContentIDs(withItems)
 
 	allItems := make([]*models.MediaItem, 0)
 	for _, s := range withItems {
@@ -1240,7 +1237,7 @@ func (h *SectionHandler) buildSectionsWithUserStates(ctx context.Context, withIt
 
 	// These lookups read shared inputs and own separate results. Wait before
 	// assembling cards so v1 and v2 both pay the slowest lookup, not their sum.
-	overlaySummaries := make(map[string]*models.OverlaySummary)
+	var overlaySummaries map[int]map[string]*models.OverlaySummary
 	var playTargets map[string]string
 	var userStates map[string]*itemUserStateResponse
 	var imageURLs map[sectionItemImageKey]sectionItemImageURLs
@@ -1250,15 +1247,7 @@ func (h *SectionHandler) buildSectionsWithUserStates(ctx context.Context, withIt
 	var wg sync.WaitGroup
 
 	goSectionLookup(ctx, &wg, sectionLookupOverlaySummaries, timings, func() {
-		if len(contentIDs) == 0 || h.fetcher == nil {
-			return
-		}
-		summaries, err := h.fetcher.ListOverlaySummaries(ctx, contentIDs, viewerAccess)
-		if err != nil {
-			slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelError), "loading overlay summaries", "component", "api", "error", err)
-			return
-		}
-		overlaySummaries = summaries
+		overlaySummaries = h.listSectionOverlaySummaries(ctx, withItems, libraryID, viewer)
 	})
 
 	goSectionLookup(ctx, &wg, sectionLookupPlayTargets, timings, func() { playTargets = h.resolveSectionPlayableTargets(ctx, allItems, libraryID, viewerAccess) })
@@ -1279,7 +1268,7 @@ func (h *SectionHandler) buildSectionsWithUserStates(ctx context.Context, withIt
 	goSectionLookup(ctx, &wg, sectionLookupImageURLs, timings, func() { imageURLs = h.resolveSectionItemImageURLs(ctx, withItems, art) })
 	goSectionLookup(ctx, &wg, sectionLookupEpisodeMeta, timings, func() { episodeMeta = h.listSectionEpisodeItemMeta(ctx, withItems, viewerAccess) })
 	goSectionLookup(ctx, &wg, sectionLookupMangaChapterMeta, timings, func() { mangaChapterMeta = h.listSectionMangaChapterItemMeta(ctx, allItems) })
-	availability := h.startSectionAvailability(ctx, &wg, timings, includeAvailability, viewerAccess, allItems)
+	availability := h.startSectionAvailability(ctx, &wg, timings, viewer.IncludeCardAvailability, viewerAccess, allItems)
 
 	wg.Wait()
 	h.resolveFallbackParentArtwork(ctx, withItems, episodeMeta, art, imageURLs)
@@ -1290,6 +1279,7 @@ func (h *SectionHandler) buildSectionsWithUserStates(ctx context.Context, withIt
 	position := 0
 	for _, s := range withItems {
 		items := make([]sectionItemResponse, 0, len(s.Items))
+		badges := overlaySummaries[sectionBadgeLibrary(s, libraryID, viewer)]
 		for _, item := range s.Items {
 			card := item
 			if position < len(localizedItems) && localizedItems[position] != nil {
@@ -1298,7 +1288,7 @@ func (h *SectionHandler) buildSectionsWithUserStates(ctx context.Context, withIt
 			position++
 			meta := sectionCardMeta(s, item.ContentID, episodeMeta, mangaChapterMeta)
 			imageKey := sectionItemImageKey{sectionID: s.ID, contentID: item.ContentID}
-			response := h.toSectionItemResponse(s.SectionType, card, meta, overlaySummaries[item.ContentID], userStates[item.ContentID], imageURLs[imageKey], playTargets[playableTargetKeyForItem(item)])
+			response := h.toSectionItemResponse(s.SectionType, card, meta, badges[item.ContentID], userStates[item.ContentID], imageURLs[imageKey], playTargets[playableTargetKeyForItem(item)])
 			response.PendingTranslationLanguage = pendingTranslations[item.ContentID]
 			items = append(items, response)
 		}
@@ -1320,6 +1310,51 @@ func (h *SectionHandler) buildSectionsWithUserStates(ctx context.Context, withIt
 	}
 	availability.attach(ctx, resp.Sections)
 	return resp
+}
+
+// sectionBadgeLibrary is the library a row's cards open in: the library page's
+// own, else the one library a Home row filters to. Zero is none, and every row
+// when the viewer does not scope badges.
+func sectionBadgeLibrary(s sections.SectionWithItems, libraryID *int, viewer SectionViewer) int {
+	if !viewer.ScopeBadgesToLibrary {
+		return 0
+	}
+	if libraryID == nil {
+		libraryID = s.SingleLibraryID(viewer.Access)
+	}
+	if libraryID == nil {
+		return 0
+	}
+	return *libraryID
+}
+
+// listSectionOverlaySummaries loads the cards' badges, keyed by the row's
+// sectionBadgeLibrary and then by content ID: rows over different libraries
+// can badge the same title differently. A failed lookup leaves its rows'
+// cards without badges.
+func (h *SectionHandler) listSectionOverlaySummaries(ctx context.Context, withItems []sections.SectionWithItems, libraryID *int, viewer SectionViewer) map[int]map[string]*models.OverlaySummary {
+	if h.fetcher == nil {
+		return nil
+	}
+	rows := make(map[int][]sections.SectionWithItems)
+	for _, s := range withItems {
+		library := sectionBadgeLibrary(s, libraryID, viewer)
+		rows[library] = append(rows[library], s)
+	}
+	badges := make(map[int]map[string]*models.OverlaySummary, len(rows))
+	for library, libraryRows := range rows {
+		contentIDs := uniqueSectionContentIDs(libraryRows)
+		if len(contentIDs) == 0 {
+			continue
+		}
+		summaries, err := h.fetcher.ListOverlaySummaries(ctx, contentIDs, badgeAccess(viewer.Access, library))
+		if err != nil {
+			slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelError), "loading overlay summaries", "component", "api", "error", err)
+			continue
+		}
+		badges[library] = summaries
+	}
+	return badges
 }
 
 // uniqueSectionContentIDs lists each content ID on the rows once, in row order.
