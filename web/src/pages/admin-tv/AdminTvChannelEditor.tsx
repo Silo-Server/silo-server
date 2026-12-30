@@ -13,7 +13,7 @@ import {
   getAdminTvChannelOnAir,
   isTvEditConflict,
   type AdminTvChannel,
-  type AdminTvChannelOnAir,
+  type AdminTvOnAirProgram,
   type AdminTvWarning,
   type Guarded,
 } from "@/api/v2/adminTv";
@@ -31,6 +31,7 @@ import { adminTvKeys, useAdminTvCollections, useInvalidateAdminTv } from "@/hook
 import { useDebounce } from "@/hooks/useDebounce";
 import { useAuth } from "@/hooks/useAuth";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
+import { useMounted } from "@/hooks/useMounted";
 import { useHasUnsavedChanges, useReportUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useT, type MessageKey } from "@/i18n";
 import { joinList } from "@/lib/appLocale";
@@ -230,7 +231,8 @@ function ChannelBuilder({
   const mustReread = unlisted.length > 0 && !libraries.isFetchedAfterMount;
   const rereadLibraries = libraries.refetch;
   useEffect(() => {
-    if (mustReread) void rereadLibraries();
+    // The read under way as the page opens will do.
+    if (mustReread) void rereadLibraries({ cancelRefetch: false });
   }, [mustReread, rereadLibraries]);
   const goneLibraries = libraries.isFetchedAfterMount && libraries.isSuccess ? unlisted : [];
   const allLibrariesGone =
@@ -244,18 +246,14 @@ function ChannelBuilder({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleted, setDeleted] = useState(false);
   // What is on while a changed rule waits for the admin's word on it.
-  const [onAir, setOnAir] = useState<AdminTvChannelOnAir | null>(null);
+  const [onAir, setOnAir] = useState<{ program: AdminTvOnAirProgram; viewers: number } | null>(
+    null,
+  );
   const asking = useSingleFlight();
   // An edit made while a save runs, or asks what is on, would be lost.
   const locked = busy || asking.pending;
   // Edits are discarded with the page: nothing is saved once it is left.
-  const onPage = useRef(true);
-  useEffect(() => {
-    onPage.current = true;
-    return () => {
-      onPage.current = false;
-    };
-  }, []);
+  const onPage = useMounted();
   const deletion = useSingleFlight();
 
   // What the server says of the number typed: who else has it, and the next
@@ -484,7 +482,7 @@ function ChannelBuilder({
       getAdminTvChannelOnAir(id, { profileContext: authority }).catch(() => null),
     );
     if (now === undefined || !onPage.current) return;
-    if (now?.program) setOnAir(now);
+    if (now?.program) setOnAir({ program: now.program, viewers: now.viewer_count });
     else await write();
   }
 
@@ -677,6 +675,7 @@ function ChannelBuilder({
           channel={{ ...shown, number: details.number.trim(), kind: details.programKind }}
           libraries={video}
           goneLibraries={goneLibraries}
+          allLibrariesGone={allLibrariesGone}
           collections={collections}
           listsFirst={start.listsFirst}
           refusals={
@@ -788,16 +787,15 @@ function ChannelBuilder({
         />
       )}
 
-      {onAir?.program ? (
+      {onAir ? (
         <OnAirDialog
-          onAir={onAir}
-          program={onAir.program}
+          {...onAir}
           onClose={() => setOnAir(null)}
           onSave={(replace) => {
             setOnAir(null);
             // What stops a save can have turned up while the question was open.
             if (blocked) void save();
-            else void write(replace ? onAir.program?.id : undefined);
+            else void write(replace ? onAir.program.id : undefined);
           }}
         />
       ) : null}

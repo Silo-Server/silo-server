@@ -33,6 +33,7 @@ export type AdminTvCollectionCreateBody = Schemas["AdminTVCollectionCreateBody"]
 export type AdminTvChannelRef = Schemas["AdminTVChannelRef"];
 export type AdminTvChannelNumbers = Schemas["AdminTVChannelNumbers"];
 export type AdminTvChannelOnAir = Schemas["AdminTVChannelOnAir"];
+export type AdminTvOnAirProgram = Schemas["AdminTVOnAirProgram"];
 export type AdminTvBulkCreateItem = Schemas["AdminTVChannelBulkCreateItem"];
 export type AdminTvGrantedProfile = Schemas["AdminTVGrantedProfile"];
 export type AdminTvProfileRef = Schemas["AdminTVProfileRef"];

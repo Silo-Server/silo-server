@@ -61,6 +61,7 @@ export function ChannelPlaysPanel({
   channel,
   libraries,
   goneLibraries,
+  allLibrariesGone,
   collections,
   listsFirst,
   refusals,
@@ -81,6 +82,8 @@ export function ChannelPlaysPanel({
   libraries: Array<{ id: number; name: string; type: string }>;
   /** Libraries the rule names that were deleted. The picker cannot show them. */
   goneLibraries: readonly number[];
+  /** They are all it names: it plays nothing until another is chosen. */
+  allLibrariesGone: boolean;
   collections: SourceCollectionsRead;
   listsFirst: boolean;
   /** The server's refusals of the last save, and the page's own, keyed by the member they name. */
@@ -91,8 +94,6 @@ export function ChannelPlaysPanel({
   const t = useT();
   const headingId = useId();
   const refusalId = useId();
-  const allLibrariesGone =
-    goneLibraries.length > 0 && goneLibraries.length === draft.filter.library_ids.length;
   const known = sourceCollections(collections.data);
   const resaving = playsNothingUntilSaved(stored, known);
   const unfinished = unfinishedRuleCount(draft.filter);
@@ -177,19 +178,9 @@ export function ChannelPlaysPanel({
               librariesId={ids.libraries}
               allLibrariesLabel={t("web.admin.tv.builder.plays.allLibraries")}
               onChange={(filter) =>
-                onChange({
-                  ...draft,
-                  // Any choice of libraries replaces the deleted ones, "all" included.
-                  filter:
-                    filter.library_ids === draft.filter.library_ids
-                      ? filter
-                      : {
-                          ...filter,
-                          library_ids: filter.library_ids.filter(
-                            (id) => !goneLibraries.includes(id),
-                          ),
-                        },
-                })
+                // A library picked replaces the deleted ones. With none left picked they stay
+                // until one is, or "all" is: an empty list plays from every library.
+                onChange(withoutGoneLibraries({ ...draft, filter }, goneLibraries))
               }
             />
             {unfinished > 0 ? (

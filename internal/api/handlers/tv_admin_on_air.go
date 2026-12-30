@@ -75,25 +75,35 @@ func (h *TVAdminHandler) AdminTVChannelOnAir(ctx context.Context, channelID stri
 // beginning.
 func (h *TVAdminHandler) viewersOf(ctx context.Context, program tv.Program, now time.Time) ([]string, error) {
 	rows, err := h.pool.Query(ctx, `
-		SELECT s.session_id
-		FROM (SELECT * FROM playback_sessions_sync UNION ALL `+lifecycleOnlySessions+`) s
-		JOIN media_files mf ON mf.id = s.media_file_id
-		JOIN media_files slot ON slot.id = $1
-		LEFT JOIN playback_session_lifecycle lc ON lc.session_id::text = s.session_id
-		WHERE s.origin = $2 AND lc.state IS DISTINCT FROM 'stopped'
-		  AND COALESCE(s.started_at, s.updated_at) <= $6
-		  AND COALESCE(mf.episode_id, mf.content_id) = COALESCE(slot.episode_id, slot.content_id)
-		  AND NOT EXISTS (
-			SELECT 1 FROM tv_epg_programs p
-			JOIN tv_channels c ON c.id = p.channel_id AND c.enabled
-			JOIN media_files other ON other.id = p.file_id
-			WHERE p.id <> $3 AND p.origin = 'scheduled' AND p.start_at <= $5 AND p.end_at > $5
-			  AND COALESCE(other.episode_id, other.content_id) = COALESCE(slot.episode_id, slot.content_id)
-			  AND abs(COALESCE(s.position_seconds, 0)
-			        - GREATEST(0, extract(epoch FROM COALESCE(s.position_updated_at, s.updated_at, $5::timestamptz) - p.start_at) + COALESCE(mf.duration - other.duration, 0)))
-			    < abs(COALESCE(s.position_seconds, 0)
-			        - GREATEST(0, extract(epoch FROM COALESCE(s.position_updated_at, s.updated_at, $5::timestamptz) - $4::timestamptz) + COALESCE(mf.duration - slot.duration, 0))))`,
-		program.FileID, string(playback.PlayOriginTVV3), program.ID, program.StartAt, now, now.Add(tvStartSkew))
+		WITH slot AS (
+			SELECT COALESCE(episode_id, content_id) AS title, duration FROM media_files WHERE id = $1
+		), elsewhere AS MATERIALIZED (
+			-- The other programs of the title on air, one index probe a channel.
+			SELECT p.start_at, mf.duration
+			FROM tv_channels c
+			CROSS JOIN LATERAL (
+				SELECT id, start_at, end_at, file_id FROM tv_epg_programs
+				WHERE channel_id = c.id AND start_at <= $5 ORDER BY start_at DESC LIMIT 1
+			) p
+			JOIN media_files mf ON mf.id = p.file_id
+			JOIN slot ON slot.title = COALESCE(mf.episode_id, mf.content_id)
+			WHERE c.enabled AND c.source_id = $7 AND p.end_at > $5 AND p.id <> $3
+		), playing AS (
+			SELECT s.session_id, COALESCE(s.position_seconds, 0) AS position, mf.duration,
+				COALESCE(s.position_updated_at, s.updated_at, $5::timestamptz) AS reported_at
+			FROM (SELECT * FROM playback_sessions_sync UNION ALL `+lifecycleOnlySessions+`) s
+			JOIN media_files mf ON mf.id = s.media_file_id
+			JOIN slot ON slot.title = COALESCE(mf.episode_id, mf.content_id)
+			LEFT JOIN playback_session_lifecycle lc ON lc.session_id::text = s.session_id
+			WHERE s.origin = $2 AND lc.state IS DISTINCT FROM 'stopped'
+			  AND COALESCE(s.started_at, s.updated_at) <= $6
+		)
+		SELECT s.session_id FROM playing s, slot
+		WHERE NOT EXISTS (
+			SELECT 1 FROM elsewhere e
+			WHERE abs(s.position - GREATEST(0, extract(epoch FROM s.reported_at - e.start_at) + COALESCE(s.duration - e.duration, 0)))
+			    < abs(s.position - GREATEST(0, extract(epoch FROM s.reported_at - $4::timestamptz) + COALESCE(s.duration - slot.duration, 0))))`,
+		program.FileID, string(playback.PlayOriginTVV3), program.ID, program.StartAt, now, now.Add(tvStartSkew), tv.ScheduledSourceID)
 	if err != nil {
 		return nil, err
 	}
@@ -112,6 +122,9 @@ func (h *TVAdminHandler) endViewers(ctx context.Context, program tv.Program, act
 			program.ChannelID, http.StatusOK, auditmutation.Changes(nil, map[string]any{"replaced": true, "program_id": program.ID, "viewers": ended})))
 	}); err != nil {
 		slog.WarnContext(ctx, "replaced TV program not recorded in the audit log", "component", "tv", "tv_channel_id", program.ChannelID, "error", err)
+	}
+	if h.endPlay == nil {
+		return
 	}
 	time.AfterFunc(h.lateViewersAfter, func() { h.endPlaysOf(ctx, program, at, actorID) })
 }

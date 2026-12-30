@@ -368,7 +368,10 @@ func (h *TVAdminHandler) PutAdminTVScheduleRule(ctx context.Context, channelID s
 		return tv.AdminChannel{}, nil, err
 	}
 
-	replacement := tv.OnAirReplacement{ProgramID: edit.ReplaceProgramID}
+	var replacement tv.OnAirReplacement
+	if current.Enabled { // one that is off has nothing on air: its timeline starts over
+		replacement.ProgramID = edit.ReplaceProgramID
+	}
 	err = h.write(ctx, func(repo *tv.Repository, tx pgx.Tx) ([]*auditmutation.Entry, error) {
 		_, stored, err := repo.PutRule(ctx, revision, rule)
 		if err != nil {
@@ -382,19 +385,11 @@ func (h *TVAdminHandler) PutAdminTVScheduleRule(ctx context.Context, channelID s
 	}
 	slog.InfoContext(ctx, "TV channel schedule rule saved", "component", "tv", "tv_channel_id", channelID)
 
-	build := (*tv.Materializer).Materialize
-	// A channel that is off has nothing on air: its timeline starts over.
-	replace := edit.ReplaceProgramID != "" && current.Enabled
-	if replace {
-		build = func(m *tv.Materializer, ctx context.Context, id string, now time.Time) (tv.MaterializeResult, error) {
-			return m.ReplaceOnAir(ctx, id, replacement, now)
-		}
-	}
-	rebuilt := h.rebuildWith(ctx, []string{channelID}, h.rebuildBudget, build)
+	rebuilt := h.rebuildReplacing(ctx, []string{channelID}, h.rebuildBudget, replacement)
 	outcome := rebuilt[channelID]
 	h.events.ScheduleChanged(ctx, changedTVSchedules([]string{channelID}, rebuilt))
 	warnings := outcome.warnings()
-	if replace && slices.Contains(warnings, tv.WarningScheduleNotBuilt) {
+	if replacement.ProgramID != "" && slices.Contains(warnings, tv.WarningScheduleNotBuilt) {
 		warnings = append(warnings, tv.WarningOnAirKept)
 	}
 	if outcome.result.Replaced != nil {

@@ -1,4 +1,4 @@
-import type { AdminTvChannelOnAir } from "@/api/v2/adminTv";
+import type { AdminTvOnAirProgram } from "@/api/v2/adminTv";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -10,28 +10,30 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useTVTimeZone } from "@/hooks/useTVTimeZone";
-import { numberText, useT } from "@/i18n";
+import { useT } from "@/i18n";
 import { formatTime } from "@/lib/datetime";
 import { TOUCH_TARGETS } from "@/lib/touchTargets";
+
+import { counted } from "./live/liveText";
 
 /**
  * Asks what becomes of the program on air when a changed schedule is saved: it
  * plays to its end, or it is replaced now, which ends it for everyone watching.
  */
 export function OnAirDialog({
-  onAir,
   program,
+  viewers,
   onClose,
   onSave,
 }: {
-  onAir: AdminTvChannelOnAir;
-  program: NonNullable<AdminTvChannelOnAir["program"]>;
+  program: AdminTvOnAirProgram;
+  /** How many are watching it. */
+  viewers: number;
   onClose: () => void;
   onSave: (replace: boolean) => void;
 }) {
   const t = useT();
   const { timeZone } = useTVTimeZone();
-  const count = onAir.viewer_count;
   return (
     <AlertDialog open onOpenChange={(open) => (open ? undefined : onClose())}>
       <AlertDialogContent className={TOUCH_TARGETS}>
@@ -45,12 +47,9 @@ export function OnAirDialog({
                   time: formatTime(Date.parse(program.end_at), { timeZone }),
                 })}
               </p>
-              <p className={count > 0 ? "text-destructive font-medium" : undefined}>
-                {count > 0
-                  ? t("web.admin.tv.builder.onAir.viewers", {
-                      count,
-                      count_text: numberText(count),
-                    })
+              <p className={viewers > 0 ? "text-destructive font-medium" : undefined}>
+                {viewers > 0
+                  ? t("web.admin.tv.builder.onAir.viewers", counted(viewers))
                   : t("web.admin.tv.builder.onAir.noViewers")}
               </p>
             </div>

@@ -469,6 +469,17 @@ it("replaces a deleted library with the one picked, and saves nothing until one 
   expect(bodies(RULE)[0]).toMatchObject({ filter: { library_ids: ["3"] } });
 });
 
+it("asks for a library when the last one left beside a deleted one is unticked", async () => {
+  const rule = { ...storedRule, filter: { ...storedRule.filter, library_ids: ["5", "3"] } };
+  serve({ channel: tvChannel({ schedule_rule: rule }) });
+  open("/admin/live/channels/7");
+  expect(await screen.findByText(/A library this channel played from was deleted/)).toBeVisible();
+  fireEvent.pointerDown(screen.getByRole("button", { name: /Libraries/ }), { button: 0 });
+  fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Films" }));
+  // Not every library, which is what an empty list plays from.
+  expect(screen.getByText(/libraries this channel plays from were deleted/)).toBeInTheDocument();
+});
+
 it.each([
   ["Let it finish", undefined],
   ["Replace it now", "p1"],
