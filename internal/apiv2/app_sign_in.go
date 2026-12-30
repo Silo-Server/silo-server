@@ -95,8 +95,8 @@ type ContinueAppSignInInput struct {
 	}
 }
 
-// CancelAppSignInInput ends the page.
-type CancelAppSignInInput struct {
+// AppSignInFlowInput names the open page and nothing else.
+type AppSignInFlowInput struct {
 	AppSignInFlowParam
 }
 
@@ -142,7 +142,7 @@ func registerAppSignIn(reg *Registry) {
 	Register(reg, stop, reg.cancelAppSignIn)
 }
 
-func (reg *Registry) getAppSignIn(ctx context.Context, in *CancelAppSignInInput) (*AppSignInOutput, error) {
+func (reg *Registry) getAppSignIn(ctx context.Context, in *AppSignInFlowInput) (*AppSignInOutput, error) {
 	if reg.deps.AppSignIns == nil {
 		return nil, unavailable(appSignInDomain)
 	}
@@ -195,7 +195,7 @@ func (reg *Registry) continueAppSignIn(ctx context.Context, in *ContinueAppSignI
 	return appSignInRedirect(ctx, redirect, err, "second_factor.code")
 }
 
-func (reg *Registry) cancelAppSignIn(ctx context.Context, in *CancelAppSignInInput) (*AppSignInRedirectOutput, error) {
+func (reg *Registry) cancelAppSignIn(ctx context.Context, in *AppSignInFlowInput) (*AppSignInRedirectOutput, error) {
 	if reg.deps.AppSignIns == nil {
 		return nil, unavailable(appSignInDomain)
 	}
