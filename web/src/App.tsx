@@ -118,6 +118,7 @@ const SignedInSessions = lazyWithExtraMessages(() => import("@/pages/settings/Si
 const Login = lazy(() => import("@/pages/Login"));
 const OAuthComplete = lazy(() => import("@/pages/OAuthComplete"));
 const ActivateDevice = lazy(() => import("@/pages/ActivateDevice"));
+const UnlockProfile = lazy(() => import("@/pages/UnlockProfile"));
 const SetupWizard = lazyWithExtraMessages(() => import("@/pages/SetupWizard"));
 const Profiles = lazyWithExtraMessages(() => import("@/pages/Profiles"));
 const Catalog = lazyWithExtraMessages(importCatalog);
@@ -667,6 +668,7 @@ function AppRoutes() {
       <Route path="/invite" element={<InviteClaim />} />
       <Route path="/reset-password" element={<PasswordReset />} />
       <Route path="/sign-in-link" element={<SignInLink />} />
+      <Route path="/unlock" element={<UnlockProfile />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path={CHANGE_PASSWORD_PATH} element={<ChoosePassword />} />
       {/* Shared Watch Party links: offers the native app on phones, else forwards to /rooms. */}

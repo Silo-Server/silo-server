@@ -19,11 +19,19 @@ export type MobilePlatform = "android" | "ios";
 
 /** Detects a platform with a native Silo app from the user agent. */
 export function detectMobilePlatform(ua: string): MobilePlatform | null {
-  // iPadOS 13+ Safari masquerades as macOS; maxTouchPoints tells it apart,
-  // but that's a live-DOM concern — callers pass a UA and we keep this pure.
   if (/android/i.test(ua)) return "android";
   if (/iphone|ipad|ipod/i.test(ua)) return "ios";
   return null;
+}
+
+/**
+ * The platform of this browser, iPads included: Safari on iPadOS 13+ reports
+ * a Mac user agent, and only its touch support tells it apart.
+ */
+export function currentMobilePlatform(): MobilePlatform | null {
+  const { userAgent, maxTouchPoints } = navigator;
+  if (/Macintosh/.test(userAgent) && maxTouchPoints > 1) return "ios";
+  return detectMobilePlatform(userAgent);
 }
 
 /**
@@ -57,15 +65,36 @@ export function buildDeviceDeepLink(
   pageOrigin: string,
   code: string,
 ): string | null {
+  return buildCodeDeepLink("device", serverId, pageOrigin, code.replace(/[^A-Za-z0-9]/g, ""));
+}
+
+/**
+ * Builds the silo:// deep link that enters a TV's profile PIN in the app:
+ * `silo://pin?server=<server_id>&url=<origin>&code=<code>`. Same parameters
+ * as the device link, with the code exactly as the TV's QR code carries it.
+ */
+export function buildPinDeepLink(
+  serverId: string | undefined,
+  pageOrigin: string,
+  code: string,
+): string | null {
+  return buildCodeDeepLink("pin", serverId, pageOrigin, code);
+}
+
+function buildCodeDeepLink(
+  host: string,
+  serverId: string | undefined,
+  pageOrigin: string,
+  code: string,
+): string | null {
   const origin = httpOrigin(pageOrigin);
-  const compact = code.replace(/[^A-Za-z0-9]/g, "");
-  if (!origin || !compact) return null;
+  if (!origin || !code) return null;
   const query = [
     serverId ? `server=${encodeURIComponent(serverId)}` : "",
     `url=${encodeURIComponent(origin)}`,
-    `code=${encodeURIComponent(compact)}`,
+    `code=${encodeURIComponent(code)}`,
   ].filter(Boolean);
-  return `silo://device?${query.join("&")}`;
+  return `silo://${host}?${query.join("&")}`;
 }
 
 /** The origin of an http(s) page the apps can talk to, or null. */

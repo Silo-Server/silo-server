@@ -3353,6 +3353,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.Profiles = profileHandler
 		v2deps.ProfileSet = profileHandler
 		v2deps.ProfileSetEdits = profileHandler
+		if pinRequests := auth.NewPINRequestService(deps.DB, deps.UserStoreProvider, profileTokenService, profileHandler); pinRequests != nil {
+			v2deps.PINRequests = pinRequests
+		}
 		profileHandler.JellyfinCompatEnabled = deps.Config != nil && deps.Config.JellyfinCompat.Enabled && deps.Config.JellyfinCompat.Listen != ""
 	}
 	if deps.FolderRepo != nil {
@@ -4855,6 +4858,8 @@ func v2Dependencies(
 		// A profile set is limited by account: the address a household or
 		// a reverse proxy shares only gets the looser budget.
 		deps.RateLimitMW.KeyEndpointByAccount("profile_set")
+		// So is starting a phone PIN request.
+		deps.RateLimitMW.KeyEndpointByAccount("pin_request_start")
 		out.AccountRateLimit = deps.RateLimitMW.AllowEndpointAccount
 	}
 	if deps.Config != nil {

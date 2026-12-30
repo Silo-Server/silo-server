@@ -1596,6 +1596,42 @@ connection does not buy an uncounted guess. Clients show the lockout from
 `Retry-After`, for example "Too many incorrect PINs. Try again in 5 minutes.",
 instead of "Incorrect PIN".
 
+### Entering a PIN on a phone
+
+A TV at a PIN prompt opens a request, shows its link as a QR code beside the
+keypad and polls. The PIN is entered on a phone, either on the server's
+`/unlock` page or in an app signed in to the same account. Rules and reasons
+are in [phone-pin-entry.md](architecture/phone-pin-entry.md).
+
+| Operation | Credential | Notes |
+| --- | --- | --- |
+| `GET /pin-requests/capability` (`getPINRequestCapability`) | none | `state` is `available` when the server supports this. An older server answers 404; keep the keypad alone. |
+| `POST /pin-requests` (`startPINRequest`) | the account's own login session | Body `profile_id`, optional `device_name` (at most 128 characters) and `device_platform` (at most 64). Answers 201 with `id`, `code`, `verification_uri` (`<base>/unlock#<code>`, with the base chosen as for device sign-in), `expires_at`, `expires_in` (300) and `poll_after` (2). Replaces the session's previous request. 404 when the profile has no PIN or is not on the account. |
+| `GET /pin-requests/{id}` (`pollPINRequest`) | the session that started it | `status` is `pending`, `approved`, `failed`, `canceled` or `expired`. `failed` also means the profile was deleted or its PIN changed or removed; start another request if the prompt stays open. `approved` adds `profile_token` and `profile_token_expires_at`, as `verifyProfilePIN` returns them, and can be polled again until the request expires. |
+| `DELETE /pin-requests/{id}` (`cancelPINRequest`) | the session that started it | 204, also when repeated. Call it after collecting the token and whenever the prompt closes; until then an approved request keeps answering with a token. |
+| `GET /pin-requests/{id}/summary` (`getPINRequestSummary`) | a login session of the same account | `status`, `profile_name`, `device_name`, `device_platform`, `server_name`, `server_id` and `expires_at`. |
+| `POST /pin-requests/{id}/verify` (`verifyPINRequest`) | a login session of the same account | Body `pin`. Answers `valid` and `status`. |
+| `POST /pin-requests/lookup` (`lookupPINRequest`) | none | Body `code`. The summary of a pending request. |
+| `POST /pin-requests/verify` (`verifyPINRequestByCode`) | none | Body `code` and `pin`. Answers `valid` and `status`. Credentials sent along are ignored. |
+
+Both checks spend the household's attempts described above and answer 429
+`rate_limited` with `Retry-After` while the profile is locked. A request also
+allows five checks in all; the fifth wrong PIN makes it `failed`. Neither answer
+carries a token, and neither may be retried automatically. An unknown, replaced
+or ended request is 404 `not_found`; a damaged code is 422 `validation_failed`.
+Send an `id` back exactly as `startPINRequest` returned it; any other spelling,
+such as uppercase, is also 404.
+
+An API key, an impersonation session, a remote-playback session and a session
+another app's key opened are 403 `permission_denied` on the signed-in
+operations. Never put a code in a URL path, query or log, or announce it on the
+network.
+
+By default an address gets 60 lookups a minute with a burst of 20
+(`ratelimit.auth.pin_request_lookup.*`) and 30 checks by code with a burst of 15
+(`pin_request_verify`), and an account gets 60 starts with a burst of 30
+(`pin_request_start`).
+
 ## Device sign-in
 
 A TV opens a request, shows its code and QR link, and polls; a person approves

@@ -6416,6 +6416,25 @@
       "body_file": "cancel_metadata_match_queue_permission_denied.json"
     },
     {
+      "name": "cancel_pin_request_ok",
+      "operation_id": "cancelPINRequest",
+      "scenario": "The TV closes its PIN prompt and withdraws the request.",
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v2/pin-requests/6f1c2a1e-8d3b-4f0e-9a7c-2b5d8e1f3a4c",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 204,
+      "response_headers": {
+        "Cache-Control": "no-store"
+      },
+      "response_media_type": null,
+      "schema": null,
+      "body_file": null
+    },
+    {
       "name": "cancel_request_ok",
       "operation_id": "cancelRequest",
       "scenario": "Profile-scoped lifecycle response with synthetic provider state.",
@@ -10957,6 +10976,26 @@
       "body_file": "get_personal_list_capability_ok.json"
     },
     {
+      "name": "get_pin_request_summary_ok",
+      "operation_id": "getPINRequestSummary",
+      "scenario": "A phone signed in to the same account describes the TV it found nearby.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/pin-requests/6f1c2a1e-8d3b-4f0e-9a7c-2b5d8e1f3a4c/summary",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/PINRequestSummary",
+      "body_file": "get_pin_request_summary_ok.json"
+    },
+    {
       "name": "get_plugin_settings_authentication_required",
       "operation_id": "getPluginSettings",
       "scenario": "A plugin's settings read without a credential.",
@@ -15360,6 +15399,42 @@
       "body_file": "logout_permission_denied.json"
     },
     {
+      "name": "lookup_pin_request_not_found",
+      "operation_id": "lookupPINRequest",
+      "scenario": "The code is unknown, was replaced by a newer one, or its request ended; the answer does not say which.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/pin-requests/lookup",
+        "body": "{\"code\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}"
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "lookup_pin_request_not_found.json"
+    },
+    {
+      "name": "lookup_pin_request_ok",
+      "operation_id": "lookupPINRequest",
+      "scenario": "The page a scanned QR code opens shows which profile and device the PIN is for, without signing in.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/pin-requests/lookup",
+        "body": "{\"code\":\"Zmh6rfhivXdsj8GLjp-OIAiXFIVu4jOzkCpZHQ1fKSU\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/PINRequestSummary",
+      "body_file": "lookup_pin_request_ok.json"
+    },
+    {
       "name": "mark_not_interested_episode_rejected",
       "operation_id": "markNotInterested",
       "scenario": "An episode cannot be marked; the series can.",
@@ -16406,6 +16481,23 @@
       "body_file": "personal_history_run_terminal.json"
     },
     {
+      "name": "pin_request_capability_ok",
+      "operation_id": "getPINRequestCapability",
+      "scenario": "The server supports entering a profile's PIN on a phone.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/pin-requests/capability"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/PINRequestCapability",
+      "body_file": "pin_request_capability_ok.json"
+    },
+    {
       "name": "playback_capability_available",
       "operation_id": "getPlaybackCapabilities",
       "scenario": "The viewer receives the installation identifier, protocol versions, features and deliveries.",
@@ -16823,6 +16915,46 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "poll_device_login_preapproval_rate_limited.json"
+    },
+    {
+      "name": "poll_pin_request_approved",
+      "operation_id": "pollPINRequest",
+      "scenario": "The PIN was entered on the phone: the TV gets the X-Profile-Token that opens the profile in its own session.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/pin-requests/0b9e4d72-51c6-4a38-8f2d-7c1a6e3b5d90",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/PINRequestState",
+      "body_file": "poll_pin_request_approved.json"
+    },
+    {
+      "name": "poll_pin_request_pending",
+      "operation_id": "pollPINRequest",
+      "scenario": "The TV polls while nobody has entered the PIN yet.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/pin-requests/6f1c2a1e-8d3b-4f0e-9a7c-2b5d8e1f3a4c",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/PINRequestState",
+      "body_file": "poll_pin_request_pending.json"
     },
     {
       "name": "preapprove_device_login_api_key_forbidden",
@@ -18542,6 +18674,69 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "start_device_login_temporary_null.json"
+    },
+    {
+      "name": "start_pin_request_api_key_forbidden",
+      "operation_id": "startPINRequest",
+      "scenario": "An API key cannot open a request; it needs a login session.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/pin-requests",
+        "headers": {
+          "Authorization": "Bearer sa_member"
+        },
+        "body": "{\"profile_id\":\"p-locked\"}"
+      },
+      "expected_status": 403,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "start_pin_request_api_key_forbidden.json"
+    },
+    {
+      "name": "start_pin_request_no_pin",
+      "operation_id": "startPINRequest",
+      "scenario": "The profile has no PIN, or is not on the account.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/pin-requests",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        },
+        "body": "{\"profile_id\":\"p-owner\"}"
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "start_pin_request_no_pin.json"
+    },
+    {
+      "name": "start_pin_request_ok",
+      "operation_id": "startPINRequest",
+      "scenario": "A TV at a locked profile's PIN prompt opens a request and shows verification_uri as a QR code.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/pin-requests",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        },
+        "body": "{\"profile_id\":\"p-locked\",\"device_name\":\"Living room TV\",\"device_platform\":\"tvos\"}"
+      },
+      "expected_status": 201,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/PINRequestStarted",
+      "body_file": "start_pin_request_ok.json"
     },
     {
       "name": "subtitle_ai_cancel",
@@ -20881,6 +21076,82 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "validation_failed_body.json"
+    },
+    {
+      "name": "verify_pin_request_by_code_locked",
+      "operation_id": "verifyPINRequestByCode",
+      "scenario": "Too many wrong PINs locked the profile; Retry-After says for how long.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/pin-requests/verify",
+        "body": "{\"code\":\"Zmh6rfhivXdsj8GLjp-OIAiXFIVu4jOzkCpZHQ1fKSU\",\"pin\":\"9999\"}"
+      },
+      "expected_status": 429,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json",
+        "Retry-After": "240"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "verify_pin_request_by_code_locked.json"
+    },
+    {
+      "name": "verify_pin_request_by_code_ok",
+      "operation_id": "verifyPINRequestByCode",
+      "scenario": "The right PIN is entered on the public page, without signing in.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/pin-requests/verify",
+        "body": "{\"code\":\"Zmh6rfhivXdsj8GLjp-OIAiXFIVu4jOzkCpZHQ1fKSU\",\"pin\":\"1234\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/PINRequestCheck",
+      "body_file": "verify_pin_request_by_code_ok.json"
+    },
+    {
+      "name": "verify_pin_request_by_code_wrong",
+      "operation_id": "verifyPINRequestByCode",
+      "scenario": "A wrong PIN is not an error: valid is false and the request still waits.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/pin-requests/verify",
+        "body": "{\"code\":\"Zmh6rfhivXdsj8GLjp-OIAiXFIVu4jOzkCpZHQ1fKSU\",\"pin\":\"0000\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/PINRequestCheck",
+      "body_file": "verify_pin_request_by_code_wrong.json"
+    },
+    {
+      "name": "verify_pin_request_ok",
+      "operation_id": "verifyPINRequest",
+      "scenario": "A signed-in phone enters the right PIN. The TV collects the token; this answer has none.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/pin-requests/6f1c2a1e-8d3b-4f0e-9a7c-2b5d8e1f3a4c/verify",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        },
+        "body": "{\"pin\":\"1234\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/PINRequestCheck",
+      "body_file": "verify_pin_request_ok.json"
     },
     {
       "name": "verify_profile_pin_authentication_required",

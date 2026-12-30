@@ -1,5 +1,6 @@
 /**
- * The one-time token of a password reset, invitation or sign-in link.
+ * The one-time token of a password reset, invitation or sign-in link, or the
+ * code of a TV's PIN request.
  *
  * Links carry it in the fragment (`/reset-password#<token>`), which a browser
  * never sends to the server or in a Referer header. Links issued before that
@@ -10,7 +11,7 @@
  */
 
 const STATE_KEY = "siloLinkToken";
-const LINK_PAGES = ["/reset-password", "/invite", "/sign-in-link"];
+const LINK_PAGES = ["/reset-password", "/invite", "/sign-in-link", "/unlock"];
 
 function tokenInAddress(): { page: string; token: string } | null {
   const { pathname, hash } = window.location;

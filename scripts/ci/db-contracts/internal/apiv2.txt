@@ -116,3 +116,18 @@
 ./internal/apiv2 TestTVCapabilitiesSayWhetherThereAreOnNowRowsDB
 ./internal/apiv2 TestTVSearchCursorRejectsChangedMatchesDB
 ./internal/apiv2 TestTheProfilesValidatorCoversTheAdministratorsRowsDB
+
+# A PIN entered on a phone opens the profile only on the device that asked:
+# one household count and lock, at most five checks a request, no approval or
+# token once the request, its session or the PIN is gone, only the account's
+# own sessions, and no code, PIN or token outside the answers that carry it.
+./internal/apiv2 TestPINRequestCallersDB
+./internal/apiv2 TestPINRequestChecksAreBoundedDB
+./internal/apiv2 TestPINRequestEndedMeansNoTokenDB
+./internal/apiv2 TestPINRequestMalformedInputDB
+./internal/apiv2 TestPINRequestOpensProfileOnWaitingDeviceDB
+./internal/apiv2 TestPINRequestPollStoreErrorDB
+./internal/apiv2 TestPINRequestResetsCountOnlyOnApprovalDB
+./internal/apiv2 TestPINRequestRetentionDB
+./internal/apiv2 TestPINRequestSecretsStayInTheirAnswersDB
+./internal/apiv2 TestPINRequestSharesHouseholdLockDB

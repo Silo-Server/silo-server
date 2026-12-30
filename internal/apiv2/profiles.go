@@ -615,9 +615,8 @@ func (reg *Registry) verifyProfilePIN(ctx context.Context, in *ProfilePINCheckIn
 	if claims == nil {
 		return nil, NewProblem(TypeAuthenticationRequired, "Authentication is required.")
 	}
-	if len(in.Body.PIN) > maxPINBytes {
-		return nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
-			WithErrors(ProblemError{Location: locationPIN, Code: codeOutOfRange, Detail: detailPINTooLong})
+	if p := pinTooLongProblem(in.Body.PIN); p != nil {
+		return nil, p
 	}
 	result, err := reg.deps.Profiles.VerifyPIN(ctx, handlers.ProfileVerifyPINCommand{
 		UserID: claims.UserID, SessionID: claims.SessionID, ProfileID: string(in.ID), PIN: in.Body.PIN,
@@ -631,6 +630,16 @@ func (reg *Registry) verifyProfilePIN(ctx context.Context, in *ProfilePINCheckIn
 		out.ExpiresAt = NullableInstant{Valid: true, Time: NewInstant(result.ExpiresAt)}
 	}
 	return &ProfileVerificationOutput{Body: out}, nil
+}
+
+// pinTooLongProblem refuses a PIN past bcrypt's byte limit; the schema's
+// maxLength counts characters.
+func pinTooLongProblem(pin string) *Problem {
+	if len(pin) <= maxPINBytes {
+		return nil
+	}
+	return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+		WithErrors(ProblemError{Location: locationPIN, Code: codeOutOfRange, Detail: detailPINTooLong})
 }
 
 // ProfileAvatarForm is the uploadProfileAvatar multipart form.

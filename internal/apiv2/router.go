@@ -295,6 +295,7 @@ type Dependencies struct {
 	AdminTasks                    AdminTaskService
 	AdminTaskHistory              AdminTaskHistoryService
 	Devices                       DeviceLoginService
+	PINRequests                   PINRequestService
 	Sessions                      SessionService
 	// PluginLaunch mints the plugin access cookie token (*handlers.AuthHandler).
 	PluginLaunch    PluginLaunchService
@@ -1512,6 +1513,18 @@ type SessionService interface {
 	// auth.ErrDemoLoginDisabled or auth.ErrDemoLoginNotConfigured when demo
 	// sign-in is not available.
 	DemoLogin(ctx context.Context, in handlers.DemoLoginInput) (handlers.TokenPairView, error)
+}
+
+// PINRequestService is the slice of *auth.PINRequestService the phone PIN
+// entry operations use.
+type PINRequestService interface {
+	Start(ctx context.Context, in auth.PINRequestStartInput) (*auth.PINRequestStart, error)
+	Poll(ctx context.Context, userID int, sessionID, id string) (*auth.PINRequestPoll, error)
+	Cancel(ctx context.Context, userID int, sessionID, id string) error
+	Summary(ctx context.Context, userID int, id string) (*auth.PINRequestSummary, error)
+	Lookup(ctx context.Context, code string) (*auth.PINRequestSummary, error)
+	VerifyForAccount(ctx context.Context, userID int, id, pin string) (*auth.PINRequestVerification, error)
+	VerifyByCode(ctx context.Context, code, pin string) (*auth.PINRequestVerification, error)
 }
 
 // DeviceLoginService is the slice of *handlers.AuthHandler the device-pairing

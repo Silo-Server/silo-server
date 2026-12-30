@@ -3,7 +3,7 @@ import { Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { AuthBackground } from "@/components/auth/AuthBackground";
-import { buildWatchPartyDeepLink, detectMobilePlatform } from "@/lib/appDeepLink";
+import { buildWatchPartyDeepLink, currentMobilePlatform } from "@/lib/appDeepLink";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useT } from "@/i18n";
 
@@ -36,10 +36,7 @@ export default function WatchPartyInvite() {
  * "android" here once it does.
  */
 function hasWatchPartyApp(): boolean {
-  const ua = navigator.userAgent;
-  // iPadOS Safari reports a Mac user agent; touch support tells it apart.
-  const iPad = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
-  return detectMobilePlatform(ua) === "ios" || iPad;
+  return currentMobilePlatform() === "ios";
 }
 
 function AppHandoff({ appLink, hubHref }: { appLink: string; hubHref: string }) {

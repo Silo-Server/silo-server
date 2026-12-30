@@ -128246,6 +128246,132 @@
       "value": "\u200F\u202EEnter your invite code\u202C"
     }
   ],
+  "web.auth.unlock.description": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "\u202E opens this profile when you enter its PIN.\u202C"
+    }
+  ],
+  "web.auth.unlock.documentTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUnlock a profile\u202C"
+    }
+  ],
+  "web.auth.unlock.done": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDone. You can put your phone away.\u202C"
+    }
+  ],
+  "web.auth.unlock.ended": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis code no longer works. If the TV still asks for the PIN, scan the new code on the TV.\u202C"
+    }
+  ],
+  "web.auth.unlock.failed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EToo many incorrect PINs. Wait five minutes, then scan the new code on the TV.\u202C"
+    }
+  ],
+  "web.auth.unlock.limitedLater": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EToo many tries. Try again later.\u202C"
+    }
+  ],
+  "web.auth.unlock.limitedMinutes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EToo many tries. Try again in \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E minute.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EToo many tries. Try again in \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E minutes.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.auth.unlock.missing": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EScan the QR code next to the PIN prompt on your TV to open this page.\u202C"
+    }
+  ],
+  "web.auth.unlock.onlyIfYou": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EContinue only if you chose this on the TV.\u202C"
+    }
+  ],
+  "web.auth.unlock.plainHttp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis page isn’t encrypted. Someone on your network could see the PIN you enter.\u202C"
+    }
+  ],
+  "web.auth.unlock.requestFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t get an answer from the server. Check your connection, then try again.\u202C"
+    }
+  ],
+  "web.auth.unlock.submit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUnlock\u202C"
+    }
+  ],
+  "web.auth.unlock.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUnlock \u202C"
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    }
+  ],
   "web.auth.username": [
     {
       "type": 0,

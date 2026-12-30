@@ -1,0 +1,8 @@
+{
+  "id": "6f1c2a1e-8d3b-4f0e-9a7c-2b5d8e1f3a4c",
+  "code": "Zmh6rfhivXdsj8GLjp-OIAiXFIVu4jOzkCpZHQ1fKSU",
+  "verification_uri": "https://silo.example.test/unlock#Zmh6rfhivXdsj8GLjp-OIAiXFIVu4jOzkCpZHQ1fKSU",
+  "expires_at": "2026-01-02T03:09:05.678Z",
+  "expires_in": 300,
+  "poll_after": 2
+}

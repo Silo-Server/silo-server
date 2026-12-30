@@ -63836,6 +63836,306 @@
         ],
         "type": "object"
       },
+      "PINRequestCapability": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed": {
+            "description": "Whether the current principal may use the capability",
+            "type": "boolean"
+          },
+          "revision": {
+            "description": "Opaque revision of this document",
+            "type": "string"
+          },
+          "state": {
+            "description": "Support and configuration state, not health",
+            "enum": [
+              "available",
+              "disabled",
+              "not_configured",
+              "unsupported"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "state"
+        ],
+        "type": "object"
+      },
+      "PINRequestCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "description": "The request's state after the check: approved on a match, failed after the fifth wrong PIN, otherwise pending",
+            "enum": [
+              "pending",
+              "approved",
+              "failed"
+            ],
+            "examples": [
+              "approved"
+            ],
+            "type": "string"
+          },
+          "valid": {
+            "description": "Whether the PIN matched and the waiting device may open the profile",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "valid",
+          "status"
+        ],
+        "type": "object"
+      },
+      "PINRequestCodeInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "The code from the QR code's fragment",
+            "examples": [
+              "Zmh6rfhivXdsj8GLjp-OIAiXFIVu4jOzkCpZHQ1fKSU"
+            ],
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "PINRequestCodePINInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "The code from the QR code's fragment",
+            "examples": [
+              "Zmh6rfhivXdsj8GLjp-OIAiXFIVu4jOzkCpZHQ1fKSU"
+            ],
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "type": "string"
+          },
+          "pin": {
+            "description": "The PIN to check",
+            "examples": [
+              "1234"
+            ],
+            "maxLength": 72,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "pin"
+        ],
+        "type": "object"
+      },
+      "PINRequestStarted": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "Secret that lets anyone holding it try the profile's PIN: 32 random bytes as unpadded base64url. Only in this answer; show it only inside the QR code",
+            "examples": [
+              "Zmh6rfhivXdsj8GLjp-OIAiXFIVu4jOzkCpZHQ1fKSU"
+            ],
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "When the request expires. It is never extended; start a new one while the prompt stays open",
+            "examples": [
+              "2026-01-02T03:09:05.678Z"
+            ],
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
+          "expires_in": {
+            "description": "Seconds until the request expires",
+            "examples": [
+              300
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "Request id for polling and canceling, and for a phone signed in to the same account. Not a secret",
+            "examples": [
+              "6f1c2a1e-8d3b-4f0e-9a7c-2b5d8e1f3a4c"
+            ],
+            "type": "string"
+          },
+          "poll_after": {
+            "description": "Seconds to wait before polling",
+            "examples": [
+              2
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "verification_uri": {
+            "description": "Link for the QR code: the PIN page on this server, with the code in the fragment. The base is server.public_url when configured, otherwise the address the device used",
+            "examples": [
+              "https://silo.example.test/unlock#Zmh6rfhivXdsj8GLjp-OIAiXFIVu4jOzkCpZHQ1fKSU"
+            ],
+            "format": "uri",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "verification_uri",
+          "expires_at",
+          "expires_in",
+          "poll_after"
+        ],
+        "type": "object"
+      },
+      "PINRequestState": {
+        "additionalProperties": false,
+        "properties": {
+          "expires_at": {
+            "description": "When the request expires",
+            "examples": [
+              "2026-01-02T03:09:05.678Z"
+            ],
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
+          "poll_after": {
+            "description": "Seconds to wait before polling again",
+            "examples": [
+              2
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "profile_token": {
+            "description": "Only while approved: send as X-Profile-Token with X-Profile-Id to act as the unlocked profile, as after verifyProfilePIN. An approved request can be polled again for a new token until it expires",
+            "examples": [
+              "pvt_5f3a9c1e7b2d4e8fa0c6"
+            ],
+            "type": "string"
+          },
+          "profile_token_expires_at": {
+            "description": "When the token stops being accepted; null when there is no token or it does not expire",
+            "examples": [
+              "2026-01-02T15:04:05.000Z"
+            ],
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "pending while waiting for the PIN; approved carries the profile token; failed after five PIN checks without a match, or once the profile's PIN was changed or removed or the profile deleted",
+            "enum": [
+              "pending",
+              "approved",
+              "failed",
+              "canceled",
+              "expired"
+            ],
+            "examples": [
+              "pending"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "expires_at",
+          "poll_after",
+          "profile_token_expires_at"
+        ],
+        "type": "object"
+      },
+      "PINRequestSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "device_name": {
+            "description": "The device that is waiting",
+            "examples": [
+              "Living room TV"
+            ],
+            "type": "string"
+          },
+          "device_platform": {
+            "description": "Platform the device gave",
+            "examples": [
+              "tvos"
+            ],
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "When the request expires",
+            "examples": [
+              "2026-01-02T03:09:05.678Z"
+            ],
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
+          "profile_name": {
+            "description": "The profile the PIN opens",
+            "examples": [
+              "Alex"
+            ],
+            "type": "string"
+          },
+          "server_id": {
+            "description": "This deployment's server identity, for app links that must reach the same server; absent when unavailable",
+            "examples": [
+              "3f2a9d5e-6b1c-4c7e-9a0d-2f4b8c1e7a35"
+            ],
+            "type": "string"
+          },
+          "server_name": {
+            "description": "Server display name",
+            "examples": [
+              "Silo"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "description": "The request's state; a lookup by code finds only pending requests",
+            "enum": [
+              "pending",
+              "approved",
+              "failed",
+              "canceled",
+              "expired"
+            ],
+            "examples": [
+              "pending"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "profile_name",
+          "device_name",
+          "device_platform",
+          "server_name",
+          "expires_at"
+        ],
+        "type": "object"
+      },
       "PageInfo": {
         "additionalProperties": false,
         "properties": {
@@ -75533,6 +75833,39 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "StartPINRequestInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "device_name": {
+            "description": "Human-readable device name shown on the phone",
+            "examples": [
+              "Living room TV"
+            ],
+            "maxLength": 128,
+            "type": "string"
+          },
+          "device_platform": {
+            "description": "Platform label shown on the phone",
+            "examples": [
+              "tvos"
+            ],
+            "maxLength": 64,
+            "type": "string"
+          },
+          "profile_id": {
+            "description": "The PIN-locked profile the device wants to open",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile_id"
+        ],
         "type": "object"
       },
       "StepLink": {
@@ -287546,6 +287879,1161 @@
         "x-silo-deprecation": {
           "at": "2026-11-13T00:00:00Z",
           "link": "https://siloserver.org/docs/api/"
+        },
+        "x-silo-retry-safety": "non_retryable",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/pin-requests": {
+      "post": {
+        "description": "Only the account's own signed-in session, one opened by device sign-in included: an API key, an impersonation session, a remote-playback session and a session another app's key opened are 403 permission_denied. A login session has one request: starting another replaces it, and the old id and code stop working at once. A profile the account does not have, or one without a PIN, is 404 not_found. Starts are limited per account.",
+        "operationId": "startPINRequest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartPINRequestInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PINRequestStarted"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Open a request to enter a profile's PIN on a phone, from the device waiting at the PIN prompt.",
+        "tags": [
+          "profiles"
+        ],
+        "x-silo-class": "authenticated",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused by decision: a phone enters a PIN only for the person's own devices; an app checks a PIN with verifyProfilePIN under its own allowance"
+          }
+        },
+        "x-silo-retry-safety": "non_retryable",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/pin-requests/capability": {
+      "get": {
+        "operationId": "getPINRequestCapability",
+        "parameters": [
+          {
+            "description": "Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PINRequestCapability"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The representation named by If-None-Match is current; no body.",
+            "headers": {
+              "ETag": {
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "headers": {
+              "ETag": {
+                "description": "The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Describe support for entering a profile's PIN on a phone.",
+        "tags": [
+          "profiles"
+        ],
+        "x-silo-class": "public",
+        "x-silo-conditional": true
+      }
+    },
+    "/api/v2/pin-requests/lookup": {
+      "post": {
+        "description": "Changes nothing. An unknown, replaced or ended code is the same 404 not_found.",
+        "operationId": "lookupPINRequest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PINRequestCodeInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PINRequestSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Describe the PIN request a QR code names, without signing in.",
+        "tags": [
+          "profiles"
+        ],
+        "x-silo-class": "public",
+        "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/pin-requests/verify": {
+      "post": {
+        "description": "The account and profile come from the request alone; credentials sent along are ignored. The attempt counts and locks exactly as verifyProfilePIN's do for the household's own devices, in the same count: 429 rate_limited with Retry-After while the profile is locked, the right PIN included. A request also allows five checks in all. The answer never carries a token; the waiting device collects it. A request that ended, also while the PIN was being checked, is 404 not_found and does not say whether the PIN matched. Each check affects the count and must not be automatically retried. An unknown, replaced or ended code is the same 404 not_found.",
+        "operationId": "verifyPINRequestByCode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PINRequestCodePINInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PINRequestCheck"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Enter the PIN for the waiting device whose QR code was scanned, without signing in.",
+        "tags": [
+          "profiles"
+        ],
+        "x-silo-class": "public",
+        "x-silo-retry-safety": "non_retryable",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/pin-requests/{id}": {
+      "delete": {
+        "description": "Only the account's own signed-in session, one opened by device sign-in included: an API key, an impersonation session, a remote-playback session and a session another app's key opened are 403 permission_denied. Repeating it is 204 again. Any session but the one that started the request gets 404 not_found.",
+        "operationId": "cancelPINRequest",
+        "parameters": [
+          {
+            "description": "The request id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The request id",
+              "examples": [
+                "6f1c2a1e-8d3b-4f0e-9a7c-2b5d8e1f3a4c"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Withdraw the device's own PIN request, so its code stops working and no token can be collected.",
+        "tags": [
+          "profiles"
+        ],
+        "x-silo-class": "authenticated",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused by decision: a phone enters a PIN only for the person's own devices; an app checks a PIN with verifyProfilePIN under its own allowance"
+          }
+        },
+        "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      },
+      "get": {
+        "description": "Only the account's own signed-in session, one opened by device sign-in included: an API key, an impersonation session, a remote-playback session and a session another app's key opened are 403 permission_denied. Any session but the one that started the request gets 404 not_found.",
+        "operationId": "pollPINRequest",
+        "parameters": [
+          {
+            "description": "The request id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The request id",
+              "examples": [
+                "6f1c2a1e-8d3b-4f0e-9a7c-2b5d8e1f3a4c"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PINRequestState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Poll a PIN request from the device that started it and collect the profile token once the PIN was entered.",
+        "tags": [
+          "profiles"
+        ],
+        "x-silo-class": "authenticated",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused by decision: a phone enters a PIN only for the person's own devices; an app checks a PIN with verifyProfilePIN under its own allowance"
+          }
+        },
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/pin-requests/{id}/summary": {
+      "get": {
+        "description": "Only the account's own signed-in session, one opened by device sign-in included: an API key, an impersonation session, a remote-playback session and a session another app's key opened are 403 permission_denied. A request of another account is 404 not_found.",
+        "operationId": "getPINRequestSummary",
+        "parameters": [
+          {
+            "description": "The request id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The request id",
+              "examples": [
+                "6f1c2a1e-8d3b-4f0e-9a7c-2b5d8e1f3a4c"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PINRequestSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Describe a waiting device's PIN request to another device of the same account.",
+        "tags": [
+          "profiles"
+        ],
+        "x-silo-class": "authenticated",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused by decision: a phone enters a PIN only for the person's own devices; an app checks a PIN with verifyProfilePIN under its own allowance"
+          }
+        },
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/pin-requests/{id}/verify": {
+      "post": {
+        "description": "Only the account's own signed-in session, one opened by device sign-in included: an API key, an impersonation session, a remote-playback session and a session another app's key opened are 403 permission_denied. A request of another account is 404 not_found. The attempt counts and locks exactly as verifyProfilePIN's do for the household's own devices, in the same count: 429 rate_limited with Retry-After while the profile is locked, the right PIN included. A request also allows five checks in all. The answer never carries a token; the waiting device collects it. A request that ended, also while the PIN was being checked, is 404 not_found and does not say whether the PIN matched. Each check affects the count and must not be automatically retried.",
+        "operationId": "verifyPINRequest",
+        "parameters": [
+          {
+            "description": "The request id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The request id",
+              "examples": [
+                "6f1c2a1e-8d3b-4f0e-9a7c-2b5d8e1f3a4c"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfilePINCheck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PINRequestCheck"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Enter the PIN for a waiting device of the same account.",
+        "tags": [
+          "profiles"
+        ],
+        "x-silo-class": "authenticated",
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "refused by decision: a phone enters a PIN only for the person's own devices; an app checks a PIN with verifyProfilePIN under its own allowance"
+          }
         },
         "x-silo-retry-safety": "non_retryable",
         "x-silo-service-backed": true

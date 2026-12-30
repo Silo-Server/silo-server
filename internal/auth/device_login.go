@@ -1716,7 +1716,8 @@ const deviceLoginRetention = 24 * time.Hour
 
 // DeviceLoginRetention deletes device sign-in requests long past their
 // expiry. Nothing else removes them, and user codes are unique across every
-// stored request, so without it the eight-digit code space slowly fills.
+// stored request, so without it the eight-digit code space slowly fills. The
+// same step deletes expired phone PIN requests (PINRequestService).
 type DeviceLoginRetention struct {
 	pool *pgxpool.Pool
 }
@@ -1727,10 +1728,11 @@ func NewDeviceLoginRetention(pool *pgxpool.Pool) *DeviceLoginRetention {
 	return &DeviceLoginRetention{pool: pool}
 }
 
-// DeleteExpired removes requests that expired more than a day ago, whatever
-// their status. It skips rows another transaction holds, such as a plugin
-// uninstall clearing their identity, and removes them on a later run, so it
-// never waits and cannot deadlock with one.
+// DeleteExpired removes sign-in requests that expired more than a day ago and
+// PIN requests that expired more than an hour ago, whatever their status. It
+// skips rows another transaction holds, such as a plugin uninstall clearing
+// their identity, and removes them on a later run, so it never waits and
+// cannot deadlock with one.
 func (r *DeviceLoginRetention) DeleteExpired(ctx context.Context) (int, error) {
 	tag, err := r.pool.Exec(ctx, `
 		DELETE FROM device_login_requests
@@ -1740,5 +1742,14 @@ func (r *DeviceLoginRetention) DeleteExpired(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("deleting expired device sign-in requests: %w", err)
 	}
-	return int(tag.RowsAffected()), nil
+	deleted := int(tag.RowsAffected())
+	tag, err = r.pool.Exec(ctx, `
+		DELETE FROM profile_pin_requests
+		WHERE auth_session_id IN (SELECT auth_session_id FROM profile_pin_requests
+			WHERE expires_at < NOW() - make_interval(secs => $1) FOR UPDATE SKIP LOCKED)
+	`, pinRequestRetention.Seconds())
+	if err != nil {
+		return deleted, fmt.Errorf("deleting expired PIN requests: %w", err)
+	}
+	return deleted + int(tag.RowsAffected()), nil
 }

@@ -473,6 +473,7 @@ func pilotDeps(progress *fakeProgress, profiles *fakeProfiles) Dependencies {
 		progress = &fakeProgress{}
 	}
 	deps.Devices = fixtureDevices()
+	deps.PINRequests = fakePINRequests{}
 	deps.Sessions = &fakeSessionService{signupOn: true}
 	deps.OAuth = fakeOAuth{codes: map[string]auth.OAuthCompletion{
 		"c0de":   {AccessToken: "acc", RefreshToken: "ref", ExpiresIn: 3600, NextURL: "/me", UserID: 1, SessionID: "s1", Kind: auth.OAuthFlowWeb},

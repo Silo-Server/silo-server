@@ -387,7 +387,7 @@ func (reg *Registry) spendAccountBudget(ctx context.Context, bucket string, acco
 	if result.Allowed {
 		return nil
 	}
-	return NewProblem(TypeRateLimited, "This account has sent too many profile sets; retry after the Retry-After delay.").
+	return NewProblem(TypeRateLimited, "This account has sent too many of these requests; retry after the Retry-After delay.").
 		WithRetryAfter(ratelimit.RetryAfterSeconds(result.RetryAfter))
 }
 

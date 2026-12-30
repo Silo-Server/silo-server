@@ -11,7 +11,7 @@ import { installLinkTokenHandling } from "./lib/linkToken";
 import { installSpatialNavigation } from "./lib/spatialNavigation";
 import { installGamepadInput } from "./lib/gamepadInput";
 
-// First, so nothing that reads the address sees a reset or invitation token.
+// First, so nothing that reads the address sees a link's token.
 installLinkTokenHandling();
 installPreloadErrorReload();
 // Before render, so the first paint already knows whether hover reveals apply.
