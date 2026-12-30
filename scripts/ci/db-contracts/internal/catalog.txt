@@ -8,6 +8,8 @@
 ./internal/catalog TestEpisodeFileSortHeldDateRestorePostgres
 # Lowering the top bitrate after another file changes can leave the cursor key stale.
 ./internal/catalog TestEpisodeFileSortUnchangedExtremaPostgres
+# A writer may invalidate the cached order between marker cleanup and the page read.
+./internal/catalog TestEpisodeFileSortAfterMarkerCleanupPostgres
 # File rules on episode views and smart collections skip later episodes of a multi-episode file or include them under is_not.
 ./internal/catalog TestEpisodeMultiEpisodeFileRulesDB
 # A new spanning file can race a relist or deadlock a listed rival's deletion.

@@ -729,7 +729,6 @@ func (e *QueryExecutor) episodeCatalogPreviewPage(
 		)
 		pageRows, needsReconcile, err = e.queryEpisodeCatalogEntryPageWithReconcile(ctx, probeSQL, pageArgs...)
 		if err == nil && needsReconcile {
-			orderBy := q.orderBy
 			if recErr := e.reconcileEpisodeCatalogSpans(ctx, q.libraryID); recErr != nil {
 				if ctx.Err() != nil {
 					return nil, 0, false, true, ctx.Err()
@@ -740,13 +739,18 @@ func (e *QueryExecutor) episodeCatalogPreviewPage(
 				if !errors.Is(recErr, errSpanCleanup) && !isLockNotAvailable(recErr) {
 					return nil, 0, false, true, recErr
 				}
-				// A writer owns an entry or cleanup failed. Re-read using
-				// serving files for pending series, keeping the same access
-				// checks, tie breakers and bounds. The general cursor path
-				// only ranks directly linked files.
-				orderBy = episodeCatalogFileOrderBy(NormalizeQuerySort(def.Sort), q.libraryArgIdx)
+			} else {
+				// A writer can commit after cleanup. Trust the indexed page
+				// only if its own snapshot has no pending markers.
+				pageRows, needsReconcile, err = e.queryEpisodeCatalogEntryPageWithReconcile(ctx, probeSQL, pageArgs...)
 			}
-			pageRows, err = e.queryEpisodeCatalogEntryPage(ctx, pageSQL(orderBy), pageArgs...)
+			if err == nil && needsReconcile {
+				// A writer raced the repair or cleanup failed. Order pending
+				// series by live files in the same statement that reads the
+				// markers. Don't retry cleanup on a busy library.
+				orderBy := episodeCatalogFileOrderBy(NormalizeQuerySort(def.Sort), q.libraryArgIdx)
+				pageRows, err = e.queryEpisodeCatalogEntryPage(ctx, pageSQL(orderBy), pageArgs...)
+			}
 		}
 	} else {
 		pageRows, err = e.queryEpisodeCatalogEntryPage(ctx, pageSQL(q.orderBy), pageArgs...)

@@ -524,6 +524,63 @@ func TestEpisodeListingConcurrentSpanPostgres(t *testing.T) {
 	}
 }
 
+// Run a competing write after the cleanup commits, before PreviewPage
+// takes the snapshot that will determine the page.
+type afterSpanCleanup struct{ write func() }
+
+func (*afterSpanCleanup) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
+	return ctx
+}
+
+func (tr *afterSpanCleanup) TraceQueryEnd(_ context.Context, _ *pgx.Conn, data pgx.TraceQueryEndData) {
+	if data.CommandTag.String() == "COMMIT" && tr.write != nil {
+		tr.write()
+		tr.write = nil
+	}
+}
+
+func TestEpisodeFileSortAfterMarkerCleanupPostgres(t *testing.T) {
+	f := newEpisodeCatalogRaceFixture(t)
+	ctx := t.Context()
+	a, b := f.series+"-a", f.series+"-b"
+	batchEquivExec(t, f.pool, `INSERT INTO media_item_libraries(content_id, media_folder_id) VALUES($1,$2)`, f.series, f.folder)
+	batchEquivExec(t, f.pool, `INSERT INTO episodes(content_id, series_id, season_number, episode_number,
+		file_episode_number, metadata_source, title) VALUES
+		($1,$3,1,2,2,'provider','Bravo'), ($2,$3,1,3,2,'provider','Charlie')`, a, b, f.series)
+	batchEquivExec(t, f.pool, `INSERT INTO episode_libraries(episode_id, media_folder_id) VALUES($1,$3),($2,$3)`, a, b, f.folder)
+	batchEquivExec(t, f.pool, `UPDATE media_files SET multi_episode_start=1, multi_episode_end=2, bitrate=2000 WHERE id=$1`, f.files[0])
+
+	// All three initially share the bitrate, so Bravo and Charlie beat
+	// Zulu. Parking Bravo leaves its cached bitrate pending repair.
+	// Renaming Charlie makes a stale page distinguishable from both
+	// valid snapshots, even if the old page were otherwise unchanged.
+	tr := &afterSpanCleanup{write: func() {
+		var pending bool
+		if err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM episode_catalog_span_reconcile
+			WHERE media_folder_id=$1)`, f.folder).Scan(&pending); err != nil || pending {
+			t.Fatalf("expected cleanup before edit, pending = %t, err = %v", pending, err)
+		}
+		batchEquivExec(t, f.pool, `UPDATE episodes SET unlisted = content_id = $1,
+			title = CASE WHEN content_id = $2 THEN 'Alpha' ELSE title END
+			WHERE content_id IN ($1,$2)`, a, b)
+	}}
+	ex := QueryExecutor{Pool: searchOptimizationPool(t, tr), Scope: "episode"}
+	def := QueryDefinition{MediaScope: "episode", LibraryIDs: []int{f.folder}, Sort: QuerySort{Field: "bitrate", Order: "desc"}}
+	for i := range 2 {
+		items, total, more, err := ex.PreviewPage(ctx, def, AccessFilter{AllowedLibraryIDs: []int{f.folder}}, 2, 0, true)
+		if tr.write != nil {
+			t.Fatal("preview did not commit cleanup")
+		}
+		var ids []string
+		for _, item := range items {
+			ids = append(ids, item.ContentID)
+		}
+		if err != nil || total != 3 || !more || !slices.Equal(ids, []string{b, f.episode}) {
+			t.Errorf("page %d: got %v, total %d, more %t, err %v, want rival and anchor of three", i, ids, total, more, err)
+		}
+	}
+}
+
 // Two transactions that change different files of one episode, one of which
 // then edits the episode, both commit, and the entry reflects both files and
 // the edit. Refreshes that only share-locked the episode deadlocked here, and
