@@ -3967,8 +3967,10 @@ the next poll starts from the reset marker. A poll that fails after such a reset
 likewise leaves `last_error` and `last_run_at` as the reset left them; its error is
 recorded only on the poll's event, with a note that it was not stored on the source.
 A canceled poll, including one ended by a server shutdown, also leaves both fields as
-they were and reports the cancel only on its event, so the next cycle polls the source
-again. A poll stopped at the task's max runtime is recorded like any other failed poll.
+they were and reports the cancel only on its event, so the cancel does not make the
+source wait out another interval. A poll stopped at the task's max runtime is recorded
+like any other failed poll. Each cycle polls the sources that last ran longest ago first,
+so a source that uses up the max runtime does not keep the others from being polled.
 
 Configuration keys/values, connection and label are normalized.
 Webhook mode is restricted to the built-in identity, with auto/sonarr/radarr provider

@@ -315,8 +315,8 @@ const errorNotStoredMessage = "source changed during the poll; its error was not
 //
 // A canceled poll (an admin's cancel or a shutdown) also leaves the source as
 // it was: stamping last_run_at would make it wait out its interval before the
-// retry. A poll stopped at a deadline is recorded like any other failure, so a
-// source too slow for the task's max runtime does not take up every cycle.
+// retry. A poll stopped at a deadline is recorded like any other failure, so the
+// next cycle polls the sources it kept waiting first (see ListEnabledSources).
 func (s *Service) recordPollError(ctx context.Context, failure PollFailure) (sourceChanged bool) {
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return false

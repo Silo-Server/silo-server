@@ -558,10 +558,13 @@ func (r *Repository) ListSources(ctx context.Context) ([]Source, error) {
 	return collectSources(rows)
 }
 
+// ListEnabledSources returns the enabled sources, longest since their last run
+// first. A poll cycle works through them in this order, so a source that uses up
+// the task's max runtime goes behind the ones it kept waiting.
 func (r *Repository) ListEnabledSources(ctx context.Context) ([]Source, error) {
 	rows, err := r.pool.Query(ctx, `SELECT `+sourceColumns+`
 		FROM autoscan_sources WHERE enabled = true
-		ORDER BY plugin_id, capability_id`)
+		ORDER BY last_run_at NULLS FIRST, plugin_id, capability_id`)
 	if err != nil {
 		return nil, fmt.Errorf("list enabled autoscan sources: %w", err)
 	}
