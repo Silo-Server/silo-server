@@ -645,6 +645,7 @@ type MetadataService struct {
 
 	dedupLocks         keyedDedupLocks
 	onDemandRefresh    keyedRefreshSet
+	lastMatchStart     atomic.Int64 // Unix nanoseconds; see Matching
 	seriesWorkMu       sync.Mutex
 	seriesWork         map[string]*seriesEpisodeWork
 	providerRPCSemOnce sync.Once
@@ -888,6 +889,20 @@ func (s *MetadataService) InvalidateChainCache() {
 	s.chainCacheMu.Unlock()
 }
 
+// matchingWindow is how long after the start of a match Matching still counts
+// the server as matching. It covers the gaps between titles and most slow
+// ones, and it lets go of a match that hangs, such as on a dead network share.
+const matchingWindow = time.Minute
+
+// Matching reports whether this server is working through its match queues: an
+// initial match, or a rerun of one, started within matchingWindow. The
+// plugins' request limits are per server, so background work that would take
+// requests from its own matching can wait. Refreshes don't count, and neither
+// does a scan's retry of titles that stayed unmatched.
+func (s *MetadataService) Matching() bool {
+	return time.Since(time.Unix(0, s.lastMatchStart.Load())) < matchingWindow
+}
+
 // Process runs the unified metadata pipeline with per-level chain resolution.
 //
 // When a pass fails after the item was written, Process returns a partial
@@ -898,6 +913,9 @@ func (s *MetadataService) InvalidateChainCache() {
 func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*ProcessResult, error) {
 	if s != nil && s.hooks.process != nil {
 		return s.hooks.process(ctx, req)
+	}
+	if req.Mode == ModeInitialMatch {
+		s.lastMatchStart.Store(time.Now().UnixNano())
 	}
 	// The passes below share one catalog search provider lookup.
 	ctx = catalog.WithSearchIndexProviderMemo(ctx)
@@ -1782,6 +1800,16 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	// item-level phase: an Identify, and a refresh whose local files conflict
 	// with an admin's Identify choice.
 	skipLocalProvider := req.Mode == ModeIdentify
+	var early map[*PluginProvider]*earlyDetails
+	defer func() {
+		for _, lookup := range early { // A run can end before it uses one.
+			lookup.stop()
+			<-lookup.done
+		}
+	}()
+	// confirmedTMDBID is the TMDB ID of an initial match that TMDB itself
+	// returned in this run, so its details are unlikely to reject it.
+	var confirmedTMDBID string
 
 	switch req.Mode {
 	case ModeInitialMatch:
@@ -1847,7 +1875,8 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		// The files the match is about to read, fingerprinted now and again once
 		// it has read them (settle), so the record it stores describes what it
 		// read and not what a later edit left.
-		req.sidecarMatch = s.snapshotMatchSidecars(ctx, req, contentType, scopeFolderID, libraryRoots)
+		var sidecarsSeen *matchSidecars
+		req.sidecarMatch, sidecarsSeen = s.snapshotMatchSidecars(ctx, req, contentType, scopeFolderID, libraryRoots)
 		localHints := collectLocalIdentityHints(ctx, itemChain, searchQuery, req.recordedStaleProviderIDs)
 		if len(req.durableProviderIDs) > 0 {
 			// A stored item keeps its durable identity; local metadata for
@@ -1887,11 +1916,13 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			selectionHints = &hintsCopy
 		}
 		searchQuery = suppressTitleYearFallbackForTrustedIDs(searchQuery)
+		searchChain := itemChain
+		failedSearches := make(map[string]bool)
 		searchProviders := func(query SearchQuery, skipLocal bool) ([]SearchResult, bool) {
 			resultsForQuery := make([]SearchResult, 0)
 			remoteTransientError := false
-			prefetched, sentIDs := prefetchSearches(ctx, s.providerRPCLimiter(), itemChain, skipLocal, query)
-			for i, p := range itemChain {
+			prefetched, sentIDs := prefetchSearches(ctx, s.providerRPCLimiter(), searchChain, skipLocal, query)
+			for i, p := range searchChain {
 				sp, ok := eligibleSearchProvider(p, skipLocal)
 				if !ok {
 					continue
@@ -1913,6 +1944,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 					continue
 				}
 				if searchErr != nil {
+					failedSearches[p.Slug()] = !isProvider404(searchErr)
 					if !local && hasTransientMatchError([]error{searchErr}) {
 						remoteTransientError = true
 					}
@@ -1955,6 +1987,16 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			return resultsForQuery, remoteTransientError
 		}
 
+		// Nothing but the TMDB ID identifies this movie, so this match goes on with
+		// it or fails, and a rejected ID wastes one lookup: the next try is by name.
+		// TMDB's own details come with this search. An ID in the file name that an
+		// NFO replaced would come back if TMDB rejects the NFO's.
+		replacedTagID := len(tagIDs) > 1 || len(tagIDs) == 1 && tagIDs["tmdb"] != accumulatedIDs["tmdb"]
+		if contentType == matchContentTypeMovie && onlyTMDBID(accumulatedIDs) && !replacedTagID {
+			early = startEarlyDetails(ctx, itemChain, MetadataRequest{
+				ProviderIDs: accumulatedIDs, ContentType: contentType, Language: req.Language, FilePath: req.Hints.FilePath,
+			})
+		}
 		allResults, remoteTransientErr := searchProviders(searchQuery, skipLocalProvider)
 		// A dead NFO identity leaves the tag ids alone: when a provider
 		// rejected every id the NFO named, search again with the ids it
@@ -2147,6 +2189,33 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				tryEnglishTitles(attempt)
 			}
 		}
+		// Every search so far sent the file's path and hash with the IDs. A
+		// provider that takes any of them for an ID to look up never gets to the
+		// title, so ask once more by title alone. Providers that just failed are
+		// left for the item's retry; one that doesn't know the file has not.
+		if titleIDs := withoutEphemeralProviderIDs(accumulatedIDs); !matched && titleSearchFallback && len(titleIDs) < len(accumulatedIDs) {
+			fileIDs := accumulatedIDs
+			accumulatedIDs = titleIDs
+			titleQuery := searchQuery
+			titleQuery.ProviderIDs = accumulatedIDs
+			searchChain = slices.DeleteFunc(slices.Clone(itemChain), func(p Provider) bool { return failedSearches[p.Slug()] })
+			titleResults, titleTransientErr := searchProviders(titleQuery, true)
+			remoteTransientErr = remoteTransientErr || titleTransientErr
+			if len(titleResults) > 0 {
+				tryAttempt(&matchAttempt{
+					hints: selectionHints, results: titleResults,
+					candidates: NormalizeCandidatesForLanguage(titleResults, contentType, searchQuery.Language),
+				}, searchQuery.Language)
+			}
+			if !matched {
+				// A provider may still look details up by the file.
+				for key, value := range fileIDs {
+					if isEphemeralProviderIDKey(key) {
+						accumulatedIDs[key] = value
+					}
+				}
+			}
+		}
 		// Retry when the episodes of such a result could not be checked, or when a
 		// provider that failed may have the preferred match. Any error but a 404
 		// counts: plugins can report an outage in words hasTransientMatchError
@@ -2173,15 +2242,14 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if retryProviderOnly {
 			matchDecision.Outcome = MatchOutcomeProviderTransient
 		}
-		if contentType == matchContentTypeMovie {
-			matchDecision.localMovieDigest = movieIdentityDigest(allResults)
-		}
+		matchDecision.storedIDs, matchDecision.sidecars = req.durableProviderIDs, sidecarsSeen
 		if trustedIDTypeMismatch {
 			matchDecision.Outcome = MatchOutcomeTrustedIDTypeMismatch
 		}
 		if matched && winner != nil {
 			maps.Copy(replacedProviderIDKeys,
 				applyCandidateProviderIDConsensus(accumulatedIDs, winner, quarantinedProviderIDKeys))
+			confirmedTMDBID = winner.ConfirmedProviderIDs["tmdb"]
 		}
 
 	case ModeIdentify:
@@ -2411,7 +2479,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	// localMetadataUnreadable marks the levels where a fill-empty pass went on
 	// without a local sidecar it could not read (withLocalMetadataUnreadable).
 	var localMetadataUnreadable localArtworkLevel
-	for _, p := range itemChain {
+	for i, p := range itemChain {
 		mp, ok := p.(MetadataProvider)
 		if !ok {
 			continue
@@ -2424,7 +2492,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if isIdentityHinter && skipLocalProvider {
 			continue
 		}
-		result, err := mp.GetMetadata(ctx, MetadataRequest{
+		metadataReq := MetadataRequest{
 			ProviderIDs:               accumulatedIDs,
 			ContentType:               contentType,
 			Language:                  req.Language,
@@ -2435,7 +2503,13 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			PrimarySidecarSearchPaths: primarySidecarSearchPaths,
 			GroupTitle:                groupTitle,
 			GroupYear:                 groupYear,
-		})
+		}
+		plugin, isPlugin := p.(*PluginProvider)
+		// Local providers come first in the chain and can still change the IDs.
+		if isPlugin && early == nil && confirmedTMDBID != "" && contentType == matchContentTypeMovie && onlyTMDBID(accumulatedIDs) {
+			early = startEarlyDetails(ctx, itemChain[i+1:], metadataReq)
+		}
+		result, err := early[plugin].orAsk(ctx, mp, metadataReq)
 		if keepStoredValuesOnLocalReadError(req.Mode, err) {
 			return nil, fmt.Errorf("metadata: %s: %w", p.Slug(), err)
 		}
@@ -11414,6 +11488,13 @@ var ephemeralProviderIDKeys = map[string]struct{}{
 func isEphemeralProviderIDKey(key string) bool {
 	_, ok := ephemeralProviderIDKeys[strings.ToLower(strings.TrimSpace(key))]
 	return ok
+}
+
+// withoutEphemeralProviderIDs returns a copy of ids without the query-only keys.
+func withoutEphemeralProviderIDs(ids map[string]string) map[string]string {
+	external := copyMap(ids)
+	maps.DeleteFunc(external, func(key, _ string) bool { return isEphemeralProviderIDKey(key) })
+	return external
 }
 
 func copyMap(m map[string]string) map[string]string {

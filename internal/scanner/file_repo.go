@@ -3449,11 +3449,17 @@ func (r *FileRepository) GetByFolderAndPathPrefix(ctx context.Context, folderID 
 // pathPrefix. The range bounds let the (media_folder_id, file_path
 // text_pattern_ops) index narrow the subtree even under a generic plan, which
 // a parameterized LIKE cannot do.
+//
+// Rows come back in bytewise path order, the order a walk is sorted in. The
+// database's own collation compares paths by language rules, which makes sorting
+// a large library many times slower. The index could supply this order, but it
+// would then read the table a row at a time all over the disk, so the sort uses
+// COLLATE "C", which that index doesn't serve.
 func folderPathPrefixQuery(columns string, folderID int, pathPrefix string) (string, []any) {
 	clauses, args := pathscope.RangeCoverageClauses("file_path", []string{pathPrefix}, 2)
 	query := `SELECT ` + columns + ` FROM media_files
 		WHERE media_folder_id = $1 AND (` + strings.Join(clauses, " OR ") + `)
-		ORDER BY file_path ASC`
+		ORDER BY file_path COLLATE "C"`
 	return query, append([]any{folderID}, args...)
 }
 
@@ -3498,11 +3504,25 @@ const groupOverrideSQL = `
 const ownFilmSQL = `(` + mixedFilmSQL + ` AND (EXISTS (
 		SELECT 1 FROM media_items film
 		WHERE film.content_id = mf.content_id AND film.type = 'movie' AND lower(trim(film.status)) = 'matched'
-	) OR COALESCE(
+	) OR ` + namedFilmSQL + `))`
+
+const namedFilmSQL = `COALESCE(
 		mf.identity_json->'reasons' ?| ARRAY['unrelated_title', 'unrelated_title_resolved_by_provider_ids']
 		OR (mf.identity_json->>'stem_year' <> '0' AND (
 			mf.identity_json->>'parent_year' NOT IN ('0', mf.identity_json->>'stem_year')
-			OR mf.identity_json->>'stem_remainder' = '')), false)))`
+			OR mf.identity_json->>'stem_remainder' = '')), false)`
+
+// OnlyLinkMakesFilm reports whether nothing but its link to a film keeps a file
+// of a mixed library from following the show whose folder it lies in.
+func (r *FileRepository) OnlyLinkMakesFilm(ctx context.Context, folderID int, path string) (bool, error) {
+	var only bool
+	err := r.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_files mf
+		WHERE mf.media_folder_id = $1 AND mf.file_path = $2 AND `+mixedFilmSQL+` AND NOT `+namedFilmSQL+`)`, folderID, path).Scan(&only)
+	if err != nil {
+		return false, fmt.Errorf("checking what makes a file a film: %w", err)
+	}
+	return only, nil
+}
 
 // IsStrayVideo reports whether a file reads as a film of a mixed library but has
 // nothing that makes it one of its own, so that it can belong to the show whose
@@ -3806,17 +3826,19 @@ func findExtraParentForDir(ctx context.Context, db fileQueryer, folderID int, di
 	return parent, nil
 }
 
-// findShowOfFolder returns the one show with files directly under dir, or "". In
-// a mixed library films can lie in there too, but the extras are the show's.
+// findShowOfFolder returns the show whose folder dir is, or "" when dir holds no
+// show or files of several. In a mixed library films can lie in there too, but
+// the extras are the show's.
 func findShowOfFolder(ctx context.Context, db fileQueryer, folderID int, dir string, excludePaths []string) (string, error) {
 	var showID string
 	err := db.QueryRow(ctx, `
-		SELECT CASE WHEN min(show.content_id) = max(show.content_id) THEN min(show.content_id) ELSE '' END
+		SELECT CASE WHEN min(show.content_id) = max(show.content_id) AND bool_or(mf.observed_root_path = $2)
+		            THEN min(show.content_id) ELSE '' END
 		FROM media_files mf
 		JOIN media_items show ON show.content_id = mf.content_id AND show.type = 'series'
-		WHERE mf.media_folder_id = $1 AND mf.observed_root_path = $2
+		WHERE mf.media_folder_id = $1 AND mf.file_path LIKE $4 ESCAPE '\'
 		  AND mf.extra_id IS NULL AND mf.file_path <> ALL(COALESCE($3::text[], '{}'))`,
-		folderID, dir, excludePaths).Scan(&showID)
+		folderID, dir, excludePaths, pathPrefixLike(dir)).Scan(&showID)
 	if err != nil {
 		return "", fmt.Errorf("finding the show of a folder: %w", err)
 	}
@@ -4071,6 +4093,14 @@ func (r *FileRepository) ClearContentLinksByPathPrefix(ctx context.Context, fold
 // A film or stray video with an item of its own below a mixed library's show
 // neither counts against the owner nor loses its link.
 func (r *FileRepository) ClearSeriesForRefresh(ctx context.Context, folderID int, pathPrefix, root, seriesID, jobID string) error {
+	// A concurrent membership restore can invalidate the snapshot. Check
+	// ownership again in the same transaction as each unlink attempt.
+	return catalog.RetryOnDeadlock(ctx, func() error {
+		return r.clearSeriesForRefreshOnce(ctx, folderID, pathPrefix, root, seriesID, jobID)
+	})
+}
+
+func (r *FileRepository) clearSeriesForRefreshOnce(ctx context.Context, folderID int, pathPrefix, root, seriesID, jobID string) error {
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
 		return err

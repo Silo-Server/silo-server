@@ -1004,6 +1004,10 @@ func TestFailedSaveAfterMoveKeepsFileVisibleDB(t *testing.T) {
 					t.Fatalf("file linked to %v before the retry, want an unmatched series with an episode", got)
 				}
 				show.title, show.overview = "Moved Show", unsavable
+				// The pass leaves out titles that wait in the queue.
+				if _, err := h.pool.Exec(ctx, `DELETE FROM series_root_match_queue WHERE media_folder_id = $1`, folderID); err != nil {
+					t.Fatal(err)
+				}
 				retried, unmatched, err := h.worker.RetryUnmatchedItemsByFolderAndPathPrefix(ctx, folderID, root)
 				if err != nil || retried != 1 || unmatched != 1 {
 					t.Fatalf("scoped retry = %d retried, %d unmatched, %v; want 1, 1", retried, unmatched, err)
@@ -1028,5 +1032,122 @@ func TestFailedSaveAfterMoveKeepsFileVisibleDB(t *testing.T) {
 				t.Errorf("series kept %d of its 2 episodes", providerEpisodes)
 			}
 		})
+	}
+}
+
+// A film and a show can share title, year and folder. When only its match says
+// that a file is the film, the show's arrival and the film's own Complete
+// Refresh must both leave it there: a film without files is deleted, edits and all.
+func TestMatchedFilmOutlivesShowInItsFolderDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	nonce := time.Now().UnixNano() % 50_000_000
+	for i, tc := range []struct {
+		name, episode string
+		films         []string
+		oldRow        bool // the film's row is from before base_type was recorded
+	}{
+		{name: "two versions", films: []string{"Shared Show (2020) [1080p].mkv", "Shared Show (2020) [2160p].mkv"}, episode: "Shared Show - S01E01.mkv"},
+		{name: "season folder", films: []string{"Shared Show (2020) [1080p].mkv", "Shared Show (2020) [2160p].mkv"}, episode: "Season 01/Shared Show - S01E01.mkv"},
+		{name: "edition", films: []string{"Shared Show (2020) - Extended.mkv"}, episode: "Season 01/Shared Show - S01E01.mkv"},
+		{name: "title and year", films: []string{"Shared Show (2020).mkv"}, episode: "Season 01/Shared Show - S01E01.mkv"},
+		{name: "old row", films: []string{"Shared Show (2020).mkv"}, episode: "Season 01/Shared Show - S01E01.mkv", oldRow: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			id := strconv.FormatInt(760_000_000+nonce+int64(i), 10)
+			h := newSeriesRefreshHarness(t, dsn, &showAndFilmTMDB{
+				stubTVDB: stubTVDB{tvdb: id, title: "Shared Show", year: 2020}, film: "Shared Show", filmYear: 2020, filmIDs: map[string]string{"tmdb": id}})
+			ctx := t.Context()
+			root := t.TempDir()
+			dir := filepath.Join(root, "Shared Show (2020)")
+			folder, err := h.folders.Create(ctx, catalog.CreateFolderInput{Name: "Film before show " + id, Type: "mixed", Paths: []string{root}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			seriesID, movieID := "series-tvdb-"+id, "movie-tmdb-"+id
+			t.Cleanup(func() {
+				cleanup := context.Background()
+				_, _ = h.pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{seriesID, movieID})
+				_, _ = h.pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = $1`, folder.ID)
+			})
+			want := map[string][2]string{}
+			var paths []string
+			for _, name := range tc.films {
+				want[name] = [2]string{movieID, ""}
+				paths = append(paths, filepath.Join(dir, name))
+			}
+			check := func(when string) {
+				t.Helper()
+				if got := h.links(t, folder.ID); !maps.Equal(got, want) {
+					t.Errorf("%s: files are linked to %v, want %v", when, got, want)
+				}
+				if film, err := h.items.GetByID(ctx, movieID); err != nil || film.Title != "Edited" {
+					t.Errorf("%s: the film is %+v, %v; want its edited title", when, film, err)
+				}
+			}
+			h.addAndMatch(t, folder, root, paths...)
+			if _, err := h.pool.Exec(ctx, `UPDATE media_items SET title = 'Edited', locked_fields = ARRAY[$2::int] WHERE content_id = $1`, movieID, int(metadata.FieldName)); err != nil {
+				t.Fatal(err)
+			}
+			h.addAndMatch(t, folder, root, filepath.Join(dir, tc.episode))
+			want[filepath.Base(tc.episode)] = [2]string{seriesID, "episode-tvdb-" + id + "-1-1"}
+			check("after the show arrived")
+			h.addAndMatch(t, folder, root)
+			check("after another scan")
+			if tc.oldRow {
+				if _, err := h.pool.Exec(ctx, `UPDATE media_files SET base_type = '' WHERE content_id = $1`, movieID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, target := range []string{movieID, seriesID} {
+				req, err := h.resolver.ResolveScope(ctx, target, 0, adminjob.ItemRefreshModeComplete)
+				if err != nil {
+					t.Fatal(err)
+				}
+				req.JobID = "refresh-" + target
+				if _, err := h.refresh.Execute(ctx, *req, nil); err != nil {
+					t.Errorf("complete refresh of %s: %v", target, err)
+				}
+				check("after a complete refresh of " + target)
+			}
+		})
+	}
+}
+
+// Matching follows the show's claim for a stray video, which moved-file
+// recognition does not ask, so a renamed one loses its link in the scan. The
+// matching that belongs to the same scan must give it back.
+func TestRenamedStrayVideoStaysWithShowDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	id := strconv.FormatInt(770_000_000+time.Now().UnixNano()%50_000_000, 10)
+	h := newSeriesRefreshHarness(t, dsn, &stubTVDB{tvdb: id, title: "Shared Show", year: 2020})
+	root := t.TempDir()
+	dir := filepath.Join(root, "Shared Show (2020)")
+	folder, err := h.folders.Create(t.Context(), catalog.CreateFolderInput{Name: "Renamed stray " + id, Type: "mixed", Paths: []string{root}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seriesID := "series-tvdb-" + id
+	t.Cleanup(func() {
+		cleanup := context.Background()
+		_, _ = h.pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id = $1`, seriesID)
+		_, _ = h.pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = $1`, folder.ID)
+	})
+	h.addAndMatch(t, folder, root, filepath.Join(dir, "Season 01", "Shared Show - S01E01.mkv"), filepath.Join(dir, "sample.mkv"))
+	if got := h.links(t, folder.ID)["sample.mkv"][0]; got != seriesID {
+		t.Fatalf("the sample is on %q, want %q", got, seriesID)
+	}
+	if err := os.Rename(filepath.Join(dir, "sample.mkv"), filepath.Join(dir, "003.mkv")); err != nil {
+		t.Fatal(err)
+	}
+	h.addAndMatch(t, folder, root)
+	if got := h.links(t, folder.ID); got["003.mkv"][0] != seriesID || got["Shared Show - S01E01.mkv"][0] != seriesID {
+		t.Errorf("after the rename the files are on %v, want %s", got, seriesID)
 	}
 }

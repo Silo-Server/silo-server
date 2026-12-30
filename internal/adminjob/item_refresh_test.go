@@ -684,3 +684,7 @@ func writeItemRefreshTestEPUB(t *testing.T, path, title, author, isbn string) {
 		t.Fatalf("close epub: %v", err)
 	}
 }
+
+func (r *itemRefreshTestFileRepo) OnlyLinkMakesFilm(context.Context, int, string) (bool, error) {
+	return false, nil
+}

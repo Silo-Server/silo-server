@@ -82,7 +82,8 @@ func TestOwnFilmsInShowFolderDB(t *testing.T) {
 		t.Errorf("a file forced to be a film counts as an episode: %v, %v", files, err)
 	}
 
-	// The extras of a folder go to its show, unless it holds two.
+	// The extras of a folder go to its show, unless it holds two,
+	// also when one of them has a folder of its own in there.
 	add("mixed", "Downloads/One - S01E01.mkv", "own-film-show-1")
 	add("mixed", "Downloads/Heat (1995).mkv", "own-film-matched")
 	showOfFolder := func(want string) {
@@ -90,6 +91,12 @@ func TestOwnFilmsInShowFolderDB(t *testing.T) {
 		if got, err := findShowOfFolder(t.Context(), pool, folders["mixed"], root+"mixed/Downloads", nil); err != nil || got != want {
 			t.Errorf("the show of the folder is %q, %v, want %q", got, err, want)
 		}
+	}
+	showOfFolder("own-film-show-1")
+	inner, _ := add("mixed", "Downloads/Two (2021)/Season 01/Two - S01E01.mkv", "own-film-show-2")
+	showOfFolder("")
+	if _, err := pool.Exec(t.Context(), `DELETE FROM media_files WHERE file_path = $1`, inner); err != nil {
+		t.Fatal(err)
 	}
 	showOfFolder("own-film-show-1")
 	add("mixed", "Downloads/Two - S01E01.mkv", "own-film-show-2")

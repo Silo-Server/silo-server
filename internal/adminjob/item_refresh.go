@@ -120,6 +120,7 @@ type itemRefreshFileRepo interface {
 	GetByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string) ([]*models.MediaFile, error)
 	ListSeriesFilesByPathPrefix(ctx context.Context, folderID int, pathPrefix string) ([]*models.MediaFile, error)
 	ClearContentLinksByPathPrefix(ctx context.Context, folderID int, pathPrefix string) (int, error)
+	OnlyLinkMakesFilm(ctx context.Context, folderID int, path string) (bool, error)
 	ClearSeriesForRefresh(ctx context.Context, folderID int, pathPrefix, root, seriesID, jobID string) error
 }
 
@@ -387,7 +388,10 @@ func holdsEpisodes(ctx context.Context, files itemRefreshFileRepo, folderID int,
 	if err != nil {
 		return false, fmt.Errorf("listing the episodes beside a film: %w", err)
 	}
-	return slices.ContainsFunc(found, func(file *models.MediaFile) bool { return file.ExtraID == "" }), nil
+	// A row from before base_type was recorded can be the film itself.
+	return slices.ContainsFunc(found, func(file *models.MediaFile) bool {
+		return file.ExtraID == "" && (file.BaseType != "" || file.EpisodeID != "")
+	}), nil
 }
 
 func shouldRefreshSeriesCanonicalRoot(folder *models.MediaFolder, file *models.MediaFile) bool {
@@ -842,6 +846,11 @@ func (e *ItemRefreshExecutor) prepareCompleteRefresh(ctx context.Context, folder
 			return errors.New("movie refresh scope changed since the request was queued")
 		}
 		if req.CanonicalRootPath == "" {
+			// Without its link such a file would go to the show, and the film's
+			// edits and history would stay behind. Refresh it where it is.
+			if keep, err := e.fileRepo.OnlyLinkMakesFilm(ctx, req.ScanFolderID, req.ScanPath); err != nil || keep {
+				return err
+			}
 			// The film shares its root with a show, so its claims go by owner.
 			if err := e.rootClaimRepo.DeleteByFolderAndContentID(ctx, req.ScanFolderID, req.RequestedContentID); err != nil {
 				return err
