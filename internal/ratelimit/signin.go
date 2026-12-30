@@ -14,6 +14,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/clientip"
 )
 
 // SignInSourcePolicy bounds password attempts at a locked name from one
@@ -48,7 +49,7 @@ const signInTrustCallTimeout = time.Second
 // spends a budget of its own (SignInSourcePolicy), so a stranger who keeps the
 // name locked does not lock its people out where they usually sign in, and
 // guessing from such an address stays bounded too. Addresses count as the
-// per-address request budgets do (SourceKey).
+// per-address request budgets do (clientip.SourceKey).
 //
 // Counts and known addresses live in Redis when the deployment has Redis,
 // shared by every node, and in process memory only on a Redis-less (single
@@ -194,7 +195,7 @@ func signInSourcePair(nameKey, source string) string {
 	if addr == "" {
 		return ""
 	}
-	key := nameKey + "\x00" + SourceKey(addr)
+	key := nameKey + "\x00" + clientip.SourceKey(addr)
 	if hasClient {
 		key += "\x00" + client
 	}

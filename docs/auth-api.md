@@ -581,7 +581,8 @@ session or another account's is still `404 not_found`: ownership is checked firs
 revocation's transaction.
 
 The login-session step of the `database_maintenance` scheduled task deletes expired
-login-session rows daily at 05:00 by default. Revoked sessions remain stored until their
+login-session rows daily at 05:00 by default. It also deletes the addresses where an account's
+[second step](#two-step-sign-in) last succeeded more than 30 days ago. Revoked sessions remain stored until their
 expiry passes. Jellyfin-compatible clients check their login session on
 every request too; cleanup removes only sessions that have already expired.
 
@@ -1059,7 +1060,7 @@ password. The connection details Silo shows for those apps offer such an account
 | --- | --- |
 | 422 at `body.code` | The code is wrong or was used before. The challenge can be tried again. |
 | 401 `challenge_invalid` | The challenge is unknown, used, older than 5 minutes, was answered wrongly 5 times, or the account's password or two-step sign-in changed. Start again at step 1. |
-| 429 `rate_limited` | The account had 10 wrong authenticator codes, or 5 wrong recovery codes, within an hour. `Retry-After` says when to try again. The two are counted separately, and so are three origins: sessions of the account, sign-ins from an address where its second step succeeded in the last 30 days, and all other sign-ins. Neither a right nor a changed password resets them. |
+| 429 `rate_limited` | The account had 10 wrong authenticator codes, or 5 wrong recovery codes, within an hour. `Retry-After` says when to try again. The two are counted separately, and so are three origins: sessions of the account, sign-ins from an address where its second step succeeded in the last 30 days (a public IPv6 address counts by its /64), and all other sign-ins. Neither a right nor a changed password resets them. |
 
 Other refusals are the ones `login` has, such as 403 for a disabled account. The challenge is
 a secret: do not log or store it.

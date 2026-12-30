@@ -90,7 +90,10 @@ One count for everyone would let that person lock the owner out. As for
 used before therefore counts apart. There are three groups, each for the whole
 account and each with both counts: its sessions, sign-ins from its known
 addresses, and all others. An address is known for 30 days after the second step
-succeeded there (`auth_second_factor_addresses`, the newest 20). Open challenges
+last succeeded there (`auth_second_factor_addresses`, the newest 20). The daily
+`database_maintenance` task deletes older ones. A public IPv6 address is known by
+its /64, as the password limits count it (`clientip.SourceKey`), because devices
+change their address within it. Open challenges
 are bounded for known addresses and for all others separately, so a flood of
 sign-ins from elsewhere does not push out the one the owner is answering.
 
@@ -180,6 +183,8 @@ after the encryption key is lost.
 
 A restore never opens an enrolled account on its password alone. An account
 that is still on the live server keeps its live state, and any other gets the
-backup's. See [Backups](backups.md#two-step-sign-in-on-a-full-restore).
+backup's. An authenticator app this server cannot read is dropped, and the
+recovery codes stay: an unused one signs in and then sets up a new app. See
+[Backups](backups.md#two-step-sign-in-on-a-full-restore).
 Recovery code hashes leave the account id out, so they still work when a
 restore set brings the account back under a new id.

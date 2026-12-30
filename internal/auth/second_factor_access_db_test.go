@@ -86,6 +86,42 @@ func TestSecondFactorGuessingLeavesTheOwnerInDB(t *testing.T) {
 	}
 }
 
+// An IPv6 client changes its address within its network's /64, so the whole
+// /64 is known once a second step succeeded in it. An IPv4 address is known
+// alone.
+func TestKnownAddressCoversTheIPv6NetworkDB(t *testing.T) {
+	env := newSecondFactorEnv(t)
+	user := env.localAccount(t, "moving", models.RoleUser)
+	_, app, _ := env.enroll(t, user, localTestPassword)
+	from := func(address, code string) error {
+		ctx := clientip.SetContext(t.Context(), address)
+		_, err := env.complete(ctx, env.challengeFrom(ctx, t, user, localTestPassword), SecondFactorTOTP, code)
+		return err
+	}
+	for _, address := range []string{"2001:db8:1:2:aaaa::1", "192.0.2.10"} {
+		if err := from(address, app.next(t)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range secondFactorBudgets[SecondFactorTOTP].failures {
+		wantErr(t, from("198.51.100.7", app.wrong(t)), ErrSecondFactorCodeInvalid)
+	}
+	for _, tc := range []struct {
+		address string
+		known   bool
+	}{
+		{"2001:db8:1:2:bbbb::2", true},
+		{"2001:db8:1:3:aaaa::1", false},
+		{"192.0.2.10", true},
+		{"192.0.2.11", false},
+	} {
+		err := from(tc.address, app.next(t))
+		if _, throttled := errors.AsType[*SecondFactorThrottledError](err); throttled == tc.known || (tc.known && err != nil) {
+			t.Errorf("%s: %v, want known = %v", tc.address, err, tc.known)
+		}
+	}
+}
+
 // The person who signs in with their last recovery code has nothing left to
 // prove a change with. That sign-in's own step lets them set up a new app for
 // ten minutes.
@@ -179,8 +215,8 @@ func TestSignInWithoutAWorkingSecondFactorSaysSoDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	pair, err := env.login(t, user.Username, localTestPassword)
-	if err == nil || pair != nil || errors.Is(err, ErrSecondFactorUnsupported) {
-		t.Fatalf("sign-in = %v, %v; want a refusal that does not blame the app", pair, err)
+	if pair != nil || !errors.Is(err, ErrSecondFactorUnavailable) || errors.Is(err, ErrSecondFactorUnsupported) {
+		t.Fatalf("sign-in = %v, %v; want %v, which does not blame the app", pair, err, ErrSecondFactorUnavailable)
 	}
 }
 

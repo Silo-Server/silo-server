@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/ratelimit"
+	"github.com/Silo-Server/silo-server/internal/clientip"
 )
 
 // Budget bounds the costly logo requests one client address may make: a
@@ -91,7 +91,7 @@ func (t *tokens) wait(b Budget) time.Duration {
 // client by its /64, as the server's rate limiter counts it) at now, or
 // answers how long until there is one again.
 func (b *budgets) admit(addr string, now time.Time) (time.Duration, bool) {
-	addr = ratelimit.SourceKey(addr)
+	addr = clientip.SourceKey(addr)
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	t := b.buckets[addr]

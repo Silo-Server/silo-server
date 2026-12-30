@@ -8,6 +8,7 @@
 ./internal/auth TestAppSignInPageShowsTheServerNameUnalteredDB
 ./internal/auth TestAppSignInRecordsTheStepOfAProviderSessionDB
 ./internal/auth TestAppSignInStartAndEndDB
+./internal/auth TestKnownAddressCoversTheIPv6NetworkDB
 ./internal/auth TestSecondFactorAccountChangesDB
 ./internal/auth TestSecondFactorAttemptBudgetsDB
 ./internal/auth TestSecondFactorChallengeEndsWithTheAccountsStateDB

@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/auditmutation"
+	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/secret"
 )
@@ -96,8 +97,8 @@ var (
 	ErrSecondFactorRequired = errors.New("a second sign-in step is required")
 	// ErrSecondFactorUnsupported is ErrSecondFactorRequired for a sign-in that
 	// cannot ask for the step: a client that did not say it can, or the
-	// Jellyfin and Audiobookshelf surfaces. It also matches ErrLocalLoginDisabled, whose refusal every
-	// client already shows.
+	// Jellyfin and Audiobookshelf surfaces. It also matches
+	// ErrLocalLoginDisabled, whose refusal every client already shows.
 	ErrSecondFactorUnsupported error = secondFactorUnsupportedError{}
 	// ErrSecondFactorUnavailable is ErrSecondFactorRequired for an account
 	// that has nothing left to answer the step with. Only a client that said
@@ -515,12 +516,19 @@ func (f *SecondFactors) judge(ctx context.Context, tx pgx.Tx, userID int, answer
 	return true, audit, rememberSecondFactorAddress(ctx, tx, userID)
 }
 
+// secondFactorAddress is the request's address as an account's known addresses
+// hold it: grouped as the sign-in budgets group it, or "" for one that
+// strangers can share or that names nobody, which is never known.
+func secondFactorAddress(ctx context.Context) string {
+	return clientip.SourceKey(signInSource(ctx))
+}
+
 // signInOrigin is the origin of a sign-in from the request's address.
 func signInOrigin(ctx context.Context, db rowQuerier, userID int) (secondFactorOrigin, error) {
 	var known bool
 	if err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM auth_second_factor_addresses
 		WHERE user_id = $1 AND address = $2 AND last_used_at > clock_timestamp() - make_interval(secs => $3))`,
-		userID, signInSource(ctx), secondFactorAddressTTL.Seconds()).Scan(&known); err != nil {
+		userID, secondFactorAddress(ctx), secondFactorAddressTTL.Seconds()).Scan(&known); err != nil {
 		return "", fmt.Errorf("reading the account's known addresses: %w", err)
 	}
 	if known {
@@ -530,16 +538,15 @@ func signInOrigin(ctx context.Context, db rowQuerier, userID int) (secondFactorO
 }
 
 // rememberSecondFactorAddress makes the request's address known for the
-// account, after its second step succeeded there. signInSource is empty for an
-// address that strangers can share or that names nobody; none is kept then.
+// account, after its second step succeeded there.
 func rememberSecondFactorAddress(ctx context.Context, tx pgx.Tx, userID int) error {
-	source := signInSource(ctx)
-	if source == "" {
+	address := secondFactorAddress(ctx)
+	if address == "" {
 		return nil
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO auth_second_factor_addresses (user_id, address, last_used_at)
 		VALUES ($1, $2, clock_timestamp()) ON CONFLICT (user_id, address) DO UPDATE SET last_used_at = excluded.last_used_at`,
-		userID, source); err != nil {
+		userID, address); err != nil {
 		return fmt.Errorf("remembering the address: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM auth_second_factor_addresses WHERE user_id = $1
@@ -549,6 +556,20 @@ func rememberSecondFactorAddress(ctx context.Context, tx pgx.Tx, userID int) err
 		return fmt.Errorf("forgetting old addresses: %w", err)
 	}
 	return nil
+}
+
+// DeleteExpiredSecondFactorAddresses forgets the addresses where no second
+// step succeeded within secondFactorAddressTTL; a sign-in clears only its own
+// account's. It never waits: it skips a row a sign-in holds.
+func (r *SessionRepository) DeleteExpiredSecondFactorAddresses(ctx context.Context) (int, error) {
+	tag, err := r.pool.Exec(ctx, `DELETE FROM auth_second_factor_addresses WHERE (user_id, address) IN (
+		SELECT user_id, address FROM auth_second_factor_addresses
+		WHERE last_used_at <= clock_timestamp() - make_interval(secs => $1) FOR UPDATE SKIP LOCKED)`,
+		secondFactorAddressTTL.Seconds())
+	if err != nil {
+		return 0, fmt.Errorf("deleting expired second-step addresses: %w", err)
+	}
+	return int(tag.RowsAffected()), nil
 }
 
 func (b secondFactorBudget) check(ctx context.Context, tx pgx.Tx, userID int, origin secondFactorOrigin) error {
