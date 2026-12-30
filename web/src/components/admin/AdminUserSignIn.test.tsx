@@ -26,6 +26,7 @@ vi.mock("@/api/v2/adminUsers", async (original) => ({
   getAdminUser: state.getAdminUser,
   updateAdminUser: state.updateAdminUser,
 }));
+vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: 1 } }) }));
 vi.mock("@/hooks/queries/admin/plugins", () => ({
   useAdminPluginInstallations: () => ({ data: state.installations, isLoading: false }),
 }));
