@@ -105,7 +105,7 @@ type AdminTVChannelCreate struct {
 	ProgramKind             *string                  `json:"program_kind,omitempty" enum:"movie,series,sports,news,kids,music,documentary,shopping,none" doc:"The kind of every program on the channel; worked out for each when omitted"`
 	OnScreenLogo            *TVOnScreenLogo          `json:"on_screen_logo,omitempty" doc:"How the logo shows over the picture; off when omitted"`
 	AutoNumber              *bool                    `json:"auto_number,omitempty" doc:"Give a channel that names no number the next free one. False when createAdminTVChannel omits it, true when a draft of bulkCreateAdminTVChannels does"`
-	ScheduleRule            *AdminTVScheduleRuleBody `json:"schedule_rule,omitempty" doc:"What the channel plays, as putAdminTVScheduleRule takes it. Omitted, the channel has no rule and nothing on air"`
+	ScheduleRule            *AdminTVScheduleRuleBody `json:"schedule_rule,omitempty" doc:"What the channel plays, as putAdminTVScheduleRule takes it, without replace_program_id. Omitted, the channel has no rule and nothing on air"`
 	CollectionIDs           *[]AdminTVID             `json:"collection_ids,omitempty" maxItems:"200" doc:"The TV collections that list the channel; it joins each at its end. Each collection once"`
 }
 

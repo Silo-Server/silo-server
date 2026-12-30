@@ -2819,7 +2819,7 @@ The response can include these `warnings` values.
 `horizon_at`, each absent until known.
 
 **Preview.** `previewAdminTVScheduleRule` takes a draft rule (the body of a
-rule write) and stores nothing. With `channel_id` it lays the rule out for
+rule write without `replace_program_id`) and stores nothing. With `channel_id` it lays the rule out for
 that channel, whose program on air stays and whose series go on from their
 last episode aired, as a rule write would; without it, for a channel that has
 aired nothing. It answers:
