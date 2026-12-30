@@ -1462,7 +1462,7 @@ func singleEpisodeCatalogLibraryID(def QueryDefinition, access AccessFilter) (in
 }
 
 type episodeRuleOptions struct {
-	inline, probeDirect bool
+	inline, probeFiles bool
 }
 
 type episodeRuleFilters struct {
@@ -1481,7 +1481,7 @@ func episodeCatalogRuleFilters(def QueryDefinition, libraryArgIdx, argIdx int, i
 	for _, group := range def.Groups {
 		for _, rule := range group.Rules {
 			if rule.Op == "is_not" && (rule.Field == "resolution" || rule.Field == "audio_language" || rule.Field == "subtitle_language") {
-				opts.probeDirect = true
+				opts.probeFiles = true
 				page, _, _, ok, err := buildEpisodeCatalogEntryQueryWhereWithOptions(def, libraryArgIdx, argIdx, opts)
 				return episodeRuleFilters{all: all, page: page}, args, next, ok, err
 			}
@@ -1735,7 +1735,7 @@ func buildEpisodeCatalogLiveFileRuleClause(
 	}
 
 	condition := fmt.Sprintf("mf.media_folder_id = $%d\n\t\t  AND %s", libraryArgIdx, predicate)
-	clause := episodeFileRuleSQL("ece.episode_id", condition, negate, inDisjunction, opts.probeDirect)
+	clause := episodeFileRuleSQL("ece.episode_id", condition, negate, inDisjunction, opts.probeFiles)
 	return clause, args, argIdx, true, nil
 }
 

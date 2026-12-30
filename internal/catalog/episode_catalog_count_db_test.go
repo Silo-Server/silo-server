@@ -626,7 +626,7 @@ func TestEpisodeNegativeFileRulePagePostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	// Keep the real indexes. Each hundred episodes includes one shared file.
+	// Keep the real indexes. Start with one shared file per hundred episodes.
 	if _, err := tx.Exec(ctx, `
 		CREATE TEMP TABLE media_items (LIKE public.media_items INCLUDING ALL);
 		CREATE TEMP TABLE media_item_libraries (LIKE public.media_item_libraries INCLUDING ALL);
@@ -656,19 +656,31 @@ func TestEpisodeNegativeFileRulePagePostgres(t *testing.T) {
 	executor := &QueryExecutor{Pool: pool, Scope: "episode"}
 	access := AccessFilter{AllowedLibraryIDs: []int{1}}
 	for _, tc := range []struct {
-		field, value, settings string
-		excluded               int
+		name, field, value, setup string
+		excluded                  int
 	}{
-		{"resolution", "720p", "SET LOCAL enable_hashjoin = off; SET LOCAL enable_mergejoin = off", 400},
-		{"audio_language", "en", "SET LOCAL work_mem = '128kB'", 9000},
+		{"resolution", "resolution", "720p", "SET LOCAL enable_hashjoin = off; SET LOCAL enable_mergejoin = off", 400},
+		{"audio_language", "audio_language", "en", "SET LOCAL work_mem = '128kB'", 9000},
+		// Two ten-episode files per series leave 1,620 titles in the excluded
+		// prefix that only the span check can reject.
+		{"long_spans", "resolution", "720p", `
+			DELETE FROM media_files mf USING episodes e
+			WHERE mf.episode_id = e.content_id AND mf.media_folder_id = 1
+			  AND e.episode_number BETWEEN 2 AND 20 AND e.episode_number <> 11;
+			UPDATE media_files mf SET
+				resolution = CASE WHEN e.content_id <= '09000' THEN '720p' ELSE '1080p' END,
+				multi_episode_start = CASE WHEN e.episode_number IN (1, 11) THEN e.episode_number END,
+				multi_episode_end = CASE WHEN e.episode_number IN (1, 11) THEN e.episode_number + 9 END
+			FROM episodes e WHERE mf.episode_id = e.content_id AND mf.media_folder_id = 1;
+			ANALYZE media_files;`, 9000},
 	} {
-		t.Run(tc.field, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			read, err := tx.Begin(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer func() { _ = read.Rollback(context.Background()) }()
-			if _, err := read.Exec(ctx, tc.settings); err != nil {
+			if _, err := read.Exec(ctx, tc.setup); err != nil {
 				t.Fatal(err)
 			}
 			def := QueryDefinition{
