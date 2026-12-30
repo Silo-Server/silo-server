@@ -216,12 +216,16 @@ func overrideEntry(ctx context.Context, tx pgx.Tx, o userstore.SectionOverride, 
 		}
 	}
 	if e.Lock != nil && e.Lock.Base != nil {
+		// A copy naming a collection that is gone travels as it is: the
+		// import decides whether the row is still there without it.
 		config := string(e.Lock.Base.Config)
 		here, err := collectionsHere(ctx, tx, &config)
-		if err != nil || !here {
+		if err != nil {
 			return e, false, err
 		}
-		e.Lock.Base.Config = json.RawMessage(config)
+		if here {
+			e.Lock.Base.Config = json.RawMessage(config)
+		}
 	}
 	return e, validateSectionOverrides([]sectionOverrideEntry{e}) == nil, nil
 }
@@ -430,7 +434,10 @@ func mapSectionPages(ctx context.Context, tx pgx.Tx, target userdata.Target, doc
 }
 
 // mapSectionOverride maps one override's library and section, and the
-// library ids its configuration names; false when any has no counterpart.
+// library ids its configuration names; false when any has no counterpart. A
+// lock whose copy of the server's row has none is dropped, and the override
+// kept while the row is there: a hidden row must not come back. The override
+// is then compared with the row as it is now, which locks it again.
 func mapSectionOverride(ctx context.Context, tx pgx.Tx, target userdata.Target, e sectionOverrideEntry, freeze *userstore.SectionFreeze) (userstore.SectionOverride, sectionPage, bool, error) {
 	page := sectionPage{scope: e.Scope}
 	if e.Library > 0 {
@@ -459,22 +466,39 @@ func mapSectionOverride(ctx context.Context, tx pgx.Tx, target userdata.Target, 
 	}
 	if keepsServerCopies(target) && e.Lock != nil {
 		lock, ok, err := remapLock(ctx, *e.Lock, target)
-		if err != nil || !ok {
+		if err != nil {
 			return userstore.SectionOverride{}, page, false, err
 		}
-		o.Lock = &lock
+		if ok {
+			o.Lock = &lock
+		}
 		// A frozen row keeps its id (mapSectionFreeze), also when the server
 		// has a new row like it.
-		if freeze != nil && slices.ContainsFunc(freeze.Pages[sectionPage{e.Scope, e.Library}.freezeKey()], func(row userstore.FrozenSection) bool { return row.ID == e.Section.ID }) {
-			o.SectionID = e.Section.ID
-			return o, page, true, nil
+		if freeze != nil {
+			rows := freeze.Pages[sectionPage{e.Scope, e.Library}.freezeKey()]
+			i := slices.IndexFunc(rows, func(row userstore.FrozenSection) bool { return row.ID == e.Section.ID })
+			frozen := i >= 0
+			if frozen && !ok {
+				// The frozen row may have no counterpart either.
+				if _, frozen, err = remapConfig(ctx, string(rows[i].Config), target); err != nil {
+					return userstore.SectionOverride{}, page, false, err
+				}
+			}
+			if frozen {
+				o.SectionID = e.Section.ID
+				return o, page, true, nil
+			}
 		}
 	}
 	id, err := localSection(ctx, tx, target, page, *e.Section)
 	if err != nil {
 		return userstore.SectionOverride{}, page, false, err
 	}
-	if id == "" && o.Lock != nil {
+	switch {
+	case !keepsServerCopies(target) || e.Lock == nil:
+	case o.Lock == nil && id != e.Section.ID:
+		id = "" // only a row like it is here, and nothing says it is the one
+	case id == "":
 		id = e.Section.ID // a generated row, or one that is gone
 	}
 	o.SectionID = id

@@ -1430,8 +1430,10 @@ may not see, and only the server writes them. So:
 - A server backup carries them: `lock` on each section override and `section_freeze` beside the
   overrides, also for a profile with no overrides. They are restored in the import's transaction, and
   only on the server that wrote the backup. Libraries and collections are mapped as in an override's
-  own configuration. A kept page, a kept row or a locked override with no counterpart is left out,
-  counted and noted; a filter is never widened. A kept row keeps its id, also when the server no
+  own configuration. A kept page or a kept row with no counterpart is left out,
+  counted and noted; a filter is never widened. When only the copy behind a lock names a library or
+  collection that is gone, the override is restored without its lock as long as its row is there, so
+  a hidden row stays hidden, and the comparison below locks it again. A kept row keeps its id, also when the server no
   longer has it, and so does the override that names it.
 - On another server the locks and kept pages are left out, and the result notes the kept pages. The
   profile gets that server's updates.

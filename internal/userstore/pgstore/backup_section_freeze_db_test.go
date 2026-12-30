@@ -136,7 +136,8 @@ func lockOn(config string) *userstore.SectionLock {
 
 // A server backup restores a profile's frozen pages and locks on its own
 // server: libraries are mapped, what has no counterpart is dropped and counted,
-// and a frozen row keeps its id though the server has a new row like it.
+// and a frozen row keeps its id though the server has a new row like it. A lock
+// that cannot be mapped goes, and the change to a row that is there stays.
 func TestBackupKeepsSectionLocksAndFreezeDB(t *testing.T) {
 	f := newSectionBackupFixture(t)
 	f.freeze(t, freezeOf(t, map[string][]userstore.FrozenSection{
@@ -147,26 +148,27 @@ func TestBackupKeepsSectionLocksAndFreezeDB(t *testing.T) {
 	f.save(t, f.src,
 		userstore.SectionOverride{ID: "a", SectionID: "old-row", Title: "Mine", Lock: lockOn(`{"filter_library_ids":[7,9]}`)},
 		userstore.SectionOverride{ID: "b", SectionID: f.row, Hidden: true, Lock: lockOn(`{"filter_library_ids":[9]}`)},
+		userstore.SectionOverride{ID: "d", SectionID: "lost-row", Hidden: true, Lock: lockOn(`{"library_ids":[9]}`)},
 		userstore.SectionOverride{ID: "c", SectionID: "generated-row", Position: new(4), Lock: &userstore.SectionLock{Version: 1}})
 
 	data := f.export(t, userdata.Keep{})
 	res := f.restore(t, data, nil)
 	if res.LeftOut != 3 || len(res.Notes) != 2 {
-		t.Errorf("result = %+v; want the row and page of library 9 and the lock on it left out, in two notes", res)
+		t.Errorf("result = %+v; want the row and page of library 9 and the change to that row left out, in two notes", res)
 	}
 	home := f.home(t, f.dst)
 	got := map[string]string{}
 	for _, o := range home.Overrides {
 		switch {
 		case o.Lock == nil:
-			got[o.SectionID] = "not compared"
+			got[o.SectionID] = fmt.Sprintf("not compared, hidden %v", o.Hidden)
 		case o.Lock.Base == nil:
 			got[o.SectionID] = "moved"
 		default:
 			got[o.SectionID] = o.Title + " over " + string(o.Lock.Base.Config)
 		}
 	}
-	if want := map[string]string{"old-row": `Mine over {"filter_library_ids":[8]}`, "generated-row": "moved"}; !reflect.DeepEqual(got, want) {
+	if want := map[string]string{"old-row": `Mine over {"filter_library_ids":[8]}`, "generated-row": "moved", f.row: "not compared, hidden true"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("overrides = %v, want %v", got, want)
 	}
 	var freeze userstore.SectionFreeze
@@ -182,6 +184,21 @@ func TestBackupKeepsSectionLocksAndFreezeDB(t *testing.T) {
 	}
 	if after := f.home(t, f.dst); !reflect.DeepEqual(after, home) {
 		t.Errorf("a second restore left %+v, want %+v", after, home)
+	}
+}
+
+// A locked row whose copy names a collection that is gone stays hidden after a
+// restore, and restoring over the profile it came from changes nothing.
+func TestBackupKeepsAHiddenRowOfAGoneCollectionDB(t *testing.T) {
+	f := newSectionBackupFixture(t)
+	f.save(t, f.src, userstore.SectionOverride{ID: "a", SectionID: f.row, Hidden: true, Lock: lockOn(`{"library_collection_id":"gone"}`)})
+	data := f.export(t, userdata.Keep{})
+	res := f.restore(t, data, nil)
+	if got := f.home(t, f.dst).Overrides; len(got) != 1 || got[0].SectionID != f.row || !got[0].Hidden || got[0].Lock != nil || res.LeftOut != 0 {
+		t.Errorf("restored %+v, %+v; want the row hidden and not compared", got, res)
+	}
+	if res := f.restore(t, data, func(target *userdata.Target) { target.ProfileID = f.src }); res.Changed() || f.home(t, f.src).Overrides[0].Lock == nil {
+		t.Errorf("restoring over the same layout: %+v, %+v; want no change", res, f.home(t, f.src))
 	}
 }
 
