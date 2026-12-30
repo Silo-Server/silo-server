@@ -1369,10 +1369,8 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 		}
 		check720pCount("outside range", 0)
 
-		// Concurrent overlap WITH parkedID still at (2, 2): both transactions
-		// touch parkedID's catalog entry, so run them in separate goroutines to
-		// verify ascending (media_folder_id, episode_id) lock ordering completes
-		// without deadlock and leaves exact final counts.
+		// Both transactions touch the parked sibling's entry at (2, 2).
+		// Hold the restore open until the renumber is actually blocked by it.
 		txP1, err := pool.Begin(ctx)
 		if err != nil {
 			t.Fatal(err)
@@ -1381,13 +1379,13 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 		if _, err := txP1.Exec(ctx, `UPDATE media_files SET missing_since = NULL WHERE episode_id = $1`, firstID); err != nil {
 			t.Fatal(err)
 		}
+		txP2, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p2PID := txP2.Conn().PgConn().PID()
 		p2Done := make(chan error, 1)
 		go func() {
-			txP2, err := pool.Begin(ctx)
-			if err != nil {
-				p2Done <- err
-				return
-			}
 			defer func() { _ = txP2.Rollback(context.Background()) }()
 			if _, err := txP2.Exec(ctx, `SET LOCAL statement_timeout = '5s'`); err != nil {
 				p2Done <- err
@@ -1399,6 +1397,9 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 			}
 			p2Done <- txP2.Commit(ctx)
 		}()
+		if got := waitForLockWaiter(t, txP1, txP1.Conn().PgConn().PID()); got != p2PID {
+			t.Fatalf("restore blocked session %d, want renumber session %d", got, p2PID)
+		}
 		if err := txP1.Commit(ctx); err != nil {
 			t.Fatal(err)
 		}
