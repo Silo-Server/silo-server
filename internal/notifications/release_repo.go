@@ -40,26 +40,41 @@ func firstScanEndedSQL(kind string) string {
 	return `(SELECT ended_at FROM notification_first_scans WHERE library_id = $1 AND kind = ` + kind + `)`
 }
 
-// ScanClock returns the database's time, which also dates the files.
-func (r *ReleaseRepository) ScanClock(ctx context.Context) (now time.Time, err error) {
-	err = r.pool.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&now)
-	return now, err
-}
-
-// MarkFirstScanEnded stores ended as the end of the library's first full scan
-// for the kinds that have no such time yet. Libraries an older build scanned
-// first are left out: when that scan ended is not known.
-func (r *ReleaseRepository) MarkFirstScanEnded(ctx context.Context, libraryID int, kinds []string, ended time.Time) error {
-	_, err := r.pool.Exec(ctx, `
-		INSERT INTO notification_first_scans (library_id, kind, ended_at)
-		SELECT $1, k.kind, $3
-		FROM unnest($2::text[]) k(kind)
-		WHERE (EXISTS (SELECT 1 FROM notification_first_scans WHERE library_id = $1)
-			OR NOT EXISTS (SELECT 1 FROM media_folders WHERE id = $1 AND last_scanned_at IS NOT NULL))
-		  AND NOT EXISTS (SELECT 1 FROM notification_library_seed_state WHERE library_id = $1 AND k.kind = '`+EventKindEpisode+`')
-		  AND NOT EXISTS (SELECT 1 FROM notification_content_seed_state WHERE library_id = $1 AND kind = k.kind)
-		ON CONFLICT (library_id, kind) DO NOTHING`, libraryID, kinds, ended)
-	return err
+// MarkFirstScanEnded stores now, by the database's clock that also dates the
+// files, as the end of the library's first full scan for the kinds that have no
+// earlier end yet. Libraries an older build scanned first are left out: when
+// that scan ended is not known. It sets ended once the clock is read, and a call
+// that gets a time in ended uses that one, so a retry keeps the first end.
+//
+// Two servers can finish full scans of one library at once: a run whose
+// heartbeat stops is given to another server while the first may still be
+// scanning. The lock makes the second wait from the first one's clock reading
+// to its commit, so ends are stored in order. Only a retry can find a later end
+// stored, which it lowers.
+func (r *ReleaseRepository) MarkFirstScanEnded(ctx context.Context, libraryID int, kinds []string, ended *time.Time) error {
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('notification_first_scan:' || $1::integer, 0))`, libraryID); err != nil {
+			return err
+		}
+		if ended.IsZero() {
+			if err := tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(ended); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO notification_first_scans (library_id, kind, ended_at)
+			SELECT $1, k.kind, $3
+			FROM unnest($2::text[]) k(kind)
+			LEFT JOIN notification_first_scans stored ON stored.library_id = $1 AND stored.kind = k.kind
+			WHERE stored.ended_at > $3
+			   OR (stored.ended_at IS NULL
+				AND (EXISTS (SELECT 1 FROM notification_first_scans WHERE library_id = $1)
+					OR NOT EXISTS (SELECT 1 FROM media_folders WHERE id = $1 AND last_scanned_at IS NOT NULL))
+				AND NOT EXISTS (SELECT 1 FROM notification_library_seed_state WHERE library_id = $1 AND k.kind = '`+EventKindEpisode+`')
+				AND NOT EXISTS (SELECT 1 FROM notification_content_seed_state WHERE library_id = $1 AND kind = k.kind))
+			ON CONFLICT (library_id, kind) DO UPDATE SET ended_at = EXCLUDED.ended_at`, libraryID, kinds, *ended)
+		return err
+	})
 }
 
 // availabilityInsertColumns is shared by the library-wide and path-scoped

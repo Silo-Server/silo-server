@@ -67,13 +67,14 @@ func firstScanSchema(t *testing.T) (schema string) {
 	return schema
 }
 
-func newScanServer(t *testing.T, schema string, conns int32) *scanServer {
+func newScanServer(t *testing.T, schema, name string, conns int32) *scanServer {
 	t.Helper()
 	cfg, err := pgxpool.ParseConfig(os.Getenv("SILO_TEST_DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	cfg.ConnConfig.RuntimeParams["search_path"] = schema + ",public"
+	cfg.ConnConfig.RuntimeParams["application_name"] = name
 	cfg.MaxConns = conns
 	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	if err != nil {
@@ -204,6 +205,85 @@ func (l *firstScanLibrary) scan(s *scanServer, full bool) (recorded func()) {
 	}
 }
 
+// startFullScan is scan in the background. The channel gives what scan returns,
+// or is closed when the scan failed the test.
+func (l *firstScanLibrary) startFullScan(s *scanServer) <-chan func() {
+	recorded := make(chan func(), 1)
+	go func() {
+		defer close(recorded)
+		recorded <- l.scan(s, true)
+	}()
+	return recorded
+}
+
+func (l *firstScanLibrary) waitFor(recorded <-chan func()) func() {
+	l.t.Helper()
+	wait, ok := <-recorded
+	if !ok {
+		l.t.FailNow()
+	}
+	return wait
+}
+
+// waitUntil polls a query that returns a boolean.
+func (l *firstScanLibrary) waitUntil(query string, args ...any) {
+	l.t.Helper()
+	deadline := time.After(20 * time.Second)
+	for {
+		var done bool
+		if err := l.pool.QueryRow(l.t.Context(), query, args...).Scan(&done); err != nil {
+			l.t.Fatal(err)
+		}
+		if done {
+			return
+		}
+		select {
+		case <-deadline:
+			l.t.Fatalf("still false: %s", query)
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+}
+
+const blockedBySQL = `SELECT coalesce(min(pid), 0) FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))`
+
+// waitForBlocked waits for a connection that waits for the holder's lock.
+func (l *firstScanLibrary) waitForBlocked(holder int) (pid int) {
+	l.t.Helper()
+	l.waitUntil(`SELECT (`+blockedBySQL+`) > 0`, holder)
+	if err := l.pool.QueryRow(l.t.Context(), blockedBySQL, holder).Scan(&pid); err != nil {
+		l.t.Fatal(err)
+	}
+	return pid
+}
+
+// waitForBlockedOr waits until a scan is recorded or waits for the holder's
+// lock, and returns a function that waits for the rest of the scan.
+func (l *firstScanLibrary) waitForBlockedOr(holder int, recorded <-chan func()) func() {
+	l.t.Helper()
+	deadline := time.After(20 * time.Second)
+	for {
+		select {
+		case wait, ok := <-recorded:
+			if !ok {
+				l.t.FailNow()
+			}
+			wait()
+			return func() {}
+		case <-deadline:
+			l.t.Fatal("the second scan neither finished nor waited")
+		case <-time.After(5 * time.Millisecond):
+		}
+		var pid int
+		if err := l.pool.QueryRow(l.t.Context(), blockedBySQL, holder).Scan(&pid); err != nil {
+			l.t.Fatal(err)
+		}
+		if pid > 0 {
+			return func() { l.waitFor(recorded)() }
+		}
+	}
+}
+
 // expect checks which titles have been announced. Next Up and Returning Shows
 // read an episode's released_at instead, so both must agree.
 func (l *firstScanLibrary) expect(after string, want ...string) {
@@ -229,7 +309,7 @@ func (l *firstScanLibrary) expect(after string, want ...string) {
 // after that scan is news, once, whatever happens to the scan's own record.
 func TestOnlyTitlesAddedAfterTheFirstScanAreReleasesDB(t *testing.T) {
 	schema := firstScanSchema(t)
-	server := newScanServer(t, schema, 4)
+	server := newScanServer(t, schema, "second", 4)
 	for _, kind := range []struct{ library, itemType, availability, seedTable string }{
 		{"series", "episode", "episode_availability", "notification_library_seed_state"},
 		{"movies", "movie", "movie_availability", "notification_content_seed_state"},
@@ -273,7 +353,7 @@ func TestOnlyTitlesAddedAfterTheFirstScanAreReleasesDB(t *testing.T) {
 		// yet when another server finishes the next one.
 		t.Run(kind.library+"/overlapping scans", func(t *testing.T) {
 			l := newLibrary(t)
-			slow := newScanServer(t, schema, 1)
+			slow := newScanServer(t, schema, "first", 1)
 			var busy *pgxpool.Conn
 			slow.scanned = func() {
 				var err error
@@ -337,22 +417,8 @@ func TestOnlyTitlesAddedAfterTheFirstScanAreReleasesDB(t *testing.T) {
 			if _, err := held.Exec(t.Context(), `LOCK TABLE notification_first_scans IN SHARE MODE`); err != nil {
 				t.Fatal(err)
 			}
-			first := newScanServer(t, schema, 1)
-			recorded := make(chan func(), 1)
-			go func() {
-				defer close(recorded) // also when the scan fails the test
-				recorded <- l.scan(first, true)
-			}()
-			for deadline, waiting := time.After(20*time.Second), false; !waiting; {
-				if err := l.pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`, holder).Scan(&waiting); err != nil {
-					t.Fatal(err)
-				}
-				select {
-				case <-deadline:
-					t.Fatal("the first scan did not store its end")
-				case <-time.After(5 * time.Millisecond):
-				}
-			}
+			recorded := l.startFullScan(newScanServer(t, schema, "first", 1))
+			l.waitForBlocked(holder)
 			l.addFile("a", 0)
 			l.addFile("b", 0)
 			l.match("b")
@@ -364,15 +430,86 @@ func TestOnlyTitlesAddedAfterTheFirstScanAreReleasesDB(t *testing.T) {
 			if err := held.Commit(t.Context()); err != nil {
 				t.Fatal(err)
 			}
-			wait, ok := <-recorded
-			if !ok {
-				t.FailNow()
-			}
-			wait()
+			l.waitFor(recorded)()
 			l.match("a")
 			l.match("waiting")
 			l.scan(server, true)()
 			l.expect("files added while the first scan was being stored", "a", "b")
+		})
+
+		// Two servers can finish first scans at once, when a run is given to
+		// another server. The one that ended first is held up storing its end.
+		t.Run(kind.library+"/later end stored first", func(t *testing.T) {
+			l := newLibrary(t)
+			l.exec(`CREATE FUNCTION hold_first_server() RETURNS trigger LANGUAGE plpgsql AS $$
+				BEGIN
+					IF current_setting('application_name') = 'first' THEN PERFORM pg_advisory_xact_lock(7410, NEW.library_id); END IF;
+					RETURN NEW;
+				END $$`)
+			l.exec(`CREATE TRIGGER hold_first BEFORE INSERT ON notification_first_scans FOR EACH ROW EXECUTE FUNCTION hold_first_server()`)
+			held, err := l.pool.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				ctx := context.WithoutCancel(t.Context())
+				_ = held.Rollback(ctx)
+				if _, err := l.pool.Exec(ctx, `DROP FUNCTION hold_first_server CASCADE`); err != nil {
+					t.Error(err)
+				}
+			})
+			var holder int
+			if err := held.QueryRow(t.Context(), `SELECT pg_backend_pid() FROM pg_advisory_xact_lock(7410, $1)`, l.folder.ID).Scan(&holder); err != nil {
+				t.Fatal(err)
+			}
+			firstRecorded := l.startFullScan(newScanServer(t, schema, "first", 1))
+			first := l.waitForBlocked(holder)
+			l.addFile("a", 0)
+			l.addFile("b", 0)
+			l.match("b")
+			secondRecorded := l.startFullScan(server)
+			// The second server either waits for the first or gets ahead of it.
+			wait := l.waitForBlockedOr(first, secondRecorded)
+			if err := held.Commit(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			wait()
+			l.waitFor(firstRecorded)()
+			l.match("a")
+			l.match("waiting")
+			l.scan(server, true)()
+			l.expect("a first scan that stored its end last", "a", "b")
+		})
+
+		// The same when the first server's writes fail until the second is done.
+		t.Run(kind.library+"/later end stored during retries", func(t *testing.T) {
+			l := newLibrary(t)
+			l.exec(`CREATE TABLE first_server_recovered ()`)
+			l.exec(`CREATE SEQUENCE first_server_failures`)
+			l.exec(`CREATE FUNCTION fail_first_server() RETURNS trigger LANGUAGE plpgsql AS $$
+				BEGIN
+					IF current_setting('application_name') = 'first' AND to_regclass('first_server_recovered') IS NOT NULL THEN
+						PERFORM nextval('first_server_failures');
+						RAISE EXCEPTION 'write failed';
+					END IF;
+					RETURN NEW;
+				END $$`)
+			l.exec(`CREATE TRIGGER fail_first BEFORE INSERT ON notification_first_scans FOR EACH ROW EXECUTE FUNCTION fail_first_server()`)
+			t.Cleanup(func() {
+				if _, err := l.pool.Exec(context.WithoutCancel(t.Context()), `DROP FUNCTION fail_first_server CASCADE; DROP SEQUENCE first_server_failures; DROP TABLE IF EXISTS first_server_recovered`); err != nil {
+					t.Error(err)
+				}
+			})
+			firstRecorded := l.startFullScan(newScanServer(t, schema, "first", 1))
+			l.waitUntil(`SELECT is_called FROM first_server_failures`)
+			l.addFile("a", 0)
+			l.scan(server, true)()
+			l.exec(`DROP TABLE first_server_recovered`)
+			l.waitFor(firstRecorded)()
+			l.match("a")
+			l.match("waiting")
+			l.scan(server, true)()
+			l.expect("a first scan that stored its end on a retry", "a")
 		})
 
 		// Older builds marked a library after recording it, up to two minutes

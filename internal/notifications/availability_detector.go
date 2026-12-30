@@ -88,13 +88,7 @@ func (d *AvailabilityDetector) MarkFullScan(ctx context.Context, libraryID int, 
 	defer cancel()
 	var ended time.Time
 	for {
-		var err error
-		if ended.IsZero() {
-			ended, err = d.releases.ScanClock(markCtx)
-		}
-		if err == nil {
-			err = d.releases.MarkFirstScanEnded(markCtx, libraryID, names, ended)
-		}
+		err := d.releases.MarkFirstScanEnded(markCtx, libraryID, names, &ended)
 		// The foreign key refuses a library that was deleted during its scan.
 		if pgErr, ok := errors.AsType[*pgconn.PgError](err); err == nil || (ok && pgErr.Code == "23503") {
 			return err
