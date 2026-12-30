@@ -26,11 +26,6 @@ import (
 // after its Silo or directory (LDAP) password. Sign-ins that use no password
 // (OIDC, a network identity, app keys, an approved device) are not asked.
 
-// secondFactorEnrollmentEnabled turns setting up an authenticator app on.
-// Accounts that are already enrolled keep needing their second step, and can
-// manage it, whichever way this is set.
-const secondFactorEnrollmentEnabled = true
-
 // SecondFactorMethod is a way to answer the second step.
 type SecondFactorMethod string
 
@@ -183,16 +178,19 @@ func (a SecondFactorAnswer) normalize() (SecondFactorAnswer, bool) {
 // SecondFactors owns the second step: the accounts' factors, the sign-ins
 // that wait for one, and the changes a person makes to their own.
 type SecondFactors struct {
-	service    *Service
-	cipher     *secret.Cipher
-	now        func() time.Time
+	service *Service
+	cipher  *secret.Cipher
+	now     func() time.Time
+	// enrollment lets accounts set up an authenticator app. Accounts that are
+	// already enrolled keep needing their second step, and can manage it,
+	// whichever way this is set.
 	enrollment bool
 }
 
 // NewSecondFactors returns the second-step half of service, sealing secrets
 // with cipher.
 func NewSecondFactors(service *Service, cipher *secret.Cipher) *SecondFactors {
-	return &SecondFactors{service: service, cipher: cipher, now: time.Now, enrollment: secondFactorEnrollmentEnabled}
+	return &SecondFactors{service: service, cipher: cipher, now: time.Now, enrollment: true}
 }
 
 // EnrollmentEnabled reports whether an account can set up an authenticator
@@ -474,12 +472,7 @@ func (f *SecondFactors) recheckPasswordSignIn(ctx context.Context, tx pgx.Tx, us
 	if !user.LocalPasswordLoginEnabled {
 		return ErrSecondFactorChallengeInvalid
 	}
-	if !user.BreakGlass {
-		if err := lockServerSettings(ctx, tx); err != nil {
-			return err
-		}
-	}
-	return localPasswordPolicy(ctx, tx, user)
+	return recheckLocalPassword(ctx, tx, user)
 }
 
 func countWrongAnswer(ctx context.Context, tx pgx.Tx, challengeID uuid.UUID) error {

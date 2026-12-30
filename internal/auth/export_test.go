@@ -18,7 +18,6 @@ func EnrollForTest(t *testing.T, svc *Service, user *models.User, password strin
 		t.Fatal(err)
 	}
 	factors := NewSecondFactors(svc, cipher)
-	factors.enrollment = true
 	svc.SetSecondFactors(factors)
 	pair, _, err := svc.LoginWithSecondFactor(t.Context(), "", user.Username, password, "browser", "")
 	if err != nil {

@@ -448,7 +448,7 @@ func (s *Service) openAppSession(ctx context.Context, db OAuthSessionDB, c OAuth
 	if session.OpenedVia == models.SessionOpenedPassword {
 		err = recheckLocalPassword(ctx, db, user)
 	} else {
-		err = recheckIdentity(ctx, db, user.ID, c)
+		err = recheckIdentity(ctx, db, user.ID, c.IdentityID, c.Proof.Evidence)
 	}
 	if err != nil {
 		return nil, err
@@ -470,11 +470,12 @@ func recheckLocalPassword(ctx context.Context, db OAuthSessionDB, user *models.U
 	return localPasswordPolicy(ctx, db, user)
 }
 
-// recheckIdentity refuses a code whose provider identity was removed, turned
-// off or refused, as openIdentitySession does.
-func recheckIdentity(ctx context.Context, db OAuthSessionDB, userID int, c OAuthCompletion) error {
-	installationID, err := lockOAuthIdentity(ctx, db, userID, c.IdentityID)
-	if err != nil || c.Proof.Evidence != EvidenceNetwork {
+// recheckIdentity refuses a sign-in whose provider identity was removed or
+// turned off, or, on a provider's network, refused since. It locks the
+// identity.
+func recheckIdentity(ctx context.Context, db OAuthSessionDB, userID int, identityID int64, evidence SignInEvidence) error {
+	installationID, err := lockOAuthIdentity(ctx, db, userID, identityID)
+	if err != nil || evidence != EvidenceNetwork {
 		return err
 	}
 	authority, err := primaryAuthorityOf(ctx, db, userID, installationID)

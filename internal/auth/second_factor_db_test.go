@@ -53,7 +53,6 @@ func newSecondFactorEnv(t *testing.T) *secondFactorEnv {
 	}
 	env.factors = NewSecondFactors(env.svc, cipher)
 	env.factors.now = func() time.Time { return env.now }
-	env.factors.enrollment = true
 	env.svc.SetSecondFactors(env.factors)
 	return env
 }
@@ -234,8 +233,6 @@ func TestSecondFactorGatesPasswordSignInsDB(t *testing.T) {
 	}
 }
 
-// Sign-ins that use no password are not asked, and an enrolled account gets
-// no session without one of them or the second step, whoever inserts it.
 // TestSecondFactorStatusWithoutPasswordDB: an account that signs in with no
 // password is not offered a setup BeginTOTP would refuse.
 func TestSecondFactorStatusWithoutPasswordDB(t *testing.T) {
@@ -251,6 +248,8 @@ func TestSecondFactorStatusWithoutPasswordDB(t *testing.T) {
 	wantErr(t, err, ErrPasswordLoginDisabled)
 }
 
+// Sign-ins that use no password are not asked, and an enrolled account gets
+// no session without one of them or the second step, whoever inserts it.
 func TestSecondFactorTriggerDB(t *testing.T) {
 	env := newSecondFactorEnv(t)
 	user := env.localAccount(t, "trigger", models.RoleUser)

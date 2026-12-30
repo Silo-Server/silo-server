@@ -825,18 +825,8 @@ func (s *Service) openIdentitySession(ctx context.Context, db OAuthSessionDB, c 
 	if c.RefusePasswordChange && user.PasswordChangeRequired {
 		return nil, nil, ErrPasswordChangeRequired
 	}
-	installationID, err := lockOAuthIdentity(ctx, db, user.ID, c.IdentityID)
-	if err != nil {
+	if err := recheckIdentity(ctx, db, user.ID, c.IdentityID, c.Evidence); err != nil {
 		return nil, nil, err
-	}
-	if c.Evidence == EvidenceNetwork {
-		authority, err := primaryAuthorityOf(ctx, db, user.ID, installationID)
-		if err != nil {
-			return nil, nil, err
-		}
-		if authority.refused {
-			return nil, nil, ErrNotPermitted
-		}
 	}
 	proof := proofOf(c.Evidence)
 	if c.Evidence == EvidenceDirectoryPassword {
