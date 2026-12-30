@@ -186,7 +186,10 @@ for a single item does not take the lock.
      authored cut. The corrected intro keeps the refined end
      (`chromaprint:cold-open-silence:v5`) when the extension fits the
      refinement limits and the sample covers it. Otherwise the detector
-     leaves the stored chapter alone.
+     leaves the stored chapter alone. If the comparison moves the start
+     first, silence backfill still checks the authored cut and can extend
+     the end without moving the start. Backfill tracks attempts against
+     the original chapter so a failed read keeps its retry delay.
    - This pattern must hold in at least three episodes and at least half
      the group. Provider-held episodes count toward the group size and
      keep their markers. A manual anchor, a missing local fingerprint or

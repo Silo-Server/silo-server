@@ -1,9 +1,12 @@
 package intromarkers
 
 import (
+	"context"
+	"errors"
 	"maps"
 	"math"
 	"strings"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/markers"
 )
@@ -33,14 +36,53 @@ func (c Candidate) coldOpenTiming(chapter, theme Segment, cfg Config) (Segment, 
 		theme.Algorithm = markers.ChromaprintColdOpenAlgorithm
 		return theme, stored.End == chapter.End
 	case ChapterSilenceAlgorithm, markers.ChromaprintColdOpenSilenceAlgorithm:
-		cfg = cfg.normalized()
-		extension := stored.End - chapter.End
-		theme.End = stored.End
-		theme.Algorithm = markers.ChromaprintColdOpenSilenceAlgorithm
-		return theme, extension >= cfg.SilenceMinimumExtensionSeconds && extension <= cfg.SilenceMaximumExtensionSeconds &&
-			stored.End <= 180 && stored.End <= c.DurationSeconds && validAdjustedSegment(theme, introProfile(cfg))
+		return c.refinedColdOpen(chapter, theme, stored.End, cfg)
 	default:
 		return Segment{}, false
+	}
+}
+
+func (c Candidate) refinedColdOpen(chapter, theme Segment, end float64, cfg Config) (Segment, bool) {
+	cfg = cfg.normalized()
+	extension := end - chapter.End
+	theme.End = end
+	theme.Algorithm = markers.ChromaprintColdOpenSilenceAlgorithm
+	return theme, extension >= cfg.SilenceMinimumExtensionSeconds && extension <= cfg.SilenceMaximumExtensionSeconds &&
+		end <= 180 && end <= c.DurationSeconds && validAdjustedSegment(theme, introProfile(cfg))
+}
+
+// The season comparison can move the start before the chapter ever gets a
+// silence pass. Retry against the original chapter so failures keep their
+// backoff, but only write a better end to the correction we actually read.
+func (a *Analyzer) backfillColdOpen(ctx context.Context, c Candidate, chapter Segment, deadline time.Time, summary *RunSummary) {
+	refined, ok := a.refineChapterSegment(ctx, c, chapter, deadline, summary)
+	if !ok || refined.Algorithm != ChapterSilenceAlgorithm {
+		return
+	}
+	theme := Segment{Start: *c.IntroStart, Confidence: chromaprintConsistentConfidence}
+	timing, valid := c.refinedColdOpen(chapter, theme, refined.End, a.config)
+	if !valid {
+		a.recordSilenceAttempt(ctx, c, chapter, nil, summary)
+		return
+	}
+	fp, err := a.repo.LoadFingerprint(ctx, c, a.config)
+	if err != nil {
+		summary.addFileError(c, err)
+		a.recordSilenceAttempt(ctx, c, chapter, err, summary)
+		return
+	}
+	// A later scan can replace a missing or stale fingerprint.
+	if fp == nil || fp.FingerprintFormat != chromaprintSilenceFormat || fp.WindowStartSeconds != 0 || !windowCovers(*introInput(c, fp), timing) {
+		a.recordSilenceAttempt(ctx, c, chapter, errors.New("intro fingerprint does not cover refined end"), summary)
+		return
+	}
+	patch := introPatch(c, timing)
+	patch.ReplaceScannerIntro = true
+	applied, err := a.repo.PatchMarker(ctx, patch)
+	if err != nil {
+		summary.addFileError(c, err)
+	} else if applied {
+		summary.ChromaprintMarkersWritten++
 	}
 }
 

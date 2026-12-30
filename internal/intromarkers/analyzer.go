@@ -893,6 +893,7 @@ func (a *Analyzer) episodeGroups(ctx context.Context, kind markerKind, remaining
 type chapterProcessingOptions struct {
 	forceExistingScanner bool
 	allowEpisodeCopy     bool
+	silenceBackfill      bool
 	deadline             time.Time
 	// openingNamed holds the season group keys whose files name an opening
 	// song chapter (openingNamedGroups), where an Intro chapter is a cold
@@ -942,6 +943,12 @@ func (a *Analyzer) processChapterCandidates(ctx context.Context, candidates []Ca
 			return summary, withdrawn, chapterIntros
 		}
 		segment, ok := detected[i], found[i]
+		if opts.silenceBackfill && candidate.holdsColdOpenCorrection() {
+			if ok && candidate.audioContradicts(segment, a.config) {
+				a.backfillColdOpen(ctx, candidate, segment, opts.deadline, &summary)
+			}
+			continue
+		}
 		if !a.chapterMayPlaceIntro(ctx, candidate, segment, ok, chapterSources[candidate.EpisodeID], opts, &summary, withdrawn) {
 			addStoredChapterSource(directByEpisode, candidate, segment, ok)
 			continue
@@ -1311,6 +1318,7 @@ func (a *Analyzer) runSilenceBackfill(ctx context.Context, kinds EpisodeMarkerKi
 	// the candidates split across workers.
 	opts := chapterProcessingOptions{
 		forceExistingScanner: true,
+		silenceBackfill:      true,
 		deadline:             time.Now().Add(cfg.SilenceBackfillMaxDuration),
 		openingNamed:         openingNamed,
 	}

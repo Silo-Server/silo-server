@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/markers"
 	"github.com/Silo-Server/silo-server/internal/mediaartifact"
 	"github.com/Silo-Server/silo-server/internal/mediasample"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -312,7 +313,9 @@ func (r *Repository) ListChapterSilenceBackfillCandidates(ctx context.Context, l
 		      AND attempts.file_size = COALESCE(mf.file_size, 0)
 		      AND attempts.duration_seconds = COALESCE(mf.duration, 0)
 		      AND attempts.chapters_hash = encode(sha256(convert_to(COALESCE(mf.chapters::text, ''), 'UTF8')), 'hex')
-		      AND attempts.intro_start = mf.intro_start
+		      -- A cold-open correction moves the marker start. Refinement
+		      -- still reads the authored chapter, which starts at zero.
+		      AND attempts.intro_start = CASE WHEN mf.intro_markers_algorithm = $7 THEN 0 ELSE mf.intro_start END
 		      AND attempts.intro_end = mf.intro_end
 		      AND (attempts.status = $4 OR (attempts.retry_after > NOW() AND attempts.recorded_by = $6)),
 		      false)
@@ -321,11 +324,12 @@ func (r *Repository) ListChapterSilenceBackfillCandidates(ctx context.Context, l
 		  mf.id
 		LIMIT $5`,
 		models.MarkerSourceScanner,
-		[]string{ChapterAlgorithm, legacyChapterSilenceAlgorithm},
+		[]string{ChapterAlgorithm, legacyChapterSilenceAlgorithm, markers.ChromaprintColdOpenAlgorithm},
 		cfg.SilenceConfigHash(),
 		silenceAttemptNoImprovement,
 		limit,
 		node,
+		markers.ChromaprintColdOpenAlgorithm,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("listing intro marker silence backfill candidates: %w", err)
