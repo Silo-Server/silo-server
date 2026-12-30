@@ -314,6 +314,11 @@ export class V2ProblemError extends Error {
   }
 }
 
+/** The problem identifier of a failed request; empty when no server answered with one. */
+export function problemTypeOf(error: unknown): string {
+  return error instanceof V2ProblemError ? error.problemType : "";
+}
+
 /** A problem's display text in the current language; see `V2ProblemError`. */
 function problemText(problem: Problem): string {
   return problemDisplayText(problem, problem.detail || problem.title);

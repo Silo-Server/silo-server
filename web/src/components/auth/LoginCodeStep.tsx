@@ -1,5 +1,5 @@
 import { sessionFromTokenPair } from "@/api/v2/account";
-import { v2, V2ProblemError } from "@/api/v2/request";
+import { problemTypeOf, v2 } from "@/api/v2/request";
 import { AuthBackground } from "@/components/auth/AuthBackground";
 import { AuthLanguagePicker } from "@/components/auth/AuthLanguagePicker";
 import { SecondFactorStep } from "@/components/auth/SecondFactorStep";
@@ -47,7 +47,7 @@ export function LoginCodeStep({
     } catch (error) {
       // Back at the password form: this answer no longer matters.
       if (signal?.aborted) return;
-      const problemType = error instanceof V2ProblemError ? error.problemType : "";
+      const problemType = problemTypeOf(error);
       const reason =
         problemType === "challenge_invalid"
           ? t("web.auth.secondFactor.startAgain")

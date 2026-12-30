@@ -2,7 +2,7 @@
 // login page, the account Sign-in section and the device approval page.
 // The rules behind them are in docs/architecture/external-sign-in.md.
 
-import { V2ProblemError, v2ErrorText } from "@/api/v2/request";
+import { problemTypeOf, v2ErrorText } from "@/api/v2/request";
 import { t, type MessageKey } from "@/i18n";
 import { secondFactorUnavailableText } from "@/lib/secondFactor";
 
@@ -51,8 +51,9 @@ export function passwordRefusalText(problemType: string): string | null {
 
 /** Why the app sign-in page (/login/app) refused a password. */
 export function appPasswordRefusalText(error: unknown): string {
-  const type = error instanceof V2ProblemError ? error.problemType : "";
-  return passwordRefusalText(type) ?? v2ErrorText(error, t("web.auth.appSignIn.failed"));
+  return (
+    passwordRefusalText(problemTypeOf(error)) ?? v2ErrorText(error, t("web.auth.appSignIn.failed"))
+  );
 }
 
 // A linking flow's reasons, where the person was already signed in and

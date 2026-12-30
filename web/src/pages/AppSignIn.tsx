@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
-import { v2, V2ProblemError, v2ErrorText, type V2Result } from "@/api/v2/request";
+import { problemTypeOf, v2, V2ProblemError, v2ErrorText, type V2Result } from "@/api/v2/request";
 import { AuthCard } from "@/components/auth/AuthCard";
 import { SecondFactorStep } from "@/components/auth/SecondFactorStep";
 import { Button } from "@/components/ui/button";
@@ -26,9 +26,6 @@ type View =
       expiresAt?: string;
     }
   | { step: "done"; redirectUrl: string; canceled: boolean };
-
-const problemTypeOf = (error: unknown) =>
-  error instanceof V2ProblemError ? error.problemType : "";
 
 /** The code step, whose answers stop counting once it is left. */
 function AppCodeStep({
