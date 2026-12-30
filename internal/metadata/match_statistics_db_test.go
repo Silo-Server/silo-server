@@ -90,4 +90,24 @@ func TestMatchingRefreshesStatisticsDB(t *testing.T) {
 	if counted := countedAfterMatching(); counted < 20500 {
 		t.Errorf("Postgres counts %.0f titles after refilling freed space, want 20500", counted)
 	}
+
+	// A queue fills and drains all the time and stays small. Analyzing it for
+	// that would never end.
+	exec(`DELETE FROM media_items WHERE ctid <> (SELECT max(ctid) FROM media_items)`)
+	exec(`VACUUM ANALYZE media_items`)
+	analyzed := func() (count int) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT pg_stat_get_analyze_count('media_items'::regclass)`).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		return count
+	}
+	before := analyzed()
+	addTitles(300)
+	exec(`DELETE FROM media_items WHERE ctid <> (SELECT max(ctid) FROM media_items)`)
+	exec(`SELECT pg_stat_force_next_flush()`)
+	countedAfterMatching()
+	if after := analyzed(); after != before {
+		t.Errorf("matching analyzed a drained table %d times", after-before)
+	}
 }

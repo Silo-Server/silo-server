@@ -10,12 +10,13 @@ import (
 
 const (
 	scanStatisticsInterval = 2 * time.Second
-	// In a smaller table, or after fewer changes, a bad plan costs too little to
-	// matter.
-	scanStatisticsMinBytes   = 64 << 10
-	scanStatisticsMinChanges = 200
+	// In a smaller table a bad plan costs too little to matter.
+	scanStatisticsMinBytes = 64 << 10
+	scanStatisticsMinRows  = 200
 	// The scan waits for its last refresh, so slow storage must not hold it up.
 	scanStatisticsTimeout = 30 * time.Second
+	// Reading a table's size waits for a session that has it locked exclusively.
+	scanStatisticsReadTimeout = 5 * time.Second
 )
 
 // importTables are the tables scanning and matching fill and then look up or
@@ -76,25 +77,28 @@ func (r *FileRepository) RefreshStatistics(ctx context.Context, folderID int, st
 	}
 }
 
-// analyzeGrownTables analyzes the import tables that have doubled since Postgres
-// last counted them, smallest first. An import of any size then analyzes each a
-// handful of times, and adding a few files to a large library analyzes nothing.
+// analyzeGrownTables analyzes the import tables that have doubled in size or in
+// rows since Postgres last counted them, smallest first. An import of any size
+// then analyzes each a handful of times, and adding a few files to a large
+// library analyzes none.
 //
-// A table's size shows rows that sessions have yet to report as changes, so the
-// last burst of a pass counts. The changes show rows that went into space freed
-// by updates, where the size stays the same. A table another session is
-// vacuuming or analyzing is skipped.
+// The size includes rows that sessions have yet to report, so the last burst of
+// a pass counts. The rows cover space freed by updates, which an import can fill
+// without the table growing. A table another session is vacuuming or analyzing
+// is skipped.
 func (r *FileRepository) analyzeGrownTables(ctx context.Context) error {
+	readCtx, cancel := context.WithTimeout(ctx, scanStatisticsReadTimeout)
+	defer cancel()
 	var tables string
-	if err := r.pool.QueryRow(ctx, `
+	if err := r.pool.QueryRow(readCtx, `
 		SELECT coalesce(string_agg(name, ', ' ORDER BY size), '')
 		FROM unnest($1::text[]) name
 		JOIN pg_class ON oid = name::regclass
 		CROSS JOIN LATERAL pg_relation_size(oid) size
 		WHERE size >= $2
 			AND (size >= 2 * relpages::bigint * current_setting('block_size')::bigint
-				OR pg_stat_get_mod_since_analyze(oid) >= greatest(reltuples, $3))
-	`, importTables, scanStatisticsMinBytes, scanStatisticsMinChanges).Scan(&tables); err != nil {
+				OR pg_stat_get_live_tuples(oid) >= greatest(2 * reltuples, $3))
+	`, importTables, scanStatisticsMinBytes, scanStatisticsMinRows).Scan(&tables); err != nil {
 		return fmt.Errorf("reading the growth of import tables: %w", err)
 	}
 	if tables == "" {
