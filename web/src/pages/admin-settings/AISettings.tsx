@@ -13,9 +13,12 @@ import { SettingsSubheading } from "@/components/settings/SettingsSubheading";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCheckAdminSettingsConnection } from "@/hooks/queries/admin/settings";
+import { useAdminLibraries } from "@/hooks/queries/admin/libraries";
 import {
+  useAIProviderModels,
   useAIProviders,
   useRefreshAIProviders,
+  type AIModel,
   type AIProvider,
 } from "@/hooks/queries/admin/aiProviders";
 import { useDebounce } from "@/hooks/useDebounce";
@@ -125,6 +128,8 @@ interface AITestState {
   message: string;
   at: number;
   durationMs: number;
+  /** The tile's values the test ran with. */
+  tested?: string;
 }
 
 /** A passed test's message with how long ago it ran and how long it took. */
@@ -242,6 +247,31 @@ function PendingSaveNote({ dirty }: { dirty: boolean }) {
 // Model tiles
 // ---------------------------------------------------------------------------
 
+/**
+ * A model name without the parts a provider accepts but may not list: Gemini's
+ * `models/` prefix, Ollama's default tag and letter case, OpenRouter's routing
+ * suffixes, and a release date.
+ */
+function baseModelName(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/^models\//, "")
+    .replace(/:(latest|nitro|floor|exacto|online)$/, "")
+    .replace(/-(\d{8}|\d{4}-\d{2}-\d{2})$/, "");
+}
+
+/**
+ * Whether the provider's list shows that it lacks the model. A custom endpoint
+ * can serve names it doesn't list, such as Azure deployments and gateway
+ * routes, so its list proves nothing.
+ */
+function lacksModel(provider: AIProvider | undefined, models: AIModel[], name: string): boolean {
+  if (!provider || provider.type === "custom" || models.length === 0) return false;
+  const wanted = baseModelName(name);
+  return !models.some((model) => baseModelName(model.id) === wanted);
+}
+
 function TextModelTile({
   authMode,
   providerID,
@@ -309,16 +339,23 @@ function TextModelTile({
   // With Understory on offer, the text model writes recaps and answers questions too.
   const understoryOffered = useWatchCompanionCapability(true).data?.state === "available";
   const writesRecaps = understoryOffered && !understoryHasOwnModel;
+  const chatGPT = authMode === "chatgpt";
+  const provider = providers.find((candidate) => candidate.id === providerID);
+  const listing = useAIProviderModels(!chatGPT && provider ? provider.id : "");
+  const unlisted =
+    ready &&
+    !chatGPT &&
+    !listing.isError &&
+    listing.data?.success &&
+    lacksModel(provider, listing.data.models ?? [], chatModel);
   const failed = test != null && !test.ok;
   const state: ProviderTileState = expanded
     ? "editing"
-    : failed
+    : failed || (unlisted && !test?.ok)
       ? "error"
       : ready
         ? "connected"
         : "not_connected";
-  const chatGPT = authMode === "chatgpt";
-  const provider = providers.find((candidate) => candidate.id === providerID);
   const selected = chatGPT ? CHATGPT_PROVIDER : providerID;
   const supportsServiceTier = !chatGPT && provider?.type === "openai" && serviceTiers.length > 0;
   // A tier picked before switching to a provider or plan without tiers stays
@@ -338,7 +375,11 @@ function TextModelTile({
       logo={<Languages className="text-muted-foreground size-4" aria-hidden="true" />}
       state={state}
       statePill={
-        !expanded && ready && !test?.ok ? t("web.admin.settings.ai.tile.configured") : undefined
+        !expanded && ready && !test?.ok
+          ? unlisted
+            ? t("web.admin.settings.ai.tile.unlisted")
+            : t("web.admin.settings.ai.tile.configured")
+          : undefined
       }
       meta={
         expanded
@@ -396,6 +437,13 @@ function TextModelTile({
           providerID={provider ? providerID : ""}
           kind="chat"
           value={chatModel}
+          description={
+            unlisted && !test?.ok ? (
+              <SettingFieldStatus tone="warn">
+                {t("web.admin.settings.ai.modelField.unlisted")}
+              </SettingFieldStatus>
+            ) : undefined
+          }
           onChange={(next) => onChange("ai.chat_model", next)}
           placeholder={TEXT_MODEL_PLACEHOLDER}
         />
@@ -640,6 +688,10 @@ export default function AISettings() {
   const capabilities = useAdminAICapabilities(capabilityModel);
   const chatGPTSupported = capabilities.data?.chatgpt_sign_in === true;
   const providerList = useAIProviders();
+  const libraries = useAdminLibraries();
+  const autoTranslateCount = libraries.data?.filter(
+    (library) => library.auto_translate_metadata,
+  ).length;
   const refreshProviders = useRefreshAIProviders();
   const connection = useChatGPTStatus(false, authMode === "chatgpt" || chatGPTSupported);
   const authenticatedAccount = connection.data?.accounts.find(
@@ -747,6 +799,13 @@ export default function AISettings() {
     capabilities.isSuccess &&
     !!capabilities.data &&
     !capabilities.data.reasoning_levels.includes(reasoningEffort);
+  // A result shows only beside the values it tested: one that arrives late can
+  // be for a provider, model or address that has changed since.
+  const textTested = [
+    ...TEXT_AI_KEYS.map((key) => form.getValue(key)),
+    currentModel,
+    providers.find((provider) => provider.id === textProviderID)?.base_url,
+  ].join("\u0000");
   const textDirty = TEXT_AI_KEYS.some((key) => form.isDirty(key));
   const speechDirty = SPEECH_AI_KEYS.some((key) => form.isDirty(key));
   const advancedChangedCount = AI_ADVANCED_KEYS.filter((key) => form.isDirty(key)).length;
@@ -808,6 +867,7 @@ export default function AISettings() {
         message: result.message,
         at: Date.now(),
         durationMs: Date.now() - started,
+        tested: textTested,
       });
     } catch (error) {
       if (!isCapturedProfileAuthorityActive(authority)) return;
@@ -817,6 +877,7 @@ export default function AISettings() {
           error instanceof Error ? error.message : t("web.admin.settings.ai.page.textCheckFailed"),
         at: Date.now(),
         durationMs: Date.now() - started,
+        tested: textTested,
       });
     } finally {
       if (authMode === "chatgpt" && isCapturedProfileAuthorityActive(authority)) {
@@ -971,7 +1032,7 @@ export default function AISettings() {
               onSettingsTransitionStarted={form.beginSettingsTransition}
               onTest={() => void checkTextConnection()}
               isTesting={textCheck.isPending}
-              test={textResult}
+              test={textResult?.tested === textTested ? textResult : undefined}
               // A staged edit forces its tile open: the save bar must never
               // block on a field the admin cannot see.
               expanded={expandedTile === "text" || textDirty}
@@ -1051,7 +1112,18 @@ export default function AISettings() {
           type="toggle"
           value={value("metadata_ai.enabled", "false")}
           onChange={(next) => setValue("metadata_ai.enabled", next)}
-          description={t("web.admin.settings.ai.features.translateDescriptionsDescription")}
+          description={
+            <>
+              {t("web.admin.settings.ai.features.translateDescriptionsDescription")}{" "}
+              {libraries.isError
+                ? t("web.admin.dashboard.widgets.libraries.loadFailed")
+                : autoTranslateCount != null &&
+                  t("web.admin.settings.ai.features.autoTranslateCount", {
+                    count: autoTranslateCount,
+                    count_text: autoTranslateCount,
+                  })}
+            </>
+          }
           disabled={!textReady && !descriptionEnabled}
           status={
             textReady ? undefined : (

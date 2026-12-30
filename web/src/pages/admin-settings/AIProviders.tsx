@@ -648,6 +648,9 @@ function ProviderPanel({
           </div>
         </SettingFieldRow>
       ) : null}
+      <p className="text-muted-foreground mt-2 text-xs">
+        {t("web.admin.settings.ai.providers.testHelp")}
+      </p>
       <ProviderPanelActions test={test}>
         {onBack ? (
           <Button type="button" size="sm" variant="outline" onClick={onBack} disabled={busy}>

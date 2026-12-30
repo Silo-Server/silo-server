@@ -100,7 +100,7 @@ function RecSettingField({
   if (type === "toggle") {
     const checked = serverValue === "true";
     return (
-      <div className="flex items-center justify-between py-3">
+      <div className="flex items-center justify-between gap-4 py-3">
         <div className="space-y-0.5">
           <Label htmlFor={key} className="text-sm font-medium">
             {label}
@@ -231,9 +231,8 @@ function RecSettingField({
         }}
         disabled={isPending}
         className="max-w-md"
-        placeholder={hint}
       />
-      {hint && type === "duration" && <p className="text-muted-foreground text-xs">{hint}</p>}
+      {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
     </div>
   );
 }
