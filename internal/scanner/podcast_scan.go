@@ -399,17 +399,7 @@ func (s *Scanner) writePodcastShow(ctx context.Context, folder *models.MediaFold
 	); err != nil {
 		return "", fmt.Errorf("lock podcast show %s: %w", folderPath, err)
 	}
-	if len(parsed.Rejected) > 0 {
-		// Another file could take over the episode of one that broke later.
-		var cataloged bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_files WHERE file_path = ANY($1))`,
-			parsed.Rejected).Scan(&cataloged); err != nil {
-			return "", fmt.Errorf("check rejected episodes of %s: %w", folderPath, err)
-		}
-		if cataloged {
-			return "", fmt.Errorf("ffprobe rejected a cataloged episode of %s", folderPath)
-		}
-	}
+
 	showContentID, created, err := s.findOrCreatePodcastShowTx(ctx, tx, folder.ID, folderPath, parsed)
 	if err != nil {
 		return "", fmt.Errorf("upsert podcast item: %w", err)
@@ -768,6 +758,13 @@ func (s *Scanner) upsertPodcastEpisodesAndFiles(
 		files = append(files, mf)
 	}
 
+	if !show.complete(folderPath) {
+		// Without its time a file never matches the disk, so the next scan
+		// reads the show again.
+		for i := range files {
+			files[i].FileModifiedAt = nil
+		}
+	}
 	if err := s.fileRepo.UpsertBatchTx(ctx, tx, files); err != nil {
 		return fmt.Errorf("upsert media files for %s: %w", folderPath, err)
 	}

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"time"
 
@@ -21,9 +22,20 @@ type parsedPodcastShow struct {
 	Author   string
 	Year     int
 	Episodes []parsedPodcastEpisode
-	// Rejected are the files FFprobe refused. The rest is what the folder
-	// would give without them.
-	Rejected []string
+
+	// files is the listing the show was read from, under rules. partial is set
+	// when one of them was still being written.
+	files   []string
+	rules   []ignoreRules
+	partial bool
+}
+
+// complete reports whether the show was read from exactly the files its folder
+// holds now. Episode numbers and the show's title go by the listing, so a later
+// scan must read a show written from any other listing again.
+func (p *parsedPodcastShow) complete(folderPath string) bool {
+	files, err := listPodcastShowAudioFiles(folderPath, p.rules)
+	return !p.partial && err == nil && slices.Equal(files, p.files)
 }
 
 type parsedPodcastEpisode struct {
@@ -55,8 +67,8 @@ func parsePodcastShow(ctx context.Context, ffprobePath string, folderPath string
 		return nil, err
 	}
 
-	show := &parsedPodcastShow{}
-	var skipped error
+	show := &parsedPodcastShow{files: audioFiles, rules: inheritedRules}
+	var changing error
 	for idx, path := range audioFiles {
 		probed, info, err := probeStablePodcastFile(ctx, ffprobePath, path)
 		if errors.Is(err, errPodcastFileChanging) {
@@ -66,15 +78,8 @@ func parsePodcastShow(ctx context.Context, ffprobePath string, folderPath string
 			slog.WarnContext(ctx, "podcast scan: episode still changing; skipping it until the next scan", "component", "scanner",
 				"path", path,
 			)
-			skipped = err
-			continue
-		}
-		if IsProbeRejection(ctx, path, err) {
-			slog.WarnContext(ctx, "podcast scan: ffprobe rejected an episode", "component", "scanner",
-				"path", path, "error", err,
-			)
-			show.Rejected = append(show.Rejected, path)
-			skipped = err
+			changing = err
+			show.partial = true
 			continue
 		}
 		if err != nil {
@@ -92,14 +97,11 @@ func parsePodcastShow(ctx context.Context, ffprobePath string, folderPath string
 		}
 		stem := filepath.Base(path)
 		stem = stem[:len(stem)-len(filepath.Ext(stem))]
-		track := parseTrackNumber(tags["track"])
-		if track <= 0 {
-			// An episode's ID, and with it playback progress, goes by its
-			// number. This one would change once the rejected file is gone.
-			if len(show.Rejected) > 0 {
-				return nil, fmt.Errorf("%s has no track number and follows an episode ffprobe rejected", path)
+		track := idx + 1
+		if t := tags["track"]; t != "" {
+			if parsed := parseTrackNumber(t); parsed > 0 {
+				track = parsed
 			}
-			track = idx + 1
 		}
 		show.Episodes = append(show.Episodes, parsedPodcastEpisode{
 			Path:    path,
@@ -110,8 +112,8 @@ func parsePodcastShow(ctx context.Context, ffprobePath string, folderPath string
 			ModTime: normalizeFileModifiedAt(info.ModTime()),
 		})
 	}
-	if len(show.Episodes) == 0 && skipped != nil {
-		return nil, skipped
+	if len(show.Episodes) == 0 && changing != nil {
+		return nil, changing
 	}
 	return show, nil
 }

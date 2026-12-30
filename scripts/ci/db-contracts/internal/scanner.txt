@@ -32,6 +32,8 @@
 
 # An unchanged podcast show starts no FFprobe.
 ./internal/scanner TestPodcastRescanProbesOnlyChangedShowsDB
+# A show written from an outdated listing can keep wrong episode numbers for good.
+./internal/scanner TestPodcastShowWrittenFromOldListingIsReadAgainDB
 
 # A failed probe does not let an older full scan hide a file that is there.
 ./internal/scanner TestFailedProbeKeepsFileFromOlderFullScanDB
