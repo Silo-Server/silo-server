@@ -60,9 +60,16 @@ func newClientPool() *clientPool {
 
 // makeClients makes a source's clients under policy. A tuner's policy has
 // DeviceHost set, which holds every connection, the first and each
-// redirect's, to the device.
+// redirect's, to the device. Only a playlist's channels may be redirected
+// from https to http (livetv.StreamClient).
 func makeClients(policy livetv.AddressPolicy, documentTimeout time.Duration) clients {
-	return clients{document: oneShot(livetv.GuardedClient(policy, documentTimeout)), stream: livetv.GuardedClient(policy, 0)}
+	c := clients{document: oneShot(livetv.GuardedClient(policy, documentTimeout))}
+	if policy.DeviceHost != "" {
+		c.stream = livetv.GuardedClient(policy, 0)
+	} else {
+		c.stream = livetv.StreamClient(policy)
+	}
+	return c
 }
 
 // oneShot makes every request of the client close its connection after its

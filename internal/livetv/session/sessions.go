@@ -364,20 +364,22 @@ func (s *Service) current(ctx context.Context, session livetv.Session) livetv.Se
 	}
 	state := livetv.SessionReady
 	select {
-	case <-rendition.Ready():
+	case <-session.BeginsOn(rendition):
 	default:
 		state = livetv.SessionStarting
 	}
 	if ingest, known := hub.SessionState(session.ID); known && state == livetv.SessionReady {
 		state = sessionState(ingest)
 	}
+	// The viewer can be on another output than they began on.
+	session.InParts = session.Quick && livetv.InParts(rendition)
 	session.State, session.Inventory = state, rendition.Inventory()
 	if report, known := hub.SessionReport(session.ID); known {
 		session.Playback = &report
 	}
 	_, session.NotGivenHEVC = hub.SessionOutput(session.ID)
 	if state != livetv.SessionStarting {
-		if playlist, err := session.Playlist(ctx, rendition, rendition.Epoch()); err == nil {
+		if playlist, err := session.Playlist(ctx, rendition, rendition.Epoch(), livetv.Await{}); err == nil {
 			session.WindowStart, session.LiveEdge = playlist.WindowStart, playlist.LiveEdge
 			session.StartOffset = playlist.StartOffset
 		}
@@ -404,6 +406,36 @@ func (s *Service) Get(ctx context.Context, viewer livetv.Viewer, id string) (liv
 		return livetv.Session{}, err
 	}
 	return s.current(ctx, session), nil
+}
+
+// maxWaiting is how many reads of a session wait for its start at once: a player has
+// one, and another when it asks anew. One more is answered as it is.
+const maxWaiting = 4
+
+// Settled is livetv.Sessions.Settled.
+func (s *Service) Settled(ctx context.Context, viewer livetv.Viewer, id string, wait time.Duration) (livetv.Session, error) {
+	session, err := s.Get(ctx, viewer, id)
+	if err != nil || session.State != livetv.SessionStarting {
+		return session, err
+	}
+	t := s.onItsWay(id)
+	if t == nil {
+		// It has come to something since, or it starts on another server.
+		return s.Get(ctx, viewer, id)
+	}
+	defer t.waiting.Add(-1)
+	if t.waiting.Add(1) > maxWaiting {
+		return session, nil
+	}
+	enough := time.NewTimer(min(wait, livetv.MaxSettleWait))
+	defer enough.Stop()
+	select {
+	case <-t.done:
+	case <-enough.C:
+	case <-ctx.Done():
+		return livetv.Session{}, ctx.Err()
+	}
+	return s.Get(ctx, viewer, id)
 }
 
 // Heartbeat extends the viewer's session and answers it as it is now. An
@@ -467,7 +499,7 @@ func (s *Service) Heartbeat(ctx context.Context, viewer livetv.Viewer, id string
 		if fresh.Playback != nil {
 			held.Playback = fresh.Playback
 		}
-		held.NotGivenHEVC = fresh.NotGivenHEVC
+		held.InParts, held.NotGivenHEVC = fresh.InParts, fresh.NotGivenHEVC
 		settleCharge(hub, held)
 		program := held.ProgramID
 		if admitted != nil {

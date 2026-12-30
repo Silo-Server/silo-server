@@ -545,7 +545,8 @@ func (s *System) PurgeProfile(ctx context.Context, userID int, profileID string)
 //   - already-seeded libraries are skipped: availability there is owned by
 //     the scan-end detector, and a silent (emitEvents=false) insert racing an
 //     in-flight scan would permanently suppress the claimed episode's release
-//     event;
+//     event. So are libraries whose first full scan has ended, marked or not:
+//     the next scan still tells their new titles from their old ones;
 //   - never-fully-scanned libraries are skipped: their catalog is empty or
 //     partial, so seed-marking them now would make the first real scan emit
 //     release events for the entire back catalog. The detector writes their
@@ -586,6 +587,7 @@ func (s *System) SeedAvailability(ctx context.Context, progress func(percent int
 			FROM media_folders mf
 			WHERE mf.last_scanned_at IS NOT NULL
 			  AND NOT EXISTS (`+pass.seedCondition+`)
+			  AND NOT EXISTS (SELECT 1 FROM notification_first_scans fs WHERE fs.library_id = mf.id)
 			ORDER BY mf.id`)
 		if err != nil {
 			return fmt.Errorf("list libraries: %w", err)

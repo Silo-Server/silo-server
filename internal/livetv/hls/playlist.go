@@ -33,6 +33,18 @@ type segment struct {
 	start float64
 	// as is how the segment's tracks are served, in an H.265 copy.
 	as servedTracks
+	// parts are the pieces it came in, where a cutter made it: none when it is too short
+	// for one. They begin with its lead, which size and duration are without.
+	parts []part
+	lead  lead
+	// tail is what a run left of a segment that players had parts of, or its last one when
+	// that is longer than the epoch's target duration. Only players that take parts are given it.
+	tail bool
+	// shorts is how many before it in the epoch were too short for a part, and tails how
+	// many were a tail.
+	shorts, tails int64
+	// counts are where its packets leave off, for the next to go on from.
+	counts packetCounts
 }
 
 // date is the wall clock at the segment's first picture.
@@ -47,6 +59,9 @@ func (s segment) date() time.Time {
 func (s segment) mp4() bool { return strings.HasSuffix(s.name, ".m4s") }
 
 func (s segment) end() time.Time { return s.date().Add(seconds(s.duration)) }
+
+// onDisk is how large its file is, with what that begins with for players of parts.
+func (s segment) onDisk() int64 { return s.lead.bytes + s.size }
 
 // rounded is the length a target duration must allow for (RFC 8216, 4.3.3.1).
 func (s segment) rounded() int { return int(math.Round(s.duration)) }
@@ -93,6 +108,8 @@ func parseFFmpegPlaylist(r io.Reader) []segment {
 	return out
 }
 
+const targetTag = "#EXT-X-TARGETDURATION:"
+
 // renderPlaylist writes a live media playlist of segs, which are in order.
 // targetSeconds is the epoch's target duration: it never shrinks within an
 // epoch, so a player never sees it change downwards. start is how far from
@@ -113,28 +130,36 @@ func renderPlaylist(segs []segment, targetSeconds int, start time.Duration) []by
 		version, decimals = 7, 6
 	}
 	fmt.Fprintf(&b, "#EXTM3U\n#EXT-X-VERSION:%d\n", version)
-	fmt.Fprintf(&b, "#EXT-X-TARGETDURATION:%d\n", targetSeconds)
+	fmt.Fprintf(&b, "%s%d\n", targetTag, targetSeconds)
 	if start > 0 {
 		fmt.Fprintf(&b, "#EXT-X-START:TIME-OFFSET=-%.1f\n", start.Seconds())
 	}
+	var splice int64
 	if len(segs) > 0 {
-		fmt.Fprintf(&b, "#EXT-X-MEDIA-SEQUENCE:%d\n", segs[0].seq)
-		if segs[0].splice > 0 {
+		fmt.Fprintf(&b, "#EXT-X-MEDIA-SEQUENCE:%d\n", segs[0].seq-segs[0].tails)
+		if splice = segs[0].splice; splice > 0 {
 			// The discontinuities that left the playlist, the first
 			// segment's own among them.
-			fmt.Fprintf(&b, "#EXT-X-DISCONTINUITY-SEQUENCE:%d\n", segs[0].splice)
+			fmt.Fprintf(&b, "#EXT-X-DISCONTINUITY-SEQUENCE:%d\n", splice)
 		}
 	}
 	for i, s := range segs {
-		if i > 0 && s.splice != segs[i-1].splice {
-			b.WriteString("#EXT-X-DISCONTINUITY\n")
-		}
+		writeSplices(&b, splice, s.splice)
+		splice = s.splice
 		if s.mp4() && (i == 0 || s.run != segs[i-1].run) {
 			fmt.Fprintf(&b, "#EXT-X-MAP:URI=%q\n", initName(s.run.number))
 		}
 		fmt.Fprintf(&b, "#EXTINF:%.*f,\n%s\n", decimals, s.duration, s.name)
 	}
 	return b.Bytes()
+}
+
+// writeSplices writes the discontinuities between two segments: more than one when all of
+// a run's is left out between them.
+func writeSplices(b *bytes.Buffer, from, to int64) {
+	for ; from < to; from++ {
+		b.WriteString("#EXT-X-DISCONTINUITY\n")
+	}
 }
 
 // startOffset is the start position of a playlist of segs whose epoch holds

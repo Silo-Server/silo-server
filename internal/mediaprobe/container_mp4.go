@@ -44,6 +44,7 @@ type mp4ProbeTrack struct {
 	forced, hearingImpaired   bool
 	chapterSamples            []mp4ChapterSample
 	hasCompositionTimes       bool
+	skipsFirst                bool // FFmpeg may not decode the first sample.
 	eac3Offsets               []int64
 	firstEAC3                 []byte
 }
@@ -226,7 +227,7 @@ func (file mp4ProbeFile) movieTracks(ctx context.Context) ([]mp4ProbeTrack, []by
 				return false
 			}
 			udta = body
-		case "free":
+		case "free", "iods": // FFmpeg skips the object descriptor MP4Box writes.
 		default: // Includes mvex, compressed movies and alternate metadata.
 			return false
 		}
@@ -705,7 +706,11 @@ func (f mp4ProbeFile) audioStream(entry string, b []byte, t mp4ProbeTrack) (Stre
 		s, ok = ac3Sample(f.reader, t.first)
 		ok = ok && matchesAC3Box(config, s)
 	case mp4AAC:
-		s, ok = aacConfig(config)
+		first := t.first
+		if t.skipsFirst {
+			first = byteSpan{}
+		}
+		s, ok = aacStream(f.reader, first, config)
 	case mp4Opus:
 		s, ok = mp4OpusStream(config)
 	case mp4FLAC:
