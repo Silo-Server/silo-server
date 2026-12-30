@@ -472,22 +472,13 @@ func mapSectionOverride(ctx context.Context, tx pgx.Tx, target userdata.Target, 
 		if ok {
 			o.Lock = &lock
 		}
-		// A frozen row keeps its id (mapSectionFreeze), also when the server
-		// has a new row like it.
-		if freeze != nil {
-			rows := freeze.Pages[sectionPage{e.Scope, e.Library}.freezeKey()]
-			i := slices.IndexFunc(rows, func(row userstore.FrozenSection) bool { return row.ID == e.Section.ID })
-			frozen := i >= 0
-			if frozen && !ok {
-				// The frozen row may have no counterpart either.
-				if _, frozen, err = remapConfig(ctx, string(rows[i].Config), target); err != nil {
-					return userstore.SectionOverride{}, page, false, err
-				}
-			}
-			if frozen {
-				o.SectionID = e.Section.ID
-				return o, page, true, nil
-			}
+		frozen, err := keepsFrozenRow(ctx, target, e, freeze, ok)
+		if err != nil {
+			return userstore.SectionOverride{}, page, false, err
+		}
+		if frozen {
+			o.SectionID = e.Section.ID
+			return o, page, true, nil
 		}
 	}
 	id, err := localSection(ctx, tx, target, page, *e.Section)
@@ -506,6 +497,23 @@ func mapSectionOverride(ctx context.Context, tx pgx.Tx, target userdata.Target, 
 		return userstore.SectionOverride{}, page, false, nil
 	}
 	return o, page, true, nil
+}
+
+// keepsFrozenRow reports whether the override's row is one the restored freeze
+// holds. Such a row keeps its id (mapSectionFreeze), also when the server has a
+// new row like it. When the lock was dropped, the frozen row may have no
+// counterpart here either, and then it does not count.
+func keepsFrozenRow(ctx context.Context, target userdata.Target, e sectionOverrideEntry, freeze *userstore.SectionFreeze, lockKept bool) (bool, error) {
+	if freeze == nil {
+		return false, nil
+	}
+	rows := freeze.Pages[sectionPage{e.Scope, e.Library}.freezeKey()]
+	i := slices.IndexFunc(rows, func(row userstore.FrozenSection) bool { return row.ID == e.Section.ID })
+	if i < 0 || lockKept {
+		return i >= 0, nil
+	}
+	_, ok, err := remapConfig(ctx, string(rows[i].Config), target)
+	return ok, err
 }
 
 // remapLock maps what the server's row behind a lock names, as remapConfig.
