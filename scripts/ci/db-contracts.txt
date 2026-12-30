@@ -1054,6 +1054,7 @@
 ./internal/database TestStartupMigrationSequenceDB
 ./internal/database TestStartupMigrationsSerializeServersDB
 ./internal/database TestStartupMigrationsStopWhenALockSessionEndsDB
+./internal/database TestBusyEpisodeSortStartupDB
 ./cmd/silo TestBeforeMigrateBackupOnAnOldSchemaDB
 ./internal/backup TestBeforeUpgradeFailsClosedOrSkipsDB
 ./internal/backup TestBeforeUpgradeRetriesDB

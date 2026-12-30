@@ -35,7 +35,7 @@ type migrationStepper interface {
 // Long data migrations written in Go should also log their own batch progress
 // (rows done, and the total when known), as the subtitle language backfill
 // does: the heartbeat can only report elapsed time.
-func applyMigrationsLogged(ctx context.Context, runner migrationStepper, logger *slog.Logger, heartbeat time.Duration, deferBusySort bool) error {
+func applyMigrationsLogged(ctx context.Context, runner migrationStepper, logger *slog.Logger, heartbeat time.Duration, deferBusyStartup bool) error {
 	logger.InfoContext(ctx, "checking database migration status")
 	stop := startMigrationHeartbeat(heartbeat, func(elapsed string) {
 		logger.InfoContext(ctx, "database migration status check still running", "elapsed", elapsed)
@@ -87,18 +87,20 @@ func applyMigrationsLogged(ctx context.Context, runner migrationStepper, logger 
 				"elapsed", elapsed)
 		})
 		stepCtx := ctx
-		if deferBusySort && next.Version == episodeSortIndexesVersion {
-			stepCtx = context.WithValue(ctx, deferEpisodeIndexesKey{}, true)
+		if deferBusyStartup && isDeferrableIndexMigration(next.Version) {
+			stepCtx = context.WithValue(ctx, deferBusyIndexKey{}, true)
 		}
 		result, err := runner.ApplyVersion(stepCtx, next.Version, true)
-		for !deferBusySort && next.Version == episodeSortKeysVersion && ctx.Err() == nil && episodeSortBusy(next.Version, err) {
+		for !deferBusyStartup && next.Version == episodeSortKeysVersion && ctx.Err() == nil && startupMigrationBusy(next.Version, err) {
 			// Explicit migrations keep waiting within the configured budget.
 			result, err = runner.ApplyVersion(ctx, next.Version, true)
 		}
 		stop()
-		if deferBusySort && ctx.Err() == nil && episodeSortBusy(next.Version, err) {
-			keysDeferred = next.Version == episodeSortKeysVersion
-			logger.WarnContext(ctx, "episode sorting upgrade deferred because the catalog is busy; retry on the next startup or with --migrate-only",
+		if deferBusyStartup && ctx.Err() == nil && startupMigrationBusy(next.Version, err) {
+			if next.Version == episodeSortKeysVersion {
+				keysDeferred = true
+			}
+			logger.WarnContext(ctx, "database upgrade deferred because the catalog is busy; retry on the next startup or with --migrate-only",
 				"version", next.Version)
 			continue
 		}
