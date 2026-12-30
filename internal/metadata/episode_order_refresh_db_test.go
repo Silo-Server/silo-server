@@ -61,6 +61,7 @@ func TestOnDemandSeriesRefreshEpisodeWritesDB(t *testing.T) {
 		conflicts     int
 		priorSuccess  bool
 		forceFallback bool
+		french        bool
 	}{
 		{name: "all conflict", episodes: 2, conflicts: 2},
 		{name: "prior success", episodes: 2, conflicts: 2, priorSuccess: true},
@@ -68,6 +69,8 @@ func TestOnDemandSeriesRefreshEpisodeWritesDB(t *testing.T) {
 		{name: "fallback recovers", episodes: 2, forceFallback: true},
 		{name: "bulk succeeds", episodes: 2},
 		{name: "season only"},
+		{name: "second language fails", episodes: 2, conflicts: 2, priorSuccess: true, french: true},
+		{name: "second language partially succeeds", episodes: 2, conflicts: 1, french: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
@@ -94,11 +97,27 @@ func TestOnDemandSeriesRefreshEpisodeWritesDB(t *testing.T) {
 			if tc.forceFallback {
 				f.service.episodeRepo = singleEpisodeFallbackRepo{f.episodes}
 			}
+			episodeLanguage := "en"
+			if tc.french {
+				// The canonical English pass writes only a season. The French
+				// library supplies the episodes on the second pass.
+				folder := addToLibrary(t, pool, target, "", 1, true)
+				if _, err := pool.Exec(ctx, `UPDATE media_folders SET metadata_language = 'fr' WHERE id = $1`, folder); err != nil {
+					t.Fatal(err)
+				}
+				episodeLanguage = "fr"
+			}
 			f.service.staticProviders = []Provider{&languageTextProvider{
 				slug: "tvdb", types: []string{"series"},
-				items:    map[string]*MetadataResult{"en": {Title: "Target show", ProviderIDs: map[string]string{"tvdb": id}}},
-				seasons:  map[string][]SeasonResult{"en": {{SeasonNumber: 1, Title: "Season 1"}}},
-				episodes: map[string][]EpisodeResult{"en": incoming},
+				items: map[string]*MetadataResult{
+					"en": {Title: "Target show", ProviderIDs: map[string]string{"tvdb": id}},
+					"fr": {Title: "Série", ProviderIDs: map[string]string{"tvdb": id}},
+				},
+				seasons: map[string][]SeasonResult{
+					"en": {{SeasonNumber: 1, Title: "Season 1"}},
+					"fr": {{SeasonNumber: 1, Title: "Saison 1"}},
+				},
+				episodes: map[string][]EpisodeResult{episodeLanguage: incoming},
 			}}
 			var priorSuccess *time.Time
 			if tc.priorSuccess {

@@ -1020,6 +1020,9 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 		}
 	}
 
+	// The item has one refresh record across all languages. A later pass
+	// can fail after an earlier one wrote the series or its seasons.
+	s.syncProcessedItemDebt(ctx, caller.ContentID, &final)
 	s.maybeAutoTranslate(ctx, folderID, final.ContentID)
 
 	return &final, nil
@@ -1698,7 +1701,11 @@ func (s *MetadataService) ProcessWithProviders(ctx context.Context, req ProcessR
 	if err != nil {
 		return nil, err
 	}
-	return s.processInternal(ctx, req, func(string) ([]Provider, error) { return chain, nil })
+	result, err := s.processInternal(ctx, req, func(string) ([]Provider, error) { return chain, nil })
+	if err == nil {
+		s.syncProcessedItemDebt(ctx, req.ContentID, result)
+	}
+	return result, err
 }
 
 func (s *MetadataService) prepareProcessRequest(ctx context.Context, req ProcessRequest) (ProcessRequest, error) {
@@ -3073,26 +3080,29 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		}
 		upsertStaleProviderIDValues(ctx, s.staleIDRepo, followUpContentID, staleValues)
 	}
-	if result != nil && strings.TrimSpace(result.ContentID) != "" {
-		syncCtx := ctx
-		// A claimed item merged into another one hands its counted attempt to
-		// the item it became. The merge keeps the higher attempt count of the
-		// two rows, so a merge into a row already at or past the terminal count
-		// can repeat the notice or miss it; it changes no scheduling.
-		if result.ContentID != req.ContentID && refreshAttemptCounted(ctx, RefreshTargetItem, req.ContentID) {
-			syncCtx = withCountedRefreshAttempt(ctx, RefreshTargetItem, result.ContentID)
-		}
-		if syncErr := s.syncRefreshedTargetDebt(syncCtx, RefreshTargetItem, result.ContentID); syncErr != nil {
-			slog.WarnContext(ctx, "metadata: failed to sync refresh debt after successful metadata refresh", "component", "metadata",
-				"content_id", result.ContentID,
-				"error", syncErr)
-		}
-	}
 
 	if result != nil {
 		result.Decision = matchDecision
 	}
 	return result, nil
+}
+
+func (s *MetadataService) syncProcessedItemDebt(ctx context.Context, requestedID string, result *ProcessResult) {
+	if result == nil || strings.TrimSpace(result.ContentID) == "" {
+		return
+	}
+	// A claimed item merged into another one hands its counted attempt to
+	// the item it became. The merge keeps the higher attempt count of the
+	// two rows, so a merge into a row already at or past the terminal count
+	// can repeat the notice or miss it. Scheduling stays the same.
+	if result.ContentID != requestedID && refreshAttemptCounted(ctx, RefreshTargetItem, requestedID) {
+		ctx = withCountedRefreshAttempt(ctx, RefreshTargetItem, result.ContentID)
+	}
+	if err := s.syncRefreshedTargetDebt(ctx, RefreshTargetItem, result.ContentID); err != nil {
+		slog.WarnContext(ctx, "metadata: failed to sync refresh debt after successful metadata refresh", "component", "metadata",
+			"content_id", result.ContentID,
+			"error", err)
+	}
 }
 
 func buildMatchDecision(hints *MatchHints, candidates []MatchCandidate, winner *MatchCandidate, matched bool, providerErrors []error) *MatchDecision {
