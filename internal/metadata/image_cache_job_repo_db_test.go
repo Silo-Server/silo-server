@@ -201,3 +201,42 @@ func TestImageCacheRefreshAfterCleanupDB(t *testing.T) {
 		t.Errorf("%d of 4 repairs match the job a refresh queues", sameAsRefresh)
 	}
 }
+
+// Artwork that waits for storage is due again after minutes. A manual refresh
+// that took it each time would last as long as the outage, and hold every other
+// admin job of its server.
+func TestManualRefreshTriesWaitingArtworkOnceDB(t *testing.T) {
+	pool := imageCacheQueueTestPool(t)
+	ctx := t.Context()
+	jobs := NewImageCacheJobRepository(pool)
+	id := fmt.Sprintf("series:storage-down-%d", time.Now().UnixNano())
+	cleanupLocalArtworkJobs(t, pool, id)
+	if err := jobs.Enqueue(ctx, EnqueueImageCacheJobInput{
+		TargetType: ImageCacheTargetItem, TargetContentID: id, SeriesID: id, ProviderID: "tmdb", ProviderContentID: "1",
+		ContentType: "series", ImageType: ImageCacheImagePoster, SourcePath: "tmdb://poster/a.jpg",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	claim := func() int {
+		t.Helper()
+		claimed, err := jobs.claimDueForTarget(ctx, "refresh", id, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, job := range claimed {
+			// No delay: the job is due again at once.
+			if err := jobs.DeferClaimed(ctx, job.ID, "refresh", errArtworkStorageDown.Error(), 0, 0); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return len(claimed)
+	}
+	for refresh := range 2 {
+		if err := jobs.retryTargetNow(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+		if first, again := claim(), claim(); first != 1 || again != 0 {
+			t.Fatalf("refresh %d claimed the waiting job %d times, then %d; want one try", refresh, first, again)
+		}
+	}
+}
