@@ -34,10 +34,10 @@ func TestItemChangeQueueKeepsItsPlanDB(t *testing.T) {
 			t.Fatalf("%s: %v", sql, err)
 		}
 	}
-	const queue = `SELECT public.catalog_item_change_queue('added', ARRAY['item-change-plan'], NULL, ARRAY[1])`
+	const queue = `SELECT public.catalog_item_change_queue('added', ARRAY['item-change-plan', NULL], ARRAY[NULL, 'item-change-plan'], ARRAY[1, 1])`
 	wholeTableReads := func() (n int) {
 		t.Helper()
-		if err := tx.QueryRow(ctx, `SELECT seq_scan FROM pg_stat_xact_user_tables WHERE relid = 'public.media_items'::regclass`).Scan(&n); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT sum(seq_scan) FROM pg_stat_xact_user_tables WHERE relid IN ('public.media_items'::regclass, 'public.episodes'::regclass)`).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
@@ -64,7 +64,7 @@ func TestItemChangeQueueKeepsItsPlanDB(t *testing.T) {
 			exec(queue)
 		}
 		if wholeTableReads() != before {
-			t.Fatal("queuing one change read all of media_items")
+			t.Fatal("queuing one change read all of media_items or episodes")
 		}
 		// Now a new plan has to read the whole table. A kept one still finds the
 		// item by its key.
@@ -84,8 +84,9 @@ func TestItemChangeQueueKeepsItsPlanDB(t *testing.T) {
 	}
 }
 
-// A plan made while the catalog is empty stays until the next ANALYZE. It has
-// to look items and episodes up by ID, not walk an index for each of them.
+// A plan made while the catalog is empty stays until the next ANALYZE. Every
+// index looks equally cheap then, and one that doesn't start with content_id is
+// read whole for each lookup once the catalog has grown.
 func TestItemChangeQueuePlanFromAnEmptyCatalogDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -108,35 +109,40 @@ func TestItemChangeQueuePlanFromAnEmptyCatalogDB(t *testing.T) {
 			t.Fatalf("%s: %v", sql, err)
 		}
 	}
+	const calls = 8 // Postgres considers keeping a plan after five.
+	queue := func() {
+		t.Helper()
+		for range calls {
+			exec(`SELECT public.catalog_item_change_queue('added', ARRAY['queue-plan-show', NULL], ARRAY[NULL, 'queue-plan-episode'], ARRAY[1, 1])`)
+		}
+	}
 	// Rolled back with everything else.
 	exec(`TRUNCATE media_items, episodes CASCADE`)
 	exec(`ANALYZE media_items, episodes`)
-	queue := func(n int) {
-		t.Helper()
-		exec(fmt.Sprintf(`DO $$ BEGIN FOR i IN 1..%d LOOP
-			PERFORM public.catalog_item_change_queue('added', ARRAY['queue-plan-' || i], NULL, ARRAY[1]);
-			PERFORM public.catalog_item_change_queue('added', NULL, ARRAY['queue-plan-' || i], ARRAY[1]);
-		END LOOP; END $$`, n))
-	}
-	indexEntries := func() (n int) {
-		t.Helper()
-		if err := tx.QueryRow(ctx, `SELECT sum(pg_stat_get_xact_tuples_returned(indexrelid)) FROM pg_index
-			WHERE indrelid IN ('media_items'::regclass, 'episodes'::regclass)`).Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		return n
-	}
-	queue(8)
-	const titles, calls = 1000, 20
-	exec(fmt.Sprintf(`INSERT INTO media_items (content_id, type, title) SELECT 'queue-plan-' || n, 'movie', 'Title' FROM generate_series(1, %d) n`, titles))
+	queue()
 	exec(`INSERT INTO media_items (content_id, type, title) VALUES ('queue-plan-show', 'series', 'Title')`)
 	exec(`INSERT INTO seasons (content_id, series_id, season_number, title) VALUES ('queue-plan-season', 'queue-plan-show', 1, 'Title')`)
-	exec(fmt.Sprintf(`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title)
-		SELECT 'queue-plan-' || n, 'queue-plan-show', 'queue-plan-season', 1, n, 'Title' FROM generate_series(1, %d) n`, titles))
-	before := indexEntries()
-	queue(calls)
-	// One entry for each movie, and two for each episode and its show.
-	if read := indexEntries() - before; read > 10*calls {
-		t.Errorf("queuing %d movies and %d episodes read %d index entries of a catalog that grew since the plan was made", calls, calls, read)
+	exec(`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ('queue-plan-episode', 'queue-plan-show', 'queue-plan-season', 1, 1, 'Title')`)
+	scans := func() (byID, other int) {
+		t.Helper()
+		if err := tx.QueryRow(ctx, `
+			SELECT sum(pg_stat_get_xact_numscans(indexrelid)) FILTER (WHERE key.attname = 'content_id'),
+				sum(pg_stat_get_xact_numscans(indexrelid)) FILTER (WHERE key.attname IS DISTINCT FROM 'content_id')
+					+ (SELECT sum(seq_scan) FROM pg_stat_xact_user_tables WHERE relid IN ('media_items'::regclass, 'episodes'::regclass))
+			FROM pg_index LEFT JOIN pg_attribute key ON key.attrelid = indrelid AND key.attnum = indkey[0]
+			WHERE indrelid IN ('media_items'::regclass, 'episodes'::regclass)`).Scan(&byID, &other); err != nil {
+			t.Fatal(err)
+		}
+		return byID, other
+	}
+	byID, other := scans()
+	queue()
+	byIDAfter, otherAfter := scans()
+	// The item, the episode and its show.
+	if got := byIDAfter - byID; got != 3*calls {
+		t.Errorf("%d calls looked %d rows up by content_id, want %d", calls, got, 3*calls)
+	}
+	if got := otherAfter - other; got != 0 {
+		t.Errorf("%d calls read another index or a whole table %d times", calls, got)
 	}
 }
