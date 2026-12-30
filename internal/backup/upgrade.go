@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/database"
 )
 
 // SkipBeforeUpgradeEnv skips the backup before startup migrations for the
@@ -164,6 +165,11 @@ func (s *Service) upgradeAttempt(ctx context.Context, binary []int64) (*UpgradeR
 
 // earlierUpgradeBackup is upgradeAttempt's choice among folders.
 func earlierUpgradeBackup(folders []folder, upgrade *UpgradeRecord, applied []int64, now time.Time) string {
+	// A busy catalog can leave these versions pending on a successful
+	// startup. Take a new snapshot to include writes since that start.
+	if database.CanDeferMigrations(upgrade.Pending) {
+		return ""
+	}
 	var newest *folder
 	for i := range folders {
 		if newest == nil || folders[i].at.After(newest.at) {
