@@ -717,8 +717,8 @@ func (qb *QueryBuilder) buildDolbyVisionClause(rule QueryRule) (string, error) {
 //   - inside an OR (fileRuleInDisjunction), keep the per-episode linked lookup
 //     and add an uncorrelated IN over SpannedEpisodeIDsSQL so PostgreSQL hashes
 //     the spanned set once instead of scanning it per episode;
-//   - otherwise (required rule), use EXISTS over ServedEpisodeIDsSQL so
-//     PostgreSQL plans it as a semi-join or anti-join without a SubPlan.
+//   - otherwise (required rule), materialize matching IDs once and let
+//     PostgreSQL join them to the candidates.
 func (qb *QueryBuilder) hasFile(op, scopeClause, predicate string) string {
 	condition := scopeClause + "\n\t\t  AND " + predicate
 	if isEpisodeCatalogScope(qb.mediaScope) {
@@ -738,13 +738,7 @@ func (qb *QueryBuilder) hasFile(op, scopeClause, predicate string) string {
 		%s
 	))`, qb.mediaFileJoinCondition("mf"), condition, qb.alias, SpannedEpisodeIDsSQL(condition))
 		}
-		return fmt.Sprintf(`EXISTS (
-		SELECT 1
-		FROM (
-			%s
-		) served
-		WHERE served.content_id = %s.content_id
-	)`, ServedEpisodeIDsSQL(condition), qb.alias)
+		return episodeHasMatchingFileSQL(qb.alias+".content_id", condition)
 	}
 	if qb.readsFilesOnce && op != "is_not" {
 		return fmt.Sprintf(`%s.content_id IN (

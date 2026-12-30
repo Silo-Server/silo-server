@@ -153,7 +153,7 @@ func SpannedEpisodeIDsSQL(fileCondition string) string {
 		JOIN episodes first ON first.content_id = mf.episode_id
 		JOIN episodes covered ON covered.series_id = first.series_id
 		     AND %[2]s = %[3]s
-		     AND %[4]s BETWEEN %[5]s + 1 AND %[5]s + %[1]d
+		     AND %[4]s BETWEEN %[5]s::bigint + 1 AND %[5]s::bigint + %[1]d
 		     AND %[4]s BETWEEN mf.multi_episode_start AND mf.multi_episode_end
 		WHERE mf.episode_id IS NOT NULL
 		  AND mf.missing_since IS NULL
@@ -190,6 +190,23 @@ func ServedEpisodeIDsSQL(fileCondition string) string {
 		` + SpannedEpisodeIDsSQL(fileCondition)
 }
 
+// episodeHasMatchingFileSQL keeps the file scans outside the per-episode
+// lookup even when a nested loop rescans its inner side. Keep the WITH
+// inside the derived table so the outer EXISTS (or NOT EXISTS) can still
+// become a semi-join (or anti-join).
+func episodeHasMatchingFileSQL(episodeID, condition string) string {
+	return fmt.Sprintf(`EXISTS (
+		SELECT 1
+		FROM (
+			WITH qualifying AS MATERIALIZED (
+				%s
+			)
+			SELECT content_id FROM qualifying
+		) served
+		WHERE served.content_id = %s
+	)`, ServedEpisodeIDsSQL(condition), episodeID)
+}
+
 // SpanReachSQL selects the episodes in the text[] parameter param and the ones
 // a multi-episode file linked to one of them could span. Membership cleanup
 // after a file changes checks them all.
@@ -199,7 +216,7 @@ func SpanReachSQL(param string) string {
 		FROM episodes listed
 		JOIN episodes later ON later.series_id = listed.series_id
 		     AND %[3]s = %[4]s
-		     AND %[5]s BETWEEN %[6]s AND %[6]s + %[1]d
+		     AND %[5]s BETWEEN %[6]s AND %[6]s::bigint + %[1]d
 		WHERE listed.content_id = ANY(%[2]s)
 		UNION
 		SELECT unnest(%[2]s)

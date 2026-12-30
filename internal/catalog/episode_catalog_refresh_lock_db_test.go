@@ -123,6 +123,53 @@ func (f episodeCatalogRaceFixture) updateBehind(t *testing.T, holder int, sql st
 	}
 }
 
+func TestEpisodeSpanAtIntegerLimitPostgres(t *testing.T) {
+	f := newEpisodeCatalogRaceFixture(t)
+	tx, _ := f.begin(t)
+	ctx := t.Context()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := tx.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	next := f.episode + "-last"
+	exec(`UPDATE episodes SET file_episode_number = 2147483640 WHERE content_id = $1`, f.episode)
+	exec(`INSERT INTO episodes (content_id, series_id, season_number, episode_number, file_episode_number, title)
+		VALUES ($1, $2, 1, 2, 2147483647, 'Last')`, next, f.series)
+	exec(`INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, next, f.folder)
+	exec(`UPDATE media_files SET multi_episode_start = 2147483640, multi_episode_end = 2147483647
+		WHERE id = $1`, f.files[0])
+	check := func(want bool) {
+		t.Helper()
+		var live, cached bool
+		err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM (`+SpannedEpisodeIDsSQL("mf.id = $1")+`) s WHERE s.content_id = $2),
+			EXISTS (SELECT 1 FROM episode_catalog_entries WHERE episode_id = $2 AND '720p' = ANY(resolution_codes))`,
+			f.files[0], next).Scan(&live, &cached)
+		if err != nil || live != want || cached != want {
+			t.Fatalf("last episode live=%v cached=%v, want %v, err=%v", live, cached, want, err)
+		}
+	}
+	check(true)
+	exec(`UPDATE episodes SET file_episode_number = 2147483647 WHERE content_id = $1`, f.episode)
+	check(false)
+	// The next position is outside the integer range, so there is no
+	// remaining span to record for this deletion.
+	exec(`SAVEPOINT last_position`)
+	exec(`DELETE FROM episodes WHERE content_id = $1`, f.episode)
+	exec(`ROLLBACK TO last_position`)
+	exec(`UPDATE episodes SET file_episode_number = 2147483640 WHERE content_id = $1`, f.episode)
+	check(true)
+	exec(`DELETE FROM episodes WHERE content_id = $1`, f.episode)
+	exec(`SET CONSTRAINTS ALL IMMEDIATE`)
+	check(false)
+	var start, end int
+	if err := tx.QueryRow(ctx, `SELECT span_start, span_end FROM episode_catalog_span_reconcile WHERE episode_id = $1`, f.episode).
+		Scan(&start, &end); err != nil || start != 2147483641 || end != 2147483647 {
+		t.Fatalf("deleted span = %d..%d, err=%v", start, end, err)
+	}
+}
+
 // The old season loses coverage and the new season gains it. Either
 // writer can have selected its refresh targets before seeing the other.
 func TestEpisodeAnchorMoveConcurrentSpanPostgres(t *testing.T) {

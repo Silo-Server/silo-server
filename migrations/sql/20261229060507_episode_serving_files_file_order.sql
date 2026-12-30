@@ -166,8 +166,8 @@ BEGIN
         JOIN public.episodes covered ON covered.series_id = first.series_id
              AND COALESCE(covered.file_season_number, covered.season_number) = COALESCE(first.file_season_number, first.season_number)
              AND COALESCE(covered.file_episode_number, covered.episode_number)
-                 BETWEEN COALESCE(first.file_episode_number, first.episode_number) + 1
-                     AND COALESCE(first.file_episode_number, first.episode_number) + 10
+                 BETWEEN COALESCE(first.file_episode_number, first.episode_number)::bigint + 1
+                     AND COALESCE(first.file_episode_number, first.episode_number)::bigint + 10
              AND COALESCE(covered.file_episode_number, covered.episode_number) BETWEEN p_start AND p_end
         WHERE first.content_id = p_episode_id
         ORDER BY covered.content_id
@@ -296,7 +296,7 @@ BEGIN
         JOIN public.episodes covered ON covered.series_id = s.series_id
              AND COALESCE(covered.file_season_number, covered.season_number) = s.season
              AND COALESCE(covered.file_episode_number, covered.episode_number)
-                 BETWEEN s.episode + 1 AND s.episode + 10
+                 BETWEEN s.episode::bigint + 1 AND s.episode::bigint + 10
              AND COALESCE(covered.file_episode_number, covered.episode_number)
                  BETWEEN s.span_start AND s.span_end
         WHERE s.folder IS NOT NULL
@@ -318,8 +318,8 @@ BEGIN
             media_folder_id, series_id, file_season, span_start, span_end
         )
         SELECT DISTINCT s.folder, a.series_id, a.season,
-               GREATEST(s.span_start, a.episode + 1),
-               LEAST(s.span_end, a.episode + 10)
+               GREATEST(s.span_start, a.episode::bigint + 1),
+               LEAST(s.span_end, a.episode::bigint + 10)
         FROM (VALUES
             (old_span_ep, old_span_folder, old_span_start, old_span_end,
              old_anchor.series_id, old_anchor.file_season, old_anchor.file_episode),
@@ -335,7 +335,7 @@ BEGIN
             FROM public.episodes e WHERE e.content_id = s.episode_id
         ) a
         WHERE a.series_id IS NOT NULL AND a.episode < s.span_end
-          AND a.episode + 10 >= s.span_start;
+          AND a.episode::bigint + 10 >= s.span_start;
     END IF;
 
     IF TG_OP = 'DELETE' THEN
@@ -503,12 +503,15 @@ BEGIN
     )
     SELECT DISTINCT mf.media_folder_id, OLD.series_id, OLD.content_id,
            COALESCE(OLD.file_season_number, OLD.season_number),
-           GREATEST(mf.multi_episode_start, COALESCE(OLD.file_episode_number, OLD.episode_number) + 1),
-           LEAST(mf.multi_episode_end, COALESCE(OLD.file_episode_number, OLD.episode_number) + 10)
+           GREATEST(mf.multi_episode_start, COALESCE(OLD.file_episode_number, OLD.episode_number)::bigint + 1),
+           LEAST(mf.multi_episode_end, COALESCE(OLD.file_episode_number, OLD.episode_number)::bigint + 10)
     FROM public.media_files mf
     JOIN public.media_folders f ON f.id = mf.media_folder_id
     WHERE mf.episode_id = OLD.content_id
-      AND mf.multi_episode_end > mf.multi_episode_start;
+      AND mf.multi_episode_end > mf.multi_episode_start
+      -- At the largest integer there is no later episode to record.
+      AND COALESCE(OLD.file_episode_number, OLD.episode_number) < mf.multi_episode_end
+      AND COALESCE(OLD.file_episode_number, OLD.episode_number)::bigint + 10 >= mf.multi_episode_start;
 
     RETURN OLD;
 END;
@@ -632,7 +635,7 @@ BEGIN
                 JOIN public.episodes covered ON covered.series_id = p.series_id
                      AND COALESCE(covered.file_season_number, covered.season_number) = p.season
                      AND COALESCE(covered.file_episode_number, covered.episode_number)
-                         BETWEEN p.episode + 1 AND p.episode + 10
+                         BETWEEN p.episode::bigint + 1 AND p.episode::bigint + 10
                      AND COALESCE(covered.file_episode_number, covered.episode_number)
                          BETWEEN mf.span_start AND mf.span_end
                 UNION ALL
@@ -666,8 +669,8 @@ BEGIN
             media_folder_id, series_id, file_season, span_start, span_end
         )
         SELECT DISTINCT mf.folder, p.series_id, p.season,
-               GREATEST(mf.span_start, p.episode + 1),
-               LEAST(mf.span_end, p.episode + 10)
+               GREATEST(mf.span_start, p.episode::bigint + 1),
+               LEAST(mf.span_end, p.episode::bigint + 10)
         FROM (
             SELECT * FROM unnest(span_folders, span_starts, span_ends)
             UNION ALL
@@ -681,7 +684,7 @@ BEGIN
             (NEW.series_id, new_file_season, new_file_episode)
         ) p(series_id, season, episode)
         JOIN public.media_folders f ON f.id = mf.folder
-        WHERE p.episode < mf.span_end AND p.episode + 10 >= mf.span_start;
+        WHERE p.episode < mf.span_end AND p.episode::bigint + 10 >= mf.span_start;
     END IF;
 
     IF OLD.content_id IS DISTINCT FROM NEW.content_id THEN
@@ -738,13 +741,13 @@ BEGIN
             JOIN public.episodes covered ON covered.series_id = first.series_id
                  AND (
                      (covered.season_number = first.season_number
-                      AND covered.episode_number BETWEEN first.episode_number + 1 AND first.episode_number + 10
+                      AND covered.episode_number BETWEEN first.episode_number::bigint + 1 AND first.episode_number::bigint + 10
                       AND covered.episode_number BETWEEN mf.multi_episode_start AND mf.multi_episode_end)
                      OR
                      (COALESCE(covered.file_season_number, covered.season_number) = COALESCE(first.file_season_number, first.season_number)
                       AND COALESCE(covered.file_episode_number, covered.episode_number)
-                          BETWEEN COALESCE(first.file_episode_number, first.episode_number) + 1
-                              AND COALESCE(first.file_episode_number, first.episode_number) + 10
+                          BETWEEN COALESCE(first.file_episode_number, first.episode_number)::bigint + 1
+                              AND COALESCE(first.file_episode_number, first.episode_number)::bigint + 10
                       AND COALESCE(covered.file_episode_number, covered.episode_number)
                           BETWEEN mf.multi_episode_start AND mf.multi_episode_end)
                  )

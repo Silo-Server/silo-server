@@ -16,6 +16,8 @@
 ./internal/catalog TestEpisodeListingConcurrentSpanPostgres
 # A scanner link racing an anchor move can leave the old season in the wrong order.
 ./internal/catalog TestEpisodeAnchorMoveConcurrentSpanPostgres
+# A shared file near the integer limit must survive placement edits and anchor deletion.
+./internal/catalog TestEpisodeSpanAtIntegerLimitPostgres
 # A placement edit must see a shared file committed while it waited.
 ./internal/catalog TestEpisodePlacementAfterSpanCommitDB
 # A scan that links a hidden episode during an episode correction can show it too high in bitrate order.

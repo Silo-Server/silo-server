@@ -1708,13 +1708,7 @@ func buildEpisodeCatalogLiveFileRuleClause(
 		%s
 	))`, condition, SpannedEpisodeIDsSQL(condition))
 	} else {
-		clause = fmt.Sprintf(`EXISTS (
-		SELECT 1
-		FROM (
-			%s
-		) served
-		WHERE served.content_id = ece.episode_id
-	)`, ServedEpisodeIDsSQL(condition))
+		clause = episodeHasMatchingFileSQL("ece.episode_id", condition)
 	}
 	if negate {
 		clause = "NOT (" + clause + ")"

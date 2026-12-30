@@ -593,6 +593,44 @@ func checkEpisodeCountPaths(t *testing.T, executor *QueryExecutor, def QueryDefi
 	}
 }
 
+// A nested loop is a valid plan for a small library. Even when PostgreSQL
+// elects not to cache the inner side, it must not execute the direct and
+// spanned file branches again for every candidate episode.
+func checkEpisodeCursorFileScans(t *testing.T, executor *QueryExecutor, def QueryDefinition, access AccessFilter) {
+	t.Helper()
+	ctx := t.Context()
+	plan, _, _, err := executor.forCursorPage().prepareCursorPagePlan(ctx, def, access, 20, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	query, args, err := plan.cursorSQL(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := executor.Pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(ctx, `SET LOCAL enable_material = off; SET LOCAL enable_hashjoin = off; SET LOCAL enable_mergejoin = off`); err != nil {
+		t.Fatal(err)
+	}
+	var raw []byte
+	if err := tx.QueryRow(ctx, "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) "+query, args...).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var check func(overlayPlanNode)
+	check = func(node overlayPlanNode) {
+		if node.NodeType == "Append" && node.Loops > 1 {
+			t.Errorf("cursor read the file branches %.0f times for one page", node.Loops)
+		}
+		for _, child := range node.Children {
+			check(child)
+		}
+	}
+	check(decodeOverlayPlan(t, raw))
+}
+
 // Multi-episode files link to their first episode only, so every positive and
 // negative file rule in QueryBuilder must see later spanned episodes too,
 // across single-library, multi-library, unscoped, same-file, and match-any
@@ -1128,15 +1166,16 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 		// renumbering (in both commit orders) plus deleting the anchor episode
 		// must leave Count, PreviewPage, and PreviewCursorPage aligned without
 		// blocking the concurrent transaction.
+		title720p := QueryDefinition{
+			MediaScope: "episode",
+			LibraryIDs: []int{altLib},
+			Match:      "all",
+			Groups:     allGroup(rule("resolution", "is", "720p")),
+			Sort:       QuerySort{Field: "title", Order: "asc"},
+		}
 		check720pCount := func(step string, want int) {
 			t.Helper()
-			def := QueryDefinition{
-				MediaScope: "episode",
-				LibraryIDs: []int{altLib},
-				Match:      "all",
-				Groups:     allGroup(rule("resolution", "is", "720p")),
-				Sort:       QuerySort{Field: "title", Order: "asc"},
-			}
+			def := title720p
 			count, err := altExec.Count(ctx, def, altAccess)
 			if err != nil {
 				t.Fatalf("%s Count: %v", step, err)
@@ -1488,6 +1527,9 @@ func TestEpisodeMultiEpisodeFileRulesDB(t *testing.T) {
 			}
 			check720pCount(fmt.Sprintf("overlap round %d reset", round), 0)
 			runForcedCommitOverlap(t, round, firstID, nextID)
+			if round == 0 {
+				checkEpisodeCursorFileScans(t, altExec, title720p, altAccess)
+			}
 			check720pCount(fmt.Sprintf("overlap round %d committed", round), 2)
 		}
 
