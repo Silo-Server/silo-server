@@ -15,6 +15,7 @@ function lines(row: Partial<HomeRow>, server: Partial<NonNullable<HomeRow["serve
       ...mine,
       serverVersion: {
         title: mine.title,
+        sectionType: mine.sectionType,
         config: mine.config,
         itemLimit: mine.itemLimit,
         hero: mine.hero,
@@ -96,6 +97,22 @@ it("says so when two values read the same", () => {
   expect(watchlist({ filter_type: "all", sort: "title" }, { sort: "title", order: "asc" })).toEqual(
     [],
   );
+});
+
+it("names the kind of row the server has now", () => {
+  const window = { sectionType: "trending_on_server", config: { window: "7d" } };
+  const trending = "Trending on this server · 7 days";
+  // The same config means something else to another kind.
+  expect(lines(window, { sectionType: "random" })).toEqual([["Shows", trending, "Surprise me"]]);
+  expect(
+    lines(window, {
+      sectionType: "watchlist",
+      config: { library_choice: { mode: "only", library_ids: [1] } },
+    }),
+  ).toEqual([
+    ["Shows", trending, "Watchlist"],
+    ["Libraries", "All libraries", "Only Movies"],
+  ]);
 });
 
 it("never hides an option it has no words for", () => {

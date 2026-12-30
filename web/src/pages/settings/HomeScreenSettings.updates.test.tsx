@@ -70,6 +70,7 @@ function pendingRow(title: string, extra: Partial<PendingRow> = {}): PendingRow 
 /** A small server: it locks a row on any stored difference but the position. */
 let supported: boolean;
 let serverVersionShown: boolean;
+let serverKind: string;
 let rows: Array<{ id: string; title: string; featured?: boolean }>;
 let saved: SectionOverride[];
 let updates: ProfileSectionUpdates;
@@ -98,7 +99,13 @@ function settings(): SettingsSectionEntry[] {
         ...(locked && {
           locked,
           server_version: serverVersionShown
-            ? { title: row.title, item_limit: 40, featured: false, config: {} }
+            ? {
+                title: row.title,
+                section_type: serverKind,
+                item_limit: 40,
+                featured: false,
+                config: {},
+              }
             : undefined,
         }),
       };
@@ -131,6 +138,7 @@ beforeEach(() => {
   setProfileId("parent");
   supported = true;
   serverVersionShown = true;
+  serverKind = "random";
   rows = [
     { id: "a", title: "Alpha", featured: true },
     { id: "b", title: "Beta" },
@@ -527,6 +535,16 @@ it("warns that a row may go away instead of promising it stays", async () => {
   const dialog = await screen.findByRole("dialog", { name: "Unlock “Mine”?" });
   expect(dialog).toHaveTextContent(/the row may disappear from the page/);
   expect(dialog).not.toHaveTextContent(/stays where you put it/);
+});
+
+it("says when the server's row is another kind now", async () => {
+  saved = [{ id: "ob", section_id: "b", position: 1, title: "Mine" }];
+  serverKind = "watchlist";
+  const { user } = await open();
+  await user.click(screen.getByRole("button", { name: "More for Mine" }));
+  await user.click(await screen.findByRole("menuitem", { name: /Unlock and use/ }));
+  const dialog = await screen.findByRole("dialog", { name: "Unlock “Mine”?" });
+  expect(dialog).toHaveTextContent(/Shows.*becomes Watchlist/);
 });
 
 it("says nothing about locks when the save fails", async () => {

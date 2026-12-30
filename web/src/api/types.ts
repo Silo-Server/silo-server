@@ -5126,6 +5126,8 @@ export interface SettingsSectionEntry extends SectionTitleKey {
 }
 
 export interface ServerSectionVersion extends SectionTitleKey {
+  /** Differs from the row's when the administrator changed what kind of row it is. */
+  section_type: string;
   title: string;
   item_limit: number;
   featured: boolean;

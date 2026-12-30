@@ -87,6 +87,7 @@ export function toHomeRow(section: SettingsSectionEntry): HomeRow {
             args: section.server_version.title_args,
           }
         : undefined,
+      sectionType: section.server_version.section_type,
       config: section.server_version.config ?? {},
       itemLimit: section.server_version.item_limit,
       hero: section.server_version.featured,

@@ -48,7 +48,10 @@ export interface HomeRow {
   /** Profile: this profile changed the server row, so the admin's edits no longer reach it. */
   locked?: boolean;
   /** Profile: what a locked row becomes once unlocked, when the profile may see it. */
-  serverVersion?: Pick<HomeRow, "title" | "titleKey" | "config" | "itemLimit" | "hero">;
+  serverVersion?: Pick<
+    HomeRow,
+    "title" | "titleKey" | "sectionType" | "config" | "itemLimit" | "hero"
+  >;
   /** Profile: the server's own name for a row this profile renamed. */
   renamedFrom?: string;
   /** The catalog key of `renamedFrom` when the server wrote that name itself. */

@@ -20,7 +20,7 @@ import {
 } from "./paramFields";
 import { stableJson } from "./stableJson";
 import type { HomeRow, RowLibraries } from "./types";
-import { variantFamily, variantOf, variantOption } from "./variants";
+import { showsLabel, variantFamily, variantOf, variantOption } from "./variants";
 
 type Config = Record<string, unknown>;
 
@@ -173,6 +173,14 @@ function optionLines(sectionType: string): OptionLine[] {
   return lines;
 }
 
+function otherOptions(): ServerDifference {
+  return {
+    key: "other",
+    label: t("web.home.rowLock.diff.otherOptions"),
+    after: t("web.home.rowLock.diff.otherOptionsChange"),
+  };
+}
+
 function configDifferences(
   row: HomeRow,
   server: HomeRow,
@@ -189,6 +197,24 @@ function configDifferences(
     return before !== after;
   };
 
+  const collections = holdsCollections(row.sectionType) || holdsCollections(server.sectionType);
+  const addLibraries = () =>
+    add(
+      "libraries",
+      t("web.home.rowLock.diff.libraries"),
+      librariesText(row.config, libraries),
+      librariesText(server.config, libraries),
+    );
+
+  if (row.sectionType !== server.sectionType) {
+    // The options of one kind say nothing about another's.
+    const kind = (of: HomeRow) => showsLabel(of.sectionType, of.config);
+    if (!add("kind", t("web.home.rowLock.diff.shows"), kind(row), kind(server)))
+      lines.push(otherOptions());
+    if (!collections) addLibraries();
+    return lines;
+  }
+
   const options = optionLines(row.sectionType);
   for (const option of options) {
     const before = option.read(row.config);
@@ -200,14 +226,9 @@ function configDifferences(
     for (const key of option.keys) seen.add(key);
   }
 
-  if (!holdsCollections(row.sectionType)) {
+  if (!collections) {
     const same = sameLibraryChoice(libraryChoiceOf(row.config), libraryChoiceOf(server.config));
-    const shown = add(
-      "libraries",
-      t("web.home.rowLock.diff.libraries"),
-      librariesText(row.config, libraries),
-      librariesText(server.config, libraries),
-    );
+    const shown = addLibraries();
     // One of them names a library this profile can't open.
     if (!same && !shown) unexplained = true;
   }
@@ -257,11 +278,7 @@ function configDifferences(
   }
 
   if (unexplained || rest(row.config) !== rest(server.config)) {
-    lines.push({
-      key: "other",
-      label: t("web.home.rowLock.diff.otherOptions"),
-      after: t("web.home.rowLock.diff.otherOptionsChange"),
-    });
+    lines.push(otherOptions());
   }
   return lines;
 }
@@ -283,7 +300,7 @@ export function serverDifferences(
     if (before !== after) lines.push({ key, label: t(label), before, after });
   };
   add("name", "web.home.rowLock.diff.name", homeRowTitle(row), homeRowTitle(server));
-  if (!holdsCollections(row.sectionType))
+  if (!holdsCollections(row.sectionType) && !holdsCollections(server.sectionType))
     add(
       "titles",
       "web.home.rowLock.diff.titles",
