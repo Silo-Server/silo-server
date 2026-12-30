@@ -217,6 +217,7 @@
 # kept and uses keys. Planning each one again is a tenth of a first scan's
 # database time.
 ./internal/catalog TestItemChangeQueueKeepsItsPlanDB
+./internal/catalog TestItemChangeQueuePlanFromAnEmptyCatalogDB
 
 # Live TV query budgets.
 ./internal/tv TestDenseGuidePageStopsAtCellBudgetDB
