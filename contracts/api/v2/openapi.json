@@ -33527,7 +33527,7 @@
           },
           "schedule_rule": {
             "$ref": "#/components/schemas/AdminTVScheduleRuleBody",
-            "description": "What the channel plays, as putAdminTVScheduleRule takes it. Omitted, the channel has no rule and nothing on air"
+            "description": "What the channel plays, as putAdminTVScheduleRule takes it, without replace_program_id. Omitted, the channel has no rule and nothing on air"
           },
           "tags": {
             "description": "At most 20 distinct tags of at most 50 characters",

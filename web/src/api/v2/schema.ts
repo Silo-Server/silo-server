@@ -32702,7 +32702,7 @@ export interface components {
         | "documentary"
         | "shopping"
         | "none";
-      /** @description What the channel plays, as putAdminTVScheduleRule takes it. Omitted, the channel has no rule and nothing on air */
+      /** @description What the channel plays, as putAdminTVScheduleRule takes it, without replace_program_id. Omitted, the channel has no rule and nothing on air */
       schedule_rule?: components["schemas"]["AdminTVScheduleRuleBody"];
       /** @description At most 20 distinct tags of at most 50 characters */
       tags?: string[];
