@@ -321,3 +321,79 @@ func TestSeriesWatchCountsReadsProgressByKeyRangeDB(t *testing.T) {
 		t.Fatalf("generic plan read %.0f progress rows; want only the requested series' rows\n%s", rows, raw)
 	}
 }
+
+// A sync that pages through every title must not sort the whole profile on
+// each read. Several updates can land in one second, in the opposite order to
+// their IDs, and an import can give every row the same second.
+func TestProgressPageReadBudgetDB(t *testing.T) {
+	ctx := t.Context()
+	config := testPool(t).Config()
+	config.MaxConns = 1 // The temporary tables and read counters belong to this connection.
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if _, err := pool.Exec(ctx, `
+		SET TIME ZONE 'America/New_York';
+		SET plan_cache_mode = force_generic_plan;
+		CREATE TEMP TABLE user_watch_progress (LIKE public.user_watch_progress INCLUDING ALL);
+		CREATE TEMP TABLE user_history_hidden_items (LIKE public.user_history_hidden_items INCLUDING ALL);
+		INSERT INTO user_watch_progress (user_id,profile_id,media_item_id,completed,position_seconds,updated_at)
+			SELECT 1,'p','item-' || n, n % 2 = 0, abs(n % 2),
+				'2026-11-01 06:00:00Z'::timestamptz + n * interval '1 second'
+			FROM generate_series(-2000,2000) n WHERE n <> 0;
+		INSERT INTO user_watch_progress (user_id,profile_id,media_item_id,completed,position_seconds,updated_at) VALUES
+			(1,'p','e',true, 10,'2026-11-01 06:00:00.1Z'),
+			(1,'p','d',false,20,'2026-11-01 06:00:00.2Z'),
+			(1,'p','c',true,  0,'2026-11-01 06:00:00.3Z'),
+			(1,'p','b',false, 0,'2026-11-01 06:00:00.4Z'),
+			(1,'p','a',true, 30,'2026-11-01 06:00:00.5Z');
+		INSERT INTO user_watch_progress (user_id,profile_id,media_item_id,updated_at)
+			SELECT 1,'import','item-' || n,'2026-11-01 06:00:00Z' FROM generate_series(1000,3000) n;
+		-- A mark unwatched hides e's progress.
+		INSERT INTO user_history_hidden_items (user_id,profile_id,media_item_id,hidden_before,removed_before)
+			VALUES (1,'p','e','2026-11-01 06:00:00.1Z','2026-11-01 05:59:59Z');
+		ANALYZE user_watch_progress, user_history_hidden_items;`); err != nil {
+		t.Fatal(err)
+	}
+	reads := func() (n int) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `SELECT pg_stat_force_next_flush()`); err != nil {
+			t.Fatal(err)
+		}
+		if err := pool.QueryRow(ctx, `SELECT sum(t.seq_tup_read + (SELECT sum(idx_tup_read) FROM pg_stat_user_indexes i WHERE i.relid=t.relid))
+			FROM pg_stat_user_tables t WHERE t.relid = 'user_watch_progress'::regclass`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	store := newStore(pool, 1)
+	const second = "2026-11-01T01:00:00-05:00"
+	before := reads()
+	for _, tc := range []struct {
+		profile string
+		status  string
+		after   *userstore.ProgressKey
+		want    []string
+	}{
+		{"p", "", nil, []string{"item-2000", "item-1999"}},
+		{"p", "", &userstore.ProgressKey{UpdatedAt: second, MediaItemID: "z"}, []string{"d", "c"}},
+		{"p", "", &userstore.ProgressKey{UpdatedAt: second, MediaItemID: "c"}, []string{"b", "a"}},
+		{"p", "completed", &userstore.ProgressKey{UpdatedAt: second, MediaItemID: "z"}, []string{"c", "a"}},
+		{"p", "in_progress", &userstore.ProgressKey{UpdatedAt: second, MediaItemID: "z"}, []string{"d", "a"}},
+		{"import", "", &userstore.ProgressKey{UpdatedAt: second, MediaItemID: "item-2000"}, []string{"item-1999", "item-1998"}},
+	} {
+		rows, err := store.ListProgressPage(ctx, tc.profile, tc.status, tc.after, 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rows) != 2 || rows[0].MediaItemID != tc.want[0] || rows[1].MediaItemID != tc.want[1] {
+			t.Fatalf("%s progress %q after %+v = %+v, want %v", tc.profile, tc.status, tc.after, rows, tc.want)
+		}
+	}
+	// Rows hidden or filtered out on the way are read too.
+	if got := reads() - before; got <= 0 || got > 50 {
+		t.Fatalf("six two-row pages read %d rows, want at most 50", got)
+	}
+}
