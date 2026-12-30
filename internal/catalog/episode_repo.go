@@ -637,7 +637,10 @@ func upsertEpisode(ctx context.Context, ep *models.Episode, inAttempt func(func(
 				return err
 			}
 			// Commit the episode and its series dates together, as BulkUpsert does.
-			return refreshSeriesAirDates(ctx, tx, []string{ep.SeriesID})
+			if err := refreshSeriesAirDates(ctx, tx, []string{ep.SeriesID}); err != nil {
+				return err
+			}
+			return GuardMatchTx(ctx, tx)
 		})
 	})
 	if err != nil {
@@ -935,6 +938,9 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 	// series (audit 2026-05-01 §2.1 hot path #1).
 	if err := refreshSeriesAirDates(ctx, tx, []string{seriesID}); err != nil {
 		return fmt.Errorf("batch update series air dates: %w", err)
+	}
+	if err := GuardMatchTx(ctx, tx); err != nil {
+		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit bulk episode upsert: %w", err)

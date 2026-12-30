@@ -915,6 +915,74 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 	if req.Mode == ModeInitialMatch {
 		s.lastMatchStart.Store(time.Now().UnixNano())
 	}
+	ctx, err := s.withMatchFence(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	result, err := s.processLanguages(ctx, req)
+	return s.fencedResult(ctx, req, result, err)
+}
+
+// withMatchFence fences the request's writes to the match its title holds now
+// (catalog.WithMatchFence). An Identify sets the match, so it runs unfenced.
+func (s *MetadataService) withMatchFence(ctx context.Context, req ProcessRequest) (context.Context, error) {
+	if req.Mode == ModeIdentify {
+		return catalog.WithoutMatchFence(ctx), nil
+	}
+	return catalog.WithMatchFence(ctx, s.dbPool, req.ContentID)
+}
+
+// fencedResult reports a refresh an Identify superseded as done: the title
+// holds what the Identify fetched, and the previous match's failure or empty
+// answer says nothing about it. A title that moved to another ID is reported
+// under it when the request names a file, and as catalog.ErrItemNotFound
+// otherwise.
+func (s *MetadataService) fencedResult(ctx context.Context, req ProcessRequest, result *ProcessResult, err error) (*ProcessResult, error) {
+	superseded := catalog.MatchFenceErr(ctx)
+	if superseded == nil && (err != nil || (result != nil && !result.Updated && !result.Pinned)) {
+		// The refresh stopped before a write could notice. A title that is
+		// gone keeps its own error, which callers tell apart.
+		if checkErr := catalog.CheckMatch(ctx, s.dbPool); errors.Is(checkErr, catalog.ErrMatchSuperseded) &&
+			!errors.Is(checkErr, catalog.ErrItemNotFound) {
+			superseded = checkErr
+		}
+	}
+	if superseded == nil {
+		return result, err
+	}
+	contentID := catalog.FencedContentID(ctx)
+	slog.InfoContext(ctx, "metadata: dropped a refresh whose title was corrected or moved meanwhile", "component", "metadata",
+		"content_id", contentID)
+	if errors.Is(superseded, catalog.ErrItemNotFound) {
+		// Two files of a new title are matched at once: the first match to
+		// finish can move the title under the second.
+		var lookupErr error
+		if contentID, lookupErr = s.matchedTitleOfFile(ctx, req); lookupErr != nil || contentID == "" {
+			return result, errors.Join(superseded, lookupErr)
+		}
+	}
+	return &ProcessResult{ContentID: contentID, Updated: true, Superseded: true}, nil
+}
+
+// matchedTitleOfFile returns the matched title that now holds the file req was
+// made for, or "".
+func (s *MetadataService) matchedTitleOfFile(ctx context.Context, req ProcessRequest) (string, error) {
+	if s.dbPool == nil || req.Hints == nil || req.Hints.FilePath == "" {
+		return "", nil
+	}
+	var contentID string
+	err := s.dbPool.QueryRow(ctx, `
+		SELECT mi.content_id FROM media_files mf JOIN media_items mi ON mi.content_id = mf.content_id
+		WHERE mf.media_folder_id = $1 AND mf.file_path = $2 AND mi.status = 'matched'`,
+		parseProcessFolderID(req.FolderID), req.Hints.FilePath).Scan(&contentID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", fmt.Errorf("finding where %s moved: %w", req.ContentID, err)
+	}
+	return contentID, nil
+}
+
+// processLanguages runs Process's pass per metadata language.
+func (s *MetadataService) processLanguages(ctx context.Context, req ProcessRequest) (*ProcessResult, error) {
 	// The passes below share one catalog search provider lookup.
 	ctx = catalog.WithSearchIndexProviderMemo(ctx)
 
@@ -1693,12 +1761,16 @@ func (s *MetadataService) SetStaticProviders(language string, providers ...Provi
 // ProcessWithProviders runs the pipeline with explicit providers (for testing).
 // All phases use the same chain regardless of content level.
 func (s *MetadataService) ProcessWithProviders(ctx context.Context, req ProcessRequest, chain []Provider) (*ProcessResult, error) {
-	var err error
+	ctx, err := s.withMatchFence(ctx, req)
+	if err != nil {
+		return nil, err
+	}
 	req, err = s.prepareProcessRequest(ctx, req)
 	if err != nil {
 		return nil, err
 	}
-	return s.processInternal(ctx, req, func(string) ([]Provider, error) { return chain, nil })
+	result, err := s.processInternal(ctx, req, func(string) ([]Provider, error) { return chain, nil })
+	return s.fencedResult(ctx, req, result, err)
 }
 
 func (s *MetadataService) prepareProcessRequest(ctx context.Context, req ProcessRequest) (ProcessRequest, error) {
@@ -3419,6 +3491,10 @@ func (s *MetadataService) mergeAndPersist(
 			contentID = existing.ContentID
 			isNew = false
 			existingItem = existing
+			if err := catalog.FenceMatch(ctx, s.dbPool, contentID); err != nil {
+				unlockDedup()
+				return nil, err
+			}
 		}
 		unlockDedup()
 	}
@@ -4243,6 +4319,12 @@ func (s *MetadataService) mergeAndPersist(
 		}
 	}
 
+	// The writes above log their failures and go on. One that found the match
+	// corrected ends the refresh.
+	if err := catalog.MatchFenceErr(ctx); err != nil {
+		return nil, err
+	}
+
 	// Persist seasons and episodes for series. Episode-only results (e.g.
 	// local episode NFOs without a season.nfo) persist too — the persist
 	// path creates their implicit "Season N" rows. Fallback synthesis then
@@ -4267,6 +4349,9 @@ func (s *MetadataService) mergeAndPersist(
 		// records the failure (and a job fails).
 		if childErr != nil {
 			return nil, fmt.Errorf("metadata: persist seasons and episodes: %w", childErr)
+		}
+		if err := catalog.MatchFenceErr(ctx); err != nil {
+			return nil, err
 		}
 		// Only a successful write can record applied files.
 		req.sidecarMatch.storeChildRecords(ctx, item, created)
@@ -4411,7 +4496,15 @@ func (s *MetadataService) persistItemAndProviderIDsTx(
 	steps itemWriteSteps,
 ) (string, error) {
 	contentID := item.ContentID
-	err := s.persistItemAndProviderIDsOnceTx(ctx, itemRepo, providerRepo, item, providerIDs, steps)
+	// A correction clears the title's episodes after locking the title, the
+	// reverse of an episode write, so a scan or refresh storing episodes can
+	// deadlock with it.
+	persist := func(steps itemWriteSteps) error {
+		return retryOnDeadlock(ctx, func() error {
+			return s.persistItemAndProviderIDsOnceTx(ctx, itemRepo, providerRepo, item, providerIDs, steps)
+		})
+	}
+	err := persist(steps)
 	if err == nil {
 		return contentID, nil
 	}
@@ -4439,7 +4532,7 @@ func (s *MetadataService) persistItemAndProviderIDsTx(
 			return reboundTo, fmt.Errorf("choosing artwork for %s after conflict recovery: %w", reboundTo, err)
 		}
 	}
-	if retryErr := s.persistItemAndProviderIDsOnceTx(ctx, itemRepo, providerRepo, item, providerIDs, steps.forRetry(reboundTo == contentID)); retryErr != nil {
+	if retryErr := persist(steps.forRetry(reboundTo == contentID)); retryErr != nil {
 		// Recovery committed its merge, so the item is reboundTo now.
 		return reboundTo, fmt.Errorf("persisting provider IDs after conflict recovery for %s: %w", reboundTo, retryErr)
 	}
@@ -4497,6 +4590,9 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 		if tag.RowsAffected() == 0 {
 			return catalog.ErrItemNotFound
 		}
+	}
+	if err := catalog.GuardMatchTx(ctx, tx); err != nil {
+		return err
 	}
 	// A Reset to Provider drops the stored locks before the upsert, whose
 	// artwork columns read them, and commits or fails with the reset's values.
@@ -4622,6 +4718,10 @@ func (s *MetadataService) refreshItemTarget(ctx context.Context, contentID strin
 	}, incrementDebtAttempt)
 }
 
+// errResetSuperseded fails a Reset to Provider that an Identify overlapped: the
+// title holds what the Identify stored, with the locks it keeps, not the reset.
+var errResetSuperseded = errors.New("metadata: reset to provider: the title's match was corrected meanwhile, so try again")
+
 func (s *MetadataService) refreshItem(ctx context.Context, req ProcessRequest, incrementDebtAttempt bool) error {
 	contentID, reset := req.ContentID, req.resetToProvider
 	result, err := s.Process(ctx, req)
@@ -4633,6 +4733,19 @@ func (s *MetadataService) refreshItem(ctx context.Context, req ProcessRequest, i
 			"error", logredact.RedactSecretAssignments(logredact.SanitizeURLError(err).Error()))
 		req.rebuildMatch = false
 		result, err = s.Process(ctx, req)
+	}
+	if (result != nil && result.Superseded) || errors.Is(err, catalog.ErrMatchSuperseded) {
+		if reset {
+			return errResetSuperseded
+		}
+		// The Identify refreshed the title, so nothing is left to do or to
+		// count as a failure. Settle the debt row, as for a pinned item.
+		if syncErr := s.syncRefreshDebtForItem(ctx, contentID); syncErr != nil {
+			slog.WarnContext(ctx, "metadata: failed to sync refresh debt after a superseded refresh", "component", "metadata",
+				"content_id", contentID,
+				"error", syncErr)
+		}
+		return nil
 	}
 	if err != nil {
 		if result != nil && result.ContentID != "" && result.ContentID != contentID {
@@ -5882,6 +5995,32 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	if s == nil || s.itemRepo == nil || s.seasonRepo == nil || s.episodeRepo == nil {
 		return ErrMetadataNotFound
 	}
+	ctx, err := catalog.WithMatchFence(ctx, s.dbPool, seriesID)
+	if err != nil {
+		return err
+	}
+	err = s.refreshSeriesChildRows(ctx, seriesID, seasonNumber, episodeNumber, folderID, mode, reset)
+	// As for a whole title, a match an Identify replaced is no failure.
+	if _, err = s.fencedResult(ctx, ProcessRequest{}, nil, err); errors.Is(err, catalog.ErrMatchSuperseded) {
+		err = nil
+	}
+	if err == nil && reset != nil && catalog.MatchFenceErr(ctx) != nil {
+		return errResetSuperseded
+	}
+	return err
+}
+
+// refreshSeriesChildRows is refreshSeriesChildTarget under the series' match
+// fence.
+func (s *MetadataService) refreshSeriesChildRows(
+	ctx context.Context,
+	seriesID string,
+	seasonNumber int,
+	episodeNumber int,
+	folderID int,
+	mode RefreshMode,
+	reset *childReset,
+) error {
 	series, err := s.itemRepo.GetByID(ctx, seriesID)
 	if err != nil {
 		return err
@@ -7178,11 +7317,16 @@ func bulkUpsertWithFallback[T any](
 	single func(T) error,
 	onRowErr func(T, error),
 ) []T {
-	if err := bulk(items); err == nil {
+	err := bulk(items)
+	if err == nil {
 		return items
-	} else {
-		onBulkErr(err)
 	}
+	if errors.Is(err, catalog.ErrMatchSuperseded) {
+		// Every row would fail the same way. The refresh stops on
+		// catalog.MatchFenceErr.
+		return nil
+	}
+	onBulkErr(err)
 
 	succeeded := make([]T, 0, len(items))
 	for _, item := range items {
@@ -10972,6 +11116,9 @@ func (s *MetadataService) rebindItemOntoOnce(ctx context.Context, fromContentID,
 	if err != nil {
 		return err
 	}
+	if err := catalog.GuardMatchMoveTx(ctx, tx); err != nil {
+		return err
+	}
 
 	steps := []struct {
 		name string
@@ -11169,9 +11316,14 @@ func (s *MetadataService) rebindItemOntoOnce(ctx context.Context, fromContentID,
 		return fmt.Errorf("enqueue catalog search skeleton rebind %s -> %s: %w", fromContentID, toContentID, err)
 	}
 
+	followMatch, err := catalog.FollowMatchTx(ctx, tx, fromContentID, toContentID)
+	if err != nil {
+		return err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit skeleton rebind transaction: %w", err)
 	}
+	followMatch()
 	MarkRecommendationsStale(ctx, s.recsStaler, MovedStateTargets(report, toContentID, episodePairs)...)
 	return nil
 }

@@ -152,6 +152,10 @@ type ProcessResult struct {
 	// unmatched on purpose, by ignoring it or by splitting it off unmatched.
 	// It is a completed outcome, not a failure.
 	Pinned bool
+	// Superseded reports that an Identify chose the title's match while this
+	// refresh ran, so the refresh dropped its own writes. The Identify stored
+	// fresh metadata, so Updated is set too.
+	Superseded bool
 }
 
 // MatchDecision is a bounded, persistence-safe explanation of an automatic

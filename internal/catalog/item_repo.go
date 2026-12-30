@@ -2744,21 +2744,19 @@ func (r *ItemRepository) GetItemsInLibrary(ctx context.Context, contentIDs []str
 // ReplacePeople replaces all item_people rows for the given content_id with
 // people.
 func (r *ItemRepository) ReplacePeople(ctx context.Context, contentID string, people []models.ItemPerson) error {
-	// The replacement is one statement, so with no search event to queue it
-	// needs no transaction of its own.
-	if r.searchIndexEvents.enqueueKnownDisabled(ctx) {
+	// The replacement is one statement, so with no search event to queue and
+	// no match to check it needs no transaction of its own.
+	if r.searchIndexEvents.enqueueKnownDisabled(ctx) && FencedContentID(ctx) == "" {
 		return r.writePeople(ctx, r.pool, contentID, nil, people)
 	}
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
-	}
-	defer tx.Rollback(ctx)
-
-	if err := r.ReplacePeopleTx(ctx, tx, contentID, people); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+	return retryOnDeadlock(ctx, func() error {
+		return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+			if err := GuardMatchTx(ctx, tx); err != nil {
+				return err
+			}
+			return r.ReplacePeopleTx(ctx, tx, contentID, people)
+		})
+	})
 }
 
 // ReplacePeopleTx is ReplacePeople in the caller's transaction.

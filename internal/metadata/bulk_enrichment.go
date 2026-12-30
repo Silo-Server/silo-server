@@ -12,6 +12,8 @@ import (
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 // The bulk enrichment pass looks items up with enrichment-only providers (a
@@ -388,6 +390,7 @@ func failedEnrichmentOutcome(contentID string, now time.Time) enrichmentOutcome 
 func (s *MetadataService) persistEnrichment(ctx context.Context, candidate enrichmentCandidate, providerSlug string, result *MetadataResult) error {
 	ctx, cancel := context.WithTimeout(ctx, bulkEnrichmentPersistTimeout)
 	defer cancel()
+	ctx = catalog.WithMatchFenceAt(ctx, candidate.ContentID, candidate.IdentityChosenAt)
 
 	language := candidate.Language
 	if language == "" {

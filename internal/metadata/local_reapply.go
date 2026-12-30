@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -46,6 +47,11 @@ func (s *MetadataService) reapplyLocalItem(
 	imageReq ImageRequest,
 	previousIDs map[string]string,
 ) (localReapplyOutcome, map[string]string, error) {
+	// The files' values are read before the write merges them into the row.
+	ctx, err := catalog.WithMatchFence(ctx, s.dbPool, item.ContentID)
+	if err != nil {
+		return localReapplyNone, nil, err
+	}
 	language := req.Language
 	if language == "" {
 		var err error

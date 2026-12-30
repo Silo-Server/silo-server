@@ -579,7 +579,7 @@ func (r *SeasonLocalizationRepository) Upsert(ctx context.Context, loc *models.S
 	if loc == nil || loc.SeasonContentID == "" || loc.Language == "" {
 		return fmt.Errorf("invalid season localization")
 	}
-	_, err := r.pool.Exec(ctx, `
+	_, err := execMatchFenced(ctx, r.pool, `
 		INSERT INTO season_localizations AS loc (
 			season_content_id, language, title, overview, poster_path, poster_source_path, poster_thumbhash
 		) VALUES ($1, $2, $3, $4, $5, $6, $7)`+seasonLocalizationConflict, loc.SeasonContentID, loc.Language, loc.Title, loc.Overview, loc.PosterPath, loc.PosterSourcePath, loc.PosterThumbhash)
@@ -615,7 +615,7 @@ func (r *SeasonLocalizationRepository) BulkUpsert(ctx context.Context, localizat
 		posterThumbhashes[i] = loc.PosterThumbhash
 	}
 
-	_, err := r.pool.Exec(ctx, `
+	_, err := execMatchFenced(ctx, r.pool, `
 		INSERT INTO season_localizations AS loc (
 			season_content_id, language, title, overview, poster_path, poster_source_path, poster_thumbhash
 		)
@@ -767,7 +767,7 @@ func (r *EpisodeLocalizationRepository) Upsert(ctx context.Context, loc *models.
 	if loc == nil || loc.EpisodeContentID == "" || loc.Language == "" {
 		return fmt.Errorf("invalid episode localization")
 	}
-	_, err := r.pool.Exec(ctx, `
+	_, err := execMatchFenced(ctx, r.pool, `
 		INSERT INTO episode_localizations AS loc (episode_content_id, language, title, overview)
 		VALUES ($1, $2, $3, $4)`+episodeLocalizationConflict, loc.EpisodeContentID, loc.Language, loc.Title, loc.Overview)
 	if err != nil {
@@ -796,7 +796,7 @@ func (r *EpisodeLocalizationRepository) BulkUpsert(ctx context.Context, localiza
 		overviews[i] = loc.Overview
 	}
 
-	_, err := r.pool.Exec(ctx, `
+	_, err := execMatchFenced(ctx, r.pool, `
 		INSERT INTO episode_localizations AS loc (episode_content_id, language, title, overview)
 		SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[])`+episodeLocalizationConflict, episodeContentIDs, languages, titles, overviews)
 	if err != nil {

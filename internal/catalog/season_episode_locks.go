@@ -242,7 +242,7 @@ func clearChildEditsSQL(table string, columns []childLockedColumn, edited []stri
 // stay: a reset in a language that is neither the series' own nor the one the
 // row's text is in keeps that text, as an item's reset does.
 func (r *SeasonRepository) ResetEdits(ctx context.Context, contentID string, keepText bool) error {
-	if _, err := r.pool.Exec(ctx, clearChildEditsSQL(seasonsTable, resetColumns(seasonLockedColumns, keepText), resetEditedColumns(seasonEditedColumns, keepText))+` WHERE content_id = $1`, contentID); err != nil {
+	if _, err := execMatchFenced(ctx, r.pool, clearChildEditsSQL(seasonsTable, resetColumns(seasonLockedColumns, keepText), resetEditedColumns(seasonEditedColumns, keepText))+` WHERE content_id = $1`, contentID); err != nil {
 		return fmt.Errorf("resetting season %s: %w", contentID, err)
 	}
 	return nil
@@ -257,7 +257,10 @@ func (r *EpisodeRepository) ResetEdits(ctx context.Context, contentID string, ke
 		if err := tx.QueryRow(ctx, query, contentID).Scan(&seriesID); err != nil {
 			return err
 		}
-		return refreshSeriesAirDates(ctx, tx, []string{seriesID})
+		if err := refreshSeriesAirDates(ctx, tx, []string{seriesID}); err != nil {
+			return err
+		}
+		return GuardMatchTx(ctx, tx)
 	})
 	if err != nil {
 		return fmt.Errorf("resetting episode %s: %w", contentID, err)

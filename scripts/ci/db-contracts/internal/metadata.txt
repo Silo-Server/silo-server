@@ -26,6 +26,11 @@
 # A merge that loses a deadlock to an episode write is dropped, which leaves
 # the show in the library twice for good.
 ./internal/metadata TestRebindRetriesDeadlockWithEpisodeWriteDB
+# An Identify made while a refresh is running is undone, or its title gets the
+# wrong match's seasons, episodes or translations.
+./internal/metadata TestChildRefreshOverlappingIdentifyKeepsCorrectionDB
+./internal/metadata TestInitialMatchFollowsTitleMovedByAnotherDB
+./internal/metadata TestRefreshOverlappingIdentifyKeepsCorrectionDB
 # A refresh in another language puts back a poster that was just replaced, or
 # replaces the kept item's artwork when two copies of a title merge.
 ./internal/metadata TestRefreshInAnotherLanguageKeepsStoredArtworkDB

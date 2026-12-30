@@ -23,6 +23,8 @@ type enrichmentCandidate struct {
 	Language string
 	// ProviderIDs are the item's durable provider IDs.
 	ProviderIDs map[string]string
+	// IdentityChosenAt is when an admin last chose that match, nil for never.
+	IdentityChosenAt *time.Time
 }
 
 // enrichmentCandidateQuery selects the items one provider has not answered for
@@ -98,7 +100,8 @@ func (r *enrichmentStateRepository) Candidates(ctx context.Context, query enrich
 		SELECT mi.content_id, mi.type, COALESCE(mi.default_metadata_language, ''),
 		       COALESCE((SELECT jsonb_object_agg(pid.provider, pid.provider_id)
 		                 FROM media_item_provider_ids pid
-		                 WHERE pid.content_id = mi.content_id), '{}'::jsonb)
+		                 WHERE pid.content_id = mi.content_id), '{}'::jsonb),
+		       mi.identity_chosen_at
 		FROM media_items mi
 		WHERE `+enrichmentCandidatePredicate+`
 		  AND mi.content_id > $5
@@ -113,7 +116,7 @@ func (r *enrichmentStateRepository) Candidates(ctx context.Context, query enrich
 	var candidates []enrichmentCandidate
 	for rows.Next() {
 		var candidate enrichmentCandidate
-		if err := rows.Scan(&candidate.ContentID, &candidate.Type, &candidate.Language, &candidate.ProviderIDs); err != nil {
+		if err := rows.Scan(&candidate.ContentID, &candidate.Type, &candidate.Language, &candidate.ProviderIDs, &candidate.IdentityChosenAt); err != nil {
 			return nil, fmt.Errorf("scan enrichment candidate: %w", err)
 		}
 		candidates = append(candidates, candidate)
