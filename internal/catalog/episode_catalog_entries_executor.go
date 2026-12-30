@@ -397,12 +397,13 @@ func (e *QueryExecutor) episodeCatalogUserStateQuery(
 	parentChecks := applyEpisodeCatalogAccessFilter(libraryID, access, &whereParts, &args, &argIdx)
 	e.appendEpisodeCatalogViewerFilters(access, &whereParts, &args, &argIdx)
 
-	queryWhere, queryArgs, nextArgIdx, ok, err := buildEpisodeCatalogEntryQueryWhereWithOptions(plan.entryDef, 3, argIdx, e.InlineRulePredicates)
+	queryWhere, queryArgs, nextArgIdx, ok, err := episodeCatalogRuleFilters(plan.entryDef, 3, argIdx, e.InlineRulePredicates)
 	if err != nil || !ok {
 		return episodeCatalogQuery{}, ok, err
 	}
-	if queryWhere != "" {
-		whereParts = append(whereParts, queryWhere)
+	ruleIndex := len(whereParts)
+	if queryWhere.all != "" {
+		whereParts = append(whereParts, queryWhere.all)
 		args = append(args, queryArgs...)
 		argIdx = nextArgIdx
 	}
@@ -424,7 +425,7 @@ func (e *QueryExecutor) episodeCatalogUserStateQuery(
 		from:                 from,
 		sortJoin:             episodeCatalogEntrySortJoin(plan.sortField),
 		where:                "WHERE " + strings.Join(whereParts, " AND "),
-		fencedWhere:          episodeCatalogFencedWhere(whereParts, parentChecks),
+		fencedWhere:          queryWhere.fenced(whereParts, ruleIndex, parentChecks),
 		orderBy:              orderBy,
 		args:                 args,
 		requiresFullPageGate: plan.requiresFullPageGate,
@@ -573,12 +574,13 @@ func (e *QueryExecutor) episodeCatalogEntriesQuery(def QueryDefinition, access A
 	parentChecks := applyEpisodeCatalogAccessFilter(libraryID, access, &whereParts, &args, &argIdx)
 	e.appendEpisodeCatalogViewerFilters(access, &whereParts, &args, &argIdx)
 
-	queryWhere, queryArgs, _, ok, err := buildEpisodeCatalogEntryQueryWhereWithOptions(def, 1, argIdx, e.InlineRulePredicates)
+	queryWhere, queryArgs, _, ok, err := episodeCatalogRuleFilters(def, 1, argIdx, e.InlineRulePredicates)
 	if err != nil || !ok {
 		return episodeCatalogQuery{}, ok, err
 	}
-	if queryWhere != "" {
-		whereParts = append(whereParts, queryWhere)
+	ruleIndex := len(whereParts)
+	if queryWhere.all != "" {
+		whereParts = append(whereParts, queryWhere.all)
 		args = append(args, queryArgs...)
 	}
 
@@ -595,7 +597,7 @@ func (e *QueryExecutor) episodeCatalogEntriesQuery(def QueryDefinition, access A
 		from:               from,
 		sortJoin:           episodeCatalogEntrySortJoin(def.Sort.Field),
 		where:              "WHERE " + strings.Join(whereParts, " AND "),
-		fencedWhere:        episodeCatalogFencedWhere(whereParts, parentChecks),
+		fencedWhere:        queryWhere.fenced(whereParts, ruleIndex, parentChecks),
 		orderBy:            orderBy,
 		args:               args,
 		titleBearing:       titleBearing,
@@ -1459,15 +1461,52 @@ func singleEpisodeCatalogLibraryID(def QueryDefinition, access AccessFilter) (in
 	return libraryID, false, true
 }
 
+type episodeRuleOptions struct {
+	inline, probeDirect bool
+}
+
+type episodeRuleFilters struct {
+	all, page string
+}
+
+// Only a short page needs to prevent rescans on a nested-loop anti-join.
+// A total visits every matching row and should keep the cheaper bulk join.
+// Both forms bind exactly the same arguments in the same order.
+func episodeCatalogRuleFilters(def QueryDefinition, libraryArgIdx, argIdx int, inline bool) (episodeRuleFilters, []any, int, bool, error) {
+	opts := episodeRuleOptions{inline: inline}
+	all, args, next, ok, err := buildEpisodeCatalogEntryQueryWhereWithOptions(def, libraryArgIdx, argIdx, opts)
+	if err != nil || !ok {
+		return episodeRuleFilters{}, nil, argIdx, ok, err
+	}
+	for _, group := range def.Groups {
+		for _, rule := range group.Rules {
+			if rule.Op == "is_not" && (rule.Field == "resolution" || rule.Field == "audio_language" || rule.Field == "subtitle_language") {
+				opts.probeDirect = true
+				page, _, _, ok, err := buildEpisodeCatalogEntryQueryWhereWithOptions(def, libraryArgIdx, argIdx, opts)
+				return episodeRuleFilters{all: all, page: page}, args, next, ok, err
+			}
+		}
+	}
+	return episodeRuleFilters{all: all}, args, next, true, nil
+}
+
+func (r episodeRuleFilters) fenced(parts []string, ruleIndex int, parentChecks []int) string {
+	if r.page != "" {
+		parts = slices.Clone(parts)
+		parts[ruleIndex] = r.page
+	}
+	return episodeCatalogFencedWhere(parts, parentChecks)
+}
+
 func buildEpisodeCatalogEntryQueryWhere(def QueryDefinition, argIdx int) (string, []any, int, bool, error) {
-	return buildEpisodeCatalogEntryQueryWhereWithOptions(def, 1, argIdx, false)
+	return buildEpisodeCatalogEntryQueryWhereWithOptions(def, 1, argIdx, episodeRuleOptions{})
 }
 
 func buildEpisodeCatalogEntryQueryWhereWithOptions(
 	def QueryDefinition,
 	libraryArgIdx int,
 	argIdx int,
-	inlineRulePredicates bool,
+	opts episodeRuleOptions,
 ) (string, []any, int, bool, error) {
 	if len(def.Groups) == 0 {
 		return "", nil, argIdx, true, nil
@@ -1489,7 +1528,7 @@ func buildEpisodeCatalogEntryQueryWhereWithOptions(
 	var groupClauses []string
 	for _, group := range def.Groups {
 		inDisjunction := anyGroup || (group.Match == "any" && len(group.Rules) > 1)
-		clause, groupArgs, nextArgIdx, ok, err := buildEpisodeCatalogEntryGroupWhere(group, libraryArgIdx, argIdx, inDisjunction, inlineRulePredicates)
+		clause, groupArgs, nextArgIdx, ok, err := buildEpisodeCatalogEntryGroupWhere(group, libraryArgIdx, argIdx, inDisjunction, opts)
 		if err != nil || !ok {
 			return "", nil, argIdx, ok, err
 		}
@@ -1524,7 +1563,7 @@ func buildEpisodeCatalogEntryGroupWhere(
 	libraryArgIdx int,
 	argIdx int,
 	inDisjunction bool,
-	inlineRulePredicates bool,
+	opts episodeRuleOptions,
 ) (string, []any, int, bool, error) {
 	if len(group.Rules) == 0 {
 		return "", nil, argIdx, true, nil
@@ -1541,7 +1580,7 @@ func buildEpisodeCatalogEntryGroupWhere(
 	var args []any
 	var clauses []string
 	for _, rule := range group.Rules {
-		clause, ruleArgs, nextArgIdx, ok, err := buildEpisodeCatalogEntryRuleWhere(rule, libraryArgIdx, argIdx, inDisjunction, inlineRulePredicates)
+		clause, ruleArgs, nextArgIdx, ok, err := buildEpisodeCatalogEntryRuleWhere(rule, libraryArgIdx, argIdx, inDisjunction, opts)
 		if err != nil || !ok {
 			return "", nil, argIdx, ok, err
 		}
@@ -1562,7 +1601,7 @@ func buildEpisodeCatalogEntryRuleWhere(
 	libraryArgIdx int,
 	argIdx int,
 	inDisjunction bool,
-	inlineRulePredicates bool,
+	opts episodeRuleOptions,
 ) (string, []any, int, bool, error) {
 	switch rule.Field {
 	case "type":
@@ -1594,7 +1633,7 @@ func buildEpisodeCatalogEntryRuleWhere(
 	case "status":
 		return buildEpisodeCatalogEqualityClause("ece.status", rule, argIdx)
 	case "resolution", "hdr", "dolby_vision", "bitrate", "audio_language", "subtitle_language":
-		return buildEpisodeCatalogLiveFileRuleClause(rule, libraryArgIdx, argIdx, inDisjunction, inlineRulePredicates)
+		return buildEpisodeCatalogLiveFileRuleClause(rule, libraryArgIdx, argIdx, inDisjunction, opts)
 	case "actor", "director", "writer", "producer", "watched", "favorited", "in_watchlist", "in_progress", "last_watched":
 		return "", nil, argIdx, false, nil
 	default:
@@ -1614,7 +1653,7 @@ func buildEpisodeCatalogLiveFileRuleClause(
 	libraryArgIdx int,
 	argIdx int,
 	inDisjunction bool,
-	inlineRulePredicates bool,
+	opts episodeRuleOptions,
 ) (string, []any, int, bool, error) {
 	var (
 		predicate string
@@ -1653,7 +1692,7 @@ func buildEpisodeCatalogLiveFileRuleClause(
 		if !ok {
 			return "", nil, argIdx, true, fmt.Errorf("dolby_vision requires a boolean value")
 		}
-		predicate = dolbyVisionPredicate("mf", value, inlineRulePredicates)
+		predicate = dolbyVisionPredicate("mf", value, opts.inline)
 	case "bitrate":
 		switch rule.Op {
 		case "gt", "gte", "lt", "lte":
@@ -1686,7 +1725,7 @@ func buildEpisodeCatalogLiveFileRuleClause(
 		if !ok {
 			return "", nil, argIdx, true, fmt.Errorf("subtitle_language requires a string value")
 		}
-		qb := &QueryBuilder{argIdx: argIdx, inlineRulePredicates: inlineRulePredicates}
+		qb := &QueryBuilder{argIdx: argIdx, inlineRulePredicates: opts.inline}
 		predicate = qb.subtitleLanguagePredicate("mf", value)
 		args = qb.args
 		argIdx = qb.argIdx
@@ -1696,7 +1735,7 @@ func buildEpisodeCatalogLiveFileRuleClause(
 	}
 
 	condition := fmt.Sprintf("mf.media_folder_id = $%d\n\t\t  AND %s", libraryArgIdx, predicate)
-	clause := episodeFileRuleSQL("ece.episode_id", condition, negate, inDisjunction)
+	clause := episodeFileRuleSQL("ece.episode_id", condition, negate, inDisjunction, opts.probeDirect)
 	return clause, args, argIdx, true, nil
 }
 

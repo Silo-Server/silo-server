@@ -193,26 +193,28 @@ func ServedEpisodeIDsSQL(fileCondition string) string {
 // episodeFileRuleSQL separates direct links from spanned IDs under OR or
 // negation. A nested-loop anti-join against all matching files can rescan
 // that list for every title skipped at the start of a page.
-func episodeFileRuleSQL(episodeID, condition string, negate, inDisjunction bool) string {
+func episodeFileRuleSQL(episodeID, condition string, negate, inDisjunction, probeDirect bool) string {
 	if negate || inDisjunction {
-		spanned := episodeID + " IN (" + SpannedEpisodeIDsSQL(condition) + ")"
-		if negate {
-			// NOT IN requires non-null IDs. Spanned IDs are primary keys,
-			// but a direct file may have no episode.
-			return fmt.Sprintf(`(%s NOT IN (
-				SELECT mf.episode_id FROM media_files mf
-				WHERE mf.episode_id IS NOT NULL
-				  AND mf.missing_since IS NULL
-				  AND %s
-			) AND NOT (%s))`, episodeID, condition, spanned)
-		}
 		direct := fmt.Sprintf(`EXISTS (
 			SELECT 1 FROM media_files mf
 			WHERE mf.episode_id = %s
 			  AND mf.missing_since IS NULL
 			  AND %s
 		)`, episodeID, condition)
-		return "(" + direct + " OR " + spanned + ")"
+		spanned := SpannedEpisodeIDsSQL(condition)
+		if negate {
+			// A page can hash small sets and probe the episode index for
+			// larger ones. A NOT IN subplan can only rescan if it cannot
+			// hash. Leave totals free to use a hash anti-join.
+			exclude := "NOT " + direct
+			if probeDirect {
+				exclude = direct + " IS FALSE"
+			}
+			return fmt.Sprintf(`(%s AND NOT EXISTS (
+				SELECT 1 FROM (%s) covered_ids WHERE covered_ids.content_id = %s
+			))`, exclude, spanned, episodeID)
+		}
+		return "(" + direct + " OR " + episodeID + " IN (" + spanned + "))"
 	}
 	// Keep the WITH inside the derived table so the outer EXISTS can
 	// become a semi-join without repeating the file scans.

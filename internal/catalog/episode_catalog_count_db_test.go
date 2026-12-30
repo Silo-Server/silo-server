@@ -593,6 +593,28 @@ func checkEpisodeCountPaths(t *testing.T, executor *QueryExecutor, def QueryDefi
 	}
 }
 
+type episodeFilePlan struct {
+	Kind     string            `json:"Node Type"`
+	Loops    float64           `json:"Actual Loops"`
+	Rows     float64           `json:"Actual Rows"`
+	Rejected float64           `json:"Rows Removed by Join Filter"`
+	Children []episodeFilePlan `json:"Plans"`
+}
+
+// A materialized subplan can rescan its rows without rejecting any join pairs.
+func (p episodeFilePlan) work() (comparisons, rescanned float64) {
+	comparisons = p.Rejected * p.Loops
+	if p.Kind == "Materialize" || p.Kind == "CTE Scan" {
+		rescanned = p.Rows * max(0, p.Loops-1)
+	}
+	for _, child := range p.Children {
+		joins, reads := child.work()
+		comparisons += joins
+		rescanned += reads
+	}
+	return comparisons, rescanned
+}
+
 // A page can skip a long prefix of titles rejected by a negative file rule.
 // A nested-loop anti-join against all qualifying IDs compares every rejected
 // title with the prefix again, even when the IDs were computed just once.
@@ -613,67 +635,90 @@ func TestEpisodeNegativeFileRulePagePostgres(t *testing.T) {
 		CREATE TEMP TABLE media_files (LIKE public.media_files INCLUDING ALL);
 		CREATE TEMP TABLE episode_catalog_entries (LIKE public.episode_catalog_entries INCLUDING ALL);
 		INSERT INTO media_items(content_id,type,title,status)
-			SELECT 'show-'||n,'series','Show '||n,'matched' FROM generate_series(0,4) n;
+			SELECT 'show-'||n,'series','Show '||n,'matched' FROM generate_series(0,99) n;
 		INSERT INTO media_item_libraries(content_id,media_folder_id) SELECT content_id,1 FROM media_items;
 		INSERT INTO episodes(content_id,series_id,season_number,episode_number,title)
-			SELECT lpad(n::text,3,'0'),'show-'||((n-1)/100),1,(n-1)%100+1,lpad(n::text,3,'0') FROM generate_series(1,500) n;
+			SELECT lpad(n::text,5,'0'),'show-'||((n-1)/100),1,(n-1)%100+1,lpad(n::text,5,'0') FROM generate_series(1,10000) n;
 		INSERT INTO episode_libraries(episode_id,media_folder_id) SELECT content_id,1 FROM episodes;
-		INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,resolution,multi_episode_start,multi_episode_end)
-			SELECT series_id,content_id,1,'/'||content_id||'.mkv',CASE WHEN content_id <= '400' THEN '720p' ELSE '1080p' END,
+		INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,resolution,audio_tracks,multi_episode_start,multi_episode_end)
+			SELECT series_id,content_id,1,'/'||content_id||'.mkv',CASE WHEN content_id <= '00400' THEN '720p' ELSE '1080p' END,
+			       CASE WHEN content_id <= '09000' THEN '[{"language":"en"}]'::jsonb ELSE '[]'::jsonb END,
 			       CASE WHEN episode_number=1 THEN 1 END, CASE WHEN episode_number=1 THEN 2 END
 			FROM episodes WHERE episode_number<>2;
 		-- Neither an unlinked file nor a match in another library excludes 401.
 		INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,resolution)
-			VALUES ('show-4',NULL,1,'/unlinked.mkv','720p'),('show-4','401',2,'/other.mkv','720p');
+			VALUES ('show-4',NULL,1,'/unlinked.mkv','720p'),('show-4','00401',2,'/other.mkv','720p');
 		INSERT INTO episode_catalog_entries(media_folder_id,episode_id,series_id,sort_key,title,added_at,episode_created_at,year)
 			SELECT 1,content_id,series_id,content_id,title,now(),now(),2025 FROM episodes;
-		ANALYZE episodes,episode_libraries,media_items,media_item_libraries,media_files,episode_catalog_entries;
-		SET LOCAL enable_hashjoin = off;
-		SET LOCAL enable_mergejoin = off;`); err != nil {
+		ANALYZE episodes,episode_libraries,media_items,media_item_libraries,media_files,episode_catalog_entries;`); err != nil {
 		t.Fatal(err)
 	}
 	executor := &QueryExecutor{Pool: pool, Scope: "episode"}
-	def := QueryDefinition{
-		MediaScope: "episode", LibraryIDs: []int{1}, Match: "all",
-		Groups: []QueryGroup{{Match: "all", Rules: []QueryRule{{Field: "resolution", Op: "is_not", Value: "720p"}}}},
-		Sort:   QuerySort{Field: "title", Order: "asc"},
-	}
-	checkPage := func(label, query string, args []any) {
-		t.Helper()
-		var ids []string
-		if err := tx.QueryRow(ctx, "SELECT ARRAY(SELECT id FROM ("+query+") page(id))", args...).Scan(&ids); err != nil {
-			t.Fatal(err)
-		}
-		if len(ids) != 61 || ids[0] != "401" || ids[60] != "461" {
-			t.Fatalf("%s after excluding 720p = %v, want 401 through 461", label, ids)
-		}
-		var plans []struct{ Plan playableTargetPlan }
-		if err := tx.QueryRow(ctx, "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) "+query, args...).Scan(&plans); err != nil {
-			t.Fatal(err)
-		}
-		// A full prefix rescan rejects at least 400*399/2 pairs. Allow ample
-		// room for the small span and parent joins without timing the query.
-		if comparisons, _ := plans[0].Plan.work(); comparisons > 20000 {
-			t.Errorf("%s rejected %.0f join pairs while skipping 400 titles", label, comparisons)
-		}
-	}
 	access := AccessFilter{AllowedLibraryIDs: []int{1}}
-	q, ok, err := executor.episodeCatalogEntriesQuery(def, access)
-	if err != nil || !ok {
-		t.Fatalf("episode catalog query: ok=%v err=%v", ok, err)
+	for _, tc := range []struct {
+		field, value, settings string
+		excluded               int
+	}{
+		{"resolution", "720p", "SET LOCAL enable_hashjoin = off; SET LOCAL enable_mergejoin = off", 400},
+		{"audio_language", "en", "SET LOCAL work_mem = '128kB'", 9000},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			read, err := tx.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = read.Rollback(context.Background()) }()
+			if _, err := read.Exec(ctx, tc.settings); err != nil {
+				t.Fatal(err)
+			}
+			def := QueryDefinition{
+				MediaScope: "episode", LibraryIDs: []int{1}, Match: "all",
+				Groups: []QueryGroup{{Match: "all", Rules: []QueryRule{{Field: tc.field, Op: "is_not", Value: tc.value}}}},
+				Sort:   QuerySort{Field: "title", Order: "asc"},
+			}
+			checkPage := func(label, query string, args []any) {
+				t.Helper()
+				var plans []struct{ Plan episodeFilePlan }
+				if err := read.QueryRow(ctx, "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) "+query, args...).Scan(&plans); err != nil {
+					t.Fatal(err)
+				}
+				// Even the shorter excluded prefix needs 400*399/2 comparisons
+				// if the page searches from the start for each title.
+				if joins, reads := plans[0].Plan.work(); joins > 20000 || reads > 20000 {
+					t.Errorf("%s rejected %.0f join pairs and rescanned %.0f rows while skipping %d titles", label, joins, reads, tc.excluded)
+					return
+				}
+				var ids []string
+				if err := read.QueryRow(ctx, "SELECT ARRAY(SELECT id FROM ("+query+") page(id))", args...).Scan(&ids); err != nil {
+					t.Fatal(err)
+				}
+				if len(ids) != 61 {
+					t.Fatalf("%s returned %d IDs, want 61", label, len(ids))
+				}
+				for i, id := range ids {
+					if want := fmt.Sprintf("%05d", tc.excluded+i+1); id != want {
+						t.Fatalf("%s row %d = %s, want %s", label, i, id, want)
+					}
+				}
+			}
+			q, ok, err := executor.episodeCatalogEntriesQuery(def, access)
+			if err != nil || !ok {
+				t.Fatalf("episode catalog query: ok=%v err=%v", ok, err)
+			}
+			query := fmt.Sprintf("SELECT ece.episode_id, ece.added_at %s%s %s %s LIMIT $%d",
+				q.from, q.sortJoin, q.readWhere(61), q.orderBy, len(q.args)+1)
+			checkPage("offset", query, append(q.args, 61))
+			plan, _, _, err := executor.forCursorPage().prepareCursorPagePlan(ctx, def, access, 60, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cursorSQL, args, err := plan.cursorSQL(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkPage("cursor", cursorSQL, args)
+		})
 	}
-	query := fmt.Sprintf("SELECT ece.episode_id, ece.added_at %s%s %s %s LIMIT $%d",
-		q.from, q.sortJoin, q.readWhere(61), q.orderBy, len(q.args)+1)
-	checkPage("offset", query, append(q.args, 61))
-	plan, _, _, err := executor.forCursorPage().prepareCursorPagePlan(ctx, def, access, 60, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cursorSQL, args, err := plan.cursorSQL(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	checkPage("cursor", cursorSQL, args)
 }
 
 // A nested loop is a valid plan for a small library. Even when PostgreSQL

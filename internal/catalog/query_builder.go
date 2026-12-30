@@ -719,7 +719,7 @@ func (qb *QueryBuilder) fileRule(op, scopeClause, predicate string) string {
 		%s
 	)`, qb.alias, ServedEpisodeIDsSQL(condition))
 		}
-		return episodeFileRuleSQL(qb.alias+".content_id", condition, op == "is_not", qb.fileRuleInDisjunction)
+		return episodeFileRuleSQL(qb.alias+".content_id", condition, op == "is_not", qb.fileRuleInDisjunction, true)
 	}
 	if qb.readsFilesOnce && op != "is_not" {
 		return fmt.Sprintf(`%s.content_id IN (
