@@ -140,7 +140,6 @@ func writeWebVTTSegmentTestSource(t *testing.T, ffmpeg, codec, payload string) s
 }
 
 func TestPlainEmbeddedWebVTTMatchesFFmpeg(t *testing.T) {
-	ffmpeg, ffmpegErr := exec.LookPath("ffmpeg")
 	missing := filepath.Join(t.TempDir(), "missing-ffmpeg")
 	for _, codec := range []string{matroska.CodecIDWebVTT, matroska.CodecIDWebMWebVTT} {
 		t.Run(codec, func(t *testing.T) {
@@ -171,11 +170,15 @@ func TestPlainEmbeddedWebVTTMatchesFFmpeg(t *testing.T) {
 			if got, err := convertRenditionWindow(t.Context(), plain, missing); err != nil || string(got) != want {
 				t.Errorf("direct conversion = %q, %v, want %q", got, err, want)
 			}
-			if ffmpegErr == nil {
+			t.Run("as FFmpeg", func(t *testing.T) {
+				ffmpeg, err := exec.LookPath("ffmpeg")
+				if err != nil {
+					t.Skip("ffmpeg is not installed")
+				}
 				if got, err := ExtractSubtitlePacketsWebVTT(t.Context(), plain, ffmpeg); err != nil || string(got) != want {
 					t.Errorf("FFmpeg conversion = %q, %v, want %q", got, err, want)
 				}
-			}
+			})
 
 			for _, text := range []string{"", "<v Voice>Spoken", "<i><b>Nested</b></i>", "a &amp; b", "a\x00b", "a\n\nb"} {
 				in := input("Plain cue", text, "Another plain cue")
