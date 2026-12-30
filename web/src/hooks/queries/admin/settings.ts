@@ -219,6 +219,11 @@ export function useAdminRestartKeys() {
   });
 }
 
+/** Which other servers and proxies reported recently, read when a Redis change is saved. */
+export function readRedisPeers() {
+  return v2("GET /api/v2/admin/settings/redis-peers");
+}
+
 /** The metadata languages the server's profiles use, which the picker starts from. */
 export function useAdminProfileMetadataLanguages() {
   return useQuery({

@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { readRedisPeers } from "@/hooks/queries/admin/settings";
 import { useSettingsForm } from "@/hooks/useSettingsForm";
 import { useRestartKeys } from "@/hooks/useRestartKeys";
 import { useT } from "@/i18n";
@@ -71,11 +73,27 @@ export default function GeneralSettings() {
     disabled: form.isSaving || saveInProgress,
   };
 
-  async function handleSave() {
+  const [confirming, setConfirming] = useState(false);
+  const changingRedis =
+    !form.sensitiveStatusError &&
+    !form.envVar("redis.url") &&
+    form.sensitiveConfigured.includes("redis.url") &&
+    anyDirty(REDIS_KEYS);
+  const turningOff = form.isDirty("redis.url") && !form.getValue("redis.url").trim();
+
+  async function handleSave(confirmed = false) {
     if (saveInProgressRef.current) return;
     saveInProgressRef.current = true;
     setSaveInProgress(true);
     try {
+      if (changingRedis && !confirmed) {
+        // A failed check must not get in the way of replacing a broken Redis.
+        const peers = await readRedisPeers().catch(() => null);
+        if (peers?.servers || (turningOff && peers?.proxies)) {
+          setConfirming(true);
+          return;
+        }
+      }
       // While credential status is unavailable the Redis group is replaced by
       // "Reload before editing", so its retained draft stays unsent.
       await form.save(
@@ -123,7 +141,7 @@ export default function GeneralSettings() {
     <div className="flex h-full flex-col">
       <SettingsPageHeader title={t("web.admin.settings.general.title")} />
 
-      <div className="flex-1 space-y-5">
+      <div className="flex-1 space-y-5" inert={saveInProgress && changingRedis}>
         <FieldGroup
           label={t("web.admin.settings.general.identity.group")}
           restartAll={allRestart(IDENTITY_KEYS)}
@@ -245,6 +263,16 @@ export default function GeneralSettings() {
         )}
       </div>
 
+      <ConfirmDialog
+        open={confirming && changingRedis}
+        onOpenChange={setConfirming}
+        title={t("web.admin.settings.redis.confirmTitle")}
+        description={
+          turningOff ? t("web.admin.settings.redis.off") : t("web.admin.settings.redis.change")
+        }
+        confirmLabel={t("common.save")}
+        onConfirm={() => void handleSave(true).catch(() => {})}
+      />
       <SaveBar
         dirtyCount={form.dirtyCount}
         onSave={handleSave}

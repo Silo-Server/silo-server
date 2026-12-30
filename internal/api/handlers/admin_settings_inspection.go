@@ -5,6 +5,9 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 var ErrAdminSettingsUnavailable = errors.New("administrator settings unavailable")
@@ -119,4 +122,21 @@ func (h *AdminHandler) InspectAdminSettingsSnapshot(ctx context.Context) (AdminS
 // bootstrap values and redaction rules as settings inspection and writes.
 func (h *AdminHandler) SnapshotAdminSettings(stored map[string]string) AdminSettingsSnapshot {
 	return h.adminSettingsSnapshot(stored)
+}
+
+// RedisPeers reports whether another API server, or a proxy, reported in the
+// last two minutes. It asks PostgreSQL only, so a broken Redis can be replaced.
+// Transcode nodes are left out: they keep transcoding without Redis, while the
+// Apple and Android apps reach a proxy only through a grant stored there.
+func RedisPeers(ctx context.Context, pool *pgxpool.Pool, nodeID string) (servers, proxies bool, err error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	err = pool.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM node_heartbeats
+		WHERE node_id <> $1 AND updated_at > now() - interval '2 minutes'
+	), EXISTS (
+		SELECT 1 FROM stream_nodes
+		WHERE type = 'proxy' AND healthy AND last_health_check > now() - interval '2 minutes'
+	)`, nodeID).Scan(&servers, &proxies)
+	return servers, proxies, err
 }

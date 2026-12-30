@@ -611,6 +611,12 @@
       "value": "\u200F\u202EThis stream was replaced. Playback continues on the current one.\u202C"
     }
   ],
+  "error.policy_lockout": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis change would stop you from managing policies, so it was not saved.\u202C"
+    }
+  ],
   "error.precondition_failed": [
     {
       "type": 0,
@@ -12033,6 +12039,30 @@
       "value": "\u200F\u202EService\u202C"
     }
   ],
+  "web.admin.autoscan.off.connectBody": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn it on before you save the connection. Until then Silo ignores imports, and the test in Sonarr or Radarr fails.\u202C"
+    }
+  ],
+  "web.admin.autoscan.off.pageBody": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESources aren’t checked and webhooks are ignored until you turn it on.\u202C"
+    }
+  ],
+  "web.admin.autoscan.off.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAutoscan is off\u202C"
+    }
+  ],
+  "web.admin.autoscan.off.turnOn": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn on Autoscan\u202C"
+    }
+  ],
   "web.admin.autoscan.page.disabled": [
     {
       "type": 0,
@@ -12380,7 +12410,7 @@
   "web.admin.autoscan.sourceDialog.connectDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202EThe source is created and listening. Paste this into your download manager to finish.\u202C"
+      "value": "\u200F\u202EThe source is created. Paste this into your download manager to finish.\u202C"
     }
   ],
   "web.admin.autoscan.sourceDialog.connectTitle": [
@@ -13267,6 +13297,18 @@
       "value": "\u200F\u202EDetermined at scan time\u202C"
     }
   ],
+  "web.admin.autoscan.webhook.address.browser": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis link uses your browser’s address. If Sonarr or Radarr can’t open it, check the public URL and local network address in General settings.\u202C"
+    }
+  ],
+  "web.admin.autoscan.webhook.address.localhost": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis link points to the computer it’s opened on, so Sonarr or Radarr may not reach Silo. Replace the address with one they can reach.\u202C"
+    }
+  ],
   "web.admin.autoscan.webhook.copy.copied": [
     {
       "type": 0,
@@ -13476,7 +13518,7 @@
   "web.admin.autoscan.webhook.instructions.testDelivery": [
     {
       "type": 0,
-      "value": "\u200F\u202ESave the connection in your download manager. You can use its \u202C"
+      "value": "\u200F\u202EOnce Autoscan is on, use \u202C"
     },
     {
       "type": 8,
@@ -13490,7 +13532,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E button — Silo accepts test payloads and will show the delivery on this source.\u202C"
+      "value": "\u202E in Sonarr or Radarr, then save the connection.\u202C"
     }
   ],
   "web.admin.autoscan.webhook.instructions.triggersStep": [
@@ -24476,7 +24518,7 @@
   "web.admin.catalogMaintenance.exports.body": [
     {
       "type": 0,
-      "value": "\u200F\u202EExport jobs run in the background and upload finished seeds to the private internal S3 bucket.\u202C"
+      "value": "\u200F\u202EExports run in the background. Finished files are saved in this server’s private storage, either an S3 bucket or local disk.\u202C"
     }
   ],
   "web.admin.catalogMaintenance.exports.copied": [
@@ -24596,7 +24638,7 @@
   "web.admin.catalogMaintenance.header.body": [
     {
       "type": 0,
-      "value": "\u200F\u202EQueue full catalog exports, import seeds from files or S3, and watch background job progress in one place.\u202C"
+      "value": "\u200F\u202EQueue full catalog exports, import catalog seeds, and watch background job progress in one place.\u202C"
     }
   ],
   "web.admin.catalogMaintenance.header.importCatalog": [
@@ -24632,13 +24674,13 @@
   "web.admin.catalogMaintenance.import.bucketLabel": [
     {
       "type": 0,
-      "value": "\u200F\u202EDetected Bucket Artifacts\u202C"
+      "value": "\u200F\u202ESaved exports\u202C"
     }
   ],
   "web.admin.catalogMaintenance.import.chooseBucketSeed": [
     {
       "type": 0,
-      "value": "\u200F\u202EChoose a catalog seed from the bucket\u202C"
+      "value": "\u200F\u202EChoose a saved export\u202C"
     }
   ],
   "web.admin.catalogMaintenance.import.chooseExport": [
@@ -24651,6 +24693,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ECompleted Export\u202C"
+    }
+  ],
+  "web.admin.catalogMaintenance.import.conflictHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis choice applies to titles, episodes, and files. A library already on this server, matched by its folders, only gains missing folders and keeps its name and settings. A new library takes its name, type, and whether it’s on from the export. Its other settings, such as language, trailer types, and provider order, start at their defaults.\u202C"
     }
   ],
   "web.admin.catalogMaintenance.import.conflictLabel": [
@@ -24716,7 +24764,7 @@
   "web.admin.catalogMaintenance.import.exportJobHelp": [
     {
       "type": 0,
-      "value": "\u200F\u202ESilo will load the selected seed directly from the configured operational S3 bucket.\u202C"
+      "value": "\u200F\u202ESilo reads the selected export from where it was saved, so you don’t need to download it first.\u202C"
     }
   ],
   "web.admin.catalogMaintenance.import.filePathHelp": [
@@ -24768,7 +24816,7 @@
   "web.admin.catalogMaintenance.import.loadMoreBucket": [
     {
       "type": 0,
-      "value": "\u200F\u202ELoad more bucket files\u202C"
+      "value": "\u200F\u202ELoad more\u202C"
     }
   ],
   "web.admin.catalogMaintenance.import.loadMoreLocal": [
@@ -24780,7 +24828,7 @@
   "web.admin.catalogMaintenance.import.noBucketSeeds": [
     {
       "type": 0,
-      "value": "\u200F\u202ENo catalog seed objects found\u202C"
+      "value": "\u200F\u202ENo saved exports found\u202C"
     }
   ],
   "web.admin.catalogMaintenance.import.noCompletedExports": [
@@ -24873,6 +24921,26 @@
       "value": "\u200F\u202EPath Rewrites\u202C"
     }
   ],
+  "web.admin.catalogMaintenance.import.savedExportsHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELists \u202C"
+    },
+    {
+      "type": 8,
+      "value": "code",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202Ecatalog-seeds/*.json.gz\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E files in this server’s private storage, either an S3 bucket or local disk. Exports from other servers are included if they were put there.\u202C"
+    }
+  ],
   "web.admin.catalogMaintenance.import.selectDetectedFile": [
     {
       "type": 0,
@@ -24882,7 +24950,7 @@
   "web.admin.catalogMaintenance.import.sourceBucketArtifact": [
     {
       "type": 0,
-      "value": "\u200F\u202EBucket Artifact\u202C"
+      "value": "\u200F\u202EPrivate storage\u202C"
     }
   ],
   "web.admin.catalogMaintenance.import.sourceExportJob": [
@@ -26943,7 +27011,7 @@
   "web.admin.common.connectionCheck.result.embeddingDimensionsMismatch": [
     {
       "type": 0,
-      "value": "\u200F\u202EEmbeddings were created with \u202C"
+      "value": "\u200F\u202EStored embeddings have \u202C"
     },
     {
       "type": 1,
@@ -26951,7 +27019,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E-dimension vectors, but the model now returns \u202C"
+      "value": "\u202E dimensions. The model now returns \u202C"
     },
     {
       "type": 1,
@@ -26959,13 +27027,13 @@
     },
     {
       "type": 0,
-      "value": "\u202E. Reset embeddings before switching models.\u202C"
+      "value": "\u202E. To use this size, save the settings, restart every server, then reset embeddings.\u202C"
     }
   ],
   "web.admin.common.connectionCheck.result.embeddingLockOutOfRange": [
     {
       "type": 0,
-      "value": "\u200F\u202EThe embedding lock records \u202C"
+      "value": "\u200F\u202EStored embeddings have \u202C"
     },
     {
       "type": 1,
@@ -26973,7 +27041,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E-dimension vectors; Silo stores 1 to \u202C"
+      "value": "\u202E dimensions. Save a model that returns 1 to \u202C"
     },
     {
       "type": 1,
@@ -26981,15 +27049,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E. Reset embeddings and use a model that returns at most \u202C"
-    },
-    {
-      "type": 1,
-      "value": "max"
-    },
-    {
-      "type": 0,
-      "value": "\u202E dimensions.\u202C"
+      "value": "\u202E dimensions, restart every server, then reset embeddings.\u202C"
     }
   ],
   "web.admin.common.connectionCheck.result.embeddingLockUnreadable": [
@@ -27001,7 +27061,7 @@
   "web.admin.common.connectionCheck.result.embeddingModelMismatch": [
     {
       "type": 0,
-      "value": "\u200F\u202EEmbeddings were created with model \"\u202C"
+      "value": "\u200F\u202EStored embeddings use \"\u202C"
     },
     {
       "type": 1,
@@ -27009,7 +27069,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E\", not \"\u202C"
+      "value": "\u202E\". To switch to \"\u202C"
     },
     {
       "type": 1,
@@ -27017,7 +27077,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E\". Reset embeddings before switching models.\u202C"
+      "value": "\u202E\", save the new model, restart every server, then reset embeddings.\u202C"
     }
   ],
   "web.admin.common.connectionCheck.result.embeddingNoVector": [
@@ -27104,6 +27164,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ERedis connection successful.\u202C"
+    }
+  ],
+  "web.admin.common.connectionCheck.result.s3ClientAddressFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStorage works, but this server couldn't download a test file from the client address. Check that the address reaches the same storage.\u202C"
     }
   ],
   "web.admin.common.connectionCheck.result.s3Verified": [
@@ -63505,10 +63571,70 @@
       "value": "\u202E\"? This action cannot be undone.\u202C"
     }
   ],
+  "web.admin.nodes.deleteDialog.drain": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDrain first\u202C"
+    }
+  ],
+  "web.admin.nodes.deleteDialog.drainHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDrain stops new jobs. Wait for current jobs to finish before deleting the node.\u202C"
+    }
+  ],
+  "web.admin.nodes.deleteDialog.jobs": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe node last reported \u202C"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E active job\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E active jobs\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Deleting it can interrupt playback.\u202C"
+    }
+  ],
   "web.admin.nodes.deleteDialog.title": [
     {
       "type": 0,
       "value": "\u200F\u202EDelete node\u202C"
+    }
+  ],
+  "web.admin.nodes.deleteDialog.unknown": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe active job count is unavailable. Deleting this node can interrupt playback.\u202C"
     }
   ],
   "web.admin.nodes.deniedFolders.line": [
@@ -64261,7 +64387,7 @@
   "web.admin.nodes.form.urlHelpTranscode": [
     {
       "type": 0,
-      "value": "\u200F\u202EMust be reachable from proxy nodes and the backend server. A private/internal IP or localhost is fine — no public URL needed.\u202C"
+      "value": "\u200F\u202EUse an address the server and all proxy nodes can reach. In Docker, localhost points to the current container. On another machine, it points to that machine.\u202C"
     }
   ],
   "web.admin.nodes.formDialog.addProxyTitle": [
@@ -65349,6 +65475,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EStream Nodes\u202C"
+    }
+  ],
+  "web.admin.nodes.privateProxy": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EViewers outside your network may lose access to streams and downloads. Set Public URL to an address they can reach.\u202C"
     }
   ],
   "web.admin.nodes.process.heapDetail": [
@@ -67250,6 +67382,76 @@
       "value": "\u200F\u202ESilo will stop the plugin, then remove its installation, configuration, and installed files. This cannot be undone.\u202C"
     }
   ],
+  "web.admin.plugins.detail.uninstallKeepLinks": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReinstalling the plugin doesn’t bring the links back, so someone who only signs in with \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E could be locked out. To keep the links, leave the plugin installed and turned off.\u202C"
+    }
+  ],
+  "web.admin.plugins.detail.uninstallLinkedAccounts": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E account loses its link to \u202C"
+            },
+            {
+              "type": 1,
+              "value": "name"
+            },
+            {
+              "type": 0,
+              "value": "\u202E.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E accounts lose their link to \u202C"
+            },
+            {
+              "type": 1,
+              "value": "name"
+            },
+            {
+              "type": 0,
+              "value": "\u202E.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.plugins.detail.uninstallMenu": [
     {
       "type": 0,
@@ -68809,7 +69011,7 @@
   "web.admin.recommendations.embedding.lockConflictNoProvider": [
     {
       "type": 0,
-      "value": "\u200F\u202ENo embedding provider is chosen. Choose a provider that serves \"\u202C"
+      "value": "\u200F\u202EChoose a provider that serves \"\u202C"
     },
     {
       "type": 1,
@@ -68817,7 +69019,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E\", or reset embeddings to use another model.\u202C"
+      "value": "\u202E\" to keep your embeddings. To switch models, save the new provider and model, restart every server, then reset embeddings.\u202C"
     }
   ],
   "web.admin.recommendations.embedding.model": [
@@ -69523,7 +69725,7 @@
   "web.admin.recommendations.reset.body": [
     {
       "type": 0,
-      "value": "\u200F\u202EClears the model lock, stored embeddings, personal recommendations, and taste profiles so you can switch models. Run the Embeddings job afterward; taste profiles rebuild automatically as titles are re-embedded.\u202C"
+      "value": "\u200F\u202EResetting deletes all embeddings and personal recommendations and clears taste profiles and the model lock. If you’re switching models, save the new model and restart every server first. After the reset, run Embeddings. Taste profiles rebuild automatically.\u202C"
     }
   ],
   "web.admin.recommendations.reset.button": [
@@ -74520,6 +74722,48 @@
       "value": "\u200F\u202ERecommendations and semantic search\u202C"
     }
   ],
+  "web.admin.settings.ai.features.autoTranslateCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EAuto-translate is on for \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E library.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EAuto-translate is on for \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E libraries.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.settings.ai.features.createSubtitles": [
     {
       "type": 0,
@@ -74529,7 +74773,7 @@
   "web.admin.settings.ai.features.createSubtitlesDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202EWrites timed subtitles from the audio track, on request.\u202C"
+      "value": "\u200F\u202EAny member can request subtitles for videos they can watch. Your speech provider may charge for each request.\u202C"
     }
   ],
   "web.admin.settings.ai.features.needsSpeech": [
@@ -74706,6 +74950,12 @@
       "pluralType": "cardinal"
     }
   ],
+  "web.admin.settings.ai.modelField.unlisted": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis provider doesn’t list this model. You can still save it and test it.\u202C"
+    }
+  ],
   "web.admin.settings.ai.page.batchSizeInvalid": [
     {
       "type": 0,
@@ -74751,7 +75001,7 @@
   "web.admin.settings.ai.page.featuresIntro": [
     {
       "type": 0,
-      "value": "\u200F\u202ENothing here runs on a schedule. Subtitle jobs start only on request; descriptions translate when queued by an admin or when someone opens a title page.\u202C"
+      "value": "\u200F\u202ESubtitle jobs start on request. In libraries with Auto-translate on, metadata refreshes can also queue description translations, including scheduled refreshes.\u202C"
     }
   ],
   "web.admin.settings.ai.page.intro": [
@@ -74932,6 +75182,20 @@
       "value": "\u200F\u202EContinue\u202C"
     }
   ],
+  "web.admin.settings.ai.providers.embeddingUsageNote": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUsed by \u202C"
+    },
+    {
+      "type": 1,
+      "value": "jobs"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. API key changes take effect when you save. If you change the address, restart every server to resume embedding.\u202C"
+    }
+  ],
   "web.admin.settings.ai.providers.keySaved": [
     {
       "type": 0,
@@ -75094,6 +75358,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ETest\u202C"
+    }
+  ],
+  "web.admin.settings.ai.providers.testHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETest asks the provider for its model list. A provider can pass without listing models. Test a model separately to check that requests work.\u202C"
     }
   ],
   "web.admin.settings.ai.providers.testing": [
@@ -75604,6 +75874,12 @@
       "value": "\u200F\u202ESet up\u202C"
     }
   ],
+  "web.admin.settings.ai.tile.unlisted": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EModel not listed\u202C"
+    }
+  ],
   "web.admin.settings.ai.tuning.allowanceDescription": [
     {
       "type": 0,
@@ -75625,7 +75901,7 @@
   "web.admin.settings.ai.tuning.audioPerRequestRange": [
     {
       "type": 0,
-      "value": "\u200F\u202EBetween 60 and 600.\u202C"
+      "value": "\u200F\u202EBetween 60 and 600. Doesn’t apply to subtitles created while a video is playing.\u202C"
     }
   ],
   "web.admin.settings.ai.tuning.batchSize": [
@@ -75661,7 +75937,7 @@
   "web.admin.settings.ai.tuning.perAccountCaption": [
     {
       "type": 0,
-      "value": "\u200F\u202ECounted per account and shared across all of its profiles.\u202C"
+      "value": "\u200F\u202EAll profiles share one account limit. Admins can exceed it on their primary profile or with no profile selected. Their jobs still count toward the limit for other profiles.\u202C"
     }
   ],
   "web.admin.settings.ai.tuning.quotaPeriodOption": [
@@ -76365,7 +76641,7 @@
   "web.admin.settings.compatibilityProxies.advanced.sessionTtlDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202EFor example 24h.\u202C"
+      "value": "\u200F\u202EFor example 24h. After a restart, a shorter time also applies to apps that are already signed in, counted from the restart.\u202C"
     }
   ],
   "web.admin.settings.compatibilityProxies.advanced.webDir": [
@@ -76522,6 +76798,16 @@
     {
       "type": 0,
       "value": "\u200F\u202EThat URL only works on this server. Enter one other devices can reach.\u202C"
+    }
+  ],
+  "web.admin.settings.compatibilityProxies.jellyfin.useAddress": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse \u202C"
+    },
+    {
+      "type": 1,
+      "value": "address"
     }
   ],
   "web.admin.settings.compatibilityProxies.loading": [
@@ -76758,6 +77044,12 @@
       "value": "\u200F\u202EPrepared file directory\u202C"
     }
   ],
+  "web.admin.settings.downloads.bandwidthProxyHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWithout Redis, setting a bandwidth limit makes this server send downloads directly, bypassing proxy nodes.\u202C"
+    }
+  ],
   "web.admin.settings.downloads.budget.hint": [
     {
       "type": 0,
@@ -76887,7 +77179,7 @@
   "web.admin.settings.downloads.server.localFallback.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EThis is separate from live playback routing.\u202C"
+      "value": "\u200F\u202EWhen off, downloads that need preparing wait for a transcode node. This setting doesn’t affect playback.\u202C"
     }
   ],
   "web.admin.settings.downloads.server.localFallback.label": [
@@ -77119,7 +77411,7 @@
   "web.admin.settings.general.database.maxConnections.description": [
     {
       "type": 0,
-      "value": "\u200F\u202ERaise only if the logs show connection-pool waits.\u202C"
+      "value": "\u200F\u202EWith automatic tuning on, this can also change PostgreSQL’s query memory when Silo restarts, and its connection limit at the PostgreSQL restart after that. Raise only if the logs show connection-pool waits. Each Silo server can have 8 to 180.\u202C"
     }
   ],
   "web.admin.settings.general.database.maxConnections.label": [
@@ -77364,6 +77656,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EMeilisearch not reachable\u202C"
+    }
+  ],
+  "web.admin.settings.health.state.checkAddress": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECheck address\u202C"
     }
   ],
   "web.admin.settings.health.state.healthy": [
@@ -78111,7 +78409,7 @@
   "web.admin.settings.invitations.publicUrlMissing": [
     {
       "type": 0,
-      "value": "\u200F\u202ESet your server’s public URL in \u202C"
+      "value": "\u200F\u202EInvitation links need a public URL that people can open. Check it in \u202C"
     },
     {
       "type": 8,
@@ -78125,7 +78423,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E to create invitation links.\u202C"
+      "value": "\u202E.\u202C"
     }
   ],
   "web.admin.settings.invitations.reloadHistory": [
@@ -78941,7 +79239,7 @@
   "web.admin.settings.libraryMetadata.maturity.unrated.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EWhether profiles with a maturity limit see titles with no rating or marked Not Rated. Unrecognized ratings stay hidden either way; profiles without a limit always see them.\u202C"
+      "value": "\u200F\u202EChoose whether titles with no rating or marked Not Rated pass a profile’s content rating limit. Unrecognized ratings fail that check either way. This setting has no effect on profiles without a content rating limit or on live channels.\u202C"
     }
   ],
   "web.admin.settings.libraryMetadata.maturity.unrated.hide": [
@@ -79042,6 +79340,24 @@
     {
       "type": 0,
       "value": "\u200F\u202EMatcher workers\u202C"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.scanning.missingTitles.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMovies, shows, audiobooks and ebooks are hidden as soon as a scan finds their files gone. If the files aren’t back after this time, a scan can delete them, with their places in collections and your edits. Movies and shows with watch history or playback progress are kept.\u202C"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.scanning.missingTitles.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EKeep missing titles for\u202C"
+    }
+  ],
+  "web.admin.settings.libraryMetadata.scanning.missingTitles.none": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDelete right away\u202C"
     }
   ],
   "web.admin.settings.libraryMetadata.scanning.personRefresh.description": [
@@ -83859,7 +84175,7 @@
   "web.admin.settings.playback.transcoding.allow4kDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202EHeavy load on most hardware.\u202C"
+      "value": "\u200F\u202EHeavy load on most hardware. When off, 4K-only titles and 4K Live channels won’t play if their video needs converting, which a bitrate limit can cause for titles. You also can’t download 4K-only titles in a lower quality.\u202C"
     }
   ],
   "web.admin.settings.playback.transcoding.allow4kLiveDescription": [
@@ -84550,6 +84866,42 @@
       "value": "\u200F\u202EWatch providers\u202C"
     }
   ],
+  "web.admin.settings.publicUrl.confirm.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn on if everyone who gets links or emails from Silo can open this address.\u202C"
+    }
+  ],
+  "web.admin.settings.publicUrl.confirm.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEveryone uses this network or VPN\u202C"
+    }
+  ],
+  "web.admin.settings.publicUrl.private": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo still uses this address in links and emails. People outside your network or VPN may not be able to open those links.\u202C"
+    }
+  ],
+  "web.admin.settings.publicUrl.privateHeld": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis address may only work on your network or VPN. Silo will use it in links and emails once you confirm that everyone can open it.\u202C"
+    }
+  ],
+  "web.admin.settings.publicUrl.thisMachine": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly the server itself can open this address, so Silo won’t use it in links or emails.\u202C"
+    }
+  ],
+  "web.admin.settings.publicUrl.unusable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPeople can’t open this address, so Silo won’t use it in links or emails.\u202C"
+    }
+  ],
   "web.admin.settings.recommendations.advanced.diversity.hint": [
     {
       "type": 0,
@@ -84559,7 +84911,7 @@
   "web.admin.settings.recommendations.advanced.diversity.label": [
     {
       "type": 0,
-      "value": "\u200F\u202ERelevance vs. diversity (0–1)\u202C"
+      "value": "\u200F\u202EVariety vs. relevance (0–1)\u202C"
     }
   ],
   "web.admin.settings.recommendations.advanced.halfLife.hint": [
@@ -84595,7 +84947,7 @@
   "web.admin.settings.recommendations.embeddingLockNote": [
     {
       "type": 0,
-      "value": "\u200F\u202ETo switch models, reset embeddings below (this deletes all stored embeddings). Switching to another provider with the same model applies after a restart.\u202C"
+      "value": "\u200F\u202ETo switch models, save the new model, restart every server, then reset embeddings. If only the provider changes and the model and dimensions stay the same, keep your embeddings, and restart every server only if the address changes.\u202C"
     }
   ],
   "web.admin.settings.recommendations.external.addToDiscover": [
@@ -84690,6 +85042,12 @@
       "value": "\u200F\u202ERecommendations\u202C"
     }
   ],
+  "web.admin.settings.recommendations.general.enabledHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAfter a restart, Silo sends details of existing and new titles to the embedding provider: title, type, year, description, tagline, genres, content rating, cast and character names, other credits, keywords, original language, studios, networks and countries. With semantic search on, Silo also sends what people search for. It doesn’t send watch history.\u202C"
+    }
+  ],
   "web.admin.settings.recommendations.general.title": [
     {
       "type": 0,
@@ -84738,6 +85096,18 @@
       "value": "\u200F\u202ESchedule (cron)\u202C"
     }
   ],
+  "web.admin.settings.redis.change": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAnother server reported recently. After a restart, servers using different Redis addresses or databases won’t share events, rate limits or bandwidth limits.\u202C"
+    }
+  ],
+  "web.admin.settings.redis.confirmTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESave Redis changes?\u202C"
+    }
+  ],
   "web.admin.settings.redis.db.description": [
     {
       "type": 0,
@@ -84760,6 +85130,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EUse Redis\u202C"
+    }
+  ],
+  "web.admin.settings.redis.off": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAnother server or a proxy reported recently. After a restart, servers stop sharing events, each server applies its own rate and bandwidth limits, and the Apple and Android apps stop streaming through proxies.\u202C"
     }
   ],
   "web.admin.settings.redis.unavailable.description": [
@@ -90551,7 +90927,7 @@
   "web.admin.settings.search.meili.index.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EOnly needed when Silo servers share one Meilisearch.\u202C"
+      "value": "\u200F\u202EChange this only when separate Silo servers share one Meilisearch. Servers with the same prefix delete each other's index.\u202C"
     }
   ],
   "web.admin.settings.search.meili.index.label": [
@@ -90606,6 +90982,20 @@
     {
       "type": 0,
       "value": "\u200F\u202EMatch by meaning as well as words\u202C"
+    }
+  ],
+  "web.admin.settings.search.meili.semantic.notReady": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESome or all searches match words only (\u202C"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": "\u202E).\u202C"
     }
   ],
   "web.admin.settings.search.meili.timeout.description": [
@@ -93336,6 +93726,26 @@
       "value": "position"
     }
   ],
+  "web.admin.settings.signIn.groupMapping.resumeDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe group rules for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E are saved but off. Turn them on to set access groups from the provider’s groups again. Accounts an administrator placed keep their group.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.groupMapping.resumeTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn group rules back on?\u202C"
+    }
+  ],
   "web.admin.settings.signIn.groupMapping.ruleGroupLabel": [
     {
       "type": 0,
@@ -94440,6 +94850,12 @@
       "value": "\u200F\u202EAutomatically creates a Silo account the first time someone signs in through your provider. When off, only already-connected Silo accounts can sign in.\u202C"
     }
   ],
+  "web.admin.settings.signIn.provider.autoProvision.descriptionWithEmailMatch": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo first links eligible accounts by verified email. Turn this on to create a new account if there’s no match. When off, people need a connected account or a verified email match.\u202C"
+    }
+  ],
   "web.admin.settings.signIn.provider.autoProvision.label": [
     {
       "type": 0,
@@ -94458,6 +94874,12 @@
     {
       "type": 0,
       "value": "\u202E.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.provider.binding.impactUnknown": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo couldn’t check how many accounts this affects.\u202C"
     }
   ],
   "web.admin.settings.signIn.provider.binding.turnOffBlocked": [
@@ -94499,7 +94921,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E won’t be able to sign in until you turn it back on. Their Silo accounts and \u202C"
+      "value": "\u202E won’t be able to sign in until you turn it back on, unless they have a password. People who are signed in stay signed in. Their Silo accounts and \u202C"
     },
     {
       "type": 1,
@@ -94530,6 +94952,20 @@
     {
       "type": 0,
       "value": "\u202E connections stay intact.\u202C"
+    }
+  ],
+  "web.admin.settings.signIn.provider.binding.turnOffRules": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe group rules for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "\u202E turn off too. They stay saved for when it’s back on.\u202C"
     }
   ],
   "web.admin.settings.signIn.provider.binding.turnOffTitle": [
@@ -96042,6 +96478,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ESecret key\u202C"
+    }
+  ],
+  "web.admin.settings.storage.s3.signedEndpointDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAnother address of the same storage, for apps that can't reach the endpoint, such as away from home. Leave blank to use the endpoint.\u202C"
     }
   ],
   "web.admin.settings.storage.s3.tokenParam": [
@@ -98144,6 +98586,12 @@
       "value": "\u200F\u202ESchedule\u202C"
     }
   ],
+  "web.admin.tasks.detail.shortInterval": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERunning this task this often can slow down the server.\u202C"
+    }
+  ],
   "web.admin.tasks.detail.triggerType.daily": [
     {
       "type": 0,
@@ -98273,7 +98721,7 @@
   "web.admin.tasks.hooks.tasks.scheduleSaved": [
     {
       "type": 0,
-      "value": "\u200F\u202ESchedule saved and applied on this server. Other servers load it on restart.\u202C"
+      "value": "\u200F\u202ESchedule saved.\u202C"
     }
   ],
   "web.admin.tasks.hooks.tasks.started": [
@@ -101501,7 +101949,7 @@
   "web.admin.tv.access.settings.guideUnrated": [
     {
       "type": 0,
-      "value": "\u200F\u202EYour guide data has no ratings, so for live channels, these profiles will only see ones with a manual rating.\u202C"
+      "value": "\u200F\u202EYour guide data has no ratings that Silo recognizes for current or upcoming programs on enabled live channels.\u202C"
     }
   ],
   "web.admin.tv.access.settings.keepAdmins": [
@@ -101787,7 +102235,7 @@
             },
             {
               "type": 0,
-              "value": "\u202E enabled live channel has no rating and is hidden from rating-limited profiles unless its guide lists an eligible program. Set a channel rating to make it visible.\u202C"
+              "value": "\u202E enabled live channel has no rating.\u202C"
             }
           ]
         },
@@ -101799,7 +102247,7 @@
             },
             {
               "type": 0,
-              "value": "\u202E enabled live channels have no rating and are hidden from rating-limited profiles unless their guide lists an eligible program. Set a channel rating to make them visible.\u202C"
+              "value": "\u202E enabled live channels have no rating.\u202C"
             }
           ]
         }
@@ -101809,7 +102257,7 @@
     },
     {
       "type": 0,
-      "value": " "
+      "value": "\u202E Profiles with a rating limit only see such a channel if its guide lists a program within their limit, you set a channel rating within the limit, or you grant them a collection that contains it. Child profiles always need the collection. \u202C"
     },
     {
       "type": 8,
@@ -124149,7 +124597,7 @@
   "web.admin.users.passwordResetDialog.linkHintNoUrl": [
     {
       "type": 0,
-      "value": "\u200F\u202ESet the Silo public URL to create reset links. \u202C"
+      "value": "\u200F\u202EReset links need a public URL that people can open. \u202C"
     },
     {
       "type": 8,
@@ -172022,6 +172470,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EHide 4K and higher versions\u202C"
+    }
+  ],
+  "web.profiles.helpers.quality.standardHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETitles that exist only in 4K won’t play, because this limit doesn’t convert them. To save bandwidth, set a bitrate limit instead.\u202C"
     }
   ],
   "web.profiles.libraries.count": [

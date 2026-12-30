@@ -3401,6 +3401,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 		}
 		v2deps.AdminSettingRead = adminHandler
 		if deps.DB != nil {
+			v2deps.RedisPeers = func(ctx context.Context) (servers, proxies bool, err error) {
+				return handlers.RedisPeers(ctx, deps.DB, deps.NodeID)
+			}
 			v2deps.ProfileMetadataLanguages = func(ctx context.Context) ([]string, error) {
 				return pgstore.ListMetadataLanguages(ctx, deps.DB)
 			}

@@ -34,6 +34,12 @@ type AdminRestartKeys struct {
 	Prefixes []string `json:"prefixes"`
 }
 type AdminRestartKeysOutput struct{ Body AdminRestartKeys }
+type AdminRedisPeersOutput struct {
+	Body struct {
+		Servers bool `json:"servers" doc:"Another API server reported in the last two minutes."`
+		Proxies bool `json:"proxies" doc:"A proxy passed a health check in the last two minutes."`
+	}
+}
 type AdminProfileMetadataLanguages struct {
 	Languages []string `json:"languages" doc:"BCP 47 tags, sorted, that at least one profile chose as its metadata language or as a per-language exception. Profiles that follow the library or each title's original language add none."`
 }
@@ -59,6 +65,18 @@ func registerAdminSettingsInspection(reg *Registry) {
 	})
 	Register(reg, op("/restart-keys", "getAdminRestartKeys", "Read the compiled keys and prefixes requiring a restart.", false), func(context.Context, *struct{}) (*AdminRestartKeysOutput, error) {
 		return &AdminRestartKeysOutput{Body: AdminRestartKeys{Keys: NonNil(config.RestartRequiredKeys()), Prefixes: NonNil(config.RestartRequiredPrefixes())}}, nil
+	})
+	Register(reg, op("/redis-peers", "getAdminRedisPeers", "Check for other servers and proxies before changing Redis settings.", true), func(ctx context.Context, _ *struct{}) (*AdminRedisPeersOutput, error) {
+		if reg.deps.RedisPeers == nil {
+			return nil, unavailable("Redis peers")
+		}
+		servers, proxies, err := reg.deps.RedisPeers(ctx)
+		if err != nil {
+			return nil, unavailable("Redis peers")
+		}
+		out := new(AdminRedisPeersOutput)
+		out.Body.Servers, out.Body.Proxies = servers, proxies
+		return out, nil
 	})
 	Register(reg, op("/profile-metadata-languages", "getAdminProfileMetadataLanguages", "Read the metadata languages the server's profiles use, to suggest values for metadata.saved_languages.", true), reg.adminProfileMetadataLanguages)
 	Register(reg, op("/sensitive-status", "getAdminSensitiveSettingsStatus", "Read configured secret key names without returning secret values.", true), reg.inspectAdminSensitiveSettings)
