@@ -935,15 +935,13 @@ func (h *SectionHandler) resetProfileOverrides(ctx context.Context, q SectionOve
 	// page that cannot be read leaves them to the scheduled refresh.
 	save := &sectionSave{q: q, libraryID: pageLibrary(q)}
 	live, liveErr := h.livePage(ctx, q.Scope, save.libraryID)
-	err = store.UpdateSectionOverrides(ctx, q.ProfileID, q.Scope, q.LibraryID, func(saved userstore.SectionPage) ([]userstore.SectionOverride, error) {
-		page, err := selectServerPage(ctx, saved.Freeze, q.Scope, save.libraryID, func() (sections.SelectedPage, error) { return live, liveErr })
-		if err == nil {
-			save.collectRefreshes(page, saved.Overrides, nil, nil)
-		}
-		return nil, nil
-	})
+	was, err := store.ResetSectionOverrides(ctx, q.ProfileID, q.Scope, q.LibraryID)
 	if err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to reset overrides")
+	}
+	page, err := selectServerPage(ctx, was.Freeze, q.Scope, save.libraryID, func() (sections.SelectedPage, error) { return live, liveErr })
+	if err == nil {
+		save.collectRefreshes(page, was.Overrides, nil, nil)
 	}
 	h.refreshSavedLists(ctx, save)
 	return nil

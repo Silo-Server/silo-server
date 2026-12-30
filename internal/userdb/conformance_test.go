@@ -103,3 +103,23 @@ func TestSQLiteExpiryOrder(t *testing.T) {
 func TestSQLiteSectionPage(t *testing.T) {
 	storetest.RunSectionPage(t, newConformanceStore)
 }
+
+// A damaged lock makes the page unreadable, and a reset still clears it.
+func TestResetClearsAPageWithADamagedLock(t *testing.T) {
+	store := newConformanceStore(t).(*SQLiteUserStore)
+	if err := storetest.SaveSectionOverrides(t.Context(), store, "p", "home", "", nil, []userstore.SectionOverride{{ID: "o", SectionID: "row", Hidden: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.Exec(`UPDATE profile_section_overrides SET section_lock = '{'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ReadSectionPage(t.Context(), "p", "home", ""); err == nil {
+		t.Fatal("the damaged page reads")
+	}
+	if _, err := store.ResetSectionOverrides(t.Context(), "p", "home", ""); err != nil {
+		t.Fatalf("reset: %v", err)
+	}
+	if page, err := store.ReadSectionPage(t.Context(), "p", "home", ""); err != nil || len(page.Overrides) != 0 {
+		t.Errorf("after the reset: %+v, %v; want an empty page", page, err)
+	}
+}

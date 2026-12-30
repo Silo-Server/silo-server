@@ -141,6 +141,17 @@ func (s *PostgresUserStore) UpdateSectionOverrides(ctx context.Context, profileI
 	})
 }
 
+// ResetSectionOverrides implements userstore.UserStore. One setting holds every
+// profile's overrides of the page, so it has to be read to keep the others'.
+func (s *PostgresUserStore) ResetSectionOverrides(ctx context.Context, profileID, scope, libraryID string) (userstore.SectionPage, error) {
+	var was userstore.SectionPage
+	err := s.UpdateSectionOverrides(ctx, profileID, scope, libraryID, func(page userstore.SectionPage) ([]userstore.SectionOverride, error) {
+		was = page
+		return nil, nil
+	})
+	return was, err
+}
+
 // UpdateSectionFreeze implements userstore.UserStore under
 // lockSectionOverrides. Profile deletion takes that lock too, so a switch that
 // waited for one finds the profile gone.

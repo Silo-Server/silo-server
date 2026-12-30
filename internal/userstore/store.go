@@ -309,6 +309,11 @@ type UserStore interface {
 	// update must not use the database: it runs while the transaction holds a
 	// connection, so waiting for a second one could exhaust the pool.
 	UpdateSectionOverrides(ctx context.Context, profileID, scope, libraryID string, update func(SectionPage) ([]SectionOverride, error)) error
+	// ResetSectionOverrides drops the profile's overrides for one page and
+	// returns the page as it was. It is the way out of a page that cannot be
+	// read: where only one override cannot be, it returns no overrides instead
+	// of failing.
+	ResetSectionOverrides(ctx context.Context, profileID, scope, libraryID string) (SectionPage, error)
 	// UpdateSectionFreeze replaces the profile's freeze record with update's
 	// result under the same rules; an empty result deletes it. It writes
 	// nothing for a profile the account does not have.

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -134,10 +135,7 @@ func (s *SQLiteUserStore) UpdateSectionOverrides(ctx context.Context, profileID,
 		if err != nil {
 			return err
 		}
-		if _, err := exec.ExecContext(ctx,
-			`DELETE FROM profile_section_overrides WHERE profile_id = ? AND scope = ? AND COALESCE(library_id,'') = ?`,
-			profileID, scope, libraryID,
-		); err != nil {
+		if err := deleteSectionOverrides(ctx, exec, profileID, scope, libraryID); err != nil {
 			return err
 		}
 		now := nowUTC()
@@ -151,6 +149,25 @@ func (s *SQLiteUserStore) UpdateSectionOverrides(ctx context.Context, profileID,
 		}
 		return nil
 	})
+}
+
+// ResetSectionOverrides implements userstore.UserStore.
+func (s *SQLiteUserStore) ResetSectionOverrides(ctx context.Context, profileID, scope, libraryID string) (was userstore.SectionPage, err error) {
+	err = s.withImmediateSettingsTransaction(ctx, func(exec preferenceSettingsExecutor) error {
+		var err error
+		if was, err = readSectionPage(ctx, exec, profileID, scope, libraryID); err != nil {
+			slog.WarnContext(ctx, "resetting a page whose saved changes cannot be read", "component", "userdb", "profile_id", profileID, "error", err)
+		}
+		return deleteSectionOverrides(ctx, exec, profileID, scope, libraryID)
+	})
+	return was, err
+}
+
+func deleteSectionOverrides(ctx context.Context, db sqlExecer, profileID, scope, libraryID string) error {
+	_, err := db.ExecContext(ctx,
+		`DELETE FROM profile_section_overrides WHERE profile_id = ? AND scope = ? AND COALESCE(library_id,'') = ?`,
+		profileID, scope, libraryID)
+	return err
 }
 
 // UpdateSectionFreeze implements userstore.UserStore.
