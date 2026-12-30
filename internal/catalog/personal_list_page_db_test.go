@@ -327,6 +327,77 @@ func TestHistoryCursorRecentPlaysDB(t *testing.T) {
 	}
 }
 
+// A viewer who binges a few titles fills no page from the newest plays. Read
+// a bounded amount more before falling back to years of history.
+func TestHistoryCursorWidensForBingesDB(t *testing.T) {
+	pool := newTestPool(t)
+	ctx := t.Context()
+	key := fmt.Sprintf("binge-%d-", time.Now().UnixNano())
+	var user int
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, key).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		batchEquivExec(t, pool, `DELETE FROM users WHERE id=$1`, user)
+		batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id LIKE $1`, key+"%")
+	})
+	batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title)
+		SELECT $1::text || n, 'movie', $1::text || n FROM generate_series(0, 9) n`, key)
+	// The newest 600 plays name three titles. The other seven follow, and
+	// then years of rewatches that no first page needs.
+	const plays = 20000
+	snapshot := time.Now().UTC().Add(time.Minute).Truncate(time.Second)
+	batchEquivExec(t, pool, `INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at)
+		SELECT $2::text || n, $1, 'p', $2::text || CASE WHEN n < 600 THEN n % 3 WHEN n < 607 THEN n - 597 ELSE n % 10 END,
+			$3::timestamptz - n * interval '1 second'
+		FROM generate_series(0, $4::int - 1) n`, user, key, snapshot, plays)
+	batchEquivExec(t, pool, "ANALYZE user_watch_history")
+
+	tracer := &listingCountTracer{}
+	config := pool.Config()
+	config.MaxConns, config.ConnConfig.Tracer = 1, tracer
+	traced, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(traced.Close)
+	if _, err := traced.Exec(ctx, "SET jit=off; SET enable_seqscan=off; SET enable_bitmapscan=off"); err != nil {
+		t.Fatal(err)
+	}
+	tracer.sent = nil
+	resolver := NewCatalogResolver(NewBrowseRepository(traced), NewItemRepository(traced)).WithUserStoreProvider(postgresCatalogStateProvider{})
+	page, err := resolver.Resolve(ctx, CatalogRequest{Source: CatalogSourceHistory, Limit: 5, UseSourceOrder: true, CursorPaging: true, SkipTotal: true, SnapshotAt: &snapshot},
+		AccessFilter{UserID: user, ProfileID: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{key + "0", key + "1", key + "2", key + "3", key + "4"}
+	if got := contentIDsFromMediaItems(page.Items); !slices.Equal(got, want) || !page.HasMore {
+		t.Fatalf("got %v, more=%t, want %v and more", got, page.HasMore, want)
+	}
+	var reads float64
+	for _, sent := range slices.Clone(tracer.sent) {
+		if !strings.Contains(sent.SQL, "FROM user_watch_history h") {
+			continue
+		}
+		var plan []byte
+		if err := traced.QueryRow(ctx, "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) "+sent.SQL, sent.Args...).Scan(&plan); err != nil {
+			t.Fatal(err)
+		}
+		var rows float64
+		if err := traced.QueryRow(ctx, `SELECT COALESCE(SUM((
+				(node->>'Actual Rows')::float8 + COALESCE((node->>'Rows Removed by Filter')::float8, 0)
+			) * (node->>'Actual Loops')::float8), 0)
+			FROM jsonb_path_query($1::jsonb, 'strict $.** ? (@."Relation Name" == "user_watch_history")') node`, plan).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		reads += rows
+	}
+	if reads == 0 || reads > plays/4 {
+		t.Fatalf("a binge page read %.0f of %d plays", reads, plays)
+	}
+}
+
 func assertHistoryPageReads(t *testing.T, pool *pgxpool.Pool, req CatalogRequest, viewer AccessFilter, budget int) {
 	t.Helper()
 	ctx := t.Context()

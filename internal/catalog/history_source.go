@@ -168,6 +168,9 @@ const historyRecentPlays = 256
 // avoid a second pass for viewers who watch a mix of films and episodes.
 const historyRecentEpisodePlays = 1024
 
+// historyWiderPlays bounds the second read of a page the prefix left short.
+const historyWiderPlays = 4096
+
 func (e *QueryExecutor) recentHistoryLimit(def QueryDefinition, consumed, limit int) int {
 	if !e.historySource || e.SnapshotAt == nil || e.GroupByWork || len(e.SourceOrder) == 0 ||
 		!e.SourceOrder[0].descending || def.Limit != nil {

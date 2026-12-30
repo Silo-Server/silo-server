@@ -318,18 +318,27 @@ func (e *QueryExecutor) executeCursorPage(ctx context.Context, def QueryDefiniti
 	// The extra row proves no older play can affect the page or has_more.
 	// An exact count can also prove the first page holds the whole result.
 	complete := includeTotal && after == nil && len(items) == total
-	if !complete && len(items) <= plan.limit && e.recentHistoryLimit(def, consumed, limit) > 0 {
-		full, err := e.buildPreviewPagePlan(def, access, plan.limit, 0)
-		if err != nil {
-			return QueryCursorPage{}, err
-		}
-		sql, args, err = full.cursorSQL(after)
-		if err != nil {
-			return QueryCursorPage{}, err
-		}
-		items, keys, err = e.queryCursorPageRows(ctx, q, full, sql, args)
-		if err != nil {
-			return QueryCursorPage{}, err
+	if !complete && e.recentHistoryLimit(def, consumed, plan.limit) > 0 {
+		// A viewer who binges a few shows needs more plays than the prefix,
+		// but rarely all of them. Widen once before reading everything.
+		for _, plays := range []int{historyWiderPlays, 0} {
+			if len(items) > plan.limit {
+				break
+			}
+			wider := *e
+			wider.SourceCTE, _ = historyCursorProjection(access, e.SnapshotAt, def.MediaScope, plays)
+			full, err := wider.buildPreviewPagePlan(def, access, plan.limit, 0)
+			if err != nil {
+				return QueryCursorPage{}, err
+			}
+			sql, args, err = full.cursorSQL(after)
+			if err != nil {
+				return QueryCursorPage{}, err
+			}
+			items, keys, err = e.queryCursorPageRows(ctx, q, full, sql, args)
+			if err != nil {
+				return QueryCursorPage{}, err
+			}
 		}
 	}
 	result := QueryCursorPage{Items: items, HasMore: len(items) > plan.limit, Total: total, TotalExact: includeTotal}

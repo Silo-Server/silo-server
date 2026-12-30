@@ -13,6 +13,8 @@
 ./internal/catalog TestFileWorkIDOutranksProviderDB
 # Deleting the last library to scan a shared movie loses its playable file and subtitles.
 ./internal/catalog TestFolderDeleteKeepsOverlappingLibraryFilesDB
+# History reads years of plays for a viewer who binges a few titles.
+./internal/catalog TestHistoryCursorWidensForBingesDB
 # The History page loses removed titles or shows them to a restricted profile.
 ./internal/catalog TestHistoryWithoutLibraryDB
 # A matching refresh stops scheduling localized artwork or a corrected
