@@ -254,24 +254,31 @@ func (r *Repository) deleteGeneratedTemplateBundleFeaturedSections(ctx context.C
 	return nil
 }
 
-// Delete removes a section by ID, and notes the collection the server made for
-// it as a leftover to clean up.
-func (r *Repository) delete(ctx context.Context, id string) error {
-	var collectionID string
-	err := r.query(ctx).QueryRow(ctx, "DELETE FROM page_sections WHERE id = $1 RETURNING COALESCE(config->>'library_collection_id', '')", id).Scan(&collectionID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrSectionNotFound
+// noteLeftovers notes the collections the server made for the rows where
+// selects, which are about to be deleted, as leftovers to clean up. The
+// mutation holds their locks.
+func (r *Repository) noteLeftovers(ctx context.Context, where string, args ...any) error {
+	_, err := r.query(ctx).Exec(ctx, `INSERT INTO section_collection_leftovers (collection_id)
+		SELECT id FROM library_collections WHERE management_mode = 'section'
+			AND id IN (SELECT config->>'library_collection_id' FROM page_sections WHERE `+where+`)
+		ON CONFLICT (collection_id) DO UPDATE SET noted_at = clock_timestamp()`, args...)
+	if err != nil {
+		return fmt.Errorf("noting the collections of deleted sections: %w", err)
 	}
+	return nil
+}
+
+// Delete removes a section by ID.
+func (r *Repository) delete(ctx context.Context, id string) error {
+	if err := r.noteLeftovers(ctx, "id = $1", id); err != nil {
+		return err
+	}
+	tag, err := r.query(ctx).Exec(ctx, "DELETE FROM page_sections WHERE id = $1", id)
 	if err != nil {
 		return fmt.Errorf("deleting section: %w", err)
 	}
-	if collectionID == "" {
-		return nil
-	}
-	if _, err := r.query(ctx).Exec(ctx, `INSERT INTO section_collection_leftovers (collection_id)
-		SELECT id FROM library_collections WHERE id = $1 AND management_mode = 'section'
-		ON CONFLICT (collection_id) DO UPDATE SET noted_at = clock_timestamp()`, collectionID); err != nil {
-		return fmt.Errorf("noting the collection of a deleted section: %w", err)
+	if tag.RowsAffected() == 0 {
+		return ErrSectionNotFound
 	}
 	return nil
 }
@@ -417,7 +424,11 @@ func (r *Repository) seedDefaults(ctx context.Context, scope string, libraryID *
 // It deletes existing sections and inserts the defaults in a single transaction.
 func (r *Repository) restoreDefaults(ctx context.Context, scope string, libraryID *int, defaults []*PageSection) ([]*PageSection, error) {
 	tx := sectionTransaction(ctx)
-	var err error
+	surface := surfaceOf(scope, libraryID)
+	err := r.noteLeftovers(ctx, "scope = $1 AND library_id IS NOT DISTINCT FROM $2", scope, surface.libraryArg())
+	if err != nil {
+		return nil, err
+	}
 
 	// Delete existing sections for this scope+library.
 	if libraryID != nil {

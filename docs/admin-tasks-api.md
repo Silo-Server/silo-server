@@ -44,7 +44,11 @@ A cluster-wide lock lets one server back up; the others record a skip. See
 by default: processed search index events, activity log, task history, autoscan
 events, expired login sessions, device sign-in requests, OAuth sign-in flows, policy
 decision log, notifications, and collections made for a section that was since
-deleted, once no page, limited profile or card overlay uses them. The log steps also
+deleted, once no page, limited profile or card overlay uses them. A row an
+administrator pointed at another collection leaves the old one alone. While
+servers of an earlier version still run, a profile that saves a row of such a
+collection through one of them during the step can lose the collection; those
+servers delete it with the section, whatever profiles saved. The log steps also
 create upcoming partitions, which startup creates as well. Every server fires
 the same trigger, so a PostgreSQL advisory lock lets one server run the steps;
 the others record a completed run that did nothing. Each step keeps its
