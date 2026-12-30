@@ -1,0 +1,3 @@
+{
+  "redirect_url": "org.siloserver.silo:/auth/callback?error=canceled&iss=https%3A%2F%2Fsilo.example.test&server=3f2a9d5e-6b1c-4c7e-9a0d-2f4b8c1e7a35&state=app-state"
+}

@@ -546,11 +546,11 @@ func (h *OAuthHandler) checkStart(ctx context.Context, req OAuthStartRequest) er
 		}
 	}
 	if req.AppSignIn {
-		if h.deps.AppSignIns == nil {
-			return &OAuthHandshakeError{Status: http.StatusBadGateway, Message: "app sign-in unavailable"}
-		}
 		if req.LinkTicket != "" {
 			return &OAuthHandshakeError{Status: http.StatusBadRequest, Message: "link_ticket needs a sign-in provider"}
+		}
+		if h.deps.AppSignIns == nil {
+			return &OAuthHandshakeError{Status: http.StatusBadGateway, Message: "app sign-in unavailable"}
 		}
 		return nil
 	}

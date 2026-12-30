@@ -49534,7 +49534,7 @@ export interface components {
     };
     SecondFactorChallenge: {
       /**
-       * @description What completeLoginSecondFactor answers for: secret, single use and valid until expires_at. Absent on the account's own two-step sign-in operations, which are sent again with second_factor
+       * @description What completeLoginSecondFactor, or completeAppSignInSecondFactor for signInAppWithPassword, answers for: secret, single use and valid until expires_at. Absent on continueAppSignIn and the account's own two-step sign-in operations, which are sent again with second_factor
        * @example Zm9yIGRvY3VtZW50YXRpb24gb25seSwgbm90IGEga2V5
        */
       challenge?: string;

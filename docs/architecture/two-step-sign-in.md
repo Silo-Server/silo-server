@@ -42,6 +42,37 @@ The lock order is the one in
 [External sign-in](external-sign-in.md): account, identities, then challenges
 and sessions.
 
+## Apps that sign in through the browser
+
+Apps released before two-step sign-in cannot answer a challenge, but they can
+already sign in with an OAuth provider in the system browser. The server therefore
+offers its own sign-in page as such a provider
+([wire contract](../auth-api.md#signing-an-app-in-on-the-servers-page)). It is a
+separate branch of the native flow in `internal/auth/app_sign_in.go`, not a plugin.
+It reuses the start checks, parking, PKCE, the `iss` rules and code redemption of
+[External sign-in](external-sign-in.md#native-apps).
+
+- A flow belongs to one browser. Its cookie is set by the start, so a link to
+  someone else's open page does nothing, and nobody can be led to finish a sign-in
+  that another person's app started.
+- The page names the server and says that an app is asking. A browser that is
+  already signed in is asked before its account is used, and an account with
+  two-step sign-in needs a new code every time.
+- The page opens no session. It stores what was proved with the one-time code: the
+  password mark, the factor generation, the evidence and, after continuing, the
+  browser's session. Redemption locks the account and checks all of it again before
+  the app's session opens. The code alone is worth nothing without the app's PKCE
+  verifier.
+- The app's session states the evidence of what happened on the page. Continuing
+  copies the browser session's evidence, so a provider sign-in stays a provider
+  sign-in even when a code was asked for. Sessions without evidence are refused.
+- A challenge from the page answers only there (`purpose`), so it cannot be moved
+  to an ordinary login or back.
+
+The entry is listed only once an account on the server has two-step sign-in.
+Otherwise every app would show a second button that does the same as its password
+form.
+
 ## Limits on guessing
 
 Someone who knows the password could otherwise ask for a new challenge after

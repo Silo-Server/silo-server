@@ -2157,7 +2157,7 @@ linking rule whether or not `network_sign_in` is served.
 
 | Operation | Credential | Notes |
 | --- | --- | --- |
-| `GET /auth/providers` (`listAuthProviders`) | none | Leaves `local` out while `auth.local_password_login` is off. `password_login` says whether any listed provider takes a password; apps and TVs hide the password form when it is false. An `oauth` provider carries `native_start_path`, the native start's path below the server base, while OAuth sign-in is served (a public URL is configured). Apps append `native_start_path` to their own saved server base URL and never open another origin; an `oauth` provider without it offers no native sign-in. A `network` provider is listed only to a request that came through its own overlay from a device it vouches for, with `network_sign_in_path` and `network_identity` (`display_name`, `username`: who owns the device, for a "Continue as" label); it is never `default`. Clients ignore modes they do not know. |
+| `GET /auth/providers` (`listAuthProviders`) | none | Leaves `local` out while `auth.local_password_login` is off. `password_login` says whether any listed provider takes a password; apps and TVs hide the password form when it is false. An `oauth` provider carries `native_start_path`, the native start's path below the server base, while OAuth sign-in is served (a public URL is configured). Apps append `native_start_path` to their own saved server base URL and never open another origin; an `oauth` provider without it offers no native sign-in. A `network` provider is listed only to a request that came through its own overlay from a device it vouches for, with `network_sign_in_path` and `network_identity` (`display_name`, `username`: who owns the device, for a "Continue as" label); it is never `default`. The entry `silo-browser` is the server's own sign-in page for apps ([Signing an app in on the server's page](#signing-an-app-in-on-the-servers-page)); like any `oauth` provider without an `installation_id`, it cannot be linked and the web login page does not show it. Clients ignore modes they do not know. |
 | `POST /auth/network/{id}/sign-in` (`signInWithNetworkIdentity`) | none; the request must come through the network provider's own overlay listener | Signs in the owner of the requesting device through network provider installation `{id}` (`mode: network`, such as the Tailscale plugin). Body: `{}` with `Content-Type: application/json`. Answers the same token pair as `login`. Refusals: 403 `network_identity_required` (the request did not come through that provider's overlay), 403 `not_permitted` (the provider refuses the device: unknown, tagged, or left out by its policy; or the account's OIDC or LDAP provider refuses the account), 403 `account_required`, 403 `permission_denied` (the account is disabled), 409 `email_in_use` or `identity_linked_elsewhere`, 404 `not_found` (not an enabled network provider), 503 `provider_unavailable`, 415 without a JSON body, 429. Spends the `login` rate-limit budget. |
 | `POST /auth/login` (`login`) | none | Without `provider`, the name is routed: an account with local password sign-in signs in locally (and is refused with `local_login_disabled` while the server switch is off, never sent to the directory), any other name goes to the enabled LDAP plugin. A name that has used its attempt budget, or a client over the `login` rate-limit budget, is 429 `rate_limited` ([Sign-in attempts per name](#sign-in-attempts-per-name)). An account with two-step sign-in gets a challenge or a refusal instead of a session ([Two-step sign-in](#two-step-sign-in)). |
 | `GET /account/identities` (`listAccountIdentities`) | signed-in account; `X-Profile-Id` optional | The caller's linked identities: provider, username, email, `linked_at`, `last_sign_in_at`, and `last_checked_at` (the provider's latest answer about the identity, from a sign-in or a re-check). Every profile on the account may read the list. `can_unlink` says whether `deleteAccountIdentity` would disconnect an identity now for the profile `X-Profile-Id` names, or for a request that names none: it is false for a profile that is not the household manager, and when the identity is the account's last way to sign in. Clients show the disconnect control only while it is true. `can_link` says whether the caller may link another identity: false for an API key or a "View as user" session. In [demo mode](#demo-mode) both are false for a caller that is not an administrator. A named profile passes the usual viewer gate, so a PIN-protected profile without `X-Profile-Token` is 403 `profile_verification_required`. |
@@ -2229,7 +2229,7 @@ provider redirect route), and `select_account` (the starts accept
 `getExternalSignInCapabilities` reports it. The flows are raw redirects; the rules behind them are in
 [external-sign-in.md](architecture/external-sign-in.md#oauth-flows).
 
-The three starts share the per-address `oauth_start` rate-limit budget, 40 requests per
+The four starts share the per-address `oauth_start` rate-limit budget, 40 requests per
 minute with a burst of 20. A start over it answers 429 `rate_limited` with `Retry-After`
 instead of a redirect, before the plugin is asked. A form-post start that bounces to
 `startOAuthLogin`, and a native start moved to the public URL, spend it twice. The
@@ -2238,9 +2238,10 @@ callbacks spend no budget.
 | Operation | Credential | Notes |
 | --- | --- | --- |
 | `POST /auth/oauth/{install_id}/init` (`initOAuthLogin`) | none | Web form start. `next` is a site-relative return path. On another origin than the public URL it answers 303 to `startOAuthLogin` there. |
-| any of the three starts, `?prompt=select_account` | none | Passed to the plugin as the OIDC `prompt`, so the provider lets the person choose another provider account. The web "Switch account" path signs out of Silo, then starts with it. Any other value is 400. Linking flows always use `prompt=login`. |
+| any of the four starts, `?prompt=select_account` | none | Passed to the plugin as the OIDC `prompt`, so the provider lets the person choose another provider account; the server's own page then asks for an account instead of offering the browser's. The web "Switch account" path signs out of Silo, then starts with it. Any other value is 400. Linking flows always use `prompt=login`. |
 | `GET /auth/oauth/{install_id}/start` (`startOAuthLogin`) | none | The same start as a link. Sets the browser-binding cookie, then 302 to the provider. On another origin it first answers 302 to itself on the public URL, with `bounce=1`. A `link_ticket` is 400: web linking starts with `startAccountIdentityLink`. Bad parameters are 400 text; a provider that cannot start the flow (plugin not loaded, `InitAuthorize` failed) or a missing public URL sends the browser to `/login?error=oauth_failed&reason=provider_unavailable` (`login_failed` for a server error), which does not redirect to the provider again. `initOAuthLogin` does the same once on the public origin. |
 | `GET /auth/oauth/{install_id}/native/start` (`startNativeOAuthLogin`) | none | Apps open it on their saved server base in the system browser with `code_challenge` (S256), `code_challenge_method=S256` and `app_state`, plus `link_ticket` to link. The server records the origin the start arrived on as the flow's start origin. On another origin than the public URL that is not a local one (below) it answers 400 text; on an accepted one it keeps the start on the server and answers 302 to itself on the public URL with only `flow=<ID>` (random, single use, two minutes); an unknown, used, expired or foreign `flow`, or one presented on another origin than the public URL, is 400 text (the latter leaves the start for the public URL). Bad parameters are 400 text. With valid parameters, a provider that cannot start the flow sends the browser to the app redirect with `error=provider_unavailable` (`login_failed` for a server error), `state`, `server` and `iss`. An unknown, used, expired or foreign `link_ticket` sends it to the app redirect with `error=session_expired`, `state`, `server` and `iss`. |
+| `GET /auth/oauth/silo/native/start` (`startAppSignIn`) | none | The native start of the server's own sign-in page ([below](#signing-an-app-in-on-the-servers-page)): the parameters, start-origin rules, app redirect and failures of `startNativeOAuthLogin`, except that a `link_ticket` is 400 text. |
 | `GET /auth/oauth/{install_id}/callback` (`finishOAuthCallback`) | the binding cookie | The provider's redirect back, with `code` or `error`. A web flow's redirect to `/login/oauth-complete?code=` also sets the `silo_oauth_complete` cookie on the complete path of each API version (HttpOnly, SameSite=Lax, two minutes). |
 | `GET /auth/oauth/callback` (`finishStableOAuthCallback`) | the binding cookie | The same provider redirect for a binding using `callback_mode: stable`. Signed state names the installation and the original callback mode. |
 | `POST /auth/oauth/complete` (`completeOAuthLogin`) | the completion code | Redeems the code for the token pair and `user`. A native code needs `code_verifier`; a web code refuses one and needs the `silo_oauth_complete` cookie of the browser the callback answered, which that browser sends by itself (400 `invalid_grant` otherwise; the code stays redeemable). The login session opens when the code is redeemed, so a code that is never redeemed leaves none. An unknown, expired or used code is 401 `invalid_token`, and a second redemption revokes the session the first opened. |
@@ -2249,7 +2250,40 @@ callbacks spend no budget.
 | `POST /account/identities/link-complete` (`completeAccountIdentityLink`) | the ticket's account, own login session | Native linking. Body `code` (from the app redirect with `link=1`) and `code_verifier`. Makes the link and answers 204. A verifier that does not fit is 400 `invalid_grant` and the code stays redeemable; an unknown, used or expired code, or another account, is 401 `invalid_token`; the link's own refusals are 409 `identity_linked_elsewhere`, 409 `already_linked`, 403 `not_permitted`, 403 `account_disabled` (the provider's account is disabled, locked or expired), 403 `password_expired`, 403 `permission_denied` (the Silo account is disabled) or 503 `provider_unavailable`. |
 | `GET /auth/provider-logout` (`getProviderLogout`) | signed-in account | Call before `logout`. `end_session_url` is the provider sign-out to navigate to after the Silo logout, or empty. It is always empty for an API key or an impersonation session, so an administrator viewing as someone never carries that account's provider session or ID token. The server bounds the plugin lookup at 2 seconds and answers empty past it. |
 
-Where a flow ends:
+#### Signing an app in on the server's page
+
+An app that cannot ask for the second step of [two-step sign-in](#two-step-sign-in)
+signs in on the server's own page in the system browser. `listAuthProviders`
+lists the page as the `oauth` provider `silo-browser` ("two steps", so the
+button reads "Sign in with two steps") while the server has a public URL, takes
+passwords and has at least one account with two-step sign-in. The page also
+signs in accounts without it. An app treats it like any other native provider
+and needs no code of its own.
+
+`startAppSignIn` ties the flow to the browser with a cookie (HttpOnly,
+SameSite=Lax, 10 minutes) and sends it to `/login/app?flow=<ID>`. The page calls:
+
+| Operation | Credential | Notes |
+| --- | --- | --- |
+| `GET /auth/app-sign-in/{flow}` (`getAppSignIn`) | the flow's cookie | `server_name`, `choose_account` and `expires_at`. |
+| `POST /auth/app-sign-in/{flow}/password` (`signInAppWithPassword`) | the flow's cookie | `username` and `password`, by `login`'s rules, refusals and budgets. An account with two-step sign-in is 403 `second_factor_required` with a `challenge` that only the next operation answers. |
+| `POST /auth/app-sign-in/{flow}/second-factor` (`completeAppSignInSecondFactor`) | the flow's cookie | `challenge`, `method` and `code`, by the rules of `completeLoginSecondFactor`. |
+| `POST /auth/app-sign-in/{flow}/continue` (`continueAppSignIn`) | the flow's cookie and the browser's login session | Uses the account the browser is signed in to, after the person confirmed it. An account with two-step sign-in needs a new code in `second_factor`; left out, the answer is 403 `second_factor_required` with `methods`. A session that proves no password or provider sign-in, an API key, an impersonation session and demo mode are 403 `permission_denied`; ask for the password then. |
+| `POST /auth/app-sign-in/{flow}/cancel` (`cancelAppSignIn`) | the flow's cookie | Ends the flow with `error=canceled` on the app redirect. |
+
+The last four answer `redirect_url`, the app redirect, which the page opens. Every
+operation answers 404 `not_found` for a flow that is unknown, used, expired or
+another browser's: the person starts again in the app. Cross-site requests are
+refused.
+
+The page never opens or ends a session of the browser. The app's session opens when
+it redeems the code with `completeOAuthLogin`, which checks the account again: a
+disabled account, a changed password or two-step sign-in, a password sign-in switch
+turned off, or an ended browser session (after `continueAppSignIn`) refuses the code
+with 401 `invalid_token` or `login`'s own refusal. An account with a temporary
+password gets its session with `password_change_required`, as from `login`.
+
+#### Where a flow ends
 
 - Web sign-in: `/login/oauth-complete?code=<code>` on the public URL; the page
   redeems the code within 60 seconds. When it can't, it returns to

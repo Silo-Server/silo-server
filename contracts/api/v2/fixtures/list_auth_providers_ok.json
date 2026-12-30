@@ -14,6 +14,13 @@
       "icon_url": "https://plugins.example.test/icon.svg",
       "installation_id": "3",
       "native_start_path": "/api/v2/auth/oauth/3/native/start"
+    },
+    {
+      "id": "silo-browser",
+      "display_name": "two steps",
+      "mode": "oauth",
+      "default": false,
+      "native_start_path": "/api/v2/auth/oauth/silo/native/start"
     }
   ],
   "password_login": true
