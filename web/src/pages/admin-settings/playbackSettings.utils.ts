@@ -289,8 +289,88 @@ function resolvedProbe(detection: HWAccelInfo): NodeDetectedBackend | undefined 
 }
 
 /** Whether detection verified working hardware for the backend it resolved to. */
-export function hardwareVerified(detection: HWAccelInfo | undefined): detection is HWAccelInfo {
+export function hardwareVerified(detection: HWAccelInfo | undefined): boolean {
   return Boolean(detection && detection.resolved !== "none" && resolvedProbe(detection)?.verified);
+}
+
+/** What the server's hardware check says about converting video on a graphics card. */
+export type GraphicsCard =
+  | { state: "ready"; vendor?: string }
+  | { state: "failed"; vendor?: string; reason: string }
+  | { state: "blocked"; vendor: string; access: BlockedAccess }
+  /** The playback settings, or another machine, decide this; not a card here. */
+  | { state: "decided" }
+  | { state: "none" };
+
+export type BlockedAccess = "not_shared" | "no_permission" | "no_driver";
+
+/** Vendors by API name. Brand names, so they aren't translated. */
+const VENDORS: Record<string, string> = { intel: "Intel", nvidia: "NVIDIA", amd: "AMD" };
+
+/** Silo's own order when it picks a card, then the quickest fix first. */
+const VENDOR_ORDER = ["nvidia", "intel", "amd"];
+const ACCESS_ORDER: BlockedAccess[] = ["not_shared", "no_permission", "no_driver"];
+
+/** Whose card a backend runs on, when that is certain. */
+function backendVendor(info: HWAccelInfo, backend: string): string | undefined {
+  if (backend === "nvenc") return "nvidia";
+  if (backend === "qsv") return "intel";
+  if (backend !== "vaapi") return undefined;
+  const probe = info.detected_backends?.find((entry) => entry.backend === backend);
+  const path = probe?.device || probe?.devices?.[0];
+  const address = info.render_device_details?.find((device) => device.path === path)?.pci_address;
+  return info.host_gpus?.find((gpu) => address && gpu.pci_address === address)?.vendor;
+}
+
+/**
+ * Reads the check in the order an admin cares about: a card that works, one
+ * that is reachable and fails, one the machine has and Silo can't reach.
+ */
+export function readGraphicsCard(info: HWAccelInfo): GraphicsCard {
+  if (hardwareVerified(info)) {
+    return { state: "ready", vendor: VENDORS[backendVendor(info, info.resolved) ?? ""] };
+  }
+  // What a transcode node lacks can't be fixed on this machine, and a card that
+  // works while another backend is configured needs no fix, only a setting.
+  const backends = info.detected_backends ?? [];
+  if (info.source !== "local" || backends.some((entry) => entry.verified)) {
+    return { state: "decided" };
+  }
+  const gpus = info.host_gpus ?? [];
+  const blocked = gpus.filter((gpu) => gpu.access !== "available");
+  // A card can fail its test because it was only half handed over: NVIDIA's
+  // needs more than its /dev/dri device. What is missing says more then,
+  // unless the vendor has another card here that could have been the one.
+  const halfShared = (vendor: string | undefined) =>
+    blocked.some((gpu) => gpu.vendor === vendor) &&
+    !gpus.some((gpu) => gpu.vendor === vendor && gpu.access === "available");
+  const failed = backends.filter(
+    (entry) => !entry.skipped && !halfShared(backendVendor(info, entry.backend)),
+  );
+  if (failed[0]) {
+    return {
+      state: "failed",
+      vendor: VENDORS[backendVendor(info, failed[0].backend) ?? ""],
+      reason: failed
+        .map((entry) => entry.reason)
+        .filter(Boolean)
+        .join("\n"),
+    };
+  }
+  const [first] = blocked
+    .filter((gpu) => VENDORS[gpu.vendor])
+    // An access this page doesn't know yet still means Silo can't use the card.
+    .map((gpu) => ({
+      vendor: gpu.vendor,
+      access: ACCESS_ORDER.find((access) => access === gpu.access) ?? "not_shared",
+    }))
+    .sort(
+      (a, b) =>
+        ACCESS_ORDER.indexOf(a.access) - ACCESS_ORDER.indexOf(b.access) ||
+        VENDOR_ORDER.indexOf(a.vendor) - VENDOR_ORDER.indexOf(b.vendor),
+    );
+  if (first) return { state: "blocked", vendor: VENDORS[first.vendor]!, access: first.access };
+  return { state: "none" };
 }
 
 /**
@@ -301,7 +381,12 @@ export function hardwareVerified(detection: HWAccelInfo | undefined): detection 
  */
 export function describeDetection(detection: HWAccelInfo | undefined): string | undefined {
   if (!detection) return undefined;
-  if (detection.resolved === "none") return t("web.admin.settings.playback.hwAccel.noneFound");
+  if (detection.resolved === "none") {
+    const card = readGraphicsCard(detection);
+    return card.state === "blocked"
+      ? t("web.admin.settings.playback.hwAccel.outOfReach", { vendor: card.vendor })
+      : t("web.admin.settings.playback.hwAccel.noneFound");
+  }
   const backend = formatResolved(detection.resolved);
   const node = detection.source === "transcode_node";
   const probe = resolvedProbe(detection);

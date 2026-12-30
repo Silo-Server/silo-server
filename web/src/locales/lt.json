@@ -214419,6 +214419,44 @@
       "value": "DI funkcijos"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Vykdoma 04:00 serverio laiko juostoje, saugomos 7 kopijos, o prieš naujinimus sukuriama atsarginė kopija."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "„Silo“ sukuria duomenų bazės ir įkeltų paveikslėlių, avatarų bei subtitrų atsargines kopijas, bet ne jūsų medijos failų. Tvarkaraštį vėliau galėsite pakeisti skiltyje „Administravimas“."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti serverio atsarginių kopijų nustatymų."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Naudojama saugykla "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Kurkite serverio atsargines kopijas"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -214471,6 +214509,12 @@
       "value": "Nepavyko įkelti serverio nustatymų."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Įveskite visą adresą be kelio, pvz., http://192.168.1.20:8080."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -214498,7 +214542,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Kad pasiektų „iOS“ ir „Android“ programas, „Silo“ siunčia užklausą per „Silo“ projekto pranešimų perdavimo paslaugą, o tada per „Apple“ arba „Google“. Perdavimo paslauga niekada negauna kūrinių pavadinimų, pranešimų teksto ar vardų. Programa turinį gauna iš jūsų serverio."
+      "value": "Naudojama paslauga „Silo Push Relay“"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -214510,7 +214554,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Leisti pranešimus telefone ir planšetėje?"
+      "value": "Įjungti tiesioginius pranešimus"
     }
   ],
   "web.setup.choices.reload": [
@@ -214969,10 +215013,40 @@
       "value": "Jūsų bibliotekos"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Pavadinimai ir iliustracijos"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Kuriuos teikėjus „Silo“ klausia, kokia tvarka ir ar skaityti failus, išsaugotus šalia jūsų medijos."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Nauja biblioteka"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Negalima stebėti pakeitimų"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Peržiūros ir praleidžiamų dalių aptikimas"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Skyrių miniatiūros, persukimo peržiūros ir praleidžiamų dalių aptikimas. Tai vykdoma procesoriumi fone."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -215063,6 +215137,12 @@
     {
       "type": 0,
       "value": "Pridėkite savo mediją"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Stebimi pakeitimai"
     }
   ],
   "web.setup.media.addFailed": [
@@ -215173,6 +215253,18 @@
     {
       "type": 0,
       "value": "Medijos aplankas nerastas"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Kitos kalbos"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Atsarginė kalba, kai trūksta pavadinimo, ir papildomos kalbos, kurios bus išsaugotos per pirmąjį nuskaitymą."
     }
   ],
   "web.setup.media.overlaps": [
@@ -215727,6 +215819,12 @@
       "value": "DI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Atsarginės kopijos"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -215919,6 +216017,24 @@
     {
       "type": 0,
       "value": "Ieškoma jūsų kūrinių…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Nustatyti „Autoscan“"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Leiskite „Sonarr“, „Radarr“ ir kitoms programoms pranešti „Silo“, kai atsiranda naujų failų"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Patvirtinti atsarginių kopijų raktą"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -216767,6 +216883,176 @@
     {
       "type": 0,
       "value": "Palikite tuščią, kad liktų išsaugotas naudotojo vardas."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Tikrinama, ar „Silo“ gali stebėti šiuos aplankus…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "„Silo“ atnaujina šią biblioteką per kelias sekundes, kai failai pridedami, pervadinami ar pašalinami."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "„Silo“ negali stebėti aplanko "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Naktinis nuskaitymas vis tiek ras naujus failus. Kad jie būtų aptikti greičiau, po sąrankos nustatykite „Autoscan“ – tada „Sonarr“, „Radarr“ ir kitos programos praneš „Silo“, kai atsiras failų."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Šis serveris pasiekė stebimų aplankų ribą, todėl „Silo“ negali stebėti aplanko "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Aplankas "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " yra tinklo diske ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), kuris nepraneša „Silo“ apie pakeitimus, todėl „Silo“ negali jo stebėti."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Praėjo minutė, bet „Silo“ nepastebėjo jokių pakeitimų aplanke "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Naujus failus ras tik naktinis nuskaitymas, „Autoscan“ arba mygtukas „Nuskaityti dabar“."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Šis serveris leidžia „Silo“ stebėti šiuos aplankus. Išbandykite, kad įsitikintumėte, jog pakeitimai aptinkami."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Stebėti pakeitimus"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Išbandyti stebėjimą"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Išbandyti dar kartą"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Tinka bet koks pakeitimas tiesiai tame aplanke. „Silo“ lauks vieną minutę ir čia atnaujins būseną, vos jį pastebės."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "„Silo“ nepavyko atlikti bandymo."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Sukurkite naują poaplankį aplanke "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Aplankas "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " yra sujungtame arba bendrinamame diske ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Už šio prijungimo taško ribų atlikti pakeitimai gali nepasiekti „Silo“, todėl išbandykite, kad įsitikintumėte."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "„Silo“ pastebėjo pakeitimą aplanke "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", todėl stebėjimas veikia. Jei sukūrėte bandomąjį aplanką, dabar galite jį ištrinti."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

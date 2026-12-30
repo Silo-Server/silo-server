@@ -180610,6 +180610,44 @@
       "value": "MI-funkciók"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Minden nap 04:00-kor fut a szerver időzónája szerint, 7 példányt őriz meg, és frissítések előtt is készít biztonsági mentést."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "A Silo az adatbázisról és a feltöltött képekről, profilképekről és feliratokról készít biztonsági mentést, a médiafájlokról nem. Az ütemezést később módosíthatja az Admin felületen."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a szerver biztonsági mentési beállításait."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Használt bucket: "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Készítsen rendszeresen biztonsági mentést a szerverről"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -180662,6 +180700,12 @@
       "value": "Nem sikerült betölteni a szerver beállításait."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Adjon meg egy teljes címet elérési út nélkül, például: http://192.168.1.20:8080."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -180689,7 +180733,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Az iOS- és Android-alkalmazások eléréséhez a Silo kérést küld a Silo projekt push-továbbítóján, majd az Apple vagy a Google szolgáltatásán keresztül. A továbbító soha nem kap címeket, üzenetszöveget vagy neveket. Az alkalmazás a saját szerveréről kéri le a tartalmat."
+      "value": "A Silo Push Relay szolgáltatást használja"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -180701,7 +180745,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Engedélyezi a telefonos és táblagépes értesítéseket?"
+      "value": "Push-értesítések engedélyezése"
     }
   ],
   "web.setup.choices.reload": [
@@ -181152,10 +181196,40 @@
       "value": "Az Ön könyvtárai"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Címek és borítóképek"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Mely szolgáltatókat kérdezze meg a Silo, milyen sorrendben, és beolvassa-e a média mellé mentett fájlokat."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Új könyvtár"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "A változások nem figyelhetők"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Előnézetek és átugorható részek felismerése"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Fejezetbélyegképek, előnézeti képek tekeréskor és az átugorható részek keresése. Ezek a háttérben, a processzoron futnak."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -181222,6 +181296,12 @@
     {
       "type": 0,
       "value": "Média hozzáadása"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "A változások figyelése aktív"
     }
   ],
   "web.setup.media.addFailed": [
@@ -181328,6 +181408,18 @@
     {
       "type": 0,
       "value": "Nem található médiamappa"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "További nyelvek"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Tartalék nyelv arra az esetre, ha egy cím hiányzik, valamint az első beolvasáskor mentendő további nyelvek."
     }
   ],
   "web.setup.media.overlaps": [
@@ -181882,6 +181974,12 @@
       "value": "MI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Biztonsági mentés"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -182074,6 +182172,24 @@
     {
       "type": 0,
       "value": "Címek keresése…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Autoscan beállítása"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "A Sonarr, a Radarr és más alkalmazások jelezhetik a Silónak, ha új fájlok érkeznek"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Biztonsági mentési kulcs megerősítése"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -182894,6 +183010,168 @@
     {
       "type": 0,
       "value": "Hagyja üresen a mentett felhasználónév megtartásához."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Annak ellenőrzése, hogy a Silo figyelheti-e ezeket a mappákat…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "A Silo másodperceken belül frissíti ezt a könyvtárat, ha fájlokat adnak hozzá, neveznek át vagy távolítanak el."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "A Silo nem tudja figyelni ezt a mappát: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Az éjszakai beolvasás így is megtalálja az új fájlokat. Ha hamarabb szeretné észleltetni őket, a beállítás után állítsa be az Autoscant, hogy a Sonarr, a Radarr és más alkalmazások jelezzék a Silónak, ha fájlok érkeznek."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Ez a szerver elérte a figyelt mappák korlátját, ezért a Silo nem tudja figyelni ezt a mappát: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ": ez a mappa hálózati meghajtón található ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), amely nem jelzi a Silónak a változásokat, ezért a Silo nem tudja figyelni."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Eltelt egy perc, és a Silo nem észlelt változást ebben a mappában: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Új fájlokat csak az éjszakai beolvasás, az Autoscan vagy a „Beolvasás most” talál."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Ez a szerver lehetővé teszi, hogy a Silo figyelje ezeket a mappákat. Tesztelje, hogy biztosan átjönnek-e a változások."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Változások figyelése"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Figyelés tesztelése"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Újratesztelés"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Bármilyen változás számít, amely közvetlenül abban a mappában történik. A Silo egy percig vár, és amint észlel egyet, itt frissíti az eredményt."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "A Silónak nem sikerült lefuttatnia a tesztet."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Hozzon létre egy új mappát itt: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ": ez a mappa egyesített vagy megosztott meghajtón található ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Előfordulhat, hogy a csatolási ponton kívül végzett módosítások nem jutnak el a Silóhoz, ezért a biztonság kedvéért tesztelje."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "A Silo észlelte a változást ebben a mappában: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", tehát a figyelés működik. Ha tesztmappát hozott létre, most már törölheti."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
