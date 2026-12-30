@@ -36,7 +36,7 @@ export interface LiveFollow {
   /** Further from the end than this, it is sped up a little, until it is `fastUntil` from it. */
   fastAbove: number;
   fastUntil: number;
-  /** Further than this, it is moved to live. */
+  /** Further than this, it is moved to live, unless it can catch up (`isLost`). */
   lost: number;
   /**
    * A viewer following live is left alone while this close to the live
@@ -82,6 +82,18 @@ export function liveFollow(target: number, holdBack?: number): LiveFollow {
     tooFar: tolerance + 4,
   };
 }
+
+/** Further behind than this, a picture would take too long to catch up. */
+const CATCH_UP_SECONDS = 90;
+
+/**
+ * Whether a picture this far from the playlist's end is to be moved to live. A source can
+ * send a minute at once when it is opened, and the playlist's end is then far off though
+ * the picture never stopped: one with enough loaded plays a little faster instead, and
+ * skips nothing.
+ */
+export const isLost = ({ lost, slowFloor }: LiveFollow, behindEnd: number, loadedAhead: number) =>
+  behindEnd > lost && (loadedAhead < slowFloor || behindEnd > CATCH_UP_SECONDS);
 
 /** The live delay before any playlist is in: that of 2-second segments. */
 export const LIVE_DELAY_SECONDS = liveFollow(2).delay;

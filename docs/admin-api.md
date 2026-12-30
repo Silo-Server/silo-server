@@ -1465,7 +1465,11 @@ not a durable receipt proving session teardown.
 `getAdminBuildInfo` reports the running binary's build identity: `display`,
 `revision`, `dirty`, `vcs_time`, `build_number`, `built_at` and `available`. It
 requires an acting administrator. Build metadata is diagnostic; clients detect
-features through capability documents. Unknown build timestamps are omitted, and
+features through capability documents. `display` is the release version when
+the build has one, from a release image (for example `0.24.0`) or a
+`BUILD_VERSION` build flag, and the short revision otherwise, with `+dirty` for
+a modified tree, or `unavailable`. `revision` carries the full commit, or is
+empty when `display` is `unavailable`. Unknown build timestamps are omitted, and
 present ones are UTC with millisecond precision. `build_number` is a numeric
 counter. A node reports the same shape in `last_stats.build`.
 
