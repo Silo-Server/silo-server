@@ -25,11 +25,10 @@ import (
 // after its Silo or directory (LDAP) password. Sign-ins that use no password
 // (OIDC, a network identity, app keys, an approved device) are not asked.
 
-// secondFactorEnrollmentEnabled turns setting up an authenticator app on. It
-// stays off until every sign-in surface can ask for the second step or says
-// why it cannot. Accounts that are already enrolled keep needing their
-// second step, and can manage it, whichever way this is set.
-const secondFactorEnrollmentEnabled = false
+// secondFactorEnrollmentEnabled turns setting up an authenticator app on.
+// Accounts that are already enrolled keep needing their second step, and can
+// manage it, whichever way this is set.
+const secondFactorEnrollmentEnabled = true
 
 // SecondFactorMethod is a way to answer the second step.
 type SecondFactorMethod string
