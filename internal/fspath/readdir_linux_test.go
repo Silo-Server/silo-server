@@ -208,3 +208,38 @@ func TestDirentReaderGoesOnAfterABatchOfGoneEntries(t *testing.T) {
 		t.Fatalf("the next batch = %v, %v; want the third entry", left, err)
 	}
 }
+
+// A lookup of a mount point that does not answer blocks. A listing of the
+// directory holding it must do without, also where entries come without a type.
+func TestDirentReaderLooksUpNoOfflineEntry(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"Film (2020)", "hung"} {
+		if err := os.Mkdir(filepath.Join(dir, name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file, err := os.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+	reader := newDirReader(file, "hung")
+	defer reader.close()
+	reader.readDirent = func(buf []byte) (int, error) {
+		n, err := readDirent(file, buf)
+		for rec := buf[:max(n, 0)]; len(rec) > 0; rec = rec[binary.NativeEndian.Uint16(rec[16:]):] {
+			rec[18] = syscall.DT_UNKNOWN
+		}
+		return n, err
+	}
+	reader.lstatType = func(name string) (fs.FileMode, error) {
+		if name == "hung" {
+			t.Error("looked up the offline entry")
+		}
+		return lstatType(file, name)
+	}
+	entries, err := reader.next(512)
+	if err != nil || len(entries) != 2 {
+		t.Fatalf("entries = %v, %v; want both", entries, err)
+	}
+}

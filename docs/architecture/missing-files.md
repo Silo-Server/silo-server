@@ -111,8 +111,9 @@ A scan never marks files missing where its walk failed: an entry it could not
 read or resolve (permission or I/O error, dangling symlink) protects what is
 cataloged at or under it, and an unreachable or suspect-empty library root
 protects its whole tree. In a video library, a walk of an outer root or folder
-does not enter an unreachable root nested in it, or a directory between the two
-that does not answer either, because reading below a hung mount never returns.
+does not enter an unreachable root nested in it, a directory above that root
+that does not answer either, or a link whose own target lies there, because
+reading below a hung mount never returns.
 The theme song step and the matching and sidecar steps that run after the scan
 leave out the files below them too (`ScanResult.OfflineDirs`,
 `pathscope.WithOffline`). Matching that runs while the scan is still going does

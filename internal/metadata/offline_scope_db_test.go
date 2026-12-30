@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
 	scannerrepo "github.com/Silo-Server/silo-server/internal/scanner"
 )
@@ -45,6 +46,13 @@ func TestScopedMatchingLeavesOutOfflineTitlesDB(t *testing.T) {
 			t.Cleanup(func() {
 				_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, contentID)
 			})
+		}
+	}
+
+	mixed := insertTestFolder(t, pool, "mixed")
+	for _, title := range titles {
+		if _, err := pool.Exec(ctx, `INSERT INTO media_files (media_folder_id, file_path, file_size) VALUES ($1, $2, 1)`, mixed, title+"/other.mkv"); err != nil {
+			t.Fatal(err)
 		}
 	}
 
@@ -112,6 +120,26 @@ func TestScopedMatchingLeavesOutOfflineTitlesDB(t *testing.T) {
 		if _, err := pool.Exec(ctx, `UPDATE `+repo.table+` SET available_at = NOW() WHERE media_folder_id = $1`, repo.folder); err != nil {
 			t.Fatal(err)
 		}
+	}
+
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET content_id = NULL WHERE media_folder_id = ANY($1)`, []int{folders["movies"], folders["series"], mixed}); err != nil {
+		t.Fatal(err)
+	}
+	for _, claim := range []struct {
+		name   string
+		folder int
+		files  func(context.Context, int, string, int, time.Time) ([]*models.MediaFile, error)
+	}{
+		{"file claim", folders["series"], files.ClaimUnmatchedByFolderAndPathPrefix},
+		{"non-series file claim", folders["movies"], files.ClaimUnmatchedNonSeriesByFolderAndPathPrefix},
+		{"mixed file claim", mixed, files.ClaimUnmatchedMixedByFolderAndPathPrefix},
+	} {
+		claimedFiles, err := claim.files(scanCtx, claim.folder, root, 10, time.Now().Add(time.Hour))
+		var got []string
+		for _, file := range claimedFiles {
+			got = append(got, filepath.Dir(file.FilePath))
+		}
+		check(claim.name, got, err)
 	}
 
 	movieJobs, err := movies.ClaimByFolderAndPathPrefix(scanCtx, folders["movies"], root, 10, time.Time{})

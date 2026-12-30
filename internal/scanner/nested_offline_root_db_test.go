@@ -1,9 +1,11 @@
 package scanner
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -11,15 +13,23 @@ import (
 // When its mount hangs, a walk of the outer root that enters it never returns.
 // A test cannot hang a real mount, so the mount is gone while the scan probes
 // it and back before the walk starts: a scan that enters it lists its folders.
+// Whenever it comes back, the scan must keep what is cataloged below it.
 func TestScanStaysOutOfOfflineNestedRootDB(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		mount string // relative to the outer root; holds the nested root
 		scope string // subtree to scan; "" scans the library
+		link  string // a second way to the mount, as link -> target
+		group string // name the scan catalogs the group directory by, "group" by default
+		back  string // phase that finds the mount back, "walking" by default
 	}{
 		{name: "root is the mount", mount: "group/inner"},
 		{name: "mount starts above the root", mount: "group"},
 		{name: "subtree scan", mount: "group/inner", scope: "group"},
+		{name: "subtree is the mount", mount: "group", scope: "group"},
+		{name: "link to the root", mount: "group/inner", link: "zalias -> group/inner"},
+		{name: "link to the directory above", mount: "group/inner", link: "alias -> group", group: "alias"},
+		{name: "back after the walk of a subtree", mount: "group/inner", scope: "group", back: "processing"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			outer := t.TempDir()
@@ -28,17 +38,27 @@ func TestScanStaysOutOfOfflineNestedRootDB(t *testing.T) {
 			healthy := snapshotReconcileMovie(t, filepath.Join(outer, tc.scope), "Healthy (2020)", 1)
 			lookalike := snapshotReconcileMovie(t, filepath.Join(outer, "group", "inner2"), "Lookalike (2021)", 3)
 			nested := snapshotReconcileMovie(t, inner, "Nested (2022)", 4)
+			if name, target, ok := strings.Cut(tc.link, " -> "); ok {
+				if err := os.Symlink(target, filepath.Join(outer, name)); err != nil {
+					t.Fatal(err)
+				}
+			}
 			pool, folder, scan := snapshotReconcileLibrary(t, outer, inner)
 			snapshotReconcileScan(t, scan, folder)
-			before := snapshotReconcileRead(t, pool, folder.ID, nested, 3)
 
 			unmounted := filepath.Join(t.TempDir(), "unmounted")
 			if err := os.Rename(mount, unmounted); err != nil {
 				t.Fatal(err)
 			}
+			catalogedGroup := filepath.Join(outer, cmp.Or(tc.group, "group"))
+			lookalike = filepath.Join(catalogedGroup, "inner2", filepath.Base(lookalike))
+			nested = filepath.Join(catalogedGroup, "inner", filepath.Base(nested))
+			before := snapshotReconcileRead(t, pool, folder.ID, nested, 3)
+
+			back := cmp.Or(tc.back, "walking")
 			remounted := false
 			ctx := WithProgressReporter(t.Context(), func(update ProgressUpdate) {
-				if update.Phase != "walking" || remounted {
+				if update.Phase != back || remounted {
 					return
 				}
 				remounted = true
@@ -57,10 +77,10 @@ func TestScanStaysOutOfOfflineNestedRootDB(t *testing.T) {
 				t.Fatal(err)
 			}
 			if !remounted {
-				t.Fatal("the scan never reported walking, so the mount stayed away")
+				t.Fatalf("the scan never reported %s, so the mount stayed away", back)
 			}
 			for dir := range result.Sidecars {
-				if pathWithinAnyRoot(dir, []string{mount}) {
+				if pathWithinAnyRoot(dir, []string{mount, filepath.Dir(nested)}) {
 					t.Errorf("scan entered the offline mount: read %s", dir)
 				}
 			}
@@ -71,6 +91,12 @@ func TestScanStaysOutOfOfflineNestedRootDB(t *testing.T) {
 			}
 			if offline := result.OfflineDirs(); !slices.Contains(offline, inner) || !slices.Contains(offline, mount) {
 				t.Errorf("offline directories = %v, want %s and %s", offline, inner, mount)
+			}
+			if !pathWithinAnyRoot(nested, result.OfflineDirs()) {
+				t.Errorf("offline directories = %v do not cover %s, so later steps read it", result.OfflineDirs(), nested)
+			}
+			if result.New != 0 {
+				t.Errorf("new = %d, want none: the files are cataloged under the root", result.New)
 			}
 			if result.Missing != 0 || result.FilesDeleted != 0 || result.MembershipsRemoved != 0 {
 				t.Errorf("missing %d, deleted %d, memberships removed %d, want none", result.Missing, result.FilesDeleted, result.MembershipsRemoved)

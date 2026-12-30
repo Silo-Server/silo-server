@@ -353,6 +353,9 @@ type walkSidecars struct {
 	metadata  SidecarListing
 	trickplay TrickplaySidecarListing
 	bookInfo  bookInfoListing
+	// offline lists links and other aliases of an offline directory that the
+	// walk left unread.
+	offline []string
 }
 
 func newWalkSidecars() *walkSidecars {
@@ -373,6 +376,7 @@ func (l *walkSidecars) into(result *ScanResult) {
 		return
 	}
 	result.Sidecars, result.TrickplaySidecars = l.metadata, l.trickplay
+	result.offlinePaths = append(result.offlinePaths, l.offline...)
 }
 
 // ReadSidecarListing lists the local metadata sidecars in each of dirs the way

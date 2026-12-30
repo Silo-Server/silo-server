@@ -593,16 +593,16 @@ func walkLogicalTree(
 		rules:        ignoreRulesStack[:len(ignoreRulesStack):len(ignoreRulesStack)],
 	}
 	listings := scanWalkListings(ctx)
-	offline := pathscope.Offline(ctx)
+	offline, offlinePhysical := pathscope.Offline(ctx), offlinePhysicalPaths(ctx, logicalPath)
 	walk := newLogicalTreeWalk(mode, visitedPhysicalDirs, sidecars != nil, readDir, listings, false)
-	walk.offline = offline
+	walk.offline, walk.offlinePhysical = offline, offlinePhysical
 	if err := walk.run(ctx, root); err != nil {
 		return err
 	}
 	if walk.orderDependent {
 		slog.DebugContext(ctx, "scanner: symlink alias claimed out of order; repeating walk in depth-first order", "component", "scanner", "path", logicalPath)
 		walk = newLogicalTreeWalk(mode, visitedPhysicalDirs, sidecars != nil, readDir, listings, true)
-		walk.offline = offline
+		walk.offline, walk.offlinePhysical = offline, offlinePhysical
 		worker := walkWorker{logicalTreeWalk: walk}
 		if err := worker.runTask(ctx, root); err != nil {
 			return err
@@ -628,6 +628,7 @@ func walkLogicalTree(
 		*walkFailures = append(*walkFailures, walk.failures...)
 	}
 	if sidecars != nil {
+		sidecars.offline = append(sidecars.offline, walk.sidecars.offline...)
 		// Only publish the final walk, so every map uses the winning alias.
 		if mode == walkModeEbook {
 			maps.Copy(sidecars.bookInfo, walk.sidecars.bookInfo)
@@ -654,8 +655,9 @@ type logicalTreeWalk struct {
 	// read-only while this walk runs.
 	prior map[string]struct{}
 	// offline holds directories the scan probed without an answer
-	// (pathscope.WithOffline). They become walk failures and are never read.
-	offline []string
+	// (pathscope.WithOffline), and offlinePhysical where they really are. They
+	// become walk failures and are never read, also through a link.
+	offline, offlinePhysical []string
 
 	mu             sync.Mutex        // protects the fields below
 	claims         map[string]string // physical directory -> logical path that claimed it
@@ -948,8 +950,8 @@ func (w *walkWorker) directory(ctx context.Context, logicalPath, physicalPath st
 		}
 		// Checked before anything resolves or stats the entry, which would
 		// block on a hung mount.
-		if slices.Contains(w.offline, childLogical) {
-			w.recordFailure(ctx, "enter directory", childLogical, filepath.Join(physicalPath, name), errWalkOffline)
+		if childPhysical := filepath.Join(physicalPath, name); slices.Contains(w.offline, childLogical) || slices.Contains(w.offlinePhysical, childPhysical) {
+			w.recordOffline(ctx, childLogical, childPhysical)
 			continue
 		}
 		if recordsBookInfo && !entry.IsDir() && isBookInfoName(name) {
@@ -1006,7 +1008,16 @@ func (w *walkWorker) listDirectory(ctx context.Context, logicalPath, physicalPat
 	if entries, ok := w.listings.getPhysical(logicalPath, physicalPath); ok {
 		return entries, nil
 	}
+	var offline []string
+	for _, dir := range slices.Concat(w.offline, w.offlinePhysical) {
+		if parent := filepath.Dir(dir); parent == logicalPath || parent == physicalPath {
+			offline = append(offline, filepath.Base(dir))
+		}
+	}
 	entries, err := readDirectoryWithRetry(ctx, physicalPath, func(path string) ([]os.DirEntry, error) {
+		if len(offline) > 0 {
+			return fspath.ReadDirBatchedAround(path, walkListingBatch, func() error { return w.beforeMore(ctx) }, offline)
+		}
 		return w.readDir(path, walkListingBatch, func() error { return w.beforeMore(ctx) })
 	})
 	if err == nil && w.listings != nil {
@@ -1016,6 +1027,20 @@ func (w *walkWorker) listDirectory(ctx context.Context, logicalPath, physicalPat
 }
 
 func (w *walkWorker) followLink(ctx context.Context, logicalPath, physicalPath string, rules []ignoreRules, filterDirectory bool) error {
+	if len(w.offline) > 0 {
+		// Resolving the link would block. If the mount came back meanwhile,
+		// the link would take over the files cataloged under the root. Only the
+		// link's own target is compared, not links behind it.
+		if target, err := fspath.Readlink(physicalPath); err == nil {
+			if !filepath.IsAbs(target) {
+				target = filepath.Join(filepath.Dir(physicalPath), target)
+			}
+			if pathWithinAnyRoot(target, w.offline) || pathWithinAnyRoot(target, w.offlinePhysical) {
+				w.recordOffline(ctx, logicalPath, target)
+				return nil
+			}
+		}
+	}
 	resolved, err := canonicalWalkPath(physicalPath)
 	if err != nil {
 		w.recordFailure(ctx, "resolve symlink", logicalPath, physicalPath, err)
@@ -1052,6 +1077,34 @@ func (w *logicalTreeWalk) recordFailure(ctx context.Context, operation, logicalP
 	w.mu.Unlock()
 }
 
+// recordOffline records a path that leads to an offline directory as a walk
+// failure and, when it is an alias of it, for the steps after the scan.
+func (w *logicalTreeWalk) recordOffline(ctx context.Context, logicalPath, physicalPath string) {
+	w.recordFailure(ctx, "enter directory", logicalPath, physicalPath, errWalkOffline)
+	if w.sidecars != nil && !slices.Contains(w.offline, logicalPath) {
+		w.mu.Lock()
+		w.sidecars.offline = append(w.sidecars.offline, logicalPath)
+		w.mu.Unlock()
+	}
+}
+
+// offlinePhysicalPaths returns the physical paths of the offline directories
+// below root. It resolves only the directory holding each one, which answered.
+func offlinePhysicalPaths(ctx context.Context, root string) []string {
+	offline := pathscope.Offline(ctx)
+	var physical []string
+	for _, dir := range offline {
+		parent := filepath.Dir(dir)
+		if !pathWithinAnyRoot(parent, []string{root}) || pathWithinAnyRoot(parent, offline) {
+			continue
+		}
+		if resolved, err := canonicalWalkPath(parent); err == nil {
+			physical = append(physical, filepath.Join(resolved, filepath.Base(dir)))
+		}
+	}
+	return physical
+}
+
 // collectLogicalFilePathsAndSidecars is collectLogicalFilePaths that also
 // returns the sidecars in every directory a video walk read (nil for other
 // library types).
@@ -1073,6 +1126,10 @@ func collectLogicalFilePathsAndSidecars(ctx context.Context, walkRoots []string,
 		}
 		cleanRoot := filepath.Clean(rootPath)
 		if cleanRoot == "" || cleanRoot == "." {
+			continue
+		}
+		if slices.Contains(pathscope.Offline(ctx), cleanRoot) {
+			recordWalkFailure(&walkFailures, cleanRoot)
 			continue
 		}
 		if scopeRootVanished(cleanRoot, libraryRoots) {
@@ -1165,7 +1222,7 @@ func (s *Scanner) scanPaths(
 		}
 	}
 	result.UnreachableRoots = probeUnreachableRoots(ctx, folder.ID, nestedRoots)
-	result.unreachableParents = unreachableParents(ctx, folder.ID, walkRoots, result.UnreachableRoots)
+	result.offlinePaths = unreachableParents(ctx, folder.ID, walkRoots, result.UnreachableRoots)
 	ctx = pathscope.WithOffline(ctx, result.OfflineDirs())
 
 	// Phase 1: Collect all media file paths.
@@ -1236,6 +1293,8 @@ func (s *Scanner) scanPaths(
 	if err != nil {
 		return nil, err
 	}
+	// A mount can come back between the walk and the probe above.
+	protectedRoots = append(protectedRoots, result.OfflineDirs()...)
 	for _, file := range existingFiles {
 		if !seenPaths[file.FilePath] && movePending(file.IdentityJSON) {
 			protectedRoots = append(protectedRoots, file.FilePath)
@@ -1605,7 +1664,7 @@ func (s *Scanner) scanFolderByRoots(
 		return nil, err
 	}
 	result.UnreachableRoots = unreachableRoots
-	result.unreachableParents = unreachableParents(ctx, folder.ID, roots, unreachableRoots)
+	result.offlinePaths = unreachableParents(ctx, folder.ID, roots, unreachableRoots)
 	ctx = pathscope.WithOffline(ctx, result.OfflineDirs())
 	unreachableSet := make(map[string]bool, len(unreachableRoots))
 	for _, root := range unreachableRoots {
@@ -2086,7 +2145,7 @@ func probeUnreachableRoots(ctx context.Context, folderID int, roots []string) []
 	return unreachable
 }
 
-// unreachableParents returns the directories between a walked root and an
+// unreachableParents returns the directories from a walked root down to an
 // unreachable root nested in it that do not answer either. The nested root's
 // mount can start above it, and the walk would hang there before reaching the
 // root itself.
@@ -2096,9 +2155,12 @@ func unreachableParents(ctx context.Context, folderID int, walkRoots, unreachabl
 	})
 	var parents []string
 	for _, root := range unreachableRoots {
-		for dir := filepath.Dir(root); pathWithinAnyRoot(dir, walked) && !slices.Contains(walked, dir); dir = filepath.Dir(dir) {
+		for dir := filepath.Dir(root); pathWithinAnyRoot(dir, walked); dir = filepath.Dir(dir) {
 			if !slices.Contains(unreachableRoots, dir) {
 				parents = appendUniquePath(parents, dir)
+			}
+			if dir == filepath.Dir(dir) {
+				break
 			}
 		}
 	}
@@ -2427,6 +2489,7 @@ func mergeScanResult(dst *ScanResult, src *ScanResult) {
 	dst.Errors += src.Errors
 	dst.MissingSkippedProtected += src.MissingSkippedProtected
 	dst.RootObservations = append(dst.RootObservations, src.RootObservations...)
+	dst.offlinePaths = append(dst.offlinePaths, src.offlinePaths...)
 	dst.EmptyRootGuarded = dst.EmptyRootGuarded || src.EmptyRootGuarded
 	if src.Sidecars != nil {
 		if dst.Sidecars == nil {
