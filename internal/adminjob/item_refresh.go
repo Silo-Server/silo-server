@@ -885,6 +885,10 @@ func (e *ItemRefreshExecutor) resolveCompleteRefreshTargets(ctx context.Context,
 	case 0:
 		return "", "", unlinked, errNoRebuiltContent
 	case 1:
+		if _, rebuilt := distinctContentIDs[req.RequestedContentID]; !rebuilt && req.RequestedType == "movie" && unlinked > 0 {
+			// The one linked so far can be another movie of the folder.
+			return "", "", unlinked, fmt.Errorf("rebuilt movie %w", errRebuiltTargetNotFound)
+		}
 	default:
 		// A movie's folder can hold other movies, which are rebuilt with it and
 		// can be linked first.
