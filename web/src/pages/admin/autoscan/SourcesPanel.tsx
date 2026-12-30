@@ -28,6 +28,7 @@ import {
 import { useAppLanguage, useT } from "@/i18n";
 import { buildPluginDisplayNames } from "@/lib/autoscanLabels";
 
+import { AutoscanOffNotice } from "./AutoscanOffNotice";
 import { SourceDialog } from "./SourceDialog";
 import { DEFAULT_DESCRIPTOR, descriptorFor } from "./sourceDescriptor";
 import { describeSource, type SourceDisplay } from "./sourceDisplay";
@@ -169,6 +170,8 @@ export default function SourcesPanel() {
         <p className="text-destructive text-sm">{t("web.admin.autoscan.sources.refreshFailed")}</p>
       )}
 
+      {list.length > 0 && <AutoscanOffNotice messageId="web.admin.autoscan.off.pageBody" />}
+
       {list.length === 0 ? (
         <div className="rounded-lg border border-dashed p-8 text-center">
           <p className="text-muted-foreground text-sm">
@@ -184,6 +187,7 @@ export default function SourcesPanel() {
               key={source.id}
               source={source}
               display={displayFor(source)}
+              autoscanOff={settings.data?.enabled === false}
               descriptor={descriptorForSource(source)}
               libraries={libraries.data ?? []}
               librariesLoading={libraries.isLoading}

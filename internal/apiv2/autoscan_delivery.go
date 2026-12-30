@@ -52,13 +52,16 @@ func registerAutoscanDelivery(reg *Registry) {
 	op := Operation{Operation: humaOp(http.MethodPost, Prefix+"/autoscan/webhooks/{token}", "receiveAutoscanWebhook", "autoscan", "Accept a token-authenticated provider event through the durable autoscan ingest path."), Class: ClassPublic, ServiceBacked: true, RetrySafety: RetrySafetyNonRetryable, RateLimitBucket: "autoscan_webhook"}
 	op.DefaultStatus = http.StatusAccepted
 	op.MaxBodyBytes = 256 * 1024
-	op.Errors = []int{400, 404, 408, 413, 415, 500}
+	op.Errors = []int{400, 404, 408, 409, 413, 415, 500}
 	Register(reg, op, func(_ context.Context, in *AutoscanDeliveryInput) (*AutoscanDeliveryOutput, error) {
 		if reg.deps.AutoscanDelivery == nil {
 			return nil, unavailable("autoscan delivery")
 		}
 		if err := reg.deps.AutoscanDelivery.DeliverAutoscanWebhook(in.writer, in.request, in.Token); err != nil {
 			if failure, ok := errors.AsType[*handlers.AutoscanDeliveryFailure](err); ok {
+				if failure.Status == http.StatusConflict {
+					return nil, NewProblem(TypeCapabilityDisabled, failure.Message)
+				}
 				return nil, NewProblem(TypeForStatus(failure.Status), failure.Message)
 			}
 			return nil, NewProblem(TypeInternalError, "Autoscan delivery failed.")

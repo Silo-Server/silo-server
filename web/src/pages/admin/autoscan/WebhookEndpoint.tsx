@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useT } from "@/i18n";
 
+import { WebhookAddressWarning } from "./WebhookAddressWarning";
 import { useWebhookEndpoint, type WebhookEndpoint } from "./useWebhookEndpoint";
 
 /** Rotation is destructive for the connected service, so it always confirms. */
@@ -132,6 +133,7 @@ export function WebhookEndpointSection({ source }: { source: AutoscanSource }) {
               </Button>
             </div>
           </div>
+          <WebhookAddressWarning message={endpoint.addressWarning} />
           <p className="text-muted-foreground text-xs">
             {t("web.admin.autoscan.webhook.endpoint.alreadySetUp")}
           </p>

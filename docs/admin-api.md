@@ -3773,6 +3773,11 @@ rotated source responses. The UI projects any `/api/v1` delivery path to v2 and
 preserves the configured host, deployment prefix, query and existing secret. An
 already-v2 URL is unchanged.
 
+`webhook_url` is built on `server.public_url`, or on `server.local_url` when no
+public URL is set. With neither, it is an absolute path that the UI completes
+with the browser's own address. The UI then warns that Sonarr or Radarr may not
+reach that address, and warns about any localhost address.
+
 The server does not update existing download-manager connections. Displaying or
 copying the URL does not rotate the secret, update a provider, send a test
 delivery or replay an event. The retired `/api/v1/autoscan/webhooks/{token}`
@@ -3789,8 +3794,7 @@ the v2 delivery path using the existing token and configured public base.
 Source timestamps use UTC milliseconds. Path rewrites remain an array; connection
 identity and stored source configuration retain their existing meanings.
 `webhook_last_received_at` counts provider Test events and deliveries the source
-accepted; a delivery dropped because the source or Autoscan was disabled does not
-update it (see [Autoscan delivery API](autoscan-delivery-api.md)). The web
+accepted; nothing sent while the source or Autoscan is disabled updates it (see [Autoscan delivery API](autoscan-delivery-api.md)). The web
 collects at most 100 pages of 100 sources, rejects missing/repeated continuations
 or overflow, and discards source URLs decoded after an authority change. Reads do
 not create sources, rotate tokens, dispatch events or update external providers.

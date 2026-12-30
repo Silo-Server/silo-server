@@ -320,6 +320,12 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
           queryClient.invalidateQueries({ queryKey: PASSWORD_RESET_CAPABILITY_KEY }),
         );
       }
+      if (keys.includes("server.public_url") || keys.includes("server.local_url")) {
+        // Webhook URLs are built on these addresses.
+        invalidations.push(
+          queryClient.invalidateQueries({ queryKey: adminKeys.autoscanSources() }),
+        );
+      }
       if (keys.some((key) => key.startsWith("catalog.search."))) {
         invalidations.push(
           queryClient.invalidateQueries({ queryKey: adminKeys.catalogSearchStatus() }),
