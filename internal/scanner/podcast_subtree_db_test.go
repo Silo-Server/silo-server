@@ -373,10 +373,22 @@ func TestPodcastRescanProbesOnlyChangedShowsDB(t *testing.T) {
 		t.Fatalf("unchanged rescans probed %d times, want 0", n)
 	}
 
-	f.addEpisode(t, "Show A", "Episode 3.mp3", "Show A", "Three", "3")
+	added := f.addEpisode(t, "Show A", "Episode 3.mp3", "Show A", "Three", "3")
 	requireCounts(t, "show with a new episode", f.scanFolder(t), 1, 0, 3, 0)
 	if n := probed(); n != 3 {
 		t.Fatalf("rescan with a new episode probed %d times, want its show's 3 files", n)
+	}
+
+	// The row of a deleted episode stays for a while. It must not have the
+	// show read on every scan until then.
+	if err := os.Remove(added); err != nil {
+		t.Fatal(err)
+	}
+	requireCounts(t, "show with a deleted episode", f.scanFolder(t), 0, 0, 3, 1)
+	probed()
+	requireCounts(t, "show whose deleted episode is known", f.scanFolder(t), 0, 0, 3, 0)
+	if n := probed(); n != 0 {
+		t.Fatalf("rescan after a known deletion probed %d times, want 0", n)
 	}
 }
 
@@ -404,14 +416,14 @@ func TestPodcastShowWrittenFromOldListingIsReadAgainDB(t *testing.T) {
 		}
 	}
 
-	t.Run("episode added while an older scan reads the show", func(t *testing.T) {
-		f := newPodcastSubtreeFixture(t)
-		second := f.addEpisode(t, "Show", "02.mp3", "Album two", "Two", "")
-		// The first probe adds an episode in front, has a folder scan index
-		// both, and only then lets the full scan go on.
+	// overlap has a folder scan index the show after change while a full scan
+	// that listed it before is still probing, then lets the full scan go on.
+	overlap := func(t *testing.T, f *podcastSubtreeFixture, change func()) {
+		t.Helper()
 		started, resume := filepath.Join(filepath.Dir(f.root), "started"), filepath.Join(filepath.Dir(f.root), "resume")
 		writeFakeTool(t, f.ffprobePath, "#!/bin/sh\nfor last; do :; done\n"+
 			"if mkdir '"+started+"' 2>/dev/null; then while [ ! -e '"+resume+"' ]; do sleep 0.02; done; fi\ncat \"$last\"\n")
+		t.Cleanup(func() { _ = os.WriteFile(resume, nil, 0o644) })
 		done := make(chan error, 1)
 		go func() {
 			_, err := f.scanner.ScanFolder(ctx, f.folder)
@@ -425,7 +437,7 @@ func TestPodcastShowWrittenFromOldListingIsReadAgainDB(t *testing.T) {
 				t.Fatal("the full scan never probed the show")
 			}
 		}
-		first := f.addEpisode(t, "Show", "01.mp3", "Album one", "One", "")
+		change()
 		f.scanSubtree(t, filepath.Join(f.root, "Show"))
 		if err := os.WriteFile(resume, nil, 0o644); err != nil {
 			t.Fatal(err)
@@ -433,10 +445,49 @@ func TestPodcastShowWrittenFromOldListingIsReadAgainDB(t *testing.T) {
 		if err := <-done; err != nil {
 			t.Fatal(err)
 		}
+	}
 
+	t.Run("episode added while an older scan reads the show", func(t *testing.T) {
+		f := newPodcastSubtreeFixture(t)
+		second := f.addEpisode(t, "Show", "02.mp3", "Album two", "Two", "")
+		var first string
+		overlap(t, f, func() { first = f.addEpisode(t, "Show", "01.mp3", "Album one", "One", "") })
 		f.scanFolder(t)
 		requirePlace(t, f, first, place{1, "One", "Album one"})
 		requirePlace(t, f, second, place{2, "Two", "Album one"})
+	})
+
+	t.Run("ignore rule lifted while an older scan reads the show", func(t *testing.T) {
+		f := newPodcastSubtreeFixture(t)
+		first := f.addEpisode(t, "Show", "01.mp3", "Album one", "One", "")
+		second := f.addEpisode(t, "Show", "02.mp3", "Album two", "Two", "")
+		ignore := filepath.Join(f.root, ".siloignore")
+		if err := os.WriteFile(ignore, []byte("Show/01.mp3\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		overlap(t, f, func() {
+			if err := os.Remove(ignore); err != nil {
+				t.Fatal(err)
+			}
+		})
+		f.scanFolder(t)
+		requirePlace(t, f, first, place{1, "One", "Album one"})
+		requirePlace(t, f, second, place{2, "Two", "Album one"})
+	})
+
+	t.Run("deleted episode whose row another scan already removed", func(t *testing.T) {
+		f := newPodcastSubtreeFixture(t)
+		first := f.addEpisode(t, "Show", "01.mp3", "Album one", "One", "")
+		second := f.addEpisode(t, "Show", "02.mp3", "Album two", "Two", "")
+		f.scanFolder(t)
+		if err := os.Remove(first); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.pool.Exec(ctx, `DELETE FROM media_files WHERE file_path = $1`, first); err != nil {
+			t.Fatal(err)
+		}
+		f.scanFolder(t)
+		requirePlace(t, f, second, place{1, "Two", "Album two"})
 	})
 
 	t.Run("abandoned download", func(t *testing.T) {

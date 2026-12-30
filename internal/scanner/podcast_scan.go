@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -67,7 +68,6 @@ func (s *Scanner) scanPodcastFolderInto(ctx context.Context, folder *models.Medi
 	var failures scanFailures
 	reconcileRoots := make([]string, 0, len(folder.Paths))
 	seenPaths := make(map[string]bool)
-	shows := podcastFilesByShow(cataloged)
 	// failed holds the roots the scan could not read and the shows it could
 	// not index: the episodes cataloged under them may still exist, and rows
 	// an earlier scan marked missing must not be swept.
@@ -116,7 +116,7 @@ func (s *Scanner) scanPodcastFolderInto(ctx context.Context, folder *models.Medi
 				continue
 			}
 			attempted++
-			if err := s.indexPodcastShow(ctx, folder, subPath, rootIgnoreRules, seenPaths, shows[subPath]); err != nil {
+			if err := s.indexPodcastShow(ctx, folder, subPath, rootIgnoreRules, seenPaths); err != nil {
 				if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 					return err
 				}
@@ -225,14 +225,13 @@ func (s *Scanner) scanPodcastSubtree(ctx context.Context, folder *models.MediaFo
 	if err != nil {
 		return nil, fmt.Errorf("podcast scan: listing cataloged files for %s: %w", showPath, err)
 	}
-	cataloged := map[string][]catalogedPodcastFile{showPath: catalogedPodcastFiles(before)}
 	beforeByPath := make(map[string]catalogedPodcastFile, len(before))
-	for _, mf := range cataloged[showPath] {
+	for _, mf := range catalogedPodcastFiles(before) {
 		beforeByPath[mf.path] = mf
 	}
 	seenPaths := make(map[string]bool)
 	if !ignored {
-		if err := s.indexPodcastShow(ctx, folder, showPath, rootIgnoreRules, seenPaths, podcastFilesByShow(cataloged)[showPath]); err != nil {
+		if err := s.indexPodcastShow(ctx, folder, showPath, rootIgnoreRules, seenPaths); err != nil {
 			return nil, fmt.Errorf("podcast scan: show %s: %w", showPath, err)
 		}
 	}
@@ -243,7 +242,7 @@ func (s *Scanner) scanPodcastSubtree(ctx context.Context, folder *models.MediaFo
 		return nil, fmt.Errorf("podcast scan: listing cataloged files for %s: %w", showPath, err)
 	}
 	countIndexedPodcastFiles(result, beforeByPath, after, seenPaths, nil)
-	if err := s.reconcilePodcastMissingFiles(ctx, folder, []string{showPath}, cataloged, seenPaths, false, result, nil); err != nil {
+	if err := s.reconcilePodcastMissingFiles(ctx, folder, []string{showPath}, map[string][]catalogedPodcastFile{showPath: catalogedPodcastFiles(before)}, seenPaths, false, result, nil); err != nil {
 		slog.WarnContext(ctx, "podcast scan: missing-file reconcile failed", "component", "scanner", "folder_id", folder.ID, "error", err)
 	}
 	if err := s.syncFolderScopedAudioLibraryState(ctx, folder.ID); err != nil {
@@ -323,15 +322,15 @@ func WithPodcastReread(ctx context.Context) context.Context {
 // indexPodcastShow reconciles one show folder and records its episode files
 // in seenPaths. The files are recorded before the show is parsed, so a show
 // that fails to parse keeps its catalog rows instead of having them marked
-// missing. A show whose files all match cataloged, its rows, is left as it is
-// unless the scan carries WithPodcastReread.
-func (s *Scanner) indexPodcastShow(ctx context.Context, folder *models.MediaFolder, showPath string, rootIgnoreRules []ignoreRules, seenPaths map[string]bool, cataloged []catalogedPodcastFile) error {
+// missing. A show whose files are as they were when it was last written is left
+// as it is, unless the scan carries WithPodcastReread.
+func (s *Scanner) indexPodcastShow(ctx context.Context, folder *models.MediaFolder, showPath string, rootIgnoreRules []ignoreRules, seenPaths map[string]bool) error {
 	if paths, err := listPodcastShowAudioFiles(showPath, rootIgnoreRules); err == nil {
 		for _, path := range paths {
 			seenPaths[path] = true
 		}
 		reread, _ := ctx.Value(podcastRereadKey{}).(bool)
-		if !reread && podcastShowUnchanged(cataloged, paths) && s.confirmPodcastFiles(ctx, folder.ID, cataloged) {
+		if !reread && s.podcastShowUnchanged(ctx, folder.ID, showPath, paths) {
 			return nil
 		}
 	}
@@ -343,6 +342,33 @@ func (s *Scanner) indexPodcastShow(ctx context.Context, folder *models.MediaFold
 		seenPaths[path] = true
 	}
 	return nil
+}
+
+// podcastShowUnchanged reports whether the show was last written from exactly
+// these files, and each still has a present, probed row linked to an episode of
+// the show.
+func (s *Scanner) podcastShowUnchanged(ctx context.Context, folderID int, showPath string, paths []string) bool {
+	if s.fileRepo == nil {
+		return false
+	}
+	files := make([]os.FileInfo, 0, len(paths))
+	for _, path := range paths {
+		info, err := fspath.Stat(path)
+		if err != nil {
+			return false
+		}
+		files = append(files, info)
+	}
+	var indexed int
+	err := s.fileRepo.Pool().QueryRow(ctx, `
+		SELECT count(*) FROM book_info_files b
+		JOIN media_files mf ON mf.media_folder_id = b.media_folder_id AND mf.content_id = b.content_id
+		JOIN episodes e ON e.content_id = mf.episode_id AND e.series_id = mf.content_id
+		WHERE b.media_folder_id = $1 AND b.root_path = $2 AND b.fingerprint = $3
+		  AND mf.file_path = ANY($4) AND mf.missing_since IS NULL
+		  AND mf.probe_source IS NOT NULL AND mf.probe_updated_at IS NOT NULL
+	`, folderID, showPath, podcastFingerprint(files), paths).Scan(&indexed)
+	return err == nil && indexed == len(paths)
 }
 
 func (s *Scanner) reconcilePodcastShow(ctx context.Context, folder *models.MediaFolder, folderPath string, rootIgnoreRules []ignoreRules) ([]string, error) {
@@ -596,8 +622,6 @@ type catalogedPodcastFile struct {
 	missing    bool
 	size       int64
 	modifiedAt *time.Time
-	showID     string
-	indexed    bool // linked to its episode, with a usable probe
 }
 
 func catalogedPodcastFiles(rows []*models.MediaFile) []catalogedPodcastFile {
@@ -607,74 +631,10 @@ func catalogedPodcastFiles(rows []*models.MediaFile) []catalogedPodcastFile {
 			files = append(files, catalogedPodcastFile{
 				id: mf.ID, path: mf.FilePath, missing: mf.MissingSince != nil,
 				size: mf.FileSize, modifiedAt: mf.FileModifiedAt,
-				showID: mf.ContentID, indexed: mf.EpisodeID != "" && !NeedsCriticalProbeRepair(mf),
 			})
 		}
 	}
 	return files
-}
-
-// podcastFilesByShow groups the cataloged files by the folder that holds
-// them. Nested library roots list a file more than once; it counts once.
-func podcastFilesByShow(cataloged map[string][]catalogedPodcastFile) map[string][]catalogedPodcastFile {
-	shows := make(map[string][]catalogedPodcastFile)
-	seen := make(map[int]bool)
-	for _, files := range cataloged {
-		for _, mf := range files {
-			if !seen[mf.id] {
-				seen[mf.id] = true
-				show := filepath.Dir(mf.path)
-				shows[show] = append(shows[show], mf)
-			}
-		}
-	}
-	return shows
-}
-
-// confirmPodcastFiles reports whether an unchanged show's rows are still as
-// this scan read them, each linked to an episode of its show. Another writer
-// may have changed one since.
-func (s *Scanner) confirmPodcastFiles(ctx context.Context, folderID int, cataloged []catalogedPodcastFile) bool {
-	paths := make([]string, len(cataloged))
-	sizes := make([]int64, len(cataloged))
-	times := make([]*time.Time, len(cataloged))
-	for i, mf := range cataloged {
-		paths[i], sizes[i], times[i] = mf.path, mf.size, mf.modifiedAt
-	}
-	var confirmed int
-	err := s.fileRepo.Pool().QueryRow(ctx, `SELECT count(*)
-		FROM unnest($2::text[], $3::bigint[], $4::timestamptz[]) AS known(file_path, file_size, file_modified_at)
-		JOIN media_files mf USING (file_path, file_size, file_modified_at)
-		JOIN episodes e ON e.content_id = mf.episode_id AND e.series_id = mf.content_id
-		WHERE mf.media_folder_id = $1 AND mf.missing_since IS NULL`,
-		folderID, paths, sizes, times).Scan(&confirmed)
-	return err == nil && confirmed == len(cataloged)
-}
-
-// podcastShowUnchanged reports whether a show's files on disk are exactly its
-// rows, none of them missing, at the size and time they were probed at, all of
-// one item. The show takes its title from its first episode, so any
-// difference reads the whole show again.
-func podcastShowUnchanged(cataloged []catalogedPodcastFile, paths []string) bool {
-	if len(paths) == 0 || len(cataloged) != len(paths) {
-		return false
-	}
-	byPath := make(map[string]catalogedPodcastFile, len(cataloged))
-	for _, mf := range cataloged {
-		byPath[mf.path] = mf
-	}
-	showID := cataloged[0].showID
-	for _, path := range paths {
-		mf, ok := byPath[path]
-		if !ok || mf.missing || !mf.indexed || mf.showID == "" || mf.showID != showID {
-			return false
-		}
-		info, err := fspath.Stat(path)
-		if err != nil || info.Size() != mf.size || !sameFileModifiedAt(mf.modifiedAt, info.ModTime()) {
-			return false
-		}
-	}
-	return true
 }
 
 // upsertPodcastEpisodesAndFiles writes one episodes row and one media_files
@@ -769,13 +729,6 @@ func (s *Scanner) upsertPodcastEpisodesAndFiles(
 		files = append(files, mf)
 	}
 
-	if !show.complete(folderPath) {
-		// Without its time a file never matches the disk, so the next scan
-		// reads the show again.
-		for i := range files {
-			files[i].FileModifiedAt = nil
-		}
-	}
 	if err := s.fileRepo.UpsertBatchTx(ctx, tx, files); err != nil {
 		return fmt.Errorf("upsert media files for %s: %w", folderPath, err)
 	}
@@ -785,6 +738,16 @@ func (s *Scanner) upsertPodcastEpisodesAndFiles(
 		ON CONFLICT (content_id, media_folder_id) DO NOTHING
 	`, showContentID, folder.ID); err != nil {
 		return fmt.Errorf("upsert podcast library membership: %w", err)
+	}
+	// The files the show was written from, stored where book scans keep theirs.
+	// An overlapping scan that read an older listing stores that one, so the
+	// next scan reads the show again.
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO book_info_files (media_folder_id, root_path, content_id, fingerprint) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (media_folder_id, root_path) DO UPDATE
+		SET content_id = EXCLUDED.content_id, fingerprint = EXCLUDED.fingerprint, updated_at = NOW()
+	`, folder.ID, folderPath, showContentID, show.Fingerprint); err != nil {
+		return fmt.Errorf("store podcast show fingerprint: %w", err)
 	}
 	return nil
 }

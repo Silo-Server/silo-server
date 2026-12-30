@@ -2,12 +2,13 @@ package scanner
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"time"
 
@@ -22,20 +23,9 @@ type parsedPodcastShow struct {
 	Author   string
 	Year     int
 	Episodes []parsedPodcastEpisode
-
-	// files is the listing the show was read from, under rules. partial is set
-	// when one of them was still being written.
-	files   []string
-	rules   []ignoreRules
-	partial bool
-}
-
-// complete reports whether the show was read from exactly the files its folder
-// holds now. Episode numbers and the show's title go by the listing, so a later
-// scan must read a show written from any other listing again.
-func (p *parsedPodcastShow) complete(folderPath string) bool {
-	files, err := listPodcastShowAudioFiles(folderPath, p.rules)
-	return !p.partial && err == nil && slices.Equal(files, p.files)
+	// Fingerprint identifies the files the show was read from, "" when one of
+	// them was still being written.
+	Fingerprint string
 }
 
 type parsedPodcastEpisode struct {
@@ -67,8 +57,9 @@ func parsePodcastShow(ctx context.Context, ffprobePath string, folderPath string
 		return nil, err
 	}
 
-	show := &parsedPodcastShow{files: audioFiles, rules: inheritedRules}
+	show := &parsedPodcastShow{}
 	var changing error
+	files := make([]os.FileInfo, 0, len(audioFiles))
 	for idx, path := range audioFiles {
 		probed, info, err := probeStablePodcastFile(ctx, ffprobePath, path)
 		if errors.Is(err, errPodcastFileChanging) {
@@ -79,12 +70,12 @@ func parsePodcastShow(ctx context.Context, ffprobePath string, folderPath string
 				"path", path,
 			)
 			changing = err
-			show.partial = true
 			continue
 		}
 		if err != nil {
 			return nil, err
 		}
+		files = append(files, info)
 		tags := probed.FormatTags
 		if show.Title == "" {
 			show.Title = firstNonEmpty(tags["album"], tags["show"], filepath.Base(folderPath))
@@ -115,7 +106,22 @@ func parsePodcastShow(ctx context.Context, ffprobePath string, folderPath string
 	if len(show.Episodes) == 0 && changing != nil {
 		return nil, changing
 	}
+	if changing == nil {
+		show.Fingerprint = podcastFingerprint(files)
+	}
 	return show, nil
+}
+
+// podcastFingerprint identifies a show's listed files by name, size and
+// modification time. An episode without a track number is numbered by its
+// place in the listing, and the show takes its title from the first file, so
+// a show has to be read again when any file in the listing differs.
+func podcastFingerprint(files []os.FileInfo) string {
+	digest := sha256.New()
+	for _, info := range files {
+		_, _ = fmt.Fprintf(digest, "%q %d %d\n", info.Name(), info.Size(), normalizeFileModifiedAt(info.ModTime()).UnixMicro())
+	}
+	return hex.EncodeToString(digest.Sum(nil))
 }
 
 // errPodcastFileChanging marks an episode file that kept changing across
