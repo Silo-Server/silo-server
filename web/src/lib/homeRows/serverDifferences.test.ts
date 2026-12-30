@@ -79,6 +79,25 @@ it("says so when the rules differ in a way their summary doesn't show", () => {
   ).toEqual([["Shows", "Movies matching 1 rule", "All movies"]]);
 });
 
+it("says so when two values read the same", () => {
+  const other = ["Other options", "Go back to the server’s"];
+  const holidays = (...enabled_themes: string[]) => ({ enabled_themes });
+  expect(
+    lines(
+      { sectionType: "seasonal_themed", config: holidays("christmas") },
+      { config: holidays("christmas", "easter", "halloween") },
+    ),
+  ).toEqual([other]);
+  const watchlist = (mine: object, server: object) =>
+    lines({ sectionType: "watchlist", config: { ...mine } }, { config: { ...server } });
+  // Neither order is offered in Edit row.
+  expect(watchlist({ sort: "runtime" }, { sort: "year" })).toEqual([other]);
+  expect(watchlist({ sort: "runtime" }, {})).toEqual([["Order", "Custom", expect.any(String)]]);
+  expect(watchlist({ filter_type: "all", sort: "title" }, { sort: "title", order: "asc" })).toEqual(
+    [],
+  );
+});
+
 it("never hides an option it has no words for", () => {
   expect(lines({ config: { something: 1 } }, { config: { something: 2 } })).toEqual([
     ["Other options", "Go back to the server’s"],

@@ -60,14 +60,13 @@ function valuesOf(config: Config, keep: (key: string) => boolean): string {
   );
 }
 
+/** An unset value reads as `fallback`; one that isn't among the options as custom. */
 function labelIn(
   options: ReadonlyArray<{ value: string; label: MessageKey }>,
   value: unknown,
   fallback: string,
 ): string {
-  const label =
-    options.find((option) => option.value === value) ??
-    options.find((option) => option.value === fallback);
+  const label = options.find((option) => option.value === (value || fallback));
   return label ? t(label.label) : t("web.home.rowLock.diff.custom");
 }
 
@@ -92,6 +91,8 @@ interface OptionLine {
   label: string;
   keys: readonly string[];
   read(config: Config): string;
+  /** One label covers several stored values, such as any choice of holidays. */
+  coarse?: boolean;
 }
 
 function optionLines(sectionType: string): OptionLine[] {
@@ -101,6 +102,7 @@ function optionLines(sectionType: string): OptionLine[] {
     lines.push({
       label: t(family.control),
       keys: family.keys,
+      coarse: true,
       read: (config) => {
         const preset = variantOf(sectionType, config);
         const option = preset ? variantOption(sectionType, preset) : undefined;
@@ -129,7 +131,10 @@ function optionLines(sectionType: string): OptionLine[] {
       {
         label: t("web.home.addRow.order"),
         keys: ["sort", "order"],
-        read: (config) => labelIn(LIST_ORDERS, listOrderValue(config), "default"),
+        read: (config) => {
+          const value = listOrderValue(config);
+          return labelIn(LIST_ORDERS, value === "default" ? config.sort : value, "default");
+        },
       },
     );
   }
@@ -189,7 +194,9 @@ function configDifferences(
     const before = option.read(row.config);
     const shown = add(option.keys[0]!, option.label, before, option.read(server.config));
     const custom = before === t("web.home.rowLock.diff.custom");
-    if (!shown && custom) continue;
+    const stored = (config: Config) => valuesOf(config, (key) => option.keys.includes(key));
+    if (!shown && (custom || (option.coarse && stored(row.config) !== stored(server.config))))
+      continue;
     for (const key of option.keys) seen.add(key);
   }
 
