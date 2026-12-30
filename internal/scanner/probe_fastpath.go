@@ -99,12 +99,11 @@ func (t preverifiedTail) differs(info os.FileInfo) bool {
 
 func readProbeContainer(ctx context.Context, path, format string) (mediaprobe.ContainerProbeResult, os.FileInfo, error) {
 	// The bounded reader can time out while the worker is still running.
-	// Cancel parser work as soon as that happens or the caller gives up. The
-	// deadline also tells the parser when to hand a slow read to FFprobe.
-	parseCtx, cancel := context.WithTimeout(ctx, containerProbeTimeout)
+	// Cancel parser work as soon as that happens or the caller gives up.
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	return readBoundedProbeFile(ctx, path, func(r io.ReaderAt, size int64) (mediaprobe.ContainerProbeResult, error) {
-		return mediaprobe.ProbeContainer(parseCtx, r, size, format, truncatedTailSeconds, nil), nil
+		return mediaprobe.ProbeContainer(ctx, r, size, format, truncatedTailSeconds, nil), nil
 	}, true)
 }
 

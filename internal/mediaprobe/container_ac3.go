@@ -24,7 +24,9 @@ func ac3Sample(r io.ReaderAt, sample byteSpan) (Stream, bool) {
 		return Stream{}, false
 	}
 	b := codecBits{data: header[4:]}
-	freq, frmsize, id, service, mode := b.bits(2), b.bits(6), b.bits(5), b.bits(3), b.bits(3)
+	freq, frmsize, id := b.bits(2), b.bits(6), b.bits(5)
+	b.bits(3) // bitstream mode
+	mode := b.bits(3)
 	if mode&1 != 0 && mode != 1 {
 		b.bits(2)
 	}
@@ -35,8 +37,7 @@ func ac3Sample(r io.ReaderAt, sample byteSpan) (Stream, bool) {
 		b.bits(2)
 	}
 	lfe := b.bits(1) == 1
-	// FFmpeg changes the track's flags for other services, such as commentary.
-	if b.bad || id != 8 || service != 0 || mode == 0 || freq >= uint64(len(ac3Rates)) || frmsize/2 >= uint64(len(ac3Bitrates)) {
+	if b.bad || id != 8 || mode == 0 || freq >= uint64(len(ac3Rates)) || frmsize/2 >= uint64(len(ac3Bitrates)) {
 		return Stream{}, false
 	}
 	bitrate, rate := ac3Bitrates[frmsize/2], ac3Rates[freq]
@@ -85,9 +86,7 @@ func eac3Sample(r io.ReaderAt, sample byteSpan) (Stream, bool) {
 	if !skipEAC3MixMetadata(&b, acmod, lfeon) {
 		return Stream{}, false
 	}
-	if !skipEAC3InfoMetadata(&b, acmod) {
-		return Stream{}, false
-	}
+	skipEAC3InfoMetadata(&b, acmod)
 	if b.bits(1) == 1 || b.bad { // addbsie (carries Dolby Atmos JOC extension flags)
 		return Stream{}, false
 	}
@@ -148,13 +147,11 @@ func skipEAC3MixMetadata(b *codecBits, acmod uint64, lfeon bool) bool {
 	return !b.bad
 }
 
-// skipEAC3InfoMetadata refuses every service but the main one, as ac3Sample does.
-func skipEAC3InfoMetadata(b *codecBits, acmod uint64) bool {
+func skipEAC3InfoMetadata(b *codecBits, acmod uint64) {
 	if b.bits(1) == 0 {
-		return true
+		return
 	}
-	service := b.bits(3)
-	b.bits(2) // copyrightb + origbs
+	b.bits(5) // bsmod + copyrightb + origbs
 	if acmod == 2 {
 		b.bits(4) // dsurmod + dheadphonmod
 	}
@@ -165,7 +162,6 @@ func skipEAC3InfoMetadata(b *codecBits, acmod uint64) bool {
 		b.bits(8) // audprodi
 	}
 	b.bits(1) // sourcefscod (fscod < 3)
-	return service == 0
 }
 
 // Check the opening frame before trusting its header. The ANSI CRC-16
@@ -211,10 +207,10 @@ func matchesAC3Box(data []byte, stream Stream) bool {
 		return false
 	}
 	b := codecBits{data: data}
-	freq, id, service := b.bits(2), b.bits(5), b.bits(3)
+	freq, id := b.bits(2), b.bits(5)
+	b.bits(3)
 	mode, lfe, bitrate := b.bits(3), b.bits(1), b.bits(5)
-	// FFmpeg changes the track's flags for other services, such as commentary.
-	return id == 8 && service == 0 && freq < uint64(len(ac3Rates)) && mode > 0 && bitrate < uint64(len(ac3Bitrates)) &&
+	return id == 8 && freq < uint64(len(ac3Rates)) && mode > 0 && bitrate < uint64(len(ac3Bitrates)) &&
 		stream.SampleRate == strconv.Itoa(ac3Rates[freq]) && stream.BitRate == strconv.Itoa(ac3Bitrates[bitrate]*1000) &&
 		stream.ChannelLayout == ac3Layout(mode, lfe != 0) && stream.Channels == ac3Channels[mode]+flag(lfe != 0) && b.bits(5) == 0
 }

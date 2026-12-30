@@ -60,7 +60,6 @@ type videoConfig struct {
 	stream        Stream
 	nalSize       int
 	h264          bool
-	reorder       int // pictures the decoder holds back, 0 when unknown for H.264
 	parameterSets [][]byte
 }
 
@@ -139,58 +138,10 @@ func avcSPS(data []byte) (videoConfig, bool) {
 		w, h = w-cropW, h-cropH
 	}
 	v := videoConfig{width: w, height: h, stream: s}
-	if b.bits(1) == 1 {
-		if !readVideoSignal(&b, &v) {
-			return videoConfig{}, false
-		}
-		v.reorder = avcReorder(b)
+	if b.bits(1) == 1 && !readVideoSignal(&b, &v) {
+		return videoConfig{}, false
 	}
 	return v, !b.bad
-}
-
-// avcReorder reads max_num_reorder_frames from the rest of the VUI. It takes a
-// copy because a damaged ending doesn't affect the fields before it.
-func avcReorder(b codecBits) int {
-	if b.bits(1) == 1 { // chroma sample location
-		b.ue()
-		b.ue()
-	}
-	if b.bits(1) == 1 { // timing: units, scale and fixed rate
-		b.bits(32)
-		b.bits(33)
-	}
-	hasHRD := false
-	for range 2 { // NAL and VCL buffering
-		if b.bits(1) == 0 {
-			continue
-		}
-		hasHRD = true
-		count := b.ue() + 1
-		b.bits(8)
-		for range min(count, 32) {
-			b.ue()
-			b.ue()
-			b.bits(1)
-		}
-		b.bits(20)
-	}
-	if hasHRD {
-		b.bits(1) // low_delay_hrd_flag
-	}
-	b.bits(1) // pic_struct_present_flag
-	if b.bits(1) == 0 {
-		return 0
-	}
-	b.bits(1) // motion_vectors_over_pic_boundaries_flag
-	for range 4 {
-		b.ue() // picture size and motion vector limits
-	}
-	reorder := b.ue()
-	b.ue() // max_dec_frame_buffering
-	if b.bad || reorder > 16 {
-		return 0
-	}
-	return int(reorder)
 }
 
 // readVideoSignal reads the common AVC and HEVC VUI aspect ratio and
