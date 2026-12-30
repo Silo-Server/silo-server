@@ -2861,11 +2861,12 @@ func (r *Repo) GetWatchedItemIDSet(ctx context.Context, userID int, profileID st
 	return scoredItemIDSet(ids), nil
 }
 
-// A single exclusion read is cheaper than probing both live rows for
-// profiles with a few thousand plays. Use the progress key to bound this
-// check even for a viewer with years of activity.
+// A single exclusion read is cheaper than probing both live rows until a
+// profile has tens of thousands of plays: when most of the top titles are
+// already watched, the probes run and the full read follows anyway. Use the
+// progress key to bound this check even for a viewer with years of activity.
 func (r *Repo) hasLongWatchHistory(ctx context.Context, userID int, profileID string) (bool, error) {
-	const probeLimit = 8_000
+	const probeLimit = 30_000
 	var long bool
 	err := r.pool.QueryRow(ctx, `
 		SELECT EXISTS (

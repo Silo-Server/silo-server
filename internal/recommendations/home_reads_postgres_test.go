@@ -155,7 +155,7 @@ func TestHomeRecommendationRowsShareTheirReadsPostgres(t *testing.T) {
 		t.Fatalf("discover before unrelated activity = %v, %v", before, err)
 	}
 	exec(`INSERT INTO user_watch_progress (user_id,profile_id,media_item_id,completed)
- SELECT $1,$2,'old-'||n,true FROM generate_series(1,9000)n`, userID, profile)
+ SELECT $1,$2,'old-'||n,true FROM generate_series(1,30000)n`, userID, profile)
 	discover := WithSignalMemo(ctx)
 	rows, err := reader.GetDiscoverRows(discover, userID, profile, 20, filter)
 	if err != nil || !reflect.DeepEqual(before, rows) {
