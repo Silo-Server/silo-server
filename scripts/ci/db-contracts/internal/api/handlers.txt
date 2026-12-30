@@ -1,6 +1,10 @@
 # A library's Watch Companion opt-in is off for a new library, create and update save it, an update that leaves it out keeps it, and the library list shows what was saved.
 ./internal/api/handlers TestLibraryDialogueProcessingPersistsDB
 
+# Home rows over different libraries badge the same title from one library's
+# files when versions are limited to the library.
+./internal/api/handlers TestHomeRowsBadgeATitleFromTheirOwnLibraryDB
+
 # A removed title must not come back in progress because History kept it.
 ./internal/api/handlers TestProgressListOmitsRemovedTitlesDB
 

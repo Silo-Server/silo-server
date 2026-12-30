@@ -241,3 +241,30 @@ func catalogDeps(t *testing.T) (Dependencies, *fakeCatalog) {
 	deps.CatalogAccess, deps.CatalogBrowse, deps.CatalogItems = fake, fake, fake
 	return deps, fake
 }
+
+// With versions limited to the library, a list of one library's titles badges
+// their cards from that library's files. Lists whose cards open with every
+// version keep the best version the viewer can play.
+func TestBrowseBadgesCardsFromTheListedLibrary(t *testing.T) {
+	for _, tc := range []struct {
+		name, target string
+		settings     CatalogSettingsReader
+		want         int
+	}{
+		{"library", "?library_id=2", scopedVersionSettings{}, 2},
+		{"library section", "?source=section&scope=library&library_id=2&section_id=recent", scopedVersionSettings{}, 2},
+		{"every library", "", scopedVersionSettings{}, 0},
+		{"search in a library", "?library_id=2&q=heat", scopedVersionSettings{}, 0},
+		{"collection in a library", "?source=library_collection&collection_id=c1&library_id=2", scopedVersionSettings{}, 0},
+		{"setting off", "?library_id=2", nil, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deps, fake := catalogDeps(t)
+			deps.CatalogSettings = tc.settings
+			rec := do(t, newTestHandler(t, deps), http.MethodGet, "/api/v2/catalog"+tc.target, "", viewerHeaders())
+			if rec.Code != http.StatusOK || fake.lastViewer.BadgeLibraryID != tc.want {
+				t.Fatalf("status %d, badge library %d, want %d: %s", rec.Code, fake.lastViewer.BadgeLibraryID, tc.want, rec.Body)
+			}
+		})
+	}
+}

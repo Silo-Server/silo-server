@@ -1167,7 +1167,8 @@ Turning the setting back on caches artwork for later refreshes; the Backfill
 Metadata Images task stores the provider artwork already served by URL.
 
 `catalog.scope_versions_to_library` (default `false`) makes a library-scoped v2
-catalog read return only the versions stored in the `library_id` it was given.
+catalog read return only the versions stored in the `library_id` it was given,
+and badges the cards of a list over one library from that library's files.
 It is server-wide, applies without a restart, and never affects playback; see
 "Library-scoped version lists" in [catalog-api.md](catalog-api.md).
 

@@ -1082,6 +1082,9 @@ func (reg *Registry) browseCatalog(ctx context.Context, cursors *Cursors, svc Ca
 		req.Seek = new(in.Seek)
 		req.Offset = in.Seek
 	}
+	if library := req.CardLibraryID(); library > 0 && reg.versionsScopedToLibrary(ctx) {
+		viewer.BadgeLibraryID = library
+	}
 	req.CursorPaging = true
 	req.After = pos.After
 	req.ResolvedSort = pos.Sort

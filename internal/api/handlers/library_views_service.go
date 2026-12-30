@@ -35,6 +35,10 @@ type SectionViewer struct {
 	// json:"-" on the frozen v1 card shape, and nobody else shows the counts,
 	// so neither pays for the aggregation.
 	IncludeCardAvailability bool
+	// ScopeBadgesToLibrary badges the cards of a row over one library from
+	// that library's files; see sectionBadgeLibrary. /api/v2 sets it when
+	// catalog.scope_versions_to_library is on.
+	ScopeBadgesToLibrary bool
 	// Web is true when the caller declared the web client family
 	// (X-Silo-Client-Family: web). Only the web app receives a hero row an
 	// admin kept off the apps (sections.ForClient).
@@ -237,7 +241,7 @@ func (h *SectionHandler) librarySections(ctx context.Context, libraryID int, vie
 	} else {
 		withItems = dropEmptySections(withItems)
 	}
-	return h.buildSections(ctx, withItems, &libraryID, viewer.Access, viewer.Artwork(), viewer.IncludeCardAvailability), nil
+	return h.buildSections(ctx, withItems, &libraryID, viewer), nil
 }
 
 // LibrarySectionItems answers one section of the library with its items, or
@@ -274,7 +278,7 @@ func (h *SectionHandler) librarySectionItems(ctx context.Context, libraryID int,
 			}
 			withItems = sections.SectionWithItems{ResolvedSection: s, Items: []*models.MediaItem{}}
 		}
-		resp := h.buildSections(ctx, []sections.SectionWithItems{withItems}, &libraryID, viewer.Access, viewer.Artwork(), viewer.IncludeCardAvailability)
+		resp := h.buildSections(ctx, []sections.SectionWithItems{withItems}, &libraryID, viewer)
 		if len(resp.Sections) == 0 {
 			return resolvedSectionResponse{
 				ID:          withItems.ID,

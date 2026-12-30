@@ -1,6 +1,9 @@
 package catalog
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // CatalogSource identifies the catalog surface or exact source a request targets.
 type CatalogSource string
@@ -64,4 +67,20 @@ type CatalogRequest struct {
 	// rowSource, when set, holds the members of a custom filter or genre row
 	// whose own sort is hidden; Query then carries only the listing's sort.
 	rowSource *CustomRowQuery
+}
+
+// CardLibraryID is the one library the request browses, where its cards open:
+// the library of a query source filtered to one, or of a library page's
+// section. It is 0 for every other request. A text search has none, even
+// inside one library, because its results open with every version.
+func (r CatalogRequest) CardLibraryID() int {
+	switch r.Source {
+	case CatalogSourceSection:
+		return r.LibraryID
+	case CatalogSourceQuery:
+		if len(r.Query.LibraryIDs) == 1 && strings.TrimSpace(r.SearchQuery) == "" {
+			return r.Query.LibraryIDs[0]
+		}
+	}
+	return 0
 }

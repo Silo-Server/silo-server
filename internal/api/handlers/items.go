@@ -1239,6 +1239,17 @@ func (h *ItemsHandler) episodeImageFallbacks(ctx context.Context, episodes []*mo
 	return fallbacks
 }
 
+// badgeAccess scopes filter to the library whose files badge a list's cards,
+// so a card shows the version its title page lists when opened from there.
+// Zero leaves the filter as it is.
+func badgeAccess(filter catalog.AccessFilter, libraryID int) catalog.AccessFilter {
+	if libraryID > 0 {
+		filter.PresentationLibraryID = &libraryID
+		filter.ScopeFilesToLibrary = true
+	}
+	return filter
+}
+
 func (h *ItemsHandler) listOverlaySummaries(ctx context.Context, items []*models.MediaItem, filter catalog.AccessFilter) map[string]*models.OverlaySummary {
 	summaries := make(map[string]*models.OverlaySummary, len(items))
 	if len(items) == 0 {
@@ -2277,6 +2288,11 @@ type ItemViewer struct {
 	// marks, ratings and file-path visibility then come from that account,
 	// never from the identity on the context. Zero answers for the caller.
 	UserID int
+	// BadgeLibraryID badges the listed cards from this library's files (see
+	// badgeAccess); zero badges them from every file the viewer can access.
+	// /api/v2 sets it on a list of one library's titles when
+	// catalog.scope_versions_to_library is on.
+	BadgeLibraryID int
 	// IncludeCardAvailability runs the season/series presence lookup for
 	// poster badges. Only /api/v2 sets it, and only for a profile that draws
 	// the availability badge (access.Scope.CardAvailability): Availability is

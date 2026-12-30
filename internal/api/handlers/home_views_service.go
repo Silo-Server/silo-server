@@ -67,7 +67,7 @@ func (h *SectionHandler) homeSections(ctx context.Context, viewer SectionViewer,
 	}
 	filteredAt := time.Now()
 	var timings sectionBuildTimings
-	response := h.buildSectionsWithUserStates(ctx, withItems, nil, viewer.Access, viewer.Artwork(), userStates, viewer.IncludeCardAvailability, &timings)
+	response := h.buildSectionsWithUserStates(ctx, withItems, nil, viewer, userStates, &timings)
 	itemCount := 0
 	for _, section := range withItems {
 		itemCount += len(section.Items)
@@ -173,7 +173,7 @@ func (h *SectionHandler) homeSectionRow(ctx context.Context, s sections.Resolved
 			row.Items, hasMore = row.Items[:limit], true
 		}
 	}
-	built := h.buildSectionsWithUserStates(ctx, rows, nil, viewer.Access, viewer.Artwork(), userStates, viewer.IncludeCardAvailability, nil).Sections
+	built := h.buildSectionsWithUserStates(ctx, rows, nil, viewer, userStates, nil).Sections
 	if len(built) == 0 {
 		return resolvedSectionResponse{
 			ID:          row.ID,

@@ -56,10 +56,12 @@ type SectionItemLimitQuery struct {
 	ItemLimit int `query:"item_limit" minimum:"1" maximum:"100" doc:"Answer at most this many cards per section: each section's item_limit becomes the smaller of its own and this value; total_count keeps its meaning. Absent keeps each section's own limit. Send it only when getHomeCapabilities reports section_item_limit_max; an older server rejects the parameter" example:"20"`
 }
 
-// sectionViewerCapped is sectionViewer with the request's per-row cap.
-func sectionViewerCapped(ctx context.Context, art imagesize.Request, client SectionClient, itemLimit int) handlers.SectionViewer {
+// sectionViewerCapped is sectionViewer for a read of Home or library page
+// rows, with the request's per-row cap (0 for none).
+func (reg *Registry) sectionViewerCapped(ctx context.Context, art imagesize.Request, client SectionClient, itemLimit int) handlers.SectionViewer {
 	viewer := sectionViewer(ctx, art, client)
 	viewer.ItemLimitCap = itemLimit
+	viewer.ScopeBadgesToLibrary = reg.versionsScopedToLibrary(ctx)
 	return viewer
 }
 
@@ -395,7 +397,7 @@ func (reg *Registry) listLibrarySections(ctx context.Context, in *LibrarySection
 	if _, _, p := viewerIdentity(ctx); p != nil {
 		return nil, p
 	}
-	view, err := svc.LibrarySections(ctx, id, sectionViewerCapped(ctx, in.Artwork(), in.SectionClient, in.ItemLimit))
+	view, err := svc.LibrarySections(ctx, id, reg.sectionViewerCapped(ctx, in.Artwork(), in.SectionClient, in.ItemLimit))
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
@@ -420,7 +422,7 @@ func (reg *Registry) getLibrarySectionItems(ctx context.Context, in *LibrarySect
 	if _, _, p := viewerIdentity(ctx); p != nil {
 		return nil, p
 	}
-	view, err := svc.LibrarySectionItems(ctx, id, in.SectionID, sectionViewer(ctx, in.Artwork(), in.SectionClient))
+	view, err := svc.LibrarySectionItems(ctx, id, in.SectionID, reg.sectionViewerCapped(ctx, in.Artwork(), in.SectionClient, 0))
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
