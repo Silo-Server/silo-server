@@ -537,3 +537,71 @@ func TestCompleteRefreshKeepsOtherMovieInFolderDB(t *testing.T) {
 	h.expectMatched(t, monkFile, monk)
 	h.expectMatched(t, batmanFile, batman)
 }
+
+// showAndMovies knows one show and the movies of its stubTMDB.
+type showAndMovies struct {
+	stubTVDB
+	movies stubTMDB
+}
+
+func (p *showAndMovies) Search(ctx context.Context, query metadata.SearchQuery) ([]metadata.SearchResult, error) {
+	if query.ContentType == "movie" {
+		return p.movies.Search(ctx, query)
+	}
+	return p.stubTVDB.Search(ctx, query)
+}
+
+func (p *showAndMovies) GetMetadata(ctx context.Context, req metadata.MetadataRequest) (*metadata.MetadataResult, error) {
+	if req.ContentType == "movie" {
+		return p.movies.GetMetadata(ctx, req)
+	}
+	return p.stubTVDB.GetMetadata(ctx, req)
+}
+
+// TestTaggedMovieInShowFolderKeepsItsItemDB covers a mixed library: a matched
+// show, then a tagged movie in the show's folder, then another episode. An item
+// that the movie got in the second step must survive the third with the edits
+// and history it has by then.
+func TestTaggedMovieInShowFolderKeepsItsItemDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	id := fmt.Sprint(200_000_000 + time.Now().UnixNano()%90_000_000)
+	movie := catalogMovie{tmdb: id, imdb: "tt" + id, title: "Another Movie", year: 2001}
+	h := newSeriesRefreshHarness(t, dsn, &showAndMovies{stubTVDB: stubTVDB{tvdb: id, title: "Shared Show", year: 2020}, movies: stubTMDB{movies: []catalogMovie{movie}}})
+	root := t.TempDir()
+	folder, err := h.folders.Create(t.Context(), catalog.CreateFolderInput{Name: "Movie in show " + id, Type: "mixed", Paths: []string{root}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx := context.Background()
+		_, _ = h.pool.Exec(ctx, `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{"movie-tmdb-" + id, "series-tvdb-" + id})
+		_, _ = h.pool.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, folder.ID)
+	})
+	add := func(dir, name string) {
+		t.Helper()
+		writeMovieFile(t, filepath.Join(root, "Shared Show (2020)", dir), name)
+		if _, err := h.scan.ScanFolder(t.Context(), folder); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.pool.Exec(t.Context(), `UPDATE series_root_match_queue SET available_at = NOW() WHERE media_folder_id = $1`, folder.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.worker.ProcessAllByFolderAndPathPrefix(t.Context(), folder.ID, root, time.Time{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	name := taggedName(movie) + ".mkv"
+	add("Season 01", "Shared Show - S01E01.mkv")
+	add("", name)
+	owner := h.links(t, folder.ID)[name][0]
+	add("Season 01", "Shared Show - S01E02.mkv")
+	if got := h.links(t, folder.ID)[name][0]; got != owner {
+		t.Errorf("the next episode moved the movie's file from %q to %q", owner, got)
+	}
+	if _, err := h.items.GetByID(t.Context(), owner); err != nil {
+		t.Errorf("the item the movie's file was on: %v", err)
+	}
+}
