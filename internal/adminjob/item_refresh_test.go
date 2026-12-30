@@ -672,3 +672,18 @@ func writeItemRefreshTestEPUB(t *testing.T, path, title, author, isbn string) {
 		t.Fatalf("close epub: %v", err)
 	}
 }
+
+// A movie's folder can hold other movies. While the refreshed one is still being
+// matched, the only linked file can be another movie's, which is not the result.
+func TestCompleteRefreshWaitsForItsOwnMovie(t *testing.T) {
+	files := &itemRefreshTestFileRepo{filesByPath: []*models.MediaFile{{ContentID: "movie-other"}, {}}}
+	executor := &ItemRefreshExecutor{fileRepo: files}
+	req := ItemRefreshRequest{RequestedContentID: "movie-wanted", RequestedType: "movie"}
+	if id, _, _, err := executor.resolveCompleteRefreshTargets(t.Context(), req); !errors.Is(err, errRebuiltTargetNotFound) {
+		t.Errorf("resolved %q, %v while the movie is unlinked; want errRebuiltTargetNotFound", id, err)
+	}
+	files.filesByPath[1].ContentID = "movie-wanted"
+	if id, _, _, err := executor.resolveCompleteRefreshTargets(t.Context(), req); err != nil || id != "movie-wanted" {
+		t.Errorf("resolved %q, %v, want movie-wanted", id, err)
+	}
+}
