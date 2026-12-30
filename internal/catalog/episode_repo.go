@@ -1681,13 +1681,21 @@ func (r *EpisodeRepository) UpdateMetadata(ctx context.Context, contentID string
 	// An air-date edit and its series recompute commit together, so a failed
 	// recompute cannot leave the edit persisted with stale series dates.
 	airDate := upd.AirDate != nil || upd.clears(columnAirDate)
+	placement := upd.SeasonNumber != nil || upd.EpisodeNumber != nil
+	var opts pgx.TxOptions
+	if placement {
+		// A file can start covering the destination while we wait for the
+		// series or episode. A preview can already have cleared its marker
+		// for the empty position. Refresh from a new snapshot after the wait.
+		opts.IsoLevel = pgx.ReadCommitted
+	}
 	for {
-		err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		err := pgx.BeginTxFunc(ctx, r.pool, opts, func(tx pgx.Tx) error {
 			if airDate {
 				if err := lockEpisodeAirDateEdit(ctx, tx, contentID, upd); err != nil {
 					return err
 				}
-			} else if upd.SeasonNumber != nil || upd.EpisodeNumber != nil {
+			} else if placement {
 				if err := lockEpisodePlacementEdit(ctx, tx, contentID, upd); err != nil {
 					return err
 				}

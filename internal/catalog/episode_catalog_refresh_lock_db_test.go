@@ -172,6 +172,77 @@ func TestEpisodeAnchorMoveConcurrentSpanPostgres(t *testing.T) {
 	}
 }
 
+// A preview can discard a file's marker while its E02 position is empty.
+// The edit moving E04 there needs to see the new span after its lock wait.
+func TestEpisodePlacementAfterSpanCommitDB(t *testing.T) {
+	for _, tc := range []struct {
+		name, isolation string
+		airDate         bool
+	}{
+		{"read committed", "read committed", false},
+		{"repeatable read", "repeatable read", false},
+		{"with air date", "repeatable read", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newEpisodeCatalogRaceFixture(t)
+			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+			defer cancel()
+			target, rival := f.series+"-target", f.series+"-rival"
+			batchEquivExec(t, f.pool, `INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, f.series, f.folder)
+			batchEquivExec(t, f.pool, `INSERT INTO episodes(content_id,series_id,season_number,episode_number,title)
+				VALUES($1,$3,1,4,'Alpha'),($2,$3,1,7,'Rival')`, target, rival, f.series)
+			batchEquivExec(t, f.pool, `INSERT INTO episode_libraries(episode_id,media_folder_id) VALUES($1,$3),($2,$3)`, target, rival, f.folder)
+			batchEquivExec(t, f.pool, `INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,bitrate)
+				VALUES($1,$2,$4,$2,800),($1,$3,$4,$3,1000)`, f.series, target, rival, f.folder)
+			cfg := f.pool.Config()
+			cfg.ConnConfig.RuntimeParams["default_transaction_isolation"] = tc.isolation
+			editor, err := pgxpool.NewWithConfig(ctx, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(editor.Close)
+			gate, _ := f.begin(t)
+			number, date := 2, "2001-01-02"
+			edit := MetadataUpdate{EpisodeNumber: &number}
+			lock, id := "SELECT 1 FROM episodes WHERE content_id=$1 FOR UPDATE", target
+			if tc.airDate {
+				edit.AirDate = &date
+				lock, id = "SELECT 1 FROM media_items WHERE content_id=$1 FOR NO KEY UPDATE", f.series
+			}
+			if _, err := gate.Exec(ctx, lock, id); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { done <- NewEpisodeRepository(editor).UpdateMetadata(ctx, target, &edit) }()
+			waitForLockWaiter(t, f.pool, gate.Conn().PgConn().PID())
+			batchEquivExec(t, f.pool, `INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,bitrate,
+				multi_episode_start,multi_episode_end) VALUES($1,$2,$3,$1,2000,1,2)`, f.series, f.episode, f.folder)
+			var pending bool
+			const hasMarker = `SELECT EXISTS (SELECT FROM episode_catalog_span_reconcile WHERE media_folder_id=$1)`
+			if err := f.pool.QueryRow(ctx, hasMarker, f.folder).Scan(&pending); err != nil || !pending {
+				t.Fatalf("expected pending span after file insert, err %v", err)
+			}
+			if err := (&QueryExecutor{Pool: f.pool}).reconcileEpisodeCatalogSpans(ctx, f.folder); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.pool.QueryRow(ctx, hasMarker, f.folder).Scan(&pending); err != nil || pending {
+				t.Fatalf("pending before move = %t, err %v", pending, err)
+			}
+			if err := gate.Rollback(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			var live int
+			if err := f.pool.QueryRow(ctx, "SELECT max(bitrate) FROM episode_serving_files($1,$2)", target, f.folder).Scan(&live); err != nil || live != 2000 {
+				t.Fatalf("moved episode live bitrate = %d, want 2000, err %v", live, err)
+			}
+			f.checkBitratePages(ctx, t)
+		})
+	}
+}
+
 // Restoring a missing E01-E02 file refreshes E02 first by ID. Without an
 // E01 entry in this library the refresh must then update E01 itself. A move
 // must not hold E01 while waiting behind the restore on E02.

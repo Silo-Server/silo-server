@@ -346,12 +346,19 @@ func TestEpisodeSpanUpgradeDB(t *testing.T) {
 	}
 }
 
-// The migration's index build waits for an episode writer. Even when the
-// server defaults to repeatable read, the repair must see that writer's
-// commit. Its moves ran under the old triggers and left no repair markers.
+// The migration must let older writers finish and see their commits even
+// under a repeatable read default. Moves made with the old triggers leave
+// no repair markers.
 func TestEpisodeSpanUpgradeDuringMoveDB(t *testing.T) {
-	for _, isolation := range []string{"read committed", "repeatable read"} {
-		t.Run(isolation, func(t *testing.T) {
+	for _, tc := range []struct {
+		name, isolation string
+		relink          bool
+	}{
+		{"read committed", "read committed", false},
+		{"repeatable read", "repeatable read", false},
+		{"move then relink", "read committed", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			pool := startupTestDatabase(t)
 			p, err := newMigrationProvider(pool, migrations.FS, "sql")
 			if err != nil {
@@ -362,8 +369,12 @@ func TestEpisodeSpanUpgradeDuringMoveDB(t *testing.T) {
 				t.Fatal(err)
 			}
 			seedEpisodeSpans(t, pool)
+			if tc.relink {
+				execSQL(t, pool, `INSERT INTO media_files(content_id,media_folder_id,file_path,bitrate)
+					VALUES('show',1,'/late',500)`)
+			}
 			cfg := pool.Config()
-			cfg.ConnConfig.RuntimeParams["default_transaction_isolation"] = isolation
+			cfg.ConnConfig.RuntimeParams["default_transaction_isolation"] = tc.isolation
 			migrator, err := pgxpool.NewWithConfig(t.Context(), cfg)
 			if err != nil {
 				t.Fatal(err)
@@ -397,6 +408,14 @@ func TestEpisodeSpanUpgradeDuringMoveDB(t *testing.T) {
 				case err := <-done:
 					t.Fatalf("migration ended before waiting for the move: %v", err)
 				case <-time.After(10 * time.Millisecond):
+				}
+			}
+			// Older numbering transactions move episodes before relinking
+			// files. The migration must release any partial file locks.
+			if tc.relink {
+				tag, err := writer.Exec(ctx, `UPDATE media_files SET episode_id='anchor1' WHERE file_path='/late'`)
+				if err != nil || tag.RowsAffected() != 1 {
+					t.Fatalf("relink: %v, err %v", tag, err)
 				}
 			}
 			if err := writer.Commit(ctx); err != nil {

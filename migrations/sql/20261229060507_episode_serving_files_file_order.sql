@@ -3,6 +3,35 @@
 -- snapshot for the repair so it sees the moves those writers committed.
 SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
 
+-- An older numbering writer can move episodes before relinking files.
+-- Acquire the index, trigger and foreign key locks before the first DDL,
+-- also draining series edits that refresh entries. A short lock timeout
+-- rolls back the entire partial set so a writer can finish in either order.
+-- This migration is required. Propagate the lock error if retries run out.
+-- +goose StatementBegin
+DO $$
+DECLARE
+    previous_timeout text := current_setting('lock_timeout');
+    deadline timestamptz := clock_timestamp() + interval '30 seconds';
+BEGIN
+    LOOP
+        BEGIN
+            SET LOCAL lock_timeout = '100ms';
+            LOCK TABLE public.media_files, public.media_items IN SHARE MODE;
+            LOCK TABLE public.episodes, public.episode_libraries, public.media_folders IN SHARE ROW EXCLUSIVE MODE;
+            EXIT;
+        EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
+            IF clock_timestamp() >= deadline THEN
+                RAISE;
+            END IF;
+            PERFORM pg_sleep(0.05);
+        END;
+    END LOOP;
+    PERFORM set_config('lock_timeout', previous_timeout, true);
+END;
+$$;
+-- +goose StatementEnd
+
 -- Keep episode_serving_files and refresh_spanned_episode_catalog_entries in
 -- step with internal/catalog/multi_episode_files.go: multi-episode ranges are
 -- named in file order (COALESCE(file_season_number, season_number) /
@@ -485,8 +514,7 @@ BEGIN
 END;
 $$;
 
-DROP TRIGGER IF EXISTS trg_episode_catalog_entries_episodes_before_delete ON public.episodes;
-CREATE TRIGGER trg_episode_catalog_entries_episodes_before_delete
+CREATE OR REPLACE TRIGGER trg_episode_catalog_entries_episodes_before_delete
 BEFORE DELETE ON public.episodes
 FOR EACH ROW
 EXECUTE FUNCTION public.episode_catalog_entries_episodes_before_delete_trigger();
@@ -670,8 +698,7 @@ BEGIN
 END;
 $$;
 
-DROP TRIGGER IF EXISTS trg_episode_catalog_entries_episodes ON public.episodes;
-CREATE TRIGGER trg_episode_catalog_entries_episodes
+CREATE OR REPLACE TRIGGER trg_episode_catalog_entries_episodes
 AFTER INSERT OR UPDATE OF content_id, series_id, title, sort_title, overview,
     season_number, episode_number, file_season_number, file_episode_number,
     unlisted, metadata_source, air_date, runtime, rating_imdb, rating_tmdb, created_at
