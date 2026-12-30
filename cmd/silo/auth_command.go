@@ -22,7 +22,7 @@ const (
 	authResetAction       = "reset"
 	authCommandUsage      = "usage: silo auth " + authLocalLoginCommand + " " + authEnableAction + " [-user <name or email> [-temporary-password]] [-env .env]\n" +
 		"       silo auth " + authSecondFactorCmd + " " + authResetAction + " -user <name or email> [-env .env]\n" +
-		"-user needs -temporary-password while that account's password sign-in is off: its stored password may be one nobody knows."
+		"-user needs -temporary-password while that account's password sign-in is off: its stored password may be one nobody knows"
 )
 
 // authCommand is one parsed `silo auth` invocation.

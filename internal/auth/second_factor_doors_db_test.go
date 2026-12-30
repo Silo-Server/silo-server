@@ -433,36 +433,28 @@ func TestEnrollmentEndsOtherSignInsDB(t *testing.T) {
 	}
 }
 
-// Two confirmations at once, from two sessions: one turns it on and keeps
-// its session, the other finds its session ended.
+// One confirmation sent twice at once turns it on once, with one set of
+// recovery codes, and keeps the session.
 func TestConcurrentEnrollmentDB(t *testing.T) {
 	env := newDoorsEnv(t)
 	user := env.localAccount(t, "race", models.RoleUser)
-	claims := [2]*Claims{}
-	confirmations := [2]TOTPConfirmation{}
-	for i := range claims {
-		claims[i] = env.loginSession(t, user, models.SessionOpenedPassword, nil)
-	}
-	// The second setup replaces the first, so both sessions send the one
-	// that is left; and one session sends it twice.
-	_, confirmations[0] = env.begin(t, claims[0])
-	confirmations[1] = confirmations[0]
-	claims[1] = claims[0]
+	claims := env.loginSession(t, user, models.SessionOpenedPassword, nil)
+	_, confirmation := env.begin(t, claims)
 	var (
 		wg      sync.WaitGroup
 		results [2]error
 		got     [2]ConfirmedTOTP
 	)
-	for i := range claims {
+	for i := range results {
 		wg.Go(func() {
-			got[i], results[i] = env.steps.factors.ConfirmTOTP(t.Context(), claims[i], ActingProfile{}, confirmations[i])
+			got[i], results[i] = env.steps.factors.ConfirmTOTP(t.Context(), claims, ActingProfile{}, confirmation)
 		})
 	}
 	wg.Wait()
 	if (results[0] == nil) == (results[1] == nil) || got[0].SignInsEnded == got[1].SignInsEnded {
 		t.Fatalf("results %v, want one success", results)
 	}
-	if !env.sessionLive(t, claims[0].SessionID, user.ID) {
+	if !env.sessionLive(t, claims.SessionID, user.ID) {
 		t.Fatal("the confirming session ended")
 	}
 	if n := env.count(t, `SELECT count(*) FROM auth_recovery_codes WHERE user_id = $1`, user.ID); n != recoveryCodeCount {
