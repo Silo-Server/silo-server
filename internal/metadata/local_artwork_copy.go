@@ -144,8 +144,9 @@ func (p *ImageCacheProcessor) copyDiscoveredLocalArtwork(store localArtworkJobSt
 		return
 	}
 	defer release()
-	if !p.enabled.Load() {
-		// Caching went off while the slot waited; the job stays queued.
+	if !p.enabled.Load() || p.outage.unsettled() {
+		// Caching went off while the slot waited, or the artwork store does
+		// not answer; the job stays queued, for a drain to try one by one.
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), ImageCacheJobTimeout)
