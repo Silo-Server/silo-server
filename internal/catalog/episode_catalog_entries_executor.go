@@ -1244,25 +1244,92 @@ const episodeCatalogSpanReconcileBatch = 100
 var errSpanCleanup = errors.New("clearing episode catalog span markers")
 
 // A preview can repair cached keys opportunistically, but a metadata edit
-// must not hold up the page. Keep the timeout local to this one write.
-func (e *QueryExecutor) writeEpisodeCatalogSpan(ctx context.Context, sql string, args ...any) error {
-	return pgx.BeginFunc(ctx, e.Pool, func(tx pgx.Tx) error {
+// must not hold up the page. Keep the timeout local to this transaction. Each
+// statement after a lock needs its own snapshot, whatever the database default.
+func (e *QueryExecutor) withSpanLockTimeout(ctx context.Context, fn func(pgx.Tx) error) error {
+	return pgx.BeginTxFunc(ctx, e.Pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '50ms'`); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, sql, args...)
-		return err
+		return fn(tx)
 	})
 }
 
+// episodeCatalogSpanTargetsSQL selects target_id, the episodes in library $1
+// at a position recorded by the markers in the bigint[] expression markerIDs.
+// Materialize it before a stale check, or the planner can check every episode.
+func episodeCatalogSpanTargetsSQL(markerIDs string) string {
+	return `SELECT DISTINCT covered.content_id AS target_id
+		FROM public.episode_catalog_span_reconcile m
+		JOIN public.episodes covered ON covered.series_id = m.series_id
+		     AND ` + EpisodeFileSeasonSQL("covered") + ` = m.file_season
+		     AND ` + EpisodeFileEpisodeSQL("covered") + ` BETWEEN m.span_start AND m.span_end
+		JOIN public.episode_libraries el ON el.episode_id = covered.content_id
+		     AND el.media_folder_id = m.media_folder_id
+		WHERE m.media_folder_id = $1 AND m.id = ANY(` + markerIDs + `)`
+}
+
+// clearEpisodeCatalogSpans deletes markers once no episode at their positions
+// is stale. An open writer can have checked a key before this preview fixed
+// it, or be about to store a key it read earlier. The series locks wait for
+// the first to commit and the entry locks for the second. The recheck then
+// runs in a later statement, so it reads what they committed.
+func clearEpisodeCatalogSpans(ctx context.Context, tx pgx.Tx, libraryID int, markerIDs []int64) error {
+	if _, err := tx.Exec(ctx, `
+		SELECT pg_advisory_xact_lock(key)
+		FROM (
+			SELECT DISTINCT public.episode_catalog_marker_lock_key(series_id) AS key
+			FROM public.episode_catalog_span_reconcile
+			WHERE media_folder_id = $1 AND id = ANY($2::bigint[])
+			ORDER BY key
+		) locks`, libraryID, markerIDs); err != nil {
+		return err
+	}
+	targets := episodeCatalogSpanTargetsSQL("$2::bigint[]")
+	var lockedIDs []string
+	if err := tx.QueryRow(ctx, `
+		SELECT COALESCE(array_agg(episode_id), ARRAY[]::text[])
+		FROM (
+			SELECT ece.episode_id
+			FROM public.episode_catalog_entries ece
+			WHERE ece.media_folder_id = $1 AND ece.episode_id IN (`+targets+`)
+			ORDER BY ece.episode_id
+			FOR SHARE OF ece
+		) locked`, libraryID, markerIDs).Scan(&lockedIDs); err != nil {
+		return err
+	}
+	var stale bool
+	if err := tx.QueryRow(ctx, `
+		WITH targets AS MATERIALIZED (`+targets+`)
+		SELECT EXISTS (
+			SELECT 1 FROM targets
+			WHERE target_id <> ALL($3::text[])
+			   OR public.episode_catalog_entry_stale(target_id, $1)
+		)`, libraryID, markerIDs, lockedIDs).Scan(&stale); err != nil {
+		return err
+	}
+	if stale {
+		return errors.New("entries changed during the repair")
+	}
+	_, err := tx.Exec(ctx, `
+		DELETE FROM public.episode_catalog_span_reconcile
+		WHERE id IN (
+			SELECT id
+			FROM public.episode_catalog_span_reconcile
+			WHERE media_folder_id = $1
+			  AND id = ANY($2::bigint[])
+			ORDER BY id
+			FOR UPDATE
+		)`, libraryID, markerIDs)
+	return err
+}
+
 // reconcileEpisodeCatalogSpans drains visible span-reconcile markers for
-// libraryID in bounded batches. Each batch resolves candidate targets and
-// filters to only those whose cached max_resolution_rank / max_bitrate differs
-// from live episode_serving_files (avoiding per-row refresh round-trips when
-// immediate triggers already left entries fresh), refreshes each genuinely
-// stale entry in its own short transaction (holding at most one
-// episode_catalog_entries row lock at a time so concurrent multi-row renumbers
-// cannot 40P01 deadlock), and clears only the completed batch's marker IDs.
+// libraryID in bounded batches. Each batch refreshes only the entries whose
+// stored sort keys differ from their live files, since immediate triggers
+// leave most of them fresh. Each refresh has its own short transaction and
+// holds one entry lock, so a renumber locking entries in display order cannot
+// deadlock with it. Then it clears only the completed batch's markers.
 func (e *QueryExecutor) reconcileEpisodeCatalogSpans(ctx context.Context, libraryID int) error {
 	for {
 		var (
@@ -1271,82 +1338,23 @@ func (e *QueryExecutor) reconcileEpisodeCatalogSpans(ctx context.Context, librar
 		)
 		if err := e.Pool.QueryRow(ctx, `
 			WITH markers AS MATERIALIZED (
-				SELECT id, series_id, episode_id, file_season, span_start, span_end
+				SELECT id
 				FROM public.episode_catalog_span_reconcile
 				WHERE media_folder_id = $1
 				ORDER BY id
 				LIMIT $2
 			),
-			targets AS MATERIALIZED (
-				SELECT DISTINCT target_id
-				FROM (
-					SELECT m.episode_id AS target_id
-					FROM markers m
-					WHERE m.episode_id IS NOT NULL
-					UNION
-					SELECT covered.content_id AS target_id
-					FROM markers m
-					JOIN public.episodes covered
-					  ON covered.series_id = m.series_id
-					 AND COALESCE(covered.file_season_number, covered.season_number) = m.file_season
-					 AND COALESCE(covered.file_episode_number, covered.episode_number)
-						 BETWEEN m.span_start AND m.span_end
-					WHERE m.file_season IS NOT NULL
-					  AND m.span_start IS NOT NULL
-					  AND m.span_end IS NOT NULL
-					  AND m.span_end >= m.span_start
-					UNION
-					SELECT covered.content_id AS target_id
-					FROM public.media_files mf
-					JOIN public.episodes first ON first.content_id = mf.episode_id
-					JOIN public.episodes covered ON covered.series_id = first.series_id
-						 AND COALESCE(covered.file_season_number, covered.season_number) = COALESCE(first.file_season_number, first.season_number)
-						 AND COALESCE(covered.file_episode_number, covered.episode_number)
-							 BETWEEN COALESCE(first.file_episode_number, first.episode_number) + 1
-								 AND COALESCE(first.file_episode_number, first.episode_number) + 10
-						 AND COALESCE(covered.file_episode_number, covered.episode_number)
-							 BETWEEN mf.multi_episode_start AND mf.multi_episode_end
-					WHERE mf.media_folder_id = $1
-					  AND mf.episode_id IS NOT NULL
-					  AND mf.missing_since IS NULL
-					  AND mf.multi_episode_end > mf.multi_episode_start
-					  AND first.series_id IN (SELECT DISTINCT series_id FROM markers WHERE episode_id IS NOT NULL)
-					UNION
-					SELECT parked.content_id AS target_id
-					FROM markers m
-					JOIN public.episodes src ON src.content_id = m.episode_id
-					JOIN public.episodes parked
-					  ON parked.series_id = src.series_id
-					 AND parked.content_id <> src.content_id
-					 AND parked.unlisted
-					 AND parked.metadata_source IS DISTINCT FROM 'scanner_fallback'
-					 AND COALESCE(parked.file_season_number, parked.season_number) = COALESCE(src.file_season_number, src.season_number)
-					 AND COALESCE(parked.file_episode_number, parked.episode_number) = COALESCE(src.file_episode_number, src.episode_number)
-					WHERE m.episode_id IS NOT NULL
-				) t
+			marker_ids AS MATERIALIZED (
+				SELECT COALESCE(array_agg(id ORDER BY id), ARRAY[]::bigint[]) AS ids FROM markers
 			),
-			stale_targets AS (
-				SELECT t.target_id
-				FROM targets t
-				JOIN public.episode_libraries el
-				  ON el.media_folder_id = $1
-				 AND el.episode_id = t.target_id
-				LEFT JOIN public.episode_catalog_entries ece
-				  ON ece.media_folder_id = $1
-				 AND ece.episode_id = t.target_id
-				LEFT JOIN LATERAL (
-					SELECT
-						MAX(public.episode_catalog_resolution_rank(mf.resolution)) AS max_resolution_rank,
-						MAX(mf.bitrate) FILTER (WHERE mf.bitrate IS NOT NULL AND mf.bitrate > 0) AS max_bitrate
-					FROM public.episode_serving_files(t.target_id, $1) mf
-				) live ON true
-				WHERE ece.episode_id IS NULL
-				   OR ece.max_resolution_rank IS DISTINCT FROM live.max_resolution_rank
-				   OR ece.max_bitrate IS DISTINCT FROM live.max_bitrate
+			targets AS MATERIALIZED (`+episodeCatalogSpanTargetsSQL("(SELECT ids FROM marker_ids)::bigint[]")+`)
+			SELECT ids, ARRAY(
+				SELECT target_id
+				FROM targets
+				WHERE public.episode_catalog_entry_stale(target_id, $1)
+				ORDER BY target_id
 			)
-			SELECT
-				COALESCE((SELECT array_agg(id ORDER BY id) FROM markers), ARRAY[]::bigint[]),
-				COALESCE((SELECT array_agg(target_id ORDER BY target_id) FROM stale_targets), ARRAY[]::text[])`,
+			FROM marker_ids`,
 			libraryID, episodeCatalogSpanReconcileBatch,
 		).Scan(&markerIDs, &staleTargetIDs); err != nil {
 			return fmt.Errorf("reading episode catalog span markers for library %d: %w", libraryID, err)
@@ -1355,22 +1363,18 @@ func (e *QueryExecutor) reconcileEpisodeCatalogSpans(ctx context.Context, librar
 			return nil
 		}
 		for _, epID := range staleTargetIDs {
-			if err := e.writeEpisodeCatalogSpan(ctx, `SELECT public.refresh_episode_catalog_entry($1, $2)`, epID, libraryID); err != nil {
+			if err := e.withSpanLockTimeout(ctx, func(tx pgx.Tx) error {
+				_, err := tx.Exec(ctx, `SELECT public.refresh_episode_catalog_entry($1, $2)`, epID, libraryID)
+				return err
+			}); err != nil {
 				return fmt.Errorf("refreshing episode catalog entry %s for library %d: %w", epID, libraryID, err)
 			}
 		}
 		// A failed or cancelled cleanup leaves the batch available for retry.
 		clearCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-		clearErr := e.writeEpisodeCatalogSpan(clearCtx, `
-			DELETE FROM public.episode_catalog_span_reconcile
-			WHERE id IN (
-				SELECT id
-				FROM public.episode_catalog_span_reconcile
-				WHERE media_folder_id = $1
-				  AND id = ANY($2::bigint[])
-				ORDER BY id
-				FOR UPDATE
-			)`, libraryID, markerIDs)
+		clearErr := e.withSpanLockTimeout(clearCtx, func(tx pgx.Tx) error {
+			return clearEpisodeCatalogSpans(clearCtx, tx, libraryID, markerIDs)
+		})
 		cancel()
 		if clearErr != nil {
 			return fmt.Errorf("%w for library %d: %w", errSpanCleanup, libraryID, clearErr)

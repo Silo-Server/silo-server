@@ -14,6 +14,8 @@
 ./internal/catalog TestEpisodeListingConcurrentSpanPostgres
 # A scanner link racing an anchor move can leave the old season in the wrong order.
 ./internal/catalog TestEpisodeAnchorMoveConcurrentSpanPostgres
+# A scan that links a hidden episode during an episode correction can show it too high in bitrate order.
+./internal/catalog TestEpisodeCorrectionDuringMembershipScanDB
 # Removing a shared file during an episode correction can leave stale bitrate ordering.
 ./internal/catalog TestEpisodeEditDuringLibraryFileRemovalDB
 # A restore may finish while its covered episode is still being created.

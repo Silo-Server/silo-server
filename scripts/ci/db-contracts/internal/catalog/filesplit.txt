@@ -1,0 +1,2 @@
+# Splitting versions while a library path is removed can keep the removed file's bitrate on the new episode.
+./internal/catalog/filesplit TestMoveDuringLibraryFileRemovalDB

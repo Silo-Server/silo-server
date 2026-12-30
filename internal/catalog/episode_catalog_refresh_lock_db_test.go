@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -281,6 +282,137 @@ func TestEpisodeCreationDuringSpanRestorePostgres(t *testing.T) {
 	}
 }
 
+// checkBitratePages compares two consecutive descending bitrate pages with
+// the live serving files, then checks that no stored bitrate is left behind.
+func (f episodeCatalogRaceFixture) checkBitratePages(ctx context.Context, t *testing.T) {
+	t.Helper()
+	const live = "(SELECT max(bitrate) FROM episode_serving_files(c.episode_id, c.media_folder_id))"
+	ex := &QueryExecutor{Pool: f.pool, Scope: "episode"}
+	def := QueryDefinition{MediaScope: "episode", LibraryIDs: []int{f.folder}, Sort: QuerySort{Field: "bitrate", Order: "desc"}}
+	for i := range 2 {
+		items, _, _, err := ex.PreviewPage(ctx, def, AccessFilter{AllowedLibraryIDs: []int{f.folder}}, 2, 0, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var want []string
+		if err := f.pool.QueryRow(ctx, `SELECT ARRAY(SELECT c.episode_id FROM episode_catalog_entries c WHERE c.media_folder_id = $1
+			ORDER BY `+live+` DESC NULLS LAST, c.sort_key, c.episode_id LIMIT 2)`, f.folder).Scan(&want); err != nil {
+			t.Fatal(err)
+		}
+		if got := contentIDs(items); !slices.Equal(got, want) {
+			t.Errorf("preview %d = %v, want %v", i, got, want)
+		}
+	}
+	var stale []string
+	if err := f.pool.QueryRow(ctx, `SELECT ARRAY(SELECT c.episode_id FROM episode_catalog_entries c
+		WHERE c.media_folder_id = $1 AND c.max_bitrate IS DISTINCT FROM `+live+`)`, f.folder).Scan(&stale); err != nil {
+		t.Fatal(err)
+	}
+	if len(stale) != 0 {
+		t.Errorf("stored bitrate differs from the live files for %v", stale)
+	}
+}
+
+// A scan links a hidden episode through a shared file while an admin gives an
+// episode with no membership the same number. Neither writer can see the
+// other's change, and the listed episode has no membership to refresh.
+func TestEpisodeCorrectionDuringMembershipScanDB(t *testing.T) {
+	const span = `INSERT INTO media_files(content_id, episode_id, media_folder_id, file_path, bitrate,
+		multi_episode_start, multi_episode_end) VALUES ($1,$2,$3,'/'||$1||'/S01E01-E02.mkv',2000,1,2)`
+	for _, order := range []string{"scan first", "correction first", "link commits last", "file arrives during commit"} {
+		t.Run(order, func(t *testing.T) {
+			f := newEpisodeCatalogRaceFixture(t)
+			ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+			defer cancel()
+			exec := func(sql string, args ...any) {
+				t.Helper()
+				if _, err := f.pool.Exec(ctx, sql, args...); err != nil {
+					t.Fatal(err)
+				}
+			}
+			hidden, listed, other := f.series+"-hidden", f.series+"-listed", f.series+"-other"
+			exec("INSERT INTO media_item_libraries(content_id, media_folder_id) VALUES ($1,$2)", f.series, f.folder)
+			exec(`INSERT INTO episodes(content_id, series_id, season_number, episode_number,
+				file_season_number, file_episode_number, title, unlisted, metadata_source)
+				VALUES ($1,$4,1,102,1,2,'Hidden',true,'tvdb'), ($2,$4,1,9,NULL,NULL,'Listed',false,'tvdb'),
+				($3,$4,1,8,NULL,NULL,'Other',false,'tvdb')`, hidden, listed, other, f.series)
+			exec("INSERT INTO episode_libraries(episode_id, media_folder_id) VALUES ($1,$2)", other, f.folder)
+			exec(`INSERT INTO media_files(content_id, episode_id, media_folder_id, file_path, bitrate)
+				VALUES ($1,$2,$3,'/'||$1||'/S01E08.mkv',1000)`, f.series, other, f.folder)
+			spanArgs := []any{f.series, f.episode, f.folder}
+			if order == "file arrives during commit" {
+				// Nothing at episode 2 hints that the new episode needs a check.
+				exec("DELETE FROM episodes WHERE content_id = $1", hidden)
+			} else {
+				exec(span, spanArgs...)
+			}
+			f.checkBitratePages(ctx, t)
+
+			scan := func() error {
+				_, err := NewEpisodeLibraryRepository(f.pool).ReconcileFolderMembership(ctx, f.folder)
+				return err
+			}
+			two, air := 2, "2020-01-02"
+			correction := MetadataUpdate{EpisodeNumber: &two}
+			correct := func() error {
+				return NewEpisodeRepository(f.pool).UpdateMetadata(ctx, listed, &correction)
+			}
+			switch order {
+			case "scan first", "correction first":
+				// An air date also locks the series, so both writers queue on it.
+				correction.AirDate = &air
+				first, second := scan, correct
+				if order == "correction first" {
+					first, second = correct, scan
+				}
+				gate, pid := f.begin(t)
+				if _, err := gate.Exec(ctx, "SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE", f.series); err != nil {
+					t.Fatal(err)
+				}
+				firstDone, secondDone := make(chan error, 1), make(chan error, 1)
+				go func() { firstDone <- first() }()
+				waiter := waitForLockWaiter(t, f.pool, uint32(pid))
+				go func() { secondDone <- second() }()
+				waitForLockWaiter(t, f.pool, waiter)
+				if err := gate.Rollback(ctx); err != nil {
+					t.Fatal(err)
+				}
+				if err := errors.Join(<-firstDone, <-secondDone); err != nil {
+					t.Fatal(err)
+				}
+			default:
+				tx, _ := f.begin(t)
+				write := func(sql string, args ...any) {
+					t.Helper()
+					if _, err := tx.Exec(ctx, sql, args...); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if order == "link commits last" {
+					write(restoreEpisodeLink, hidden, f.folder)
+					if err := correct(); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					// Run a new episode's commit-time check but hold the commit
+					// open. A preview must then keep the new file's marker.
+					created := f.series + "-new"
+					write(`INSERT INTO episodes(content_id, series_id, season_number, episode_number, title)
+						VALUES ($1,$2,1,2,'New')`, created, f.series)
+					write(restoreEpisodeLink, created, f.folder)
+					write("SET CONSTRAINTS ALL IMMEDIATE")
+					exec(span, spanArgs...)
+				}
+				f.checkBitratePages(ctx, t)
+				if err := tx.Commit(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.checkBitratePages(ctx, t)
+		})
+	}
+}
+
 func TestEpisodeListingConcurrentSpanPostgres(t *testing.T) {
 	for _, change := range []string{"relist", "delete", "insert during parking", "delete during parking", "insert during move", "delete during move"} {
 		t.Run(change, func(t *testing.T) {
@@ -369,13 +501,16 @@ func TestEpisodeListingConcurrentSpanPostgres(t *testing.T) {
 					t.Fatal(err)
 				}
 				// The target was listed or parked elsewhere when the rival
-				// changed. Consume the target's marker before the rival commits.
+				// changed. A preview runs before the rival commits. It keeps the
+				// target's marker while an open delete holds the rival's entry.
 				if moving {
 					exec("UPDATE episodes SET file_episode_number = 2 WHERE content_id = $1", target)
 				} else {
 					exec("UPDATE episodes SET unlisted = true WHERE content_id = $1", target)
 				}
-				drain()
+				if err := (&QueryExecutor{Pool: f.pool}).reconcileEpisodeCatalogSpans(ctx, folder); err != nil && (insert || !isLockNotAvailable(err)) {
+					t.Fatal(err)
+				}
 				if err := tx.Commit(ctx); err != nil {
 					t.Fatal(err)
 				}
