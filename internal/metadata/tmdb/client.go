@@ -847,10 +847,11 @@ func joinIntSlice(values []int, sep string) string {
 // collection_id=0 are surfaced as failures by the sync path, not silently
 // turned into an empty fetch.
 //
-// language is the Silo metadata language (an ISO 639-1 code such as "de")
-// the name, overview and artwork come in; TMDB falls back to its default
-// where the collection has no translation or poster in that language. An
-// empty language leaves the choice to TMDB, which answers in English.
+// language is the Silo metadata language (an ISO 639-1 code such as "de" or a
+// regional tag such as "pt-BR") the name, overview and artwork come in; TMDB
+// falls back to its default where the collection has no translation or poster
+// in that language. An empty language leaves the choice to TMDB, which answers
+// in English.
 func (c *Client) GetCollection(ctx context.Context, id int, language string) (*Collection, error) {
 	if id <= 0 {
 		return nil, fmt.Errorf("tmdb: collection id must be > 0 (got %d)", id)
@@ -892,13 +893,14 @@ func (c *Client) GetCollection(ctx context.Context, id int, language string) (*C
 	}, nil
 }
 
-// apiLanguage converts a Silo metadata language (an ISO 639-1 code) into
-// TMDB's language parameter the way the TMDB metadata plugin does: English
-// becomes en-US, which TMDB prefers, and any other code passes through. An
-// empty language stays empty.
+// apiLanguage converts a Silo metadata language (an ISO 639-1 code or a
+// regional tag such as "pt-BR") into TMDB's language parameter the way the
+// TMDB metadata plugin does: English becomes en-US, which TMDB prefers, and
+// any other tag passes through with its casing intact. An empty language
+// stays empty.
 func apiLanguage(language string) string {
-	language = strings.ToLower(strings.TrimSpace(language))
-	if language == "en" {
+	language = strings.TrimSpace(language)
+	if strings.EqualFold(language, "en") {
 		return "en-US"
 	}
 	return language
