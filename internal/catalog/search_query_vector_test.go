@@ -6,6 +6,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/recommendations/embeddings"
 )
 
 // funcVectorizer embeds queries with embed and counts the calls.
@@ -95,5 +97,31 @@ func TestQueryVectorFailureCoolsDown(t *testing.T) {
 	}
 	if req, fallback := search("slow burn detective"); fallback != "" || req.Hybrid == nil || vectorizer.callCount() != 3 {
 		t.Fatalf("cached query during a cooldown: fallback %q, calls %d", fallback, vectorizer.callCount())
+	}
+}
+
+func TestQueryVectorPendingRestartUsesCacheAndResumes(t *testing.T) {
+	pending := false
+	vectorizer := &funcVectorizer{embed: func(context.Context, string) ([]float32, error) {
+		if pending {
+			return nil, embeddings.ErrSettingsPendingRestart
+		}
+		return []float32{0.5, 0.25}, nil
+	}}
+	provider := semanticTestProvider(vectorizer, &fakeClock{now: time.Unix(1000, 0)})
+	search := func(query string) (meilisearchSearchRequest, string) {
+		return provider.buildMeilisearchSearchRequest(t.Context(), CatalogSearchRequest{Query: query})
+	}
+	search("quiet space horror")
+	pending = true
+	if req, reason := search("slow burn detective"); req.Hybrid != nil || reason != "semantic search waiting for server restart" {
+		t.Fatalf("pending query: hybrid %v, reason %q", req.Hybrid != nil, reason)
+	}
+	if req, _ := search("quiet space horror"); req.Hybrid == nil || vectorizer.callCount() != 2 {
+		t.Fatal("cached query lost its vector during the pause")
+	}
+	pending = false
+	if req, _ := search("slow burn detective"); req.Hybrid == nil {
+		t.Fatal("restoring the running model left search cooling down")
 	}
 }

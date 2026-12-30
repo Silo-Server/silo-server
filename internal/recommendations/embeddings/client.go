@@ -20,6 +20,9 @@ import (
 	"github.com/Silo-Server/silo-server/internal/logredact"
 )
 
+// ErrSettingsPendingRestart pauses requests until this node uses the saved settings.
+var ErrSettingsPendingRestart = errors.New("saved embedding settings take effect after a restart")
+
 // ClientConfig holds embedding client configuration.
 type ClientConfig struct {
 	// ProviderID is the AI provider registry entry; usage is filed under it.
@@ -27,6 +30,8 @@ type ClientConfig struct {
 	BaseURL    string
 	Model      string
 	APIKey     string // empty for Ollama
+	// BeforeRequest checks the saved settings before each attempt, including retries.
+	BeforeRequest func(context.Context) error
 }
 
 // Client calls an embeddings API (OpenAI-compatible or Gemini).
@@ -280,6 +285,11 @@ func (c *Client) embedOpenAI(ctx context.Context, texts []string) ([][]float32, 
 			httpReq.Header.Set("Authorization", "Bearer "+apiKey)
 		}
 
+		if c.cfg.BeforeRequest != nil {
+			if err := c.cfg.BeforeRequest(ctx); err != nil {
+				return nil, err
+			}
+		}
 		resp, err = c.httpClient.Do(httpReq)
 		if err != nil {
 			// A host that cannot be resolved or dialed will not answer a
@@ -417,6 +427,11 @@ func (c *Client) embedGemini(ctx context.Context, texts []string) ([][]float32, 
 		httpReq.Header.Set("Content-Type", "application/json")
 		httpReq.Header.Set("x-goog-api-key", apiKey)
 
+		if c.cfg.BeforeRequest != nil {
+			if err := c.cfg.BeforeRequest(ctx); err != nil {
+				return nil, err
+			}
+		}
 		resp, err = c.httpClient.Do(httpReq)
 		if err != nil {
 			if attempt < maxAttempts-1 && !isConnectError(err) {

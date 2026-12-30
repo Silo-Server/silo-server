@@ -17,7 +17,7 @@ export function RecEmbeddingLockCard({
   }
 
   return (
-    <div className="surface-panel max-w-3xl rounded-2xl border-0 px-5 py-4">
+    <div className="surface-panel max-w-3xl rounded-2xl border-0 px-5 py-4 wrap-anywhere">
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
           <h2 className="text-sm font-semibold">{t("web.admin.recommendations.lock.title")}</h2>
@@ -75,7 +75,7 @@ export function RecEmbeddingResetCard({
   const serverText = useServerText();
   const [confirming, setConfirming] = useState(false);
   return (
-    <div className="surface-panel max-w-3xl space-y-3 rounded-2xl border-0 px-5 py-4">
+    <div className="surface-panel max-w-3xl space-y-3 rounded-2xl border-0 px-5 py-4 wrap-anywhere">
       {lockConflict && (
         <div
           role="alert"

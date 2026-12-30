@@ -103,7 +103,6 @@ type Worker struct {
 	history               JobHistory
 	staleMarker           profileStaleMarker
 	accountsMarker        accountsStaleMarker
-	savedConfig           SavedConfig
 	policyCurrent         PolicyCheck
 	mu                    sync.Mutex
 	running               map[JobName]bool
@@ -678,7 +677,12 @@ func (w *Worker) doEmbeddings(ctx context.Context, held clusterLock) (embeddings
 
 func (w *Worker) doEmbedMissing(ctx context.Context, held clusterLock) (embeddingsResult, error) {
 	counts, err := w.embedAsked(ctx, held, false)
-	return newEmbeddingsResult(counts, err, true), err
+	result := newEmbeddingsResult(counts, err, true)
+	if result.idle() && errors.Is(err, ErrEmbeddingSettingsPendingRestart) {
+		slog.InfoContext(ctx, "skipping embedding catch-up", "reason", err)
+		return result, nil
+	}
+	return result, err
 }
 
 // embedAsked runs one embedding run, then the catch-up pass again for as long

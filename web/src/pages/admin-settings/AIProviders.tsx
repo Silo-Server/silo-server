@@ -694,10 +694,13 @@ function ProviderPanel({
         ) : null}
       </ProviderPanelActions>
       {provider && !locked && provider.used_by.length > 0 ? (
-        <p className="text-muted-foreground mt-2 text-xs">
-          {t("web.admin.settings.ai.providers.usedByNote", {
-            jobs: usedByLabel(t, provider.used_by),
-          })}
+        <p className="text-muted-foreground mt-2 text-xs wrap-anywhere">
+          {t(
+            provider.used_by.includes("embeddings")
+              ? "web.admin.settings.ai.providers.embeddingUsageNote"
+              : "web.admin.settings.ai.providers.usedByNote",
+            { jobs: usedByLabel(t, provider.used_by) },
+          )}
         </p>
       ) : null}
       {provider && !locked ? (

@@ -3,14 +3,58 @@ package recommendations
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/config"
 )
+
+func TestEmbeddingRunsWaitForSavedSettingsToApply(t *testing.T) {
+	running := config.RecommendationsConfig{EmbeddingProviderID: "first", EmbeddingModel: "old"}
+	unavailable := errors.New("settings unavailable")
+	for _, tc := range []struct {
+		name    string
+		change  func(*config.RecommendationsConfig)
+		loadErr error
+		want    error
+	}{
+		{name: "model", change: func(c *config.RecommendationsConfig) { c.EmbeddingModel = "new" }, want: ErrEmbeddingSettingsPendingRestart},
+		{name: "address", change: func(c *config.RecommendationsConfig) { c.EmbeddingBaseURL = "https://provider.example" }, want: ErrEmbeddingSettingsPendingRestart},
+		{name: "settings unreadable", loadErr: unavailable, want: unavailable},
+		// Applied live. With no endpoint the engine returns
+		// ErrNoEmbeddingProvider, which shows the run got past the check.
+		{name: "provider and key at the same address", change: func(c *config.RecommendationsConfig) {
+			c.EmbeddingProviderID, c.EmbeddingAuthToken = "second", "rotated"
+		}, want: ErrNoEmbeddingProvider},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			saved := running
+			if tc.change != nil {
+				tc.change(&saved)
+			}
+			engine := (&Engine{cfg: running}).WithSavedConfig(func(context.Context) (config.RecommendationsConfig, error) {
+				return saved, tc.loadErr
+			})
+			w := &Worker{engine: engine}
+			if _, err := w.doEmbeddings(t.Context(), nil); !errors.Is(err, tc.want) {
+				t.Errorf("full run: %v, want %v", err, tc.want)
+			}
+			want := tc.want
+			if errors.Is(want, ErrEmbeddingSettingsPendingRestart) {
+				want = nil // Idle catch-ups skip a planned pause.
+			}
+			if _, err := w.doEmbedMissing(t.Context(), nil); !errors.Is(err, want) {
+				t.Errorf("catch-up: %v, want %v", err, want)
+			}
+		})
+	}
+}
 
 // fakeLocker grants or refuses every lock and records what was asked of it.
 type fakeLocker struct {
@@ -231,5 +275,32 @@ func TestRefreshProfileDefersToAnotherServersRefresh(t *testing.T) {
 	}
 	if profileRefreshLock(7, "p") == profileRefreshLock(7, "q") || profileRefreshLock(7, "p") == profileRefreshLock(8, "p") {
 		t.Fatal("different profiles share a refresh lock")
+	}
+}
+
+func TestEmbeddingRetryWaitsForRestart(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer server.Close()
+	cfg := config.RecommendationsConfig{EmbeddingModel: "old", EmbeddingBaseURL: server.URL}
+	engine := NewEngine(nil, nil, nil, nil, nil, cfg)
+	engine.WithSavedConfig(func(context.Context) (config.RecommendationsConfig, error) {
+		saved := cfg
+		if calls.Load() > 0 {
+			saved.EmbeddingModel = "new"
+		}
+		return saved, nil
+	})
+	store := newFakeEmbeddingStore(testIDs("item-", 10)...)
+	backfill := newTestBackfill(store, engine.embClient, nil)
+	err := backfill.run(t.Context(), true)
+	if !errors.Is(err, ErrEmbeddingSettingsPendingRestart) || calls.Load() != 1 {
+		t.Fatalf("calls = %d, error = %v, want one call then pending restart", calls.Load(), err)
 	}
 }

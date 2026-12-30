@@ -93,7 +93,11 @@ under the lock's model name. The recorded base URL is informational.
   refuses while one runs and an import waits for a running reset before it
   reads the embedding lock. It also refuses while the saved model or
   base URL differs from the one the server runs with, since the old model
-  could otherwise be embedded and locked again before the restart.
+  could otherwise be embedded and locked again before the restart. Each
+  server compares the saved settings before a run and before each provider
+  request, including retries and search queries. Cached query vectors and
+  existing recommendations remain usable. New queries fall back to keywords.
+  To switch models, save the new one, restart every server, then reset.
 - Catalog seed imports keep only embeddings from the locked model, or the
   configured one when nothing is locked, and never write the lock. An
   embedding run that finds such vectors and no lock embeds a probe text with

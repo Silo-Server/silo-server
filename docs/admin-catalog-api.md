@@ -310,6 +310,10 @@ use PostgreSQL, while `meilisearch.healthy` still reports whether Meilisearch
 itself answers. A status read learns that the index is missing from the
 semantic capability probe, so it can take up to five minutes to show.
 
+While a saved embedding model or address waits for a restart, semantic readiness
+is false. Searches can reuse cached query vectors. Uncached queries use keyword
+matching until the server restarts or the administrator restores the running settings.
+
 Background search maintenance runs at startup and every minute: it rebuilds a
 missing or stale index, applies changed index settings to a current one in
 place (not a rebuild, so not `rebuild_required`), then resumes incremental

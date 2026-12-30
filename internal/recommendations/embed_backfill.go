@@ -110,6 +110,9 @@ var ErrNoEmbeddingProvider = errors.New("no embedding provider is chosen; choose
 // storing vectors once held's session has closed: another server's run or an
 // embeddings reset may hold the lock by then.
 func (e *Engine) embed(ctx context.Context, held clusterLock, includeTextStale bool) (EmbedCounts, error) {
+	if err := e.CheckEmbeddingSettingsActive(ctx); err != nil {
+		return EmbedCounts{}, err
+	}
 	if !e.embeddingConfigured() {
 		return EmbedCounts{}, ErrNoEmbeddingProvider
 	}
@@ -459,7 +462,8 @@ func embeddingTextNeedsRefresh(storedModel, storedCanonicalText, generatedCanoni
 // It returns an error that ends the run when the provider will not serve it
 // (a limit, rejected credentials, an unreachable host, repeated failures, or
 // a refusal of every input), when a vector cannot be stored under the
-// embedding lock, or when ctx ends. Other per-item failures are counted and
+// embedding lock, when changed embedding settings wait for a restart, or when
+// ctx ends. Other per-item failures are counted and
 // the item is retried next run; an item whose input the provider refused is
 // recorded in b.refused instead.
 func (b *embedBackfill) embedBatch(ctx context.Context, items []*models.MediaItem, texts []string) error {
@@ -824,6 +828,9 @@ func checkEmbeddingLockConfig(ctx context.Context, store embeddingLockReader, mo
 func runStopError(ctx context.Context, err error) error {
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return ctxErr
+	}
+	if errors.Is(err, ErrEmbeddingSettingsPendingRestart) || errors.Is(err, errLoadEmbeddingSettings) {
+		return err
 	}
 	// A provider limit will not improve by splitting the batch.
 	if isQuotaError(err) {

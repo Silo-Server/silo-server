@@ -3249,7 +3249,18 @@ func main() {
 			cfg.Recommendations,
 		).WithUnratedContentPolicy(unratedContent).
 			WithUserStoreOutsidePostgres(cfg.UserDB.Backend == "sqlite").
-			WithUsageRecorder(aiusage.NewStore(deps.DB, slog.Default()))
+			WithUsageRecorder(aiusage.NewStore(deps.DB, slog.Default())).
+			WithSavedConfig(func(ctx context.Context) (config.RecommendationsConfig, error) {
+				saved, err := settingsRepo.GetMany(ctx, config.AIProvidersSettingKey, config.EmbeddingProviderSettingKey, "recommendations.embedding_model")
+				if err != nil {
+					return config.RecommendationsConfig{}, err
+				}
+				savedCfg, err := config.LoadFromDB(saved)
+				if err != nil {
+					return config.RecommendationsConfig{}, err
+				}
+				return savedCfg.Recommendations, nil
+			})
 		if userStoreProvider != nil {
 			// Cached rows are built under the scope the API resolves for the
 			// profile's own requests, so reads do not filter them down.
@@ -3277,18 +3288,7 @@ func main() {
 			slog.Error("failed to create recommendation worker", "error", err)
 		} else {
 			recWorker.WithJobHistory(taskrepository.NewPgExecutionRepository(deps.DB)).
-				WithPolicyCheck(policySystem.Current).
-				WithSavedConfig(func(ctx context.Context) (config.RecommendationsConfig, error) {
-					saved, err := settingsRepo.GetAll(ctx)
-					if err != nil {
-						return config.RecommendationsConfig{}, err
-					}
-					savedCfg, err := config.LoadFromDB(saved)
-					if err != nil {
-						return config.RecommendationsConfig{}, err
-					}
-					return savedCfg.Recommendations, nil
-				})
+				WithPolicyCheck(policySystem.Current)
 			deps.RecWorker = recWorker
 			settingsRecWorker = recWorker
 			// Watch-provider syncs rebuild a profile's recommendations once

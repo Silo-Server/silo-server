@@ -297,8 +297,8 @@ The following operations require an acting administrator:
   `used_by` lists the jobs sending requests to a provider; the text binding is
   idle while the ChatGPT plan serves text.
 - `POST /api/v2/admin/ai/providers` connects a provider and returns `201`.
-- `PATCH /api/v2/admin/ai/providers/{id}` edits a provider. Every job using it
-  switches at once. The type is fixed. An omitted `api_key` keeps the stored
+- `PATCH /api/v2/admin/ai/providers/{id}` edits a provider. API key changes
+  apply on save. The type is fixed. An omitted `api_key` keeps the stored
   key and an empty one clears it. A `base_url` on another host needs `api_key`
   in the same request, so a stored key never follows a provider elsewhere
   unasked. Removing a capability a job uses returns `409`. Moving the
