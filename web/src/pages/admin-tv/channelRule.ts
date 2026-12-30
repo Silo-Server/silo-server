@@ -196,6 +196,17 @@ export function selectsNothing(draft: RuleDraft): boolean {
   );
 }
 
+/**
+ * The draft without the libraries in `gone`, which were deleted: the server
+ * refuses a rule that names one. A draft that names no other library is left
+ * as it is, since a rule without a library plays from all of them.
+ */
+export function withoutGoneLibraries(draft: RuleDraft, gone: readonly number[]): RuleDraft {
+  const left = draft.filter.library_ids.filter((id) => !gone.includes(id));
+  if (left.length === 0 || left.length === draft.filter.library_ids.length) return draft;
+  return { ...draft, filter: { ...draft.filter, library_ids: left } };
+}
+
 /** A library collection as the order choice needs to know it. */
 export interface SourceCollection {
   id: string;

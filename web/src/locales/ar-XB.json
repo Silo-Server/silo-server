@@ -51496,7 +51496,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "\u200F\u202ESearch and open admin sections.\u202C"
+      "value": "\u200F\u202EType a name or question to open a setting or page.\u202C"
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -51542,25 +51542,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "\u200F\u202ENo matching admin sections\u202C"
+      "value": "\u200F\u202ENo matching settings or pages\u202C"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour settings\u202C"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "\u200F\u202EAdmin sections\u202C"
+      "value": "\u200F\u202ESettings and admin pages\u202C"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "\u200F\u202ESearch admin sections\u202C"
+      "value": "\u200F\u202ESearch settings and admin pages\u202C"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "\u200F\u202ESearch admin sections...\u202C"
+      "value": "\u200F\u202ESearch settings or type a question…\u202C"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -51606,7 +51612,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "\u200F\u202ESearch admin sections\u202C"
+      "value": "\u200F\u202ESearch settings and admin pages\u202C"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -96939,13 +96945,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "\u200F\u202ESearch admin sections\u202C"
+      "value": "\u200F\u202ESearch settings and admin pages\u202C"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "\u200F\u202ESearch admin sections (\u202C"
+      "value": "\u200F\u202ESearch settings and admin pages (\u202C"
     },
     {
       "type": 1,
@@ -102853,7 +102859,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "\u200F\u202EWhat’s on now still plays to its end after a change.\u202C"
+      "value": "\u200F\u202EWhat’s on now plays to its end unless you replace it when you save.\u202C"
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -103344,6 +103350,94 @@
       "value": "\u200F\u202ENew channel\u202C"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELet it finish\u202C"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENobody is watching this channel right now.\u202C"
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "\u200F\u202E“\u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "\u202E” is on until \u202C"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Let it finish before the new schedule starts, or replace it now.\u202C"
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReplace it now\u202C"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReplace the program that’s on now?\u202C"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EReplacing it now will stop playback for \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E current viewer. They can open the channel again.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EReplacing it now will stop playback for all \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E current viewers. They can open the channel again.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -103470,6 +103564,12 @@
       "value": "\u200F\u202EPick sources, filter with rules, and choose a playback order. The preview updates live.\u202C"
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe libraries this channel plays from were deleted. Choose which libraries it should play from now.\u202C"
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -103480,6 +103580,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ERules\u202C"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EA library this channel played from was deleted. It keeps playing from the others.\u202C"
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -104234,6 +104340,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EEnter a valid minimum guide duration.\u202C"
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECan’t save yet: choose a library.\u202C"
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -116236,6 +116348,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EWould stop first\u202C"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe program that’s on now wasn’t replaced. It plays to its end.\u202C"
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -180869,7 +180987,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "\u200F\u202ETry a category, feature, or setting name.\u202C"
+      "value": "\u200F\u202ETry a setting name or describe what you want to change.\u202C"
     }
   ],
   "web.settings.interface.addLink": [

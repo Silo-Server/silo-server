@@ -3715,6 +3715,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 				tvAdminHandler.SetAdminChannels(tvProjector.AdminChannels())
 				tvAdminHandler.SetArtwork(deps.Blobs.Assets, deps.ArtworkResolver)
 				tvAdminHandler.SetScheduleStarter(tvStarter.Start)
+				tvAdminHandler.SetPlaybackEnder(adminPlaybackControlHandler)
 				v2deps.AdminTV = tvAdminHandler
 				// Live TV access: allowances, the explanation (which resolves
 				// a profile's scope as its own request would), the counts

@@ -240,6 +240,14 @@ files, the slots already stored and the time: the same inputs give the same
 timeline on every replica. Slots that have started are kept as they are, and
 the order continues after the last of them, so a change to the rule or the
 library never moves the slot on air and a viewer mid-episode is not moved. The
+one exception is an administrator's: a rule saved with `replace_program_id` ends
+that slot, if it is still on air, at that moment, starts the new rule's first program in its place in
+the same transaction (`Materializer.ReplaceOnAir`), and then ends the plays of
+the old one as an administrator's terminate does, on whichever server holds
+them. Ending them is what moves the viewers: a player does not tune again
+during a program. A play names no channel, so it is matched by its `tv` origin
+and title, and by position when two channels have the title on. A rule that
+matches nothing, or a build that fails, leaves the slot on. The
 anchor is read only for a channel with no slot in the window: the order begins
 at the anchor and repeats.
 
