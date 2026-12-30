@@ -65,14 +65,13 @@ export function subscribeSettingReveal(listener: () => void): () => void {
 
 const normalize = (text: string | null) => (text ?? "").replace(/\s+/g, " ").trim();
 
-/** The elements that say `label`: control labels if there are any, else headings, else any text. */
-function findLabels(root: Element, label: string): Element[] {
+/** The elements whose text is `label`, in page order: control labels, then headings, then any text. */
+function* elementsNaming(root: Element, label: string): Generator<Element[]> {
   const wanted = normalize(label);
   for (const selector of ["label", "h2, h3, h4, legend"]) {
-    const found = [...root.querySelectorAll(selector)].filter(
+    yield [...root.querySelectorAll(selector)].filter(
       (element) => normalize(element.textContent) === wanted,
     );
-    if (found.length > 0) return found;
   }
   const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const found: Element[] = [];
@@ -82,23 +81,31 @@ function findLabels(root: Element, label: string): Element[] {
       found.push(element);
     }
   }
-  return found;
+  yield found;
 }
 
 /**
- * The element naming the first of `labels`. A page can use one name for two
- * settings: the second listed is then the second on the page.
+ * The element naming the first of `labels`. A page can use one name twice, more
+ * often in translation: the second listed is then the second on the page.
  */
 function findLabel(root: Element, [label, ...above]: readonly string[]): Element | undefined {
   if (label === undefined) return undefined;
-  return findLabels(root, label)[above.filter((other) => other === label).length];
+  const earlier = above.filter((other) => other === label).length;
+  for (const elements of elementsNaming(root, label)) {
+    if (elements.length > earlier) return elements[earlier];
+  }
+  return undefined;
 }
 
 function showRow(label: Element, exact: boolean) {
   const row = label.closest<HTMLElement>("[data-setting-row]") ?? label.parentElement;
   if (!row) return;
   row.dispatchEvent(new Event(SETTING_REVEALED_EVENT, { bubbles: true }));
-  row.scrollIntoView?.({ block: "center", behavior: motionScrollBehavior() });
+  // Next frame: sections opened only for the search close first, and one above
+  // the row would move it.
+  requestAnimationFrame(() => {
+    row.scrollIntoView?.({ block: "center", behavior: motionScrollBehavior() });
+  });
   if (!exact) return;
 
   // Focus follows, so a screen reader reads the row and Tab reaches its control next.

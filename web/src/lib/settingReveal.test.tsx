@@ -22,7 +22,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   Element.prototype.scrollIntoView = scrollIntoView;
-  scrolledTo.mockClear();
+  scrolledTo.mockReset();
   localStorage.clear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -41,10 +41,13 @@ describe("revealSetting", () => {
       </>,
     );
 
+    // Scrolling before the first section closes again would overshoot.
+    scrolledTo.mockImplementation(() => expect(screen.queryByLabelText("Worker count")).toBeNull());
     revealSetting(container, ["Buffer ahead"]);
 
     const input = await screen.findByLabelText("Buffer ahead");
-    await waitFor(() => expect(screen.queryByLabelText("Worker count")).toBeNull());
+    await waitFor(() => expect(scrolledTo).toHaveBeenCalledOnce());
+    expect(scrolledTo).toHaveReturned();
     expect(input).toBeVisible();
     expect(document.activeElement).toContainElement(input);
     expect(localStorage).toHaveLength(0);
@@ -100,6 +103,19 @@ describe("revealSetting", () => {
 
     await waitFor(() => expect(marked()).not.toBeNull());
     expect(marked()).toContainElement(screen.getAllByLabelText("Tone mapping")[1]!);
+  });
+
+  it("finds a setting that has the name of the section above it", () => {
+    const { container } = render(
+      <>
+        <h3>Provider</h3>
+        {row("Provider")}
+      </>,
+    );
+
+    revealSetting(container, ["Provider", "Provider"]);
+
+    expect(marked()).toContainElement(screen.getByLabelText("Provider"));
   });
 
   it("scrolls to the closest setting above one that is hidden, without marking it", () => {
