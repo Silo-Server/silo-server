@@ -15,6 +15,10 @@ type CatalogSearchService struct {
 	state    catalogSearchStatusStateStore
 	itemRepo *ItemRepository
 	coverage *semanticCoverageTracker
+	// semanticSetupProblem says why semantic search cannot run with the
+	// settings the server started with; empty when it can. It stays until a
+	// restart, so its text speaks of the start.
+	semanticSetupProblem string
 }
 
 // catalogSearchStatusStateStore is the index state Status reports;
@@ -109,7 +113,23 @@ func NewCatalogSearchServiceFromSettings(
 	service.provider = meili
 	service.meili = meili
 	service.coverage = coverage
+	if settings.SemanticEnabled {
+		service.semanticSetupProblem = semanticSetupProblem(queryVectorizer)
+	}
 	return service
+}
+
+// semanticSetupProblem says what is missing for query vectors: the vectorizer
+// is the recommendations engine, which exists only while recommendations are
+// on and can run without an embedding provider or model.
+func semanticSetupProblem(v CatalogSearchQueryVectorizer) string {
+	if v == nil {
+		return "recommendations were off when Silo started"
+	}
+	if c, ok := v.(CatalogEmbeddingSetup); ok && !c.EmbeddingConfigured() {
+		return "the embedding provider or model was missing when Silo started"
+	}
+	return ""
 }
 
 // semanticModelProvider safely derives a CatalogSemanticModelProvider from the
@@ -249,6 +269,14 @@ func (s *CatalogSearchService) Status(ctx context.Context) CatalogSearchRuntimeS
 				status.DegradedReason = "Meilisearch is unavailable; using Postgres search"
 			}
 		}
+		if settings.Provider == SearchProviderMeilisearch && !meilisearchProviderActive {
+			status.Degraded = true
+			if settings.MeilisearchURL == "" {
+				status.DegradedReason = "Silo started without a Meilisearch URL; using Postgres search"
+			} else {
+				status.DegradedReason = "Meilisearch could not be set up from the saved settings; using Postgres search"
+			}
+		}
 		if s.itemRepo != nil && s.itemRepo.pool != nil {
 			// The indexer sends only the locked model's vectors; count those.
 			model := ""
@@ -297,6 +325,12 @@ func (s *CatalogSearchService) Status(ctx context.Context) CatalogSearchRuntimeS
 				OK:     false,
 				Reason: "search index rebuild required",
 			}
+		}
+		// A rebuild or more embeddings cannot fix this one, so it is the
+		// reason to give.
+		if s.semanticSetupProblem != "" {
+			status.Semantic.Ready = false
+			status.Semantic.DisabledReason = s.semanticSetupProblem
 		}
 	}
 	return status

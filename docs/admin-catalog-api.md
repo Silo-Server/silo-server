@@ -302,7 +302,13 @@ status service answers `503`.
 
 `active_provider` describes the route requests actually take; it is not merely
 the configured provider. `degraded` and the optional `degraded_reason` explain
-temporary fallback or keyword-only operation. `index.rebuild_required` is true
+temporary fallback or keyword-only operation, and Meilisearch selected without a
+URL. When semantic search is on but not ready for every media type,
+`semantic.ready` is false and `semantic.disabled_reason` says why:
+recommendations were off or had no embedding provider or model when the server
+started, the index needs a rebuild, or a media type has too few embeddings. In
+that last case, searches limited to types that have enough still match by
+meaning. `index.rebuild_required` is true
 when the active index's document schema does not match the current search
 settings, or when Meilisearch no longer has it (for example after its data
 directory was emptied); in that case `index.document_count` is 0 and searches

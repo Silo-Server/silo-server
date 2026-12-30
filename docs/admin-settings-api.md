@@ -98,6 +98,10 @@ Batch validation considers the prospective combined values. Single-key
 validation keeps the paired-setting repair behavior. Empty values follow the
 clear/default rules of each key. A validation failure is `422 validation_failed`,
 with an `errors[]` entry at `body.<field>` when the failure names a field.
+A write of `catalog.search.provider` or `catalog.search.meilisearch.url` that
+would leave Meilisearch selected without a URL is refused the same way. The
+environment can still start a server in that state: it searches with PostgreSQL,
+and the [search status](admin-catalog-api.md#catalog-search-status) says so.
 Machine-managed keys, including the `auth.jwt_secret`,
 `audiobooks.abs.jwt_secret` and `auth.stream_signing_keys` signing keys the
 server generates itself, are refused with `422 validation_failed` and the detail

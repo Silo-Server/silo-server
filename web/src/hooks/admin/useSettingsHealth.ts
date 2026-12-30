@@ -240,7 +240,7 @@ function buildSettingsHealth(input: SettingsHealthInput): SettingsHealthItem[] {
         : meiliHealthy && !searchDegraded
           ? "ok"
           : "warn"
-      : meiliConfigured
+      : meiliConfigured || searchDegraded
         ? "warn"
         : "info";
 
@@ -322,7 +322,9 @@ function buildSettingsHealth(input: SettingsHealthInput): SettingsHealthItem[] {
                 : t("web.admin.settings.health.search.meiliUnreachable")
           : meiliConfigured
             ? t("web.admin.settings.health.search.meiliInactive")
-            : t("web.admin.settings.health.search.meiliNotConnected"),
+            : searchDegraded
+              ? (input.search?.degraded_reason ?? t("web.admin.settings.health.search.degraded"))
+              : t("web.admin.settings.health.search.meiliNotConnected"),
       action: tileAction(searchState, "search"),
     },
     {
@@ -401,7 +403,9 @@ export function useSettingsAttentionState(): SettingsAttentionState {
         sensitiveConfigured: sensitive?.configured,
         storageAvailable: branding.storageAvailable,
         serverStatus,
-        search,
+        // Once Postgres is saved the status is no longer read, but its last
+        // answer stays cached and would keep an old warning up.
+        search: searchProvider === "meilisearch" ? search : undefined,
       }),
     );
     // Branding reports whether storage is available; before it arrives that
@@ -417,6 +421,7 @@ export function useSettingsAttentionState(): SettingsAttentionState {
     branding.loaded,
     branding.storageAvailable,
     search,
+    searchProvider,
     sensitive?.configured,
     serverStatus,
     settings,

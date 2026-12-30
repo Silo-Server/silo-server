@@ -250,6 +250,10 @@ func (t *semanticCoverageTracker) Refresh(ctx context.Context) error {
 // scope consisting only of such types reports not-ready.
 func (t *semanticCoverageTracker) CoverageReady(itemTypes []string) (bool, string) {
 	s := t.snap.Load()
+	// Without a model provider the model is empty too, whatever is stored.
+	if s != nil && s.Model == "" && t.models != nil {
+		return false, "no embeddings have been created yet"
+	}
 	if s == nil || len(s.PerType) == 0 {
 		return false, "coverage not yet computed"
 	}
@@ -273,7 +277,7 @@ func (t *semanticCoverageTracker) CoverageReady(itemTypes []string) (bool, strin
 		}
 		anyPresent = true
 		if !c.Ready {
-			return false, fmt.Sprintf("type %q coverage %.0f%% below threshold", ty, c.Ratio*100)
+			return false, fmt.Sprintf("only %.0f%% of type %q has embeddings", c.Ratio*100, ty)
 		}
 	}
 	if !anyPresent {

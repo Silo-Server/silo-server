@@ -48,6 +48,10 @@ func (f *fakeCoverageModels) ActiveEmbeddingModel(_ context.Context) (string, er
 	return r.model, r.err
 }
 
+func (f *fakeCoverageModels) EmbedSearchQuery(context.Context, string) ([]float32, error) {
+	return nil, nil
+}
+
 // TestCoverageRefreshModelChangeWithFailedRecount verifies that a model change
 // whose recount fails leaves a not-ready snapshot for the new model, never the
 // previous model's readiness.
