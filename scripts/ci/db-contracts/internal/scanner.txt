@@ -39,7 +39,7 @@
 # A failed probe does not let an older full scan hide a file that is there.
 ./internal/scanner TestFailedProbeKeepsFileFromOlderFullScanDB
 
-# The slower of two such scans says so when the stored file lacks a subtitle that is there now.
+# The slower of two such scans says so when the stored file lacks a subtitle it found.
 ./internal/scanner TestOverlappingScanReportsMissedSubtitleDB
 
 # A single-file scan that can't read the file's row says so instead of reporting success.

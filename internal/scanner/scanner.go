@@ -3611,7 +3611,7 @@ func (s *Scanner) processFileWithRetry(
 			assignment, groupAssignment, newExternalSubtitleDirCache(folder.Type), scanID)
 	}
 	if existingByPath[filePath] == nil && errors.Is(err, errScanIdentityChanged) &&
-		s.catalogedMeanwhile(ctx, folder, filePath, assignment, groupAssignment, err) {
+		s.catalogedMeanwhile(ctx, folder, filePath, assignment, groupAssignment, subtitleCache, err) {
 		action, reasons, err = actionCataloged, nil, nil
 	}
 	if action != actionConfirm {
@@ -3621,10 +3621,10 @@ func (s *Scanner) processFileWithRetry(
 }
 
 // catalogedMeanwhile reports whether scanErr means only that an overlapping scan
-// cataloged a new file first, and left this scan nothing to add: checked again,
-// the file with its sidecars would count as unchanged. Another row in its place
-// and a failed move stay errors.
-func (s *Scanner) catalogedMeanwhile(ctx context.Context, folder *models.MediaFolder, filePath string, assignment fileRootAssignment, group fileGroupAssignment, scanErr error) bool {
+// cataloged a new file first, and left this scan nothing to add: the stored row
+// has every subtitle this scan found and would count as unchanged. Another row
+// in its place and a failed move stay errors.
+func (s *Scanner) catalogedMeanwhile(ctx context.Context, folder *models.MediaFolder, filePath string, assignment fileRootAssignment, group fileGroupAssignment, subtitleCache *externalSubtitleDirCache, scanErr error) bool {
 	if _, move := errors.AsType[*moveRecoveryError](scanErr); move {
 		return false
 	}
@@ -3636,13 +3636,18 @@ func (s *Scanner) catalogedMeanwhile(ctx context.Context, folder *models.MediaFo
 	if err != nil {
 		return false
 	}
-	// The walk's listing may be older than a subtitle, so list the folder again.
-	subtitles, err := newExternalSubtitleDirCache(folder.Type).Detect(filePath)
+	stored := scanStateFromMediaFile(file)
+	// The other scan may have listed the folder before a subtitle arrived.
+	subtitles, err := subtitleCache.Detect(filePath)
 	if err != nil {
 		return false
 	}
-	stored := scanStateFromMediaFile(file)
-	if reasons := scanStateUpdateReasons(stored, info.Size(), info.ModTime(), externalSubtitleInfoPaths(subtitles), true,
+	for _, path := range externalSubtitleInfoPaths(subtitles) {
+		if !slices.Contains(stored.ExternalSubtitlePaths, path) {
+			return false
+		}
+	}
+	if reasons := scanStateUpdateReasons(stored, info.Size(), info.ModTime(), stored.ExternalSubtitlePaths, true,
 		newScanFileIdentity(filePath, folder.Type, assignment, stored), group, s.ffprobePath != ""); len(reasons) > 0 {
 		slog.DebugContext(ctx, "scanner: an overlapping scan cataloged the file differently", "component", "scanner", "path", filePath, "reasons", reasons)
 		return false
