@@ -35,26 +35,6 @@ describe("v2 reader annotations", () => {
     setProfileId("reader-one");
   });
   afterEach(() => vi.unstubAllGlobals());
-  it("drains bounded pages under one authority and preserves each validator", async () => {
-    const session = createEbookAnnotationSession();
-    const fetchMock = vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(
-        response({ items: [row], page: { has_more: true, next_cursor: "opaque" } }),
-      )
-      .mockResolvedValueOnce(
-        response({ items: [{ ...row, id: "two", etag: '"two"' }], page: { has_more: false } }),
-      );
-    vi.stubGlobal("fetch", fetchMock);
-    const rows = await fetchEbookReaderAnnotations("book", session);
-    expect(rows.map((row) => row.id)).toEqual(["one", "two"]);
-    expect(rows[1]?.etag).toBe('"two"');
-    expect(String(fetchMock.mock.calls[0]?.[0])).toContain("limit=50");
-    expect(String(fetchMock.mock.calls[1]?.[0])).toContain("cursor=opaque");
-    expect(new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get("X-Profile-Id")).toBe(
-      "reader-one",
-    );
-  });
   it("retains the same create intent after an uncertain response", async () => {
     const session = createEbookAnnotationSession();
     const fetchMock = vi

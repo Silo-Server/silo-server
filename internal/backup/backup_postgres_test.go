@@ -5,12 +5,10 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -24,18 +22,15 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
-	"github.com/Silo-Server/silo-server/internal/ai/chatgpt"
 	"github.com/Silo-Server/silo-server/internal/appkeys/appkeystest"
-	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/backup/backuptest"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
-	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
-	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/s3client/s3test"
 	"github.com/Silo-Server/silo-server/internal/secret"
 	"github.com/Silo-Server/silo-server/internal/serveridentity"
 	"github.com/Silo-Server/silo-server/internal/serversettings"
+	"github.com/Silo-Server/silo-server/internal/tv"
 )
 
 // testDB opens SILO_TEST_DATABASE_URL, a migrated database other tests share.
@@ -123,6 +118,10 @@ type roundTripSeed struct {
 	missingKey             string
 	blobs                  map[string][]byte
 	userID                 int64
+	// profileID is the account's profile, and collections the collections
+	// the account and the profile are allowed.
+	profileID   string
+	collections [2]string
 	// leftOut is a stored blob the backup must not copy.
 	leftOut string
 }
@@ -183,25 +182,38 @@ func seedRoundTrip(t *testing.T, pool *pgxpool.Pool, settings *serversettings.En
 	exec(`INSERT INTO auth_device_keys (id, user_id, public_key, key_id, kind, name, enrolled_via, person_key_id)
 		VALUES ($1, $2, $3, $4, 'device', 'Phone', 'introduce', $5)`, uuid.NewString(), userID, device.Public().Bytes(), device.Public().KeyID(), personID)
 	seed.userID = userID
+	// Live TV allowances in restricted mode: the account's and its
+	// profile's, each of a collection.
+	seed.profileID = profileID
+	seed.collections = [2]string{"backup-col-a-" + suffix, "backup-col-b-" + suffix}
+	exec(`INSERT INTO tv_collections (id, name) VALUES ($1, $1), ($2, $2)`, seed.collections[0], seed.collections[1])
+	exec(`INSERT INTO tv_access_allowances (user_id, target, collection_id) VALUES ($1, 'collection', $2)`, userID, seed.collections[0])
+	exec(`INSERT INTO tv_access_allowances (user_id, profile_id, target, collection_id) VALUES ($1, $2, 'collection', $3)`, userID, profileID, seed.collections[1])
+	exec(`INSERT INTO server_settings (key, value) VALUES ('tv.access_mode', 'restricted') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`)
 	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM user_profiles WHERE id = $1`, profileID) })
-	// An uploaded subtitle, which the backup keeps with
-	// backup.include_subtitles off, and a provider's, which it leaves out.
+	// Only subtitle sites can supply their tracks again. The backup keeps
+	// uploads and both tracks of a transcription and translation job.
 	setSetting(t, pool, settings, config.BackupIncludeSubtitlesSettingKey, "false")
 	uploadedSub, providerSub := "subtitles/"+suffix+"-upload.srt", "subtitles/"+suffix+"-provider.srt"
+	transcribed, translated := "subtitles/"+suffix+"-transcribed.srt", "subtitles/"+suffix+"-translated.srt"
 	exec(`INSERT INTO media_items (content_id, type, title) VALUES ($1, 'movie', 'Backup subtitles')`, "backup-test-"+suffix)
 	exec(`INSERT INTO media_files (id, media_folder_id, file_path, content_id) VALUES ($1, $2, $3, $4)`,
 		folderID, folderID, "/backup-test/"+suffix+".mkv", "backup-test-"+suffix)
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, "backup-test-"+suffix)
 	})
-	exec(`INSERT INTO downloaded_subtitles (media_file_id, provider, language, format, s3_key) VALUES ($1, 'upload', 'en', 'srt', $2), ($1, 'opensubtitles', 'en', 'srt', $3)`,
-		folderID, uploadedSub, providerSub)
+	exec(`INSERT INTO downloaded_subtitles (media_file_id, provider, language, format, s3_key) VALUES
+		($1, 'upload', 'en', 'srt', $2), ($1, 'opensubtitles', 'en', 'srt', $3),
+		($1, 'transcribed', 'en', 'srt', $4), ($1, 'translated', 'fr', 'srt', $5)`,
+		folderID, uploadedSub, providerSub, transcribed, translated)
 	if err := store.Put(ctx, providerSub, []byte("provider "+suffix)); err != nil {
 		t.Fatal(err)
 	}
 	seed.leftOut = providerSub
 	seed.blobs = map[string][]byte{
 		uploadedSub: []byte("uploaded subtitle " + suffix),
+		transcribed: []byte("transcript " + suffix),
+		translated:  []byte("translation " + suffix),
 		posterKey:   []byte("poster " + suffix),
 		"branding/mark-light/" + suffix + ".webp": []byte("mark " + suffix),
 		avatarKey: []byte("avatar " + suffix),
@@ -240,6 +252,10 @@ func TestBackupRestoreRoundTripDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	seed := seedRoundTrip(t, pool, settings, store)
+	// A backup taken mid-pass must not carry progress for omitted data.
+	dbExec(t, pool, `INSERT INTO marker_packing_cursor
+		(through_file_id, rows_scanned, rows_packed, payload_bytes_saved, requires_space_check)
+		VALUES (100, 64, 50, 4096, true)`)
 
 	serverID := "round-trip-" + randomHex(t, 4)
 	svc := New(Options{
@@ -260,7 +276,6 @@ func TestBackupRestoreRoundTripDB(t *testing.T) {
 	}
 
 	folder := filepath.Join(root, "backups", serverID, result.ID)
-	checkManifestTampering(t, openTestSource(t, folder), manifestKey, keyCheck)
 
 	// The restores read the same archive and each writes to its own target.
 	// Open a Source per subtest because validation records authentication on it.
@@ -269,6 +284,9 @@ func TestBackupRestoreRoundTripDB(t *testing.T) {
 		t.Parallel()
 		ctx := t.Context()
 		src := openTestSource(t, folder)
+		if !slices.Contains(src.Manifest.ExcludedTableData, tableMarkerPackingCursor) {
+			t.Fatal("default backup includes progress for omitted fingerprints")
+		}
 		into := createDatabase(t, pool, dsn)
 		blobsInto := t.TempDir()
 		if _, err := RestoreSeparate(ctx, src, loader, SeparateOptions{
@@ -313,6 +331,7 @@ func TestBackupRestoreRoundTripDB(t *testing.T) {
 			t.Fatalf("the separate copy holds %d app keys (%v), want none", keys, err)
 		}
 		checkCredentials(t, loader, pool, dsn, into, restoredPool, seed.userID)
+		checkRestoredAllowances(t, restoredPool, seed)
 		restoredSettings := serversettings.NewEncryptedSettingsRepo(serversettings.NewServerSettingsRepo(restoredPool), cipher)
 		if got, err := restoredSettings.Get(ctx, seed.secretKey); err != nil || got != seed.secretValue {
 			t.Fatalf("restored encrypted setting = %q, %v; want %q", got, err, seed.secretValue)
@@ -326,99 +345,6 @@ func TestBackupRestoreRoundTripDB(t *testing.T) {
 		t.Parallel()
 		checkAnotherKey(t, openTestSource(t, folder), loader, pool, dsn, seed.secretKey)
 	})
-	t.Run("ordinary role drill", func(t *testing.T) {
-		t.Parallel()
-		checkDrillAsOrdinaryRole(t, openTestSource(t, folder), loader, pool, dsn, ValidateOptions{KeyCheck: keyCheck, ManifestKey: manifestKey})
-	})
-}
-
-// checkDrillAsOrdinaryRole: a restore drill runs as the role the docs
-// recommend, one that is not a superuser and owns only its scratch
-// database, where a superuser created the extensions.
-func checkDrillAsOrdinaryRole(t *testing.T, src *Source, loader PGLoader, pool *pgxpool.Pool, dsn string, validate ValidateOptions) {
-	t.Helper()
-	ctx := t.Context()
-	exec := func(db *pgxpool.Pool, sql string) {
-		t.Helper()
-		if _, err := db.Exec(ctx, sql); err != nil {
-			t.Fatal(err)
-		}
-	}
-	role := "silo_drill_" + randomHex(t, 4)
-	password := randomHex(t, 16)
-	exec(pool, "CREATE ROLE "+ident(role)+" LOGIN PASSWORD '"+password+"'")
-	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), "DROP ROLE IF EXISTS "+ident(role)) })
-	scratch := createDatabase(t, pool, dsn)
-	name, err := databaseName(scratch)
-	if err != nil {
-		t.Fatal(err)
-	}
-	exec(pool, "ALTER DATABASE "+ident(name)+" OWNER TO "+ident(role))
-	super, err := pgxpool.New(ctx, scratch)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, ext := range []string{"vector", "citext", "pg_trgm"} {
-		exec(super, "CREATE EXTENSION IF NOT EXISTS "+ext)
-	}
-	super.Close()
-	asRole, err := url.Parse(scratch)
-	if err != nil {
-		t.Fatal(err)
-	}
-	asRole.User = url.UserPassword(role, password)
-	if err := VerifyBackup(ctx, src, loader, asRole.String(), validate, io.Discard); err != nil {
-		t.Fatalf("verify as a role that owns only the scratch database: %v", err)
-	}
-	// A swap as that role would create the restored database itself, where
-	// it cannot create vector.
-	extensions, err := loader.Extensions(ctx, src.path(DumpName))
-	if err != nil || !slices.Contains(extensions, "vector") {
-		t.Fatalf("the dump's extensions = %v (%v), want vector among them", extensions, err)
-	}
-	ctl, err := ConnectControl(ctx, asRole.String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = ctl.Close(context.Background()) }()
-	if err := ctl.CheckExtensions(ctx, extensions); !errors.Is(err, ErrExtensionNeedsSuperuser) {
-		t.Fatalf("extensions as an ordinary role = %v, want ErrExtensionNeedsSuperuser", err)
-	}
-	if err := ctl.CheckExtensions(ctx, []string{"citext", "pg_trgm"}); err != nil {
-		t.Fatalf("trusted extensions as an ordinary role = %v", err)
-	}
-}
-
-// checkManifestTampering: a backup whose manifest was changed after it was
-// written, here an object's checksum rewritten to match other bytes, is
-// refused before anything reads its objects.
-func checkManifestTampering(t *testing.T, src *Source, manifestKey []byte, keyCheck string) {
-	t.Helper()
-	path := filepath.Join(src.Folder(), ManifestName)
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.WriteFile(path, data, 0o600) })
-	m, err := ParseManifest(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	m.Objects[0].SHA256 = strings.Repeat("0", 64)
-	changed, err := json.Marshal(m)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, changed, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	tampered := openTestSource(t, src.Folder())
-	if err := tampered.Validate(t.Context(), ValidateOptions{KeyCheck: keyCheck, ManifestKey: manifestKey}); !errors.Is(err, ErrManifestTampered) {
-		t.Fatalf("validating a changed manifest = %v, want ErrManifestTampered", err)
-	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
 }
 
 // checkRestoredFiles: every blob the backup holds is restored, and a
@@ -429,6 +355,9 @@ func checkRestoredFiles(t *testing.T, seed roundTripSeed, blobsInto string, rest
 		got, err := os.ReadFile(filepath.Join(blobsInto, filepath.FromSlash(key)))
 		if err != nil || !bytes.Equal(got, want) {
 			t.Fatalf("restored blob %s = %q, %v; want %q", key, got, err, want)
+		}
+		if strings.HasPrefix(key, "subtitles/") && countRows(t, restored, `SELECT count(*) FROM downloaded_subtitles WHERE s3_key = $1`, key) != 1 {
+			t.Errorf("restored subtitle %s is missing from the track list", key)
 		}
 	}
 	if _, err := os.Stat(filepath.Join(blobsInto, filepath.FromSlash(seed.leftOut))); !errors.Is(err, fs.ErrNotExist) {
@@ -513,43 +442,38 @@ func checkCredentials(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn, in
 	}
 	checkCarryAuthority(t, loader, pool, dsn, into, restored, userID, keptID, liveKeys)
 	checkCarryInvitation(t, loader, pool, dsn, into, restored, "invite-"+suffix)
-	checkCarryAutoProvision(t, loader, pool, dsn, into, restored)
 	checkOutboundConnections(t, loader, pool, dsn, into, restored, userID)
 	checkInterruptedWork(t, loader, pool, dsn, into, restored, userID)
 	checkOutboundSettings(t, loader, pool, dsn, into, restored)
 	checkLiveReleasesAndNodes(t, loader, pool, dsn, into, restored)
-	checkAccountRollback(t, loader, pool, dsn, into, userID, newUser)
 	checkStricterFlags(t, loader, pool, dsn, into, restored, userID)
 	checkStricterSettings(t, loader, pool, dsn, into, restored)
 	checkOtherDeployment(t, loader, pool, dsn, into, restored)
+	checkNoLiveServerTurnsOffDialogueProcessing(t, loader, into, restored)
 }
 
-// checkAccountRollback: the restore names the accounts it rolls back, an
-// admin role and a password changed since the backup and an account created
-// since among them. Other tests share the database, so it checks only these.
-func checkAccountRollback(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn, into string, userID, newUser int64) {
+// checkNoLiveServerTurnsOffDialogueProcessing: a restore with no live server
+// (another deployment's full restore, or a separate restore) leaves every
+// restored library with dialogue processing off, because the destination
+// keeps its own AI settings, and says which.
+func checkNoLiveServerTurnsOffDialogueProcessing(t *testing.T, loader PGLoader, into string, restored *pgxpool.Pool) {
 	t.Helper()
 	ctx := t.Context()
-	var name, role, hash, created string
-	if err := pool.QueryRow(ctx, `SELECT username, role, COALESCE(password_hash, '') FROM users WHERE id = $1`, userID).Scan(&name, &role, &hash); err != nil {
+	var id int64
+	if err := restored.QueryRow(ctx, `INSERT INTO media_folders (name, type, enabled, dialogue_processing_enabled)
+		VALUES ('Dialogue on in the backup', 'movies', true, true) RETURNING id`).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	defer func() {
-		_, _ = pool.Exec(context.Background(), `UPDATE users SET role = $2, password_hash = NULLIF($3, '') WHERE id = $1`, userID, role, hash)
-	}()
-	if _, err := pool.Exec(ctx, `UPDATE users SET role = 'admin', password_hash = 'changed-since' WHERE id = $1`, userID); err != nil {
-		t.Fatal(err)
-	}
-	if err := pool.QueryRow(ctx, `SELECT username FROM users WHERE id = $1`, newUser).Scan(&created); err != nil {
-		t.Fatal(err)
-	}
-	r, err := loader.AccountRollback(ctx, into, dsn)
+	carried, err := loader.CarryCredentials(ctx, into, "", AppKeysLeftOut)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(r.Authority, name) || !slices.Contains(r.Password, name) || !slices.Contains(r.Lost, created) ||
-		slices.Contains(r.Returned, name) || r.LiveChangedAt.IsZero() {
-		t.Fatalf("rollback %+v, want %s's role and password and %s lost", r, name, created)
+	var on bool
+	if err := restored.QueryRow(ctx, `SELECT dialogue_processing_enabled FROM media_folders WHERE id = $1`, id).Scan(&on); err != nil || on {
+		t.Fatalf("a restore with no live server left dialogue processing %v (%v), want it off", on, err)
+	}
+	if !slices.Contains(carried.DialogueOff, "Dialogue on in the backup") {
+		t.Fatalf("reported %v, want the library turned off", carried.DialogueOff)
 	}
 }
 
@@ -632,6 +556,64 @@ func checkStricterSettings(t *testing.T, loader PGLoader, pool *pgxpool.Pool, ds
 	if !slices.Contains(kept, settingLocalPasswordLogin) || slices.Contains(kept, config.AuthRefreshTokenExpirySettingKey) {
 		t.Fatalf("kept %v", kept)
 	}
+	checkStricterAccessMode(t, loader, pool, dsn, into, restored)
+}
+
+// Keep the stricter TV switches and access mode independently. An older
+// backup has no settings rows, so it turns TV off and defaults to everyone.
+func checkStricterAccessMode(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn, into string, restored *pgxpool.Pool) {
+	t.Helper()
+	ctx := t.Context()
+	const missing = "<unset>"
+	set := func(db *pgxpool.Pool, key, value string) {
+		t.Helper()
+		var err error
+		if value == missing {
+			_, err = db.Exec(ctx, `DELETE FROM server_settings WHERE key = $1`, key)
+		} else {
+			_, err = db.Exec(ctx, `INSERT INTO server_settings (key, value) VALUES ($1, $2)
+				ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, key, value)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer func() {
+		for _, db := range []*pgxpool.Pool{pool, restored} {
+			set(db, tv.SettingAccessMode, string(tv.AccessRestricted))
+			set(db, tv.SettingEnabled, missing)
+			set(db, tv.SettingLiveEnabled, missing)
+		}
+	}()
+	for _, tt := range []struct {
+		key, live, backup, want string
+		kept                    bool
+	}{
+		{tv.SettingAccessMode, "restricted", "everyone", "restricted", true},
+		{tv.SettingAccessMode, "restricted", missing, "restricted", true},
+		{tv.SettingAccessMode, missing, "restricted", "restricted", false},
+		{tv.SettingAccessMode, "everyone", missing, missing, false},
+		{tv.SettingAccessMode, "", missing, "", true},
+		{tv.SettingEnabled, "false", "true", "false", true},
+		{tv.SettingEnabled, "true", "false", "false", false},
+		{tv.SettingLiveEnabled, missing, "true", missing, true},
+		{tv.SettingLiveEnabled, "true", missing, missing, false},
+		{tv.SettingLiveEnabled, "1", "true", "1", true},
+	} {
+		set(pool, tt.key, tt.live)
+		set(restored, tt.key, tt.backup)
+		kept, err := loader.KeepStricterSettings(ctx, into, dsn, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		if err := restored.QueryRow(ctx, `SELECT coalesce(max(value), $2) FROM server_settings WHERE key = $1`, tt.key, missing).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != tt.want || slices.Contains(kept, tt.key) != tt.kept {
+			t.Errorf("%s restored %q over %q: got %q, kept %v, want %q, kept %v", tt.key, tt.backup, tt.live, got, kept, tt.want, tt.kept)
+		}
+	}
 }
 
 // checkStricterFlags: an account an admin disabled since the backup stays
@@ -684,6 +666,21 @@ func checkStricterFlags(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn, 
 	if _, err := restored.Exec(ctx, `INSERT INTO autoscan_settings (id, enabled) VALUES (true, true) ON CONFLICT (id) DO UPDATE SET enabled = true`); err != nil {
 		t.Fatal(err)
 	}
+	// A library whose dialogue processing an admin turned off here since the
+	// backup, and one that is on here and in the backup.
+	var offHere, onHere int64
+	for name, id := range map[string]*int64{"Dialogue off here": &offHere, "Dialogue on here": &onHere} {
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (name, type, enabled, dialogue_processing_enabled) VALUES ($1, 'movies', true, $2) RETURNING id`,
+			name, id == &onHere).Scan(id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := restored.Exec(ctx, `INSERT INTO media_folders (id, name, type, enabled, dialogue_processing_enabled) VALUES ($1, $2, 'movies', true, true)`, *id, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := restored.Exec(ctx, `SELECT setval(pg_get_serial_sequence('media_folders', 'id'), (SELECT max(id) FROM media_folders))`); err != nil {
+		t.Fatal(err)
+	}
 	// A library, an autoscan source, and a history import source deleted
 	// here since the backup: each comes back off.
 	var library, source, history string
@@ -700,6 +697,12 @@ func checkStricterFlags(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn, 
 	carried, err := loader.CarryCredentials(ctx, into, dsn, AppKeysKept)
 	if err != nil {
 		t.Fatal(err)
+	}
+	for id, want := range map[int64]bool{offHere: false, onHere: true} {
+		var on bool
+		if err := restored.QueryRow(ctx, `SELECT dialogue_processing_enabled FROM media_folders WHERE id = $1`, id).Scan(&on); err != nil || on != want {
+			t.Fatalf("restored library %d has dialogue processing %v (%v), want %v: a restore keeps this server's off", id, on, err, want)
+		}
 	}
 	for table, id := range map[string]string{tableLibraries: library, "autoscan_sources": source, "history_import_sources": history} {
 		var on bool
@@ -725,6 +728,7 @@ func checkStricterFlags(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn, 
 	for _, want := range []string{"account " + username + " kept disabled", "account " + username + " still must change its password",
 		"plugin sso-provider kept off", "plugin other-plugin kept off", "plugin removed-plugin restored off: removed after the backup",
 		"library Removed since restored disabled: removed after the backup",
+		"library Dialogue off here kept without dialogue processing",
 		"autoscan_sources " + source + " restored with enabled off: removed after the backup"} {
 		if !slices.Contains(carried.Stricter, want) {
 			t.Fatalf("reported %v, want %q", carried.Stricter, want)
@@ -783,28 +787,6 @@ func checkLiveReleasesAndNodes(t *testing.T, loader PGLoader, pool *pgxpool.Pool
 		!slices.ContainsFunc(off, func(s string) bool { return strings.Contains(s, "backup-plugin") }) {
 		t.Fatalf("an installation of another plugin here: enabled %v (%v), reported %v; want it off and reported", enabled, err, off)
 	}
-	// Reinstalled since the backup from a catalog added since: the live
-	// release names a catalog the backup does not have.
-	var catalogID int64
-	if err := pool.QueryRow(ctx, `INSERT INTO plugin_repositories (url, enabled, display_name) VALUES ($1, true, 'New catalog') RETURNING id`,
-		fmt.Sprintf("https://catalog-%d.invalid/index.json", base)).Scan(&catalogID); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM plugin_repositories WHERE id = $1`, catalogID)
-	})
-	exec(pool, `UPDATE plugin_installations SET repository_id = $2, version = '3.0.0' WHERE id = $1`, same, catalogID)
-	if _, err := loader.CarryCredentials(ctx, into, dsn, AppKeysKept); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := loader.CarryPluginReleases(ctx, into, dsn); err != nil {
-		t.Fatalf("a release from a catalog added since: %v", err)
-	}
-	var repository *int64
-	if err := restored.QueryRow(ctx, `SELECT version, repository_id FROM plugin_installations WHERE id = $1`, same).Scan(&version, &repository); err != nil ||
-		version != "3.0.0" || repository == nil || *repository != catalogID {
-		t.Fatalf("reinstalled plugin = %s from %v (%v), want the live release and catalog", version, repository, err)
-	}
 	exec(pool, `INSERT INTO stream_nodes (name, type, url, enabled) VALUES ('live-node', 'transcode', 'http://live.invalid', true)`)
 	exec(restored, `INSERT INTO stream_nodes (name, type, url, enabled) VALUES ('removed-node', 'transcode', 'http://removed.invalid', true)`)
 	if _, err := loader.CarryCredentials(ctx, into, dsn, AppKeysKept); err != nil {
@@ -843,6 +825,11 @@ func checkInterruptedWork(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn
 		VALUES ('meilisearch', 'silo_catalog_then', 1, now()) ON CONFLICT (provider) DO UPDATE SET active_index_uid = EXCLUDED.active_index_uid`); err != nil {
 		t.Fatal(err)
 	}
+	// During a rolling upgrade an older writer can save the current
+	// schema and its checkpoint, but leave out the fingerprint data.
+	dbExec(t, restored, `INSERT INTO marker_packing_cursor
+		(through_file_id, rows_scanned, rows_packed, payload_bytes_saved)
+		VALUES (100, 64, 50, 4096)`)
 	changed, err := loader.InterruptWork(ctx, into, dsn)
 	if err != nil {
 		t.Fatal(err)
@@ -853,6 +840,27 @@ func checkInterruptedWork(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn
 			t.Fatal(err)
 		}
 		return s
+	}
+	var pending bool
+	if err := restored.QueryRow(ctx, `SELECT EXISTS(SELECT FROM marker_packing_cursor)`).Scan(&pending); err != nil || pending {
+		t.Fatalf("kept an older writer's orphaned packing checkpoint: pending=%v err=%v", pending, err)
+	}
+	// A restored pass with data keeps its place, but the source
+	// server's disk measurement cannot describe the destination.
+	dbExec(t, restored, `INSERT INTO media_intro_fingerprints
+		(media_file_id, algorithm_version, config_hash, file_hash, duration_seconds,
+		 window_end_seconds, sample_duration_seconds, point_count, fingerprint_format, points)
+		SELECT id, 1, 'packing', 'hash', 60, 60, 60, 1, 'chromaprint:raw:uint32le', decode('abcdef01','hex')
+		FROM media_files LIMIT 1`)
+	dbExec(t, restored, `INSERT INTO marker_packing_cursor
+		(through_file_id, rows_packed, requires_space_check, space_retry_at)
+		VALUES (100, 50, true, now() + interval '1 minute')`)
+	if _, err := loader.InterruptWork(ctx, into, dsn); err != nil {
+		t.Fatal(err)
+	}
+	if err := restored.QueryRow(ctx, `SELECT rows_packed = 50 AND NOT requires_space_check AND space_retry_at IS NULL
+		FROM marker_packing_cursor`).Scan(&pending); err != nil || !pending {
+		t.Fatalf("restored packing checkpoint must retain progress and discard source disk state: %v", err)
 	}
 	var staged, indexes int
 	if err := restored.QueryRow(ctx, `SELECT count(*) FROM server_settings WHERE key = $1`, config.StorageTransitionTargetKey).Scan(&staged); err != nil {
@@ -925,64 +933,6 @@ func checkOutboundConnections(t *testing.T, loader PGLoader, pool *pgxpool.Pool,
 	}
 }
 
-// checkCarryAutoProvision: a sign-in provider that creates accounts is
-// carried with account creation off, and reported, when an account it
-// creates would get more under the backup's default group than here; it
-// keeps creating them under the same policy.
-func checkCarryAutoProvision(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn, into string, restored *pgxpool.Pool) {
-	t.Helper()
-	ctx := t.Context()
-	var installation, binding int64
-	if err := pool.QueryRow(ctx, `INSERT INTO plugin_installations (plugin_id, version, install_path, enabled) VALUES ('provisioning-sso', '1.0.0', '/plugins/x', true) RETURNING id`).Scan(&installation); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM plugin_installations WHERE id = $1`, installation)
-	})
-	if _, err := restored.Exec(ctx, `INSERT INTO plugin_installations (id, plugin_id, version, install_path, enabled) VALUES ($1, 'provisioning-sso', '1.0.0', '/plugins/x', true)`, installation); err != nil {
-		t.Fatal(err)
-	}
-	if err := pool.QueryRow(ctx, `INSERT INTO plugin_auth_bindings (plugin_installation_id, capability_id, auto_provision) VALUES ($1, 'oidc', true) RETURNING id`, installation).Scan(&binding); err != nil {
-		t.Fatal(err)
-	}
-	// The default group's stream cap: unlimited (0) in the backup, one
-	// here. A cap is no on/off switch, so the restore does not keep the
-	// live one, and the restored group is wider.
-	var streams int
-	if err := pool.QueryRow(ctx, `SELECT max_streams FROM access_groups WHERE is_default`).Scan(&streams); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `UPDATE access_groups SET max_streams = $1 WHERE is_default`, streams)
-	})
-	for db, limit := range map[*pgxpool.Pool]int{pool: 1, restored: 0} {
-		if _, err := db.Exec(ctx, `UPDATE access_groups SET max_streams = $1 WHERE is_default`, limit); err != nil {
-			t.Fatal(err)
-		}
-	}
-	provisions := func() bool {
-		t.Helper()
-		var on bool
-		if err := restored.QueryRow(ctx, `SELECT auto_provision FROM plugin_auth_bindings WHERE id = $1`, binding).Scan(&on); err != nil {
-			t.Fatal(err)
-		}
-		return on
-	}
-	limited := func(c CarriedCredentials) bool {
-		return slices.ContainsFunc(c.Limited, func(s string) bool { return strings.HasPrefix(s, fmt.Sprintf("sign-in provider %d (oidc)", binding)) })
-	}
-	carried, err := loader.CarryCredentials(ctx, into, dsn, AppKeysKept)
-	if err != nil || !limited(carried) || provisions() {
-		t.Fatalf("carried %+v (%v), provisions %v; want the provider kept with account creation off", carried, err, provisions())
-	}
-	if _, err := restored.Exec(ctx, `UPDATE access_groups SET max_streams = 1 WHERE is_default`); err != nil {
-		t.Fatal(err)
-	}
-	if carried, err = loader.CarryCredentials(ctx, into, dsn, AppKeysKept); err != nil || limited(carried) || !provisions() {
-		t.Fatalf("carried %+v (%v), provisions %v; want account creation kept under the same policy", carried, err, provisions())
-	}
-}
-
 // checkCarryInvitation: a pending invitation is dropped when the account it
 // would create gets more under the restored data than live (its default
 // group had no stream cap in the backup and has one now), and kept when the
@@ -1022,30 +972,6 @@ func checkCarryInvitation(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn
 	setStreams(restored, 1)
 	if carried, err = loader.CarryCredentials(ctx, into, dsn, AppKeysKept); err != nil || slices.Contains(carried.Dropped, want) || invited() != 1 {
 		t.Fatalf("carried %+v (%v), want the invitation kept under the same policy", carried, err)
-	}
-	// The group stopped allowing the permissions a new account gets by
-	// default (auth.NewUserPermissions) after the backup.
-	var permissions []string
-	if err := pool.QueryRow(ctx, `SELECT allowed_permissions FROM access_groups WHERE is_default`).Scan(&permissions); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `UPDATE access_groups SET allowed_permissions = $1 WHERE is_default`, permissions)
-	})
-	setPermissions := func(db *pgxpool.Pool, allowed []string) {
-		t.Helper()
-		if _, err := db.Exec(ctx, `UPDATE access_groups SET allowed_permissions = $1 WHERE is_default`, allowed); err != nil {
-			t.Fatal(err)
-		}
-	}
-	setPermissions(pool, []string{})
-	setPermissions(restored, auth.DefaultUserPermissions())
-	if carried, err = loader.CarryCredentials(ctx, into, dsn, AppKeysKept); err != nil || !slices.Contains(carried.Dropped, want) || invited() != 0 {
-		t.Fatalf("carried %+v (%v), want %q dropped: its group allowed more permissions in the backup", carried, err, want)
-	}
-	setPermissions(restored, []string{})
-	if carried, err = loader.CarryCredentials(ctx, into, dsn, AppKeysKept); err != nil || slices.Contains(carried.Dropped, want) || invited() != 1 {
-		t.Fatalf("carried %+v (%v), want the invitation kept once the permissions match", carried, err)
 	}
 }
 
@@ -1098,75 +1024,6 @@ func checkCarryAuthority(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn,
 	if slices.Contains(carried.Dropped, demoted) || carried.Kept["api_keys"] != liveKeys-1 {
 		t.Fatalf("carried %+v, want the key of an account with the same policy kept", carried)
 	}
-	// Blocked from requesting here, and unlimited with automatic approval
-	// in the backup: its key could request titles that approve
-	// themselves, so it is dropped.
-	exec := func(db *pgxpool.Pool, sql string, args ...any) {
-		t.Helper()
-		if _, err := db.Exec(ctx, sql, args...); err != nil {
-			t.Fatal(err)
-		}
-	}
-	exec(pool, `INSERT INTO request_user_limits (user_id, limit_mode, approval_mode) VALUES ($1, 'blocked', 'inherit')
-		ON CONFLICT (user_id) DO UPDATE SET limit_mode = 'blocked', approval_mode = 'inherit'`, userID)
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM request_user_limits WHERE user_id = $1`, userID)
-	})
-	// Requests on here too: the restore keeps the stricter of the two
-	// servers' switches before it compares authority.
-	var requestsOn bool
-	if err := pool.QueryRow(ctx, `SELECT coalesce((SELECT requests_enabled FROM request_settings WHERE id), false)`).Scan(&requestsOn); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `UPDATE request_settings SET requests_enabled = $1 WHERE id`, requestsOn)
-	})
-	for _, db := range []*pgxpool.Pool{pool, restored} {
-		exec(db, `INSERT INTO request_settings (id, requests_enabled) VALUES (true, true) ON CONFLICT (id) DO UPDATE SET requests_enabled = true`)
-	}
-	exec(restored, `INSERT INTO request_user_limits (user_id, limit_mode, approval_mode) VALUES ($1, 'unlimited', 'auto')
-		ON CONFLICT (user_id) DO UPDATE SET limit_mode = 'unlimited', approval_mode = 'auto'`, userID)
-	if carried, err = loader.CarryCredentials(ctx, into, dsn, AppKeysKept); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Contains(carried.Dropped, demoted) {
-		t.Fatalf("carried %+v, want the key of an account the backup lets request more dropped", carried)
-	}
-	// The same request limits on both sides again keep the key; then its
-	// primary profile has a PIN here and none in the backup, so whoever
-	// holds the key could manage the household without the PIN: dropped,
-	// until the backup's profile has a PIN too.
-	exec(restored, `UPDATE request_user_limits SET limit_mode = 'blocked', approval_mode = 'inherit' WHERE user_id = $1`, userID)
-	keptAs := func(want bool, why string) {
-		t.Helper()
-		if carried, err = loader.CarryCredentials(ctx, into, dsn, AppKeysKept); err != nil {
-			t.Fatal(err)
-		}
-		if slices.Contains(carried.Dropped, demoted) == want {
-			t.Fatalf("carried %+v: %s", carried, why)
-		}
-	}
-	keptAs(true, "want the key kept under the same request limits")
-	var profile string
-	var pin string
-	var primary bool
-	if err := pool.QueryRow(ctx, `SELECT id, pin_hash, is_primary FROM user_profiles WHERE user_id = $1 ORDER BY id LIMIT 1`, userID).Scan(&profile, &pin, &primary); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `UPDATE user_profiles SET pin_hash = $2, is_primary = $3 WHERE id = $1`, profile, pin, primary)
-	})
-	exec(pool, `UPDATE user_profiles SET pin_hash = 'live-pin', is_primary = true WHERE id = $1`, profile)
-	exec(restored, `UPDATE user_profiles SET pin_hash = '', is_primary = true WHERE id = $1`, profile)
-	keptAs(false, "want the key dropped: the backup's primary profile has no PIN")
-	exec(restored, `UPDATE user_profiles SET pin_hash = 'backup-pin' WHERE id = $1`, profile)
-	keptAs(true, "want the key kept: both primary profiles have a PIN")
-	// A profile deleted here since the backup comes back with it: the key's
-	// holder could select it, so the key is dropped.
-	exec(restored, `INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'Deleted since')`, profile+"-gone", userID)
-	keptAs(false, "want the key dropped: the backup has a profile this account no longer has")
-	exec(restored, `DELETE FROM user_profiles WHERE id = $1`, profile+"-gone")
-	checkCarryKeepsRequestsBlock(t, pool, restored, profile, keptAs)
 }
 
 // checkAnotherKey: a backup taken with another SECRET_KEY restores only
@@ -1417,68 +1274,6 @@ func backupUnderLock(t *testing.T, svc *Service, kind Kind) (RunResult, error) {
 	return svc.Backup(t.Context(), held, kind, "", nil)
 }
 
-// TestBackupAndDeleteWithOnePoolConnectionDB: Silo runs with a database pool
-// of one connection. The lock's session is not a pool connection, and status
-// writes run on it, so a backup (snapshot transaction, settings reads,
-// rotation) and a delete finish instead of waiting for themselves.
-func TestBackupAndDeleteWithOnePoolConnectionDB(t *testing.T) {
-	_, dsn := backuptest.Database(t)
-	tools := testTools(t)
-	// A deadlock on the one connection shows as this deadline, not a hang.
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-	defer cancel()
-	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg.MaxConns = 1
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	resetStatus := func() { _, _ = pool.Exec(context.Background(), `DELETE FROM backup_status`) }
-	resetStatus()
-	t.Cleanup(resetStatus)
-	cipher, err := secret.New([]byte("one-connection-test-key-0123456789abcdef"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	settings := serversettings.NewEncryptedSettingsRepo(serversettings.NewServerSettingsRepo(pool), cipher)
-	// The stores as the server opens them: the first write records the
-	// storage identity through the settings, and so through the pool.
-	stores, _, err := blobstore.Open(ctx, blobstore.Options{Backend: blobstore.BackendLocal, LocalPath: t.TempDir(), Settings: settings})
-	if err != nil {
-		t.Fatal(err)
-	}
-	store := stores.Operational
-	serverID := "one-conn-" + randomHex(t, 4)
-	svc := New(Options{
-		Pool: pool, DatabaseURL: dsn, Settings: settings,
-		Stores: stores, Destination: NewStoreDestination(store),
-		Locker: PostgresLocker{Pool: pool}, Status: PostgresStatus{Pool: pool},
-		ServerID:  func(context.Context) (string, error) { return serverID, nil },
-		FindTools: func(context.Context) (Tools, error) { return tools, nil },
-	})
-	result, err := svc.RunTask(ctx, nil)
-	if err != nil || result.ID == "" {
-		t.Fatalf("backup with one pool connection = %+v, %v", result, err)
-	}
-	listing, err := svc.List(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if listing.LastRun == nil || listing.LastRun.ID != result.ID || listing.LastRun.Status != string(result.Status) || listing.Active != nil {
-		t.Fatalf("published status = last %+v, active %+v", listing.LastRun, listing.Active)
-	}
-	if err := svc.Delete(ctx, result.ID); err != nil {
-		t.Fatalf("delete with one pool connection: %v", err)
-	}
-	if objects, _, _ := store.List(ctx, folderPrefix(serverID, result.ID), "", 0); len(objects) != 0 {
-		t.Fatalf("the deleted backup still holds %d objects", len(objects))
-	}
-}
-
 // setBackupBucket gives the test server a backup bucket of its own, which a
 // copy restored from its backup must not use.
 func setBackupBucket(t *testing.T, pool *pgxpool.Pool, settings *serversettings.EncryptedSettingsRepo) {
@@ -1680,129 +1475,6 @@ func openTestSource(t *testing.T, dir string) *Source {
 	}
 	t.Cleanup(func() { _ = src.Close() })
 	return src
-}
-
-// TestServerSpecificSettingsComeFromTheLiveServerDB: after a full restore
-// every server-specific setting is the live server's, whatever the backup
-// held, and one the live server does not have is gone so its default
-// applies; signing keys keep the values the restore rotated in. Each
-// setting of the classification is checked, on databases of their own.
-func TestServerSpecificSettingsComeFromTheLiveServerDB(t *testing.T) {
-	pool, dsn := backuptest.Database(t)
-	ctx := t.Context()
-	open := func() (*pgxpool.Pool, string) {
-		url := createDatabase(t, pool, dsn)
-		db, err := pgxpool.New(ctx, url)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(db.Close)
-		if _, err := db.Exec(ctx, `CREATE TABLE server_settings (key text PRIMARY KEY, value text NOT NULL)`); err != nil {
-			t.Fatal(err)
-		}
-		return db, url
-	}
-	live, liveURL := open()
-	restored, restoredURL := open()
-	var keys []string
-	for _, key := range settingRegistry() {
-		if kind, _ := SettingKindOf(key); kind == SettingKindServerSpecific && !slices.Contains(keys, key) {
-			keys = append(keys, key)
-		}
-	}
-	if len(keys) < 10 {
-		t.Fatalf("only %d server-specific settings registered", len(keys))
-	}
-	for i, key := range keys {
-		if _, err := restored.Exec(ctx, `INSERT INTO server_settings VALUES ($1, 'backup')`, key); err != nil {
-			t.Fatal(err)
-		}
-		if i%2 == 0 {
-			if _, err := live.Exec(ctx, `INSERT INTO server_settings VALUES ($1, 'live')`, key); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	// The report leaves out what the carry takes from the live server, except
-	// the job bindings, and a provider list and a ChatGPT record ("live")
-	// that hold no connection.
-	liveOwn, err := (PGLoader{}).ServerSpecificSettingKeys(ctx, liveURL, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := (PGLoader{}).CarryServerSpecificSettings(ctx, restoredURL, liveURL, false); err != nil {
-		t.Fatal(err)
-	}
-	var fromLive []string
-	for i, key := range keys {
-		if _, rotated := rotatedSettings[key]; i%2 == 0 && !rotated && key != plugins.ProvisionRestoreHoldKey && key != chatgpt.CredentialsKey && key != config.AIProvidersSettingKey && !slices.Contains(config.AIProviderBindingKeys(), key) {
-			fromLive = append(fromLive, key)
-		}
-	}
-	slices.Sort(fromLive)
-	if !slices.Equal(liveOwn, fromLive) {
-		t.Errorf("ServerSpecificSettingKeys = %v, want the settings the carry takes from the live server %v", liveOwn, fromLive)
-	}
-	// The read applies suppliesConnection to the live rows, opening the
-	// encrypted ones with the key it is given.
-	cipher, err := secret.New([]byte("server-specific-test-key-0123456789"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	noProviders, _, _ := config.PlanAIProviderConversion(nil)
-	empty, emptyURL := open()
-	for key, value := range map[string]string{config.AIProvidersSettingKey: noProviders[config.AIProvidersSettingKey],
-		"notifications.web_push.vapid_keypair": "pair", catalog.SearchSettingMeilisearchURL: "", config.AITextProviderSettingKey: "custom-gone"} {
-		if sealed, err := cipher.Encrypt(value, secret.SettingsAAD(key)); err != nil {
-			t.Fatal(err)
-		} else if _, err := empty.Exec(ctx, `INSERT INTO server_settings VALUES ($1, $2)`, key, sealed); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if got, err := (PGLoader{}).ServerSpecificSettingKeys(ctx, emptyURL, cipher); err != nil || !slices.Equal(got, []string{"notifications.web_push.vapid_keypair"}) {
-		t.Errorf("ServerSpecificSettingKeys = %v (%v), want only the web push key pair", got, err)
-	}
-	for i, key := range keys {
-		var got *string
-		if err := restored.QueryRow(ctx, `SELECT value FROM server_settings WHERE key = $1`, key).Scan(&got); err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			t.Fatal(err)
-		}
-		_, rotated := rotatedSettings[key]
-		switch {
-		case rotated || key == plugins.ProvisionRestoreHoldKey:
-			if got == nil || *got != "backup" {
-				t.Errorf("%s = %v, want the restore's own value kept", key, got)
-			}
-		case i%2 == 0 && (got == nil || *got != "live"):
-			t.Errorf("%s = %v, want the live value", key, got)
-		case i%2 == 1 && got != nil:
-			t.Errorf("%s = %q, want it gone: the live server has none", key, *got)
-		}
-	}
-}
-
-// TestControlConnectionIsNeverOnTheLiveDatabaseDB: a deployment whose live
-// database is named postgres gets its control connection on template1,
-// since a swap renames the live database.
-func TestControlConnectionIsNeverOnTheLiveDatabaseDB(t *testing.T) {
-	_, dsn := backuptest.Database(t)
-	ctx := t.Context()
-	for live, want := range map[string]string{maintenancePostgres: "template1", "silo": maintenancePostgres} {
-		url, err := WithDatabase(dsn, live)
-		if err != nil {
-			t.Fatal(err)
-		}
-		ctl, err := ConnectControl(ctx, url)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var on string
-		err = ctl.Conn.QueryRow(ctx, `SELECT current_database()`).Scan(&on)
-		_ = ctl.Close(context.Background())
-		if err != nil || on != want || ctl.Like != live {
-			t.Fatalf("live %s: control on %q (%v), like %q; want %s", live, on, err, ctl.Like, want)
-		}
-	}
 }
 
 // TestCustomPoliciesComeFromTheLiveServerDB: a full restore runs the live

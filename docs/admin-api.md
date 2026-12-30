@@ -35,6 +35,13 @@ account audit trail. The rest of the admin surface has its own documents:
 - [Diagnostic reports](admin-diagnostics-api.md)
 - [Recommendations](admin-recommendations-api.md)
 - [Backups](backups-api.md)
+- [TV channels](tv-api.md#administration): the switch, scheduled channels and
+  their rules, collections, and the collections granted to a profile
+- In the [API contract](architecture/api-contract.md):
+  [policy documents](architecture/api-contract.md#administrator-policy-transport),
+  [request servers, routes and moderation](architecture/api-contract.md#request-administration),
+  [server collections](architecture/api-contract.md#administrator-collections-v2) and
+  [home and library sections](architecture/api-contract.md#administrator-section-definitions)
 
 ## Wire conventions
 
@@ -328,6 +335,17 @@ or reverse proxy access. This records the prepared route, not a live measurement
 of every media request or an inference from the client's IP address. Provider
 display names come from `/api/v2/network-access/capabilities`.
 
+`media_transport` on a session row is `direct` when the media of the session's
+current plan travels over a direct connection between the device and the API host
+(Silo Direct), and `regular` for every other path. It is unrelated to direct play.
+The value is set when playback is planned and updated by each replan; it is not a
+live check of the connection. The field is absent when unknown: for a session
+planned before the server recorded `media_transport`, for one a server rebuilt
+from its stream token alone, and for Jellyfin-protocol and Audiobookshelf
+sessions. `media_transport: true` on the same capability response advertises the
+field. For the devices that hold a direct path now, whether or not they are
+playing, read [the peers list](direct-connections-api.md#peers-read).
+
 `stream_location` on each admin session row reports `local` or `remote` using
 the same trusted client-IP and provider-path classification as the bitrate
 policy. Private, loopback, and link-local clients on the default path are local;
@@ -342,7 +360,8 @@ even if a later media request arrives over another network path. A session's
 [egress](#session-egress) counts under this location.
 
 The web activity views show that network alongside the named execution and egress
-nodes. API egress is labeled "API server"; its reporting identity remains in the
+nodes, and a "Silo Direct" badge in place of the network when `media_transport` is
+`direct`. API egress is labeled "API server"; its reporting identity remains in the
 tooltip. Native and Jellyfin-compatible playback both populate the route, including
 session recovery.
 
@@ -436,7 +455,7 @@ freshness or worker protocol compatibility.
 | `id`, `name`, `type`, `url` | string, string, string, string | Identity. `type` is `proxy` or `transcode`. `url` is the backend address: what the API server dials for health checks, capability fetches, and dispatch, and what a proxy dials to reach a transcode node — a private/internal address is fine and keeps that traffic off the public network. |
 | `public_url` | string | Client-facing base URL, when it differs from `url`. Stream and download URLs handed to players are built on it. Only meaningful on proxy nodes: clients never talk to transcode nodes. Omitted when unset, and clients then use `url`, which must be publicly reachable. |
 | `enabled` | bool | Whether the node is eligible for new placement. Disabling also stops routine health sampling after pool reconciliation; existing streams continue. See [node configuration lifecycle](#node-configuration-lifecycle). |
-| `healthy` | bool | Result of the last health check. |
+| `healthy` | bool | Last stored health result, from whichever API server stored it. Each server places work by its own checks. |
 | `drain_requested` | bool | An administrator asked this transcode node to drain: it stays listed and health-checked, but new work goes to other nodes while its sessions finish. See [node drain](#node-drain). Always `false` on a proxy. |
 | `drain_state` | string | What the node reported on its last health check: `none`, `draining` (after a drain request or SIGTERM, while it finishes its work) or `drained` (nothing left; safe to stop). `none` for a proxy, a node that predates draining, and a node that did not answer. |
 | `key_issued` | bool | A node key has been issued to this node. The key itself is shown only in the response that issues it. Neither a transcode node nor a proxy works without one. See [node keys](#node-keys). |
@@ -1446,7 +1465,11 @@ not a durable receipt proving session teardown.
 `getAdminBuildInfo` reports the running binary's build identity: `display`,
 `revision`, `dirty`, `vcs_time`, `build_number`, `built_at` and `available`. It
 requires an acting administrator. Build metadata is diagnostic; clients detect
-features through capability documents. Unknown build timestamps are omitted, and
+features through capability documents. `display` is the release version when
+the build has one, from a release image (for example `0.24.0`) or a
+`BUILD_VERSION` build flag, and the short revision otherwise, with `+dirty` for
+a modified tree, or `unavailable`. `revision` carries the full commit, or is
+empty when `display` is `unavailable`. Unknown build timestamps are omitted, and
 present ones are UTC with millisecond precision. `build_number` is a numeric
 counter. A node reports the same shape in `last_stats.build`.
 
@@ -1464,15 +1487,18 @@ and its view of a media mount is the authoritative one.
 It requires an acting administrator; a secondary profile does not acquire that
 authority from being on an administrator account. It reads the immutable
 snapshot the sampler already published and never probes a device, mount,
-dependency, or worker, so it costs nothing, cannot hang whatever a mount or GPU
-query is doing, and always answers `200`. In a cluster, successive requests can
+dependency, or worker itself, so it cannot hang whatever a mount or GPU query is
+doing, and always answers `200`. In a cluster, successive requests can
 describe different API hosts. Responses use the native API's default no-store
-policy.
+policy. A host nobody has asked for five minutes samples once a minute instead of
+every five seconds. The first request after that waits for a new sample, usually
+just over half a second and at most two. If none comes in time, it gets the old
+one, with its `sampled_at` and `stale` as for any other sample.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `available` | bool | This host can be sampled. False on a non-Linux host, before the first sample lands, or when no sampler is running; `sampled_at` and `system` are then absent and `gpu` is an empty array. Clients must not read it as zero utilization. |
-| `sampled_at` | instant | When the sample was taken, which gives its age. Omitted when there is none. |
+| `sampled_at` | instant | When the sample was taken, which gives its age. Omitted when there is none. On WSL2, NVIDIA readings come from a long-running `nvidia-smi` process, so they can be older than `sampled_at` by up to two sampling intervals (under 10 seconds at the normal five-second pace). |
 | `stale` | bool | True when no sample exists or its age exceeds three sampling intervals. |
 | `system` | object | Same shape as `last_stats.system` above. `system.disks` is an array, including when empty. |
 | `gpu` | object[] | Same shape as `last_stats.gpu` above, and always an array. Missing GPU measurements are omitted, while a measured zero remains zero. |
@@ -1575,7 +1601,8 @@ Top-level (and each node's own report):
 | `detected_backends` | object[] | One entry per backend that had candidate hardware, with the outcome of its FFmpeg verification (see below). |
 | `boot_id` | string | The host's kernel boot identity (Linux only). Pairs with a device's `pci_address` to distinguish the same GPU from the same slot after a reboot. |
 | `nvidia_gpu_uuids` | string[] | Every GPU `nvidia-smi` reports on this host, sorted. Independent of `render_device_details`, because a card is not always reachable through a DRM node — an NVIDIA container is routinely given `/dev/nvidia*` and the toolkit with no `/dev/dri` at all. Omitted where `nvidia-smi` is absent. |
-| `capability_hash` | string | `sha256:<hex>` over this report's hardware identity and capability fields — not over `source`, `node_url`, the probe budget, or itself. Two reports of unchanged hardware hash identically regardless of probe order. |
+| `host_gpus` | object[] | Every Intel, NVIDIA and AMD graphics card on this machine's PCI bus, including any Silo cannot use (see below). A container sees the bus of the machine it runs on, so this separates "no graphics card" from "Silo was not given the card". Omitted when none are found, on macOS, and where the runtime hides sysfs. |
+| `capability_hash` | string | `sha256:<hex>` over this report's hardware identity and capability fields — not over `source`, `node_url`, `host_gpus`, the probe budget, or itself. Two reports of unchanged hardware hash identically regardless of probe order. |
 | `source` | string | `local` for a probe of this host. |
 | `node_url` | string | Set on a node's report: the configured address without credentials, query or fragment, or `[invalid URL]` when it does not parse. |
 | `probe_request_timeout_ms` | int | The probe budget this host advertises, which bounds a re-probe. |
@@ -1600,6 +1627,14 @@ Top-level (and each node's own report):
 | `device` | string | The candidate whose probe passed. Empty for NVENC, which addresses its GPU through CUDA rather than a render node. |
 | `reason` | string | Why verification failed, attributed per device when several were tried. |
 
+`host_gpus` entries:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `vendor` | string | `intel`, `nvidia` or `amd`. |
+| `pci_address` | string | The card's PCI slot (e.g. `0000:03:00.0`). |
+| `access` | string | `available`: Silo can open the device, which says nothing about whether it works; read `detected_backends` for that. `not_shared`: the machine's driver is running, but Silo's container was not given the device. `no_permission`: the device is present, but Silo's account does not have permission to open it. `no_driver`: the machine has no video driver running for the card. NVIDIA cards are answered for together: when Silo can reach any of them, all are `available`. Treat an unknown value as unusable. |
+
 Each entry in `nodes` carries `node_url` and `node_name` plus either that
 node's `resolved`, `render_devices` and `render_device_details`, or an `error`
 explaining why it could not be probed. The full report for one node — including
@@ -1610,8 +1645,12 @@ explaining why it could not be probed. The full report for one node — includin
 
 `getAdminStreamTelemetryParity` returns the cached global stream-telemetry view
 beside bounded reads of the two legacy live-session projections, PostgreSQL
-(`playback_sessions_sync`) and Redis (`node_sessions`), plus the diff between
+(`playback_sessions_sync`) and Redis (`node_sessions_redis`), plus the diff between
 them. It requires an acting administrator.
+
+Live TV segments and direct streams count toward playback egress. The legacy projections omit
+Live TV sessions, so their IDs can appear in `telemetry_only` while telemetry
+retains them.
 
 It is a diagnostic: it compares and does not cut over. No admin read has been
 repointed onto telemetry, and nothing here blocks, throttles or ends a
@@ -1659,11 +1698,11 @@ successful comparison, because an empty report would read as agreement.
 
 Each entry in `sources`:
 
-| Field       | Type     | Meaning                                      |
-| ----------- | -------- | -------------------------------------------- |
-| `source`    | string   | `playback_sessions_sync` or `node_sessions`. |
-| `available` | bool     | The projection could be read.                |
-| `error`     | string   | A fixed summary when it could not be read.   |
+| Field       | Type     | Meaning                                            |
+| ----------- | -------- | -------------------------------------------------- |
+| `source`    | string   | `playback_sessions_sync` or `node_sessions_redis`. |
+| `available` | bool     | The projection could be read.                      |
+| `error`     | string   | A fixed summary when it could not be read.         |
 | `notes`     | string[] | Caveats that apply to this comparison, such as undecodable Redis records. |
 | `report`    | object   | The diff, when available.                    |
 | `legacy_scan_limit` | int | The cap on records read from the projection (60,000). |
@@ -1896,7 +1935,7 @@ Each entry:
 | `sync_runs_24h`, `sync_errors_24h` | int | Sync runs started in the last 24h, and how many of those failed. |
 | `imported_watched_24h`, `imported_progress_24h`, `exported_watched_24h` | int | Rows moved by those runs. |
 | `pending_exports`, `failed_exports` | int | Queued history exports by status, all-time. |
-| `open_scrobbles` | int | Scrobble sessions started but not yet stopped. |
+| `open_scrobbles` | int | Scrobble sessions whose play is still live (playing or paused). |
 | `scrobbles_24h` | int | Scrobble sessions touched in the last 24h. |
 
 ```json
@@ -2197,10 +2236,12 @@ session recorded before watch time was measured only knows where it ended
 (`end_position_seconds`), so its end position is capped at its wall-clock length;
 that estimate still counts pauses and seeks.
 
-Profile display names live in the per-user stores rather than in watch history,
-so they are read back from that profile's most recent `admin_playback_history`
-row with a nonempty profile name; a profile with no such row falls back to its
-profile id, even if it has unnamed rows. Ties are broken on a stable key
+A profile lists under its current display name (`user_profiles.name`). The
+leaderboard is cached for five minutes, so a rename can take that long to
+show. A profile that no longer exists lists under the name on its most recent
+`admin_playback_history` row with a nonempty profile name, and under its
+profile id when it has no such row; so does every profile when
+`userdb.backend=sqlite` keeps profiles outside Postgres. Ties are broken on a stable key
 (`media_item_id`, or `user_id`/`profile_id`) so equal rows keep their order
 between refreshes. No poster URLs are returned — the bar-list widgets do not need them, and it keeps
 the query cheap.
@@ -2442,8 +2483,18 @@ to the operation, acting account and profile, filters and limit; `offset` is ref
 read the live log. Account and file identifiers are strings, instants are RFC 3339, and
 `duration_seconds` is null when the media duration was never recorded. A deleted account
 lists with an empty `username`; an item no longer in the catalog lists with an empty
-`media_title` and `media_type`. A missing database returns 503; storage errors are
-masked as 500.
+`media_title` and `media_type`. `profile_name` is the profile's current display name, so
+renaming a profile renames it on the attempts recorded before the rename, and `search`
+matches the listed `profile_name` and the name recorded at playback, so an old name
+still finds its plays. History keeps the name it recorded when it first stored the
+attempt, even if the session resumes and ends again. For deleted profiles and
+`userdb.backend=sqlite`, History shows that recorded name or the profile ID if the
+name is missing.
+
+Insights uses the same rule for individual problem sessions. People, title viewers and
+refused starts show the current name when available, then the latest nonempty recorded
+name, then the profile ID. Cached results can show the earlier name until the cache
+refreshes. A missing database returns 503. The server masks storage errors as 500.
 
 `ended_after` and `ended_before`
 (RFC 3339 instants) bound the window: `ended_after` keeps attempts that ended at or
@@ -2488,9 +2539,16 @@ recorded. Rows written by earlier server versions hold the address of the reques
 ended the attempt instead: the administrator's when an administrator stopped or
 terminated it, and none when it expired.
 
+`origin` is what the client said the play came from when it started: `tv` for a play
+started from a TV channel, `library` otherwise. It is `library` for a start that named
+none, for every Jellyfin-protocol and Audiobookshelf play, and for every row recorded
+before the server kept it. The live session rows carry the same member. The server
+records the label and checks nothing by it.
+
 `device_id` and `device_platform` are the device the client declared when playback
-started, as on the live session rows above; `client_name` and `client_version` are the
-app the client reported. `video_decision` and `audio_decision` are how each stream was
+started, as on the live session rows above; `client_name`, `client_version` and
+`client_build` are the app the client reported, its version and that version's build
+(an opaque identifier, never parsed or compared, and absent when unknown). `video_decision` and `audio_decision` are how each stream was
 delivered on the transport the attempt ended on, with the live rows' values: `direct`,
 `remux` (copied into a new container) or `transcode`. These describe the play, so the
 first finalization that knows one records it and later ones never change it, even one
@@ -2519,15 +2577,17 @@ null when unknown, which includes every attempt recorded before it existed; `end
 is also null for a server teardown the client never recovered from (an encoder exit).
 
 `GET /api/v2/admin/playback-history/capabilities` reports `available`, `ended_before`,
-`watch_measurement`, `client_ip`, `device_identity`, `client_identity`,
+`watch_measurement`, `client_ip`, `device_identity`, `client_identity`, `client_build`,
 `stream_decisions`, `end_reason`, `end_reason_values`, `lifecycle_seq`, `route_facts`,
-`rich_filters`, `session_detail` and `series_filter`, for feature detection.
+`rich_filters`, `session_detail`, `series_filter` and `media_transport`, for feature
+detection.
 
 Additional optional query parameters filter `GET /api/v2/admin/playback-history` (and are
 bound into the cursor alongside the original filters): `search`, `play_method`
 (`all`, `direct`, `remux`, `transcode`), `device_platform`, `client_name`,
 `source_video_codec`, `subtitle_burn_in` (`all`, `true`, `false`), `stream_location`
-(`all`, `local`, `remote`), `adaptation_reason`, `library_id`, `series_id` (attempts of any
+(`all`, `local`, `remote`), `media_transport` (`all`, `regular`, `direct`),
+`adaptation_reason`, `library_id`, `series_id` (attempts of any
 episode of the series), `started_after` and `started_before`. Each entry also carries delivered route facts captured on finalization
 (`route_facts_recorded`, `target_video_codec`, `target_resolution`, `target_audio_codec`,
 `target_audio_channels`, `output_container`, `output_protocol`, `target_bitrate_kbps`,
@@ -2539,6 +2599,12 @@ episode of the series), `started_after` and `started_before`. Each entry also ca
 `source_container`, `source_bitrate_kbps`, `source_hdr`, `source_video_range_type`,
 `library_id`, `library_name`). Pre-upgrade rows report `route_facts_recorded: false` and
 null for unrecorded route columns.
+
+`media_transport` on an entry is `direct` when the media of the attempt's last plan
+traveled over Silo Direct, and `regular` for every other path. An attempt that switched
+paths reports the last one. The field is absent when unknown: for attempts recorded
+before the server stored it, and for Jellyfin-protocol and Audiobookshelf attempts. Such
+an attempt matches only `media_transport=all`.
 
 `GET /api/v2/admin/playback-history/{session_id}` (`getAdminPlaybackHistoryEntry`) reads
 one finalized entry in the same shape, returning `404 not_found` when no row exists.
@@ -2583,7 +2649,11 @@ window. The implementation and its edge cases are documented in
   whether Insights and its long-term per-node egress archive are configured (`available`,
   `node_egress_daily`), the Titles reads (`titles`), the `profile_id` filter
   (`profile_filter`), the Library read (`library`), the breakdown fields listed below
-  (`breakdowns`), the AI usage read (`ai_usage`), and the Problems read (`problems`).
+  (`breakdowns`), app builds in those breakdowns and in the Problems reads (`client_build`),
+  the AI usage read (`ai_usage`), the Problems read (`problems`), the paginated Problems
+  read (`problems_page`), and the [media transfers](#administrator-media-transfers) read
+  with window and `at_playback_speed` filters (`downloads`).
+- `POST /api/v2/admin/insights/wrapped/invitation` (`updateAdminWrappedInvitation`) manages the separate annual Server Wrapped invitation when `getAdminInsightsCapabilities` sets `invitations` to true, requiring an acting administrator’s interactive own login session and verified primary `X-Profile-Id` (refusing API keys, impersonation, and granted-app sessions), with window, state, and eligibility rules documented in [Seasonal invitations](history-api.md#seasonal-invitations).
 - `GET /api/v2/admin/insights/activity` (`getAdminInsightsActivity`) accepts optional
   `library_id`, `user_id` and `profile_id` filters and returns window totals (`plays`,
   `sessions`, completion and play-method counts over plays), auto-bucketed local-timezone
@@ -2600,7 +2670,10 @@ window. The implementation and its edge cases are documented in
   `library_id`, `search`, `sort` (`watch_time`, `plays`, `direct_pct`, `completion_pct`,
   `last_seen`), `dir` (`asc`, `desc`), `limit` (1..100), and `offset`, returning account
   rollups with `total_watch_seconds`, nested household profiles, and live session indicators.
-  An account or profile appears when it has any session in the window. `top_profiles` ranks
+  An account or profile appears when it has any session in the window. Search matches the
+  username, a profile's displayed name or its latest nonempty name recorded in playback
+  history. If history has no nonempty name for a profile, search also matches its ID.
+  A match returns the whole account with its profiles. `top_profiles` ranks
   up to 10 profiles across all accounts by plays, whatever the sort, search or page.
 - `GET /api/v2/admin/insights/titles` (`getAdminInsightsTitles`) accepts optional
   `library_id`, `user_id`, `profile_id`, `sort` (`plays`, `watch_time`, `viewers`) and `limit`
@@ -2626,8 +2699,9 @@ window. The implementation and its edge cases are documented in
   use the scanner's width-and-height buckets (`480p`, `720p`, `1080p`, `2160p`, `4320p`,
   `unknown`); a transcode target, stored as its exact output height, is classified with the
   source's aspect ratio, and transcodes recorded before route facts are `unknown`.
-  `client_versions` lists up to 50 reported client versions with the most sessions (sessions
-  without a version are left out). `protocol_buckets` splits each `bucket_unit` bucket's
+  `client_versions` lists up to 100 reported client versions with the most sessions, one row
+  per `client_build` (sessions without a version are left out; `client_build` is absent when
+  the client reported none and for sessions recorded before builds were kept). `protocol_buckets` splits each `bucket_unit` bucket's
   sessions between Silo's own clients and Jellyfin-protocol clients (the compatibility layer,
   or a client name carrying a known Jellyfin client token). `subtitles` and `audio` cover only
   sessions with route facts, since older rows cannot tell "none" from "not recorded":
@@ -2681,9 +2755,11 @@ window. The implementation and its edge cases are documented in
   It accepts the shared window filters and `client_name`, `device_platform`, `device_model`
   (take a group row's `key`), `play_method` and `adaptation_reason` (match the plan that
   carries the evidence: the stalled plan for heavy buffering, the failed plan for a failed
-  start, any plan otherwise; refused starts are left out when either is set), and `group_by`
-  (`client`, the default, `platform`, `device`, `play_method` or `adaptation_reason`; the last
-  two count a session under each group one of its plans belongs to and show no refused starts).
+  start, any plan otherwise), and `group_by` (`client` by default, `platform`, `device`,
+  `play_method` or `adaptation_reason`). Filtering by play method or adaptation reason
+  excludes refused starts from the entire report. Grouping by either counts a session under
+  each group one of its plans belongs to and excludes refusals only from the group counts.
+  The totals, refusal list and paginated report's timeline still include them.
   Each row in `playback_plan_outcomes` combines the server's route snapshots at start and
   replan with the app's reports for that session and plan. The server keeps one row per
   refused start in `playback_start_refusals` for 90 days. Each session starts, fails to start, ends before a picture, or has no data,
@@ -2703,18 +2779,76 @@ window. The implementation and its edge cases are documented in
   diagnostic is counted as `unverified_web_sessions` and leaves its numbers out. Refused starts
   are `fault` (counted in `totals.problems`), `not_supported` (a route the client or file
   cannot take, counted beside it, with `not_supported_reasons` naming each reason and its
-  clients) or `policy` (a limit or setting the admin chose, shown in `refusals` only); a reason
+  clients) or `policy` (a limit or setting the admin chose, excluded from `totals.problems`); a reason
   the server does not list is a fault. A 4K transcode blocked by policy counts as
   `policy` even when its code is `no_alternate_version`. Refusals cover saved native
   start decisions. They exclude preflight errors, dependency outages returned as 503,
   and Jellyfin playback negotiation. The read excludes refusals older than 90 days
   even before cleanup runs. `totals.problems` is `failed_starts` +
   `heavy_buffering` + `refused_starts.fault`. `coverage.reports_since` is when the oldest stored
-  plan row was created. `groups` holds at most 200 rows,
-  and `problems` and `refusals` the newest 100. Each refusal group counts starts with the same
-  viewer, profile, title, reason, kind, client, platform and device model.
-  A preset range with no client, platform, device,
-  method or reason filter is cached like the other reads.
+  plan row was created. The original read returns up to 200 groups, the newest 100 sessions
+  and the newest 100 refusal groups.
+- `GET /api/v2/admin/insights/problems/page` (`getAdminInsightsProblemsPage`) accepts the same
+  window, filters and grouping as the original read. It adds independent pagination and kind
+  filters, row totals and a `timeline` of nonempty dates in `tz`, oldest first. The
+  Insights capability document advertises it as `problems_page`; servers without that
+  member serve only the original read.
+  Each day counts sessions by start date and refused attempts by refusal date. The timeline
+  counts each attempt separately, even when the table combines several into one row.
+
+  Each list has its own cursor. Omit a list's cursor to read its first page. When
+  `has_more` is true, pass that list's `next_cursor` as its cursor parameter to advance.
+  Keep the other lists' current request cursors unchanged. All three limits default to 50.
+
+  | List | Cursor parameter | Response page | Limit | Maximum |
+  | --- | --- | --- | --- | --- |
+  | Groups | `groups_cursor` | `groups_page` | `groups_limit` | 200 |
+  | Recent problems | `problems_cursor` | `problems_page` | `problems_limit` | 100 |
+  | Refused starts | `refusals_cursor` | `refusals_page` | `refusals_limit` | 100 |
+
+  Groups sort by session count descending, then group key ascending. Recent sessions
+  sort by start time and session ID, both descending. Refusal groups sort by most recent
+  attempt time and then highest attempt ID, both descending. These tiebreakers keep
+  rows with equal counts or timestamps distinct when continuing a list.
+
+  The web admin requests `include_total=true` to show the matching row range in each
+  footer. This returns `groups_total`, `problems_total` and `refusals_total` along with
+  `groups_before`, `problems_before` and `refusals_before`. Each `*_before` counts the
+  matching rows up to and including the cursor boundary in the current read. It is zero
+  on the first page. Adding the number of returned rows gives the last displayed row
+  number even if earlier records expired. These counts are response metadata only.
+  Omit `include_total` to leave out all six counts. Summary counts and the timeline
+  always cover the report window.
+
+  The response's `as_of` is the report cutoff. Each cursor carries that cutoff so later
+  pages exclude newer session endings and refusal attempts. Cursors in one request must
+  share a cutoff. Omit all three to start a new report. Late reports, corrections and
+  retention can still change rows and counts. This read requires an IANA zone for `tz`
+  and rejects the server-local alias `Local` with `422`, because PostgreSQL buckets its
+  timeline. The original read still accepts `Local`.
+
+  Cursors are bound to the caller, list, report filters, grouping, sort, list size and
+  that list's kind filter. Changing a list's size or kind resets only that list.
+  A malformed, tampered or mismatched cursor returns `400 invalid_cursor`.
+
+  For a preset range without list or drill-down filters, the first page shares one cache
+  entry across page sizes for the same scope and grouping. The original read has its own
+  entry. Requests with a cursor bypass the cache.
+
+  `problem_kind` accepts `failed_start`, `heavy_buffering`, `ended_before_picture` or
+  `problems`. `refusal_kind` accepts `fault`, `not_supported` or `policy`.
+
+  `problem_kind=problems` includes failed starts and heavy buffering together. It excludes
+  sessions that ended before a picture. Server faults contribute to `totals.problems` and
+  appear separately in `refusals`.
+
+  Each kind filter affects only its own list and row count. The other lists, timeline,
+  coverage and summary totals retain the full scope. Each refusal group counts starts with
+  the same viewer, profile, title, reason, kind, client, platform and device model.
+
+  Each session carries the `client_version` and `client_build` its client reported, and each
+  refusal group those of its latest refused start, so one group can span app updates. Both
+  are absent when unknown.
 
 The dashboard's Top Titles and Most active profiles widgets read `getAdminInsightsTitles` and
 `top_profiles`, so they count plays the same way as the Titles and People tabs. The older
@@ -2729,6 +2863,11 @@ demo restriction; reads do not.
 `GET /api/v2/admin/history-imports/capabilities` reports availability, guarded
 configuration, durable administrative runs, the 200-mapping bulk limit, and
 `played_lookback` with its `max_lookback_hours` bound.
+
+When personal and admin history imports, watch provider sync, and webhook sync
+match provider IDs, the movie or series must belong to a library. For episodes,
+the parent series must belong to a library. If two titles share an ID and one is
+removed, the remaining title can match.
 
 Read a source or mapping by ID to get its configuration and strong `ETag`. Mapping
 list items also include the same tag in `etag`, so clients can edit the displayed
@@ -3119,6 +3258,83 @@ observation, are not counted. Only playback sessions are counted. Offline
 download transfers remain in the `download_egress_kbps` series of
 `GET /api/v2/admin/stats/timeseries`.
 
+## Administrator media transfers
+
+`GET /api/v2/admin/media-transfers` returns `{items, page}` for acting
+administrators, newest first. Discover it from `media_transfers: true` in
+`GET /api/v2/admin/sessions/capabilities`, or from `downloads: true` in
+`GET /api/v2/admin/insights/capabilities` when this read, its time window and
+`at_playback_speed` are served (the web Insights Downloads tab uses
+`downloads`). When stream telemetry is off, both capability fields are absent
+and the endpoint answers 503. It lists files sent outside a playback session,
+chiefly downloads. Playback sessions stay in `GET /api/v2/admin/sessions` and
+[playback history](#playback-history). It enforces nothing: a row does not mean
+a limit was applied.
+
+`user_id` filters to one account, `active=true` keeps only transfers that have
+not ended, and `at_playback_speed=true` keeps only rows with
+`at_playback_speed` set. `range` (`7d`, `30d`, `90d`, `1y`, `all`, `custom`;
+default `all`), `from_date` and `to_date` (inclusive local `YYYY-MM-DD` dates,
+required when `range=custom`), and `tz` (IANA timezone identifier, default
+`UTC`) filter to transfers that started in the window, using the same window
+rules and `422 validation_failed` errors as [Insights](#insights) (presets
+start at midnight in `tz`). `limit` (default 50, maximum 200) and `cursor` page
+the list. A cursor binds caller authority, filters, window parameters and page
+size, and keeps the first page's window start so a preset does not shift at
+midnight while paging; changing a bound parameter needs a fresh first page.
+
+Each row is one account and profile getting one file over one kind of request
+from one server, however many HTTP requests that took. Two devices on one
+profile downloading the same file together from the same server share a row.
+`kind` is `direct_download`, `managed_download`, `jellyfin_download`,
+`proxy_download` or `other`. A download a proxy node serves is always
+`proxy_download`, whichever way it was requested. `other` covers remaining
+non-playback requests carrying a library file, such as Audiobookshelf file
+requests and download subtitles. Clients ignore unknown `kind` values.
+
+Servers measure `bytes_sent` and `request_count` themselves; clients do not
+report them. The body of an error response is not counted; `bytes_sent` can
+exceed `file_size` when a client requests parts again. `file_size` is the
+library file's size in bytes when the transfer started, or `null` when the size
+is unknown or the transfer may have been a converted copy (the account had a
+converted download of that file and the route can serve one; direct downloads
+and Jellyfin downloads always send the library file). Rows carry `node_id` (the
+server or proxy that sent the bytes) and, when known, `client_ip`,
+`client_name`, `client_version`, `user_agent` and `device_id`. Client headers
+supply the name, version, user agent and device ID and can be false; byte
+counts and `client_ip` are the server's own.
+
+`playback_pace` compares how fast the file was sent with how fast it plays:
+bytes sent as a share of `file_size`, times the file's length, divided by the
+time from `started_at` to `last_byte_at`. About `1` is the speed of watching
+the file; the field is `null` when `file_size` or the file's length is unknown
+or the transfer ran for under one second. `at_playback_speed` is `true` when
+the transfer ran for at least five minutes with a `playback_pace` from `0.5` to
+`2`. It is a hint for administrators, not enforcement: a player that streams
+through a download link looks like this, and so does a download over a
+connection about as fast as the file's bitrate.
+
+Servers save the list about every 30 seconds, so new transfers and active
+counts lag by as much; rows are ordered by `started_at` (when the first request
+arrived), newest first. A transfer whose `file_size` is known counts as ended
+(`active: false`, `ended_at` set to `last_byte_at`) at the next save once at
+least `file_size` bytes have been sent and `open_requests` is `0`. Any other
+transfer closes about two minutes after its last request ends, with `ended_at`
+set to its last byte; `open_requests` of `0` means no request was being
+answered at the last save. Telemetry remembers the transfer for five minutes:
+if the client requests more of the same file within those five minutes, its row
+reopens and continues. Requesting the same file after telemetry forgets it
+starts a new row. Finished rows are kept 90 days, deleted with their account
+and omitted from backups. Each account keeps at most 20,000 finished rows:
+every 10 minutes servers delete rows beyond that, fewest bytes sent first, so
+repeated small reads cannot push out full-file transfers. Active transfers are
+not deleted or counted against the cap. Missing from this list: native ebook reads,
+downloads through a proxy when stream telemetry is kept local to each server or
+the proxy runs an older version, and transfers beyond the 2,000 most recent a
+proxy reports or the 50,000 telemetry merges from all servers. A database
+outage longer than about five minutes can lose transfers that finished during
+it.
+
 ## Sequenced administrator playback commands
 
 `POST /api/v2/admin/sessions/{session_id}/pause`, `/resume`, `/stop` and
@@ -3212,9 +3428,14 @@ attempt is recorded as ended by an administrator, as above. The server
 stops the live session and its transcode, runs the stop and history writer, and
 writes the Redis key `silo:streamauth:<session_id>` so no replica serves or
 reconstructs the session from a stream token that is still inside its TTL
-([restart-resilient playback](architecture/restart-resilient-playback.md)). Only
-then is the dismissal dispatched on the session's realtime control lane, without
-waiting for an acknowledgement. Terminates for one session are serialized, so a
+([restart-resilient playback](architecture/restart-resilient-playback.md)). The
+server waits at most two seconds for that write, then dispatches the dismissal
+on the session's realtime control lane, whether or not the key is written yet,
+and doesn't wait for an acknowledgement. While Redis stalls, the write is retried
+in the background for up to 30 seconds, and other replicas can serve the session
+until it lands. If it never lands, each replica finds the recorded end in
+PostgreSQL at a check it makes every 15 seconds, and refuses the session (the
+restart-resilient playback document lists the exceptions). Terminates for one session are serialized, so a
 repeat observes the first outcome instead of racing it. With several API
 replicas, the terminate runs on the replica that holds the session's lane, which
 ends its live session and notifies the player. When no replica holds a lane, or
@@ -3486,13 +3707,14 @@ otherwise identical configuration.
 ## Setup completion marker
 
 `setup.completed` is an ordinary boolean server setting. The web setup wizard
-writes it as `true` from its final screen, and the public `GET
+writes it as `true` in the same request as its last choices, and the public `GET
 /api/v2/system/setup` response reports it as `wizard_completed` (only once
-`needs_setup` is false). The web client redirects `/setup` to the admin area
-whenever it is true. The migration that introduced the key set it for every
+`needs_setup` is false). While it is false, every web admin page shows a banner
+that leads back to `/setup`; once it is true, `/setup` opens its last screen,
+`/setup/ready`. The migration that introduced the key set it for every
 install that already had an account, since those had finished or abandoned
 setup on a build that could not record it. Clearing it through the settings
-API reopens the wizard for the next admin visit; nothing else reads it.
+API reopens setup and pauses online marker lookups, which wait for it.
 
 ## Profile custom sections
 
@@ -3744,6 +3966,11 @@ marker as the event's `marker_after` with a note that the marker was not stored,
 the next poll starts from the reset marker. A poll that fails after such a reset
 likewise leaves `last_error` and `last_run_at` as the reset left them; its error is
 recorded only on the poll's event, with a note that it was not stored on the source.
+A canceled poll, including one ended by a server shutdown, also leaves both fields as
+they were and reports the cancel only on its event, so the cancel does not make the
+source wait out another interval. A poll stopped at the task's max runtime is recorded
+like any other failed poll. Each cycle polls the sources that last ran longest ago first,
+so a source that uses up the max runtime does not keep the others from being polled.
 
 Configuration keys/values, connection and label are normalized.
 Webhook mode is restricted to the built-in identity, with auto/sonarr/radarr provider
@@ -4309,7 +4536,7 @@ identifies the acting administrator. Actor filters use
 | Action | Operation | `changes` |
 | --- | --- | --- |
 | `user.created`, `user.updated`, `user.deleted` | account administration | allowlisted identity and policy fields |
-| `access_group.created`, `access_group.updated`, `access_group.deleted` | access-group administration | allowlisted group policy fields |
+| `access_group.created`, `access_group.updated`, `access_group.deleted` | access-group administration | allowlisted group policy fields; a delete that revoked expired invitations adds `expired_invitations_revoked` (after) |
 | `user.impersonation_started` | `impersonateAdminUser` | `impersonation_session_id` (after) |
 | `user.impersonation_ended` | `endImpersonation` | `impersonation_session_id` (before) |
 | `user.ownership_transferred` | `transferAdminUserOwnership`; target is the new Owner | `owner_user_id` |
@@ -4318,24 +4545,41 @@ identifies the acting administrator. Actor filters use
 | `user.password_changed` | `changePassword` | `password` (field name only) |
 | `user.password_added` | `addAccountPassword` | `password` (field name only) |
 | `user.login_session_revoked` | `deleteSession`, `deleteAdminUserLoginSession` | `login_session_id` (before) |
-| `user.device_key_approved`, `user.device_key_denied` | `approvePendingAppKey`, `denyPendingAppKey`, `denyAdminUserPendingKey` | `device_key_id` (after) |
+| `user.passkey_approval_changed` | `putPasskeyApproval` | `approval_enabled` (after). No credential tag or key material. |
+| `user.device_key_approved`, `user.device_key_denied` | `approvePendingAppKey`, `signInWithAppKey` with a passkey approval, `denyPendingAppKey`, `denyAdminUserPendingKey` | `device_key_id` (after), plus `approval_method` of `passkey` when a passkey approved the device |
 | `user.device_key_revoked` | `revokeAdminUserDeviceKey` | `device_key_id` (before); recorded only when the key was not already revoked |
 | `user.person_key_revoked` | `revokeAdminUserPersonKey` | `person_key_kid` (before); `denied_device_keys` count (after) when it denied waiting devices |
 | `user.app_keys_enrolled` | `enrollAppKeys` | `device_key_id` (after); `person_key_kid` (after) when the call enrolled the person key; `session_opened_via` (after), the enrolling session's `opened_via` (`password`, `provider` or `app_key`) |
-| `user.person_key_replaced` | `replacePersonKey` | `person_key_kid` (before: the replaced key; after: the new key). A row with no before side is the account's first person key, by the convention that an absent side is a creation; `session_opened_via` (after) as for enrolling; `denied_device_keys` count (after) when it denied waiting devices |
-| `user.device_key_introduced` | `introduceAppKey` | `device_key_id` and `device_key_status` (`active` or `pending`) (after) |
+| `user.person_key_replaced` | `replacePersonKey`; `redeemAppCode` with a sign-in link's code | `person_key_kid` (before: the replaced key; after: the new key). A row with no before side is the account's first person key, by the convention that an absent side is a creation; `session_opened_via` (after) as for enrolling, or, with a sign-in link's code, `sign_in_link_id` and `sign_in_link_created_by` (after; the latter is absent when the account that made the link was deleted before the link was redeemed); `denied_device_keys` count (after) when it denied waiting devices |
+| `user.device_key_introduced` | `introduceAppKey` | `device_key_id` and `device_key_status` (`active` or `pending`) (after), plus `approval_method` of `passkey` when a passkey approved the device |
 | `user.app_code_issued` | `createAppCode` | `app_code_kind` (`session`) and `expires_at` (after); never the code or its hash |
-| `user.app_code_redeemed` | `redeemAppCode`; target is the account the keys joined, created by the redeem for a join code | `app_code_kind` (`join` or `session`), `device_key_id`, and `person_key_kid` when the redeem enrolled it (after); never the code |
+| `user.app_code_redeemed` | `redeemAppCode`; target is the account the keys joined, created by the redeem for a join code | `app_code_kind` (`join`, `session` or `sign_in_link`), `device_key_id`, and `person_key_kid` when the redeem enrolled it (after). With a sign-in link's code also `sign_in_link_id` and `sign_in_link_created_by` (after; the latter as for `user.person_key_replaced`), `person_key_kid` (before) when it replaced a person key, and `denied_device_keys` count (after) when it denied waiting devices; never the code |
+| `user.sign_in_link_created` | `createAdminUserSignInLink` | `sign_in_link_id`, `delivery` and `expires_at` (after); never the link or its token |
+| `user.sign_in_link_redeemed` | `redeemSignInLink` | `sign_in_link_id` and `set_password_offered` (after), with `app_code_kind` (`sign_in_link`) and `expires_at` when it made an app code, otherwise `no_code_reason`; never a token or the code |
+| `user.sign_in_link_password_set` | `setSignInLinkPassword` | `password` (field name only) |
 | `user.app_grant_redeemed` | `redeemAppKeyGrant` | `device_key_id` (after) |
 | `user.device_sign_in_preapproved` | `preapproveDeviceLogin` | `device_login_request_id`, `device_name` and `expires_at` (after); never the device code or binding |
 | `user.login_sessions_revoked` | `deleteAdminUserLoginSessions` | `revoked_login_sessions` count; recorded when the call ended any login session or Audiobookshelf, Jellyfin-compatible or device sign-in |
 | `api_key.created`, `api_key.updated`, `api_key.deleted` | `createAdminAPIKey`, `updateAdminAPIKeyTier`, `deleteAdminAPIKey`, `createPersonalAPIKey`, `revokePersonalAPIKey` | `user_id` (owner), `label`, `rate_tier`, `scopes` (an empty list is an unscoped key with its owner's full access) |
-| `profile.created`, `profile.updated`, `profile.deleted` | `createProfile`, `updateProfile`, `deleteProfile`, `putProfileSet` (one row per profile the set creates, changes or removes) | `name`, `is_child`, `is_primary`, `max_content_rating`, `max_advisory_age`, `require_advisory_age`, `requests_blocked`, `library_restrictions_enabled`, `allowed_library_ids`, `max_playback_quality`, `pin` |
+| `profile.created`, `profile.updated`, `profile.deleted` | `createProfile`, `updateProfile`, `deleteProfile`, `putProfileSet` (one row per profile the set creates, changes or removes) | `name`, `is_child`, `is_primary`, `max_content_rating`, `max_advisory_age`, `require_advisory_age`, `requests_blocked`, `excluded_tags`, `library_restrictions_enabled`, `allowed_library_ids`, `max_playback_quality`, `pin` |
 | `profile.override_cleared` | `clearAdminUserProfileOverride` | `override`: the cleared field (before). A clear that writes back `name`, `is_child`, `max_content_rating`, `max_advisory_age`, `require_advisory_age`, `requests_blocked` or the PIN (its removal) also records `profile.updated` with that change; a clear of the picture or of a setting records no `profile.updated` row, since neither is among the profile's audited fields and a row with no change is not written |
 | `profile.hidden_cleared` | `clearAdminUserHiddenProfile` | `sync_id` (before). The removed profile has no ID on this server, so `target_id` is its `sync_id` |
 | `profile.edit_dismissed` | `dismissAdminUserSettledProfileEdit` | `settled_edit`: the field whose settled record was dismissed (before) |
-| `profile.updated` | `allowTitle`, `disallowTitle`, `allowCollection`, `disallowCollection`, `allowServerCollection`, `disallowServerCollection`, `allowCollectionTitles`; target is the profile the allowance is for | `allowed_title`, `allowed_collection`, or `allowed_server_collection` (the item or collection ID, after when allowed, before when removed); `allowed_titles_added` count for a copy |
+| `profile.updated` | `allowTitle`, `disallowTitle`, `patchAllowedTitles`, `allowCollection`, `disallowCollection`, `allowServerCollection`, `disallowServerCollection`, `allowCollectionTitles`; target is the profile the allowance is for | `allowed_title`, `allowed_collection`, or `allowed_server_collection` (the item or collection ID, after when allowed, before when removed); `allowed_titles_added` count for a copy; `allowed_titles_added` / `allowed_titles_removed` counts for a batch patch |
 | `direct_connection.enrolled` | `enrollDirectConnectionDevice`; target is the device ID; recorded for the first enrollment of a node key for a device (a key replacement included), not for a renewal of the same key | `device_id`, `node_key` (after); never the signaling ticket |
+| `tv_channel.created`, `tv_channel.updated`, `tv_channel.deleted` | `createAdminTVChannel`, `updateAdminTVChannel`, `bulkUpdateAdminTVChannels` (one row per channel that changed), `deleteAdminTVChannel` (a collection that listed the channel gets a new validator and no row of its own) | `number`, `name`, `callsign`, `enabled`, `tags`, `content_rating`, `color`, `guide_min_duration_seconds`, `on_screen_logo` |
+| `tv_channel.updated` | `putAdminTVChannelLogo`, `deleteAdminTVChannelLogo`; target is the channel | `logo` (the content revision of the stored image, empty for none; it names no storage key) |
+| `tv_channel.updated` | `putAdminTVChannelOnScreenLogo`, `deleteAdminTVChannelOnScreenLogo`; target is the channel | `on_screen_logo_image` (as `logo`, for the image shown over the picture) |
+| `tv_channel.updated` | `putAdminTVScheduleRule`; target is the channel | `schedule_rule` (the selector, ordering, seed and anchor; no before side for a channel's first rule) |
+| `tv_channel.switched` | `switchAdminTVChannels`; one row a run, with target `filter` | `enabled`, `filter` (the filters sent, as JSON text), `matched`, `changed`, `already`, `failed` and `unbuilt` (counts of channels), `failures` (each `source:count:reason`) |
+| `tv_collection.created`, `tv_collection.updated`, `tv_collection.deleted` | `createAdminTVCollection`, `updateAdminTVCollection`, `replaceAdminTVCollectionChannels`, `deleteAdminTVCollection` | `name`, `sort_order`, `channel_order`, `default_visible`, `channel_ids` (the channel list in order) |
+| `tv_source.created`, `tv_source.updated`, `tv_source.deleted` | `createAdminTVSource`, `updateAdminTVSource`, `deleteAdminTVSource`; recorded once the server has live sources | `kind`, `name`, `enabled`, `stream_limit`, `number_mode`, `number_start`, `refresh_interval_seconds`, `device_id`, `enabled_channels`, `address_revision` (a count that moves when the address is replaced; never the address or a header). A refresh is not recorded |
+| `tv_guide_source.created`, `tv_guide_source.updated`, `tv_guide_source.deleted` | `createAdminTVGuideSource`, `updateAdminTVGuideSource`, `deleteAdminTVGuideSource`; recorded once the server has guide sources | `name`, `enabled`, `refresh_interval_seconds`, `address_revision` |
+| `tv_source.refresh_forced`, `tv_guide_source.refresh_forced` | `refreshAdminTVSource` and `refreshAdminTVGuideSource` with `force`: that refresh is applied even when it would shrink the source (a held refresh). One row a request | `force`, and the source's `status` when it was asked |
+| `tv_access.replaced` | `replaceAdminTVGroupAccess`, `replaceAdminTVUserAccess`, `replaceAdminTVProfileAccess`; target is the subject: `group/{group_id}`, `user/{user_id}` or `profile/{user_id}/{profile_id}` | `allowances` (before and after, each an array of its kind and what it names); nothing is recorded when the set did not change |
+| `tv_access.mode_changed` | `updateAdminTVSettings` when `access_mode` changes; target is `mode` | `access_mode` |
+| `tv_stream.stopped` | `stopAdminTVStream`: an administrator stopped a live stream. The target is its channel. One row a request | `stopped`, `ingest_id`, `source_id`, the stream's `state` and its `viewers` when it was stopped |
+| `profile.updated` | `replaceAdminTVCollectionProfiles` (`PUT /api/v2/admin/tv/collections/{collection_id}/profiles`), one row per profile that gained or lost the collection; target is that profile, and `user_id` is the administrator | `tv_collection_grants` (the granted TV collection IDs, before and after); nothing is recorded when the set did not change |
 
 `changes` lists changed allowlisted fields. `before` and `after` are optional
 strings containing canonical JSON values: JSON null represents an unset account
@@ -4344,15 +4588,17 @@ show the exact prior and resulting membership. A password change or reset
 includes only `{ "field": "password" }`. A profile's `pin` is `true` or
 `false` for whether the profile has a PIN; `true` on both sides is a PIN
 replaced by another. A profile row's `user_id` is the account that owns the
-profile. Login session IDs identify sessions and are not credentials.
+profile, except on a TV collection grant, which an administrator makes for
+another account's profile: there it is the administrator. Login session IDs identify sessions and are not credentials.
 
 Audit rows never contain a password, password or PIN hash, PIN, access or
-refresh token, API key or its prefix, reset link, its token or digest, or an
+refresh token, API key or its prefix, reset or sign-in link, its token or digest, or an
 arbitrary request body or header. `completePasswordResetLink` takes the link
 token in its body, so its path has none; the path of the deprecated
 `completePasswordReset` is stored with its link token replaced by
 `[redacted]`. Neither row has a `user_id`, because the request is
-unauthenticated.
+unauthenticated; nor do those of `redeemSignInLink` and
+`setSignInLinkPassword`, which also take their token in the body.
 
 Nor do they contain an app code or its hash, a device sign-in's device code
 or binding, or any key material beyond a person key's public ID. The rows of

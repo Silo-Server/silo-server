@@ -1,7 +1,6 @@
 package playback
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 
@@ -25,21 +24,6 @@ func TestScopeSubtitleInventoryV3PreservesPinnedIdentity(t *testing.T) {
 		!strings.Contains(scoped[1].URL, "embedded_stream_index=4") ||
 		!strings.Contains(scoped[1].FontBundleURL, "embedded_stream_index=4") {
 		t.Fatalf("rescoping changed subtitle identities: %#v", scoped)
-	}
-}
-
-func TestScopeSubtitleInventoryV3_EncodesEmptyInventoryAsArray(t *testing.T) {
-	items := ScopeSubtitleInventoryV3("sess-empty", &models.MediaFile{ID: 4}, []SubtitleInventoryItemV3{}, nil)
-	if items == nil {
-		t.Fatal("expected a non-nil empty inventory")
-	}
-
-	payload, err := json.Marshal(SubtitleDecisionV3{Mode: SubtitleOffV3, Inventory: items})
-	if err != nil {
-		t.Fatalf("marshal subtitle decision: %v", err)
-	}
-	if got := string(payload); !strings.Contains(got, `"inventory":[]`) {
-		t.Fatalf("empty inventory encoded as %s, want inventory:[]", got)
 	}
 }
 

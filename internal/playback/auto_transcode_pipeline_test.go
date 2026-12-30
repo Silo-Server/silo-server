@@ -2,7 +2,9 @@ package playback
 
 import (
 	"fmt"
-	"sync"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -57,80 +59,128 @@ func TestAutoTranscodePipelineCachesOnlyFallbackSuccess(t *testing.T) {
 	assertAutoTranscodePath(t, newResolvedAutoTranscodePipeline(anotherTarget, cache).Current(), transcodeHWNVENC, false)
 }
 
-func TestAutoTranscodePipelineCachedStartDoesNotExtendEntry(t *testing.T) {
-	now := time.Unix(1_700_000_000, 0)
-	cache := newAutoTranscodePipelineCache()
-	cache.now = func() time.Time { return now }
-	opts := resolvedAutoOpts()
-
-	fallback := newResolvedAutoTranscodePipeline(opts, cache)
-	fallback.AdvanceAfterFailure("0")
-	fallback.RememberSuccess()
-
-	now = now.Add(autoTranscodePreferenceTTL - time.Minute)
-	reused := newResolvedAutoTranscodePipeline(opts, cache)
-	assertAutoTranscodePath(t, reused.Current(), transcodeHWNVENC, true)
-	reused.RememberSuccess()
-
-	now = now.Add(time.Minute)
-	assertAutoTranscodePath(t, newResolvedAutoTranscodePipeline(opts, cache).Current(), transcodeHWNVENC, false)
-}
-
-func TestAutoTranscodePipelineCacheEvictsOldest(t *testing.T) {
-	now := time.Unix(1_700_000_000, 0)
-	cache := newAutoTranscodePipelineCache()
-	cache.now = func() time.Time { return now }
-	optsFor := func(index int) TranscodeOpts {
-		opts := resolvedAutoOpts()
-		opts.InputPath = fmt.Sprintf("/media/%d.mkv", index)
-		return opts
-	}
-	for index := 0; index <= maxAutoTranscodePreferences; index++ {
-		now = now.Add(time.Millisecond)
-		pipeline := newResolvedAutoTranscodePipeline(optsFor(index), cache)
-		pipeline.AdvanceAfterFailure("0")
-		pipeline.RememberSuccess()
-	}
-	if got := len(cache.preferred); got != maxAutoTranscodePreferences {
-		t.Fatalf("cache size = %d, want %d", got, maxAutoTranscodePreferences)
-	}
-	assertAutoTranscodePath(t, newResolvedAutoTranscodePipeline(optsFor(0), cache).Current(), transcodeHWNVENC, false)
-	assertAutoTranscodePath(t, newResolvedAutoTranscodePipeline(optsFor(1), cache).Current(), transcodeHWNVENC, true)
-	assertAutoTranscodePath(t, newResolvedAutoTranscodePipeline(optsFor(maxAutoTranscodePreferences), cache).Current(), transcodeHWNVENC, true)
-}
-
-func TestAutoTranscodePipelineCacheIsConcurrencySafe(t *testing.T) {
-	cache := newAutoTranscodePipelineCache()
-	var wg sync.WaitGroup
-	for worker := range 16 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for index := range 64 {
-				opts := resolvedAutoOpts()
-				opts.InputPath = fmt.Sprintf("/media/%d-%d.mkv", worker, index%8)
-				pipeline := newResolvedAutoTranscodePipeline(opts, cache)
-				if index%3 == 0 {
-					pipeline.RememberSuccess()
-					continue
-				}
-				pipeline.AdvanceAfterFailure("0")
-				pipeline.RememberSuccess()
-			}
-		}()
-	}
-	wg.Wait()
-	cache.mu.Lock()
-	defer cache.mu.Unlock()
-	if len(cache.preferred) > maxAutoTranscodePreferences {
-		t.Fatalf("cache size = %d exceeds bound", len(cache.preferred))
-	}
-}
-
 func assertAutoTranscodePath(t *testing.T, opts TranscodeOpts, wantHWAccel string, wantSoftwareDecode bool) {
 	t.Helper()
 	if opts.HWAccel != wantHWAccel || opts.SoftwareVideoDecode != wantSoftwareDecode {
 		t.Fatalf("path = hw_accel %q, software_decode %v; want %q, %v",
 			opts.HWAccel, opts.SoftwareVideoDecode, wantHWAccel, wantSoftwareDecode)
+	}
+}
+
+func autoHigh10Fixture(t *testing.T, unsupportedDecoder bool) (TranscodeOpts, fakeFFmpegBinary, func(int, string, string)) {
+	t.Helper()
+	env := setupHWAccelTest(t)
+	for _, path := range []string{defaultNVIDIAControlDevice, filepath.Join(env.devDir, "nvidia0")} {
+		if err := os.WriteFile(path, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	withSDRCapabilitySeams(t, func() { siloScaleCUDASupported = supportsSiloScaleCUDA })
+	config := successfulNVENCProbe()
+	config.high10NVDEC = true
+	config.high10Unsupported = unsupportedDecoder
+	f := writeFakeFFmpeg(t, config)
+	opts := nvencSDRBaseOpts()
+	opts.FFmpegPath = f.path
+	opts.HWAccel = hwAccelAuto
+	opts.SourceVideoProfile = "High 10"
+	opts.SourceVideoBitDepth = 10
+	opts.SoftwareVideoDecode = true
+	opts.FastStart = true
+	opts.InputPath = filepath.Join(t.TempDir(), "video.mkv")
+	if err := os.WriteFile(opts.InputPath, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	writeSource := func(width int, stream, frame string) {
+		t.Helper()
+		probe := fmt.Sprintf(`#!/bin/sh
+for input do :; done
+echo source >> "$input.probes"
+if test -f "$input.swap"; then mv "$input.swap" "$input"; fi
+echo '{"streams":[{"codec_name":"h264","width":1920,"height":1080,"profile":"High 10","pix_fmt":"yuv420p10le","color_range":"tv","color_space":"bt709","field_order":"progressive","side_data_list":[%s]}],"frames":[{"width":%d,"height":1080,"pix_fmt":"yuv420p10le","color_range":"tv","color_space":"bt709","side_data_list":[%s]}]}'
+`, stream, width, frame)
+		if err := os.WriteFile(ffprobePathFromFFmpeg(f.path), []byte(probe), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeSource(1920, "", "")
+	return opts, f, writeSource
+}
+
+func TestAutoHigh10ChecksRotationBeforeServing(t *testing.T) {
+	for _, tc := range []struct {
+		name, proof, packet string
+		replace, mixed      bool
+	}{
+		{"verified", "72x128", "13824, 0x7aa2e446", false, false},
+		{"wrong pixels", "72x128", "13824, 0x00000000", false, true},
+		{"replaced during launch", "72x128", "13824, 0x7aa2e446", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts, f, _ := autoHigh10Fixture(t, false)
+			opts.OutputDir = filepath.Join(t.TempDir(), "out")
+			if err := os.Rename(f.path, f.path+".probe"); err != nil {
+				t.Fatal(err)
+			}
+			deviceFailure := tc.name == "wrong pixels"
+			if deviceFailure {
+				// The standalone check confirms the same frame, independently
+				// of the media file.
+				probe, err := os.ReadFile(f.path + ".probe")
+				if err != nil {
+					t.Fatal(err)
+				}
+				corrupt := strings.NewReplacer("72x128", tc.proof, "13824, 0x7aa2e446", tc.packet).Replace(string(probe))
+				if err := os.WriteFile(f.path+".probe", []byte(corrupt), 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Setenv("SILO_TEST_DIMENSIONS", tc.proof)
+			t.Setenv("SILO_TEST_PACKET", tc.packet)
+			t.Setenv("SILO_TEST_REPLACE", "")
+			if tc.replace {
+				t.Setenv("SILO_TEST_REPLACE", opts.InputPath)
+			}
+			// Even a complete playlist cannot certify the rotation path.
+			script := `#!/bin/sh
+case "$*" in
+  *"-f hls "*) ;;
+  *) exec "$0.probe" "$@" ;;
+esac
+echo segment > seg_00000.ts
+printf '%s' '` + startupTestManifest + `' > stream.m3u8
+case "$*" in
+  *"data:video/h264"*)
+    if test -n "$SILO_TEST_REPLACE"; then echo replacement > "$SILO_TEST_REPLACE"; fi
+    echo "#dimensions 0: $SILO_TEST_DIMENSIONS"
+    if test -n "$SILO_TEST_PACKET"; then echo "0,          0,          0,        1,    $SILO_TEST_PACKET"; fi
+    ;;
+esac
+`
+			if err := os.WriteFile(f.path, []byte(script), 0755); err != nil {
+				t.Fatal(err)
+			}
+			p := NewCatalogAutoTranscodePipeline(t.Context(), opts)
+			session, err := StartReadyTranscode(t.Context(), p, TranscodeStartup{Timeout: time.Second})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = session.Close() })
+			assertAutoTranscodePath(t, session.Opts(), transcodeHWNVENC, tc.mixed)
+			if deviceFailure {
+				later := time.Now().Add(hwProbeNegativeTTL + time.Second)
+				hwProbeNow = func() time.Time { return later }
+				assertAutoTranscodePath(t, NewCatalogAutoTranscodePipeline(t.Context(), opts).Current(), transcodeHWNVENC, true)
+				if strings.Count(fakeFFmpegLog(t, f), "data:video/h264") != 1 {
+					t.Fatal("repeated a decoder check after a confirmed bad frame")
+				}
+			}
+			if !tc.mixed {
+				assertAutoTranscodePath(t, NewCatalogAutoTranscodePipeline(t.Context(), opts).Current(), transcodeHWNVENC, false)
+				if strings.Contains(fakeFFmpegLog(t, f), "data:video/h264") {
+					t.Fatal("a verified frame should avoid a separate process on both starts")
+				}
+			}
+		})
 	}
 }

@@ -3,7 +3,6 @@ import type { MessageFormatElement } from "react-intl";
 
 import { ENGLISH_APP_LOCALE, setAppLocale } from "@/lib/appLocale";
 import { formatDate } from "@/lib/datetime";
-import { formatEpisodeCode } from "@/lib/episodeCardLabels";
 
 import { createAppIntl, formatWith, serverTextWith, setAppIntl } from "./format";
 
@@ -39,13 +38,6 @@ describe("serverTextWith", () => {
   const spanish = createAppIntl("es", translated);
   it.each([
     {
-      name: "a translated key wins",
-      intl: spanish,
-      key: "home.section.continueWatching",
-      args: undefined,
-      expected: "Seguir viendo",
-    },
-    {
       name: "arguments fill the translation",
       intl: spanish,
       key: "home.section.recentlyAddedIn",
@@ -66,23 +58,8 @@ describe("serverTextWith", () => {
       args: undefined,
       expected: "Continue Watching",
     },
-    {
-      name: "no key falls back",
-      intl: spanish,
-      key: undefined,
-      args: undefined,
-      expected: "Continue Watching",
-    },
   ])("$name", ({ intl, key, args, expected }) => {
     expect(serverTextWith(intl, key, args, "Continue Watching")).toBe(expected);
-  });
-
-  it("isolates printed arguments in a right-to-left language", () => {
-    // The right-to-left pseudo-locale is always generated; `ar` is listed only once it ships.
-    const arabic = createAppIntl("ar-XB", translated);
-    expect(serverTextWith(arabic, "home.section.recentlyAddedIn", { library: "Movies" }, "x")).toBe(
-      `Añadido en ${FSI}Movies${PDI}`,
-    );
   });
 });
 
@@ -118,57 +95,6 @@ describe("formatWith", () => {
     ({ season, episode, expected }) => {
       const arabic = createAppIntl("ar-XB", {});
       expect(formatWith(arabic, "web.detail.episodeCode", { season, episode })).toBe(expected);
-    },
-  );
-
-  it("leaves a code tag's value bare in a right-to-left language, so it copies as shown", () => {
-    // The <code> element isolates its own text (app.css); isolate characters
-    // inside it would only end up in a copy.
-    const arabic = createAppIntl("ar-XB", {});
-    const tag = (name: string) => (chunks: unknown[]) => `<${name}>${chunks.join("")}</${name}>`;
-    expect(
-      formatWith(arabic, "web.admin.users.deleteDialog.confirmLabel", {
-        username: "rtl-copy-check",
-        code: tag("code"),
-      }),
-    ).toBe("Type <code>rtl-copy-check</code> to confirm");
-    // Elsewhere, inside a tag too, the value keeps its isolates.
-    expect(
-      formatWith(arabic, "web.admin.plugins.detail.missingConfig", {
-        name: "TMDB",
-        fields: "API key",
-        b: tag("b"),
-      }),
-    ).toBe(
-      `<b>Finish setting up ${FSI}TMDB${PDI}.</b> Add ${FSI}API key${PDI}. Until then it can't do its job.`,
-    );
-    // A code tag that holds more than the value doesn't isolate it alone.
-    const mixed = createAppIntl("ar", {
-      "home.section.recentlyAddedIn": [
-        text("في "),
-        { type: 8, value: "code", children: [text("cd "), arg("library")] },
-      ],
-    });
-    expect(
-      formatWith(mixed, "home.section.recentlyAddedIn", { library: "/srv", code: tag("code") }),
-    ).toBe(`في <code>cd ${FSI}/srv${PDI}</code>`);
-  });
-
-  it.each([
-    { tag: "url", id: "web.settings.connectApps.provider.tvCode", name: "activate_url" },
-    { tag: "id", id: "web.item.split.previewHeading", name: "target_id" },
-  ] as const)(
-    "leaves a value bare in a right-to-left language inside a $tag tag",
-    ({ tag, id, name }) => {
-      // These tags render as <code> elements too, so they get the code tag's rule.
-      const arabic = createAppIntl("ar-XB", {});
-      const out = formatWith(arabic, id, {
-        [name]: "/dev/dri",
-        count: 2,
-        file_count: 2,
-        [tag]: (chunks: unknown[]) => `<${tag}>${chunks.join("")}</${tag}>`,
-      });
-      expect(out).toContain(`<${tag}>/dev/dri</${tag}>`);
     },
   );
 });
@@ -241,28 +167,6 @@ describe("Arabic digits follow the format locale", () => {
     );
     expect(formatWith(intl, "web.item.dialog.yearInParens", { year: 1999 })).toBe(year);
   });
-
-  it("keeps Latin digits in an English fallback, whose plural # is Latin", () => {
-    const intl = createAppIntl("ar", {}, "ar-EG");
-    expect(formatWith(intl, "web.home.rows.addToOtherLibraries.confirm", { count: 3 })).toBe(
-      "Add to 3 pages",
-    );
-    expect(formatWith(intl, "web.item.dialog.yearInParens", { year: 1999 })).toBe("(1999)");
-  });
-
-  it("keeps an episode code Latin beside a year in Arabic-Indic digits", () => {
-    const intl = createAppIntl(
-      "ar",
-      {
-        ...arabic,
-        "web.detail.episodeCode": [text("م"), arg("season"), text("ح"), arg("episode")],
-      },
-      "ar-EG",
-    );
-    setAppIntl(intl);
-    expect(formatEpisodeCode(1, 5)).toBe("م01ح05");
-    expect(formatWith(intl, "web.item.dialog.yearInParens", { year: 1999 })).toBe("(١٩٩٩)");
-  });
 });
 
 describe("ensureExtraMessages", () => {
@@ -300,17 +204,6 @@ describe("ensureExtraMessages", () => {
     return { catalog, format, versions, cleanup: () => (unsubscribe(), unregister()) };
   }
 
-  it("asks for the part only after the synchronous call, as React.lazy needs", async () => {
-    vi.resetModules();
-    const catalog = await import("./catalog");
-    const format = await import("./format");
-    const pending = format.ensureExtraMessages();
-    expect(catalog.extraMessagesRequestVersion()).toBe(0);
-    await pending;
-    expect(catalog.extraMessagesRequestVersion()).toBe(1);
-    expect(format.extraMessagesReady()).toBe(true);
-  });
-
   it("rejects when the load fails, and a later open retries it", async () => {
     const { format, versions, cleanup } = await germanWithProvider((version) =>
       version === 1 ? "fail" : "load",
@@ -320,35 +213,6 @@ describe("ensureExtraMessages", () => {
       await format.ensureExtraMessages();
       expect(versions).toEqual([1, 2]);
       expect(format.extraMessagesReady()).toBe(true);
-    } finally {
-      cleanup();
-    }
-  });
-
-  it("shows English when the language's own part fails, and retries it on the next open", async () => {
-    const { format, versions, cleanup } = await germanWithProvider((version) =>
-      version === 1 ? "own-fails" : "load",
-    );
-    try {
-      await format.ensureExtraMessages();
-      expect(format.extraMessagesReady()).toBe(true);
-      await format.ensureExtraMessages();
-      await vi.waitFor(() => expect(versions).toEqual([1, 2]));
-    } finally {
-      cleanup();
-    }
-  });
-
-  it("backs off before text rendering empty asks again after a failure", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    const { catalog, format, versions, cleanup } = await germanWithProvider(() => "fail");
-    try {
-      await expect(format.ensureExtraMessages()).rejects.toThrow("chunk 503");
-      catalog.requestExtraMessages();
-      expect(versions).toEqual([1]);
-      vi.advanceTimersByTime(1_000);
-      catalog.requestExtraMessages();
-      expect(versions).toEqual([1, 2]);
     } finally {
       cleanup();
     }

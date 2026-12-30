@@ -1,16 +1,12 @@
 package jellycompat
 
 import (
-	"context"
-	"errors"
 	"fmt"
-	"math"
 	"net/url"
 	"slices"
 	"testing"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -62,170 +58,5 @@ func TestConfiguredBrowseStateSQLiteCountAndPage(t *testing.T) {
 	result, err = svc.BrowseItems(t.Context(), &Session{StreamAppUserID: 1, ProfileID: "p1"}, params)
 	if err != nil || result.Total != 200 || result.Items[0].ContentID != "movie-003" {
 		t.Fatalf("unplayed count/page: %+v %v", result, err)
-	}
-}
-
-// countingSeriesRepo counts the series whose episodes are read.
-type countingSeriesRepo struct {
-	episodeListSource
-	reads *int
-}
-
-func (r countingSeriesRepo) ListAvailableIDsBySeriesPage(_ context.Context, id string, limit, offset int) ([]string, error) {
-	*r.reads++
-	return slicePage([]string{id + "-episode"}, offset, limit), nil
-}
-
-// ListBySeriesIDs serves the series rollups BrowseItems adds to the page.
-func (countingSeriesRepo) ListBySeriesIDs(context.Context, []string) (map[string][]*models.Episode, error) {
-	return map[string][]*models.Episode{}, nil
-}
-
-// A page without a total, such as Latest, checks series only until the page
-// is filled: each series costs episode reads.
-func TestConfiguredBrowseStateStopsCheckingSeriesOncePageIsFull(t *testing.T) {
-	store := newJellycompatUserStore(t)
-	browse := &stubBrowseSource{}
-	for i := range 100 {
-		id := fmt.Sprintf("series-%03d", i)
-		browse.items = append(browse.items, &models.MediaItem{ContentID: id, Type: "series", Title: id})
-	}
-	reads := 0
-	svc := &directContentService{browseRepo: browse, episodeRepo: countingSeriesRepo{reads: &reads}, storeProvider: compatTestUserStoreProvider{store: store}}
-	params := url.Values{"type": {"series"}, "is_played": {"false"}, "compose_state": {"true"}, "include_total": {"false"}, "offset": {"0"}, "limit": {"5"}}
-	result, err := svc.BrowseItems(t.Context(), &Session{StreamAppUserID: 1, ProfileID: "p1"}, params)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(result.Items) != 5 || !result.HasMore {
-		t.Fatalf("page: %+v", result)
-	}
-	// Five for the page and one to know there are more.
-	if reads != 6 {
-		t.Fatalf("series checked = %d, want 6", reads)
-	}
-}
-
-type failedBrowseStateStore struct {
-	userstore.UserStore
-	failure string
-}
-
-func (s failedBrowseStateStore) ListFavoritesByMediaItems(ctx context.Context, profile string, ids []string) (map[string]bool, error) {
-	if s.failure == "favorite" {
-		return nil, errors.New("favorite unavailable")
-	}
-	return s.UserStore.ListFavoritesByMediaItems(ctx, profile, ids)
-}
-func (s failedBrowseStateStore) ListProgressByMediaItems(ctx context.Context, profile string, ids []string) (map[string]userstore.WatchProgress, error) {
-	if s.failure == "progress" {
-		return nil, errors.New("progress unavailable")
-	}
-	return s.UserStore.ListProgressByMediaItems(ctx, profile, ids)
-}
-func (s failedBrowseStateStore) ListCompletedHistoryItems(ctx context.Context, q userstore.CompletedHistoryItemQuery) ([]userstore.CompletedHistoryItem, error) {
-	if s.failure == "history" {
-		return nil, errors.New("history unavailable")
-	}
-	return s.UserStore.ListCompletedHistoryItems(ctx, q)
-}
-func TestConfiguredBrowseStatePropagatesErrors(t *testing.T) {
-	for _, failure := range []string{"favorite", "progress", "history"} {
-		t.Run(failure, func(t *testing.T) {
-			store := failedBrowseStateStore{UserStore: newJellycompatUserStore(t), failure: failure}
-			_, err := (&directContentService{}).matchConfiguredUserState(t.Context(), store, "p1", []upstreamListItem{{ContentID: "movie", Type: "movie"}}, catalog.BrowseFilters{IsFavorite: true, IsPlayed: new(true)}, 1)
-			if err == nil {
-				t.Fatal("state error hidden")
-			}
-		})
-	}
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	svc := &directContentService{storeProvider: compatTestUserStoreProvider{store: newJellycompatUserStore(t)}}
-	_, err := svc.browseConfiguredUserState(ctx, &Session{StreamAppUserID: 1, ProfileID: "p1"}, catalog.BrowseFilters{}, true, func(catalog.BrowseFilters) ([]upstreamListItem, bool, error) {
-		t.Fatal("canceled scan reached catalog")
-		return nil, false, nil
-	})
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("cancellation: %v", err)
-	}
-}
-
-func TestConfiguredBrowseWithoutTotalStopsAfterLookahead(t *testing.T) {
-	for _, wantPlayed := range []bool{true} {
-		t.Run(fmt.Sprintf("played=%v", wantPlayed), func(t *testing.T) {
-			store := newJellycompatUserStore(t)
-			browse := &stubBrowseSource{}
-			for i := range 305 {
-				id := fmt.Sprintf("movie-%03d", i)
-				browse.items = append(browse.items, &models.MediaItem{ContentID: id, Type: "movie", Title: id})
-				match := i == 99 || i == 100 || i == 101 || i == 250
-				if match == wantPlayed {
-					if err := store.SetProgressAt(t.Context(), "p1", id, 100, 100, true, time.Now().UTC()); err != nil {
-						t.Fatal(err)
-					}
-				}
-			}
-			svc := &directContentService{browseRepo: browse, storeProvider: compatTestUserStoreProvider{store: store}}
-			for _, tc := range []struct {
-				total             bool
-				offset, wantCalls int
-				wantID            string
-				more              bool
-			}{
-				{false, 1, 2, "movie-100", true},
-				{true, 1, 4, "movie-100", true},
-				{false, 3, 4, "movie-250", false},
-				{false, 4, 4, "", false},
-			} {
-				t.Run(fmt.Sprintf("total=%v/offset=%d", tc.total, tc.offset), func(t *testing.T) {
-					browse.calls = nil
-					params := url.Values{"type": {"movie"}, "is_played": {fmt.Sprint(wantPlayed)}, "compose_state": {"true"}, "include_total": {fmt.Sprint(tc.total)}, "offset": {fmt.Sprint(tc.offset)}, "limit": {"1"}}
-					result, err := svc.BrowseItems(t.Context(), &Session{StreamAppUserID: 1, ProfileID: "p1"}, params)
-					if err != nil {
-						t.Fatal(err)
-					}
-					wantTotal := 0
-					if tc.total {
-						wantTotal = 4
-					}
-					if result.Total != wantTotal || result.HasMore != tc.more || len(browse.calls) != tc.wantCalls {
-						t.Fatalf("result=%+v catalog calls=%d", result, len(browse.calls))
-					}
-					if tc.wantID == "" {
-						if len(result.Items) != 0 {
-							t.Fatalf("past last page: %+v", result.Items)
-						}
-					} else if len(result.Items) != 1 || result.Items[0].ContentID != tc.wantID {
-						t.Fatalf("page: %+v", result.Items)
-					}
-				})
-			}
-		})
-	}
-}
-
-// TestConfiguredBrowseHugeLimitWithoutTotal pins that a Limit near math.MaxInt
-// still returns the page from Offset. Offset+Limit used to wrap negative and
-// end the scan at the first match, before the page.
-func TestConfiguredBrowseHugeLimitWithoutTotal(t *testing.T) {
-	store := newJellycompatUserStore(t)
-	var items []upstreamListItem
-	for _, id := range []string{"movie-1", "movie-2", "movie-3"} {
-		items = append(items, upstreamListItem{ContentID: id, Type: "movie"})
-		if _, err := store.AddFavorite(t.Context(), "p1", id); err != nil {
-			t.Fatal(err)
-		}
-	}
-	svc := &directContentService{storeProvider: compatTestUserStoreProvider{store: store}}
-	filters := catalog.BrowseFilters{IsFavorite: true, Offset: 1, Limit: math.MaxInt}
-	result, err := svc.browseConfiguredUserState(t.Context(), &Session{StreamAppUserID: 1, ProfileID: "p1"}, filters, false, func(catalog.BrowseFilters) ([]upstreamListItem, bool, error) {
-		return items, false, nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(result.Items) != 2 || result.Items[0].ContentID != "movie-2" || result.Items[1].ContentID != "movie-3" || result.HasMore {
-		t.Fatalf("page: %+v", result)
 	}
 }

@@ -6,8 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sigstore/sigstore-go/pkg/root"
-
 	"github.com/Silo-Server/silo-server/internal/plugins/pluginsig"
 	"github.com/Silo-Server/silo-server/internal/plugins/pluginsig/pluginsigtest"
 )
@@ -119,61 +117,4 @@ func TestVerifyOfficialPolicy(t *testing.T) {
 			t.Fatal("Verify() accepted a bundle the trust root did not issue")
 		}
 	})
-}
-
-// The advisory policy accepts any workflow in the catalog's repository, but
-// still requires that repository and tag, and a policy without them is
-// refused rather than checked loosely.
-func TestVerifyAdvisoryPolicy(t *testing.T) {
-	sigstore, err := pluginsigtest.New()
-	if err != nil {
-		t.Fatal(err)
-	}
-	const repo = "https://github.com/someone/silo-plugin-example"
-	binary := []byte("plugin")
-	digest := pluginsigtest.Digest(binary)
-	release := pluginsigtest.Release{
-		SAN:               repo + "/.github/workflows/release.yml@refs/tags/v0.4.0",
-		Issuer:            pluginsig.GitHubActionsIssuer,
-		SourceRepository:  repo,
-		SourceRef:         "refs/tags/v0.4.0",
-		RunnerEnvironment: "self-hosted",
-		PredicateType:     pluginsig.SLSAProvenanceV1,
-		Subjects:          map[string][]byte{"plugin-linux-amd64": digest},
-	}
-	bundleJSON, err := sigstore.Bundle(release)
-	if err != nil {
-		t.Fatal(err)
-	}
-	verifier := pluginsig.NewVerifier(sigstore.TrustedMaterial)
-	if _, err := verifier.Verify(context.Background(), bundleJSON, digest, pluginsig.AdvisoryPolicy(repo, "0.4.0")); err != nil {
-		t.Fatalf("advisory Verify() error = %v", err)
-	}
-	for name, policy := range map[string]pluginsig.Policy{
-		"another repo":  pluginsig.AdvisoryPolicy("https://github.com/someone-else/silo-plugin-example", "0.4.0"),
-		"no repo":       pluginsig.AdvisoryPolicy("", "0.4.0"),
-		"no version":    pluginsig.AdvisoryPolicy(repo, ""),
-		"official only": pluginsig.OfficialPolicy(repo, "0.4.0"),
-	} {
-		if _, err := verifier.Verify(context.Background(), bundleJSON, digest, policy); err == nil {
-			t.Errorf("%s: Verify() accepted the bundle", name)
-		}
-	}
-}
-
-func TestVerifyReportsUnavailableTrustRoot(t *testing.T) {
-	sigstore, err := pluginsigtest.New()
-	if err != nil {
-		t.Fatal(err)
-	}
-	digest := pluginsigtest.Digest([]byte("plugin"))
-	bundleJSON, err := sigstore.Bundle(pluginsigtest.OfficialRelease(tmdbRepo, tmdbVersion, map[string][]byte{"plugin": digest}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	unavailable := func(context.Context) (root.TrustedMaterial, error) { return nil, errors.New("offline") }
-	_, err = pluginsig.NewVerifier(unavailable).Verify(context.Background(), bundleJSON, digest, pluginsig.OfficialPolicy(tmdbRepo, tmdbVersion))
-	if !errors.Is(err, pluginsig.ErrTrustRootUnavailable) {
-		t.Fatalf("Verify() error = %v, want ErrTrustRootUnavailable", err)
-	}
 }

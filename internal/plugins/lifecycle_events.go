@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/cache"
+	"github.com/Silo-Server/silo-server/internal/pace"
 	"github.com/Silo-Server/silo-server/internal/pluginhost"
 )
 
@@ -98,7 +99,7 @@ func (s *Service) FollowLifecycleChanges(ctx context.Context, bus cache.EventBus
 	}
 	follower.enqueue(PluginsChangedEvent{})
 	go func() {
-		ticker := time.NewTicker(poll)
+		ticker := pace.NewTicker(poll)
 		defer ticker.Stop()
 		for {
 			select {

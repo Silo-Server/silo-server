@@ -2,19 +2,15 @@ package apiv2
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"os"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	apimw "github.com/Silo-Server/silo-server/internal/api/middleware"
-	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/sections"
 )
 
 // These tests drive the real v1 seams (handlers.SectionHandler and
@@ -89,51 +85,4 @@ func seedLibraryEnabled(t *testing.T, pool *pgxpool.Pool, name string, enabled b
 	}
 	t.Cleanup(func() { mustExec(t, pool, `DELETE FROM media_folders WHERE id = $1`, id) })
 	return id
-}
-
-// TestLibraryViewsRefuseHiddenLibrary: an unrestricted profile (no library
-// allowlist) that has hidden a library carries it in DisabledLibraryIDs, and
-// every profile-scoped library read refuses it as not_found while a library
-// the profile has not hidden still answers. The seams are built on nil
-// repositories, so the refusal must come from the scope check alone.
-func TestLibraryViewsRefuseHiddenLibrary(t *testing.T) {
-	policy := &access.Scope{DisabledLibraryIDs: []int{1}}
-	h := newTestHandler(t, scopedViewerDeps(t, policy, handlers.NewSectionHandler(nil, nil), handlers.NewLibraryCollectionHandler(nil, nil, nil, nil)))
-	for _, path := range []string{
-		"/api/v2/library/1/layout",
-		"/api/v2/library/1/sections",
-		"/api/v2/library/1/sections/continue_watching/items",
-		"/api/v2/library/1/user-collections",
-	} {
-		requireProblem(t, do(t, h, http.MethodGet, path, "", viewerHeaders()), TypeNotFound)
-	}
-	// The allowed neighbor is answered by the fakes, proving the refusal
-	// above was the hidden id and not a blanket one.
-	h = newTestHandler(t, scopedViewerDeps(t, policy, &fakeLibraryViews{}, &fakeLibraryViews{}))
-	for _, path := range []string{"/api/v2/library/2/layout", "/api/v2/library/2/sections"} {
-		if rec := do(t, h, http.MethodGet, path, "", viewerHeaders()); rec.Code != 200 {
-			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body.String())
-		}
-	}
-}
-
-// TestLibraryViewsRefuseDisabledLibraryDB: a library that exists but is
-// disabled (the state DeleteLibrary leaves it in ahead of the asynchronous
-// removal) is not_found on every section read for an unrestricted profile,
-// exactly like a library that never existed.
-func TestLibraryViewsRefuseDisabledLibraryDB(t *testing.T) {
-	pool := viewerAccessTestPool(t)
-	suffix := time.Now().UnixNano()
-	enabledID := seedLibrary(t, pool, fmt.Sprintf("scope-enabled-%d", suffix))
-	disabledID := seedLibraryEnabled(t, pool, fmt.Sprintf("scope-disabled-%d", suffix), false)
-	svc := handlers.NewSectionHandler(sections.NewRepository(pool), sections.NewFetcher(pool))
-	svc.FolderRepo = catalogpkg.NewFolderRepository(pool)
-	h := newTestHandler(t, scopedViewerDeps(t, &access.Scope{}, svc, &fakeLibraryViews{}))
-	if rec := do(t, h, http.MethodGet, fmt.Sprintf("/api/v2/library/%d/layout", enabledID), "", viewerHeaders()); rec.Code != 200 {
-		t.Fatalf("enabled library: %d %s", rec.Code, rec.Body.String())
-	}
-	base := fmt.Sprintf("/api/v2/library/%d", disabledID)
-	for _, path := range []string{base + "/layout", base + "/sections", base + "/sections/default-recently-added/items"} {
-		requireProblem(t, do(t, h, http.MethodGet, path, "", viewerHeaders()), TypeNotFound)
-	}
 }

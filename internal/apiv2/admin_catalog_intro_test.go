@@ -5,26 +5,20 @@ import (
 )
 
 type fakeAdminIntro struct {
-	calls                    int
-	id, action, kind, status string
-	err                      error
+	calls            int
+	id, action, kind string
+	err              error
 }
 
 func (f *fakeAdminIntro) RedetectItemMarkers(_ context.Context, id, kind string) (string, error) {
 	f.calls++
 	f.id, f.kind = id, kind
-	if f.status != "" {
-		return f.status, f.err
-	}
 	return "queued", f.err
 }
 
 func (f *fakeAdminIntro) RefreshEpisodeMarkers(_ context.Context, id, action string) (string, error) {
 	f.calls++
 	f.id, f.action = id, action
-	if f.status != "" {
-		return f.status, f.err
-	}
 	return "queued", f.err
 }
 func adminCatalogIntroFixtureCases() []fixtureCase {

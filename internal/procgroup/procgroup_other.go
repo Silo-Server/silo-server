@@ -14,3 +14,6 @@ func sysProcAttr() *syscall.SysProcAttr { return nil }
 func Kill(cmd *exec.Cmd) error {
 	return cmd.Process.Kill()
 }
+
+// Renice does nothing without Unix process groups.
+func Renice(*exec.Cmd, int) error { return nil }

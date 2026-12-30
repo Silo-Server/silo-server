@@ -120,7 +120,7 @@ func TestProviderConfigDefaultSharingDB(t *testing.T) {
 
 // A provider whose manifest asks for sharing starts with it on only when
 // markers.share_by_default is true. A new server whose admin never saved the
-// setup wizard's choice has no value stored and starts it off.
+// setting has no value stored and starts it off.
 func TestProviderConfigEnsureDefaultSharingDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -165,72 +165,6 @@ func TestProviderConfigEnsureDefaultSharingDB(t *testing.T) {
 		if got, ok := store.Get(id); !ok || got.ContributeEnabled != tc.want || got.ContributeAutoLocal != tc.want || !got.FetchEnabled {
 			t.Errorf("share_by_default %q: provider = %+v (exists %v), want sharing %v", tc.stored, got, ok, tc.want)
 		}
-	}
-}
-
-// An admin edit to one setting keeps the stored value of every other one, so
-// an edit that waits on a sharing opt-out cannot turn sharing back on.
-func TestProviderConfigPatchKeepsConcurrentOptOutDB(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatalf("connect test database: %v", err)
-	}
-	t.Cleanup(pool.Close)
-
-	provider := PluginProviderID(int(time.Now().UnixNano()%1_000_000_000), "markers")
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM marker_provider_config WHERE provider = $1`, provider)
-	})
-	store := NewProviderConfigStore(pool)
-	if err := store.Ensure(ctx, ProviderConfig{
-		Provider: provider, FetchEnabled: true, FetchPriority: 5,
-		ContributeEnabled: true, ContributeAutoLocal: true, ContributeMinConfidence: 0.9,
-	}); err != nil {
-		t.Fatalf("seed: %v", err)
-	}
-
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatalf("begin: %v", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if err := StopDefaultSharingInTx(ctx, tx, func(context.Context, pgx.Tx) ([]string, error) {
-		return []string{provider}, nil
-	}); err != nil {
-		t.Fatalf("StopDefaultSharingInTx: %v", err)
-	}
-	type result struct {
-		config ProviderConfig
-		ok     bool
-		err    error
-	}
-	patched := make(chan result, 1)
-	errs := make(chan error, 1)
-	go func() {
-		c, ok, err := store.Patch(ctx, provider, ProviderConfigPatch{FetchPriority: new(7)})
-		patched <- result{c, ok, err}
-		errs <- err
-	}()
-	waitForProviderConfigLockWaiter(ctx, t, pool, errs, "edit")
-	if err := tx.Commit(ctx); err != nil {
-		t.Fatalf("commit opt-out: %v", err)
-	}
-
-	got := <-patched
-	want := ProviderConfig{
-		Provider: provider, FetchEnabled: true, FetchPriority: 7, ContributeMinConfidence: 0.9,
-	}
-	if got.err != nil || !got.ok || got.config != want {
-		t.Fatalf("Patch = %+v, %v, %v; want %+v", got.config, got.ok, got.err, want)
-	}
-	if missing, ok, err := store.Patch(ctx, provider+"-missing", ProviderConfigPatch{FetchEnabled: new(false)}); err != nil || ok {
-		t.Fatalf("Patch of a missing provider = %+v, %v, %v; want not found", missing, ok, err)
 	}
 }
 

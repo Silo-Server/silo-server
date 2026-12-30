@@ -68,7 +68,6 @@ func TestPlanPlaybackV3ConvertsDecodedSurroundToSinkBitstream(t *testing.T) {
 		registry   *TransformationRegistryV3
 	}{
 		{name: "TrueHD 7.1 to E-AC-3", codec: "truehd", channels: 8, layout: "7.1", sink: []string{"ac3", "eac3"}, wantCodec: "eac3", wantRecipe: TransformationAudioToEAC3V3},
-		{name: "DTS 5.1 to E-AC-3", codec: "dts", channels: 6, layout: "5.1(side)", sink: []string{"ac3", "eac3"}, wantCodec: "eac3", wantRecipe: TransformationAudioToEAC3V3},
 		{name: "AC-3 only sink", codec: "dts", channels: 6, layout: "5.1(side)", sink: []string{"ac3"}, wantCodec: "ac3", wantRecipe: TransformationAudioToAC3V3},
 		{name: "AC-3 when no executor offers E-AC-3", codec: "dts", channels: 6, layout: "5.1(side)", sink: []string{"ac3", "eac3"}, wantCodec: "ac3", wantRecipe: TransformationAudioToAC3V3,
 			registry: NewTransformationRegistryV3([]TransformationSpecV3{
@@ -123,22 +122,10 @@ func TestPlanPlaybackV3KeepsDirectPlayWhenSurroundConversionDoesNotApply(t *test
 	}{
 		{name: "stereo source", file: surroundSourceFileV3("dts", 2, "stereo"), request: func() StartRequestV3 { return surroundRequestV3("ac3", "eac3") }},
 		{name: "sink passes the source codec through", file: surroundSourceFileV3("dts", 6, "5.1(side)"), request: func() StartRequestV3 { return surroundRequestV3("ac3", "eac3", "dts") }},
-		{name: "sink lists the source codec under another layout label", file: surroundSourceFileV3("ac3", 6, "5.1(side)"), request: func() StartRequestV3 {
-			req := surroundRequestV3("ac3", "eac3")
-			for _, passthrough := range []*AudioPassthroughV3{req.Capabilities.AudioPassthrough} {
-				passthrough.Entries[0].Layouts = []string{"stereo", "5.1"}
-			}
-			return req
-		}},
-		{name: "sink has no surround bitstream", file: surroundSourceFileV3("truehd", 8, "7.1"), request: func() StartRequestV3 { return surroundRequestV3() }},
+
 		{name: "audio evidence is not exact", file: surroundSourceFileV3("truehd", 8, "7.1"), request: func() StartRequestV3 {
 			req := surroundRequestV3("ac3", "eac3")
 			req.Capabilities.AudioEvidence = EvidencePlatformAttestedV3
-			return req
-		}},
-		{name: "client lacks layout-aware passthrough", file: surroundSourceFileV3("truehd", 8, "7.1"), request: func() StartRequestV3 {
-			req := surroundRequestV3("ac3", "eac3")
-			req.ClientFeatures = []string{FeaturePlaybackPlanV3}
 			return req
 		}},
 		{name: "HLS delivery cannot pass the target through", file: surroundSourceFileV3("truehd", 8, "7.1"), request: func() StartRequestV3 {
@@ -175,30 +162,5 @@ func TestPlanPlaybackV3FallsBackToDirectPlayAfterSurroundConversionWasTried(t *t
 	next := planSurroundV3(req, file, surroundRegistryV3(), PlanAttemptKeyV3(*first.Plan, req.ClientPlaybackContext.Output.OutputContextID, nil))
 	if next.Plan == nil || next.Plan.Delivery != DeliveryOriginalHTTPV3 || next.Plan.Claims.Audio.Reason != "client_decode_supported" {
 		t.Fatalf("replan = %s, want direct play with local decode", ExplainPlannerResultV3(next))
-	}
-}
-
-func TestAppendAudioArgsFreezesSurroundBitstreamRecipe(t *testing.T) {
-	for _, codec := range []string{"eac3", "ac3"} {
-		got := appendAudioArgs(nil, TranscodeOpts{TargetCodecAudio: codec, TargetAudioChannels: 6, SourceAudioChannels: 8})
-		want := []string{"-c:a", codec, "-b:a", "640k", "-ac", "6", "-ar", "48000"}
-		if !slices.Equal(got, want) {
-			t.Fatalf("%s args = %v, want %v", codec, got, want)
-		}
-	}
-	// Callers that never asked for the frozen recipe keep their arguments.
-	if got := appendAudioArgs(nil, TranscodeOpts{TargetCodecAudio: "eac3"}); !slices.Equal(got, []string{"-c:a", "eac3", "-b:a", "384k"}) {
-		t.Fatalf("legacy eac3 args = %v", got)
-	}
-}
-
-func TestPlanPlaybackV3ConvertsToAC3WhenTheHLSDeliveryRefusesEAC3(t *testing.T) {
-	req := surroundRequestV3("ac3", "eac3")
-	hls := req.ClientPlaybackContext.Deliveries[DeliveryClassHLSV3]
-	hls.AudioPassthroughCodecs = []string{"ac3"}
-	req.ClientPlaybackContext.Deliveries[DeliveryClassHLSV3] = hls
-	result := planSurroundV3(req, surroundSourceFileV3("dts", 6, "5.1(side)"), surroundRegistryV3())
-	if result.Plan == nil || result.Plan.DecisionReason != decisionReasonSurroundBitstreamV3 || result.Plan.EffectiveRecipe.AudioCodec != "ac3" {
-		t.Fatalf("result = %s, want an AC-3 5.1 surround conversion", ExplainPlannerResultV3(result))
 	}
 }

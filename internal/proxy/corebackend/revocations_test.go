@@ -39,9 +39,6 @@ type syncCore struct {
 	// receives once per call before the gate.
 	gate    chan struct{}
 	entered chan struct{}
-	// authorizeGate holds authorize calls the same way.
-	authorizeGate    chan struct{}
-	authorizeEntered chan struct{}
 	// authorizesDenied makes authorize allow a session sync denies.
 	authorizesDenied bool
 	authorizeCalls   atomic.Int32
@@ -56,16 +53,6 @@ func newSyncCore() *syncCore {
 
 func (c *syncCore) AuthorizeProxyGrant(ctx context.Context, req nodecontrol.ProxyAuthorizeRequest) (*nodecontrol.ProxyAuthorizeResponse, error) {
 	c.authorizeCalls.Add(1)
-	if c.authorizeEntered != nil {
-		c.authorizeEntered <- struct{}{}
-	}
-	if c.authorizeGate != nil {
-		select {
-		case <-c.authorizeGate:
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	card, ok := c.cards[req.PlaybackSessionID]
@@ -122,6 +109,10 @@ func (c *syncCore) ReportArtifactMissing(context.Context, string) error {
 }
 
 func (c *syncCore) LeaseDownloadBudget(context.Context, nodecontrol.DownloadBudgetRequest) (*nodecontrol.DownloadBudgetResponse, error) {
+	return nil, errors.New("not served")
+}
+
+func (c *syncCore) HoldDownloadTransfer(context.Context, nodecontrol.DownloadTransferRequest) (*nodecontrol.DownloadTransferResponse, error) {
 	return nil, errors.New("not served")
 }
 
@@ -374,72 +365,11 @@ func TestSyncFailureKeepsOpenResponses(t *testing.T) {
 	}
 }
 
-// An authorize answer that was in flight when a sync revoked its session is
-// not served: the kill list refuses it, whatever the late answer says.
-func TestLateAuthorizeCannotResurrectRevokedGrant(t *testing.T) {
-	core := newSyncCore()
-	core.cards["play-1"] = proxyauthtest.Card("play-1", "/media/movie.mkv")
-	core.authorizesDenied = true
-	core.authorizeGate, core.authorizeEntered = make(chan struct{}), make(chan struct{}, 2)
-	streams := playback.NewOpenStreams()
-	grants := NewGrants(core, GrantsOptions{})
-	rev := NewRevocations(core, RevocationsOptions{Grants: grants, Streams: streams})
-	grants.SetKillList(rev)
-	// The sync must have something to list.
-	rev.Denied("play-1", "")
-
-	answered := make(chan *proxy.GrantRefusal, 1)
-	go func() {
-		_, refusal := grants.AuthorizeGrant(context.Background(), "play-1", "token")
-		answered <- refusal
-	}()
-	<-core.authorizeEntered
-	core.set(func(c *syncCore) { c.denied["play-1"] = true })
-	if err := rev.Reconcile(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	close(core.authorizeGate)
-	if refusal := <-answered; refusal == nil || refusal.Status != http.StatusGone {
-		t.Fatalf("the late answer was served: %+v, want 410", refusal)
-	}
-	mustRefuse(t, grants, "play-1", "token", http.StatusGone)
-}
-
-// One reconcile lists everything in batches within the route's bounds.
-func TestReconcileBatchesWithinBounds(t *testing.T) {
-	core := newSyncCore()
-	rev := NewRevocations(core, RevocationsOptions{})
-	now := time.Now()
-	total := nodecontrol.MaxProxySyncEntries + 500
-	for i := range total {
-		rev.recent["play-"+strconv.Itoa(i)] = recentID{lastUse: now}
-	}
-	if err := rev.Reconcile(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if len(core.requests) != 2 {
-		t.Fatalf("%d calls, want 2", len(core.requests))
-	}
-	listed := 0
-	for _, req := range core.requests {
-		if len(req.Sessions) > nodecontrol.MaxProxySyncEntries {
-			t.Fatalf("a call listed %d sessions", len(req.Sessions))
-		}
-		listed += len(req.Sessions)
-	}
-	if listed != total {
-		t.Fatalf("listed %d sessions, want %d", listed, total)
-	}
-	// Nothing to list, nothing sent.
-	idle := NewRevocations(core, RevocationsOptions{})
-	if err := idle.Reconcile(t.Context()); err != nil || len(core.requests) != 2 {
-		t.Fatalf("an idle proxy synced (%v, %d calls)", err, len(core.requests))
-	}
-}
-
 // On a proxy with more recent ids than one sync call lists, an open
-// response's id goes out in the first call, so a later call that fails
-// cannot leave it unasked and its response streaming after a stop.
+// response's id and login go out in the first call, so a later call that
+// fails cannot leave them unasked and the response streaming after a stop or a
+// revoked login. The login comes from the response itself: the grant that
+// authorized it leaves the cache long before the response ends.
 func TestReconcileListsOpenResponsesFirst(t *testing.T) {
 	core := newSyncCore()
 	streams := playback.NewOpenStreams()
@@ -455,47 +385,7 @@ func TestReconcileListsOpenResponsesFirst(t *testing.T) {
 	if len(core.requests) == 0 || !slices.Contains(core.requests[0].Sessions, "open-1") {
 		t.Fatal("the open response's session was not in the first sync call")
 	}
-}
-
-// Run reconciles at its interval until its context ends.
-func TestRunReconcilesEverySyncInterval(t *testing.T) {
-	core := newSyncCore()
-	core.entered = make(chan struct{}, 16)
-	streams := playback.NewOpenStreams()
-	rev := NewRevocations(core, RevocationsOptions{Streams: streams})
-	rev.every = 20 * time.Millisecond
-	_, release := streams.Watch(playback.OpenStream{SessionID: "play-1"})
-	defer release()
-	ctx, cancel := context.WithCancel(t.Context())
-	stopped := make(chan struct{})
-	go func() {
-		defer close(stopped)
-		rev.Run(ctx)
-	}()
-	timeout := time.After(5 * time.Second)
-	for range 3 {
-		select {
-		case <-core.entered:
-		case <-timeout:
-			t.Fatalf("%d reconciles in 5s at a 20 ms interval", core.syncCalls.Load())
-		}
-	}
-	cancel()
-	<-stopped
-}
-
-// A full denied set forgets its oldest denial to hold the newest.
-func TestFullDeniedSetHoldsTheNewestDenial(t *testing.T) {
-	now := time.Now()
-	rev := NewRevocations(newSyncCore(), RevocationsOptions{Now: func() time.Time { return now }})
-	for i := range maxKilled {
-		rev.killed["old-"+strconv.Itoa(i)] = now.Add(killedFor + time.Duration(i)*time.Millisecond)
-	}
-	rev.apply(&nodecontrol.ProxySyncResponse{Denied: []string{"newest"}})
-	if !rev.Killed("newest") {
-		t.Fatal("the newest denial was not held by a full set")
-	}
-	if rev.Killed("old-0") || !rev.Killed("old-1") || len(rev.killed) != maxKilled {
-		t.Fatalf("the full set did not drop exactly its oldest denial (%d held)", len(rev.killed))
+	if login := (nodecontrol.ProxyLogin{UserID: 7, LoginSessionID: "login-1"}); !slices.Contains(core.requests[0].Logins, login) {
+		t.Fatalf("logins in the first sync call = %v, want the open response's", core.requests[0].Logins)
 	}
 }

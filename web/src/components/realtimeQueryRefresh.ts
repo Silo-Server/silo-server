@@ -8,6 +8,7 @@ export function createRealtimeQueryRefreshScheduler(
   queryClient: QueryClient,
   authorityActive: () => boolean,
   allowRefetch: (queryKey: QueryKey) => boolean,
+  windowMs: number = REFRESH_WINDOW_MS,
 ) {
   const pending = new Map<string, QueryKey>();
   let timer: number | undefined;
@@ -25,7 +26,7 @@ export function createRealtimeQueryRefreshScheduler(
       timer = window.setTimeout(() => {
         timer = undefined;
         flush();
-      }, REFRESH_WINDOW_MS);
+      }, windowMs);
     };
     void Promise.all(
       queries.map(([hash, queryKey]) => {

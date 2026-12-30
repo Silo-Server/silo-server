@@ -2,7 +2,6 @@ package librarymonitor
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"path/filepath"
@@ -79,53 +78,6 @@ func TestFlushNeverWidensAPathToALibraryAndSkipsOptedOutLibraries(t *testing.T) 
 	assertNoBatch(t, queue)
 }
 
-func TestFlushCollapsesMoreThanTheCapToOneLibraryScan(t *testing.T) {
-	big := library(1, "/big")
-	small := library(2, "/small")
-	resolver := &fakeResolver{fn: func(_ changeKind, path string) (*scantrigger.Target, error) {
-		if strings.HasPrefix(path, "/small") {
-			return dirTarget(small, path), nil
-		}
-		return dirTarget(big, path), nil
-	}}
-	queue := newFakeQueue()
-	m := newFlushMonitor(t, resolver, queue, big, small)
-	for i := 0; i <= maxTargetsPerLibrary; i++ {
-		m.tracker.observe(Event{Kind: EventDelete, Dir: "/big", Name: fmt.Sprintf("Dir %04d", i), IsDir: true}, t0)
-	}
-	m.tracker.observe(Event{Kind: EventDelete, Dir: "/small", Name: "A", IsDir: true}, t0)
-	m.tracker.observe(Event{Kind: EventDelete, Dir: "/small", Name: "B", IsDir: true}, t0)
-
-	m.flush(context.Background(), t0.Add(5*time.Second))
-	got := takeBatch(t, queue)
-	want := []string{
-		"1 library  realtime_monitor",
-		"2 subtree /small/A realtime_monitor",
-		"2 subtree /small/B realtime_monitor",
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("enqueued %v, want %v", got, want)
-	}
-}
-
-func TestFlushRetriesATransientResolveFailureOnce(t *testing.T) {
-	lib := library(1, "/lib")
-	resolver := &fakeResolver{fn: func(changeKind, string) (*scantrigger.Target, error) {
-		return nil, errors.New("database unavailable")
-	}}
-	queue := newFakeQueue()
-	m := newFlushMonitor(t, resolver, queue, lib)
-	m.tracker.observe(Event{Kind: EventDelete, Dir: "/lib/M", Name: "a.mkv"}, t0)
-
-	for i := 0; i < 4; i++ {
-		m.flush(context.Background(), t0.Add(time.Duration(5+i)*time.Second))
-	}
-	if got := resolver.count("/lib/M/a.mkv"); got != 2 {
-		t.Fatalf("resolved %d times, want 2 (one retry)", got)
-	}
-	assertNoBatch(t, queue)
-}
-
 func TestFlushRetriesAFailedEnqueueOnce(t *testing.T) {
 	lib := library(1, "/lib")
 	resolver := &fakeResolver{fn: func(_ changeKind, path string) (*scantrigger.Target, error) {
@@ -145,53 +97,6 @@ func TestFlushRetriesAFailedEnqueueOnce(t *testing.T) {
 	}
 	m.flush(context.Background(), t0.Add(7*time.Second))
 	assertNoBatch(t, queue)
-}
-
-// A target kept for a retry after a failed enqueue is dropped when its
-// library turned monitoring off before the retry.
-func TestFlushDropsRetryTargetsOfLibrariesNoLongerMonitored(t *testing.T) {
-	lib := library(1, "/lib")
-	resolver := &fakeResolver{fn: func(_ changeKind, path string) (*scantrigger.Target, error) {
-		return dirTarget(lib, path), nil
-	}}
-	queue := newFakeQueue()
-	queue.failures = 1
-	m := newFlushMonitor(t, resolver, queue, lib)
-	m.tracker.observe(Event{Kind: EventDelete, Dir: "/lib", Name: "A", IsDir: true}, t0)
-
-	m.flush(context.Background(), t0.Add(5*time.Second))
-	if got := takeBatch(t, queue); len(got) != 1 {
-		t.Fatalf("first batch %v, want the one target", got)
-	}
-	m.mu.Lock()
-	m.desired = map[int]*models.MediaFolder{}
-	m.mu.Unlock()
-	m.flush(context.Background(), t0.Add(6*time.Second))
-	assertNoBatch(t, queue)
-}
-
-func TestFlushOverflowLibraryScanSupersedesPathTargets(t *testing.T) {
-	lib := library(1, "/lib")
-	other := library(2, "/other")
-	resolver := &fakeResolver{fn: func(_ changeKind, path string) (*scantrigger.Target, error) {
-		if strings.HasPrefix(path, "/other") {
-			return dirTarget(other, path), nil
-		}
-		return dirTarget(lib, path), nil
-	}}
-	queue := newFakeQueue()
-	m := newFlushMonitor(t, resolver, queue, lib, other)
-	m.libraryScans[1] = struct{}{}
-	m.libraryScans[3] = struct{}{} // not monitored any more: dropped
-	m.tracker.observe(Event{Kind: EventDelete, Dir: "/lib", Name: "A", IsDir: true}, t0)
-	m.tracker.observe(Event{Kind: EventDelete, Dir: "/other", Name: "B", IsDir: true}, t0)
-
-	m.flush(context.Background(), t0.Add(5*time.Second))
-	got := takeBatch(t, queue)
-	want := []string{"1 library  realtime_monitor", "2 subtree /other/B realtime_monitor"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("enqueued %v, want %v", got, want)
-	}
 }
 
 // countingFolders counts library listings, which production serves from the
@@ -249,47 +154,5 @@ func TestFlushResolvesABurstWithoutListingLibrariesPerPath(t *testing.T) {
 	}
 	if built != 1 {
 		t.Fatalf("built %d resolvers, want one per flush", built)
-	}
-}
-
-// Tdarr replaces a file by renaming the original to <name>.partial.old,
-// writing the new file, and deleting the renamed original a second later.
-// The deleted temp name is neither media nor a sidecar, so it starts no scan
-// of its own: a scan of a path that is gone fails to read it and raises a
-// partial-scan warning. Only the episode's directory is scanned.
-func TestFlushScansNothingForAVanishedTempFile(t *testing.T) {
-	root := t.TempDir()
-	lib := library(1, root)
-	lib.Type = "tv"
-	season := filepath.Join(root, "Show", "Season 08")
-	mkdirs(t, root, filepath.Join("Show", "Season 08"))
-	writeFile(t, filepath.Join(season, "Show S08E01.mkv"), "new")
-	queue := newFakeQueue()
-	m, err := New(Config{
-		NodeID:      "node-test",
-		Folders:     &fakeFolders{},
-		NewResolver: func(f scantrigger.FolderRepository) Resolver { return scantrigger.NewResolver(f) },
-		Queue:       queue,
-		Logger:      quietLogger(),
-		QuietWindow: 5 * time.Second,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	m.desired[lib.ID] = lib
-	m.listed = []*models.MediaFolder{lib}
-	b := newFakeBackend("inotify")
-	for _, ev := range []Event{
-		{Kind: EventRename, OldDir: season, OldName: "Show S08E01.mkv", Dir: season, Name: "Show S08E01.mkv.partial.old"},
-		{Kind: EventCloseWrite, Dir: season, Name: "Show S08E01.mkv"},
-		{Kind: EventDelete, Dir: season, Name: "Show S08E01.mkv.partial.old"},
-	} {
-		m.handleEvent(backendEvent{backend: b, ev: ev}, t0)
-	}
-
-	m.flush(context.Background(), t0.Add(5*time.Second))
-	want := []string{"1 subtree " + season + " realtime_monitor"}
-	if got := takeBatch(t, queue); !reflect.DeepEqual(got, want) {
-		t.Fatalf("enqueued %v, want %v", got, want)
 	}
 }

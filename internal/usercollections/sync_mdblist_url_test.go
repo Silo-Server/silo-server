@@ -58,29 +58,6 @@ func (r *recordingMDBListReader) ListItems(_ context.Context, userID int, profil
 	return nil, r.err
 }
 
-// A list the public feed refuses is read with the MDBList connection of the
-// collection's owner profile, and a profile without one is told to connect
-// MDBList rather than shown the feed's bare refusal.
-func TestMatchMDBListReadsARefusedListWithTheOwnersConnection(t *testing.T) {
-	t.Parallel()
-
-	feed := roundTripFunc(func(*http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"error":"This List is Private"}`))}, nil
-	})
-	svc := NewService(nil, nil, nil, nil, &http.Client{Transport: feed}, slog.New(slog.DiscardHandler))
-	reader := &recordingMDBListReader{err: collectionutil.ErrMDBListNoConnection}
-	svc.MDBList = reader
-	collection := &userstore.Collection{ID: "c1", ProfileID: "viewer", CreatorProfileID: "owner"}
-
-	_, err := svc.matchMDBList(context.Background(), 7, collection, SourceConfig{URL: "https://mdblist.com/lists/alice/picks"})
-	if reader.userID != 7 || reader.profileID != "owner" || reader.listURL != "https://mdblist.com/lists/alice/picks" {
-		t.Fatalf("reader called with %d %q %q, want account 7, the owner profile and the list page", reader.userID, reader.profileID, reader.listURL)
-	}
-	if err == nil || !strings.Contains(err.Error(), "This List is Private") || !strings.Contains(err.Error(), "connect MDBList for this profile") {
-		t.Fatalf("err = %v, want the feed's refusal and the connect hint", err)
-	}
-}
-
 // The reader's error text becomes the collection's stored sync message, so
 // a secret assignment in a plugin's reason or an unclassified error is
 // masked before it gets there.

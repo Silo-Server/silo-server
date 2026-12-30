@@ -1,0 +1,12 @@
+# The scrobble sweep reports a play to a watch provider only once it has ended.
+# If these fail, a server restart marks unfinished titles watched, ends plays
+# that are still running, or loses or doubles a finished play.
+./internal/watchsync TestListEndedScrobblesDB
+./internal/watchsync TestScrobbleSweepDeliversAFinishedPlayDB
+./internal/watchsync TestScrobbleSweepFollowsAMovedViewingDB
+./internal/watchsync TestScrobbleSweepKeepsAPartyPlaysDateDB
+./internal/watchsync TestScrobbleSweepKeepsThePlaysDateDB
+./internal/watchsync TestScrobbleSweepRunsOnOneServerDB
+./internal/watchsync TestScrobbleSweepSendsTwoMissedPlaysOfATitleDB
+./internal/watchsync TestScrobbleSweepSkipsAPlayRepeatedMeanwhileDB
+./internal/watchsync TestScrobbleSweepWaitsForAnotherPlayDB

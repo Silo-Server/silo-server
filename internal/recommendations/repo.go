@@ -17,7 +17,9 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/database/readtx"
 	"github.com/Silo-Server/silo-server/internal/embeddingvectors"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 func ensureCanonicalDimensions(vec []float32) ([]float32, error) {
@@ -80,22 +82,57 @@ watched_activity AS (
 
 // recentCompletedItemIDsQuery lists a profile's most recently completed
 // titles that are still in the catalog and of the media types bound at $4
-// (recommendableMediaTypes). Progress outlives a deleted item, and an episode
+// (recommendableMediaTypes), as found in its latest $5 completions, or in all
+// of them when $5 is NULL. Progress outlives a deleted item, and an episode
 // of a deleted series no longer rolls up to it, so a dead ID would otherwise
-// take an anchor's place; a finished book is passed over the same way.
-var recentCompletedItemIDsQuery = fmt.Sprintf(`
-	WITH %s
-	SELECT item_id
-	FROM   watched_activity
-	WHERE  user_id = $1 AND profile_id = $2 AND completed = true
-	  AND  EXISTS (
-		SELECT 1 FROM media_items mi
-		WHERE  mi.content_id = watched_activity.item_id AND mi.type = ANY($4)
-	  )
-	GROUP  BY item_id
-	ORDER  BY MAX(updated_at) DESC, item_id ASC
-	LIMIT  $3
-`, watchedActivityCTE)
+// take an anchor's place. Finished books are of no such type and not read.
+//
+// Each row also tells whether these were all the completions, and whether the
+// title was completed after the oldest of them, which fixes its place whatever
+// the older ones hold. A profile with no such title gets one row without one.
+const recentCompletedItemIDsQuery = `
+	WITH recent AS MATERIALIZED (
+		SELECT media_item_id, updated_at
+		FROM   user_watch_progress
+		WHERE  user_id = $1 AND profile_id = $2 AND completed = true
+		ORDER  BY updated_at DESC, media_item_id DESC
+		LIMIT  $5
+	), titles AS (
+		SELECT COALESCE(e.series_id, recent.media_item_id) AS item_id,
+		       MAX(recent.updated_at) AS completed_at
+		FROM   recent
+		LEFT JOIN episodes e ON e.content_id = recent.media_item_id
+		WHERE  NOT EXISTS (
+			SELECT 1
+			FROM   user_history_hidden_items hhi
+			WHERE  hhi.user_id = $1
+			  AND  hhi.profile_id = $2
+			  AND  hhi.media_item_id = recent.media_item_id
+			  AND  recent.updated_at <= hhi.hidden_before
+		)
+		GROUP  BY 1
+	)
+	SELECT latest.item_id,
+	       COALESCE(span.completions < $5, true),
+	       COALESCE(latest.completed_at > span.oldest, false)
+	FROM   (SELECT COUNT(*) AS completions, MIN(updated_at) AS oldest FROM recent) span
+	LEFT JOIN LATERAL (
+		SELECT item_id, completed_at
+		FROM   titles
+		WHERE  EXISTS (
+			SELECT 1 FROM media_items mi
+			WHERE  mi.content_id = titles.item_id AND mi.type = ANY($4)
+		)
+		ORDER  BY completed_at DESC, item_id ASC
+		LIMIT  $3
+	) latest ON true
+	ORDER  BY latest.completed_at DESC, latest.item_id ASC
+`
+
+// recentCompletionsPerTitle is how many of a profile's latest completions
+// GetRecentCompletedItemIDs reads for each title it wants before it reads all
+// of them: a series is one title however many of its episodes were watched.
+const recentCompletionsPerTitle = 50
 
 // recommendableMediaTypes are the media types every recommendation row
 // offers: the personal rows (For You, the cluster rows and type supplements,
@@ -156,6 +193,7 @@ const (
 type Repo struct {
 	pool        *pgxpool.Pool
 	titleCounts *titleCountCache
+	keywords    *keywordCounts
 	topGenre    topGenreCache
 	tasteSeed   *catalog.IDListCache
 }
@@ -165,6 +203,7 @@ func NewRepo(pool *pgxpool.Pool) *Repo {
 	return &Repo{
 		pool:        pool,
 		titleCounts: newTitleCountCache(),
+		keywords:    &keywordCounts{},
 		tasteSeed:   catalog.NewIDListCache(5*time.Minute, 128*tasteSeedPoolSize),
 	}
 }
@@ -243,6 +282,20 @@ func (r *Repo) UpsertEmbeddings(ctx context.Context, model string, writes []Embe
 		return nil
 	}
 	batch := &pgx.Batch{}
+	// pgvector stores the canonical dimensions even for shorter models.
+	// LZ4 reaches the padded tail where pglz often stops at the dense
+	// prefix. Scope the preference to this transaction, so the schema
+	// and backups still work on PostgreSQL builds without LZ4.
+	for _, w := range writes {
+		if len(w.Embedding) < CanonicalEmbeddingDimensions {
+			batch.Queue(`DO $$ BEGIN
+				SET LOCAL default_toast_compression = 'lz4';
+			EXCEPTION WHEN invalid_parameter_value OR feature_not_supported THEN
+				NULL;
+			END $$`)
+			break
+		}
+	}
 	ids := make([]string, 0, len(writes))
 	for _, w := range writes {
 		padded, err := ensureCanonicalDimensions(w.Embedding)
@@ -393,7 +446,7 @@ func (r *Repo) ThemeNeighbors(ctx context.Context, seedIDs []string, limit int, 
 	conditions := []string{excludeEmbeddingIDsCondition, "mi.type IN ('movie', 'series')"}
 	args := []any{centroid, seedIDs, limit}
 	argIdx := len(args) + 1
-	catalog.ApplyLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
+	catalog.ApplyListedLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
 	catalog.ApplyMaturityLimits("mi", filter, &conditions, &args, &argIdx)
 	query := fmt.Sprintf(`
 			SELECT e.media_item_id,
@@ -454,18 +507,18 @@ func (r *Repo) FindSimilar(ctx context.Context, embedding []float32, excludeIDs 
 // CandidateDetails is what ranking reads about a candidate: the title, year,
 // type and genres validation and the genre cap compare, the embedding MMR and
 // the aversion compare candidates by, when it was added for the recency
-// boost, and its quality rating for the quality prior. Embedding is nil for
+// boost, and its quality rating for the quality prior. Embedding is empty for
 // an item without one, and Quality for one without a quality rating (see
 // qualityRatingSQL). Studios are not read.
 type CandidateDetails struct {
 	Meta      ItemMetadata
-	Embedding []float32
+	embedding candidateVector
 	AddedAt   time.Time
 	Quality   *float64
 }
 
 // candidateDetailColumns selects, over media_items mi and
-// media_item_embeddings e, the columns candidateDetailDest scans, named as
+// media_item_embeddings e, the columns scanCandidateDetails scans, named as
 // candidateDetailNames lists them.
 const candidateDetailColumns = `mi.title AS title, COALESCE(mi.year, 0) AS year, mi.genres AS genres, mi.type AS type,
 	       mi.created_at AS created_at, ` + qualityRatingSQL + ` AS quality, e.embedding::halfvec AS embedding`
@@ -474,16 +527,30 @@ const candidateDetailColumns = `mi.title AS title, COALESCE(mi.year, 0) AS year,
 // query over a subquery that selected them.
 const candidateDetailNames = `title, year, genres, type, created_at, quality, embedding`
 
-// candidateDetailDest returns the scan destinations of
-// candidateDetailColumns, which finish fills d from once the row is scanned.
-func candidateDetailDest(d *CandidateDetails) (dest []any, finish func()) {
+// scanCandidateDetails reads the metadata and the trailing halfvec column.
+// A nil scan destination leaves the binary value in pgx's row buffer. Text
+// results still use pgvector's normal scanner.
+func scanCandidateDetails(rows pgx.Rows, d *CandidateDetails, prefix ...any) error {
+	fields := rows.FieldDescriptions()
+	last := len(fields) - 1
 	var vec *pgvector.HalfVector
-	finish = func() {
-		if vec != nil {
-			d.Embedding = vec.Slice()
-		}
+	var dest any
+	if fields[last].Format != pgx.BinaryFormatCode {
+		dest = &vec
 	}
-	return []any{&d.Meta.Title, &d.Meta.Year, &d.Meta.Genres, &d.Meta.Type, &d.AddedAt, &d.Quality, &vec}, finish
+	if err := rows.Scan(append(prefix, &d.Meta.Title, &d.Meta.Year, &d.Meta.Genres, &d.Meta.Type, &d.AddedAt, &d.Quality, dest)...); err != nil {
+		return err
+	}
+	if dest == nil {
+		v, err := decodeCandidateVector(rows.RawValues()[last])
+		if err != nil {
+			return err
+		}
+		d.embedding = v
+	} else if vec != nil {
+		d.embedding = floatVector(vec.Slice())
+	}
+	return nil
 }
 
 // SimilarCandidate is a FindSimilarCandidates result.
@@ -513,7 +580,7 @@ func (r *Repo) findSimilar(ctx context.Context, embedding []float32, excludeIDs 
 	}
 	args := []any{pgvector.NewHalfVector(embedding), excludeIDs, limit, mediaType}
 	argIdx := len(args) + 1
-	catalog.ApplyLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
+	catalog.ApplyListedLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
 	catalog.ApplyMaturityLimits("mi", filter, &conditions, &args, &argIdx)
 	details := ""
 	if withDetails {
@@ -546,18 +613,16 @@ func (r *Repo) findSimilar(ctx context.Context, embedding []float32, excludeIDs 
 		for rows.Next() {
 			var item SimilarCandidate
 			var distance float64
-			dest := []any{&item.MediaItemID, &distance}
-			finish := func() {}
+			var scanErr error
 			if withDetails {
-				var detailDest []any
-				detailDest, finish = candidateDetailDest(&item.Details)
-				dest = append(dest, detailDest...)
+				scanErr = scanCandidateDetails(rows, &item.Details, &item.MediaItemID, &distance)
+			} else {
+				scanErr = rows.Scan(&item.MediaItemID, &distance)
 			}
-			if err := rows.Scan(dest...); err != nil {
-				return fmt.Errorf("scanning similar item: %w", err)
+			if scanErr != nil {
+				return fmt.Errorf("scanning similar item: %w", scanErr)
 			}
 			item.Score = 1 - distance
-			finish()
 			items = append(items, item)
 		}
 		if err := rows.Err(); err != nil {
@@ -592,14 +657,34 @@ func (r *Repo) GetCandidateDetails(ctx context.Context, itemIDs []string) (map[s
 	for rows.Next() {
 		var id string
 		var d CandidateDetails
-		dest, finish := candidateDetailDest(&d)
-		if err := rows.Scan(append([]any{&id}, dest...)...); err != nil {
+		if err := scanCandidateDetails(rows, &d, &id); err != nil {
 			return nil, fmt.Errorf("scan candidate details: %w", err)
 		}
-		finish()
 		result[id] = d
 	}
 	return result, rows.Err()
+}
+
+// TopDirectors returns up to limit names credited as director on the most of
+// itemIDs, most titles first, ties by name. Two people of one name count as
+// one, since only the name is shown.
+func (r *Repo) TopDirectors(ctx context.Context, itemIDs []string, limit int) ([]string, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT p.name
+		FROM   item_people ip
+		JOIN   people p ON p.id = ip.person_id
+		WHERE  ip.content_id = ANY($1) AND ip.kind = $2
+		GROUP  BY p.name
+		ORDER  BY COUNT(DISTINCT ip.content_id) DESC, p.name
+		LIMIT  $3`, itemIDs, models.PersonKindDirector, limit)
+	if err != nil {
+		return nil, fmt.Errorf("top directors: %w", err)
+	}
+	names, err := pgx.AppendRows([]string{}, rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("top directors: %w", err)
+	}
+	return names, nil
 }
 
 // FindTasteProfileCandidates returns full-library discover candidates for a
@@ -690,7 +775,7 @@ func (r *Repo) findTasteProfileCandidates(
 			return []ScoredItem{}, map[string]CandidateDetails{}, nil
 		}
 	}
-	catalog.ApplyLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
+	catalog.ApplyListedLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
 
 	catalog.ApplyMaturityLimits("mi", filter, &conditions, &args, &argIdx)
 
@@ -737,16 +822,15 @@ func (r *Repo) findTasteProfileCandidates(
 			item := ScoredItem{Reason: "taste_profile_match"}
 			var distance float64
 			var d CandidateDetails
-			dest, finish := []any{&item.MediaItemID, &distance, &d.Meta.Genres}, func() {}
+			var scanErr error
 			if withDetails {
-				var detailDest []any
-				detailDest, finish = candidateDetailDest(&d)
-				dest = append(dest[:2], detailDest...)
+				scanErr = scanCandidateDetails(rows, &d, &item.MediaItemID, &distance)
+			} else {
+				scanErr = rows.Scan(&item.MediaItemID, &distance, &d.Meta.Genres)
 			}
-			if err := rows.Scan(dest...); err != nil {
-				return fmt.Errorf("scan taste profile candidate: %w", err)
+			if scanErr != nil {
+				return fmt.Errorf("scan taste profile candidate: %w", scanErr)
 			}
-			finish()
 			item.Score = 1 - distance
 			items = append(items, item)
 			details[item.MediaItemID] = d
@@ -1005,25 +1089,31 @@ func (r *Repo) Now(ctx context.Context) (time.Time, error) {
 	return now, nil
 }
 
-// UpsertTasteProfile stores or updates a user's precomputed taste profile.
+// UpsertTasteProfile stores or updates a user's precomputed taste profile: its
+// vector and the terms ranked beside it.
 // updatedAt is when the refresh that built it started reading signals, so a
 // stale mark written after that stays newer than the profile.
-func (r *Repo) UpsertTasteProfile(ctx context.Context, userID int, profileID string, embedding []float32, signalCounts map[string]int, maxContentRating string, updatedAt time.Time) error {
+func (r *Repo) UpsertTasteProfile(ctx context.Context, userID int, profileID string, embedding []float32, terms tasteTerms, signalCounts map[string]int, maxContentRating string, updatedAt time.Time) error {
 	countsJSON, err := json.Marshal(signalCounts)
 	if err != nil {
 		return fmt.Errorf("marshaling signal counts: %w", err)
 	}
+	termsJSON, err := json.Marshal(terms)
+	if err != nil {
+		return fmt.Errorf("marshaling taste terms: %w", err)
+	}
 
 	_, err = r.pool.Exec(ctx, `
 		INSERT INTO user_taste_profiles
-			(user_id, profile_id, embedding, signal_counts, max_content_rating, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6)
+			(user_id, profile_id, embedding, signal_counts, max_content_rating, updated_at, taste_terms)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		ON CONFLICT (user_id, profile_id) DO UPDATE
 			SET embedding          = EXCLUDED.embedding,
+			    taste_terms        = EXCLUDED.taste_terms,
 			    signal_counts      = EXCLUDED.signal_counts,
 			    max_content_rating = EXCLUDED.max_content_rating,
 			    updated_at         = EXCLUDED.updated_at
-	`, userID, profileID, pgvector.NewVector(embedding), countsJSON, maxContentRating, updatedAt)
+	`, userID, profileID, pgvector.NewVector(embedding), countsJSON, maxContentRating, updatedAt, termsJSON)
 	if err != nil {
 		return fmt.Errorf("upsert taste profile for user %d profile %s: %w", userID, profileID, err)
 	}
@@ -1036,6 +1126,7 @@ func (r *Repo) UpsertTasteProfile(ctx context.Context, userID int, profileID str
 const clearTasteVectorQuery = `
 		UPDATE user_taste_profiles
 		SET    embedding          = NULL,
+		       taste_terms        = DEFAULT,
 		       signal_counts      = $3,
 		       max_content_rating = $4,
 		       updated_at         = $5
@@ -1049,6 +1140,7 @@ const createClearedTasteProfileQuery = `
 		VALUES ($1, $2, NULL, $3, $4, $5)
 		ON CONFLICT (user_id, profile_id) DO UPDATE
 			SET embedding          = NULL,
+			    taste_terms        = DEFAULT,
 			    signal_counts      = EXCLUDED.signal_counts,
 			    max_content_rating = EXCLUDED.max_content_rating,
 			    updated_at         = EXCLUDED.updated_at`
@@ -1241,6 +1333,17 @@ const getRecommendationCacheQuery = `
 		  AND  expires_at     > NOW()
 		  AND  `
 
+// listRecommendationCacheQuery is getRecommendationCacheQuery for several rec
+// types at once.
+const listRecommendationCacheQuery = `
+		SELECT rec_type, items
+		FROM   recommendation_cache
+		WHERE  profile_id     = $1
+		  AND  rec_type       = ANY($2)
+		  AND  source_item_id = ''
+		  AND  expires_at     > NOW()
+		  AND  `
+
 // recommendationCacheLookup builds the read for one cache row. Global rows are
 // matched with user_id IS NULL and account rows with user_id = $4; both keep
 // the identity index usable, which IS NOT DISTINCT FROM would not.
@@ -1343,6 +1446,43 @@ func (r *Repo) GetRecommendationCache(ctx context.Context, userID int, profileID
 		return nil, fmt.Errorf("unmarshaling cached items: %w", err)
 	}
 	return items, nil
+}
+
+// ListRecommendationCache retrieves a profile's cached rows of recTypes that
+// have no source item, or the global ones when userID is GlobalCacheUserID,
+// keyed by rec type. A row that was never cached, or has expired, is missing
+// from the map; one cached empty holds an empty list.
+func (r *Repo) ListRecommendationCache(ctx context.Context, userID int, profileID string, recTypes []string) (map[string][]ScoredItem, error) {
+	query, args := listRecommendationCacheQuery, []any{profileID, recTypes}
+	if userID == GlobalCacheUserID {
+		query += "user_id IS NULL"
+	} else {
+		query += "user_id = $3"
+		args = append(args, userID)
+	}
+	rows, err := r.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list recommendation cache: %w", err)
+	}
+	defer rows.Close()
+
+	cached := make(map[string][]ScoredItem, len(recTypes))
+	for rows.Next() {
+		var recType string
+		var itemsJSON []byte
+		if err := rows.Scan(&recType, &itemsJSON); err != nil {
+			return nil, fmt.Errorf("scan recommendation cache: %w", err)
+		}
+		var items []ScoredItem
+		if err := json.Unmarshal(itemsJSON, &items); err != nil {
+			return nil, fmt.Errorf("unmarshaling cached items: %w", err)
+		}
+		cached[recType] = items
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate recommendation cache: %w", err)
+	}
+	return cached, nil
 }
 
 // listCachedGenreSamplersQuery reads the global (user_id NULL) genre samplers.
@@ -1894,41 +2034,65 @@ func (r *Repo) ResolveCanonicalContentRefs(ctx context.Context, contentIDs []str
 	return result, rows.Err()
 }
 
-// GetWatchProgressForUser returns all watch progress entries for a user/profile.
-func (r *Repo) GetWatchProgressForUser(ctx context.Context, userID int, profileID string) ([]WatchProgressRow, error) {
-	rows, err := r.pool.Query(ctx, `
-		SELECT media_item_id, position_seconds, duration_seconds, completed, updated_at
-		FROM   user_watch_progress
-		WHERE  user_id = $1 AND profile_id = $2
-		  AND  NOT EXISTS (
-			SELECT 1
-			FROM   user_history_hidden_items hhi
-			WHERE  hhi.user_id = user_watch_progress.user_id
-			  AND  hhi.profile_id = user_watch_progress.profile_id
-			  AND  hhi.media_item_id = user_watch_progress.media_item_id
-			  AND  user_watch_progress.updated_at <= hhi.hidden_before
-		  )`,
-		userID, profileID)
-	if err != nil {
-		return nil, fmt.Errorf("get watch progress: %w", err)
-	}
-	defer rows.Close()
-
-	var result []WatchProgressRow
-	for rows.Next() {
-		var wp WatchProgressRow
-		if err := rows.Scan(&wp.MediaItemID, &wp.PositionSeconds, &wp.DurationSeconds, &wp.Completed, &wp.UpdatedAt); err != nil {
-			return nil, fmt.Errorf("scan watch progress: %w", err)
+// EachWatchProgressPage calls page with every watch progress entry of a
+// user/profile, in media item ID order, up to watchProgressPageSize at a time:
+// an imported history can hold hundreds of thousands. page must not keep the
+// slice, which the next page reuses.
+func (r *Repo) EachWatchProgressPage(ctx context.Context, userID int, profileID string, page func([]WatchProgressRow) error) error {
+	var buf []WatchProgressRow
+	after := ""
+	for {
+		rows, err := r.pool.Query(ctx, `
+			SELECT media_item_id, position_seconds, duration_seconds, completed, updated_at
+			FROM   user_watch_progress
+			WHERE  user_id = $1 AND profile_id = $2 AND media_item_id > $3
+			  AND  NOT EXISTS (
+				SELECT 1
+				FROM   user_history_hidden_items hhi
+				WHERE  hhi.user_id = user_watch_progress.user_id
+				  AND  hhi.profile_id = user_watch_progress.profile_id
+				  AND  hhi.media_item_id = user_watch_progress.media_item_id
+				  AND  user_watch_progress.updated_at <= hhi.hidden_before
+			  )
+			ORDER  BY media_item_id
+			LIMIT  $4`,
+			userID, profileID, after, watchProgressPageSize)
+		if err != nil {
+			return fmt.Errorf("get watch progress: %w", err)
 		}
-		result = append(result, wp)
+		buf = buf[:0]
+		for rows.Next() {
+			var wp WatchProgressRow
+			if err := rows.Scan(&wp.MediaItemID, &wp.PositionSeconds, &wp.DurationSeconds, &wp.Completed, &wp.UpdatedAt); err != nil {
+				rows.Close()
+				return fmt.Errorf("scan watch progress: %w", err)
+			}
+			buf = append(buf, wp)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("get watch progress: %w", err)
+		}
+		if len(buf) > 0 {
+			if err := page(buf); err != nil {
+				return err
+			}
+			after = buf[len(buf)-1].MediaItemID
+		}
+		if len(buf) < watchProgressPageSize {
+			return nil
+		}
 	}
-	return result, rows.Err()
 }
+
+// watchProgressPageSize is the most progress rows EachWatchProgressPage reads
+// at once. A variable so a test can lower it.
+var watchProgressPageSize = 5000
 
 // ebookReaderProgressForUserQuery maps ebook reader progress onto the
 // WatchProgressRow shape (progress as position with duration 1). Rows hidden
 // via user_history_hidden_items are excluded with the same semantics as
-// GetWatchProgressForUser: hidden when updated_at <= hidden_before, visible
+// EachWatchProgressPage: hidden when updated_at <= hidden_before, visible
 // again once new reading activity lands after hidden_before.
 var ebookReaderProgressForUserQuery = fmt.Sprintf(`
 	SELECT content_id,
@@ -2078,7 +2242,7 @@ func (r *Repo) GetPopularItems(ctx context.Context, days, minAccounts, limit int
 		GROUP  BY wa.item_id
 		HAVING COUNT(DISTINCT wa.user_id) >= $2
 		ORDER  BY accounts DESC, MAX(wa.updated_at) DESC, wa.item_id
-		LIMIT  $3`, watchedActivityCTE, recommendationItemEligibilityWhereClause("mi"))
+		LIMIT  $3`, watchedActivityCTE, listedRecommendationEligibility())
 	rows, err := r.pool.Query(ctx, query, days, minAccounts, limit, recommendableMediaTypes)
 	if err != nil {
 		return nil, fmt.Errorf("get popular items: %w", err)
@@ -2097,6 +2261,12 @@ func (r *Repo) GetPopularItems(ctx context.Context, days, minAccounts, limit int
 		items = append(items, item)
 	}
 	return items, rows.Err()
+}
+
+// Global rows apply their limit before any viewer-specific filtering.
+// A title kept for history must not displace a title still in a library.
+func listedRecommendationEligibility() string {
+	return recommendationItemEligibilityWhereClause("mi") + " AND " + catalog.InSomeLibraryWhere("mi.content_id")
 }
 
 // recommendableItemConditions are the predicates every non-personal row
@@ -2143,7 +2313,7 @@ func recentlyAddedQuery(conditions []string, limitArg int) string {
 // Added row (see recentlyAddedQuery): those added in the last days days when
 // days is positive, else any. It is not access-filtered.
 func (r *Repo) GetRecentlyAddedItems(ctx context.Context, days, limit int) ([]ScoredItem, error) {
-	var conditions []string
+	conditions := []string{catalog.InSomeLibraryWhere("mi.content_id")}
 	args := []any{recommendableMediaTypes}
 	if days > 0 {
 		conditions = append(conditions, addedAtSQL+" > NOW() - make_interval(days => $2)")
@@ -2287,7 +2457,7 @@ func appendAccessConditions(filter catalog.AccessFilter, conditions *[]string, a
 		*args = append(*args, filter.AllowedContentIDs)
 		*argIdx++
 	}
-	catalog.ApplyLibraryAccessFilter("mi.content_id", filter, conditions, args, argIdx)
+	catalog.ApplyListedLibraryAccessFilter("mi.content_id", filter, conditions, args, argIdx)
 	catalog.ApplyMaturityLimits("mi", filter, conditions, args, argIdx)
 }
 
@@ -2341,7 +2511,7 @@ func (r *Repo) TopGenre(ctx context.Context) (string, error) {
 // server nobody has watched anything on yet, genres rank by how many titles
 // they hold, then by name. Episodes are resolved to their parent series.
 func (r *Repo) GetTopGenres(ctx context.Context, limit int) ([]string, error) {
-	eligible := strings.Join(recommendableItemConditions(), " AND ")
+	eligible := listedRecommendationEligibility() + " AND mi.type = ANY($1)"
 	query := fmt.Sprintf(`
 		WITH %s,
 		catalog_genres AS (
@@ -2404,7 +2574,7 @@ func (r *Repo) GetGenreSamplerItems(ctx context.Context, genre string, limit int
 		          COALESCE(c.accounts, 0) DESC,
 		          mi.year DESC NULLS LAST,
 		          mi.content_id
-		LIMIT  $2`, watchedActivityCTE, catalogRatingSQL, recommendationItemEligibilityWhereClause("mi"), catalogRatingOrderSQL)
+		LIMIT  $2`, watchedActivityCTE, catalogRatingSQL, listedRecommendationEligibility(), catalogRatingOrderSQL)
 	rows, err := r.pool.Query(ctx, query, genre, limit, crowdMinAccounts, recommendableMediaTypes)
 	if err != nil {
 		return nil, fmt.Errorf("get genre sampler items: %w", err)
@@ -2488,7 +2658,7 @@ func (r *Repo) filterItemIDs(ctx context.Context, itemIDs []string, filter catal
 	if filter.AllowedLibraryIDs != nil && len(filter.AllowedLibraryIDs) == 0 {
 		return map[string]struct{}{}, nil
 	}
-	catalog.ApplyLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
+	catalog.ApplyListedLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
 
 	// The maturity limits and ExcludedMediaTypes, which a surface such as
 	// Jellyfin compatibility sets to keep types it does not serve out of
@@ -2542,7 +2712,7 @@ func (r *Repo) PresentMediaTypes(ctx context.Context, mediaTypes []string, filte
 	}
 	args := []any{mediaTypes}
 	argIdx := 2
-	catalog.ApplyLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
+	catalog.ApplyListedLibraryAccessFilter("mi.content_id", filter, &conditions, &args, &argIdx)
 	catalog.ApplyMaturityLimits("mi", filter, &conditions, &args, &argIdx)
 
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(presentMediaTypesQuery, strings.Join(conditions, " AND ")), args...)
@@ -2677,6 +2847,87 @@ func (r *Repo) GetWatchedItemIDSet(ctx context.Context, userID int, profileID st
 	return scoredItemIDSet(ids), nil
 }
 
+// cachedRowExclusions checks the profile's progress, favorites, ratings and
+// Not interested marks for cached recommendations. For a short history, use
+// the profile's own IDs. Otherwise look up the candidates and their current
+// episodes by (user, profile, item). This avoids both joining years of plays
+// to the episode catalog and expanding hundreds of series for a new viewer.
+func (r *Repo) cachedRowExclusions(ctx context.Context, userID int, profileID string, ids []string, excludeRated bool) (map[string]struct{}, error) {
+	const query = `,
+		marked AS NOT MATERIALIZED (
+			SELECT media_item_id FROM user_favorites
+			WHERE user_id = $1 AND profile_id = $2
+			UNION ALL
+			SELECT media_item_id FROM user_ratings
+			WHERE $4 AND user_id = $1 AND profile_id = $2
+		), probe AS MATERIALIZED (
+			-- Any order would do. This one keeps the reads on the primary keys:
+			-- a scan of a table can pass everyone else's rows first.
+			(SELECT media_item_id FROM user_watch_progress WHERE user_id = $1 AND profile_id = $2
+			ORDER BY media_item_id LIMIT $5::int + 1)
+			UNION ALL
+			(SELECT media_item_id FROM marked ORDER BY media_item_id LIMIT $5::int + 1)
+			LIMIT $5::int + 1
+		), leaves AS MATERIALIZED (
+			SELECT unnest($3::text[]) AS id
+			UNION ALL
+			SELECT media_item_id FROM probe WHERE (SELECT count(*) FROM probe) <= $5
+			UNION ALL
+			-- A long history: read each candidate series' marks by its episode
+			-- ID range, and look up the few IDs outside it
+			-- (idx_episodes_series_unanchored_id). Listing the series' episodes
+			-- instead costs their number, which is thousands for a daily show.
+			SELECT leaf.id
+			FROM (SELECT DISTINCT unnest($3::text[]) AS id) series
+			CROSS JOIN LATERAL (
+				SELECT ('episode-' || substr(series.id, 8) || '-') COLLATE "C" AS lo,
+				       ('episode-' || substr(series.id, 8) || '.') COLLATE "C" AS hi
+			) k
+			CROSS JOIN LATERAL (
+				SELECT media_item_id AS id FROM user_watch_progress
+				WHERE user_id = $1 AND profile_id = $2 AND media_item_id >= k.lo AND media_item_id < k.hi
+				UNION ALL
+				SELECT media_item_id FROM user_favorites
+				WHERE user_id = $1 AND profile_id = $2 AND media_item_id >= k.lo AND media_item_id < k.hi
+				UNION ALL
+				SELECT media_item_id FROM user_ratings
+				WHERE $4 AND user_id = $1 AND profile_id = $2 AND media_item_id >= k.lo AND media_item_id < k.hi
+				UNION ALL
+				SELECT e.content_id FROM episodes e
+				WHERE e.series_id = series.id
+				  AND NOT starts_with(e.content_id, 'episode-' || substr(e.series_id, 8) || '-')
+				OFFSET 0
+			) leaf
+			WHERE (SELECT count(*) FROM probe) > $5
+		)
+		SELECT item_id FROM watched_activity
+		WHERE user_id = $1 AND profile_id = $2
+		  AND leaf_item_id = ANY(ARRAY(SELECT id FROM leaves))
+		UNION
+		-- Look up each mark's series alone. As a join, a few hundred marks
+		-- make PostgreSQL read every episode in the catalog.
+		SELECT COALESCE((SELECT e.series_id FROM episodes e WHERE e.content_id = m.media_item_id), m.media_item_id)
+		FROM marked m
+		WHERE m.media_item_id = ANY(ARRAY(SELECT id FROM leaves))
+		UNION
+		SELECT media_item_id FROM user_not_interested
+		WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ANY($3)`
+	// A plan for this profile's values can expect one row from a history the
+	// statistics do not cover yet, as after a large import. Every index on
+	// the profile then costs the same, and one that reads its whole history
+	// can win. The generic plan expects an average profile.
+	var excluded []string
+	err := readtx.Query(ctx, r.pool, "WITH "+watchedActivityCTE+query, []any{userID, profileID, ids, excludeRated, signalPageSize}, func(rows pgx.Rows) error {
+		var err error
+		excluded, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		return err
+	}, readtx.NoJIT, readtx.GenericPlan)
+	if err != nil {
+		return nil, fmt.Errorf("filter cached recommendation rows: %w", err)
+	}
+	return scoredItemIDSet(excluded), nil
+}
+
 // GetFavoriteItemIDs returns the content IDs a profile has favorited, as
 // stored: episodes are not resolved to their series.
 func (r *Repo) GetFavoriteItemIDs(ctx context.Context, userID int, profileID string) ([]string, error) {
@@ -2716,30 +2967,46 @@ func (r *Repo) GetNotInterestedMarks(ctx context.Context, userID int, profileID 
 }
 
 // GetRecentCompletedItemIDs returns the most recently completed canonical item
-// IDs of recommendableMediaTypes for a profile.
+// IDs of recommendableMediaTypes for a profile. The latest completions nearly
+// always hold them, so it reads the whole history only when they do not.
 func (r *Repo) GetRecentCompletedItemIDs(ctx context.Context, userID int, profileID string, limit int) ([]string, error) {
 	if limit <= 0 {
 		return []string{}, nil
 	}
+	ids, settled, err := r.recentCompletedItemIDs(ctx, userID, profileID, limit, new(limit*recentCompletionsPerTitle))
+	if err != nil || settled {
+		return ids, err
+	}
+	ids, _, err = r.recentCompletedItemIDs(ctx, userID, profileID, limit, nil)
+	return ids, err
+}
 
-	rows, err := r.pool.Query(ctx, recentCompletedItemIDsQuery, userID, profileID, limit, recommendableMediaTypes)
+// recentCompletedItemIDs runs recentCompletedItemIDsQuery over the latest
+// completions, or over all of them when completions is nil. settled reports
+// that reading more would not change the result.
+func (r *Repo) recentCompletedItemIDs(ctx context.Context, userID int, profileID string, limit int, completions *int) (ids []string, settled bool, err error) {
+	rows, err := r.pool.Query(ctx, recentCompletedItemIDsQuery, userID, profileID, limit, recommendableMediaTypes, completions)
 	if err != nil {
-		return nil, fmt.Errorf("get recent completed item IDs: %w", err)
+		return nil, false, fmt.Errorf("get recent completed item IDs: %w", err)
 	}
 	defer rows.Close()
 
-	ids := make([]string, 0, limit)
+	ids = make([]string, 0, limit)
+	var readAll, placed bool
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("scan recent completed item ID: %w", err)
+		var id *string
+		if err := rows.Scan(&id, &readAll, &placed); err != nil {
+			return nil, false, fmt.Errorf("scan recent completed item ID: %w", err)
 		}
-		ids = append(ids, id)
+		if id != nil {
+			ids = append(ids, *id)
+		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate recent completed item IDs: %w", err)
+		return nil, false, fmt.Errorf("iterate recent completed item IDs: %w", err)
 	}
-	return ids, nil
+	// The last title is the oldest, so the others are placed when it is.
+	return ids, readAll || (placed && len(ids) == limit), nil
 }
 
 func scoredItemIDSet(ids []string) map[string]struct{} {
@@ -2748,21 +3015,6 @@ func scoredItemIDSet(ids []string) map[string]struct{} {
 		set[id] = struct{}{}
 	}
 	return set
-}
-
-func excludeScoredItems(items []ScoredItem, excluded map[string]struct{}) []ScoredItem {
-	if len(items) == 0 || len(excluded) == 0 {
-		return items
-	}
-
-	filtered := make([]ScoredItem, 0, len(items))
-	for _, item := range items {
-		if _, ok := excluded[item.MediaItemID]; ok {
-			continue
-		}
-		filtered = append(filtered, item)
-	}
-	return filtered
 }
 
 // ItemLibraryIDs returns the libraries each of itemIDs is in, keyed by

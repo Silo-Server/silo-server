@@ -12,6 +12,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 )
 
 // ChangeEventName is the administrator event a managed download's change
@@ -33,7 +35,7 @@ const (
 const (
 	changeBatch         = 32
 	changeDrainInterval = 100 * time.Millisecond
-	changeIdlePoll      = time.Second
+	changePoll          = time.Second
 	// changeRetention drops changes nobody published for a day, such as
 	// those queued while no API server ran.
 	changeRetention = 24 * time.Hour
@@ -144,11 +146,16 @@ func (o *ChangeOutbox) Claim(ctx context.Context, limit int, interval, retention
 
 // RunChangePublisher hands each queued change to publish until ctx ends.
 // publish should fan the event out to every API server's sockets.
-func RunChangePublisher(ctx context.Context, outbox *ChangeOutbox, publish func(context.Context, ChangeEvent) error) {
+func RunChangePublisher(ctx context.Context, outbox *ChangeOutbox, queues *workpoll.Poller, publish func(context.Context, ChangeEvent) error) {
 	if outbox == nil || publish == nil {
 		return
 	}
-	timer := time.NewTimer(changeIdlePoll)
+	queued := queues.Watch(workpoll.Queue{
+		Name:    "download_changes",
+		HasWork: `EXISTS (SELECT 1 FROM download_change_events)`,
+		Every:   changePoll,
+	})
+	timer := time.NewTimer(changePoll)
 	defer timer.Stop()
 	// Each failure is logged once until the next success.
 	claimFailing, publishFailing := false, false
@@ -156,6 +163,7 @@ func RunChangePublisher(ctx context.Context, outbox *ChangeOutbox, publish func(
 		select {
 		case <-ctx.Done():
 			return
+		case <-queued.C:
 		case <-timer.C:
 		}
 		changes, more, err := outbox.Claim(ctx, changeBatch, changeDrainInterval, changeRetention)
@@ -181,7 +189,7 @@ func RunChangePublisher(ctx context.Context, outbox *ChangeOutbox, publish func(
 		if more {
 			timer.Reset(changeDrainInterval)
 		} else {
-			timer.Reset(changeIdlePoll)
+			timer.Reset(queued.Interval)
 		}
 	}
 }

@@ -15,7 +15,6 @@ import (
 // track identity with the canonical language — never the legacy table alone.
 type fakeAudioPreferences struct {
 	prefs map[string]userstore.AudioPreference
-	last  *userstore.AudioPreference
 	err   error
 }
 
@@ -31,24 +30,11 @@ func (f *fakeAudioPreferences) GetAudioPreferenceCanonical(_ context.Context, _ 
 }
 
 func (f *fakeAudioPreferences) SetAudioPreference(_ context.Context, _ int, pref userstore.AudioPreference) error {
-	f.last = &pref
-	if f.err != nil {
-		return f.err
-	}
-	if f.prefs == nil {
-		f.prefs = map[string]userstore.AudioPreference{}
-	}
-	pref.UpdatedAt = "2026-01-02T03:04:05Z"
-	f.prefs[pref.ProfileID+"/"+pref.SeriesID] = pref
-	return nil
+	panic("unused")
 }
 
 func (f *fakeAudioPreferences) DeleteAudioPreference(_ context.Context, _ int, profileID, seriesID string) error {
-	if f.err != nil {
-		return f.err
-	}
-	delete(f.prefs, profileID+"/"+seriesID)
-	return nil
+	panic("unused")
 }
 
 // fakeLibraryPlaybackPreferences keeps one profile's library overrides and
@@ -59,7 +45,6 @@ func (f *fakeAudioPreferences) DeleteAudioPreference(_ context.Context, _ int, p
 type fakeLibraryPlaybackPreferences struct {
 	known map[int]bool
 	prefs []userstore.LibraryPlaybackPreference
-	last  *handlers.LibraryPlaybackPrefPatch
 	err   error
 }
 
@@ -76,78 +61,15 @@ func (f *fakeLibraryPlaybackPreferences) ListLibraryPlaybackPreferencesCanonical
 	return out, nil
 }
 
-func (f *fakeLibraryPlaybackPreferences) library(libraryID int) error {
-	if !f.known[libraryID] {
-		return &handlers.APIError{Status: http.StatusNotFound, Code: "not_found", Message: "Library not found"}
-	}
-	return nil
-}
-
 // PatchLibraryPlaybackPreference records the patch and applies it to the
 // kept row the way the seam does: present members replace or clear their
 // override, a row left with none is removed.
 func (f *fakeLibraryPlaybackPreferences) PatchLibraryPlaybackPreference(_ context.Context, _ int, profileID string, libraryID int, patch handlers.LibraryPlaybackPrefPatch) error {
-	if err := f.library(libraryID); err != nil {
-		return err
-	}
-	f.last = &patch
-	if f.err != nil {
-		return f.err
-	}
-	idx := -1
-	for i := range f.prefs {
-		if f.prefs[i].ProfileID == profileID && f.prefs[i].LibraryID == libraryID {
-			idx = i
-		}
-	}
-	row := userstore.LibraryPlaybackPreference{ProfileID: profileID, LibraryID: libraryID}
-	if idx >= 0 {
-		row = f.prefs[idx]
-	}
-	apply := func(p handlers.PrefPatch[string], has *bool, value *string) {
-		if !p.Present {
-			return
-		}
-		*has, *value = p.Value != nil, ""
-		if p.Value != nil {
-			*value = *p.Value
-		}
-	}
-	apply(patch.AudioLanguage, &row.HasAudioLanguage, &row.AudioLanguage)
-	apply(patch.SubtitleLanguage, &row.HasSubtitleLanguage, &row.SubtitleLanguage)
-	apply(patch.SubtitleMode, &row.HasSubtitleMode, &row.SubtitleMode)
-	if p := patch.ShowForcedSubtitles; p.Present {
-		row.HasShowForcedSubtitles, row.ShowForcedSubtitles = p.Value != nil, p.Value != nil && *p.Value
-	}
-	if !row.HasAudioLanguage && !row.HasSubtitleLanguage && !row.HasSubtitleMode && !row.HasShowForcedSubtitles {
-		if idx >= 0 {
-			f.prefs = append(f.prefs[:idx], f.prefs[idx+1:]...)
-		}
-		return nil
-	}
-	if idx >= 0 {
-		f.prefs[idx] = row
-	} else {
-		f.prefs = append(f.prefs, row)
-	}
-	return nil
+	panic("unused")
 }
 
 func (f *fakeLibraryPlaybackPreferences) DeleteLibraryPlaybackPreference(_ context.Context, _ int, profileID string, libraryID int) error {
-	if err := f.library(libraryID); err != nil {
-		return err
-	}
-	if f.err != nil {
-		return f.err
-	}
-	kept := f.prefs[:0]
-	for _, p := range f.prefs {
-		if p.ProfileID != profileID || p.LibraryID != libraryID {
-			kept = append(kept, p)
-		}
-	}
-	f.prefs = kept
-	return nil
+	panic("unused")
 }
 
 func fixtureAudioPreference() userstore.AudioPreference {
@@ -173,7 +95,6 @@ func fixtureLibraryPlaybackPreferences() []userstore.LibraryPlaybackPreference {
 // language, mode and forced override — never the legacy table alone.
 type fakeSubtitlePreferences struct {
 	prefs map[string]userstore.SubtitlePreference
-	last  *userstore.SubtitlePreference
 	err   error
 }
 
@@ -189,28 +110,11 @@ func (f *fakeSubtitlePreferences) GetSubtitlePreferenceCanonical(_ context.Conte
 }
 
 func (f *fakeSubtitlePreferences) SetSubtitlePreferenceCanonical(_ context.Context, _ int, pref userstore.SubtitlePreference) error {
-	if f.err != nil {
-		return f.err
-	}
-	// The seam keeps a stored forced override when the write carries none.
-	if existing, ok := f.prefs[pref.ProfileID+"/"+pref.SeriesID]; ok && !pref.HasShowForcedSubtitles && existing.HasShowForcedSubtitles {
-		pref.ShowForcedSubtitles, pref.HasShowForcedSubtitles = existing.ShowForcedSubtitles, true
-	}
-	pref.UpdatedAt = "2026-01-02T03:04:05Z"
-	if f.prefs == nil {
-		f.prefs = map[string]userstore.SubtitlePreference{}
-	}
-	f.prefs[pref.ProfileID+"/"+pref.SeriesID] = pref
-	f.last = &pref
-	return nil
+	panic("unused")
 }
 
 func (f *fakeSubtitlePreferences) DeleteSubtitlePreference(_ context.Context, _ int, profileID, seriesID string) error {
-	if f.err != nil {
-		return f.err
-	}
-	delete(f.prefs, profileID+"/"+seriesID)
-	return nil
+	panic("unused")
 }
 
 func fixtureSubtitlePreference() userstore.SubtitlePreference {

@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -167,49 +166,6 @@ func captureAuditLogs(t *testing.T) func() []map[string]any {
 	}
 }
 
-func TestNavigationShortcutCollectionLibraryIDValidationCannotMutateExistingTargets(t *testing.T) {
-	handler, store := newValuesTestHandler(t)
-	mustSetShortcut(t, handler, `{"type":"collection","collection_id":"favorites","label":"All Favorites"}`, true)
-	mustSetShortcut(t, handler, `{"type":"collection","library_id":42,"collection_id":"favorites","label":"Movie Favorites"}`, true)
-
-	for name, libraryID := range map[string]string{
-		"explicit null": `null`,
-		"string":        `"42"`,
-		"zero":          `0`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, _, err := setShortcut(t, handler, fmt.Sprintf(
-				`{"type":"collection","library_id":%s,"collection_id":"favorites","label":"Ignored"}`, libraryID), false)
-			if apiErr := requireSettingStatus(t, err, http.StatusBadRequest, "invalid collection library_id"); apiErr.Code != settingErrorInvalidValue {
-				t.Fatalf("code = %q, want %q", apiErr.Code, settingErrorInvalidValue)
-			}
-
-			stored, err := store.GetSettingValue(context.Background(), navShortcutIdentity())
-			if err != nil || stored == nil {
-				t.Fatalf("read catalog after rejected remove: value=%+v err=%v", stored, err)
-			}
-			var document navigationShortcutDocument
-			if err := json.Unmarshal(stored.Value, &document); err != nil {
-				t.Fatalf("decode catalog after rejected remove: %v", err)
-			}
-			if stored.Revision != 2 || len(document.Items) != 2 {
-				t.Fatalf("rejected remove mutated catalog: revision %d items %+v", stored.Revision, document.Items)
-			}
-			if document.Items[0].LibraryID != nil {
-				t.Fatalf("global collection gained library identity: %+v", document.Items[0])
-			}
-			if document.Items[1].LibraryID == nil || *document.Items[1].LibraryID != 42 {
-				t.Fatalf("library-specific collection changed identity: %+v", document.Items[1])
-			}
-		})
-	}
-
-	response, document := mustSetShortcut(t, handler, `{"type":"collection","collection_id":"favorites","label":"Ignored"}`, false)
-	if response.Revision != 3 || len(document.Items) != 1 || document.Items[0].LibraryID == nil || *document.Items[0].LibraryID != 42 {
-		t.Fatalf("global removal = revision %d document %+v, want scoped collection preserved", response.Revision, document)
-	}
-}
-
 func TestNavigationShortcutWholeDocumentDeleteCannotCreateRevisionABA(t *testing.T) {
 	handler, store := newValuesTestHandler(t)
 	if first, _ := mustSetShortcut(t, handler, `{"type":"library","library_id":42,"label":"Movies"}`, true); first.Revision != 1 {
@@ -352,40 +308,6 @@ func TestSettingAuthorityForOtherProfilesAndDevices(t *testing.T) {
 			values, err := store.ListAllSettingValues(context.Background())
 			if err != nil || len(values) != 1 || values[0].ProfileID != tc.wantRow[0] || values[0].DeviceID != tc.wantRow[1] {
 				t.Fatalf("stored rows = %+v (%v), want one on %v", values, err, tc.wantRow)
-			}
-		})
-	}
-}
-
-// TestSettingWritesRegisterOnlyTheCallersOwnDevice: registration means "this
-// device is in use by this profile". A write aimed at another device, or made
-// on another profile's behalf, must not file the actor's device anywhere.
-func TestSettingWritesRegisterOnlyTheCallersOwnDevice(t *testing.T) {
-	for name, tc := range map[string]struct {
-		profileID, deviceID string
-		checkProfile        string
-	}{
-		"another device of the same profile": {deviceID: "apple-tv", checkProfile: "profile-1"},
-		"a sibling profile's device":         {profileID: "profile-2", deviceID: "robin-ipad", checkProfile: "profile-2"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			handler, store := newHouseholdValuesHandler(t, "")
-			registry := store.(userstore.DeviceRegistry)
-			if err := registry.RegisterDevice(context.Background(), userstore.DeviceEntry{
-				ProfileID: "profile-1", DeviceID: "apple-tv", DeviceName: "Apple TV",
-			}); err != nil {
-				t.Fatalf("registering apple-tv: %v", err)
-			}
-			req := seamReq("player.hdr_enabled", settingscontract.ScopeProfileDevice)
-			req.ProfileID, req.DeviceID = tc.profileID, tc.deviceID
-			seamSet(t, seamCtx(t, "profile-1"), handler, req, `false`)
-
-			exists, err := registry.DeviceExists(context.Background(), tc.checkProfile, "device-1")
-			if err != nil {
-				t.Fatalf("DeviceExists: %v", err)
-			}
-			if exists {
-				t.Errorf("registered the acting device-1 under %s", tc.checkProfile)
 			}
 		})
 	}

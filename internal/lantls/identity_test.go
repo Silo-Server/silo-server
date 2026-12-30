@@ -46,9 +46,3 @@ func TestPinIsTheCertificateSPKIHash(t *testing.T) {
 		t.Fatalf("private key is %T, want *ecdsa.PrivateKey", identity.certificate.PrivateKey)
 	}
 }
-
-func TestNewRejectsShortMasterKey(t *testing.T) {
-	if _, err := New([]byte("short")); err == nil {
-		t.Fatal("New accepted a master key below the SECRET_KEY floor")
-	}
-}

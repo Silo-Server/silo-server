@@ -11,7 +11,9 @@ import {
 
 import type { AdminPlaybackHistoryItem, AdminSession } from "@/api/types";
 import { JellyfinSessionPill } from "@/components/JellyfinSessionPill";
+import { TvOriginPill } from "@/components/admin/TvOriginPill";
 import { PlaybackRouteBadges } from "@/components/PlaybackRouteBadges";
+import { SiloDirectBadge } from "@/components/SiloDirectBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,6 +26,7 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useT } from "@/i18n";
+import { formatClientVersion } from "@/lib/appVersion";
 import { formatDateTime as formatPreferredDateTime } from "@/lib/datetime";
 import { formatSessionSubtitle } from "@/lib/mediaFormat";
 import { cn } from "@/lib/utils";
@@ -111,6 +114,7 @@ function historyItemAsAdminSession(item: AdminPlaybackHistoryItem): AdminSession
     client_ip: item.client_ip ?? undefined,
     client_name: item.client_name ?? undefined,
     client_version: item.client_version ?? undefined,
+    client_build: item.client_build ?? undefined,
     device_id: item.device_id ?? undefined,
     device_platform: item.device_platform ?? undefined,
     is_jellyfin_client: item.is_jellyfin_client,
@@ -190,8 +194,10 @@ export function SessionDetailSheet({
         onNext();
       }
     }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    // Capture runs before spatial navigation's window listener, which would
+    // otherwise move focus on the same press.
+    window.addEventListener("keydown", handleKeyDown, { capture: true });
+    return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
   }, [open, hasPrevious, hasNext, onPrevious, onNext]);
 
   const adminSession = useMemo(
@@ -302,6 +308,7 @@ export function SessionDetailSheet({
                 {formatDecisionLabel(session.play_method)}
               </span>
               <JellyfinSessionPill session={session} />
+              <TvOriginPill origin={session.origin} />
               <Badge
                 variant={session.completed ? "default" : "outline"}
                 className="text-[0.6875rem]"
@@ -575,8 +582,7 @@ export function SessionDetailSheet({
                       {t("web.admin.history.detail.field.client")}
                     </dt>
                     <dd className="mt-0.5 font-medium">
-                      {[session.client_name, session.client_version].filter(Boolean).join(" ") ||
-                        EM_DASH}
+                      {formatClientVersion(session) || EM_DASH}
                     </dd>
                   </div>
                   <div>
@@ -612,6 +618,7 @@ export function SessionDetailSheet({
                     <dd className="mt-1 font-medium">
                       {routeNodes.length > 0 ? (
                         <div className="flex flex-wrap items-center gap-1">
+                          <SiloDirectBadge session={session} />
                           <PlaybackRouteBadges
                             session={adminSession}
                             showLocation={false}

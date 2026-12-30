@@ -8,13 +8,22 @@ if ! enabled postgres; then
   exec sleep infinity
 fi
 export HOME=/config/postgres
+# Silo keeps its connections open, and glibc hands freed memory back late: once
+# a backend frees one large block, it raises the size from which it maps blocks
+# separately and the free space it keeps at the top of the heap, up to 32 and
+# 64 MiB. Fixing both thresholds turns that adjustment off. They have to stay
+# above what planning one query uses: at glibc's starting value of 128 KiB each
+# query took its planning memory from the kernel again, and searches got slower.
+: "${MALLOC_TRIM_THRESHOLD_:=4194304}"
+: "${MALLOC_MMAP_THRESHOLD_:=4194304}"
+export MALLOC_TRIM_THRESHOLD_ MALLOC_MMAP_THRESHOLD_
 # The server inherits the descriptor holding PG_LOCK and keeps it until it and
 # every backend exit, so a second container on this /config cannot start one.
 # Holding it, nothing else can be using the data directory, so a pid file left
 # by an unclean stop is stale: it can name a PID this container now uses for
 # something else, which PostgreSQL would take for a live server.
 # shellcheck disable=SC2016 # expanded by the inner shell
-exec_clean '' s6-notifyoncheck -d -n 0 -w 1000 \
+exec_clean '^MALLOC_(TRIM|MMAP)_THRESHOLD_$' s6-notifyoncheck -d -n 0 -w 1000 \
   s6-setuidgid postgres bash -c 'exec 9<>"$1" && flock -n 9 || {
       echo "another PostgreSQL server holds $1; is a second container using this /config?" >&2
       exit 1

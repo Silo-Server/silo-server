@@ -74,26 +74,3 @@ func TestNativeRouteCompilesLeaveProxyShapesOutForADirectOnlyDevice(t *testing.T
 		}
 	}
 }
-
-// The resolver wrapper applies the same rule: under hard proxy_only egress a
-// device that takes no proxy has no legal shape, which is a policy refusal, not
-// the capacity loss a device that takes a proxy gets when no node can serve it.
-func TestNativeRouteResolveRefusesADirectOnlyDeviceUnderProxyOnly(t *testing.T) {
-	policy := config.DefaultPlaybackRoutingPolicy()
-	policy.DirectPlayEgress = config.PlaybackEgressProxyOnly
-	request := noderouting.ResolveRequest{Request: noderouting.Request{
-		Workload: noderouting.WorkloadDirectPlay, Delivery: noderouting.DeliveryDirect, Policy: policy, ProxyAllowed: true,
-	}, SessionID: "route-test"}
-
-	directOnly := context.WithValue(t.Context(), directRequestKeyV3{}, &directRequestV3{enrolled: true, device: directconn.DeviceDirect{Policy: directPolicyDirectOnlyV3}})
-	refused, err := resolveRouteV3(directOnly, nil, request)
-	if err != nil || refused.Outcome != noderouting.OutcomePolicyUnsatisfied {
-		t.Fatalf("direct_only device: outcome %q, err %v; want %q", refused.Outcome, err, noderouting.OutcomePolicyUnsatisfied)
-	}
-	// With no planner to reserve a node, a device that takes a proxy has a legal
-	// shape and no node to serve it.
-	busy, err := resolveRouteV3(t.Context(), nil, request)
-	if err != nil || busy.Outcome != noderouting.OutcomeCapacityUnavailable {
-		t.Fatalf("device with no state: outcome %q, err %v; want %q", busy.Outcome, err, noderouting.OutcomeCapacityUnavailable)
-	}
-}

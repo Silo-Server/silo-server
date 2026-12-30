@@ -1,0 +1,25 @@
+{
+  "items": [
+    {
+      "id": "col-1",
+      "name": "Everything",
+      "channel_ids": [
+        "ch-000",
+        "ch-001"
+      ],
+      "channel_count": 2,
+      "hidden": false
+    },
+    {
+      "id": "col-2",
+      "name": "Kids",
+      "channel_ids": [
+        "ch-001"
+      ],
+      "channel_count": 1,
+      "hidden": true
+    }
+  ],
+  "lineup_revision": "3f6c1d0a9b8e4c57a1d2e3f405162738",
+  "uncollected_count": 0
+}

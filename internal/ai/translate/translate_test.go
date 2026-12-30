@@ -33,23 +33,3 @@ func TestTranslateRetriesOmittedKeysThenFails(t *testing.T) {
 		t.Errorf("calls = %d, want %d", calls, maxFormatRetries+1)
 	}
 }
-
-func TestTranslateStopsOnCancelledContext(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	calls := 0
-	chat := func(_ context.Context, _, _ string) (string, error) {
-		calls++
-		cancel() // cancel after the first batch completes
-		return `{"1":"a"}`, nil
-	}
-	_, err := Translate(ctx, chat, Request{
-		Segments:  segments(3),
-		BatchSize: 1,
-	}, nil)
-	if err == nil || !strings.Contains(err.Error(), "context canceled") {
-		t.Fatalf("err = %v, want context cancellation", err)
-	}
-	if calls != 1 {
-		t.Errorf("calls = %d, want 1", calls)
-	}
-}

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
+	"github.com/Silo-Server/silo-server/internal/pace"
 	"github.com/Silo-Server/silo-server/internal/secret"
 )
 
@@ -92,7 +93,7 @@ func newKeyRegistry(load func(context.Context) ([]nodeCredentialRow, error), cip
 // ends. It does not load first; call Refresh for that.
 func (r *KeyRegistry) Start(ctx context.Context) {
 	go func() {
-		ticker := time.NewTicker(keyRegistryRefreshInterval)
+		ticker := pace.NewTicker(keyRegistryRefreshInterval)
 		defer ticker.Stop()
 		for {
 			select {

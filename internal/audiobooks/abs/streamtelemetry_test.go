@@ -18,26 +18,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
 )
 
-// telemetryRegistry builds an enabled registry observing the ABS family. Every
-// test that starts one must Stop it: the package-level now seam in
-// streamtelemetry races leaked collector goroutines otherwise.
-func telemetryRegistry(t testing.TB, families ...streamtelemetry.Family) *streamtelemetry.Registry {
-	t.Helper()
-	cfg := streamtelemetry.DefaultConfig("abs-test")
-	cfg.Enabled = true
-	cfg.Retention = time.Minute
-	if len(families) == 0 {
-		families = []streamtelemetry.Family{streamtelemetry.FamilyABS}
-	}
-	cfg.Families = make(map[streamtelemetry.Family]bool, len(families))
-	for _, family := range families {
-		cfg.Families[family] = true
-	}
-	registry := streamtelemetry.NewRegistry(cfg, streamtelemetry.NewLocalStore(), nil)
-	t.Cleanup(func() { _ = registry.Stop(context.Background()) })
-	return registry
-}
-
 // absTelemetryServer mounts the real ABS router — access log, compression and
 // all — behind a real socket. Handler-level tests bypass the middleware under
 // test, which is how this project once shipped a feature that was a no-op for

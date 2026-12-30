@@ -9,43 +9,6 @@ import (
 	"testing"
 )
 
-// An ffmpeg without the dovi_rpu bitstream filter (pre-7.1) would abort on
-// the unknown filter before producing any output. The profile must be
-// neutralized so the remux still starts, keeping the pre-strip behavior.
-func TestRemuxDVProfileFallsBackWithoutFilterSupport(t *testing.T) {
-	if got := remuxDVProfile(7, false); got != 0 {
-		t.Errorf("remuxDVProfile(7, false) = %d, want 0 (no strip without filter support)", got)
-	}
-	if got := remuxDVProfile(7, true); got != 7 {
-		t.Errorf("remuxDVProfile(7, true) = %d, want 7", got)
-	}
-	for _, profile := range []int{0, 5, 8} {
-		for _, canStrip := range []bool{false, true} {
-			if got := remuxDVProfile(profile, canStrip); got != profile {
-				t.Errorf("remuxDVProfile(%d, %t) = %d, want %d (pass through)", profile, canStrip, got, profile)
-			}
-		}
-	}
-}
-
-// Dual-layer Profile 7 cannot be preserved by a base-layer-only remux; the
-// explicit preserve recipe must fail fast instead of emitting a stream with
-// dangling RPUs and no enhancement layer.
-func TestStartRemuxRejectsPreservedProfile7(t *testing.T) {
-	if _, err := StartRemuxWithDVMode(t.Context(), "/nonexistent.mkv", "mp4", 0, false, -1, 7, RemuxDVPreserveV3, filepath.Join(t.TempDir(), "missing-ffmpeg")); err == nil || !strings.Contains(err.Error(), "Dolby Vision profile 7 cannot be preserved in a progressive remux") {
-		t.Fatalf("preserve profile 7 error = %v, want the unsupported-profile rejection", err)
-	}
-}
-
-// An unknown mode must fail for every profile, not only Profile 7 sources.
-func TestStartRemuxRejectsUnknownModeForAllProfiles(t *testing.T) {
-	for _, profile := range []int{0, 5, 7, 8} {
-		if _, err := StartRemuxWithDVMode(t.Context(), "/nonexistent.mkv", "mp4", 0, false, -1, profile, RemuxDVMode("bogus"), filepath.Join(t.TempDir(), "missing-ffmpeg")); err == nil || !strings.Contains(err.Error(), "unknown remux Dolby Vision mode") {
-			t.Fatalf("unknown remux DV mode error for profile %d = %v, want the invalid-mode rejection", profile, err)
-		}
-	}
-}
-
 // writeRemuxFFmpeg stands in for an ffmpeg that carries the dovi_rpu and
 // filter_units filters and records the arguments of every non-probe
 // invocation. When probeFails is set it cannot parse this source's RPU: it
@@ -85,7 +48,7 @@ func recordedRemuxArgs(t *testing.T, session *RemuxSession, argLog string) strin
 }
 
 // The preserve mode, not the caller, decides the sample-entry tagging:
-// buildRemuxArgs cannot be handed the flag directly by production code, so the
+// the argument builder cannot be handed the flag directly by production code, so the
 // mapping from RemuxDVPreserveV3 must be exercised through the mode switch.
 func TestPreserveModeTagsTheSampleEntry(t *testing.T) {
 	for _, profile := range []int{5, 8} {

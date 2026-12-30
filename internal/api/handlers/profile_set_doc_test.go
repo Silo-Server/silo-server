@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
-	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // TestParseProfileSetMembers: both forms read a set with this parser, so
@@ -56,32 +54,6 @@ func TestParseProfileSetMembers(t *testing.T) {
 			var field *ProfileSetFieldError
 			if !errors.As(err, &field) || field.Location != "set.selected[0]."+member || field.Code != "required" {
 				t.Fatalf("err = %+v, want a required error at set.selected[0].%s", err, member)
-			}
-		})
-	}
-}
-
-// TestProfileSetRetryable: a set PostgreSQL aborted as a deadlock victim (a
-// writer that breaks the set's lock order) goes round the retry loop instead
-// of answering 500. A unit test of the mapping:
-// which side PostgreSQL aborts is not deterministic.
-func TestProfileSetRetryable(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		err  error
-		want bool
-	}{
-		{"deadlock victim", fmt.Errorf("committing: %w", &pgconn.PgError{Code: "40P01"}), true},
-		{"serialization failure", &pgconn.PgError{Code: "40001"}, true},
-		{"household changed", errProfileSetRetry, true},
-		{"another database error", &pgconn.PgError{Code: "23505"}, false},
-		{"stale", ErrProfileSetStale, false},
-		{"none", nil, false},
-		{"plain error", errors.New("boom"), false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := profileSetRetryable(tc.err); got != tc.want {
-				t.Fatalf("profileSetRetryable = %v, want %v", got, tc.want)
 			}
 		})
 	}

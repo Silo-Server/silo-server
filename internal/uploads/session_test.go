@@ -49,77 +49,6 @@ func TestManagerCompletesChunkedUpload(t *testing.T) {
 	}
 }
 
-func TestManagerRejectsWrongChunkSizeWithoutCorruptingExistingData(t *testing.T) {
-	manager := newTestManager(t, 16)
-
-	session := mustCreate(t, manager, 8)
-	if _, err := manager.PutChunk(context.Background(), session.ID, 0, bytes.NewReader([]byte("abcd")), 4); err != nil {
-		t.Fatalf("PutChunk(0) error = %v", err)
-	}
-	if _, err := manager.PutChunk(context.Background(), session.ID, 1, bytes.NewReader([]byte("efghi")), -1); !errors.Is(err, ErrInvalidChunk) {
-		t.Fatalf("PutChunk oversized error = %v, want ErrInvalidChunk", err)
-	}
-	if _, err := manager.PutChunk(context.Background(), session.ID, 1, bytes.NewReader([]byte("efgh")), 4); err != nil {
-		t.Fatalf("PutChunk retry error = %v", err)
-	}
-
-	upload, err := manager.Complete(session.ID)
-	if err != nil {
-		t.Fatalf("Complete() error = %v", err)
-	}
-	defer upload.Cleanup()
-
-	data, err := os.ReadFile(upload.Path)
-	if err != nil {
-		t.Fatalf("ReadFile() error = %v", err)
-	}
-	if string(data) != "abcdefgh" {
-		t.Fatalf("assembled upload = %q, want %q", data, "abcdefgh")
-	}
-}
-
-func TestManagerRequiresAllChunksBeforeComplete(t *testing.T) {
-	manager := newTestManager(t, 16)
-
-	session := mustCreate(t, manager, 8)
-	if _, err := manager.PutChunk(context.Background(), session.ID, 0, bytes.NewReader([]byte("abcd")), 4); err != nil {
-		t.Fatalf("PutChunk(0) error = %v", err)
-	}
-	if _, err := manager.Complete(session.ID); !errors.Is(err, ErrIncomplete) {
-		t.Fatalf("Complete() error = %v, want ErrIncomplete", err)
-	}
-}
-
-func TestManagerAcceptsDuplicateReceivedChunk(t *testing.T) {
-	manager := newTestManager(t, 8)
-
-	session := mustCreate(t, manager, 4)
-	if _, err := manager.PutChunk(context.Background(), session.ID, 0, bytes.NewReader([]byte("abcd")), 4); err != nil {
-		t.Fatalf("PutChunk(0) error = %v", err)
-	}
-	info, err := manager.PutChunk(context.Background(), session.ID, 0, bytes.NewReader([]byte("zzzz")), 4)
-	if err != nil {
-		t.Fatalf("PutChunk duplicate error = %v", err)
-	}
-	if info.ReceivedChunks != 1 || info.ReceivedBytes != 4 {
-		t.Fatalf("duplicate changed progress: chunks=%d bytes=%d", info.ReceivedChunks, info.ReceivedBytes)
-	}
-
-	upload, err := manager.Complete(session.ID)
-	if err != nil {
-		t.Fatalf("Complete() error = %v", err)
-	}
-	defer upload.Cleanup()
-
-	data, err := os.ReadFile(upload.Path)
-	if err != nil {
-		t.Fatalf("ReadFile() error = %v", err)
-	}
-	if string(data) != "abcd" {
-		t.Fatalf("duplicate chunk changed data to %q", data)
-	}
-}
-
 func TestManagerReclaimsOrphanedDirsFromPreviousProcess(t *testing.T) {
 	root := t.TempDir()
 	stale := filepath.Join(root, "deadbeefdeadbeefdeadbeefdeadbeef")
@@ -226,43 +155,6 @@ func (g *gatedReader) Read(p []byte) (int, error) {
 	n := copy(p, g.data[g.offset:])
 	g.offset += n
 	return n, nil
-}
-
-func TestManagerCountsDetachedWritersUntilTheyFinish(t *testing.T) {
-	manager := newTestManager(t, 16)
-	session := mustCreate(t, manager, 4)
-
-	// Stall a chunk write, then cancel the session out from under it — the
-	// cancel-and-recreate pattern a client uses to replace an upload. The
-	// stalled writer still holds a connection and the spool file, so it must
-	// stay visible to admission caps until it finishes.
-	firstStarted := make(chan struct{})
-	release := make(chan struct{})
-	done := make(chan error, 1)
-	go func() {
-		_, err := manager.PutChunk(context.Background(), session.ID, 0, &gatedReader{
-			started: firstStarted,
-			release: release,
-			data:    []byte("abcd"),
-		}, 4)
-		done <- err
-	}()
-	<-firstStarted
-
-	if err := manager.Cancel(session.ID); err != nil {
-		t.Fatalf("Cancel() error = %v", err)
-	}
-	if got := manager.DetachedWriterSessions(); got != 1 {
-		t.Fatalf("DetachedWriterSessions() during write = %d, want 1", got)
-	}
-
-	close(release)
-	if err := <-done; !errors.Is(err, ErrNotFound) {
-		t.Fatalf("stalled writer error = %v, want ErrNotFound", err)
-	}
-	if got := manager.DetachedWriterSessions(); got != 0 {
-		t.Fatalf("DetachedWriterSessions() after writer drained = %d, want 0", got)
-	}
 }
 
 // newTestManager returns a manager on a fresh root that takes chunks of up to

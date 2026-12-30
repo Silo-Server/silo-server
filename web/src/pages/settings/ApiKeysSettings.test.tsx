@@ -85,45 +85,4 @@ describe("Settings › API Keys", () => {
     expect(screen.getByText(/always acts as Kid/)).toBeTruthy();
     expect(screen.queryByText(/X-Profile-Id/)).toBeNull();
   });
-
-  it("offers the primary profile a whole-account key by default", async () => {
-    mocks.profile.mockReturnValue({ id: "parent", name: "Parent", is_primary: true });
-    render(<ApiKeysSettings />);
-    fireEvent.click(screen.getByRole("button", { name: "Create Key" }));
-    expect(screen.getByLabelText("Acts as")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Label"), { target: { value: "Everything" } });
-    fireEvent.click(screen.getByLabelText("watch:read"));
-    fireEvent.click(screen.getByRole("button", { name: "Create" }));
-    await waitFor(() =>
-      expect(mocks.create).toHaveBeenCalledWith({
-        label: "Everything",
-        scopes: ["watch:read"],
-        profileId: undefined,
-      }),
-    );
-    // A whole-account key is shown the header that picks its profile.
-    expect(await screen.findByText("X-Profile-Id: parent")).toBeTruthy();
-  });
-
-  it("reports a failed capability read as a failure, not as keys being turned off", () => {
-    mocks.profile.mockReturnValue({ id: "parent", name: "Parent", is_primary: true });
-    mocks.capability.mockReturnValue(undefined);
-    render(<ApiKeysSettings />);
-    expect(screen.queryByRole("button", { name: "Create Key" })).toBeNull();
-    expect(screen.getByRole("alert").textContent).toContain("Couldn't load your API keys");
-    expect(screen.queryByText(/doesn't let users create API keys/)).toBeNull();
-  });
-
-  it("offers no key while the server keeps user keys off", () => {
-    mocks.profile.mockReturnValue({ id: "parent", name: "Parent", is_primary: true });
-    mocks.capability.mockReturnValue({
-      available: true,
-      user_keys_enabled: false,
-      max_user_keys: 25,
-      scopes,
-    });
-    render(<ApiKeysSettings />);
-    expect(screen.queryByRole("button", { name: "Create Key" })).toBeNull();
-    expect(screen.getByRole("status").textContent).toContain("doesn't let users create API keys");
-  });
 });

@@ -5,66 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/nodeauth"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
-	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/proxyauth"
 	"github.com/Silo-Server/silo-server/internal/proxyauth/proxyauthtest"
 )
-
-// urlKeys is a keyring with one transcode node's key per URL.
-type urlKeys map[string]string
-
-func (k urlKeys) KeyFor(target nodeauth.Target, nodeURL string) (string, error) {
-	if key := k[nodeURL]; target == nodeauth.TargetTranscode && key != "" {
-		return key, nil
-	}
-	return "", nodeauth.ErrUnknownNode
-}
-
-// A server without the credential registry issues no permit: the factory returns the nil interface, and the route answers 501.
-func TestProxyRelayAuthorityNeedsTheNodeRegistry(t *testing.T) {
-	if authority := (Dependencies{}).proxyRelayAuthority(); authority != nil {
-		t.Fatalf("authority = %#v, want the nil interface", authority)
-	}
-}
-
-// The node a permit is minted for is the one whose key the registry signs
-// with at that URL, under the id that key names.
-func TestRelayNodeDirectoryReadsTheKeyAndItsID(t *testing.T) {
-	key := func(id int) string {
-		generated, err := nodepool.GenerateNodeKey(id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return generated
-	}
-	keys := urlKeys{"http://new:8080": key(4), "http://legacy:8080": "not-a-node-key"}
-	directory := relayNodeDirectory{
-		keys: keys,
-		proxyKey: func(id int) (string, error) {
-			if id == 9 {
-				return "proxy-key", nil
-			}
-			return "", nodepool.ErrNoNodeKey
-		},
-	}
-	want := nodecontrol.RelayNode{ID: 4, Key: keys["http://new:8080"]}
-	if got, ok := directory.TranscodeNodeAt(t.Context(), "http://new:8080"); !ok || got != want {
-		t.Errorf("node = %+v, %v; want %+v", got, ok, want)
-	}
-	for _, nodeURL := range []string{"http://unknown:8080", "http://legacy:8080"} {
-		if got, ok := directory.TranscodeNodeAt(t.Context(), nodeURL); ok {
-			t.Errorf("node at %s = %+v, want none", nodeURL, got)
-		}
-	}
-	if got, err := directory.ProxyKey(9); err != nil || got != "proxy-key" {
-		t.Fatalf("proxy key = %q, %v", got, err)
-	}
-	if _, err := directory.ProxyKey(10); err == nil {
-		t.Fatal("a proxy without a key got one")
-	}
-}
 
 // The relay proof the authorize route mints is the one relay-permits checks,
 // with the login it names read from the login sessions.

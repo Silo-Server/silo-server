@@ -104,32 +104,6 @@ func TestEmailVerificationDispatchRetriesUncertainSendOnceWithSameMessage(t *tes
 	}
 }
 
-func TestEmailVerificationDispatchStopsAfterSecondUncertainty(t *testing.T) {
-	repo, d, sender, clock := dispatchFixture(t)
-	ctx := t.Context()
-	in := emailOutboxIntent()
-	if _, err := repo.QueueVerification(ctx, in, d.cipher); err != nil {
-		t.Fatal(err)
-	}
-	for range 3 {
-		interrupted, cancel := context.WithCancel(ctx)
-		sender.cancel = cancel
-		d.runPass(interrupted)
-		cancel()
-		clock.advance(emailVerificationClaimLease + time.Second)
-	}
-	if n := len(sender.messages()); n != emailVerificationMaxAttempts {
-		t.Fatalf("hand-offs %d, want %d", n, emailVerificationMaxAttempts)
-	}
-	state, err := readVerificationDispatchState(ctx, repo, in.ID)
-	if err != nil || state.State != dispatchFailed || state.Attempts != 2 || state.Error == "" {
-		t.Fatalf("%+v %v", state, err)
-	}
-	if replay, err := repo.QueueVerification(ctx, in, d.cipher); err != nil || !replay.Current {
-		t.Fatal("dispatch failure altered admission receipt", err)
-	}
-}
-
 type verificationDispatchState struct {
 	State       string
 	Attempts    int

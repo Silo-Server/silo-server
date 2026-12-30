@@ -1,51 +1,46 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { getDateTimeFormatPreferences, setDateTimeFormatPreferences } from "./datetime";
-import { buildEpisodeCardLabels, episodeSubtitle } from "./episodeCardLabels";
+import { createAppIntl, setAppIntl } from "@/i18n/format";
+import { buildEpisodeCardLabels, episodeOwnTitle } from "./episodeCardLabels";
 
-const game = {
+afterEach(() => setAppIntl(createAppIntl("en", {})));
+
+const card = {
   type: "episode",
-  title: "Chicago Bulls vs Washington Wizards",
-  series_title: "NBA",
-  season_number: 2026,
-  episode_number: 296,
+  title: "Episode 2",
+  series_title: "Paper Lanterns",
+  season_number: 1,
+  episode_number: 2,
 };
 
-describe("buildEpisodeCardLabels", () => {
-  it("shows the season and episode code of a numbered series", () => {
-    expect(buildEpisodeCardLabels({ ...game, air_date: "2026-11-20" })?.episodeCode).toBe(
-      "S2026E296",
-    );
+describe("untitled episodes", () => {
+  it.each([
+    ["the server's default", 2, "Episode 2", undefined],
+    ["a blank title", 2, "  ", undefined],
+    ["a title naming another number", 2, "Episode 3", "Episode 3"],
+    ["a title that starts the same", 1, "Episode 1: The Pier", "Episode 1: The Pier"],
+    ["a title without an episode number", null, "Episode 2", "Episode 2"],
+  ])("reads %s", (_name, number, title, own) => {
+    expect(episodeOwnTitle(number, title)).toBe(own);
   });
 
-  // Sportarr numbers a league's games S2026E296; the day of the game is what
-  // tells a viewer which one it is.
-  it("shows the air date in place of the code when the series is labeled by date", () => {
-    expect(
-      buildEpisodeCardLabels({ ...game, episode_labels: "air_date", air_date: "2026-11-20" })
-        ?.episodeCode,
-    ).toBe("Nov 20, 2026");
+  it("leaves the default title off a card, which keeps its code", () => {
+    expect(buildEpisodeCardLabels(card)).toEqual({
+      seriesTitle: "Paper Lanterns",
+      episodeTitle: undefined,
+      episodeCode: "S01E02",
+    });
+    expect(buildEpisodeCardLabels({ ...card, title: "Low Tide" })?.episodeTitle).toBe("Low Tide");
   });
 
-  it("keeps the code when a date-labeled episode has no air date", () => {
-    expect(buildEpisodeCardLabels({ ...game, episode_labels: "air_date" })?.episodeCode).toBe(
-      "S2026E296",
-    );
-  });
-});
-
-describe("episodeSubtitle", () => {
-  const preferences = getDateTimeFormatPreferences();
-  afterEach(() => setDateTimeFormatPreferences(preferences));
-
-  // The subtitle is sent to a Watch Together party, so it is data and stays
-  // English (web/src/i18n/README.md) whatever this viewer's date format is.
-  it("writes a date-labeled episode's air date in English for the party", () => {
-    setDateTimeFormatPreferences({ ...preferences, dateFormat: "DD/MM/YYYY" });
-    expect(episodeSubtitle("air_date", "2026-11-20", 2026, 296)).toBe("Nov 20, 2026");
-  });
-
-  it("names the whole range of a multi-episode file", () => {
-    expect(episodeSubtitle(undefined, null, 1, 4, 5)).toBe("S1 E4–E5");
-    expect(episodeSubtitle(undefined, null, 1, 4)).toBe("S1 E4");
+  it("names an untitled episode in the app's language", () => {
+    const german = createAppIntl("de", {
+      "web.detail.episodes.numbered": [
+        { type: 0, value: "Folge " },
+        { type: 1, value: "episode" },
+      ],
+    });
+    setAppIntl(german);
+    const { series_title: _series, ...withoutSeries } = card;
+    expect(buildEpisodeCardLabels(withoutSeries)?.seriesTitle).toBe("Folge 2");
   });
 });

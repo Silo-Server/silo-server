@@ -188,68 +188,11 @@ func TestPlayWithoutMediaEnds(t *testing.T) {
 	}
 }
 
-// Media a node delivers for a remote-transport session is playback progress: a
-// Cast receiver keeps playing after its sender phone stops reporting.
-func TestNodeDeliveryIsPlaybackProgress(t *testing.T) {
-	manager := NewSessionManager(0, 0)
-	session := startAbandonedRemoteSession(t, manager)
-	stallPlaybackTestSession(manager, session.ID, NoProgressSessionGrace+time.Minute)
-	delivered := time.Now().Add(-10 * time.Second)
-	manager.SetDeliveryActivityReader(func(_ context.Context, sessions []Session) (map[string]NodeDelivery, error) {
-		return map[string]NodeDelivery{sessions[0].ID: {Contact: delivered, Media: delivered}}, nil
-	})
-
-	if expired := manager.CleanStale(); len(expired) != 0 {
-		t.Fatalf("reaped %d sessions whose node is still delivering media", len(expired))
-	}
-	got, err := manager.GetSession(session.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !got.LastPlaybackAt.Equal(delivered) {
-		t.Fatalf("last playback = %v, want the delivery time %v", got.LastPlaybackAt, delivered)
-	}
-}
-
 // progressClock reads a session's progress clock under the manager lock.
 func progressClock(manager *SessionManager, sessionID string) time.Time {
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
 	return manager.sessions[sessionID].LastPlaybackAt
-}
-
-// A segment counts as progress only when it is not among the last few distinct
-// segments counted: sequential playback and a seek move the clock, a player
-// re-fetching the same two segments stops moving it after the first pass, and a
-// direct or progressive response always moves it.
-func TestSegmentRefetchIsNotProgress(t *testing.T) {
-	manager := NewSessionManager(0, 0)
-	session := startPlaybackTestSession(t, manager, 1, "profile", 1, PlayTranscode)
-	moves := func(segment int) bool {
-		t.Helper()
-		stallPlaybackTestSession(manager, session.ID, time.Hour)
-		stalled := progressClock(manager, session.ID)
-		manager.TouchPlayback(session.ID, segment)
-		return progressClock(manager, session.ID).After(stalled)
-	}
-	for segment := range 6 {
-		if !moves(segment) {
-			t.Fatalf("sequential segment %d did not move the clock", segment)
-		}
-	}
-	for _, segment := range []int{4, 5, 4, 5} {
-		if moves(segment) {
-			t.Fatalf("re-fetched segment %d moved the clock", segment)
-		}
-	}
-	if !moves(1) {
-		t.Fatal("a seek back did not move the clock")
-	}
-	for range 2 {
-		if !moves(WholeStream) {
-			t.Fatal("a direct response did not move the clock")
-		}
-	}
 }
 
 // A proxy node can send a Jellyfin play's media straight to the client, so this

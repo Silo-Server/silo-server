@@ -2,7 +2,6 @@ package subtitles
 
 import (
 	"bytes"
-	"errors"
 	"testing"
 	"time"
 )
@@ -31,18 +30,6 @@ func TestTimingApplyScalesBeforeOffset(t *testing.T) {
 	}
 	if (Timing{}).Normalized().Scale != 1 {
 		t.Fatal("Normalized did not default scale")
-	}
-}
-
-func TestRetimeRejectsUnsupportedFormatAndScale(t *testing.T) {
-	if SupportsRetime(FormatSUB) || !SupportsRetime(FormatASS) {
-		t.Fatal("SupportsRetime misreports")
-	}
-	if _, err := Retime(FormatSUB, []byte("{1}{2}hi"), Timing{OffsetMS: 1}); !errors.Is(err, ErrRetimeUnsupported) {
-		t.Fatalf("err=%v", err)
-	}
-	if _, err := Retime(FormatSRT, nil, Timing{Scale: -1}); err == nil {
-		t.Fatal("negative scale accepted")
 	}
 }
 

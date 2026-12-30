@@ -27,7 +27,7 @@ import type {
  * last to the account that logged in next. It is only ever deleted: its value
  * cannot be attributed to an account, so it is never adopted.
  */
-export const LEGACY_DASHBOARD_LAYOUT_STORAGE_KEY = "silo.admin-dashboard-layout.v1";
+const LEGACY_DASHBOARD_LAYOUT_STORAGE_KEY = "silo.admin-dashboard-layout.v1";
 
 /** Where this account's cached arrangement lives in localStorage. */
 export function dashboardLayoutStorageKey(userId: number): string {

@@ -3,6 +3,8 @@ package metadata
 import (
 	"context"
 	"strconv"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -186,4 +188,81 @@ func nonNilInts(values []int) []int {
 		return []int{}
 	}
 	return values
+}
+
+// A refresh in another language chooses no artwork for the item, so it must
+// not store the artwork it read: a poster another write stored meanwhile would
+// revert (#6046), and a retry after a provider ID conflict would put this
+// item's artwork on the title that owns the ID.
+func TestRefreshInAnotherLanguageKeepsStoredArtworkDB(t *testing.T) {
+	f := newIdentifyLockFixture(chainBuiltinTestPool(t))
+	nonce := strconv.FormatInt(time.Now().UnixNano()%1_000_000_000, 10)
+	store := func(t *testing.T, contentID, artwork string) {
+		t.Helper()
+		item := &models.MediaItem{ContentID: contentID, Type: "movie", Title: "Film", Status: "matched", DefaultMetadataLanguage: "en"}
+		for _, slot := range itemArtworkFields(item) {
+			*slot.path, *slot.source = artwork+"-path", artwork+"-source"
+			if slot.thumbhash != nil {
+				*slot.thumbhash = artwork + "-thumbhash"
+			}
+		}
+		if err := f.items.Upsert(t.Context(), item); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, tc := range []struct {
+		name     string
+		conflict bool
+	}{
+		{name: "artwork replaced after the read"},
+		{name: "retry on the title that owns the ID", conflict: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			refreshed := "movie-keep-art-" + nonce + "-" + strconv.FormatBool(tc.conflict)
+			owner, tvdbID, tmdbID := refreshed+"-owner", "81"+nonce, "82"+nonce
+			t.Cleanup(func() {
+				_, _ = f.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{refreshed, owner})
+			})
+			want := refreshed
+			if tc.conflict {
+				// Stored first, since the older item survives the merge.
+				want = owner
+				store(t, owner, "kept")
+				if err := f.providerIDs.ReplaceByContentID(ctx, owner, map[string]string{"tmdb": tmdbID}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			store(t, refreshed, "read")
+			if err := f.providerIDs.ReplaceByContentID(ctx, refreshed, map[string]string{"tvdb": tvdbID}); err != nil {
+				t.Fatal(err)
+			}
+
+			// The other write commits right before the refresh writes the item.
+			var once sync.Once
+			refresher := newIdentifyLockFixture(smallPool(t, 4, queryHook(func(sql string, _ []any) {
+				if !tc.conflict && strings.Contains(sql, "INSERT INTO media_items ") {
+					once.Do(func() { store(t, refreshed, "kept") })
+				}
+			})))
+			result, err := refresher.service.mergeAndPersist(ctx, ProcessRequest{ContentID: refreshed, Mode: ModeManualRefresh, Language: "fr"},
+				&MetadataResult{HasMetadata: true, Title: "Le film", ProviderIDs: map[string]string{"tvdb": tvdbID, "tmdb": tmdbID}}, nil, nil, nil, "movie")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.ContentID != want {
+				t.Fatalf("refresh wrote %s, want %s", result.ContentID, want)
+			}
+			got, err := f.items.GetByID(ctx, want)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, slot := range itemArtworkFields(got) {
+				if *slot.path != "kept-path" || *slot.source != "kept-source" || (slot.thumbhash != nil && *slot.thumbhash != "kept-thumbhash") {
+					t.Errorf("%v = %q from %q, want the stored artwork", slot.imageType, *slot.path, *slot.source)
+				}
+			}
+		})
+	}
 }

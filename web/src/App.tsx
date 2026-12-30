@@ -1,4 +1,12 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   createBrowserRouter,
   createRoutesFromElements,
@@ -42,8 +50,12 @@ import { loadStoredImpersonationAdminSession } from "@/lib/impersonationSession"
 import { Toaster } from "@/components/ui/sonner";
 import { RealtimeEventsProvider } from "@/components/RealtimeEventsProvider";
 import { useEventChannel } from "@/components/realtimeEventsContext";
+import { useTVRealtime } from "@/hooks/queries/tv";
 import { useSettingValuesRealtime } from "@/hooks/queries/settingValues";
 import Layout from "@/components/Layout";
+import { MetadataActionProvider } from "@/components/MediaItemMenu";
+import { useRemoteBackKey } from "@/hooks/useRemoteBackKey";
+import { pageOpened } from "@/lib/spatialNavigation";
 import Home from "@/pages/Home";
 import { useRequestFeatureStatus } from "@/hooks/queries/useRequests";
 import { useIssueStatus } from "@/hooks/queries/issues";
@@ -68,14 +80,17 @@ import LegacyAdminActivityRedirect from "@/pages/LegacyAdminActivityRedirect";
 import LegacyAdminHomeRowsRedirect from "@/pages/LegacyAdminHomeRowsRedirect";
 import LegacyRequestDetailRedirect from "@/pages/LegacyRequestDetailRedirect";
 import { buildLegacyWebhookSyncRedirectTarget } from "@/lib/webhookSync";
-import { guardRedirectTarget } from "@/lib/authRedirect";
-import { toast } from "sonner";
 import {
-  prefetchRouteChunks,
-  scheduleWhenIdle,
-  type RouteChunkImport,
-} from "@/lib/routeChunkPrefetch";
-import { speculationAllowed } from "@/lib/intentPrefetch";
+  belongsToSomeoneElse,
+  leavePageTarget,
+  markEntry,
+  personId,
+  setPageAside,
+  showPage,
+} from "@/lib/pageOwner";
+import { toast } from "sonner";
+import { prefetchRoutes, scheduleWhenIdle, type RouteChunkImport } from "@/lib/routeChunkPrefetch";
+import { LIVE_PATH, LIVE_WATCH_PATH } from "@/lib/tv/paths";
 import { loadImageCapabilities } from "@/lib/artworkWidths";
 import { useCriticalContentLoaded } from "@/lib/startupPriority";
 import { importCatalog } from "@/pages/catalogRoute";
@@ -157,6 +172,24 @@ const AdminPlugins = lazyWithExtraMessages(() => import("@/pages/AdminPlugins"))
 const AdminPluginDetail = lazyWithExtraMessages(() => import("@/pages/AdminPluginDetail"));
 const AdminHistoryImport = lazyWithExtraMessages(() => import("@/pages/AdminHistoryImport"));
 const AdminRecommendations = lazyWithExtraMessages(() => import("@/pages/AdminRecommendations"));
+const AdminTvChannels = lazyWithExtraMessages(() => import("@/pages/admin-tv/AdminTvChannels"));
+const AdminTvChannelEditor = lazyWithExtraMessages(
+  () => import("@/pages/admin-tv/AdminTvChannelEditor"),
+);
+const AdminTvCollections = lazyWithExtraMessages(
+  () => import("@/pages/admin-tv/AdminTvCollections"),
+);
+const AdminTvCollectionDetail = lazyWithExtraMessages(
+  () => import("@/pages/admin-tv/AdminTvCollectionDetail"),
+);
+const AdminTvSources = lazyWithExtraMessages(() => import("@/pages/admin-tv/live/AdminTvSources"));
+
+const AdminTvSourceDetail = lazyWithExtraMessages(
+  () => import("@/pages/admin-tv/live/AdminTvSourceDetail"),
+);
+const AdminTvGuideSourceDetail = lazyWithExtraMessages(
+  () => import("@/pages/admin-tv/live/AdminTvGuideSourceDetail"),
+);
 const AdminPolicyLayout = lazyWithExtraMessages(
   () => import("@/pages/admin-policy/AdminPolicyLayout"),
 );
@@ -214,10 +247,13 @@ const WatchTogetherRoomPage = lazyWithExtraMessages(
   () => import("@/pages/watchtogether/WatchTogetherRoomPage"),
 );
 const WatchRoute = lazyWithExtraMessages(importWatchRoute);
+const LiveTV = lazyWithExtraMessages(() => import("@/pages/tv/LiveTV"));
+const TVWatch = lazyWithExtraMessages(() => import("@/pages/tv/TVWatch"));
 
 /**
- * Chunks warmed once the first screen is idle, except under Save-Data or on 2G
- * (`speculationAllowed()`). Home links straight into item details, mostly
+ * Chunks Home warms after its rows finish loading and every other page warms
+ * once idle, except under Save-Data or on 2G. Home links straight into item
+ * details, mostly
  * movies and series, which also need the lazy-route text; item pages lead into
  * people and recommendations. Other routes warm on hover, focus, or search
  * intent instead.
@@ -264,6 +300,24 @@ function ScrollRestorationManager() {
 }
 
 /**
+ * A remote's Back key steps back a page; see `useRemoteBackKey`. Not on admin
+ * or settings pages or the taste picker, which hold unsaved edits that Back
+ * would discard.
+ */
+function RemoteBackKeyManager() {
+  const { pathname } = useLocation();
+  useRemoteBackKey(!/^\/(admin|settings|taste-seed)(\/|$)/.test(pathname));
+  return null;
+}
+
+/** Lands a remote's focus on each page that opens; see `spatialNavigation`. */
+function FocusLandingManager() {
+  const { key } = useLocation();
+  useEffect(() => pageOpened(), [key]);
+  return null;
+}
+
+/**
  * Tracks history provenance and the direction the page is moving in. A leaf
  * rather than a call inside `AppShell`: the hook reads the location, and
  * subscribing `AppShell` to it would re-render the whole provider stack on
@@ -274,10 +328,16 @@ function NavigationDirectionManager() {
   return null;
 }
 
+/** Sends the person to sign in or choose a profile; they come back to this page if it is theirs. */
+function LeavePage({ to }: { to: string }) {
+  const location = useLocation();
+  useEffect(() => setPageAside(location), [location]);
+  return <Navigate to={leavePageTarget(to, location)} replace />;
+}
+
 function RequireAuth({ children }: { children: ReactNode }) {
   const t = useT();
   const { user, pendingPasswordChange, loading, setupLoading } = useAuth();
-  const location = useLocation();
   // Setup status only decides where a signed-out visitor goes; a restored
   // session does not wait for it.
   if (loading || (setupLoading && !user)) {
@@ -289,10 +349,8 @@ function RequireAuth({ children }: { children: ReactNode }) {
     );
   }
   // A temporary password confines the session to choosing a new one.
-  if (pendingPasswordChange) {
-    return <Navigate to={guardRedirectTarget(CHANGE_PASSWORD_PATH, location)} replace />;
-  }
-  if (!user) return <Navigate to={guardRedirectTarget("/login", location)} replace />;
+  if (pendingPasswordChange) return <LeavePage to={CHANGE_PASSWORD_PATH} />;
+  if (!user) return <LeavePage to="/login" />;
   return <>{children}</>;
 }
 
@@ -311,23 +369,30 @@ function SetupGate({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+/**
+ * Shows a page to the active profile. A page someone else was on, reached by
+ * Back or a reload after the person changed, opens Home instead.
+ */
 function RequireProfile({ children }: { children: ReactNode }) {
-  const { profile } = useAuth();
+  const { user, profile } = useAuth();
   const location = useLocation();
-  if (!profile) return <Navigate to={guardRedirectTarget("/profiles", location)} replace />;
+  const person = personId(user, profile);
+  const someoneElses = person !== null && belongsToSomeoneElse(location, person);
+  useLayoutEffect(() => {
+    if (person !== null && !someoneElses) return showPage(location, person);
+  }, [location, person, someoneElses]);
+  if (!profile) return <LeavePage to="/profiles" />;
+  if (someoneElses) return <Navigate to="/" replace />;
   return <>{children}</>;
 }
 
 export function RequireAdmin({ children }: { children: ReactNode }) {
   const actingAdmin = useIsActingAdmin();
-  const { profile } = useAuth();
-  const location = useLocation();
   if (!actingAdmin) return <Navigate to="/" replace />;
   // The server keeps admin powers for a session with no profile only while no
   // profile on the account has a PIN or an access limit, so choose the
   // profile first rather than open the admin area onto refusals.
-  if (!profile) return <Navigate to={guardRedirectTarget("/profiles", location)} replace />;
-  return <>{children}</>;
+  return <RequireProfile>{children}</RequireProfile>;
 }
 
 function RequirePrimaryOrAdmin({ children }: { children: ReactNode }) {
@@ -481,6 +546,18 @@ function AppChrome() {
   const t = useT();
   const { user, isImpersonating, endImpersonation } = useAuth();
   const navigate = useNavigate();
+  const [returnTo, setReturnTo] = useState<string | null>(null);
+
+  // Runs once the administrator's session is on screen. The page left sends
+  // them to the picker in that same commit; going right after it makes the
+  // picker lead back to where they started.
+  useEffect(() => {
+    if (returnTo === null) return;
+    queueMicrotask(() => {
+      setReturnTo(null);
+      void navigate(returnTo, { replace: true });
+    });
+  }, [returnTo, navigate]);
 
   if (!user?.impersonation || !isImpersonating) {
     return null;
@@ -490,7 +567,7 @@ function AppChrome() {
     const returnPath = loadStoredImpersonationAdminSession()?.returnPath ?? "/admin/users";
 
     try {
-      if (await endImpersonation()) navigate(returnPath, { replace: true });
+      if (await endImpersonation()) setReturnTo(returnPath);
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : t("web.common.shell.endImpersonationFailed"),
@@ -566,7 +643,9 @@ function ReactiveAppRoutes() {
 function UICustomizedLayout({ children }: { children: ReactNode }) {
   return (
     <UICustomizationProvider>
-      <Layout>{children}</Layout>
+      <MetadataActionProvider>
+        <Layout>{children}</Layout>
+      </MetadataActionProvider>
     </UICustomizationProvider>
   );
 }
@@ -578,6 +657,7 @@ function AppRoutes() {
       <Route path="/login/oauth-complete" element={<OAuthComplete />} />
       <Route path="/activate" element={<ActivateDevice />} />
       <Route path="/setup" element={<SetupWizard />} />
+      <Route path="/setup/ready" element={<SetupWizard ready />} />
       <Route path="/signup" element={<Signup />} />
       {/* The link's token is out of the address by now; see lib/linkToken. */}
       <Route path="/invite" element={<InviteClaim />} />
@@ -608,6 +688,16 @@ function AppRoutes() {
                   element={
                     <RequireProfile>
                       <WatchRoute />
+                    </RequireProfile>
+                  }
+                />
+                {/* A tuned channel fills the screen, like /watch; with no id it
+                    opens the channel this device tuned last. */}
+                <Route
+                  path={`${LIVE_WATCH_PATH}/:channelId?`}
+                  element={
+                    <RequireProfile>
+                      <TVWatch />
                     </RequireProfile>
                   }
                 />
@@ -671,6 +761,17 @@ function AppRoutes() {
                   <Route path="policy" element={<AdminPolicyLayout />} />
                   <Route path="recommendations" element={<AdminRecommendations />} />
                   <Route path="api-keys" element={<AdminApiKeys />} />
+                  <Route path="live/channels" element={<AdminTvChannels />} />
+                  {/* One page from /new to /:id, so Create keeps the builder mounted. */}
+                  <Route element={<AdminTvChannelEditor />}>
+                    <Route path="live/channels/new" />
+                    <Route path="live/channels/:id" />
+                  </Route>
+                  <Route path="live/collections" element={<AdminTvCollections />} />
+                  <Route path="live/collections/:id" element={<AdminTvCollectionDetail />} />
+                  <Route path="live/sources" element={<AdminTvSources />} />
+                  <Route path="live/sources/:id" element={<AdminTvSourceDetail />} />
+                  <Route path="live/guide-sources/:id" element={<AdminTvGuideSourceDetail />} />
                   <Route path="subtitles" element={<AdminSubtitles />} />
                   <Route path="tasks" element={<AdminTasks />} />
                   <Route path="tasks/:key" element={<AdminTaskDetail />} />
@@ -774,7 +875,7 @@ function AppRoutes() {
                             path="/"
                             element={
                               <OnboardingGate>
-                                <Home />
+                                <Home routesToPrefetch={HOT_ROUTE_CHUNKS} />
                               </OnboardingGate>
                             }
                           />
@@ -786,6 +887,7 @@ function AppRoutes() {
                           <Route path="/person/:id" element={<PersonDetail />} />
                           <Route path="/box-sets/:id" element={<BoxSetPage />} />
                           <Route path="/rooms" element={<WatchPartyHub />} />
+                          <Route path={LIVE_PATH} element={<LiveTV />} />
                           <Route path="/rooms/:roomId" element={<WatchTogetherRoomPage />} />
                           <Route
                             path="/favorites"
@@ -918,6 +1020,9 @@ function RealtimeEventChannels() {
   // Profile-scoped; the server rejects the subscription until the connection
   // is bound to a profile via the websocket ticket, which is harmless.
   useEventChannel("notifications");
+  // Profile-scoped too. Subscribed everywhere, so the Live TV entry follows
+  // an administrator turning TV channels on or off.
+  useTVRealtime();
 
   return actingAdmin ? <AdminRealtimeEventChannels /> : null;
 }
@@ -930,6 +1035,9 @@ function AdminRealtimeEventChannels() {
   useEventChannel("settings");
   useEventChannel("download_preparations");
   useEventChannel("downloads");
+  // Subscribe immediately. Only the optional list and its timers can wait.
+  const rowsSettled = useCriticalContentLoaded("rows-settled");
+  if (!rowsSettled) return null;
   // A background helper on every page: if its chunk fails to load, go without
   // it rather than take the page down.
   return (
@@ -952,6 +1060,15 @@ function PlaybackCapabilityPrewarmer() {
         // failed warm-up only costs that probe's wait when playback starts.
       });
   }, []);
+  useEffect(() => {
+    // A page closed mid-playback leaves its disk buffer behind. Signed in or
+    // not: signing out in one tab removes what another left.
+    return scheduleWhenIdle(() => {
+      void import("@/player/diskBuffer/segmentStore")
+        .then(({ deleteAbandonedStores }) => deleteAbandonedStores())
+        .catch(() => {});
+    });
+  }, [isAuthenticated]);
   useEffect(() => {
     // The browser decoder probe can start a GPU process and compile shaders,
     // which takes seconds on some drivers. Only a signed-in session can play,
@@ -984,7 +1101,8 @@ function PlaybackCapabilityPrewarmer() {
  */
 export function BandwidthProbePrewarmer() {
   const { user, profile } = useAuth();
-  const profileId = user ? profile?.id : undefined;
+  const contentLoaded = useCriticalContentLoaded();
+  const profileId = user && contentLoaded ? profile?.id : undefined;
   useEffect(() => {
     if (!profileId) return;
     let cancelled = false;
@@ -1022,16 +1140,23 @@ function ArtworkCapabilityReader() {
   return null;
 }
 
-/** Warms the hot route chunks once the first screen has settled. */
-function RouteChunkPrewarmer() {
-  const { user } = useAuth();
-  const isAuthenticated = Boolean(user);
+/**
+ * Warms the hot route chunks on every page but Home, which warms them itself
+ * once its rows have loaded.
+ */
+export function RouteChunkPrewarmer({
+  imports = HOT_ROUTE_CHUNKS,
+}: {
+  imports?: readonly RouteChunkImport[];
+}) {
+  const { user, profile } = useAuth();
+  const queryClient = useQueryClient();
+  // The profile picker leads to Home, so nothing is warmed before a choice.
+  const wanted = useLocation().pathname !== "/" && Boolean(user && profile);
   useEffect(() => {
-    // Nothing behind these routes is reachable while signed out, and Save-Data
-    // or 2G connections skip speculative prewarming altogether.
-    if (!isAuthenticated || !speculationAllowed()) return;
-    return prefetchRouteChunks(HOT_ROUTE_CHUNKS);
-  }, [isAuthenticated]);
+    if (!wanted) return;
+    return prefetchRoutes(imports, queryClient, () => window.location.pathname !== "/");
+  }, [imports, queryClient, wanted]);
   return null;
 }
 
@@ -1067,6 +1192,8 @@ function AppShell() {
                         <WebPushSubscriptionSync />
                         <RealtimeEventChannels />
                         <ScrollRestorationManager />
+                        <RemoteBackKeyManager />
+                        <FocusLandingManager />
                         <NavigationDirectionManager />
                         <RouteAnnouncer />
                         <QueryCacheManager />
@@ -1110,6 +1237,13 @@ export default function App() {
   // once against different entries.
   const [router] = useState(() => {
     const router = createBrowserRouter(appRoutes);
+    router.subscribe(({ location }) => {
+      // Back to someone else's page: the guard sends this person Home, but only
+      // once the page would render. Until then their address would show.
+      if (!markEntry(location)) {
+        queueMicrotask(() => void router.navigate("/", { replace: true }));
+      }
+    });
     // Back and Forward can replay transitions remembered before a reload or
     // resize. Those navigations bypass the link and navigate helpers.
     const subscribe = router.subscribe.bind(router);

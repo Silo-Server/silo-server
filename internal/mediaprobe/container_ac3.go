@@ -164,6 +164,44 @@ func skipEAC3InfoMetadata(b *codecBits, acmod uint64) {
 	b.bits(1) // sourcefscod (fscod < 3)
 }
 
+// Check the opening frame before trusting its header. The ANSI CRC-16
+// in EAC3 covers the frame after the sync word.
+func validEAC3CRC(frame []byte) bool {
+	var crc uint16
+	for _, v := range frame[2:] {
+		crc ^= uint16(v) << 8
+		for range 8 {
+			if crc&0x8000 != 0 {
+				crc = crc<<1 ^ 0x8005
+			} else {
+				crc <<= 1
+			}
+		}
+	}
+	return crc == 0
+}
+
+func matchesEAC3Box(data []byte, stream Stream) bool {
+	// Older FFmpeg muxers pad the five-byte dec3 box with a zero.
+	if len(data) == 6 && data[5] == 0 {
+		data = data[:5]
+	}
+	if len(data) != 5 {
+		return false
+	}
+	b := codecBits{data: data}
+	bitrate, independent := b.bits(13), b.bits(3)
+	freq, id, service := b.bits(2), b.bits(5), b.bits(5)
+	mode, lfe := b.bits(3), b.bits(1) != 0
+	// For these LFE layouts FFprobe reports a list of channels.
+	if lfe && (mode == 1 || mode == 4 || mode == 6) {
+		return false
+	}
+	return independent == 0 && id == 16 && service == 0 && b.bits(8) == 0 && bitrate >= 32 &&
+		freq < uint64(len(ac3Rates)) && stream.SampleRate == strconv.Itoa(ac3Rates[freq]) &&
+		stream.BitRate == strconv.FormatUint(bitrate*1000, 10) && stream.ChannelLayout == ac3Layout(mode, lfe)
+}
+
 func matchesAC3Box(data []byte, stream Stream) bool {
 	if len(data) != 3 {
 		return false

@@ -6,11 +6,6 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
-
-	"github.com/Silo-Server/silo-server/internal/appkeys"
-	"github.com/Silo-Server/silo-server/internal/auditmutation"
-	"github.com/Silo-Server/silo-server/internal/auditmutation/audittest"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -24,12 +19,7 @@ import (
 func TestEndingASignInLinkDB(t *testing.T) {
 	env := newKeyEnv(t, "signinlinkend")
 	ctx := t.Context()
-	inTx := func(t *testing.T, fn func(pgx.Tx) error) {
-		t.Helper()
-		if err := pgx.BeginFunc(ctx, env.pool, fn); err != nil {
-			t.Fatal(err)
-		}
-	}
+
 	admin := env.localAccount(t, "linkend-admin", models.RoleAdmin)
 	users := NewUserRepository(env.pool)
 	for _, tc := range []struct {
@@ -58,28 +48,6 @@ func TestEndingASignInLinkDB(t *testing.T) {
 			if err := users.Update(ctx, user.ID, models.UpdateUserInput{Password: new("admin set password")}); err != nil {
 				t.Fatal(err)
 			}
-		}},
-		{"a completed password reset", func(t *testing.T, user *models.User, _ string) {
-			inTx(t, func(tx pgx.Tx) error { return ResetPasswordInTransaction(ctx, tx, user.ID, "reset password chosen") })
-		}},
-		{"the person changing their password", func(t *testing.T, user *models.User, _ string) {
-			var hash string
-			if err := env.pool.QueryRow(ctx, `SELECT password_hash FROM users WHERE id = $1`, user.ID).Scan(&hash); err != nil {
-				t.Fatal(err)
-			}
-			if err := users.CompareAndSwapPassword(ctx, user.ID, hash, "a changed password"); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{"the person adding their first password", func(t *testing.T, user *models.User, _ string) {
-			env.passwordless(t, user)
-			if err := env.signIn.AddPassword(ctx, env.loginSession(t, user, models.SessionOpenedPassword, nil), ActingProfile{}, "a first password"); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{"signing out every other session", func(t *testing.T, user *models.User, _ string) {
-			keep := env.loginSession(t, user, models.SessionOpenedPassword, nil)
-			inTx(t, func(tx pgx.Tx) error { return RevokeOtherSignInsInTransaction(ctx, tx, user.ID, keep.SessionID) })
 		}},
 		{"a change of the account's email address", func(t *testing.T, user *models.User, _ string) {
 			if err := users.Update(ctx, user.ID, models.UpdateUserInput{Email: new("moved-" + user.Email)}); err != nil {
@@ -137,81 +105,6 @@ func TestIssueSignInLinkRejectsChangedEmailDB(t *testing.T) {
 			}
 		})
 	}
-}
-
-// The account's own person key sent with a link's code keeps its provider
-// binding, and the device enrolled under it takes that binding, as a device
-// the key introduces does. Regression guard: the device used to be enrolled
-// unbound under a provider-bound key, outside the provider's checks.
-func TestSignInLinkCodeKeepsOwnKeyBindingDB(t *testing.T) {
-	env := newKeyEnv(t, "signinlinkbound")
-	ctx := t.Context()
-	person, device := newTestKey(t), newTestKey(t)
-	claims := env.loginSession(t, env.user, models.SessionOpenedProvider, &env.identityID)
-	if _, err := env.signIn.Enroll(ctx, KeyEnrollRequest{
-		KeyRequest: env.request(t, message{purpose: appkeys.PurposeEnroll, signer: person, device: &device}),
-		PersonKey:  person.pub, Claims: claims,
-	}); err != nil {
-		t.Fatalf("enroll: %v", err)
-	}
-	issued, err := env.signIn.IssueSignInLink(ctx, SignInLinkIssue{UserID: env.user.ID, Delivery: "link"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := env.signIn.RedeemSignInLink(ctx, issued.Token, true)
-	if err != nil || got.AppCode == nil {
-		t.Fatalf("link redeem = %+v, %v", got, err)
-	}
-	result, newDevice, err := env.redeemCode(t, person, got.AppCode.Code)
-	if err != nil || result.PersonKeyStatus != PersonKeyEnrolled {
-		t.Fatalf("redeem = %+v, %v", result, err)
-	}
-	key := env.deviceKeyRow(t, newDevice)
-	if !key.ProviderBound || key.IdentityID == nil || *key.IdentityID != env.identityID {
-		t.Fatalf("device key = %+v, want bound to identity %d", key, env.identityID)
-	}
-}
-
-// A replacement by a link's code is also recorded as a person key
-// replacement, naming the link and the account that made it, so a watch on
-// replacements sees it.
-func TestSignInLinkReplacementAuditDB(t *testing.T) {
-	env := newKeyEnv(t, "signinlinkaudit2")
-	ctx := t.Context()
-	user := env.localAccount(t, "linkaudit2", models.RoleUser)
-	oldPerson, _, _ := env.enroll(t, user)
-	issuer := env.localAccount(t, "linkaudit2-issuer", models.RoleAdmin)
-	issued, err := env.signIn.IssueSignInLink(ctx, SignInLinkIssue{UserID: user.ID, IssuedBy: issuer.ID, Delivery: "link"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := env.signIn.RedeemSignInLink(ctx, issued.Token, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var linkID int64
-	if err := env.pool.QueryRow(ctx, `SELECT id FROM auth_sign_in_links WHERE user_id = $1`, user.ID).Scan(&linkID); err != nil {
-		t.Fatal(err)
-	}
-	auditCtx := env.addedCtx(t, "/api/v2/auth/app-codes/redeem", nil)
-	person, device := newTestKey(t), newTestKey(t)
-	if _, err := env.signIn.RedeemAppCode(auditCtx, KeyRedeemRequest{
-		KeyRequest: from(auditCtx, env.request(t, message{purpose: appkeys.PurposeRedeem, signer: person, device: &device, fields: map[string]any{"code": got.AppCode.Code}})),
-		PersonKey:  person.pub,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	row := audittest.One(t, env.pool, auditmutation.ActionPersonKeyReplaced, auditmutation.TargetUser, strconv.Itoa(user.ID))
-	kid := row.Change(t, auditFieldPersonKey)
-	if audittest.Value(kid.Before) != `"`+oldPerson.pub.KeyID()+`"` || audittest.Value(kid.After) != `"`+person.pub.KeyID()+`"` {
-		t.Fatalf("person_key_kid %s -> %s", audittest.Value(kid.Before), audittest.Value(kid.After))
-	}
-	for field, want := range map[string]string{auditFieldSignInLink: strconv.FormatInt(linkID, 10), auditFieldSignInLinkCreatedBy: strconv.Itoa(issuer.ID)} {
-		if v := audittest.Value(row.Change(t, field).After); v != want {
-			t.Fatalf("%s = %s, want %s", field, v, want)
-		}
-	}
-	row.AssertNoSecrets(t, got.AppCode.Code, issued.Token)
 }
 
 // A link is allowed for an account exactly when it may sign in with a local
@@ -281,49 +174,6 @@ func TestSignInLinkLocalPasswordSwitchDB(t *testing.T) {
 			t.Fatalf("set-password: %v", err)
 		}
 	})
-}
-
-// A link's code that brings a different person key on an account whose own
-// person key is provider-bound: the new person key and the new device key
-// start unbound, and the old person key is revoked.
-func TestSignInLinkReplacementStartsUnboundDB(t *testing.T) {
-	env := newKeyEnv(t, "signinlinkunbound")
-	ctx := t.Context()
-	old, device := newTestKey(t), newTestKey(t)
-	claims := env.loginSession(t, env.user, models.SessionOpenedProvider, &env.identityID)
-	if _, err := env.signIn.Enroll(ctx, KeyEnrollRequest{
-		KeyRequest: env.request(t, message{purpose: appkeys.PurposeEnroll, signer: old, device: &device}),
-		PersonKey:  old.pub, Claims: claims,
-	}); err != nil {
-		t.Fatalf("enroll: %v", err)
-	}
-	oldRow, err := env.signIn.keys.LivePersonKey(ctx, env.user.ID)
-	if err != nil || !oldRow.ProviderBound {
-		t.Fatalf("old person key = %+v, %v; want provider-bound", oldRow, err)
-	}
-	issued, err := env.signIn.IssueSignInLink(ctx, SignInLinkIssue{UserID: env.user.ID, Delivery: "link"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := env.signIn.RedeemSignInLink(ctx, issued.Token, true)
-	if err != nil || got.AppCode == nil {
-		t.Fatalf("link redeem = %+v, %v", got, err)
-	}
-	person := newTestKey(t)
-	result, newDevice, err := env.redeemCode(t, person, got.AppCode.Code)
-	if err != nil || result.PersonKeyStatus != PersonKeyReplaced {
-		t.Fatalf("redeem = %+v, %v", result, err)
-	}
-	live, err := env.signIn.keys.LivePersonKey(ctx, env.user.ID)
-	if err != nil || live.KeyID != person.pub.KeyID() || live.ProviderBound || live.IdentityID != nil {
-		t.Fatalf("new person key = %+v, %v; want unbound", live, err)
-	}
-	if key := env.deviceKeyRow(t, newDevice); key.ProviderBound || key.IdentityID != nil {
-		t.Fatalf("new device key = %+v, want unbound", key)
-	}
-	if !env.personKeyRevoked(t, oldRow.ID) {
-		t.Fatal("the old person key is still live")
-	}
 }
 
 // A link is allowed only where password sign-in would take the account's

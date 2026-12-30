@@ -3,6 +3,8 @@ import { serverText, t, type MessageKey } from "@/i18n";
 import { collectionKindLabel, collectionKindOf } from "@/lib/collections/types";
 import { formatDecimal } from "@/lib/numberFormat";
 import { homeRowTitle } from "@/lib/sectionTitle";
+import { ON_NOW_MOST_SHOWN } from "@/lib/homeRows/onNowSource";
+import { fillsItself } from "@/lib/sectionTypes";
 import { joinNameParts } from "@/lib/collections/nameList";
 import { rowKindLabel } from "./catalog";
 import { collectionRefsOf } from "./collectionList";
@@ -452,6 +454,18 @@ function describeKind(row: HomeRow, context: DescribeContext): DescriptionPart[]
 
 export function titleCount(count: number): string {
   return t("web.home.rows.describe.titleCount", { count, count_text: count });
+}
+
+/** "12 channels". */
+export function channelCount(count: number): string {
+  return t("web.home.rows.describe.channelCount", { count, count_text: count });
+}
+
+/** How many cards a row of this type shows: channels for an On Now row, else titles. */
+export function rowItemCount(sectionType: string, count: number): string {
+  return fillsItself(sectionType)
+    ? channelCount(Math.min(count, ON_NOW_MOST_SHOWN))
+    : titleCount(count);
 }
 
 /** "12 collections". */

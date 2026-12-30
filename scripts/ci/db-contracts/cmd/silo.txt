@@ -1,0 +1,4 @@
+# The origin a client declares on playback start is synced, listed, read back
+# for a rebuilt session and kept in history; a start that names none stores
+# NULL in both tables and reads as a library play.
+./cmd/silo TestSyncedSessionKeepsItsPlaysOriginDB

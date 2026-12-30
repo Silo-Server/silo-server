@@ -173,6 +173,9 @@ func changesAccessPolicy(target *models.User, input models.UpdateUserInput) bool
 	return changesLibraryIDs(input.LibraryIDs, target.LibraryIDs) ||
 		changesOverride(input.MaxPlaybackQuality, target.MaxPlaybackQuality) ||
 		changesOverride(input.MaxStreams, target.MaxStreams) ||
+		(input.ReservedLiveStreams != nil && *input.ReservedLiveStreams != target.ReservedLiveStreams) ||
+		changesOverride(input.ConditionalLiveStreams, target.ConditionalLiveStreams) ||
+		(input.LiveStreamPriority != nil && *input.LiveStreamPriority != target.LiveStreamPriority) ||
 		changesOverride(input.MaxTranscodes, target.MaxTranscodes) ||
 		changesOverride(input.MaxRemoteStreamBitrateKbps, target.MaxRemoteStreamBitrateKbps) ||
 		changesOverride(input.MaxLocalStreamBitrateKbps, target.MaxLocalStreamBitrateKbps) ||

@@ -99,9 +99,9 @@ var eventRetryDelays = []time.Duration{
 // hub keeps on this server). Each payload is rewritten into its catalog
 // shape, with string IDs, before it is stored.
 //
-// Dispatch is fan-out only: every subscriber to event_name receives the event.
-// Plugins wanting to address a single peer should embed a target identifier
-// in the payload and have subscribers filter on it.
+// Every subscriber to an event's name receives it, unless its publisher
+// addressed it to one plugin (PublishEventTo) or one installation
+// (PublishEventToInstallation).
 type EventDispatcher struct {
 	bus           cache.EventBus
 	hub           *events.Hub
@@ -166,6 +166,8 @@ type producedEvent struct {
 	// targetPluginID, when set, limits the event to that plugin's
 	// installations.
 	targetPluginID string
+	// targetInstallationID, when set, limits the event to that installation.
+	targetInstallationID int64
 	// payload decodes the event's payload. It runs on the intake goroutine,
 	// off the publisher's. An error means the event is not delivered.
 	payload func() (*structpb.Struct, error)
@@ -285,10 +287,11 @@ func (d *EventDispatcher) offer(produced producedEvent) {
 
 func hubEvent(env events.Envelope) producedEvent {
 	return producedEvent{
-		id:             env.EventID,
-		name:           env.Event,
-		targetPluginID: env.TargetPluginID,
-		payload:        func() (*structpb.Struct, error) { return publicPayload(env) },
+		id:                   env.EventID,
+		name:                 env.Event,
+		targetPluginID:       env.TargetPluginID,
+		targetInstallationID: env.TargetInstallationID,
+		payload:              func() (*structpb.Struct, error) { return publicPayload(env) },
 	}
 }
 
@@ -434,7 +437,7 @@ func (d *EventDispatcher) storeEvents(ctx context.Context) {
 // store writes one outbox row per installation subscribed to the event and
 // wakes the delivery loop.
 func (d *EventDispatcher) store(ctx context.Context, produced producedEvent) {
-	subscribers := d.subscribersFor(ctx, produced.name, produced.targetPluginID)
+	subscribers := d.subscribersFor(ctx, produced)
 	if len(subscribers) == 0 {
 		return
 	}
@@ -482,21 +485,25 @@ func decodeRawJSON(raw json.RawMessage) *structpb.Struct {
 }
 
 // subscribersFor returns the subscribers an event is delivered to: the
-// indexed subscribers of eventName, narrowed to targetPluginID when it is set.
-func (d *EventDispatcher) subscribersFor(ctx context.Context, eventName, targetPluginID string) []eventSubscriber {
-	subscribers, err := d.subscribers(ctx, eventName)
+// indexed subscribers of its name, narrowed to its target when it has one.
+func (d *EventDispatcher) subscribersFor(ctx context.Context, produced producedEvent) []eventSubscriber {
+	subscribers, err := d.subscribers(ctx, produced.name)
 	if err != nil {
 		slog.WarnContext(ctx, "plugin event dispatcher: list installations failed", "component", "plugins", "error", err)
 		return nil
 	}
-	if targetPluginID == "" {
+	if produced.targetPluginID == "" && produced.targetInstallationID == 0 {
 		return subscribers
 	}
 	var targeted []eventSubscriber
 	for _, subscriber := range subscribers {
-		if subscriber.pluginID == targetPluginID {
-			targeted = append(targeted, subscriber)
+		if produced.targetPluginID != "" && subscriber.pluginID != produced.targetPluginID {
+			continue
 		}
+		if produced.targetInstallationID != 0 && int64(subscriber.installationID) != produced.targetInstallationID {
+			continue
+		}
+		targeted = append(targeted, subscriber)
 	}
 	return targeted
 }

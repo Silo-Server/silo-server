@@ -20,9 +20,6 @@ func (f *fakeAdminSubtitleList) ListAdminSubtitlesPage(_ context.Context, filter
 	f.filter = filter
 	f.after = after
 	rows := []handlers.AdminDownloadedSubtitle{{ID: 9007199254740993, MediaFileID: 42, Provider: "upload", Language: "en", CreatedAt: fixedTime().Add(123456 * time.Nanosecond), DownloadedBy: new(2)}}
-	if after != nil {
-		rows = []handlers.AdminDownloadedSubtitle{}
-	}
 	return handlers.AdminSubtitlePage{Items: rows, Total: 3, Uploads: 1, ProviderDownloads: 2, HasMore: after == nil}, f.err
 }
 func adminSubtitleListFixtureCases() []fixtureCase {

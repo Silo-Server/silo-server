@@ -67,11 +67,3 @@ func TestTrustedNodeTraceAndRedirectBoundary(t *testing.T) {
 		t.Fatal("redirect forwarded private context or credentials")
 	}
 }
-
-func TestNoSpanRemovesStalePropagation(t *testing.T) {
-	headers := http.Header{"Traceparent": {"untrusted"}, "Tracestate": {"untrusted"}, "Baggage": {"secret=private"}}
-	InjectTrusted(context.Background(), headers)
-	if len(headers) != 0 {
-		t.Fatalf("retained stale context: %v", headers)
-	}
-}

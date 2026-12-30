@@ -15,18 +15,29 @@ import (
 // against the catalog for overlays.ExternalRefResolver, without a package
 // cycle between catalog and overlays.
 type OverlayRefResolver struct {
-	Pool *pgxpool.Pool
+	db rowQuerier
 }
 
 // NewOverlayRefResolver constructs a resolver backed by pool.
 func NewOverlayRefResolver(pool *pgxpool.Pool) *OverlayRefResolver {
-	return &OverlayRefResolver{Pool: pool}
+	if pool == nil {
+		return &OverlayRefResolver{}
+	}
+	return &OverlayRefResolver{db: pool}
 }
 
 // ResolveExternalRefs resolves IMDb, TVDB, and typed TMDB identifiers across
 // media_items (including legacy "id-slug" tmdb_id rows) and media_item_provider_ids,
 // reporting any external ID matching multiple distinct catalog items as ambiguous.
 func (c *OverlayRefResolver) ResolveExternalRefs(ctx context.Context, req overlays.ExternalRefBatch) (overlays.ExternalRefMatches, error) {
+	return c.ResolveExternalRefsInLibraries(ctx, req, nil)
+}
+
+// ResolveExternalRefsInLibraries resolves IMDb, TVDB, and typed TMDB
+// identifiers restricted to items present in libraryIDs when non-empty.
+// Filtering by library before checking uniqueness ensures a duplicate in an
+// unrelated library never marks an authorized title ambiguous.
+func (c *OverlayRefResolver) ResolveExternalRefsInLibraries(ctx context.Context, req overlays.ExternalRefBatch, libraryIDs []int) (overlays.ExternalRefMatches, error) {
 	out := overlays.ExternalRefMatches{
 		ByIMDb:              map[string]string{},
 		ByTVDB:              map[string]string{},
@@ -37,19 +48,19 @@ func (c *OverlayRefResolver) ResolveExternalRefs(ctx context.Context, req overla
 		AmbiguousTMDBMovie:  map[string]bool{},
 		AmbiguousTMDBSeries: map[string]bool{},
 	}
-	if c == nil || c.Pool == nil {
+	if c == nil || c.db == nil {
 		return out, nil
 	}
-	if err := c.resolveExtColumn(ctx, "imdb_id", "imdb", "", req.IMDbIDs, out.ByIMDb, out.AmbiguousIMDb); err != nil {
+	if err := c.resolveExtColumn(ctx, "imdb_id", "imdb", "", req.IMDbIDs, libraryIDs, out.ByIMDb, out.AmbiguousIMDb); err != nil {
 		return out, err
 	}
-	if err := c.resolveExtColumn(ctx, "tvdb_id", "tvdb", "", req.TVDBIDs, out.ByTVDB, out.AmbiguousTVDB); err != nil {
+	if err := c.resolveExtColumn(ctx, "tvdb_id", "tvdb", "", req.TVDBIDs, libraryIDs, out.ByTVDB, out.AmbiguousTVDB); err != nil {
 		return out, err
 	}
-	if err := c.resolveTMDBColumn(ctx, AdminCatalogTypeMovie, req.TMDBMovieIDs, out.ByTMDBMovie, out.AmbiguousTMDBMovie); err != nil {
+	if err := c.resolveTMDBColumn(ctx, AdminCatalogTypeMovie, req.TMDBMovieIDs, libraryIDs, out.ByTMDBMovie, out.AmbiguousTMDBMovie); err != nil {
 		return out, err
 	}
-	if err := c.resolveTMDBColumn(ctx, AdminCatalogTypeSeries, req.TMDBSeriesIDs, out.ByTMDBSeries, out.AmbiguousTMDBSeries); err != nil {
+	if err := c.resolveTMDBColumn(ctx, AdminCatalogTypeSeries, req.TMDBSeriesIDs, libraryIDs, out.ByTMDBSeries, out.AmbiguousTMDBSeries); err != nil {
 		return out, err
 	}
 	return out, nil
@@ -69,32 +80,58 @@ func recordUniqueExternalMatch(dst map[string]string, amb map[string]bool, key, 
 	dst[key] = contentID
 }
 
-func (c *OverlayRefResolver) resolveExtColumn(ctx context.Context, col, provider, mediaType string, ids []string, dst map[string]string, amb map[string]bool) error {
+func (c *OverlayRefResolver) resolveExtColumn(ctx context.Context, col, provider, mediaType string, ids []string, libraryIDs []int, dst map[string]string, amb map[string]bool) error {
 	if len(ids) == 0 {
 		return nil
 	}
 	var query string
 	var args []any
 	if mediaType != "" {
-		query = fmt.Sprintf(`
-			SELECT %s, content_id FROM media_items
-			WHERE %s <> '' AND %s = ANY($1::text[]) AND type = $2
-			UNION
-			SELECT provider_id, content_id FROM media_item_provider_ids
-			WHERE provider = $3 AND provider_id = ANY($1::text[]) AND item_type = $2
-		`, col, col, col)
-		args = []any{ids, mediaType, provider}
+		if len(libraryIDs) > 0 {
+			query = fmt.Sprintf(`
+				SELECT %s, content_id FROM media_items
+				WHERE %s <> '' AND %s = ANY($1::text[]) AND type = $2
+				  AND EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = media_items.content_id AND mil.media_folder_id = ANY($4::bigint[]))
+				UNION
+				SELECT provider_id, content_id FROM media_item_provider_ids
+				WHERE provider = $3 AND provider_id = ANY($1::text[]) AND item_type = $2
+				  AND EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = media_item_provider_ids.content_id AND mil.media_folder_id = ANY($4::bigint[]))
+			`, col, col, col)
+			args = []any{ids, mediaType, provider, libraryIDs}
+		} else {
+			query = fmt.Sprintf(`
+				SELECT %s, content_id FROM media_items
+				WHERE %s <> '' AND %s = ANY($1::text[]) AND type = $2
+				UNION
+				SELECT provider_id, content_id FROM media_item_provider_ids
+				WHERE provider = $3 AND provider_id = ANY($1::text[]) AND item_type = $2
+			`, col, col, col)
+			args = []any{ids, mediaType, provider}
+		}
 	} else {
-		query = fmt.Sprintf(`
-			SELECT lower(%s), content_id FROM media_items
-			WHERE %s <> '' AND %s = ANY($1::text[]) AND type IN ('movie', 'series')
-			UNION
-			SELECT lower(provider_id), content_id FROM media_item_provider_ids
-			WHERE provider = $2 AND provider_id = ANY($1::text[]) AND item_type IN ('movie', 'series')
-		`, col, col, col)
-		args = []any{ids, provider}
+		if len(libraryIDs) > 0 {
+			query = fmt.Sprintf(`
+				SELECT lower(%s), content_id FROM media_items
+				WHERE %s <> '' AND %s = ANY($1::text[]) AND type IN ('movie', 'series')
+				  AND EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = media_items.content_id AND mil.media_folder_id = ANY($3::bigint[]))
+				UNION
+				SELECT lower(provider_id), content_id FROM media_item_provider_ids
+				WHERE provider = $2 AND provider_id = ANY($1::text[]) AND item_type IN ('movie', 'series')
+				  AND EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = media_item_provider_ids.content_id AND mil.media_folder_id = ANY($3::bigint[]))
+			`, col, col, col)
+			args = []any{ids, provider, libraryIDs}
+		} else {
+			query = fmt.Sprintf(`
+				SELECT lower(%s), content_id FROM media_items
+				WHERE %s <> '' AND %s = ANY($1::text[]) AND type IN ('movie', 'series')
+				UNION
+				SELECT lower(provider_id), content_id FROM media_item_provider_ids
+				WHERE provider = $2 AND provider_id = ANY($1::text[]) AND item_type IN ('movie', 'series')
+			`, col, col, col)
+			args = []any{ids, provider}
+		}
 	}
-	rows, err := c.Pool.Query(ctx, query, args...)
+	rows, err := c.db.Query(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("resolving %s references: %w", col, err)
 	}
@@ -112,8 +149,8 @@ func (c *OverlayRefResolver) resolveExtColumn(ctx context.Context, col, provider
 	return rows.Err()
 }
 
-func (c *OverlayRefResolver) resolveTMDBColumn(ctx context.Context, mediaType string, ids []string, dst map[string]string, amb map[string]bool) error {
-	if err := c.resolveExtColumn(ctx, "tmdb_id", "tmdb", mediaType, ids, dst, amb); err != nil || len(ids) == 0 {
+func (c *OverlayRefResolver) resolveTMDBColumn(ctx context.Context, mediaType string, ids []string, libraryIDs []int, dst map[string]string, amb map[string]bool) error {
+	if err := c.resolveExtColumn(ctx, "tmdb_id", "tmdb", mediaType, ids, libraryIDs, dst, amb); err != nil || len(ids) == 0 {
 		return err
 	}
 	// Match legacy "id-slug" tmdb_id rows via bounded B-tree range scans over
@@ -135,7 +172,7 @@ func (c *OverlayRefResolver) resolveTMDBColumn(ctx context.Context, mediaType st
 		}
 	}
 	if len(boundedLowers) > 0 {
-		if err := c.scanSluggedTMDBMatches(ctx, `
+		q := `
 			SELECT q.lower_id, mi.content_id
 			FROM unnest($1::text[], $2::text[]) AS q(lower_id, upper_id)
 			JOIN media_items mi
@@ -144,12 +181,18 @@ func (c *OverlayRefResolver) resolveTMDBColumn(ctx context.Context, mediaType st
 			 AND mi.tmdb_id >= q.lower_id
 			 AND mi.tmdb_id < q.upper_id
 			 AND mi.tmdb_id LIKE q.lower_id || '-%'
-		`, []any{boundedLowers, boundedUppers, mediaType}, dst, amb); err != nil {
+		`
+		args := []any{boundedLowers, boundedUppers, mediaType}
+		if len(libraryIDs) > 0 {
+			q += ` AND EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = mi.content_id AND mil.media_folder_id = ANY($4::bigint[]))`
+			args = append(args, libraryIDs)
+		}
+		if err := c.scanSluggedTMDBMatches(ctx, q, args, dst, amb); err != nil {
 			return err
 		}
 	}
 	if len(allNines) > 0 {
-		if err := c.scanSluggedTMDBMatches(ctx, `
+		q := `
 			SELECT q.lower_id, mi.content_id
 			FROM unnest($1::text[]) AS q(lower_id)
 			JOIN media_items mi
@@ -157,7 +200,13 @@ func (c *OverlayRefResolver) resolveTMDBColumn(ctx context.Context, mediaType st
 			 AND mi.tmdb_id <> ''
 			 AND mi.tmdb_id >= q.lower_id
 			 AND mi.tmdb_id LIKE q.lower_id || '-%'
-		`, []any{allNines, mediaType}, dst, amb); err != nil {
+		`
+		args := []any{allNines, mediaType}
+		if len(libraryIDs) > 0 {
+			q += ` AND EXISTS (SELECT 1 FROM media_item_libraries mil WHERE mil.content_id = mi.content_id AND mil.media_folder_id = ANY($3::bigint[]))`
+			args = append(args, libraryIDs)
+		}
+		if err := c.scanSluggedTMDBMatches(ctx, q, args, dst, amb); err != nil {
 			return err
 		}
 	}
@@ -165,7 +214,7 @@ func (c *OverlayRefResolver) resolveTMDBColumn(ctx context.Context, mediaType st
 }
 
 func (c *OverlayRefResolver) scanSluggedTMDBMatches(ctx context.Context, query string, args []any, dst map[string]string, amb map[string]bool) error {
-	rows, err := c.Pool.Query(ctx, query, args...)
+	rows, err := c.db.Query(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("resolving legacy slugged tmdb_id references: %w", err)
 	}

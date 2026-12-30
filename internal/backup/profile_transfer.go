@@ -70,9 +70,13 @@ var (
 	ErrProfileNotFound           = errors.New("profile not found")
 )
 
-// InvalidProfileExportError is a document that is not a valid profile
-// export.
-type InvalidProfileExportError struct{ Err error }
+// InvalidProfileExportError reports a document that cannot be imported.
+// DataType is a registered type ID, or empty for document-wide errors.
+// Err can contain private values from the document.
+type InvalidProfileExportError struct {
+	DataType string
+	Err      error
+}
 
 func (e *InvalidProfileExportError) Error() string {
 	return "not a valid profile export: " + e.Err.Error()
@@ -84,8 +88,8 @@ func (e *InvalidProfileExportError) Unwrap() error { return e.Err }
 var accessFieldNames = func() map[string]bool {
 	out := map[string]bool{}
 	for _, name := range strings.Fields(`account accounts profiles profile username email password_hash pin_hash role
-		permissions policy group effective_policy library_ids allowed_library_ids library_restrictions_enabled
-		max_content_rating max_advisory_age require_advisory_age requests_blocked max_playback_quality is_child is_primary is_owner`) {
+		permissions policy group effective_policy live_tv_targets library_ids allowed_library_ids library_restrictions_enabled
+		max_content_rating max_advisory_age require_advisory_age requests_blocked excluded_tags max_playback_quality is_child is_primary is_owner`) {
 		out[name] = true
 	}
 	return out
@@ -238,19 +242,39 @@ func (t *ProfileTransfer) Export(ctx context.Context, scope ProfileImportScope) 
 		if err != nil {
 			return nil, fmt.Errorf("exporting %s: %w", dt.ID(), err)
 		}
+		if exp.Omit {
+			continue
+		}
 		if size += len(exp.Data); size > MaxProfileImportBytes {
 			return nil, ErrProfileExportTooLarge
 		}
 		doc.Data[dt.ID()] = exp.Data
 		items = append(items, exp.Items...)
 	}
-	if doc.Items, err = readItemRefs(ctx, tx, items); err != nil {
+	// A profile owns its progress even when it may no longer open the
+	// title. Keep the record and ID, but describe only accessible items.
+	slices.Sort(items)
+	items = slices.Compact(items)
+	if len(items) > maxProfileItems {
+		return nil, ErrProfileExportTooLarge
+	}
+	visible, err := catalog.FilterDetailContentIDs(ctx, tx, items, access.Scope{
+		UserID: userID, ProfileID: profileID, AllowedLibraryIDs: scope.AllowedLibraryIDs,
+		DisabledLibraryIDs: scope.DisabledLibraryIDs, MaturityLimits: scope.Maturity,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("checking profile export details: %w", err)
+	}
+	lookup := slices.DeleteFunc(slices.Clone(items), func(id string) bool { return !visible[id] })
+	if doc.Items, err = describeItemRefs(ctx, tx, items, lookup); err != nil {
 		return nil, err
 	}
-	// The count an import checks: every item the data names, once.
-	slices.Sort(items)
-	if len(slices.Compact(items)) > maxProfileItems {
-		return nil, ErrProfileExportTooLarge
+	// The checks decode the whole document, so give the connection back first.
+	if err := tx.Rollback(ctx); err != nil {
+		return nil, err
+	}
+	if err := doc.validate(); err != nil {
+		return nil, err
 	}
 	out, err := json.Marshal(doc)
 	if err == nil && len(out) > MaxProfileImportBytes {
@@ -261,7 +285,7 @@ func (t *ProfileTransfer) Export(ctx context.Context, scope ProfileImportScope) 
 
 // exportVisibility is the Keep of a profile's export: every item the
 // profile's data names, read in the export's snapshot, checked once against
-// the catalog visibility the importer applies (contentFilter), and the
+// library and maturity limits for the profile's records, and the
 // profile's rating ceiling for watchlisted titles outside the library. The
 // first pass only records the items each type asks about and keeps no row,
 // so the data is held in memory once.
@@ -279,13 +303,13 @@ func exportVisibility(ctx context.Context, tx pgx.Tx, owner userdata.Owner, scop
 	if len(ids) == 0 {
 		return keep, nil
 	}
-	visible, err := catalog.FilterAccessibleContentIDsInTransaction(ctx, tx, ids, scope.AllowedLibraryIDs, nil, scope.Maturity)
+	visible, err := catalog.FilterAccessibleContentIDsInTransaction(ctx, tx, ids, scope.transferLibraryIDs(), nil, scope.Maturity)
 	if err != nil {
 		return keep, fmt.Errorf("checking access to items: %w", err)
 	}
 	// An id the catalog no longer holds hides nothing: no read can show it,
 	// and the export keeps the profile's own record of it for another server.
-	known, err := newItemResolver(ctx, tx, nil, ids)
+	known, err := newItemResolver(ctx, tx, nil, ids, includeRetainedItems)
 	if err != nil {
 		return keep, err
 	}
@@ -298,13 +322,23 @@ func exportVisibility(ctx context.Context, tx pgx.Tx, owner userdata.Owner, scop
 type ProfileImportScope struct {
 	UserID    int
 	ProfileID string
-	// AllowedLibraryIDs are the libraries the profile can see; nil when it
-	// is unrestricted. Items and library preferences outside them are left
-	// out.
-	AllowedLibraryIDs []int
+	// Use the viewer's catalog scope for descriptors, including an empty
+	// allowlist if the profile hid every allowed library.
+	AllowedLibraryIDs  []int
+	DisabledLibraryIDs []int
+	HiddenLibraryIDs   []int
 	// Maturity is the profile's content-rating and advisory limits (the
 	// viewer scope's MaturityLimits): items they hide are left out too.
 	Maturity access.MaturityLimits
+}
+
+// A profile's own hidden libraries still participate in record transfer.
+// Adding them back here must not widen the scope for catalog details.
+func (s ProfileImportScope) transferLibraryIDs() []int {
+	if s.AllowedLibraryIDs == nil || len(s.HiddenLibraryIDs) == 0 {
+		return s.AllowedLibraryIDs
+	}
+	return append(slices.Clone(s.AllowedLibraryIDs), s.HiddenLibraryIDs...)
 }
 
 // ProfileImportResult is what an import did, per data type.
@@ -363,28 +397,37 @@ func ParseProfileExport(data []byte) (*ProfileExport, error) {
 	if err := decodeStrict(data, &doc); err != nil {
 		return nil, &InvalidProfileExportError{Err: err}
 	}
-	if err := refusePreferenceAccessFields(doc.Data[userdata.Preferences]); err != nil {
+	if err := doc.validate(); err != nil {
 		return nil, err
 	}
+	return &doc, nil
+}
+
+// Validate both directions so a profile never downloads data that an
+// importer would reject, such as an obsolete collection sort.
+func (doc *ProfileExport) validate() error {
+	if err := refusePreferenceAccessFields(doc.Data[userdata.Preferences]); err != nil {
+		return err
+	}
 	if len(doc.ProfileName) > maxAccountField || (doc.ServerID != "" && !validServerID(doc.ServerID)) {
-		return nil, &InvalidProfileExportError{Err: errors.New("the source is not valid")}
+		return &InvalidProfileExportError{Err: errors.New("the source is not valid")}
 	}
 	doc.summaries = map[string]userdata.Summary{}
 	for id, raw := range doc.Data {
 		dt, ok := userDataType(id)
 		if !ok {
-			return nil, &InvalidProfileExportError{Err: fmt.Errorf("unknown data %q", id)}
+			return &InvalidProfileExportError{Err: fmt.Errorf("unknown data %q", id)}
 		}
 		sum, err := dt.Validate(raw)
 		if err != nil {
-			return nil, &InvalidProfileExportError{Err: fmt.Errorf("%s: %w", id, err)}
+			return &InvalidProfileExportError{DataType: dt.ID(), Err: fmt.Errorf("%s: %w", id, err)}
 		}
 		doc.summaries[id] = sum
 	}
 	seen := map[string]bool{}
 	for _, r := range doc.Items {
 		if !userdata.ValidContentID(r.ContentID) || seen[r.ContentID] {
-			return nil, &InvalidProfileExportError{Err: fmt.Errorf("item %q is not valid or is listed twice", r.ContentID)}
+			return &InvalidProfileExportError{Err: fmt.Errorf("item %q is not valid or is listed twice", r.ContentID)}
 		}
 		seen[r.ContentID] = true
 	}
@@ -400,9 +443,9 @@ func ParseProfileExport(data []byte) (*ProfileExport, error) {
 		}
 	}
 	if named > maxProfileItems {
-		return nil, &InvalidProfileExportError{Err: fmt.Errorf("names more than %d items", maxProfileItems)}
+		return &InvalidProfileExportError{Err: fmt.Errorf("names more than %d items", maxProfileItems)}
 	}
-	return &doc, nil
+	return nil
 }
 
 // refuseAccessFields refuses account and access fields among a document's
@@ -429,6 +472,15 @@ func refusePreferenceAccessFields(raw json.RawMessage) error {
 	return nil
 }
 
+// vetter is a data type whose import of a profile's own export needs to know
+// what the profile may have, which only a read outside the import's
+// transaction can say. Vet reads it before that transaction opens, so
+// nothing is read outside the transaction while it is open; the import finds
+// the answer in Target.Vetted.
+type vetter interface {
+	Vet(ctx context.Context, owner userdata.Owner, data json.RawMessage) (any, error)
+}
+
 // Import merges a profile export into the signed-in profile, in one
 // transaction, with the restore's merge rules.
 func (t *ProfileTransfer) Import(ctx context.Context, scope ProfileImportScope, data []byte) (*ProfileImportResult, error) {
@@ -446,6 +498,20 @@ func (t *ProfileTransfer) Import(ctx context.Context, scope ProfileImportScope, 
 	serverID, err := t.serverID(ctx)
 	if err != nil {
 		return nil, err
+	}
+	owner := userdata.Owner{UserID: scope.UserID, ProfileID: scope.ProfileID}
+	// What the profile may have, read before the transaction: while it is
+	// open nothing is read outside it (a pool of one connection waits on none).
+	vetted := map[string]any{}
+	for _, dt := range userDataTypes {
+		raw, ok := doc.Data[dt.ID()]
+		vetter, vets := dt.(vetter)
+		if !ok || !vets {
+			continue
+		}
+		if vetted[dt.ID()], err = vetter.Vet(ctx, owner, raw); err != nil {
+			return nil, fmt.Errorf("vetting %s: %w", dt.ID(), err)
+		}
 	}
 	tx, err := t.pool.Begin(ctx)
 	if err != nil {
@@ -476,7 +542,7 @@ func (t *ProfileTransfer) Import(ctx context.Context, scope ProfileImportScope, 
 	for _, sum := range doc.summaries {
 		extra = append(extra, sum.Items...)
 	}
-	items, err := newItemResolver(ctx, tx, doc.Items, extra)
+	items, err := newItemResolver(ctx, tx, doc.Items, extra, listedItems)
 	if err != nil {
 		return nil, err
 	}
@@ -492,13 +558,14 @@ func (t *ProfileTransfer) Import(ctx context.Context, scope ProfileImportScope, 
 			libraries[id] = true
 		}
 	}
-	visible, err := items.visibleTo(ctx, tx, contentFilter{libraries: scope.AllowedLibraryIDs, limits: scope.Maturity})
+	allowedLibraries := scope.transferLibraryIDs()
+	visible, err := items.visibleTo(ctx, tx, contentFilter{libraries: allowedLibraries, limits: scope.Maturity})
 	if err != nil {
 		return nil, err
 	}
-	if scope.AllowedLibraryIDs != nil {
+	if allowedLibraries != nil {
 		allowed := map[int]bool{}
-		for _, id := range scope.AllowedLibraryIDs {
+		for _, id := range allowedLibraries {
 			allowed[id] = libraries[id]
 		}
 		libraries = allowed
@@ -509,8 +576,9 @@ func (t *ProfileTransfer) Import(ctx context.Context, scope ProfileImportScope, 
 		SameServer: result.SameServer, Items: recorded, Now: t.now().UTC(),
 		Library:   func(id int) (int, bool) { return id, libraries[id] },
 		Untrusted: true,
+		Vetted:    vetted,
 	}
-	target.Collections = transferCollections(tx, target, doc.Data[userdata.Collections], scope.AllowedLibraryIDs)
+	target.Collections = transferCollections(tx, target, doc.Data[userdata.Collections], allowedLibraries)
 	for _, dt := range userDataTypes {
 		raw, ok := doc.Data[dt.ID()]
 		if !ok {

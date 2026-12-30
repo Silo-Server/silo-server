@@ -561,7 +561,7 @@ func recoverLegacyBinaryArchive(archive *InstallationArchive, openErr error) (*z
 		return nil, nil, nil, nil, openErr
 	}
 
-	archiveBytes, err := buildBinaryPluginArchive(archive.ManifestJSON, archive.Bytes)
+	archiveBytes, err := buildBinaryPluginArchive(archive.ManifestJSON, io.NewSectionReader(bytes.NewReader(archive.Bytes), 0, int64(len(archive.Bytes))))
 	if err != nil {
 		return nil, nil, nil, nil, fmt.Errorf("%w; recover legacy raw binary archive: %v", openErr, err) //nolint:errorlint // callers classify the original open error; the recovery failure is only reported
 	}
@@ -646,12 +646,11 @@ func openPluginArchive(data []byte) (*zip.Reader, []byte, *pluginv1.PluginManife
 		return nil, nil, nil, &invalidManifestError{err: err}
 	}
 
-	binaryBytes, err := readZipFile(binaryFile)
-	if err != nil {
+	checksum := sha256.New()
+	if err := copyZipFile(checksum, binaryFile); err != nil {
 		return nil, nil, nil, err
 	}
-	checksum := sha256.Sum256(binaryBytes)
-	if manifest.GetChecksum() != hex.EncodeToString(checksum[:]) {
+	if manifest.GetChecksum() != hex.EncodeToString(checksum.Sum(nil)) {
 		return nil, nil, nil, fmt.Errorf("plugin binary checksum does not match manifest")
 	}
 
@@ -689,15 +688,19 @@ func regularArchiveEntry(files map[string]*zip.File, name string) (*zip.File, er
 	return file, nil
 }
 
-func buildBinaryPluginArchive(manifestBytes []byte, binaryData []byte) ([]byte, error) {
+// buildBinaryPluginArchive packages a binary as the archive the database
+// holds, which is all of it that has to be in memory.
+func buildBinaryPluginArchive(manifestBytes []byte, binary *io.SectionReader) ([]byte, error) {
 	var buffer bytes.Buffer
+	// A stripped Go binary compresses to well under half its size.
+	buffer.Grow(int(binary.Size() / 2))
 	writer := zip.NewWriter(&buffer)
 
-	if err := writeArchiveEntry(writer, "manifest.json", manifestBytes); err != nil {
+	if err := writeArchiveEntry(writer, "manifest.json", bytes.NewReader(manifestBytes)); err != nil {
 		_ = writer.Close()
 		return nil, err
 	}
-	if err := writeArchiveEntry(writer, "plugin", binaryData); err != nil {
+	if err := writeArchiveEntry(writer, "plugin", wholeBinary(binary)); err != nil {
 		_ = writer.Close()
 		return nil, err
 	}
@@ -713,12 +716,12 @@ func buildBinaryPluginArchive(manifestBytes []byte, binaryData []byte) ([]byte, 
 	return archiveBytes, nil
 }
 
-func writeArchiveEntry(writer *zip.Writer, name string, data []byte) error {
+func writeArchiveEntry(writer *zip.Writer, name string, data io.Reader) error {
 	entry, err := writer.Create(name)
 	if err != nil {
 		return fmt.Errorf("create plugin archive entry %q: %w", name, err)
 	}
-	if _, err := entry.Write(data); err != nil {
+	if _, err := io.Copy(entry, data); err != nil {
 		return fmt.Errorf("write plugin archive entry %q: %w", name, err)
 	}
 	return nil

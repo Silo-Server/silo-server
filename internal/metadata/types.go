@@ -64,16 +64,13 @@ const (
 	// overwrite a manual edit (including clearing it). Its value (19) is part
 	// of the API contract.
 	FieldLanguage
+
+	// metadataFieldCount follows the last field, so a new one goes above it.
+	metadataFieldCount
 )
 
-// RefreshPriority controls queue ordering.
-type RefreshPriority int
-
-const (
-	PriorityHigh   RefreshPriority = 0 // Manual refresh, identify
-	PriorityNormal RefreshPriority = 1 // Newly matched items
-	PriorityLow    RefreshPriority = 2 // Scheduled background refresh
-)
+// Valid reports whether f names a field.
+func (f MetadataField) Valid() bool { return f >= 0 && f < metadataFieldCount }
 
 // ProcessRequest is the unified input to MetadataService.Process().
 type ProcessRequest struct {
@@ -125,6 +122,9 @@ type ProcessRequest struct {
 	// stamped before and after its reads; nil records nothing. See
 	// local_sidecar_match.go.
 	sidecarMatch *matchSidecars
+	// movieFileID is the primary file a movie worker matched. A later scan
+	// can convert it to an extra while the providers are answering.
+	movieFileID int
 }
 
 // writesFieldsOnly reports whether the request merges provider fields into an
@@ -171,8 +171,10 @@ type MatchDecision struct {
 	// sidecar (NFO) the server could not read rather than by a provider, so
 	// the queue's message points at the share instead of a provider outage.
 	localSidecarUnreadable bool
-	// Local evidence from the search that produced this movie decision.
-	localMovieDigest string
+	// storedIDs are the provider IDs the item had when the match began, and
+	// sidecars the files the match was about to read (failedMatchDigest).
+	storedIDs map[string]string
+	sidecars  *matchSidecars
 }
 
 type MatchDecisionCandidate struct {
@@ -189,6 +191,8 @@ type MatchFailure struct {
 	Kind     MatchOutcome
 	Message  string
 	Decision *MatchDecision
+	// inputDigest is the matchInputDigest of the failed match.
+	inputDigest string
 }
 
 // MatchOutcome is the stable matcher/queue failure taxonomy exposed in
@@ -241,8 +245,6 @@ type MatchHints struct {
 	Title                     string
 	Year                      int
 	Type                      string // "movie" or "series"
-	SeasonNum                 int
-	EpisodeNum                int
 	HintSource                string // "xattr", "nfo", "folder", "filename"
 	DurationSeconds           int64  // Probed duration of the representative media file in seconds, or 0 when unknown.
 	FilePath                  string // Absolute path to media file (legacy local-provider field)
@@ -369,8 +371,14 @@ type MetadataResult struct {
 	OriginalLanguage     string
 	TitleAliases         []TitleAlias
 	TitleAliasesComplete bool
-	TitleLanguage        string
-	TitleIsFallback      bool
+	// LocalizedTitles is the title in each language the providers have one for,
+	// whatever language was asked for, in provider order.
+	LocalizedTitles []TitleAlias
+	// LocalizedDescriptions is the overview and tagline in each language the
+	// providers have either for, in provider order.
+	LocalizedDescriptions []LocalizedDescription
+	TitleLanguage         string
+	TitleIsFallback       bool
 	// OverviewLanguage is the language of Overview and Tagline when a provider
 	// reported them in a language other than the requested one; empty means
 	// the requested language or unknown.
@@ -540,6 +548,9 @@ type CacheImageRequest struct {
 	// content ID and the image type (e.g. the 8-hex content hash of a local
 	// sidecar file) so re-cached art rotates to a fresh key.
 	KeyDiscriminator string
+	// Background encodes the image on the calling goroutine's thread alone.
+	// For a caller that lowered the priority of that thread.
+	Background bool
 }
 
 // CacheImageResult is returned by ImageCacher on success.
@@ -642,6 +653,9 @@ type SeasonResult struct {
 	// persisting writes the poster of the stored season it names, when two
 	// libraries share the season, and no other column but updated_at.
 	artworkOnly bool
+	// originalLanguage is set when the only text is in the show's original
+	// language, which takes no other language's place (markOriginalText).
+	originalLanguage string
 }
 
 // EpisodeResult carries episode data from a provider.
@@ -679,6 +693,12 @@ type EpisodeResult struct {
 	ProviderSeasonNumber  int
 	ProviderEpisodeNumber int
 
+	// Providers with the same slug share a result list. Keep each answer's
+	// installation until the numbering provider's date has been selected.
+	installationID int
+	// refreshAirDate is the date from the numbering provider or local NFO.
+	// AirDate may also come from a provider that numbers the show differently.
+	refreshAirDate string
 	// stillFallback is the remote still a local one displaced while results
 	// merged; the episode shows it until the local copy is cached.
 	stillFallback string
@@ -687,4 +707,6 @@ type EpisodeResult struct {
 	titleLocal bool
 	// artworkOnly is SeasonResult.artworkOnly for an episode's still.
 	artworkOnly bool
+	// originalLanguage is SeasonResult.originalLanguage.
+	originalLanguage string
 }

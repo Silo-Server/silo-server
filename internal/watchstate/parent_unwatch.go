@@ -63,7 +63,7 @@ const watchedItemIDBatch = 1000
 
 // WatchedItemIDs keeps the IDs the profile has visible history or resume
 // progress for, once each, in input order.
-func WatchedItemIDs(ctx context.Context, store userstore.UserStore, profileID string, ids []string) ([]string, error) {
+func WatchedItemIDs(ctx context.Context, store userstore.WatchedItemReader, profileID string, ids []string) ([]string, error) {
 	ids = compactItemIDs(ids)
 	var watched []string
 	for start := 0; start < len(ids); start += watchedItemIDBatch {

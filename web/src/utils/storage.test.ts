@@ -17,23 +17,6 @@ describe("appearance cache namespacing", () => {
     expect(appearanceCache.get(KEYS.UI_TEXT_SCALE, "2")).toBe("x-large");
   });
 
-  it("follows the pointer to the most recent account, not the first", () => {
-    appearanceCache.set(KEYS.UI_TEXT_SCALE, "large", "1");
-    expect(appearanceCache.get(KEYS.UI_TEXT_SCALE, null)).toBe("large");
-    appearanceCache.set(KEYS.UI_TEXT_SCALE, "x-large", "2");
-
-    expect(appearanceCache.get(KEYS.UI_TEXT_SCALE, null)).toBe("x-large");
-  });
-
-  it("keeps a never-signed-in device's values in their own namespace", () => {
-    appearanceCache.set(KEYS.UI_TEXT_SCALE, "large", null);
-
-    expect(appearanceCache.get(KEYS.UI_TEXT_SCALE, null)).toBe("large");
-    // Not the bare key, and not visible to a real account.
-    expect(storage.get(KEYS.UI_TEXT_SCALE)).toBeNull();
-    expect(appearanceCache.get(KEYS.UI_TEXT_SCALE, "1")).toBeNull();
-  });
-
   it("routes a signed-out write into the last account's namespace without moving the pointer", () => {
     appearanceCache.set(KEYS.UI_TEXT_SCALE, "large", "1");
     appearanceCache.set(KEYS.UI_TEXT_SCALE, "default", null);

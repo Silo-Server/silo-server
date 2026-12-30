@@ -246,8 +246,8 @@ export function useCheckTasteSeedFavorites(profile: ProfileRequestContextSnapsho
  * favourites skips it. A missing response leaves membership uncertain.
  * The viewer can check membership by ID or repeat the interrupted request.
  *
- * Bind every write to the profile that rendered the picks. Another tab
- * can switch the active profile before Done or between batches.
+ * Bind every write to the profile that rendered the picks. The active
+ * profile can change before Done or between batches.
  */
 export function useSubmitTasteSeed(profileContext = captureProfileRequestContext()) {
   const queryClient = useQueryClient();

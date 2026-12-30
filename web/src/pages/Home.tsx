@@ -5,6 +5,7 @@ import { useT, type Translate } from "@/i18n";
 import { isCancelledError, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { LayoutDashboard } from "lucide-react";
+import { SeasonalWrapped } from "@/components/wrapped/SeasonalWrapped";
 import HeroBanner from "@/components/HeroBanner";
 import { loadErrorDescription } from "@/components/loadErrorDescription";
 import SectionRow from "@/components/SectionRow";
@@ -24,16 +25,26 @@ import { planNextHomeSectionBatch } from "./homeSectionQueue";
 import { buildHomeSectionViewModel, type HomeSectionSlot } from "./homeSectionState";
 import { collectCachedHomeSections } from "./homeSectionCache";
 import { useDedupedSections } from "./sectionDedupe";
-import { useSectionRefreshSignal } from "./homeSurfaceRefresh";
+import { useHoldCatalogRefreshWhile, useSectionRefreshSignal } from "./homeSurfaceRefresh";
 import { useUICustomization } from "@/hooks/useUICustomization";
-import { carouselIntrinsicHeight } from "@/lib/uiCustomization";
+import {
+  carouselCardWidthClasses,
+  WIDE_CAROUSEL_CARD_WIDTH_CLASSES,
+  type PosterSize,
+} from "@/lib/uiCustomization";
+import { visibleCarouselSlideCount } from "@/lib/carouselWindow";
+import { sectionRowHeight, sectionRowShape } from "@/lib/sectionRowShape";
 import { isFirefoxEngine, isWebKitEngine } from "@/hooks/useImmediateSidebarCollapse";
 import { prefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { SIDEBAR_DETAILS_REVEAL_DEADLINE_MS } from "@/components/sidebarItemNavigation";
-import { markCriticalContentLoaded } from "@/lib/startupPriority";
+import { prefetchRoutes, type RouteChunkImport } from "@/lib/routeChunkPrefetch";
+import { markCriticalContentLoaded, useCriticalContentLoaded } from "@/lib/startupPriority";
+import { HomeOnNowPlace } from "@/components/tv/HomeOnNowPlace";
+import { useHomeOnNowRows } from "@/hooks/useHomeOnNowRows";
+import { withOnNowRows } from "@/lib/homeRows/onNowRows";
+import { homeBannerHint, storage } from "@/utils/storage";
 
 const MAX_CONCURRENT_SECTION_REQUESTS = 5;
-const SKELETON_CARD_COUNT = 7;
 const EAGER_HOME_ROW_COUNT = 2;
 const HOME_ROW_RENDER_MARGIN = "100% 0px";
 const HOME_ROW_RESTORE_DELAY_MS = 360;
@@ -41,13 +52,18 @@ const HOME_ROW_RESTORE_STAGGER_MS = 70;
 const HOME_ROW_RESTORE_MAX_DELAY_MS = 900;
 const DESKTOP_SIDEBAR_QUERY = "(min-width: 64rem)";
 
-export default function Home() {
+export default function Home({
+  routesToPrefetch,
+}: {
+  routesToPrefetch?: readonly RouteChunkImport[];
+}) {
   const queryClient = useQueryClient();
-  const { data, isLoading, isError, error, refetch } = useHomeLayout();
+  const { data, isLoading, isFetching, isError, error, refetch } = useHomeLayout();
   const { data: homeRefreshSignal = 0 } = useSectionRefreshSignal();
   const { cardPresentation } = useUICustomization();
   const sectionTitle = useSectionTitle();
   const t = useT();
+  const { items: onNowItems, isPending: onNowPending } = useHomeOnNowRows();
   const [rowRestorationReady, setRowRestorationReady] = useState(
     () => !shouldWaitForSidebarReturn(),
   );
@@ -63,6 +79,9 @@ export default function Home() {
     .join("|");
   const cacheResetKey = `${homeRefreshSignal}:${layoutResetKey}`;
   const [initialCachedSections] = useState(() => readCachedHomeSections(queryClient, layout));
+  // DeferredHomeSection delays cached rows only while the sidebar reopens
+  // after a title's details. Rows loaded by the profile picker draw at once.
+  const [sidebarReturning] = useState(sidebarVisuallyCollapsed);
   const cacheResetKeyRef = useRef(cacheResetKey);
 
   const [loadedSections, setLoadedSections] = useState(initialCachedSections);
@@ -77,6 +96,24 @@ export default function Home() {
   const [shownCounts, setShownCounts] = useState<ReadonlyMap<string, number>>(() =>
     cachedShownCounts(queryClient, layout),
   );
+  // Rows the layout brought are cached by the time it arrives. Read them, with
+  // the cards each showed, in the render that first draws the layout, not in
+  // the effect below, which runs after the browser may have painted those
+  // rows as loading and then removed the empty ones, moving every row below.
+  const [readCacheFor, setReadCacheFor] = useState(cacheResetKey);
+  if (readCacheFor !== cacheResetKey) {
+    setReadCacheFor(cacheResetKey);
+    const cachedSections = readCachedHomeSections(queryClient, layout);
+    setLoadedSections((current) =>
+      mapsHaveSameEntries(current, cachedSections) ? current : cachedSections,
+    );
+    const cachedCounts = cachedShownCounts(queryClient, layout);
+    setShownCounts((current) => {
+      let next = current;
+      for (const [sectionId, shown] of cachedCounts) next = withShownCount(next, sectionId, shown);
+      return next;
+    });
+  }
   // Every reset below starts a new load generation. A request only reports
   // back into the generation that started it.
   const loadGenerationRef = useRef(0);
@@ -243,13 +280,28 @@ export default function Home() {
         });
     });
   }, [completedIds, inFlightIds, layout, queryClient]);
+  const rowsSettled = layout.every(({ id }) => completedIds.has(id));
+  useHoldCatalogRefreshWhile(isLoading || !rowsSettled);
 
-  // Background widgets in the shell wait for this (see startupPriority).
-  const hasFirstContent =
-    completedIds.size > 0 || isError || (data !== undefined && layout.length === 0);
+  // An idle callback can run while the browser is waiting for rows. A single
+  // route import can then fill every HTTP/1.1 connection with its dependencies.
+  // On Now rows read as they approach the viewport, so a Home with some leaves
+  // the admin downloads and the route chunks to the startup deadline. Each
+  // chunk still waits for the reads in flight.
+  const initialRowsSettled =
+    data !== undefined && !isFetching && rowsSettled && !onNowPending && onNowItems.length === 0;
+  const startupOver = useCriticalContentLoaded("rows-settled");
+  const canPrefetch =
+    startupOver &&
+    !isFetching &&
+    rowsSettled &&
+    (layout.length > 0 || onNowItems.length > 0) &&
+    !isError;
   useEffect(() => {
-    if (hasFirstContent) markCriticalContentLoaded();
-  }, [hasFirstContent]);
+    if (!canPrefetch || !routesToPrefetch) return;
+    // A lazy destination can keep Home mounted after the URL has changed.
+    return prefetchRoutes(routesToPrefetch, queryClient, () => window.location.pathname === "/");
+  }, [canPrefetch, queryClient, routesToPrefetch]);
 
   const visibleSections = useDedupedSections(layout, loadedSections, shownCounts);
 
@@ -258,6 +310,21 @@ export default function Home() {
     loadedSections: visibleSections,
     failedIds,
   });
+
+  // An empty row or a row below the fold can finish before the first cards.
+  // Only the rows that render eagerly can release background reads early.
+  const hasFirstContent =
+    isError ||
+    viewModel.hero?.state === "ready" ||
+    viewModel.rows
+      .filter((row) => row.state !== "empty")
+      .slice(0, EAGER_HOME_ROW_COUNT)
+      .some((row) => row.state === "ready") ||
+    (data !== undefined && rowsSettled);
+  useEffect(() => {
+    if (isError || initialRowsSettled) markCriticalContentLoaded("rows-settled");
+    else if (hasFirstContent) markCriticalContentLoaded();
+  }, [hasFirstContent, initialRowsSettled, isError]);
 
   // Refetches one section in place through the regular loader, keeping its
   // current items on screen; the Featured hero uses it while an on-view
@@ -339,14 +406,23 @@ export default function Home() {
   };
   const heroSlot = renderHeroSlot(viewModel.hero, retrySection, refreshSection, sectionTitle, t);
   const hasHeroSlot = heroSlot !== null;
-  const rowPlaceholderHeight = carouselIntrinsicHeight(cardPresentation.poster_size);
+  // Remember whether this profile's Home has a banner once that is settled,
+  // so the next cold load's skeleton reserves one only when it will be drawn.
+  // The profile is the one Home opened with: the active one can change while
+  // this Home is still loading.
+  const [profileId] = useState(() => storage.get(storage.KEYS.PROFILE_ID));
+  const heroSettled = data !== undefined && viewModel.hero?.state !== "loading";
+  useEffect(() => {
+    if (heroSettled) homeBannerHint.set(profileId, hasHeroSlot);
+  }, [heroSettled, hasHeroSlot, profileId]);
+  const posterSize = cardPresentation.poster_size;
   // Rows count toward the eager budget by layout position: a loading or
   // failed row still holds its place on screen, a row that came back empty
   // does not.
   let layoutRowIndex = 0;
 
   if (isLoading && !data) {
-    return <HomePageSkeleton />;
+    return <HomePageSkeleton banner={homeBannerHint.get(profileId)} posterSize={posterSize} />;
   }
 
   if (isError && !data) {
@@ -372,10 +448,17 @@ export default function Home() {
   return (
     <>
       <h1 className="sr-only">{t("web.home.page.title")}</h1>
-      <div className={`space-y-10 ${hasHeroSlot ? "pb-2" : "pt-6 pb-2"}`}>
+      <div
+        className={`space-y-10 ${hasHeroSlot ? "pb-2" : "first-row-clears-activity-button pt-6 pb-2 lg:pt-14"}`}
+      >
         {heroSlot}
+        <SeasonalWrapped ready={hasFirstContent && rowRestorationReady} />
 
-        {viewModel.rows.map((slot) => {
+        {withOnNowRows(viewModel.rows, (slot) => slot.layout.id, onNowItems).map((place) => {
+          if (place.kind === "onNow") {
+            return <HomeOnNowPlace key={`on-now:${place.row.id}`} row={place.row} />;
+          }
+          const slot = place.section;
           if (slot.state === "empty") {
             return null;
           }
@@ -386,11 +469,11 @@ export default function Home() {
                 key={slot.layout.id}
                 section={slot.section}
                 eager={rowIndex < EAGER_HOME_ROW_COUNT}
-                deferFirstCommit={initialCachedSections.has(slot.layout.id)}
+                deferFirstCommit={sidebarReturning && initialCachedSections.has(slot.layout.id)}
                 priority={rowIndex === 0 && !hasHeroSlot}
                 onNearEnd={completeSection}
                 restorationReady={rowRestorationReady}
-                placeholderHeight={rowPlaceholderHeight}
+                placeholderHeight={sectionRowHeight(sectionRowShape(slot.section, posterSize))}
                 restoreDelayMs={Math.min(
                   HOME_ROW_RESTORE_DELAY_MS +
                     Math.max(0, rowIndex - EAGER_HOME_ROW_COUNT) * HOME_ROW_RESTORE_STAGGER_MS,
@@ -408,10 +491,17 @@ export default function Home() {
               />
             );
           }
-          return <SectionLoadingRow key={slot.layout.id} title={sectionTitle(slot.layout)} />;
+          return (
+            <SectionLoadingRow
+              key={slot.layout.id}
+              layout={slot.layout}
+              title={sectionTitle(slot.layout)}
+              posterSize={posterSize}
+            />
+          );
         })}
 
-        {layout.length === 0 && !isLoading && (
+        {layout.length === 0 && onNowItems.length === 0 && !isLoading && (
           <div className="surface-panel flex h-64 flex-col items-center justify-center gap-3 rounded-[1.8rem] border-0 px-6 text-center">
             <LayoutDashboard className="text-muted-foreground h-10 w-10" />
             <p className="text-muted-foreground text-sm">{t("web.home.page.emptyLayout")}</p>
@@ -524,6 +614,14 @@ function shouldWaitForSidebarReturn(): boolean {
     (isWebKitEngine(userAgent) || isFirefoxEngine(userAgent)) &&
     window.matchMedia(DESKTOP_SIDEBAR_QUERY).matches &&
     !prefersReducedMotion() &&
+    sidebarVisuallyCollapsed()
+  );
+}
+
+/** The sidebar is collapsed for a title's details (Layout publishes this). */
+function sidebarVisuallyCollapsed(): boolean {
+  return (
+    typeof document !== "undefined" &&
     document.documentElement.dataset.sidebarVisualCollapsed === "true"
   );
 }
@@ -655,37 +753,61 @@ function renderHeroSlot(
   return <Skeleton className={`${HERO_BANNER_SIZE} w-full rounded-[1.8rem]`} />;
 }
 
-function HomePageSkeleton() {
+function HomePageSkeleton({ banner, posterSize }: { banner: boolean; posterSize: PosterSize }) {
   return (
-    <div className="space-y-8 py-4">
-      <Skeleton className={`${HERO_BANNER_SIZE} w-full rounded-[1.8rem]`} />
+    <div className={`space-y-10 ${banner ? "pb-2" : "pt-6 pb-2 lg:pt-14"}`}>
+      {banner && <Skeleton className={`${HERO_BANNER_SIZE} w-full rounded-[1.8rem]`} />}
       {Array.from({ length: 3 }).map((_, i) => (
-        <div key={i} className="space-y-3 px-4 sm:px-6 lg:px-12">
-          <Skeleton className="h-6 w-48" />
-          <div className="flex gap-4">
-            {Array.from({ length: SKELETON_CARD_COUNT }).map((_, j) => (
-              <Skeleton
-                key={j}
-                className="aspect-[2/3] w-[130px] shrink-0 rounded-lg sm:w-[150px] lg:w-[178px]"
-              />
-            ))}
-          </div>
-        </div>
+        <SectionLoadingRow key={i} posterSize={posterSize} />
       ))}
     </div>
   );
 }
 
-function SectionLoadingRow({ title }: { title: string }) {
+const LOADING_ARTWORK_ASPECT = {
+  poster: "aspect-[2/3]",
+  square: "aspect-square",
+  wide: "aspect-video",
+};
+
+/**
+ * A row whose items haven't loaded. It has the heading, card size and height
+ * of the row SectionRow will draw, so nothing moves when that replaces it.
+ */
+function SectionLoadingRow({
+  layout,
+  title,
+  posterSize,
+}: {
+  /** Absent while the layout itself loads. */
+  layout?: ResolvedSectionLayout;
+  title?: string;
+  posterSize: PosterSize;
+}) {
+  const shape = sectionRowShape(layout ?? { section_type: "" }, posterSize);
+  const widthClasses =
+    shape.cardSize === "wide"
+      ? WIDE_CAROUSEL_CARD_WIDTH_CLASSES
+      : carouselCardWidthClasses(shape.cardSize);
   return (
-    <section className="space-y-3 px-4 sm:px-6 lg:px-12">
-      <h2 className="text-foreground h-6 text-sm font-semibold">{title}</h2>
-      <div className="flex gap-4 overflow-hidden">
-        {Array.from({ length: SKELETON_CARD_COUNT }).map((_, index) => (
-          <Skeleton
-            key={index}
-            className="aspect-[2/3] w-[130px] shrink-0 rounded-lg sm:w-[150px] lg:w-[178px]"
-          />
+    <section
+      className="overflow-hidden px-4 sm:px-6 lg:px-10 xl:px-12"
+      style={{ height: sectionRowHeight(shape) }}
+    >
+      <div className="mb-5 h-lh text-xl">
+        {title === undefined ? (
+          <Skeleton className="h-full w-48" />
+        ) : (
+          <h2 className="text-foreground truncate font-semibold tracking-tight">{title}</h2>
+        )}
+      </div>
+      <div className="flex gap-4 lg:gap-5">
+        {Array.from({ length: visibleCarouselSlideCount(shape.cardSize) }).map((_, index) => (
+          <div key={index} className={widthClasses}>
+            <Skeleton className={`w-full rounded-xl ${LOADING_ARTWORK_ASPECT[shape.artwork]}`} />
+            <Skeleton className="mt-3 h-4 w-3/4" />
+            <Skeleton className="mt-2 h-3 w-1/2" />
+          </div>
         ))}
       </div>
     </section>

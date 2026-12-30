@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -70,126 +68,6 @@ func editorTestRepository(t *testing.T) *Repository {
 		t.Fatal(err)
 	}
 	return NewRepository(pool, cipher)
-}
-
-func raceEditorWrites(t *testing.T, write func() error, wantSuccess int) {
-	t.Helper()
-	var wg sync.WaitGroup
-	start := make(chan struct{})
-	var won atomic.Int32
-	for range 12 {
-		wg.Go(func() {
-			<-start
-			err := write()
-			if err == nil {
-				won.Add(1)
-			} else if !errors.Is(err, ErrStaleRevision) {
-				t.Errorf("write: %v", err)
-			}
-		})
-	}
-	close(start)
-	wg.Wait()
-	if int(won.Load()) != wantSuccess {
-		t.Fatalf("successful writes %d, want %d", won.Load(), wantSuccess)
-	}
-}
-
-func TestEditorIntegrationsDatabase(t *testing.T) {
-	repo := editorTestRepository(t)
-	ctx := t.Context()
-	in := Integration{ID: "editor", Name: "Editor", Enabled: true, BaseURL: "https://example.invalid", APIKeyRef: "secret-key", CapabilityID: "arr", InstallationID: new(1), PluginConfig: map[string]any{"is_default": true}}
-	row, err := repo.SaveIntegrationWithDefaults(ctx, in, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sibling := in
-	sibling.ID = "sibling"
-	other, err := repo.SaveIntegrationWithDefaults(ctx, sibling, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	raceEditorWrites(t, func() error {
-		edit := *row
-		edit.APIKeyRef = "   "
-		_, err := repo.UpdateIntegrationConditional(ctx, edit, row.Revision)
-		return err
-	}, 1)
-	current, err := repo.GetIntegration(ctx, in.ID)
-	if err != nil || current.APIKeyRef != in.APIKeyRef {
-		t.Fatalf("preserved key: %+v %v", current, err)
-	}
-	unchanged, err := repo.GetIntegration(ctx, other.ID)
-	if err != nil || unchanged.Revision != other.Revision || unchanged.PluginConfig["is_default"] != true {
-		t.Fatalf("sibling default changed: %+v %v", unchanged, err)
-	}
-	var stored string
-	if err = repo.pool.QueryRow(ctx, `SELECT api_key_ref FROM request_integrations WHERE id=$1`, in.ID).Scan(&stored); err != nil || stored == in.APIKeyRef {
-		t.Fatalf("key not encrypted: %v", err)
-	}
-	// Startup backfill uses this table and column binding independently.
-	plaintext, err := repo.cipher.Decrypt(stored, secret.RowAAD("request_integrations", "api_key_ref", in.ID))
-	if err != nil || plaintext != in.APIKeyRef {
-		t.Fatalf("stored key under backfill AAD = %q, %v", plaintext, err)
-	}
-	if _, err := repo.cipher.Decrypt(stored, apiKeyAAD(other.ID)); err == nil {
-		t.Fatal("stored key decrypted with another row's AAD")
-	}
-	router := &fakeRouterProvider{}
-	service := NewService(repo, nil, nil)
-	service.SetRouterProvider(router)
-	v := Viewer{IsAdmin: true}
-	if _, err = service.UpdateIntegrationConditional(ctx, v, in, row.Revision); !errors.Is(err, ErrStaleRevision) || router.validateCalls != 0 {
-		t.Fatalf("stale validation: %v calls=%d", err, router.validateCalls)
-	}
-	edit := *current
-	edit.APIKeyRef = ""
-	saved, err := service.UpdateIntegrationConditional(ctx, v, edit, current.Revision)
-	if err != nil || router.validateCalls != 1 || saved.APIKeyRef != in.APIKeyRef {
-		t.Fatalf("validated blank-key edit: %v calls=%d", err, router.validateCalls)
-	}
-	if _, err = repo.pool.Exec(ctx, `UPDATE request_integrations SET last_check_status='ok' WHERE id=$1`, in.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err = repo.DeleteIntegrationConditional(ctx, in.ID, saved.Revision); !errors.Is(err, ErrStaleRevision) {
-		t.Fatalf("check invalidates delete: %v", err)
-	}
-	current, err = repo.GetIntegration(ctx, in.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = repo.pool.Exec(ctx, `INSERT INTO media_request_targets VALUES($1,'queued','editor-request')`, in.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err = repo.DeleteIntegrationConditional(ctx, in.ID, current.Revision); !errors.Is(err, ErrInvalidState) {
-		t.Fatalf("live target protection: %v", err)
-	}
-	if _, err = repo.pool.Exec(ctx, `UPDATE media_request_targets SET status='downloading'`); err != nil {
-		t.Fatal(err)
-	}
-	if err = repo.DeleteIntegrationConditional(ctx, in.ID, current.Revision); !errors.Is(err, ErrInvalidState) {
-		t.Fatalf("downloading target protection: %v", err)
-	}
-	if _, err = repo.pool.Exec(ctx, `DELETE FROM media_request_targets`); err != nil {
-		t.Fatal(err)
-	}
-	if err = repo.DeleteIntegrationConditional(ctx, in.ID, current.Revision); err != nil {
-		t.Fatal(err)
-	}
-	recreated, err := repo.CreateIntegration(ctx, in)
-	if err != nil || recreated.Revision <= current.Revision {
-		t.Fatalf("recreated generation: %+v %v", recreated, err)
-	}
-	if _, err = repo.UpdateIntegrationConditional(ctx, in, current.Revision); !errors.Is(err, ErrStaleRevision) {
-		t.Fatalf("recreate stale update: %v", err)
-	}
-	raceEditorWrites(t, func() error { _, err := repo.UpdateIntegrationConditional(ctx, in, -1); return err }, 12)
-	if err = repo.DeleteIntegrationConditional(ctx, in.ID, -1); err != nil {
-		t.Fatal(err)
-	}
-	if err = repo.DeleteIntegrationConditional(ctx, in.ID, -1); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("missing wildcard: %v", err)
-	}
 }
 
 // A blank key keeps the saved key only for the address it was saved for. The

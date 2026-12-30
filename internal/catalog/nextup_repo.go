@@ -41,6 +41,10 @@ type NextUpQuery struct {
 	// global lookup excludes. ListNextUp loads them; a series-scoped lookup
 	// never excludes its own series.
 	droppedSeriesIDs []string
+
+	// A source hide outlives a temporary file outage. Only the import
+	// eligibility check counts a resume point without a playable file.
+	includeMissingResume bool
 }
 
 // NextUpResult is one row from the next-up query.
@@ -56,9 +60,8 @@ type NextUpResult struct {
 	// caught up on moves to the front when its next episode arrives.
 	ActivityAt  time.Time
 	IsResumable bool // true if this is an in-progress item (enableResumable)
-	// unplayable marks a resumable episode with no version within the
-	// viewer's playback-quality ceiling: it holds its series back instead of
-	// being offered.
+	// unplayable marks a resumable episode with no file the viewer
+	// can play. It holds its series back instead of being offered.
 	unplayable bool
 }
 
@@ -71,6 +74,15 @@ type NextUpRepository struct {
 // NewNextUpRepository creates a NextUpRepository.
 func NewNextUpRepository(pool *pgxpool.Pool, storeProvider userstore.UserStoreProvider) *NextUpRepository {
 	return &NextUpRepository{pool: pool, storeProvider: storeProvider}
+}
+
+// HasNextUpForImport checks whether a source hide applies to a series.
+func (r *NextUpRepository) HasNextUpForImport(ctx context.Context, userID int, profileID, seriesID string) (bool, error) {
+	rows, err := r.ListNextUp(ctx, NextUpQuery{
+		UserID: userID, ProfileID: profileID, SeriesID: seriesID, Limit: 1, EnableResumable: true,
+		includeMissingResume: true,
+	})
+	return len(rows) > 0, err
 }
 
 // ListNextUp returns the next unwatched episode per series for the given user.
@@ -191,9 +203,8 @@ func (r *NextUpRepository) ListNextUp(ctx context.Context, q NextUpQuery) ([]Nex
 			// "next aired" row the completed-episodes branch produced.
 			// The user is mid-watching this episode; surfacing the
 			// following one would skip past their actual position. When
-			// that episode can't play under the quality ceiling, the series
-			// waits rather than skipping ahead.
-			if resumable[0].unplayable {
+			// that episode has no playable file, the series waits.
+			if resumable[0].unplayable && !q.includeMissingResume {
 				return nil, nil
 			}
 			return resumable, nil
@@ -363,6 +374,48 @@ func nextUpReleaseScope(q NextUpQuery, argIdx int) (string, []interface{}) {
 	}
 }
 
+// nextUpSeriesCompletions reads a known series' visible completions. As in
+// droppedSeriesStateQuery, most episode IDs share one primary-key range.
+// idx_episodes_series_unanchored_id supplies the rest. An ID in the range can
+// belong to a different series, so always verify membership against episodes.
+//
+// The inner OFFSET 0 keeps the fallback a lookup by episode. The outer one
+// keeps the completion filter outside both reads. Otherwise a generic plan
+// can choose a date-ordered partial index and rescan the profile's history
+// for each series. seriesID is a SQL expression or a bind parameter, never a
+// series ID supplied by a caller.
+func nextUpSeriesCompletions(seriesID string) string {
+	return fmt.Sprintf(`FROM (
+				SELECT p.media_item_id, p.completed, p.updated_at
+				FROM user_watch_progress p
+				WHERE p.user_id = $1 AND p.profile_id = $2
+				  AND p.media_item_id >= ('episode-' || substr(%[1]s, 8) || '-') COLLATE "C"
+				  AND p.media_item_id <  ('episode-' || substr(%[1]s, 8) || '.') COLLATE "C"
+				UNION ALL
+				SELECT e.content_id, p.completed, p.updated_at
+				FROM episodes e
+				CROSS JOIN LATERAL (
+					SELECT completed, updated_at
+					FROM user_watch_progress
+					WHERE user_id = $1 AND profile_id = $2 AND media_item_id = e.content_id
+					OFFSET 0
+				) p
+				WHERE e.series_id = %[1]s
+				  AND NOT starts_with(e.content_id, 'episode-' || substr(e.series_id, 8) || '-')
+				OFFSET 0
+			) uwp
+			JOIN episodes e ON e.content_id = uwp.media_item_id
+			WHERE e.series_id = %[1]s
+			  AND uwp.completed
+			  AND NOT EXISTS (
+				  SELECT 1
+				  FROM user_history_hidden_items hhi
+				  WHERE hhi.user_id = $1 AND hhi.profile_id = $2
+				    AND hhi.media_item_id = e.content_id
+				    AND uwp.updated_at <= hhi.hidden_before
+			  )`, seriesID)
+}
+
 // nextUpAnchorsCTE places each series' anchor for the successor lookup.
 // Specials carry no airing position and season 0 sorts first, so a special
 // anchor would only ever lead to the next special. When the anchor is a
@@ -372,7 +425,7 @@ func nextUpReleaseScope(q NextUpQuery, argIdx int) (string, []interface{}) {
 // alone keeps stepping through them. updated_at stays the completion that
 // picked the series, so ordering and CompletedAt don't change; anchored_at is
 // the completion the anchor now stands on, -infinity before any regular one.
-const nextUpAnchorsCTE = `,
+var nextUpAnchorsCTE = `,
 		anchors AS (
 			SELECT
 				ce.series_id,
@@ -392,24 +445,10 @@ const nextUpAnchorsCTE = `,
 					done.updated_at AS completed_at
 				FROM episodes e_reg
 				LEFT JOIN LATERAL (
-					SELECT e_d.season_number, e_d.episode_number, uwp_d.updated_at
-					FROM episodes e_d
-					JOIN user_watch_progress uwp_d
-					  ON uwp_d.media_item_id = e_d.content_id
-					 AND uwp_d.user_id = $1
-					 AND uwp_d.profile_id = $2
-					 AND uwp_d.completed = TRUE
-					WHERE e_d.series_id = ce.series_id
-					  AND e_d.season_number > 0
-					  AND NOT EXISTS (
-						  SELECT 1
-						  FROM user_history_hidden_items hhi
-						  WHERE hhi.user_id = uwp_d.user_id
-						    AND hhi.profile_id = uwp_d.profile_id
-						    AND hhi.media_item_id = uwp_d.media_item_id
-						    AND uwp_d.updated_at <= hhi.hidden_before
-					  )
-					ORDER BY uwp_d.updated_at DESC, e_d.season_number DESC, e_d.episode_number DESC
+					SELECT e.season_number, e.episode_number, uwp.updated_at
+					` + nextUpSeriesCompletions("ce.series_id") + `
+					  AND e.season_number > 0
+					ORDER BY uwp.updated_at DESC, e.season_number DESC, e.episode_number DESC
 					LIMIT 1
 				) done ON true
 				WHERE ce.season_number = 0
@@ -423,9 +462,9 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 	args := []interface{}{q.UserID, q.ProfileID, limit}
 	argIdx := 4
 
-	seriesFilter := ""
+	seriesArg := ""
 	if q.SeriesID != "" {
-		seriesFilter = fmt.Sprintf(" AND e.series_id = $%d", argIdx)
+		seriesArg = fmt.Sprintf("$%d", argIdx)
 		args = append(args, q.SeriesID)
 		argIdx++
 	}
@@ -475,7 +514,7 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 	}
 
 	// The successor stays the next episode with any present file. When none of
-	// its files fits the viewer's quality ceiling the series waits off Next Up
+	// its files meets the viewer's access and quality limits, the series waits
 	// until one arrives, rather than skipping to a later episode. An excluded
 	// successor also leaves its series out, and so does a series outside the
 	// requested libraries or the viewer's access. Filtering here rather than
@@ -487,12 +526,14 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 		DisabledLibraryIDs: q.AccessFilter.DisabledLibraryIDs,
 	}, &resultConditions, &args, &nextArg)
 	ApplySectionAccessFilter("si", q.AccessFilter, &resultConditions, &args, &nextArg)
-	if playable := EpisodePlayableUnderCeilingSQL("next_ep.content_id", q.AccessFilter, func(value any) int {
-		// Numbered from args itself: the release scope above binds a value
-		// without advancing argIdx.
-		args = append(args, value)
-		return len(args)
-	}); playable != "" {
+	access := q.AccessFilter
+	if access.AllowedLibraryIDs != nil || len(access.DisabledLibraryIDs) > 0 || access.MaxPlaybackQuality != "" {
+		playable := episodePlayableSQL("next_ep.content_id", access, func(value any) int {
+			// Numbered from args itself: the release scope above binds a value
+			// without advancing argIdx.
+			args = append(args, value)
+			return len(args)
+		})
 		resultConditions = append(resultConditions, playable)
 	}
 	if len(q.ExcludeEpisodeIDs) > 0 {
@@ -509,22 +550,29 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 	// partial watches should not block the user's current progression. Once the
 	// anchor has moved off a special, a regular episode is measured against the
 	// regular completion the anchor moved to instead (any time, before the
-	// first one).
+	// first one). Read the resume points newer than the oldest anchor once for
+	// the whole batch: looking them up per series lists every episode of a
+	// local series, and the profile's older ones cannot suppress anything.
 	inProgressExclusion := ""
 	if !q.EnableResumable {
-		inProgressExclusion = `
-		,
+		inProgressExclusion = `,
+		resumed AS MATERIALIZED (
+			SELECT e.series_id, e.season_number > 0 AS regular, MAX(uwp.updated_at) AS updated_at
+			FROM user_watch_progress uwp
+			JOIN episodes e ON e.content_id = uwp.media_item_id
+			WHERE uwp.user_id = $1
+			  AND uwp.profile_id = $2
+			  AND uwp.position_seconds > 0
+			  AND uwp.updated_at > (SELECT MIN(LEAST(a.anchored_at, a.updated_at)) FROM anchors a)
+			GROUP BY 1, 2
+		),
 		eligible_series AS (
 			SELECT a.*
 			FROM anchors a
 			WHERE NOT EXISTS (
-				SELECT 1 FROM user_watch_progress uwp_ip
-				JOIN episodes e_ip ON e_ip.content_id = uwp_ip.media_item_id
-				WHERE uwp_ip.user_id = $1
-				  AND uwp_ip.profile_id = $2
-				  AND uwp_ip.position_seconds > 0
-				  AND e_ip.series_id = a.series_id
-				  AND uwp_ip.updated_at > CASE WHEN a.moved AND e_ip.season_number > 0 THEN a.anchored_at ELSE a.updated_at END
+				SELECT 1 FROM resumed r
+				WHERE r.series_id = a.series_id
+				  AND r.updated_at > CASE WHEN a.moved AND r.regular THEN a.anchored_at ELSE a.updated_at END
 			)
 		)`
 	}
@@ -552,23 +600,10 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 				e.season_number,
 				e.episode_number,
 				uwp.updated_at
-			FROM user_watch_progress uwp
-			JOIN episodes e ON e.content_id = uwp.media_item_id
-			WHERE uwp.user_id = $1
-			  AND uwp.profile_id = $2
-			  AND uwp.completed = TRUE
-			  AND NOT EXISTS (
-				  SELECT 1
-				  FROM user_history_hidden_items hhi
-				  WHERE hhi.user_id = uwp.user_id
-				    AND hhi.profile_id = uwp.profile_id
-				    AND hhi.media_item_id = uwp.media_item_id
-				    AND uwp.updated_at <= hhi.hidden_before
-			  )
-			  %s
+			%s
 			  %s
 			ORDER BY e.series_id, uwp.updated_at DESC, e.season_number DESC, e.episode_number DESC
-		)`, seriesFilter, dateCutoffFilter)
+		)`, nextUpSeriesCompletions(seriesArg), dateCutoffFilter)
 	} else {
 		// Picking the series and picking which of its episodes to anchor on are
 		// two different orderings, so they are two different steps.
@@ -817,16 +852,12 @@ func buildListResumableFirstEpisodesQuery(q NextUpQuery, inProgressIDs []string)
 		args = append(args, q.droppedSeriesIDs)
 		seriesFilter = fmt.Sprintf(" AND NOT (e.series_id = ANY($%d::text[]))", len(args))
 	}
-	// Whether the started episode has a version within the playback-quality
-	// ceiling. It stays in the result either way, so a blocked episode holds
-	// its series back instead of letting a later episode take its place.
-	playable := cursorTruePredicate
-	if ceiling := EpisodePlayableUnderCeilingSQL("e.content_id", q.AccessFilter, func(value any) int {
+	// Keep the started episode even when its file is missing or inaccessible.
+	// It holds its series back instead of letting a later episode take its place.
+	playable := episodePlayableSQL("e.content_id", q.AccessFilter, func(value any) int {
 		args = append(args, value)
 		return len(args)
-	}); ceiling != "" {
-		playable = ceiling
-	}
+	})
 
 	query := fmt.Sprintf(`
 		SELECT DISTINCT ON (e.series_id)

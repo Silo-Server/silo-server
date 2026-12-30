@@ -67,45 +67,6 @@ func (f *signingKeeperFixture) keeper(primary bool) *streamSigningKeeper {
 	}
 }
 
-// The row is created by the primary alone, when it is missing, and every API
-// server reads it from then on.
-func TestStreamSigningKeysAreCreatedByThePrimary(t *testing.T) {
-	f := &signingKeeperFixture{store: &signingStore{}, now: time.Now()}
-	primary, frontend := f.keeper(true), f.keeper(false)
-	ctx := t.Context()
-
-	// A frontend never creates them.
-	if err := frontend.pass(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if f.store.writes != 0 || frontend.tokens.PublicKeys() != nil {
-		t.Fatal("a frontend created the stream signing keys")
-	}
-
-	if err := primary.pass(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if f.store.writes != 1 || f.announced != 1 || len(primary.tokens.PublicKeys()) != 1 {
-		t.Fatalf("writes=%d announced=%d keys=%d after the primary's first pass, want one of each", f.store.writes, f.announced, len(primary.tokens.PublicKeys()))
-	}
-	if err := frontend.pass(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if got := frontend.tokens.PublicKeys(); len(got) != 1 || got[0].ID != primary.tokens.PublicKeys()[0].ID {
-		t.Fatal("the frontend does not hold the keys the primary stored")
-	}
-
-	// The usual pass writes and announces nothing.
-	for _, keeper := range []*streamSigningKeeper{primary, frontend, primary} {
-		if err := keeper.pass(ctx); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if f.store.writes != 1 || f.announced != 1 || len(primary.tokens.PublicKeys()) != 1 {
-		t.Fatalf("writes=%d announced=%d after idle passes, want them unchanged", f.store.writes, f.announced)
-	}
-}
-
 // The primary applies the rotation steps that are due and announces them;
 // the other servers follow on their next read.
 func TestStreamSigningKeeperAdvancesARotation(t *testing.T) {

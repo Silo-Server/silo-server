@@ -10,6 +10,26 @@ import {
   wheelGesturesForDirection,
 } from "@/lib/carouselEmbla";
 import { prefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
+import { NAV_FOCUS_EVENT } from "@/lib/spatialTargets";
+
+/** Scrolls the slide holding `target` into view, unless it is or is about to be. */
+function revealSlide(api: EmblaCarouselType, target: Node) {
+  const root = api.rootNode();
+  // The browser scrolls the clipped viewport to show focus, which Embla does
+  // not know about. Undo that and move the slides instead.
+  root.scrollLeft = 0;
+  const index = api.slideNodes().findIndex((slide) => slide.contains(target));
+  const slide = api.slideNodes()[index];
+  if (!slide) return;
+  const { axis, location, target: destination, slideRegistry } = api.internalEngine();
+  // Measured where the slides will rest, as a scroll may still be under way.
+  const shift = axis.direction(destination.get() - location.get());
+  const box = slide.getBoundingClientRect();
+  const view = root.getBoundingClientRect();
+  if (box.left + shift >= view.left - 1 && box.right + shift <= view.right + 1) return;
+  const snap = slideRegistry.findIndex((group) => group.includes(index));
+  if (snap >= 0) api.scrollTo(snap, prefersReducedMotion());
+}
 
 interface UseCarouselEmblaOptions {
   options?: EmblaOptionsType;
@@ -77,6 +97,16 @@ export function useCarouselEmbla({ options }: UseCarouselEmblaOptions = {}) {
       emblaApi.off("reInit", updateScrollState);
     };
   }, [emblaApi, updateScrollState]);
+
+  useEffect(() => {
+    if (!emblaApi) return;
+    const root = emblaApi.rootNode();
+    const onNavFocus = (event: Event) => {
+      if (event.target instanceof Node) revealSlide(emblaApi, event.target);
+    };
+    root.addEventListener(NAV_FOCUS_EVENT, onNavFocus);
+    return () => root.removeEventListener(NAV_FOCUS_EVENT, onNavFocus);
+  }, [emblaApi]);
 
   // Under reduced motion a page turn jumps instead of sliding a row of slides.
   const scrollPrev = useCallback(() => {

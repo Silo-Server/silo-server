@@ -33,8 +33,13 @@ start is not blamed on it.
   (`windowed=1&position=&duration=`) through the same window planner as the
   text-subtitle fetcher (`web/src/player/utils/subtitleWindows.ts`), so seeks
   far into a file do not download the whole track. An extend window keeps the
-  parser's epoch state; a fresh window after a seek starts a new parser, so a
-  screen whose epoch began before the window shows from the next epoch start.
+  parser's epoch state; a fresh window after a seek starts a new parser.
+- The server starts a PGS window at the last epoch start or acquisition point
+  before it, so a seek into a long epoch shows its screen at once. The response
+  can therefore begin with display sets from before `position`. The
+  [lead-in](embedded-subtitle-index.md#windows) is bounded. Past those bounds,
+  or when FFmpeg has to demux the source for the window, that screen stays
+  missing until the next epoch start or acquisition point.
 - A screen stays up until the next display set replaces it, but never past
   what has loaded: the end of the last finished window or, beyond it, the
   latest segment read from the window on the wire. Screens more than one window

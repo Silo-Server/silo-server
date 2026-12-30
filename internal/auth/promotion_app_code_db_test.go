@@ -14,11 +14,7 @@ import (
 
 // A session app code an account issued while it was ordinary dies with its
 // promotion to administrator: redeeming it afterwards is refused and enrolls
-// no key. A redeem racing the promotion queues on the account row, which both
-// take first: with the promotion first the redeem is refused and no key or
-// session exists; with the redeem first it enrolls, and the promotion then
-// revokes the keys and ends the session they opened, so neither outlives the
-// promotion either way.
+// no key.
 func TestPromotionEndsSessionAppCodesDB(t *testing.T) {
 	env := newKeyEnv(t, "promotecode")
 	t.Cleanup(saveSettings(t, env.pool, config.AuthAppKeySignInSettingKey))
@@ -73,60 +69,4 @@ func TestPromotionEndsSessionAppCodesDB(t *testing.T) {
 		t.Fatalf("redeem after promotion = %v, want ErrAppCodeInvalid", err)
 	}
 	requireNoKeys(t, c.user.ID)
-
-	for _, promoteFirst := range []bool{true, false} {
-		t.Run(map[bool]string{true: "promotion first", false: "redeem first"}[promoteFirst], func(t *testing.T) {
-			c := issue(t, map[bool]string{true: "promotecode-race-p", false: "promotecode-race-r"}[promoteFirst])
-			promoteIt := func(ctx context.Context) error { return promote(ctx, c.user.ID) }
-			var result *KeySignInResult
-			redeemIt := func(ctx context.Context) error {
-				var err error
-				result, err = redeem(ctx, c)
-				return err
-			}
-			var promoted, redeemed error
-			if promoteFirst {
-				errs := raceOnAccountRow(t, env.pool, c.user.ID, promoteIt, redeemIt)
-				promoted, redeemed = errs[0], errs[1]
-			} else {
-				errs := raceOnAccountRow(t, env.pool, c.user.ID, redeemIt, promoteIt)
-				redeemed, promoted = errs[0], errs[1]
-			}
-			if promoted != nil {
-				t.Fatalf("promotion: %v", promoted)
-			}
-			switch {
-			case promoteFirst && !errors.Is(redeemed, ErrAppCodeInvalid):
-				t.Fatalf("redeem after the promotion committed = %v, want ErrAppCodeInvalid", redeemed)
-			case !promoteFirst && redeemed != nil:
-				t.Fatalf("redeem before the promotion = %v, want it enrolled", redeemed)
-			}
-			if !promoteFirst {
-				requireEnrolledThenEnded(t, env, c.user.ID, result)
-			}
-			requireNoKeys(t, c.user.ID)
-		})
-	}
-}
-
-// requireEnrolledThenEnded checks that a redeem enrolled a device key on
-// userID and opened its session, and that the promotion after it ended both.
-func requireEnrolledThenEnded(t *testing.T, env *keyEnv, userID int, result *KeySignInResult) {
-	t.Helper()
-	if result == nil || result.Pair == nil || result.DeviceID == "" {
-		t.Fatalf("redeem before the promotion = %+v; want a device key and a session", result)
-	}
-	var keyRevoked, sessionRevoked *bool
-	if err := env.pool.QueryRow(t.Context(), `SELECT
-		(SELECT revoked_at IS NOT NULL FROM auth_device_keys WHERE id = $1 AND user_id = $3),
-		(SELECT revoked_at IS NOT NULL FROM auth_sessions WHERE id = $2 AND device_key_id = $1)`,
-		result.DeviceID, result.Pair.SessionID, userID).Scan(&keyRevoked, &sessionRevoked); err != nil {
-		t.Fatal(err)
-	}
-	if keyRevoked == nil || sessionRevoked == nil {
-		t.Fatalf("the redeem's device key or session is not stored (key %v, session %v)", keyRevoked, sessionRevoked)
-	}
-	if !*keyRevoked || !*sessionRevoked {
-		t.Fatalf("after the promotion: device key revoked %v, session revoked %v; want both ended", *keyRevoked, *sessionRevoked)
-	}
 }

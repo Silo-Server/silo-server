@@ -9,9 +9,12 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodemetrics"
 )
 
-// AdminResourceSampler reads the immutable sample already published by the host.
-// Transport reads never probe devices, mounts, or worker nodes.
-type AdminResourceSampler interface{ Snapshot() nodemetrics.Snapshot }
+// AdminResourceSampler reads the immutable sample published by the host.
+// Transport reads never probe devices, mounts, or worker nodes; the first one
+// after a quiet spell waits briefly for the host's next sample.
+type AdminResourceSampler interface {
+	Fresh(ctx context.Context) nodemetrics.Snapshot
+}
 
 type AdminBuildInfo struct {
 	Display     string   `json:"display"`
@@ -118,7 +121,7 @@ func (reg *Registry) getAdminSystemResources(ctx context.Context, _ *struct{}) (
 	if reg.deps.AdminResourceSampler == nil {
 		return &AdminSystemResourcesOutput{Body: out}, nil
 	}
-	s := reg.deps.AdminResourceSampler.Snapshot()
+	s := reg.deps.AdminResourceSampler.Fresh(ctx)
 	if scopedAPIKey(ctx) {
 		s = s.RedactPaths()
 	}

@@ -20,13 +20,15 @@ import type { LibraryPage, RowCollections } from "@/lib/homeRows/types";
 import { variantFamily } from "@/lib/homeRows/variants";
 import { FILTER_SECTION_TYPES } from "@/lib/sectionTypes";
 import { collectionRefsOf, withCollectionRefs } from "@/lib/homeRows/collectionList";
-import { holdsCollections } from "@/lib/sectionTypes";
+import { canBeHero, fillsItself, holdsCollections } from "@/lib/sectionTypes";
+import type { Surface } from "@/lib/homeRows/types";
 import { CollectionPicker } from "./CollectionPicker";
 import { CollectionsRowEditor } from "./CollectionsRowEditor";
 import { CuratedTitlesEditor } from "./CuratedTitlesEditor";
 import { LibraryPageChips } from "./LibraryPageChips";
 import { ParamFields, type ParamLibrary } from "./ParamFields";
 import { MoreOptions } from "./MoreOptions";
+import { OnNowSourcePicker } from "./OnNowSourcePicker";
 import { RowPreview } from "./RowPreview";
 import { RuleBuilder, RuleSortField } from "./RuleBuilder";
 import { ShowsSummary } from "./ShowsSummary";
@@ -55,6 +57,7 @@ export interface CollectionChoices {
 const CONTROL_KINDS: ReadonlySet<string> = new Set([
   "collection",
   "collection_posters",
+  "tv_on_now",
   "admin_curated_list",
   ...FILTER_SECTION_TYPES,
 ]);
@@ -76,11 +79,13 @@ function KindControl({
   onChange,
   choices,
   libraries,
+  surface,
 }: {
   draft: RowDraft;
   onChange: (draft: RowDraft) => void;
   choices: CollectionChoices;
   libraries: ParamLibrary[];
+  surface: Surface;
 }) {
   if (draft.sectionType === "collection") {
     return (
@@ -99,6 +104,15 @@ function KindControl({
         collections={choices.collections}
         refs={collectionRefsOf(draft.config)}
         onChange={(refs) => onChange({ ...draft, config: withCollectionRefs(draft.config, refs) })}
+      />
+    );
+  }
+  if (draft.sectionType === "tv_on_now") {
+    return (
+      <OnNowSourcePicker
+        config={draft.config}
+        surface={surface}
+        onChange={(config) => onChange({ ...draft, config })}
       />
     );
   }
@@ -146,6 +160,7 @@ export function RowForm({
   libraryPages,
   contentLocked = false,
   webOnlyChoice = false,
+  surface = "profile",
 }: {
   draft: RowDraft;
   onChange: (draft: RowDraft) => void;
@@ -161,6 +176,8 @@ export function RowForm({
   onLibraryPage: boolean;
   onVariant: (presetKey: string) => void;
   collectionChoices: CollectionChoices;
+  /** Whose layout the row is on: the server's (admin) or a profile's. */
+  surface?: Surface;
   /** Add row on a library page, for a kind that can be copied: the pages it may also go to. */
   libraryPages?: { pages: LibraryPage[]; currentId: number };
   /**
@@ -181,6 +198,7 @@ export function RowForm({
       onChange={onChange}
       choices={collectionChoices}
       libraries={libraries}
+      surface={surface}
     />
   );
   const setConfig = (config: Record<string, unknown>) => onChange({ ...draft, config });
@@ -274,14 +292,22 @@ export function RowForm({
       {holdsCollections(draft.sectionType) ? null : (
         <MoreOptions
           itemLimit={draft.itemLimit}
+          channels={fillsItself(draft.sectionType)}
           hero={draft.hero}
           webOnly={webOnlyChoice && draft.webOnly === true}
-          onWebOnlyChange={webOnlyChoice ? (webOnly) => onChange({ ...draft, webOnly }) : undefined}
+          onWebOnlyChange={
+            webOnlyChoice && canBeHero(draft.sectionType)
+              ? (webOnly) => onChange({ ...draft, webOnly })
+              : undefined
+          }
           summary={rules ? ruleSortSummary(draft.config) : undefined}
           onItemLimitChange={(itemLimit) => onChange({ ...draft, itemLimit })}
-          // A hero row stays on this page alone, so turning it on drops the other pages.
-          onHeroChange={(hero) =>
-            onChange({ ...draft, hero, ...(hero ? { extraLibraryIds: [] } : {}) })
+          // A hero row stays on this page alone, so turning it on drops the other
+          // pages. A row the web fills itself (On Now) is never the hero.
+          onHeroChange={
+            canBeHero(draft.sectionType)
+              ? (hero) => onChange({ ...draft, hero, ...(hero ? { extraLibraryIds: [] } : {}) })
+              : undefined
           }
         >
           {rules && !contentLocked ? (

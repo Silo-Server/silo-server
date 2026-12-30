@@ -2,8 +2,6 @@ package proxy
 
 import (
 	"context"
-	"net"
-	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
@@ -52,17 +50,4 @@ func newSecretProxy(runtime RuntimeConfig, tracker SessionTracker, secret string
 	srv.SetOwnNodeKey(secret)
 	srv.SetRelayAuthority(tokenNodeRelays{keys: nodeauthtest.NodeKey(secret)})
 	return srv
-}
-
-// deadNodeURL returns the URL of a listener that has been closed, so a dial
-// to it is refused the way a killed node's port is.
-func deadNodeURL(t *testing.T) string {
-	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
-	url := "http://" + listener.Addr().String()
-	_ = listener.Close()
-	return url
 }

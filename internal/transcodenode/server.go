@@ -27,6 +27,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/buildinfo"
 	"github.com/Silo-Server/silo-server/internal/chapterthumbs"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/ctxerr"
 	"github.com/Silo-Server/silo-server/internal/downloadprepare"
 	"github.com/Silo-Server/silo-server/internal/downloadstorage"
 	"github.com/Silo-Server/silo-server/internal/fspath"
@@ -96,6 +97,10 @@ type TranscodeStartRequest struct {
 	// KeyframePlanResume asks a resume to serve the keyframe plan an
 	// earlier start of its session served (see playback.TranscodeOpts).
 	KeyframePlanResume bool `json:"keyframe_plan_resume,omitempty"`
+	// HLSVariableSubstitution is the client's hls_variable_substitution_v1
+	// opt-in (see playback.TranscodeOpts). The session's recipe carries it
+	// too, so a rebuilt session keeps the playlist form of its start.
+	HLSVariableSubstitution bool `json:"hls_variable_substitution,omitempty"`
 	// KeyframePlanTimeline gives a planned session moved here the timeline
 	// its earlier node's runs used (see playback.TranscodeOpts). Older nodes
 	// ignore it, and their first run sets the timeline as before.
@@ -429,14 +434,14 @@ const sessionIdleTTL = 10 * time.Minute
 const sessionReapInterval = time.Minute
 
 // TranscodeStartReadinessTimeout is the node-side RequireReady manifest budget
-// for one FFmpeg attempt.
+// for one execution stage.
 const TranscodeStartReadinessTimeout = playback.ManifestStartupTimeout
 
 // TranscodeStartReadyMaxDuration bounds how long a RequireReady start can wait
-// on manifests across attempts: under hw_accel=auto each early exit moves to a
-// safer path with its own TranscodeStartReadinessTimeout. Callers size their
+// on manifests across stages. A new decoder or encoder gets a fresh wait,
+// while subtitle filter retries share the current deadline. Callers size their
 // start deadline to it so a fallback that succeeds on the node is not canceled.
-const TranscodeStartReadyMaxDuration = time.Duration(playback.MaxAutoTranscodeStartupAttempts) * TranscodeStartReadinessTimeout
+const TranscodeStartReadyMaxDuration = time.Duration(playback.MaxAutoTranscodeStartupStages) * TranscodeStartReadinessTimeout
 
 // progressiveRemuxShutdownTimeout bounds a destructive reload when a canceled
 // FFmpeg process does not exit. A timed-out reload must fail rather than report
@@ -452,6 +457,7 @@ type progressiveRemuxRequest struct {
 
 // Server is the HTTP handler for transcode mode.
 type Server struct {
+	live liveJobs
 	// watcher is the node's configuration and registered identity, read
 	// from the core.
 	watcher RuntimeConfig
@@ -601,6 +607,8 @@ type Server struct {
 	// cache refresh, while the 15-minute background refresh and operator
 	// re-probe bypass it and rebuild against live hardware.
 	cachedCapability atomic.Pointer[cachedTranscodeCapabilitySnapshot]
+	// A request and the scheduled refresh can notice the same Vulkan retry.
+	capabilityRefreshing atomic.Bool
 
 	// metrics samples host and GPU resources in the background. Nil until
 	// StartMetricsSampler runs, which leaves health exactly as it was before.
@@ -692,8 +700,14 @@ func (s *Server) currentCapabilityKey() transcodeCapabilityKey {
 // current.
 func (s *Server) cachedCapabilitySnapshot(key transcodeCapabilityKey) (playback.HWAccelInfo, bool) {
 	snap := s.cachedCapability.Load()
-	if snap == nil || snap.key != key || (!snap.expiresAt.IsZero() && !time.Now().Before(snap.expiresAt)) {
+	now := time.Now()
+	if snap == nil || snap.key != key || (!snap.expiresAt.IsZero() && !now.Before(snap.expiresAt)) {
 		return playback.HWAccelInfo{}, false
+	}
+	if !now.Before(snap.refreshAt) && snap.info.VulkanTimedOut() && s.capabilityRefreshing.CompareAndSwap(false, true) {
+		// The build has its own deadline and serves later clients even
+		// after the request that noticed the retry has gone away.
+		go s.runCapabilityRefresh(context.Background(), false)
 	}
 	return snap.info, true
 }
@@ -718,6 +732,14 @@ func (s *Server) storeCapabilitySnapshotLocked(key transcodeCapabilityKey, info 
 	now := time.Now()
 	snap := &cachedTranscodeCapabilitySnapshot{key: key, info: info, refreshAt: now.Add(capabilitySnapshotInterval)}
 	switch retryAt, probeRetries := tonemap.ProbeRetryAt(playback.ResolveFFmpegPath(key.ffmpegPath), info.Resolved, toneMapDevice); {
+	case info.VulkanTimedOut() && configuredEncoderVerified(key.hwAccel, info):
+		// Retry Vulkan early without withdrawing the validated report.
+		// A failed retry must not extend the report's normal lifetime.
+		snap.expiresAt = snap.refreshAt
+		snap.refreshAt = now.Add(unsettledCapabilitySnapshotTTL)
+		if probeRetries {
+			snap.refreshAt = retryAt
+		}
 	case !configuredHardwareVerified(key.hwAccel, info):
 		snap.expiresAt = now.Add(unsettledCapabilitySnapshotTTL)
 		// A failure that repeats with the same answer is less likely to be a
@@ -728,9 +750,7 @@ func (s *Server) storeCapabilitySnapshotLocked(key transcodeCapabilityKey, info 
 		}
 		snap.refreshAt = now.Add(min(unsettledCapabilityRefreshInterval<<min(snap.unsettledStreak, 4), capabilitySnapshotInterval))
 	case probeRetries:
-		// The tone-map probe will retry a part of its inventory it could not
-		// settle (a Dolby Vision smoke that failed for a passing reason), so
-		// the snapshot built from it is due again then too.
+		// An unsettled Dolby Vision check expires the snapshot.
 		snap.expiresAt = retryAt
 		snap.refreshAt = retryAt
 	}
@@ -755,9 +775,10 @@ func configuredHardwareVerified(configured string, info playback.HWAccelInfo) bo
 		// it on. That cannot recover, so only the software inventory counts.
 		toneMapBackend = playback.HWAccelNone
 	}
-	if !tonemap.CapabilitiesComplete(info.ToneMapCapabilities, toneMapBackend) {
-		return false
-	}
+	return tonemap.CapabilitiesComplete(info.ToneMapCapabilities, toneMapBackend) && configuredEncoderVerified(configured, info)
+}
+
+func configuredEncoderVerified(configured string, info playback.HWAccelInfo) bool {
 	configured = strings.ToLower(strings.TrimSpace(configured))
 	switch configured {
 	case "", playback.HWAccelNone:
@@ -855,25 +876,6 @@ func (s *Server) lockSessionLifecycleRead(sessionID string) func() {
 		lk.mu.RUnlock()
 		s.releaseSessionLifecycleLock(sessionID, lk)
 	}
-}
-
-// restartSessionLocked re-spawns session under the per-session lifecycle lock so
-// a segment-recovery restart can never race a fresh start, reconstruct, or
-// another restart into the same output directory. It holds the lock only across
-// the cancel→respawn transition inside Restart and releases it before the caller
-// waits on segments. Under the lock it confirms session is still the live mapped
-// session; a concurrent teardown or reconstruct that replaced it yields
-// ErrSessionSuperseded rather than re-spawning the stale handle.
-func (s *Server) restartSessionLocked(ctx context.Context, sessionID string, session *playback.TranscodeSession, seekSeconds float64, startSegment int) error {
-	unlock := s.lockSessionLifecycle(sessionID)
-	defer unlock()
-	s.mu.RLock()
-	live, ok := s.sessions[sessionID]
-	s.mu.RUnlock()
-	if !ok || live != session {
-		return playback.ErrSessionSuperseded
-	}
-	return session.Restart(ctx, seekSeconds, startSegment)
 }
 
 // WithStreamEnds returns sessions with each transcode's learned media end
@@ -1009,7 +1011,7 @@ func (s *Server) StartHardwareEncoderWarmup(ctx context.Context) <-chan struct{}
 	go func() {
 		defer close(done)
 		defer s.gpu.endWork()
-		if err := playback.WarmHardwareEncoder(ctx, playbackCfg.FFmpegPath, playbackCfg.HWAccel, playbackCfg.HWDevice); err != nil {
+		if err := playback.WarmHardwareEncoder(ctx, playbackCfg.FFmpegPath, playbackCfg.HWAccel, playbackCfg.HWDevice, playbackCfg.TranscodePreset); err != nil {
 			slog.DebugContext(ctx, "transcode node hardware encoder warmup failed", "component", "transcodenode", "error", err)
 		}
 	}()
@@ -1268,6 +1270,11 @@ func (s *Server) router() chi.Router {
 		r.Get("/downloads/prepare/{artifact_id}/progress", s.handleDownloadPrepareProgress)
 		r.Delete("/downloads/artifacts/{artifact_id}", s.handleDeleteDownloadArtifact)
 		r.Get("/downloads/artifacts", s.handleListDownloadArtifacts)
+		r.Post("/live/start", s.handleLiveStart)
+		r.Post("/live/{job_id}/feed", s.handleLiveFeed)
+		r.Get("/live/{job_id}/playlist", observeNode(s.telemetry, http.MethodGet, "/live/{job_id}/playlist", s.handleLivePlaylist))
+		r.Get("/live/{job_id}/segment", observeNode(s.telemetry, http.MethodGet, "/live/{job_id}/segment", s.handleLiveSegment))
+		r.Delete("/live/{job_id}", s.handleLiveStop)
 		r.Post("/transcode/start", s.handleStart)
 		r.Delete("/transcode/{session_id}", s.handleStop)
 		r.Get("/transcode/{session_id}/output-bound", s.handleOutputBound)
@@ -1301,6 +1308,8 @@ func (s *Server) router() chi.Router {
 func skipTranscodeNodeMediaCompression(r *http.Request) bool {
 	p := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
 	switch {
+	case len(p) == 3 && p[0] == "live" && p[2] == "segment":
+		return true
 	case len(p) == 3 && p[0] == "downloads" && p[1] == "artifacts":
 		return true
 	case len(p) == 2 && p[0] == "remux":
@@ -1594,7 +1603,7 @@ var sessionIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 // sits under the same root, as it does by default. The comparison ignores case
 // because a macOS node's volume usually does.
 func (s *Server) validSessionID(sessionID string) bool {
-	if !sessionIDPattern.MatchString(sessionID) {
+	if !sessionIDPattern.MatchString(sessionID) || playback.LiveScratchContainer(s.transcodeDir, sessionID) {
 		return false
 	}
 	reserved := s.artifactContainerName()
@@ -1808,11 +1817,12 @@ func (s *Server) buildCapabilitySnapshotLocked(ctx context.Context) (playback.HW
 	}
 	info.ProbeRequestTimeoutMillis = playback.CapabilityRequestTimeout(configuredHWAccel, hwDevice).Milliseconds()
 	toneMapDevice := playback.ToneMapProbeDevice(hwDevice, info.Resolved)
-	capabilities, err := tonemap.Probe(resolveCtx, playback.ResolveFFmpegPath(ffmpegPath), info.Resolved, toneMapDevice)
+	probe, err := tonemap.Probe(resolveCtx, playback.ResolveFFmpegPath(ffmpegPath), info.Resolved, toneMapDevice)
 	if err != nil {
 		return playback.HWAccelInfo{}, "", err
 	}
-	info.ToneMapCapabilities = capabilities
+	info.ToneMapCapabilities = probe.Capabilities
+	info.VulkanTimeouts = probe.VulkanTimeouts
 	registry, err := playback.ProbeTransformationRegistryWithToneMapV3Result(resolveCtx, ffmpegPath, info.ToneMapCapabilities)
 	if err != nil {
 		return playback.HWAccelInfo{}, "", err
@@ -1848,10 +1858,7 @@ func (s *Server) handleHWCapabilities(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if cached, ok := s.cachedCapabilitySnapshot(s.currentCapabilityKey()); ok {
-		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(cached); err != nil {
-			slog.DebugContext(r.Context(), "failed to encode cached capability response", "error", err)
-		}
+		writeHWCapabilities(w, r, cached)
 		return
 	}
 	info, err := s.buildCapabilitySnapshot(r.Context())
@@ -1863,8 +1870,30 @@ func (s *Server) handleHWCapabilities(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "capability probe unavailable", http.StatusServiceUnavailable)
 		return
 	}
+	writeHWCapabilities(w, r, info)
+}
+
+func writeHWCapabilities(w http.ResponseWriter, r *http.Request, info playback.HWAccelInfo) {
+	if info.VulkanTimedOut() {
+		w.Header().Set("Cache-Control", "no-store")
+		acceptsTimeouts := r.Header.Get(acceptToneMapTimeoutsHeader) == "1"
+		for _, kind := range tonemap.AllSourceKinds() {
+			if !info.VulkanTimedOutFor(kind) {
+				continue
+			}
+			if acceptsTimeouts {
+				w.Header().Add(toneMapProbeTimeoutHeader, string(kind))
+			} else if !info.ToneMapCapabilities.Supports(tonemap.ModeHardware, kind) {
+				// An older API would cache the missing route as unsupported.
+				http.Error(w, "tone-map capability probe unavailable", http.StatusServiceUnavailable)
+				return
+			}
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(info)
+	if err := json.NewEncoder(w).Encode(info); err != nil {
+		slog.DebugContext(r.Context(), "failed to encode capability response", "error", err)
+	}
 }
 
 // capabilitySnapshotInterval is how often the node recomputes its capability
@@ -1889,7 +1918,9 @@ func (s *Server) StartCapabilitySnapshots(ctx context.Context, ready <-chan stru
 			case <-ready:
 			}
 		}
-		s.refreshCapabilitySnapshot(ctx)
+		if s.capabilityRefreshing.CompareAndSwap(false, true) {
+			s.runCapabilityRefresh(ctx, true)
+		}
 		ticker := time.NewTicker(unsettledCapabilityRefreshInterval)
 		defer ticker.Stop()
 		for {
@@ -1897,9 +1928,7 @@ func (s *Server) StartCapabilitySnapshots(ctx context.Context, ready <-chan stru
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				if s.capabilitySnapshotDue(time.Now()) {
-					s.refreshCapabilitySnapshot(ctx)
-				}
+				s.refreshCapabilitySnapshot(ctx)
 			}
 		}
 	}()
@@ -1922,9 +1951,28 @@ func (s *Server) capabilitySnapshotDue(now time.Time) bool {
 }
 
 func (s *Server) refreshCapabilitySnapshot(ctx context.Context) {
+	if s.capabilityRefreshing.CompareAndSwap(false, true) {
+		s.runCapabilityRefresh(ctx, false)
+	}
+}
+
+func (s *Server) runCapabilityRefresh(ctx context.Context, startup bool) {
+	defer s.capabilityRefreshing.Store(false)
+	// A refresh may have finished between a request reading the snapshot
+	// and claiming the retry. Only startup always rebuilds.
+	if !startup && !s.capabilitySnapshotDue(time.Now()) {
+		return
+	}
+	snap := s.cachedCapability.Load()
 	previous := s.storedCapabilityHash()
 	info, err := s.buildCapabilitySnapshot(ctx)
 	if err != nil {
+		if snap != nil && snap.info.VulkanTimedOut() {
+			// Back off without restoring a snapshot superseded by a rebuild.
+			next := *snap
+			next.refreshAt = time.Now().Add(unsettledCapabilitySnapshotTTL)
+			s.cachedCapability.CompareAndSwap(snap, &next)
+		}
 		// Keep the previous hash: a failed probe is not evidence the hardware
 		// changed, and clearing it would look like a downgrade to the API.
 		slog.DebugContext(ctx, "transcode node capability snapshot failed", "component", "transcodenode", "error", err)
@@ -2110,18 +2158,22 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	// A start that replaces a session this node runs (an audio switch, a
 	// Jellyfin retry), or a new transport for a playback session it serves
 	// (a quality switch or replan), continues a job the node holds, so the
-	// cap never refuses it. Admitted before the source opens, so a refusal
-	// costs the core nothing.
-	slot, releaseAdmission, admitted := s.admitStart(req, time.Now())
+	// cap does not refuse it while that job runs. Admitted before the source
+	// opens, so a refusal costs the core nothing, and checked again below once
+	// the slow work is done.
+	admission, admitted := s.admitStart(req, time.Now())
 	if !admitted {
 		writeAtCapacity(w)
 		return
 	}
-	defer releaseAdmission()
+	defer func() { admission.release() }()
 	// The session owns the source once it registers, across FFmpeg restarts
 	// and seeks; until then every return closes it.
 	source, err := s.openStartSource(r.Context(), req)
 	if err != nil {
+		if code := startSourceErrorCode(err); code != "" {
+			w.Header().Set(SourceErrorHeader, code)
+		}
 		status, message := sourceFailure(r.Context(), err)
 		http.Error(w, message, status)
 		return
@@ -2188,6 +2240,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		KeyframePlaylist:           req.KeyframePlaylist,
 		KeyframePlanResume:         req.KeyframePlanResume,
 		KeyframePlanTimeline:       req.KeyframePlanTimeline,
+		HLSVariableSubstitution:    req.HLSVariableSubstitution,
 		SeekSeconds:                req.SeekSeconds,
 		StreamOriginSeconds:        req.StreamOriginSeconds,
 		CopySeekAnchorResolved:     req.CopySeekAnchorResolved,
@@ -2255,10 +2308,20 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	// session's output dir while we replace it.
 	unlock := s.lockSessionLifecycle(req.SessionID)
 
-	// Start the replacement before touching an existing session. A transient
+	// Verify that any same-ID or continuation exemption is still backed by a
+	// held job before spawning FFmpeg when no existing session is present.
 	s.mu.Lock()
 	_, hasExisting := s.sessions[req.SessionID]
 	s.mu.Unlock()
+	if !hasExisting {
+		reAdmitted, ok := s.recheckStartAdmission(admission, req, time.Now())
+		if !ok {
+			unlock()
+			writeAtCapacity(w)
+			return
+		}
+		admission = reAdmitted
+	}
 	replacementDir := ""
 	published := false
 	defer func() {
@@ -2276,7 +2339,8 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// spawn or validation failure must leave a healthy live session intact.
+	// Start the replacement before touching an existing session so a transient
+	// spawn or validation failure leaves a healthy live session intact.
 	var session *playback.TranscodeSession
 	pipeline := s.autoTranscodePipeline(r.Context(), opts)
 	if req.RequireReady || req.AutoFallbackReady && pipeline.Enabled() {
@@ -2334,11 +2398,24 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The replacement has successfully spawned, so retire the old session and
+	// The replacement has successfully spawned, so retire any old session and
 	// publish the new one under the same ID.
+	effectiveHWAccel := session.Opts().HWAccel
+	encoderHWAccel := session.Opts().EffectiveEncoderHWAccel()
 	s.mu.Lock()
 	if old, ok := s.sessions[req.SessionID]; ok {
+		// Count the replacement before retiring the old session so activeJobs
+		// never momentarily dips below the cap while the old session closes.
+		// Keep the replacement's playback identity visible across old teardown
+		// so concurrent continuations and same-ID starts for this playback
+		// session still see the held job while old shuts down. There is no
+		// early return before registerSessionLocked below.
+		s.countJob(admission.slot, sessionJobKind(session))
 		s.forgetSessionLocked(req.SessionID)
+		if s.identities == nil {
+			s.identities = make(map[string]sessionIdentity)
+		}
+		s.identities[req.SessionID] = identityOfStart(req)
 		s.mu.Unlock()
 		_ = s.closeSessionOffGPU(old)
 		staleDir := outputDir + ".stale-" + strconv.FormatInt(time.Now().UnixNano(), 10)
@@ -2347,20 +2424,36 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		} else {
 			_ = os.RemoveAll(outputDir)
 		}
+		s.mu.Lock()
+		s.admission.Lock()
+		s.registerSessionLocked(req.SessionID, session, identityOfStart(req), source)
+		admission.overlap.releaseLocked()
+		sourceOwned = true
+		// A start is the API choosing this transport again (a Jellyfin retry or
+		// audio switch reuses the id after stopping it), so it lifts the stop fence.
+		delete(s.stoppedTranscodes, req.SessionID)
+		published = true
+		s.admission.Unlock()
+		s.mu.Unlock()
 	} else {
+		s.admission.Lock()
+		if !s.commitRegistrationLocked(admission.slot, admission.overlap, req.PlaybackSessionID, sessionJobKind(session), time.Now()) {
+			s.admission.Unlock()
+			s.mu.Unlock()
+			_ = session.Close()
+			unlock()
+			writeAtCapacity(w)
+			return
+		}
+		s.registerSessionLocked(req.SessionID, session, identityOfStart(req), source)
+		sourceOwned = true
+		// A start is the API choosing this transport again (a Jellyfin retry or
+		// audio switch reuses the id after stopping it), so it lifts the stop fence.
+		delete(s.stoppedTranscodes, req.SessionID)
+		published = true
+		s.admission.Unlock()
 		s.mu.Unlock()
 	}
-
-	effectiveHWAccel := session.Opts().HWAccel
-	encoderHWAccel := session.Opts().EffectiveEncoderHWAccel()
-	s.mu.Lock()
-	s.registerSessionLocked(req.SessionID, session, identityOfStart(req), source)
-	sourceOwned = true
-	// A start is the API choosing this transport again (a Jellyfin retry or
-	// audio switch reuses the id after stopping it), so it lifts the stop fence.
-	delete(s.stoppedTranscodes, req.SessionID)
-	published = true
-	s.mu.Unlock()
 	// Recorded under the lifecycle lock, so a stop that follows at once
 	// cannot remove the record before it is written.
 	if s.tracker != nil {
@@ -2381,7 +2474,6 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	unlock()
-	s.countJob(slot, sessionJobKind(session))
 	s.armSessionThrottler(session, req.ThrottleSeconds)
 
 	w.WriteHeader(http.StatusAccepted)
@@ -2700,6 +2792,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		return nil
 	}
 	s.shuttingDown = true
+	liveErr := s.live.close(ctx)
 
 	type victim struct {
 		id      string
@@ -2738,7 +2831,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 			errs = append(errs, err)
 		}
 	}
-	return errors.Join(errs...)
+	return errors.Join(liveErr, errors.Join(errs...))
 }
 
 // acquireReconstructSlot blocks until a reconstruct slot is free or the request
@@ -2907,9 +3000,21 @@ func (s *Server) handleRemux(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "session already active", http.StatusConflict)
 		return
 	}
+	remuxKind := nodepool.StreamJobKind(false, claims.TranscodeAudio)
+	s.admission.Lock()
+	if !s.commitRegistrationLocked(slot, overlap, playbackSessionID, remuxKind, now) {
+		s.admission.Unlock()
+		s.mu.Unlock()
+		unlock()
+		s.reloadMu.RUnlock()
+		cancel()
+		writeAtCapacity(w)
+		return
+	}
 	s.progressiveRemuxes[transportID] = progressiveRemuxRequest{
 		id: requestID, playbackSessionID: playbackSessionID, cancel: stop, done: done,
 	}
+	s.admission.Unlock()
 	s.mu.Unlock()
 	unlock()
 	s.reloadMu.RUnlock()
@@ -2922,13 +3027,8 @@ func (s *Server) handleRemux(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 		close(done)
 	}()
-
-	// The remux is registered above, so it counts as running from here: its
-	// slot when it was new work, the overlap allowance when it continued.
-	remuxKind := nodepool.StreamJobKind(false, claims.TranscodeAudio)
-	s.countJob(slot, remuxKind)
-	overlap.release()
 	defer s.endJob(remuxKind)
+
 	s.noteRemux(playbackSessionID, time.Now())
 	defer func() { s.noteRemux(playbackSessionID, time.Now()) }()
 	if s.tracker != nil {
@@ -3190,9 +3290,9 @@ func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
 	var manifest []byte
 	var err error
 	if r.URL.Query().Get(playback.SourceTimelineQueryParam) == "1" {
-		manifest, err = session.BuildSourceAlignedPlaybackManifest("segment/", r.URL.RawQuery)
+		manifest, err = session.BuildSourceAlignedPlaybackManifestContext(r.Context(), "segment/", r.URL.RawQuery)
 	} else {
-		manifest, err = session.BuildPlaybackManifest("segment/", r.URL.RawQuery)
+		manifest, err = session.BuildPlaybackManifestContext(r.Context(), "segment/", r.URL.RawQuery)
 	}
 	if errors.Is(err, playback.ErrManifestQueryTooLong) {
 		http.Error(w, "playlist request query too long", http.StatusBadRequest)
@@ -3203,7 +3303,7 @@ func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		slog.ErrorContext(r.Context(), "get manifest", "component", "transcodenode", "error", err, "session", sessionID, "playback_session_id", session.Opts().LogSessionID())
+		slog.Log(r.Context(), ctxerr.LogLevel(r.Context(), err, slog.LevelError), "get manifest", "component", "transcodenode", "error", err, "session", sessionID, "playback_session_id", session.Opts().LogSessionID())
 		http.Error(w, "manifest not ready", http.StatusServiceUnavailable)
 		return
 	}
@@ -3404,6 +3504,7 @@ func (s *Server) teardownForForceReload(ctx context.Context) error {
 		}
 	}
 
+	authorityErr = errors.Join(authorityErr, s.live.close(ctx))
 	type forceReloadVictim struct {
 		id      string
 		session *playback.TranscodeSession

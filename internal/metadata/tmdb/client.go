@@ -63,6 +63,7 @@ type Client struct {
 	discoverPageCache    *cache.TTLCache[*MediaPage]
 	externalIDCache      *cache.TTLCache[*ExternalIDs]
 	findCache            *cache.TTLCache[*[]MediaResult]
+	seriesCastCache      *cache.TTLCache[*[]MediaCastMember]
 	certificationCache   *cache.TTLCache[string]
 	mediaDetailCache     *cache.TTLCache[*MediaDetail]
 	cacheGroup           singleflight.Group
@@ -103,6 +104,7 @@ func NewClientWithLimiter(apiKey string, limiter Limiter) *Client {
 		discoverPageCache:    cache.NewTTLCache[*MediaPage](),
 		externalIDCache:      cache.NewTTLCache[*ExternalIDs](),
 		findCache:            cache.NewTTLCache[*[]MediaResult](),
+		seriesCastCache:      cache.NewTTLCache[*[]MediaCastMember](),
 		certificationCache:   cache.NewTTLCache[string](),
 		mediaDetailCache:     cache.NewTTLCache[*MediaDetail](),
 		responseCacheTTL:     defaultResponseCacheTTL,
@@ -131,6 +133,9 @@ func (c *Client) Close() {
 	if c.findCache != nil {
 		c.findCache.Close()
 	}
+	if c.seriesCastCache != nil {
+		c.seriesCastCache.Close()
+	}
 	if c.certificationCache != nil {
 		c.certificationCache.Close()
 	}
@@ -143,6 +148,16 @@ func (c *Client) Close() {
 // exponential backoff on 5xx/429, and JSON decoding into dest. Every attempt
 // waits on the limiter.
 func (c *Client) doGet(ctx context.Context, path string, dest any) error {
+	return c.doGetLimited(ctx, path, dest, maxResponseBody)
+}
+
+// maxAggregateCreditsBody is larger than maxResponseBody because a
+// long-running series credits thousands of people across its run.
+const maxAggregateCreditsBody = 16 << 20
+const seriesCastTimeout = 5 * time.Second
+
+// doGetLimited is doGet with its own cap on the response body.
+func (c *Client) doGetLimited(ctx context.Context, path string, dest any, maxBody int64) error {
 	sep := "?"
 	if strings.Contains(path, "?") {
 		sep = "&"
@@ -211,7 +226,7 @@ func (c *Client) doGet(ctx context.Context, path string, dest any) error {
 			return errors.Join(notFound, fmt.Errorf("tmdb: HTTP %d", resp.StatusCode))
 		}
 
-		decodeErr := json.NewDecoder(io.LimitReader(resp.Body, maxResponseBody)).Decode(dest)
+		decodeErr := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(dest)
 		resp.Body.Close()
 		if decodeErr != nil {
 			return fmt.Errorf("tmdb: decode response: %w", decodeErr)
@@ -1062,7 +1077,8 @@ func (c *Client) WatchProviders(ctx context.Context, mediaType, region string) (
 // normalized MediaDetail. mediaType accepts Silo-facing "movie" or "series".
 //
 // Cast is sorted by TMDB billing order and capped at 24 entries to keep the
-// payload bounded.
+// payload bounded. A series' cast here is only its latest season's; see
+// GetSeriesCast for the whole run.
 //
 // A detail is cached for mediaDetailCacheTTL, and concurrent callers for one
 // title share a fetch. Each caller gets its own copy.
@@ -1338,7 +1354,6 @@ func normalizeCast(cast []castEntry) []MediaCastMember {
 	sort.SliceStable(sorted, func(i, j int) bool {
 		return sorted[i].Order < sorted[j].Order
 	})
-	const maxCast = 24
 	if len(sorted) > maxCast {
 		sorted = sorted[:maxCast]
 	}
@@ -1353,6 +1368,118 @@ func normalizeCast(cast []castEntry) []MediaCastMember {
 			Character:   strings.TrimSpace(member.Character),
 			ProfilePath: member.ProfilePath,
 			Order:       member.Order,
+		})
+	}
+	return out
+}
+
+const maxCast = 24
+
+// GetSeriesCast returns a series' cast across its whole run, from TMDB's
+// aggregate credits. GetMediaDetail's cast comes from the plain credits,
+// which for a series list only the latest season and so leave a long-running
+// series with no cast.
+//
+// It is a request of its own, not an append_to_response entry on the detail:
+// a long run's credits are far larger than the cap on other responses, and
+// most readers of a detail never show its cast.
+//
+// The cast is cached like other TMDB responses, and concurrent callers for
+// one series share a fetch. Each caller gets its own copy.
+func (c *Client) GetSeriesCast(ctx context.Context, id int) ([]MediaCastMember, error) {
+	if id <= 0 {
+		return nil, fmt.Errorf("tmdb: media id must be > 0 (got %d)", id)
+	}
+	cacheKey := "series_cast:" + strconv.Itoa(id)
+	if c.seriesCastCache != nil {
+		if cached, ok := c.seriesCastCache.Get(cacheKey); ok {
+			return slices.Clone(*cached), nil
+		}
+	}
+	// The page can use plain credits. Don't spend the rest of a short
+	// request deadline waiting on an optional fetch.
+	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) <= seriesCastTimeout {
+		return nil, nil
+	}
+	value, err := c.sharedFetch(ctx, cacheKey, func(ctx context.Context) (any, error) {
+		if c.seriesCastCache != nil {
+			if cached, ok := c.seriesCastCache.Get(cacheKey); ok {
+				return cached, nil
+			}
+		}
+		// Bound the shared lookup so a late joiner cannot prolong a stalled fetch.
+		fetchCtx, cancel := context.WithTimeout(ctx, seriesCastTimeout)
+		defer cancel()
+		var resp aggregateCreditsResponse
+		if err := c.doGetLimited(fetchCtx, fmt.Sprintf("/tv/%d/aggregate_credits", id), &resp, maxAggregateCreditsBody); err != nil {
+			// A download polls every 30 seconds. Let it use plain credits
+			// for a minute after a failure, unless all callers left. The
+			// last caller cancels ctx under flightsMu, so checking it under
+			// the same lock keeps a retired flight from caching its failure
+			// over the next caller's lookup.
+			if c.seriesCastCache != nil && c.responseCacheTTL > 0 {
+				c.flightsMu.Lock()
+				if ctx.Err() == nil {
+					c.seriesCastCache.Set(cacheKey, &[]MediaCastMember{}, min(time.Minute, c.responseCacheTTL))
+				}
+				c.flightsMu.Unlock()
+			}
+			return nil, err
+		}
+		cast := normalizeAggregateCast(resp.Cast)
+		if c.seriesCastCache != nil && c.responseCacheTTL > 0 {
+			c.seriesCastCache.Set(cacheKey, &cast, c.responseCacheTTL)
+		}
+		return &cast, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	cast, ok := value.(*[]MediaCastMember)
+	if !ok {
+		return nil, errors.New("tmdb: invalid cached series cast response")
+	}
+	return slices.Clone(*cast), nil
+}
+
+// normalizeAggregateCast turns a series' whole-run cast into a detail's
+// cast: the people in the most episodes first, each with the character they
+// played longest. Episode count rather than billing order, because an
+// aggregate entry's order comes from single seasons, so a one-season guest
+// can outrank a regular of twenty years. Billing order breaks ties, which
+// keeps a new series (everyone in every episode) in billing order.
+//
+// Order in the result is the position in this list, so a client that sorts
+// by it keeps the sequence.
+func normalizeAggregateCast(cast []aggregateCastEntry) []MediaCastMember {
+	// The decoded response belongs to this fetch.
+	sorted := slices.DeleteFunc(cast, func(member aggregateCastEntry) bool {
+		return strings.TrimSpace(member.Name) == ""
+	})
+	sort.SliceStable(sorted, func(i, j int) bool {
+		if sorted[i].TotalEpisodeCount != sorted[j].TotalEpisodeCount {
+			return sorted[i].TotalEpisodeCount > sorted[j].TotalEpisodeCount
+		}
+		return sorted[i].Order < sorted[j].Order
+	})
+	if len(sorted) > maxCast {
+		sorted = sorted[:maxCast]
+	}
+	var out []MediaCastMember
+	for i, member := range sorted {
+		// The most-credited role that names a character; the first listed
+		// wins a tie.
+		character, episodes := "", -1
+		for _, role := range member.Roles {
+			if name := strings.TrimSpace(role.Character); name != "" && role.EpisodeCount > episodes {
+				character, episodes = name, role.EpisodeCount
+			}
+		}
+		out = append(out, MediaCastMember{
+			Name:        strings.TrimSpace(member.Name),
+			Character:   character,
+			ProfilePath: member.ProfilePath,
+			Order:       i,
 		})
 	}
 	return out

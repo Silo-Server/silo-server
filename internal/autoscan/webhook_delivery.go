@@ -11,6 +11,13 @@ import (
 
 const webhookDeliveryLease = 5 * time.Minute
 
+// webhookDeliveryDue selects the deliveries ClaimWebhookDeliveries takes: due,
+// and without a lease that is younger than the first parameter.
+const webhookDeliveryDue = `
+			FROM autoscan_webhook_deliveries
+			WHERE next_attempt_at <= now()
+			  AND (locked_at IS NULL OR locked_at < now() - $1::interval)`
+
 func postgresInterval(d time.Duration) string {
 	return fmt.Sprintf("%f seconds", d.Seconds())
 }
@@ -81,6 +88,17 @@ func (r *Repository) CreateWebhookDelivery(ctx context.Context, in ChangeIngest)
 	return delivery, nil
 }
 
+// HasDueWebhookDeliveries reports whether ClaimWebhookDeliveries could take one.
+func (r *Repository) HasDueWebhookDeliveries(ctx context.Context) (bool, error) {
+	var due bool
+	err := r.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1`+webhookDeliveryDue+`)`,
+		postgresInterval(webhookDeliveryLease)).Scan(&due)
+	if err != nil {
+		return false, fmt.Errorf("checking for due autoscan webhook deliveries: %w", err)
+	}
+	return due, nil
+}
+
 // ClaimWebhookDeliveries leases due or abandoned deliveries to one worker.
 // FOR UPDATE SKIP LOCKED keeps concurrent nodes from ingesting the same row.
 func (r *Repository) ClaimWebhookDeliveries(ctx context.Context, workerID string, limit int) ([]WebhookDelivery, error) {
@@ -89,12 +107,9 @@ func (r *Repository) ClaimWebhookDeliveries(ctx context.Context, workerID string
 	}
 	rows, err := r.pool.Query(ctx, `
 		WITH due AS (
-			SELECT id
-			FROM autoscan_webhook_deliveries
-			WHERE next_attempt_at <= now()
-			  AND (locked_at IS NULL OR locked_at < now() - $2::interval)
+			SELECT id`+webhookDeliveryDue+`
 			ORDER BY next_attempt_at ASC, id ASC
-			LIMIT $1
+			LIMIT $2
 			FOR UPDATE SKIP LOCKED
 		)
 		UPDATE autoscan_webhook_deliveries d
@@ -106,7 +121,7 @@ func (r *Repository) ClaimWebhookDeliveries(ctx context.Context, workerID string
 		WHERE d.id = due.id
 		RETURNING d.id, d.source_id, d.provider_event_type, d.changes,
 			d.received_at, d.attempt_count, d.locked_by`,
-		limit, postgresInterval(webhookDeliveryLease), workerID)
+		postgresInterval(webhookDeliveryLease), limit, workerID)
 	if err != nil {
 		return nil, fmt.Errorf("claim autoscan webhook deliveries: %w", err)
 	}

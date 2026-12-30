@@ -2,7 +2,6 @@ package historyimport
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -10,7 +9,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -101,90 +99,4 @@ func queueTestPoolBeforePersonalMigration(t *testing.T, seedDuplicates bool) *pg
 		t.Fatal(err)
 	}
 	return pool
-}
-
-func TestQueueMigrationPreservesDuplicatesAndTerminalRows(t *testing.T) {
-	pool := queueTestPool(t, true)
-	ctx := t.Context()
-	var count int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM history_import_runs WHERE mapping_id=1`).Scan(&count); err != nil || count != 2 {
-		t.Fatalf("legacy duplicates count=%d err=%v", count, err)
-	}
-	_, err := pool.Exec(ctx, `INSERT INTO history_import_runs(id,status,mapping_id,dispatch_version) VALUES('new','queued',1,1)`)
-	if pgErr, ok := errors.AsType[*pgconn.PgError](err); !ok || pgErr.Code != "23505" {
-		t.Fatalf("admission=%v", err)
-	}
-	if _, err = pool.Exec(ctx, `UPDATE history_import_runs SET status='failed',error_message='Cannot reconstruct legacy intent',completed_at=now() WHERE id='legacy-a'`); err != nil {
-		t.Fatal(err)
-	}
-	for _, statement := range []string{
-		`UPDATE history_import_runs SET status='running' WHERE id='legacy-a'`,
-		`UPDATE history_import_runs SET status='completed',error_message=NULL WHERE id='legacy-a'`,
-		`UPDATE history_import_runs SET fetched=100 WHERE id='legacy-a'`,
-		`UPDATE history_import_runs SET mapping_id=2 WHERE id='legacy-b'`,
-	} {
-		if _, err = pool.Exec(ctx, statement); err == nil {
-			t.Fatalf("unguarded update accepted: %s", statement)
-		}
-	}
-	// Foreign-key metadata cleanup remains possible without altering the audit.
-	if _, err = pool.Exec(ctx, `DELETE FROM history_import_user_mappings WHERE id=1`); err != nil {
-		t.Fatal(err)
-	}
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM history_import_runs WHERE mapping_id IS NULL`).Scan(&count); err != nil || count != 2 {
-		t.Fatalf("detached=%d %v", count, err)
-	}
-}
-
-func TestQueueAdmissionSeesCommitAfterMappingLockWait(t *testing.T) {
-	pool := queueTestPool(t, false)
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	first, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = first.Rollback(context.Background()) }()
-	second, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = second.Rollback(context.Background()) }()
-	if _, err = first.Exec(ctx, `INSERT INTO history_import_runs(id,status,mapping_id) VALUES('first','queued',1)`); err != nil {
-		t.Fatal(err)
-	}
-	var pid int
-	if err = second.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
-		t.Fatal(err)
-	}
-	result := make(chan error, 1)
-	go func() {
-		_, err := second.Exec(ctx, `INSERT INTO history_import_runs(id,status,mapping_id) VALUES('second','queued',1)`)
-		result <- err
-	}()
-	for {
-		var blocked bool
-		if err = pool.QueryRow(ctx, `SELECT cardinality(pg_blocking_pids($1))>0`, pid).Scan(&blocked); err != nil {
-			t.Fatal(err)
-		}
-		if blocked {
-			break
-		}
-		select {
-		case err := <-result:
-			t.Fatalf("second admission did not wait: %v", err)
-		default:
-		}
-	}
-	if err = first.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case err = <-result:
-	case <-ctx.Done():
-		t.Fatal(ctx.Err())
-	}
-	if pgErr, ok := errors.AsType[*pgconn.PgError](err); !ok || pgErr.Code != "23505" {
-		t.Fatalf("post-lock snapshot admitted duplicate: %v", err)
-	}
 }

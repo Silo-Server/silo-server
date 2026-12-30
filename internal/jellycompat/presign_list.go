@@ -3,6 +3,7 @@ package jellycompat
 import (
 	"context"
 	"log/slog"
+	"slices"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/ctxerr"
@@ -18,6 +19,13 @@ import (
 // reintroduce a per-item presign body.
 func presignCompatListItems(ctx context.Context, detailSvc *catalog.DetailService, items []upstreamListItem) {
 	if len(items) == 0 {
+		return
+	}
+	// One batch of links shares one deadline, so a whole library takes several.
+	if len(items) > compatBrowseMaxLimit {
+		for page := range slices.Chunk(items, compatBrowseMaxLimit) {
+			presignCompatListItems(ctx, detailSvc, page)
+		}
 		return
 	}
 	for i := range items {

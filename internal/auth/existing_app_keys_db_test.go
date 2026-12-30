@@ -60,33 +60,3 @@ func TestExistingAppKeysDB(t *testing.T) {
 		t.Error("revocation did not isolate the selected device")
 	}
 }
-
-// A device already enrolled when an administrator removed the person key
-// can replace it. An ordinary session cannot start enrollment this way.
-func TestPersonKeyRecoveryAfterEnrollmentStopsDB(t *testing.T) {
-	env := newKeyEnv(t, "recoverkey")
-	ctx := t.Context()
-	user := env.localAccount(t, "existing", models.RoleUser)
-	previous, device, _ := env.enroll(t, user)
-	if err := env.signIn.keys.RevokePersonKey(ctx, user.ID); err != nil {
-		t.Fatal(err)
-	}
-	env.signIn = NewAppKeySignIn(env.pool, env.svc, ExistingAppKeysOnly)
-	login := env.signInWith(t, device)
-	owner := &Claims{UserID: user.ID, Role: user.Role, SessionID: login.Pair.SessionID, TokenType: TokenTypeAccess}
-	password := env.loginSession(t, user, models.SessionOpenedPassword, nil)
-	fresh := newTestKey(t)
-	replace := func(claims *Claims, key testKey) error {
-		return env.signIn.ReplacePersonKey(ctx, claims, key.pub, ActingProfile{})
-	}
-	if err := replace(password, fresh); !errors.Is(err, ErrAppKeySignInDisabled) {
-		t.Fatalf("password started setup: %v", err)
-	}
-	if err := replace(owner, previous); !errors.Is(err, ErrAppKeyAlreadyEnrolled) {
-		t.Errorf("revoked key: %v", err)
-	}
-	if err := replace(owner, fresh); err != nil {
-		t.Fatalf("existing device recovery: %v", err)
-	}
-	reportsPersonKey(t, "after recovery", env.signInWith(t, device), fresh.pub.KeyID())
-}

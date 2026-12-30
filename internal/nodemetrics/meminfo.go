@@ -10,6 +10,7 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"sync/atomic"
 )
 
 const bytesPerKB = int64(1024)
@@ -254,6 +255,16 @@ func cgroupOOMKills(procDir string) *uint64 {
 	return cgroupCounter(file, "oom_kill")
 }
 
+// softMemoryLimit is the runtime memory limit SetSoftMemoryLimit set, or 0.
+var softMemoryLimit atomic.Int64
+
+// SetSoftMemoryLimit sets the Go runtime's memory limit without lowering what
+// ProcessMemoryLimitBytes reports, which sizes work outside the Go heap.
+func SetSoftMemoryLimit(limit int64) {
+	softMemoryLimit.Store(limit)
+	debug.SetMemoryLimit(limit)
+}
+
 // ProcessMemoryLimitBytes returns the tightest memory bound the process can
 // see, or 0 when none is detectable (macOS dev boxes, bare Linux without
 // cgroups). Every source is consulted and the smallest wins, because none
@@ -261,14 +272,26 @@ func cgroupOOMKills(procDir string) *uint64 {
 // the effective cgroup limit — own cgroup, ancestors, and root, so a systemd
 // MemoryMax= or an inherited pod/slice limit binds, not just a namespaced
 // container's root files — can sit above or below host memory.
+//
+// A limit set by SetSoftMemoryLimit is left out: it is Silo's own share of
+// the bound this returns, not another bound.
 func ProcessMemoryLimitBytes() int64 {
 	goLimit := int64(0)
-	if limit := debug.SetMemoryLimit(-1); limit < math.MaxInt64 {
+	if limit := debug.SetMemoryLimit(-1); limit < math.MaxInt64 && limit != softMemoryLimit.Load() {
 		goLimit = limit
 	}
-	hostTotal, _ := ReadMeminfoTotalBytes("/proc/meminfo")
-	return tightestMemoryLimit(goLimit, EffectiveMemoryLimitBytes(), hostTotal)
+	limits := []int64{goLimit, EffectiveMemoryLimitBytes()}
+	for _, path := range meminfoPaths {
+		total, _ := ReadMeminfoTotalBytes(path)
+		limits = append(limits, total)
+	}
+	return tightestMemoryLimit(limits...)
 }
+
+// meminfoPaths are the files host memory is read from. In Docker inside an LXC
+// container /proc/meminfo describes the physical machine, and the compose files
+// mount the LXC's own, which lxcfs keeps to its limit, under /host/proc.
+var meminfoPaths = []string{"/host/proc/meminfo", "/proc/meminfo"}
 
 // tightestMemoryLimit returns the smallest positive limit, or 0 when none is.
 func tightestMemoryLimit(limits ...int64) int64 {

@@ -6,6 +6,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -14,35 +15,37 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { DialogPortalsSuspended } from "@/components/ui/portal-container-context";
 import { useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  type LucideIcon,
-  Heart,
-  Plus,
   Check,
   ChevronRight,
   Download,
   ExternalLink,
+  Eye,
   Flag,
   FolderPlus,
   GalleryHorizontal,
+  Hand,
+  Heart,
   Inbox,
   Info,
+  ListOrdered,
   Loader2,
+  type LucideIcon,
   MoreVertical,
   Play,
+  Plus,
   RefreshCw,
-  ListOrdered,
-  Scissors,
   RotateCcw,
-  Shuffle,
+  Scissors,
   ShieldCheck,
+  Shuffle,
+  Sparkles,
   Tags,
-  Eye,
   ThumbsDown,
   UsersRound,
-  Hand,
   Wrench,
   Zap,
 } from "lucide-react";
@@ -74,6 +77,7 @@ import type {
   PrePlaySubtitleSelection,
   SubtitleMode,
 } from "@/player/types";
+import { buildPrePlayStartInput as buildPrePlayInput, type PrePlayBase } from "./prePlayStart";
 import RefreshMetadataDialog from "@/components/RefreshMetadataDialog";
 import { MarkerEditor } from "@/components/markers/MarkerEditor";
 import RedetectMarkersDialog from "@/components/markers/RedetectMarkersDialog";
@@ -228,6 +232,10 @@ export interface ActionBarProps {
   /** Replaces the Play action. */
   primaryAction?: ActionBarPrimaryAction;
   secondaryActions?: ActionBarSecondaryAction[];
+  /** Opens the recap dialog, from the More menu and from the catch-up line. */
+  onCatchUp?: () => void;
+  /** The text of the quiet line under the buttons and track pickers that offers the recap; no line without it. */
+  catchUpLine?: string;
   links?: ActionBarLink[];
   playHref?: string;
   playLabel?: string;
@@ -348,6 +356,8 @@ export default function ActionBar({
   watchTogether,
   primaryAction,
   secondaryActions,
+  onCatchUp,
+  catchUpLine,
   links,
   playHref,
   playLabel: playLabelProp,
@@ -420,9 +430,16 @@ export default function ActionBar({
   const playbackController = useWatchPlaybackController();
   const queryClient = useQueryClient();
   const [playChoiceOpen, setPlayChoiceOpen] = useState(false);
-  const [overflowOpen, setOverflowOpen] = useState(false);
+  const suspended = useContext(DialogPortalsSuspended);
+  const [overflowRequested, setOverflowOpen] = useState(false);
   // The admin and curation actions open in a second menu beside this one.
-  const [manageOpen, setManageOpen] = useState(false);
+  const [manageRequested, setManageOpen] = useState(false);
+  if (suspended && (overflowRequested || manageRequested)) {
+    setOverflowOpen(false);
+    setManageOpen(false);
+  }
+  const overflowOpen = !suspended && overflowRequested;
+  const manageOpen = overflowOpen && manageRequested;
   const [managePosition, setManagePosition] = useState<{ left: number; top: number } | null>(null);
   const manageMenuId = useId();
   const manageTriggerRef = useRef<HTMLButtonElement>(null);
@@ -492,25 +509,17 @@ export default function ActionBar({
     [location.pathname, location.search],
   );
   const buildPrePlayStartInput = useCallback(
-    (base: {
-      contentId: string;
-      fileId?: number;
-      libraryId?: number;
-      restart?: boolean;
-      returnHref?: string;
-    }) => ({
-      ...base,
-      audioTrackIndex:
-        audioSelectionMode === "explicit" &&
-        explicitAudioTrackIndex != null &&
-        explicitAudioTrackIndex >= 0
-          ? explicitAudioTrackIndex
-          : undefined,
-      prePlaySubtitleMode,
-      prePlaySubtitleSelection:
-        prePlaySubtitleMode === "explicit" ? explicitSubtitleSelection : null,
-      versionPicked,
-    }),
+    (base: PrePlayBase) =>
+      buildPrePlayInput(
+        {
+          audioSelectionMode,
+          explicitAudioTrackIndex,
+          prePlaySubtitleMode,
+          explicitSubtitleSelection,
+          versionPicked,
+        },
+        base,
+      ),
     [
       audioSelectionMode,
       explicitAudioTrackIndex,
@@ -849,6 +858,12 @@ export default function ActionBar({
         {t("web.detail.actions.playFromBeginning")}
       </DetailOverflowMenuItem>
     ),
+    onCatchUp && (
+      <DetailOverflowMenuItem key="catch-up" closeMenu={closeOverflowMenu} onAction={onCatchUp}>
+        <Sparkles className="size-4" />
+        {t("web.detail.actions.catchMeUp")}
+      </DetailOverflowMenuItem>
+    ),
     onMarkUnwatched && (
       <DetailOverflowMenuItem
         key="markUnwatched"
@@ -1163,7 +1178,13 @@ export default function ActionBar({
   return (
     <div className="detail-action-bar space-y-2.5" data-compact-mobile={compactMobile || undefined}>
       {/* ── Primary actions ──────────────────────────────────── */}
-      <div className="detail-primary-actions flex flex-wrap items-center gap-3">
+      {/* A remote arriving on the page starts on Play, not on Back, and coming
+          back up to this row returns to the button it left. */}
+      <div
+        data-nav-default
+        data-nav-group
+        className="detail-primary-actions flex flex-wrap items-center gap-3"
+      >
         {/* ── Play button ────────────────────────────────────── */}
         {primaryAction ? (
           <PrimaryActionButton action={primaryAction} />
@@ -1481,7 +1502,10 @@ export default function ActionBar({
           three nowrap trigger buttons) inflates the auto-sized hero column
           past narrow viewports, clipping the whole info column. */}
       {hasStreamControls && (
-        <div className="detail-stream-actions flex min-w-0 flex-wrap items-center gap-2">
+        <div
+          data-nav-group
+          className="detail-stream-actions flex min-w-0 flex-wrap items-center gap-2"
+        >
           {versions && hasMultipleVersions && selectedVersion && onSelectVersion && (
             <VersionDropdown
               versions={versions}
@@ -1520,6 +1544,18 @@ export default function ActionBar({
             />
           )}
         </div>
+      )}
+
+      {onCatchUp && catchUpLine && (
+        <button
+          type="button"
+          onClick={onCatchUp}
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex min-h-8 max-w-full cursor-pointer items-center gap-2 rounded-md px-1 text-start text-sm font-medium transition-colors outline-none focus-visible:ring-2 max-sm:min-h-11"
+        >
+          <Sparkles aria-hidden="true" className="size-4 shrink-0" />
+          <span className="min-w-0">{catchUpLine}</span>
+          <ChevronRight aria-hidden="true" className="size-4 shrink-0 opacity-60 rtl:rotate-180" />
+        </button>
       )}
     </div>
   );

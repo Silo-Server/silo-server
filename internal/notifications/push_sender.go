@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 
 	"github.com/Silo-Server/silo-server/internal/secret"
@@ -856,9 +857,10 @@ func newPushDispatcher(sender *pushSender) *PushDispatcher {
 		},
 		// The dispatcher claims attempts for every platform; processAttempt
 		// applies the per-platform delivery toggle to each device.
-		enabled:    sender.settings.PushDeliveryEnabled,
-		claimDue:   sender.devices.ClaimDuePushAttempts,
-		claimLimit: pushRetryClaimLimit,
+		enabled:       sender.settings.PushDeliveryEnabled,
+		attemptsTable: "push_delivery_attempts",
+		claimDue:      sender.devices.ClaimDuePushAttempts,
+		claimLimit:    pushRetryClaimLimit,
 	}}
 }
 
@@ -873,8 +875,8 @@ func (d *PushDispatcher) Dispatch(_ context.Context, delivery DeliveryRow) error
 
 // Run consumes the dispatch queue and the retry/recovery sweep until ctx is
 // canceled.
-func (d *PushDispatcher) Run(ctx context.Context) {
-	d.core.run(ctx)
+func (d *PushDispatcher) Run(ctx context.Context, queues *workpoll.Poller) {
+	d.core.run(ctx, queues)
 }
 
 type ApplePushTestResult struct {

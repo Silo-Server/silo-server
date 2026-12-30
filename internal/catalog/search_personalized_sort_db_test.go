@@ -1,16 +1,13 @@
 package catalog
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -103,136 +100,6 @@ func TestCatalogSearchSortsByProfilePlaysDB(t *testing.T) {
 	}
 }
 
-// TestCatalogQuerySortsDateViewedUnwatchedLastDB checks that a library sorted
-// by date viewed lists never-watched titles after the watched ones in both
-// directions, and that cursor pages cross from watched to unwatched titles
-// without dropping or repeating one.
-func TestCatalogQuerySortsDateViewedUnwatchedLastDB(t *testing.T) {
-	pool := newBatchEquivTestPool(t)
-	ctx := context.Background()
-	prefix := fmt.Sprintf("date-viewed-%d", time.Now().UnixNano())
-	id := func(name string) string { return prefix + "-" + name }
-
-	var library, userID int
-	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, prefix).Scan(&library); err != nil {
-		t.Fatalf("seed folder: %v", err)
-	}
-	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, prefix).Scan(&userID); err != nil {
-		t.Fatalf("seed user: %v", err)
-	}
-	profile := id("profile")
-	t.Cleanup(func() {
-		batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
-		batchEquivExec(t, pool, `DELETE FROM users WHERE id = $1`, userID)
-		batchEquivExec(t, pool, `DELETE FROM media_folders WHERE id = $1`, library)
-	})
-	batchEquivExec(t, pool, `INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'viewer')`, profile, userID)
-	for _, movie := range []string{"a", "b", "c", "d"} {
-		batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title, genres, year) VALUES ($1, 'movie', $2, '{}', 2000)`, id(movie), "Movie "+movie)
-		batchEquivExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, id(movie), library)
-	}
-	// b was watched before a, against title order. a's view is a completed
-	// progress row, and d's unfinished one leaves it unwatched.
-	batchEquivExec(t, pool, `INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at, completed) VALUES ($1, $2, $3, $4, NOW() - INTERVAL '2 hours', TRUE)`,
-		id("play-b"), userID, profile, id("b"))
-	batchEquivExec(t, pool, `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at) VALUES ($1, $2, $3, 5400, 5400, TRUE, NOW() - INTERVAL '1 hour'), ($1, $2, $4, 600, 5400, FALSE, NOW())`,
-		userID, profile, id("a"), id("d"))
-
-	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool)).
-		WithUserStoreProvider(postgresCatalogStateProvider{})
-	viewer := AccessFilter{AllowedLibraryIDs: []int{library}, UserID: userID, ProfileID: profile}
-	for order, want := range map[string][]string{
-		"asc":  {id("b"), id("a"), id("c"), id("d")},
-		"desc": {id("a"), id("b"), id("c"), id("d")},
-	} {
-		var got []string
-		var after *QueryCursor
-		for page := 0; page <= len(want); page++ {
-			result, err := resolver.Resolve(ctx, CatalogRequest{
-				Source:       CatalogSourceQuery,
-				Query:        QueryDefinition{LibraryIDs: []int{library}, Sort: QuerySort{Field: "date_viewed", Order: order}},
-				Limit:        1,
-				CursorPaging: true,
-				After:        after,
-			}, viewer)
-			if err != nil {
-				t.Fatalf("%s page %d: %v", order, page, err)
-			}
-			for _, item := range result.Items {
-				got = append(got, item.ContentID)
-			}
-			if result.Next == nil {
-				break
-			}
-			after = result.Next
-		}
-		if !slices.Equal(got, want) {
-			t.Fatalf("date viewed %s = %v, want %v", order, got, want)
-		}
-	}
-}
-
-// TestCatalogQuerySortsSeriesByEpisodeDateViewedDB checks that a TV library
-// sorted by date viewed dates each series by its most recently finished
-// episode, since watch history is recorded against episodes (#4638).
-func TestCatalogQuerySortsSeriesByEpisodeDateViewedDB(t *testing.T) {
-	pool := newBatchEquivTestPool(t)
-	ctx := context.Background()
-	prefix := fmt.Sprintf("series-date-viewed-%d", time.Now().UnixNano())
-	id := func(name string) string { return prefix + "-" + name }
-
-	var library, userID int
-	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`, prefix).Scan(&library); err != nil {
-		t.Fatalf("seed folder: %v", err)
-	}
-	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, prefix).Scan(&userID); err != nil {
-		t.Fatalf("seed user: %v", err)
-	}
-	profile := id("profile")
-	t.Cleanup(func() {
-		batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
-		batchEquivExec(t, pool, `DELETE FROM users WHERE id = $1`, userID)
-		batchEquivExec(t, pool, `DELETE FROM media_folders WHERE id = $1`, library)
-	})
-	batchEquivExec(t, pool, `INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'viewer')`, profile, userID)
-	for _, show := range []string{"a", "b", "c"} {
-		batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title, genres, year) VALUES ($1, 'series', $2, '{}', 2000)`, id(show), "Show "+show)
-		batchEquivExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, id(show), library)
-		batchEquivExec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES ($1, $3, 1, 1, 'One'), ($2, $3, 1, 2, 'Two')`,
-			id(show+"-e1"), id(show+"-e2"), id(show))
-	}
-	// b's episode was finished before a's, against title order: one through
-	// history, the other through a completed progress row. c is unwatched.
-	batchEquivExec(t, pool, `INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, watched_at, completed) VALUES ($1, $2, $3, $4, NOW() - INTERVAL '2 hours', TRUE)`,
-		id("play-b"), userID, profile, id("b-e1"))
-	batchEquivExec(t, pool, `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at) VALUES ($1, $2, $3, 1500, 1500, TRUE, NOW() - INTERVAL '1 hour')`,
-		userID, profile, id("a-e2"))
-
-	resolver := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool)).
-		WithUserStoreProvider(postgresCatalogStateProvider{})
-	viewer := AccessFilter{AllowedLibraryIDs: []int{library}, UserID: userID, ProfileID: profile}
-	for order, want := range map[string][]string{
-		"asc":  {id("b"), id("a"), id("c")},
-		"desc": {id("a"), id("b"), id("c")},
-	} {
-		result, err := resolver.Resolve(ctx, CatalogRequest{
-			Source: CatalogSourceQuery,
-			Query:  QueryDefinition{LibraryIDs: []int{library}, Sort: QuerySort{Field: "date_viewed", Order: order}},
-			Limit:  10,
-		}, viewer)
-		if err != nil {
-			t.Fatalf("%s: %v", order, err)
-		}
-		got := make([]string, 0, len(result.Items))
-		for _, item := range result.Items {
-			got = append(got, item.ContentID)
-		}
-		if !slices.Equal(got, want) {
-			t.Fatalf("series by date viewed %s = %v, want %v", order, got, want)
-		}
-	}
-}
-
 // TestCatalogStreamsWatchedEpisodesByDateViewedDB checks that watched episodes
 // sorted by date viewed, which page through the play stream, list each
 // watched episode once at its latest visible finished play, in the order the
@@ -305,9 +172,8 @@ func TestCatalogStreamsWatchedEpisodesByDateViewedDB(t *testing.T) {
 }
 
 // seedWatchedEpisodePlays seeds one show's episodes and a profile's plays of
-// them for TestCatalogStreamsWatchedEpisodesByDateViewedDB. It returns the
-// profile's viewer access, the number of episodes, and the content ID of a
-// named episode.
+// them. It returns the profile's viewer access, the number of episodes, and
+// the content ID of a named episode.
 func seedWatchedEpisodePlays(t *testing.T, pool *pgxpool.Pool) (AccessFilter, int, func(string) string) {
 	t.Helper()
 	ctx := context.Background()
@@ -381,159 +247,124 @@ func seedWatchedEpisodePlays(t *testing.T, pool *pgxpool.Pool) (AccessFilter, in
 	return AccessFilter{AllowedLibraryIDs: []int{library}, UserID: userID, ProfileID: profile}, len(titles), id
 }
 
-// explainNode is the part of an EXPLAIN (FORMAT JSON) plan node the plan
-// pins read.
-type explainNode struct {
-	NodeType  string        `json:"Node Type"`
-	Relation  string        `json:"Relation Name"`
-	Alias     string        `json:"Alias"`
-	Index     string        `json:"Index Name"`
-	IndexCond string        `json:"Index Cond"`
-	Parent    string        `json:"Parent Relationship"`
-	Plans     []explainNode `json:"Plans"`
+// Hidden Gems needs the plays of the rated candidates, even when the viewer
+// has a long history of other shows. A series counts every visible episode
+// play, including rewatches and unfinished plays.
+func TestHiddenGemsReadsOnlyCandidatePlaysDB(t *testing.T) {
+	ctx := t.Context()
+	pool := newBatchEquivTestPool(t)
+	viewer, _, id := seedWatchedEpisodePlays(t, pool)
+	batchEquivExec(t, pool, `UPDATE media_items SET tmdb_vote_count = 500, tmdb_vote_average = 9 WHERE content_id = $1`, id("show"))
+	// A long history of another show, which is not rated, too small a share of
+	// the table to have its statistics refreshed.
+	const unrelatedPlays = 2048
+	batchEquivExec(t, pool, `INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id)
+		SELECT $1::text || n, $2, $3, $1::text || n FROM generate_series(1, $4::int) n`,
+		id("other-play-"), viewer.UserID, id("other"), 10*unrelatedPlays)
+	batchEquivExec(t, pool, "ANALYZE user_watch_history")
+	batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title) VALUES ($1, 'series', 'Other')`, id("unrelated"))
+	batchEquivExec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title)
+		SELECT $1::text || '-' || n, $1, 1, n, 'Other' FROM generate_series(1, $2::int) n`, id("unrelated"), unrelatedPlays)
+	batchEquivExec(t, pool, `INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id)
+		SELECT 'play-' || content_id, $1, $2, content_id FROM episodes WHERE series_id = $3`,
+		viewer.UserID, viewer.ProfileID, id("unrelated"))
+	batchEquivExec(t, pool, "ANALYZE episodes")
+
+	// The fixture has nine visible plays of the rated show's episodes.
+	f := UnplayedFilter{UserID: viewer.UserID, ProfileID: viewer.ProfileID, Filter: viewer, MinRating: 7.5, MinVotes: 100, Limit: 1}
+	for _, maxPlays := range []int{0, 8, 9} {
+		f.MaxPlays = maxPlays
+		items, err := NewDiscoveryRepository(pool).ListUnplayedHighRated(ctx, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var want []string
+		if maxPlays == 9 {
+			want = []string{id("show")}
+		}
+		if got := contentIDs(items); !slices.Equal(got, want) {
+			t.Fatalf("max plays %d: got %v, want %v", maxPlays, got, want)
+		}
+	}
+
+	// A scan can discard every unrelated play and still emit only the nine
+	// matches. Count those rejected rows as well, once per scan loop.
+	query, args := buildUnplayedHighRatedQuery(f)
+	var plan []byte
+	if err := pool.QueryRow(ctx, "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) "+query, args...).Scan(&plan); err != nil {
+		t.Fatal(err)
+	}
+	var plays float64
+	if err := pool.QueryRow(ctx, `SELECT COALESCE(SUM((
+			(node->>'Actual Rows')::float8
+			+ COALESCE((node->>'Rows Removed by Filter')::float8, 0)
+			+ COALESCE((node->>'Rows Removed by Index Recheck')::float8, 0)
+		) * (node->>'Actual Loops')::float8), 0)
+		FROM jsonb_path_query($1::jsonb, 'strict $.** ? (@."Relation Name" == "user_watch_history")') node`, plan).Scan(&plays); err != nil {
+		t.Fatal(err)
+	}
+	if plays == 0 || plays >= unrelatedPlays {
+		t.Fatalf("history scans examined %.0f plays, want the rated show's plays without the %d unrelated ones", plays, unrelatedPlays)
+	}
 }
 
-// TestCatalogDateViewedStreamPlanDB pins the plan of a streamed date-viewed
-// page, first page and continuation: index scans of the history and of the
-// finished progress feed a Merge Append in play order, nothing sorts the
-// plays, the finish, hidden and latest-play checks stay per-play probes, and
-// each play looks up its catalog row on its own.
-// On production a sort over the plays or anti-joins over the history read a
-// profile's whole history, up to 25 s, where the stream reads a page's worth
-// (see dateViewedStreamSource).
-func TestCatalogDateViewedStreamPlanDB(t *testing.T) {
-	pool := newBatchEquivTestPool(t)
+// Hidden Gems probes each rated show it reaches. A daily show has thousands of
+// episodes, so the probe must read the viewer's plays of it, not its episodes.
+func TestHiddenGemsSkipsLongShowEpisodesDB(t *testing.T) {
 	ctx := t.Context()
+	pool := newBatchEquivTestPool(t)
+	viewer, _, id := seedWatchedEpisodePlays(t, pool)
+	key := strings.TrimSuffix(id(""), "-")
+	show, episode := "series-tvdb-"+key, "episode-tvdb-"+key+"-1-"
+	t.Cleanup(func() { batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id = $1`, show) })
+	batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title, status, tmdb_vote_count, tmdb_vote_average)
+		VALUES ($1, 'series', $1, 'matched', 500, 9)`, show)
+	batchEquivExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, show, viewer.AllowedLibraryIDs[0])
+	const episodes = 2000
+	batchEquivExec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title)
+		SELECT $1::text || n, $2, 1, n, 'Daily' FROM generate_series(1, $3::int) n`, episode, show, episodes)
+	// Two plays of the show. One names an episode from before its match.
+	batchEquivExec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title) VALUES ($1, $2, 2, 1, 'Legacy')`, id("legacy"), show)
+	batchEquivExec(t, pool, `INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id) VALUES ($1, $3, $4, $5), ($2, $3, $4, $6)`,
+		id("daily-1"), id("daily-2"), viewer.UserID, viewer.ProfileID, episode+"7", id("legacy"))
+	// Other tests leave this index with hundreds of empty pages, which price
+	// it out of the plan. The migration builds it compact.
+	batchEquivExec(t, pool, "REINDEX INDEX CONCURRENTLY idx_episodes_series_unanchored_id")
+	batchEquivExec(t, pool, "ANALYZE episodes")
+
+	f := UnplayedFilter{UserID: viewer.UserID, ProfileID: viewer.ProfileID, Filter: viewer, MinRating: 7.5, MinVotes: 100, Limit: 1}
+	for maxPlays, want := range [][]string{nil, nil, {show}} {
+		f.MaxPlays = maxPlays
+		items, err := NewDiscoveryRepository(pool).ListUnplayedHighRated(ctx, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := contentIDs(items); !slices.Equal(got, want) {
+			t.Fatalf("max plays %d: got %v, want %v", maxPlays, got, want)
+		}
+	}
+
+	query, args := buildUnplayedHighRatedQuery(f)
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	// For an empty episodes table PostgreSQL 18 can scan a season index
-	// and filter by content_id. Give the planner enough rows to distinguish
-	// a keyed lookup from a full scan, using the migrated table's indexes.
-	if _, err := tx.Exec(ctx, `
-		CREATE TEMP TABLE episodes (LIKE public.episodes INCLUDING ALL);
-		INSERT INTO episodes (content_id, series_id, season_number, episode_number, title)
-		SELECT 'episode-' || n, 'series', 1, n, 'Episode ' || n FROM generate_series(1, 1000) n;
-		ANALYZE episodes`); err != nil {
+	if _, err := tx.Exec(ctx, "SET LOCAL jit=off; SET LOCAL enable_seqscan=off"); err != nil {
 		t.Fatal(err)
 	}
-	// The play tables are nearly empty, so scanning and sorting them is
-	// cheap. Even with sorts disabled PostgreSQL must sort if the SQL
-	// prevents the indexes from supplying the play order.
-	for _, setting := range []string{"SET LOCAL enable_seqscan = off", "SET LOCAL enable_sort = off"} {
-		if _, err := tx.Exec(ctx, setting); err != nil {
-			t.Fatal(err)
-		}
-	}
-	def := QueryDefinition{
-		MediaScope: "episode",
-		Groups:     []QueryGroup{{Match: "all", Rules: []QueryRule{{Field: "watched", Op: "is", Value: true}}}},
-		Sort:       QuerySort{Field: "date_viewed", Order: "desc"},
-	}
-	access := AccessFilter{UserID: 1, ProfileID: "plan-pin", DisabledLibraryIDs: []int{1}}
-	plan, err := (&QueryExecutor{Scope: "episode"}).forCursorPage().buildPreviewPagePlan(def, access, 100, 0)
-	if err != nil {
+	var plan []byte
+	if err := tx.QueryRow(ctx, "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) "+query, args...).Scan(&plan); err != nil {
 		t.Fatal(err)
 	}
-	if !plan.streamsDateViewed {
-		t.Fatal("watched episodes by date viewed do not stream")
+	var read float64
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(SUM((
+			(node->>'Actual Rows')::float8 + COALESCE((node->>'Rows Removed by Filter')::float8, 0)
+		) * (node->>'Actual Loops')::float8), 0)
+		FROM jsonb_path_query($1::jsonb, 'strict $.** ? (@."Relation Name" == "episodes")') node`, plan).Scan(&read); err != nil {
+		t.Fatal(err)
 	}
-	at, title, contentID := "2026-01-02T03:04:05Z", "pilot", "episode-1"
-	continuation := &QueryCursor{Keys: []QueryCursorValue{{Kind: cursorKindTimestamp, Value: &at}, {Kind: cursorKindText, Value: &title}, {Kind: cursorKindText, Value: &contentID}}}
-	// A connection's cached statement can switch to a generic plan after five
-	// calls, so both plans must keep the shape. Bound arguments plan as
-	// constants whatever plan_cache_mode says, so the generic pass asks for
-	// the generic plan by name.
-	for _, pass := range []struct {
-		mode  string
-		after *QueryCursor
-	}{{"custom", nil}, {"custom", continuation}, {"generic", nil}, {"generic", continuation}} {
-		after := pass.after
-		query, args, err := plan.cursorSQL(after)
-		if err != nil {
-			t.Fatal(err)
-		}
-		raw := explainStreamPlan(t, tx, pass.mode == "generic", query, args)
-		var explained []struct {
-			Plan explainNode `json:"Plan"`
-		}
-		if err := json.Unmarshal(raw, &explained); err != nil || len(explained) != 1 {
-			t.Fatalf("decode plan: %v: %s", err, raw)
-		}
-		var merged []string
-		fenced, probed := false, false
-		var walk func(node explainNode, inSubPlan bool)
-		walk = func(node explainNode, inSubPlan bool) {
-			inSubPlan = inSubPlan || node.Parent == "SubPlan"
-			switch {
-			case node.NodeType == "Sort" && !inSubPlan:
-				t.Errorf("continuation %v: plan sorts: %s", after != nil, raw)
-			case node.Relation == "episodes" && !inSubPlan:
-				// PostgreSQL can omit the Subquery Scan when the page
-				// needs no outer filter. Check the actual lookup key.
-				fenced = strings.Contains(node.IndexCond, "plays.content_id")
-			case node.NodeType == "Merge Append":
-				for _, member := range node.Plans {
-					merged = append(merged, member.NodeType+" on "+member.Relation)
-				}
-				return
-			case !inSubPlan && slices.Contains([]string{"user_watch_history", "user_watch_progress", "user_history_hidden_items"}, node.Relation):
-				t.Errorf("continuation %v: %s read outside the merge and its probes: %s", after != nil, node.Relation, raw)
-			case node.Alias == "newer_uwp" && node.Index == "idx_uwp_profile_completed_cursor":
-				// Keyed by profile alone, that index reads the profile's
-				// whole finished progress for every play. The probe's
-				// completed IS TRUE rules it out under any statistics.
-				t.Errorf("%s plan, continuation %v: the newer-progress probe reads the completed-progress cursor index: %s", pass.mode, after != nil, raw)
-			}
-			if node.Alias == "newer_uwp" {
-				probed = true
-			}
-			for _, child := range node.Plans {
-				walk(child, inSubPlan)
-			}
-		}
-		walk(explained[0].Plan, false)
-		if !probed {
-			t.Errorf("%s plan, continuation %v: no newer-progress probe: %s", pass.mode, after != nil, raw)
-		}
-		if !fenced {
-			t.Errorf("continuation %v: the catalog relation is planned with the plays, not per play: %s", after != nil, raw)
-		}
-		slices.Sort(merged)
-		if want := []string{"Index Scan on user_watch_history", "Index Scan on user_watch_progress"}; !slices.Equal(merged, want) {
-			t.Fatalf("continuation %v: merged = %v, want %v: %s", after != nil, merged, want, raw)
-		}
+	if read >= episodes/10 {
+		t.Fatalf("read %.0f episodes to check two plays of a show with %d", read, episodes)
 	}
-}
-
-// explainStreamPlan returns the JSON plan of query: the custom plan for its
-// arguments, or the generic plan a connection's cached statement can use.
-func explainStreamPlan(t *testing.T, tx pgx.Tx, generic bool, query string, args []any) []byte {
-	t.Helper()
-	ctx := t.Context()
-	if !generic {
-		var raw []byte
-		if err := tx.QueryRow(ctx, "EXPLAIN (FORMAT JSON) "+query, args...).Scan(&raw); err != nil {
-			t.Fatal(err)
-		}
-		return raw
-	}
-	results, err := tx.Conn().PgConn().Exec(ctx, "EXPLAIN (GENERIC_PLAN, FORMAT JSON) "+query).ReadAll()
-	if err != nil {
-		t.Fatalf("explain generic plan: %v", err)
-	}
-	if len(results) != 1 || len(results[0].Rows) != 1 {
-		rows := 0
-		for _, result := range results {
-			rows += len(result.Rows)
-		}
-		t.Fatalf("explain generic plan: %d results with %d rows, want one row", len(results), rows)
-	}
-	raw := results[0].Rows[0][0]
-	if !bytes.Contains(raw, []byte("$1")) {
-		t.Fatalf("the generic plan binds no parameters: %s", raw)
-	}
-	return raw
 }

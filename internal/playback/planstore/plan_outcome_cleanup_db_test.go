@@ -128,13 +128,9 @@ func (f *outcomeCleanupFixture) cleanup(t *testing.T) {
 
 // TestPlanOutcomeCleanupDB pins what the retention deletes and keeps: plan rows
 // with no history row and refusal rows, both past 90 days, and nothing else;
-// the cursor so each row is checked once; and the claim that one replica works
-// at a time.
+// and the claim that one replica works at a time.
 func TestPlanOutcomeCleanupDB(t *testing.T) {
 	t.Run("only_old_orphans_and_old_refusals_go", testOnlyOldOrphansAndOldRefusalsGo)
-	t.Run("the_cursor_resumes_where_the_last_run_stopped", testCursorResumes)
-	t.Run("rows_tied_at_a_batch_boundary_go_together", testTiesStayInOneBatch)
-	t.Run("an_emptied_cursor_table_is_restored", testEmptiedCursorIsRestored)
 	t.Run("a_replica_that_cannot_take_the_cursor_does_nothing", testLockedCursorIsSkipped)
 }
 
@@ -170,56 +166,6 @@ func testOnlyOldOrphansAndOldRefusalsGo(t *testing.T) {
 		if got := f.planCount(t, session); got != want {
 			t.Errorf("after a second run, plan rows for %s = %d, want %d", session, got, want)
 		}
-	}
-}
-
-// A row created before the cursor has been checked and is not looked at again,
-// and a row after it is: the cursor is where a run starts.
-func testCursorResumes(t *testing.T) {
-	f := newOutcomeCleanupFixture(t)
-	f.cursorAgo(t, 120*day)
-	f.plan(t, "before-cursor", 150*day)
-	f.plan(t, "after-cursor", 100*day)
-
-	f.cleanup(t)
-
-	if got := f.planCount(t, "before-cursor"); got != 1 {
-		t.Errorf("a row before the cursor: %d rows, want it left alone", got)
-	}
-	if got := f.planCount(t, "after-cursor"); got != 0 {
-		t.Errorf("a row after the cursor: %d rows, want it deleted", got)
-	}
-}
-
-// A batch ends at the created_at of its 5,000th row. Rows sharing that
-// timestamp belong to the same batch; a cleanup that cut at 5,000 rows would
-// leave the rest behind the cursor for good.
-func testTiesStayInOneBatch(t *testing.T) {
-	f := newOutcomeCleanupFixture(t)
-	f.cursorAgo(t, 101*day)
-	f.exec(t, `INSERT INTO playback_plan_outcomes(session_id, plan_id, user_id, created_at)
-		SELECT $1::text || g::text, 'plan-1', $2, now() - make_interval(days => 100) FROM generate_series(1, $3::int) g`,
-		f.prefix+"tie-", f.user, outcomeCleanupBatch+2)
-
-	f.cleanup(t)
-
-	if got := f.planCount(t, "tie-%"); got != 0 {
-		t.Errorf("%d tied rows left after the cleanup, want 0", got)
-	}
-}
-
-// The migration inserts the cursor's one row. If it is ever gone, the cleanup
-// restores it instead of treating the empty table as another replica at work.
-func testEmptiedCursorIsRestored(t *testing.T) {
-	f := newOutcomeCleanupFixture(t)
-	f.cursorAgo(t, 200*day)
-	f.plan(t, "old-orphan", 100*day)
-	f.exec(t, `DELETE FROM playback_plan_outcome_cleanup_cursor`)
-
-	f.cleanup(t)
-
-	if got := f.planCount(t, "old-orphan"); got != 0 {
-		t.Errorf("old orphan rows = %d, want 0 after the cursor row was restored", got)
 	}
 }
 

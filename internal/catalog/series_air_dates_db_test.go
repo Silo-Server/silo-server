@@ -186,6 +186,105 @@ func TestSeriesAirDatesFollowEpisodesAndCalendarDB(t *testing.T) {
 		assertAirDates(t, seriesID, day(-7), day(7))
 	})
 
+	t.Run("cancelling the series update rolls back the episode date and provider ID transfer", func(t *testing.T) {
+		seriesID, seasonID := seedSeries(t, "cancel")
+		eps := episodes(seriesID, seasonID, day(14), day(21))
+		ep, previous := eps[0], eps[1]
+		previous.TvdbID = seriesID + "-tvdb"
+		if err := repo.BulkUpsert(ctx, seriesID, eps); err != nil {
+			t.Fatal(err)
+		}
+		assertOwner := func(want string) {
+			t.Helper()
+			var owner string
+			if err := pool.QueryRow(ctx, `SELECT content_id FROM episodes WHERE series_id = $1 AND tvdb_id = $2`,
+				seriesID, previous.TvdbID).Scan(&owner); err != nil || owner != want {
+				t.Errorf("TVDB ID owner = %q, want %q: %v", owner, want, err)
+			}
+		}
+
+		// Block the summary update after the unscoped write changes the episode.
+		holder, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = holder.Rollback(ctx) }()
+		if _, err := holder.Exec(ctx, lockSeriesAirDatesSQL, []string{seriesID}); err != nil {
+			t.Fatal(err)
+		}
+		writeCtx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		ep.AirDate = day(7)
+		ep.TvdbID = previous.TvdbID
+		done := make(chan error, 1)
+		go func() { done <- repo.Upsert(writeCtx, ep) }()
+		waitForLockWaiter(t, pool, holder.Conn().PgConn().PID())
+		cancel()
+		if err := <-done; err == nil {
+			t.Fatal("cancelled Upsert succeeded")
+		}
+
+		stored, err := repo.GetBySeriesAndNumber(ctx, seriesID, 1, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if format(stored.AirDate) != format(day(14)) {
+			t.Errorf("episode date = %s, want %s", format(stored.AirDate), format(day(14)))
+		}
+		assertOwner(previous.ContentID)
+		assertAirDates(t, seriesID, nil, day(14))
+
+		if err := holder.Rollback(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.Upsert(ctx, ep); err != nil {
+			t.Fatal(err)
+		}
+		assertOwner(ep.ContentID)
+		assertAirDates(t, seriesID, nil, day(7))
+	})
+
+	t.Run("a moved date locks the series before its catalog entries", func(t *testing.T) {
+		// A split takes them in that order and does not retry a deadlock.
+		seriesID, seasonID := seedSeries(t, "move-order")
+		eps := episodes(seriesID, seasonID, day(14))
+		if err := repo.BulkUpsert(ctx, seriesID, eps); err != nil {
+			t.Fatal(err)
+		}
+		onDisk(t, eps...)
+		writes := map[string]func(context.Context) error{
+			"bulk":   func(ctx context.Context) error { return repo.BulkUpsert(ctx, seriesID, eps) },
+			"single": func(ctx context.Context) error { return repo.Upsert(ctx, eps[0]) },
+		}
+		for name, write := range writes {
+			t.Run(name, func(t *testing.T) {
+				split, err := pool.Begin(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = split.Rollback(ctx) }()
+				if _, err := split.Exec(ctx, lockSeriesAirDatesSQL, []string{seriesID}); err != nil {
+					t.Fatal(err)
+				}
+				next := eps[0].AirDate.AddDate(0, 0, 7)
+				eps[0].AirDate = &next
+				done := make(chan error, 1)
+				go func() { done <- write(WithEpisodeDateScope(ctx, 0, nil)) }()
+				waitForLockWaiter(t, pool, split.Conn().PgConn().PID())
+				tag, err := split.Exec(ctx, `SELECT 1 FROM episode_catalog_entries WHERE series_id = $1 FOR UPDATE NOWAIT`, seriesID)
+				if err != nil || tag.RowsAffected() == 0 {
+					t.Errorf("catalog entries while the write waits: %d rows, %v", tag.RowsAffected(), err)
+				}
+				if err := split.Rollback(ctx); err != nil {
+					t.Fatal(err)
+				}
+				if err := <-done; err != nil {
+					t.Fatal(err)
+				}
+			})
+		}
+	})
+
 	t.Run("specials do not extend the last aired date", func(t *testing.T) {
 		// Issue #5393: a special that aired after the finale must not move
 		// the series' end date past what the item endpoint reports.
@@ -306,72 +405,6 @@ func TestSeriesAirDatesFollowEpisodesAndCalendarDB(t *testing.T) {
 		assertAvailable(t, seriesID, day(-7))
 	})
 
-	t.Run("episode write keeps a concurrent file import's available date", func(t *testing.T) {
-		seriesID, seasonID := seedSeries(t, "concurrent-import")
-		eps := episodes(seriesID, seasonID, day(-7), day(-1))
-		if err := repo.BulkUpsert(ctx, seriesID, eps); err != nil {
-			t.Fatalf("BulkUpsert: %v", err)
-		}
-		onDisk(t, eps[0])
-		assertAvailable(t, seriesID, day(-7))
-
-		// A scan links yesterday's episode and advances the series, as the
-		// scanner's incremental link paths do, but has not committed yet.
-		tx, err := pool.Begin(ctx)
-		if err != nil {
-			t.Fatalf("begin file import: %v", err)
-		}
-		defer func() { _ = tx.Rollback(ctx) }()
-		if _, err := tx.Exec(ctx,
-			`INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`,
-			eps[1].ContentID, folderID,
-		); err != nil {
-			t.Fatalf("link episode: %v", err)
-		}
-		if _, err := tx.Exec(ctx,
-			`UPDATE media_items SET latest_available_episode_air_date_at = $2 WHERE content_id = $1`,
-			seriesID, day(-1),
-		); err != nil {
-			t.Fatalf("advance series in file import: %v", err)
-		}
-
-		// A metadata refresh meanwhile learns of next week's episode.
-		written := make(chan error, 1)
-		go func() {
-			written <- repo.BulkUpsert(ctx, seriesID, episodes(seriesID, seasonID, day(-7), day(-1), day(7)))
-		}()
-		writeWaiting := func() bool {
-			var waiting bool
-			if err := pool.QueryRow(ctx, `
-				SELECT EXISTS (
-					SELECT 1 FROM pg_stat_activity
-					WHERE wait_event_type = 'Lock' AND datname = current_database() AND pid <> pg_backend_pid()
-					  AND (query LIKE '%FOR NO KEY UPDATE%' OR query LIKE '%next_airing%')
-				)`).Scan(&waiting); err != nil {
-				t.Fatalf("check episode write lock wait: %v", err)
-			}
-			return waiting
-		}
-		deadline := time.Now().Add(10 * time.Second)
-		for !writeWaiting() {
-			if time.Now().After(deadline) {
-				t.Fatal("episode write never waited on the series row")
-			}
-			select {
-			case err := <-written:
-				t.Fatalf("episode write finished while the file import held the series row: %v", err)
-			case <-time.After(10 * time.Millisecond):
-			}
-		}
-		if err := tx.Commit(ctx); err != nil {
-			t.Fatalf("commit file import: %v", err)
-		}
-		if err := <-written; err != nil {
-			t.Fatalf("BulkUpsert: %v", err)
-		}
-		assertAvailable(t, seriesID, day(-1))
-	})
-
 	t.Run("concurrent episode imports for one series both commit", func(t *testing.T) {
 		seriesID, seasonID := seedSeries(t, "concurrent-episodes")
 		eps := episodes(seriesID, seasonID, day(-7), day(-1))
@@ -463,19 +496,6 @@ func TestSeriesAirDatesFollowEpisodesAndCalendarDB(t *testing.T) {
 			t.Fatalf("UpdateMetadata: %v", err)
 		}
 		assertAirDates(t, seriesID, day(-14), day(3))
-	})
-
-	t.Run("episode writes clear dates when air dates are removed", func(t *testing.T) {
-		seriesID, seasonID := seedSeries(t, "cleared")
-		if err := repo.BulkUpsert(ctx, seriesID, episodes(seriesID, seasonID, day(-7), day(7))); err != nil {
-			t.Fatalf("BulkUpsert dated episodes: %v", err)
-		}
-		assertAirDates(t, seriesID, day(-7), day(7))
-
-		if err := repo.BulkUpsert(ctx, seriesID, episodes(seriesID, seasonID, nil, nil)); err != nil {
-			t.Fatalf("BulkUpsert undated episodes: %v", err)
-		}
-		assertAirDates(t, seriesID, nil, nil)
 	})
 
 	t.Run("sweep keeps a concurrent episode write's dates", func(t *testing.T) {

@@ -20,8 +20,9 @@ type Payload struct {
 	// Challenge is the raw 32-byte challenge, on every purpose but grant.
 	Challenge []byte
 	// Origin is the canonical origin the device is talking to.
-	Origin   string
-	ReplyKey *mlkem.EncapsulationKey768
+	Origin          string
+	ReplyKey        *mlkem.EncapsulationKey768
+	PasskeyApproval *PasskeyApproval
 
 	// DeviceKey, DeviceName and DevicePlatform describe the device key an
 	// introduce, enroll or redeem enrolls (and, optionally, a grant-redeem).
@@ -87,6 +88,11 @@ func (p *Payload) parse(raw []byte, purpose Purpose) error {
 func (p *Payload) parseFields(purpose Purpose, setContentLater bool) error {
 	if err := p.parseCommon(); err != nil {
 		return err
+	}
+	if raw, ok := p.fields["passkey_approval"]; ok {
+		if err := p.parsePasskeyApproval(raw); err != nil {
+			return err
+		}
 	}
 	switch purpose {
 	case PurposeIntroduce, PurposeEnroll, PurposeRedeem:

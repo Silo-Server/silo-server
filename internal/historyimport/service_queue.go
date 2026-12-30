@@ -6,13 +6,14 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/workmetrics"
 )
 
 const (
-	historyImportQueueBasePoll    = time.Second
-	historyImportQueueMaxIdlePoll = 15 * time.Second
+	historyImportQueueBasePoll = time.Second
+	historyImportQueuePoll     = 15 * time.Second
 )
 
 func (s *Service) wakeImportQueue() {
@@ -22,7 +23,12 @@ func (s *Service) wakeImportQueue() {
 	}
 }
 
-func (s *Service) startImportQueue() {
+func (s *Service) startImportQueue(queues *workpoll.Poller) {
+	queued := queues.Watch(workpoll.Queue{
+		Name:    "history_imports_queued",
+		HasWork: `EXISTS (SELECT 1 FROM history_import_runs WHERE status = 'queued')`,
+		Every:   historyImportQueuePoll,
+	})
 	go func() {
 		interval := historyImportQueueBasePoll
 		woken := true
@@ -44,7 +50,7 @@ func (s *Service) startImportQueue() {
 			if claimed || woken {
 				interval = historyImportQueueBasePoll
 			} else {
-				interval = min(interval*2, historyImportQueueMaxIdlePoll)
+				interval = min(interval*2, queued.Interval)
 			}
 			woken = false
 			timer.Reset(interval)
@@ -55,6 +61,8 @@ func (s *Service) startImportQueue() {
 				timer.Stop()
 				interval = historyImportQueueBasePoll
 				woken = true
+			case <-queued.C:
+				timer.Stop()
 			case <-timer.C:
 			}
 		}

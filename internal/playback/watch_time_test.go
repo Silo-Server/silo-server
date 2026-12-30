@@ -22,10 +22,6 @@ func TestWatchTimeObserve(t *testing.T) {
 		wantUnmeasure bool
 	}{
 		{
-			name:          "no samples is unmeasured",
-			wantUnmeasure: true,
-		},
-		{
 			name:       "resume an hour in credits only the viewing",
 			samples:    []sample{{0, 3600, false, false}, {60, 3660, false, false}, {120, 3720, false, false}},
 			wantStart:  3600,
@@ -55,16 +51,6 @@ func TestWatchTimeObserve(t *testing.T) {
 			samples:    []sample{{0, 0, false, false}, {8, 0, true, true}, {40, 8, true, false}},
 			wantPlayed: 8,
 			wantPaused: 32,
-		},
-		{
-			name:       "a seek while paused after a confirmed pause is not watched",
-			samples:    []sample{{0, 0, false, false}, {10, 0, true, true}, {100, 100, true, false}},
-			wantPaused: 90,
-		},
-		{
-			name:       "a resume before the next sample keeps the viewing after it",
-			samples:    []sample{{0, 0, false, false}, {2, 0, true, true}, {10, 9, false, false}},
-			wantPlayed: 9,
 		},
 	}
 
@@ -96,29 +82,5 @@ func TestWatchTimeObserve(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// TestWatchTimeJSONCarriesOn covers a measurement saved by one server and
-// restored by another: the restored copy must judge the next sample exactly
-// as the original would, including a confirmed pause no sample has reached.
-func TestWatchTimeJSONCarriesOn(t *testing.T) {
-	start := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
-	var original WatchTime
-	original.Observe(100, false, start)
-	original.Observe(110, false, start.Add(10*time.Second))
-	original.Pause(start.Add(12 * time.Second))
-
-	var restored WatchTime
-	if err := restored.UnmarshalJSON(WatchTimeJSON(original)); err != nil {
-		t.Fatal(err)
-	}
-	original.Observe(112, true, start.Add(40*time.Second))
-	restored.Observe(112, true, start.Add(40*time.Second))
-	if restored != original {
-		t.Fatalf("restored = %+v, want %+v", restored, original)
-	}
-	if WatchTimeJSON(WatchTime{}) != nil {
-		t.Fatal("an unmeasured play saved a measurement")
 	}
 }

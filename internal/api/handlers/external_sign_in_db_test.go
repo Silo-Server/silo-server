@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -188,6 +189,33 @@ func (r *identityMutationRaceUsers) GetByID(ctx context.Context, id int) (*model
 	return user, err
 }
 
+// identityRaceDB opens the test database and seeds a provider installation
+// that identities can be linked to.
+func identityRaceDB(t *testing.T, suffix string) (*pgxpool.Pool, int) {
+	t.Helper()
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	pool, err := pgxpool.New(t.Context(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	var installationID int
+	if err := pool.QueryRow(t.Context(), `INSERT INTO plugin_installations (plugin_id, version, install_path, enabled, update_policy, kind)
+		VALUES ($1, '0', '/nonexistent/identity-race-test', true, 'manual', 'plugin') RETURNING id`, "identity-race-"+suffix).Scan(&installationID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO plugin_auth_bindings (plugin_installation_id, capability_id, enabled) VALUES ($1, 'oidc', false)`, installationID); err != nil {
+		t.Fatal(err)
+	}
+	return pool, installationID
+}
+
+// Linking and unlinking recheck both accounts under their locks: a target
+// promoted, or an actor demoted or disabled, after the handler read them
+// refuses the write.
 func TestExternalSignInAdminIdentityRechecksAccountsDB(t *testing.T) {
 	for _, action := range []string{"link", "unlink"} {
 		for _, tc := range []struct {
@@ -203,26 +231,10 @@ func TestExternalSignInAdminIdentityRechecksAccountsDB(t *testing.T) {
 			{"actor disabled", false, false, models.UpdateUserInput{Enabled: new(false)}, "permission_denied"},
 		} {
 			t.Run(action+"/"+tc.name, func(t *testing.T) {
-				dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-				if dsn == "" {
-					t.Skip("SILO_TEST_DATABASE_URL is not set")
-				}
 				ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 				defer cancel()
-				pool, err := pgxpool.New(ctx, dsn)
-				if err != nil {
-					t.Fatal(err)
-				}
-				t.Cleanup(pool.Close)
-				suffix := fmt.Sprint(time.Now().UnixNano())
-				var installationID int
-				if err := pool.QueryRow(ctx, `INSERT INTO plugin_installations (plugin_id, version, install_path, enabled, update_policy, kind)
-					VALUES ($1, '0', '/nonexistent/identity-race-test', true, 'manual', 'plugin') RETURNING id`, "identity-race-"+suffix).Scan(&installationID); err != nil {
-					t.Fatal(err)
-				}
-				if _, err := pool.Exec(ctx, `INSERT INTO plugin_auth_bindings (plugin_installation_id, capability_id, enabled) VALUES ($1, 'oidc', false)`, installationID); err != nil {
-					t.Fatal(err)
-				}
+				suffix := strconv.FormatInt(time.Now().UnixNano(), 10)
+				pool, installationID := identityRaceDB(t, suffix)
 				account := func(label, role string) int {
 					t.Helper()
 					name := "identity-race-" + label + "-" + suffix

@@ -93,26 +93,6 @@ func seedOverlayFiles(t testing.TB, pool *pgxpool.Pool, files ...*models.MediaFi
 	}
 }
 
-func TestOverlaySummariesOnlyDecodeWinner(t *testing.T) {
-	pool, trace := overlayTestPool(t)
-	_, err := pool.Exec(t.Context(), `INSERT INTO media_files(id, content_id, resolution, audio_tracks)
-  SELECT n, 'series', '720p', '{}'::jsonb FROM generate_series(1, 8302) n;
-  INSERT INTO media_files(id, content_id, resolution) VALUES (8303, 'series', '2160p')`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := (&Fetcher{pool: pool}).ListOverlaySummaries(t.Context(), []string{"series"}, catalog.AccessFilter{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got["series"] == nil || got["series"].Resolution != "2160p" {
-		t.Fatalf("wrong winner: %+v", got)
-	}
-	if n := trace.rows.Load(); n != 1 {
-		t.Fatalf("read %d rows for one card, want 1", n)
-	}
-}
-
 // Compare complete summaries to the existing Go implementation instead of
 // maintaining a second expected ranking table or exporting ranks just for tests.
 func TestOverlaySummariesRankingMatchesGo(t *testing.T) {

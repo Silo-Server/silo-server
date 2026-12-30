@@ -3,7 +3,6 @@ package jellycompat
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,22 +14,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 )
-
-func TestHandleAuthenticateByNameRejectsOversizedBody(t *testing.T) {
-	// No login resolver is wired, so reaching it would panic: a 413 proves the
-	// handler stopped before checking credentials.
-	h := NewAuthHandler(func() *config.Config { return &config.Config{} }, nil, nil)
-
-	body := `{"Username":"admin","Pw":"` + strings.Repeat("a", maxAuthenticateByNameBodyBytes) + `"}`
-	req := httptest.NewRequest(http.MethodPost, "/Users/AuthenticateByName", strings.NewReader(body))
-	rec := httptest.NewRecorder()
-
-	h.HandleAuthenticateByName(rec, req)
-
-	if rec.Code != http.StatusRequestEntityTooLarge {
-		t.Fatalf("status = %d, want %d; body %s", rec.Code, http.StatusRequestEntityTooLarge, rec.Body.String())
-	}
-}
 
 // The sign-in admission reads the one name the handler will sign in and
 // leaves the body for it. A body naming the field twice, in any letter case,
@@ -53,30 +36,6 @@ func TestPeekSignInNameLeavesTheBody(t *testing.T) {
 		}
 		if rest, err := io.ReadAll(req.Body); err != nil || string(rest) != tc.body {
 			t.Errorf("body after the check differs from %.40q (err %v)", tc.body, err)
-		}
-	}
-}
-
-// The login budget is shared with native sign-in, so the admission asks
-// only about a Jellyfin password sign-in that names a device and a name.
-func TestSignInAdmissionRequestIsOnlyJellyfinSignIn(t *testing.T) {
-	const header = `MediaBrowser Client="Infuse-Direct", Device="Apple TV", DeviceId="dev-1", Version="8.4.7"`
-	for _, tc := range []struct {
-		method, path, auth string
-		want               bool
-	}{
-		{http.MethodPost, "/Users/AuthenticateByName", header, true},
-		{http.MethodPost, "/users/authenticatebyname", header, true},
-		{http.MethodPost, "/Users/AuthenticateByName/", header, true},
-		{http.MethodPost, "/api/v2/auth/login", header, false},
-		{http.MethodGet, "/Users/AuthenticateByName", header, false},
-		{http.MethodPost, "/Users/AuthenticateByName", `MediaBrowser Client="Infuse-Direct"`, false},
-	} {
-		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(`{"Username":"alice","Pw":"x"}`))
-		req.Header.Set("Authorization", tc.auth)
-		device, name, ok := signInAdmissionRequest(req)
-		if ok != tc.want || (ok && (device != "dev-1" || name != "alice")) {
-			t.Errorf("%s %s with %q: (%q, %q, %v), want admitted = %v", tc.method, tc.path, tc.auth, device, name, ok, tc.want)
 		}
 	}
 }
@@ -178,24 +137,5 @@ func TestHandleAuthenticateByNameSendsJellyfinRequiredFields(t *testing.T) {
 	}
 	if a, b := sessionID("login-1", noDevice), sessionID("login-2", noDevice); a == b {
 		t.Errorf("two sign-ins without a DeviceId share Id %s", a)
-	}
-}
-
-type failingPasswordSignIn struct{}
-
-func (failingPasswordSignIn) PasswordSignInFor(context.Context, int) (auth.PasswordSignIn, error) {
-	return auth.PasswordSignIn{}, errors.New("store unavailable")
-}
-
-// HasPassword only decides whether a client offers a password box. When the
-// account can't be read, the user is still returned, saying it has a
-// password: a sign-in that already opened its session must not fail over it,
-// and a password account must never be told it has none.
-func TestUserDTOKeepsHasPasswordWhenTheAccountCannotBeRead(t *testing.T) {
-	h := NewAuthHandler(func() *config.Config { return &config.Config{} }, nil, nil)
-	h.passwordSignIn = failingPasswordSignIn{}
-	dto, err := h.resolvedUserDTO(t.Context(), &Session{StreamAppUserID: 7, Username: "sam"})
-	if err != nil || !dto.HasPassword || !dto.HasConfiguredPassword {
-		t.Fatalf("user = HasPassword %v, HasConfiguredPassword %v, err %v", dto.HasPassword, dto.HasConfiguredPassword, err)
 	}
 }

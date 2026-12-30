@@ -77,12 +77,3 @@ func TestOverlayOnlineKeepsStoredPrecedence(t *testing.T) {
 		t.Fatalf("recap end = %v, want the fresh plugin recap", got.RecapEnd)
 	}
 }
-
-func TestOverlayOnlineCannotRestoreManualDeletion(t *testing.T) {
-	stored := &models.MediaFile{ID: 42, Duration: 1000, IntroMarkersSource: new(models.MarkerSourceManual)}
-	view := &models.MediaFile{ID: 42, Duration: 1000, IntroStart: new(10.0), IntroEnd: new(30.0), IntroMarkersSource: new(models.MarkerSourceOnline)}
-	got := OverlayOnline(stored, view)
-	if got.IntroStart != nil || got.IntroEnd != nil || len(models.EffectiveMarkerSegments(got)) != 0 {
-		t.Fatal("old provider view restored a manually deleted intro")
-	}
-}

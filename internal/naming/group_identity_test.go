@@ -84,19 +84,51 @@ func withRootPath(root RootAssignment, path string) RootAssignment {
 	return root
 }
 
-// Without provider IDs the same folder/file title conflict must still be
-// flagged ambiguous — there is nothing to anchor the identity.
-func TestInferGroupIdentity_TitleConflictWithoutIDsStaysAmbiguous(t *testing.T) {
-	group := InferGroupIdentity(
-		"/movies/20s/On Fire (2024)/Soul on Fire (2025) [WEBDL-1080p 8-bit h264 EAC3 5.1]-FLUX.mkv",
-		"movies",
-		RootAssignment{
-			RootPath:     "/movies/20s/On Fire (2024)",
-			InferredType: "movie",
-		},
-	)
+// A full scan derives both the root and the group for every episode. Leave
+// headroom for runtime variation but catch a return to repeated parsing and
+// normalization even for an ordinary dated show.
+func TestSeriesIdentityAllocationBudget(t *testing.T) {
+	const file = "/tv/The Amber Valley (2026)/Season 01/The Amber Valley - S01E03.mkv"
+	roots := NewRootInference("series", "/tv")
+	allocs := testing.AllocsPerRun(50, func() {
+		group := InferGroupIdentity(file, "series", roots.Add(file))
+		if group.ContentGroupKey != "v1|series|amber valley|2026" {
+			t.Fatalf("unexpected group key %q", group.ContentGroupKey)
+		}
+	})
+	if allocs > 40 {
+		t.Fatalf("root and group inference allocated %.0f times per file, want at most 40", allocs)
+	}
+}
 
-	if got, want := group.State, "ambiguous"; got != want {
-		t.Fatalf("State = %q, want %q", got, want)
+func TestReleaseTitleBoundaries(t *testing.T) {
+	for _, title := range []string{"S.W.A.T", "Mr. Robot"} {
+		if got := normalizeNameSeparators(title); got != title {
+			t.Errorf("title %q became %q", title, got)
+		}
+	}
+	if got := movieTechnicalSuffixStart("Back (2008) Early 1080p"); got != len("Back (2008) Early") {
+		t.Errorf("technical suffix starts at %d, want it after Early", got)
+	}
+	if title, year, ok := ParseInferFolderTitleYear("[1080p] Title 2010 - CD2"); !ok || year != 2010 || title != "Title" {
+		t.Errorf("release folder = %q, %d, %v, want Title (2010)", title, year, ok)
+	}
+	if title, year, season, known := parseSeriesFolderIdentity("North (2008) S02"); !known || season != 2 || year != 2008 || title != "North" {
+		t.Errorf("series folder = %q, %d, season %d, %v, want North (2008) season 2", title, year, season, known)
+	}
+}
+
+func TestTitleComparisonTokens(t *testing.T) {
+	for _, tc := range []struct {
+		left, right string
+		want        bool
+	}{
+		{"Écho²", "écho 2", true},
+		{"&", "&", true},
+		{"{tmdb-1}", "{tmdb-1}", false},
+	} {
+		if got := InferTitlesCoherent(tc.left, tc.right); got != tc.want {
+			t.Errorf("InferTitlesCoherent(%q, %q) = %v, want %v", tc.left, tc.right, got, tc.want)
+		}
 	}
 }

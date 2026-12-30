@@ -194,8 +194,8 @@ func offeredRequesterOptions(declared []RouterRequesterOption, mediaType MediaTy
 func (s *Service) requesterDestination(ctx context.Context, fc *fulfillContext, probe Request) (conn ResolvedRouterConnection, installationID int, capabilityID string, ok bool) {
 	routes := fc.routesFor(probe.MediaType)
 	if len(routes) == 0 {
-		conns, installationID, capabilityID, err := s.resolveRouterConnections(ctx, fc, probe.MediaType)
-		if err != nil || len(conns) != 1 {
+		conns, installationID, capabilityID, unread, err := s.resolveRouterConnections(ctx, fc, probe.MediaType)
+		if err != nil || unread || len(conns) != 1 {
 			return ResolvedRouterConnection{}, 0, "", false
 		}
 		return conns[0], installationID, capabilityID, true

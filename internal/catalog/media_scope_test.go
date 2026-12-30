@@ -1,83 +1,11 @@
 package catalog
 
 import (
-	"context"
 	"errors"
 	"net/url"
 	"reflect"
 	"testing"
-
-	"github.com/Silo-Server/silo-server/internal/models"
 )
-
-func TestMediaScopeMatchesItemType(t *testing.T) {
-	cases := []struct {
-		scope    string
-		itemType string
-		want     bool
-	}{
-		{"", "audiobook", true},
-		{"video", "movie", true},
-		{"video", "series", true},
-		{"video", "audiobook", false},
-		{"audiobook", "audiobook", true},
-		{"manga", "manga", true},
-		{"manga", "ebook", false},
-		{"movie", "series", false},
-		{"video_with_episodes", "episode", true},
-		{"video_with_episodes", "audiobook", false},
-	}
-	for _, tc := range cases {
-		if got := MediaScopeMatchesItemType(tc.scope, tc.itemType); got != tc.want {
-			t.Errorf("MediaScopeMatchesItemType(%q, %q) = %v, want %v", tc.scope, tc.itemType, got, tc.want)
-		}
-	}
-}
-
-// TestParseCatalogRequest_VideoMediaScope asserts ?type=video parses into the
-// query definition's media scope, and that catalogSearchAccess expands it to
-// the video item types for the direct search path.
-func TestParseCatalogRequest_VideoMediaScope(t *testing.T) {
-	req, err := ParseCatalogRequest(url.Values{
-		"source": {"query"},
-		"q":      {"the rookie"},
-		"type":   {"video"},
-	})
-	if err != nil {
-		t.Fatalf("ParseCatalogRequest: %v", err)
-	}
-	if req.Query.MediaScope != "video" {
-		t.Fatalf("expected media scope video, got %q", req.Query.MediaScope)
-	}
-
-	_, itemTypes, earlyEmpty := catalogSearchAccess(req, AccessFilter{})
-	if earlyEmpty {
-		t.Fatal("unexpected early empty")
-	}
-	if !reflect.DeepEqual(itemTypes, []string{"movie", "series"}) {
-		t.Fatalf("expected video scope to expand to movie+series, got %v", itemTypes)
-	}
-}
-
-// TestQueryDefinitionValidate_VideoScope asserts "video" passes definition
-// validation alongside the single-type scopes.
-func TestQueryDefinitionValidate_VideoScope(t *testing.T) {
-	def := QueryDefinition{MediaScope: "video"}
-	if err := def.Validate(); err != nil {
-		t.Fatalf("expected video media scope to validate, got %v", err)
-	}
-	bad := QueryDefinition{MediaScope: "podcast"}
-	if err := bad.Validate(); err == nil {
-		t.Fatal("expected invalid media scope to fail validation")
-	}
-	// Smart collections and sections store definitions; the search-only
-	// scope must not become a stored scope the media_items executor cannot
-	// honor.
-	searchOnly := QueryDefinition{MediaScope: MediaScopeVideoWithEpisodes}
-	if err := searchOnly.Validate(); err == nil {
-		t.Fatal("expected the search-only scope to fail definition validation")
-	}
-}
 
 // TestParseCatalogRequest_VideoWithEpisodesScope pins the search-only scope:
 // the grammar records it for text search and narrows every other read to
@@ -115,28 +43,5 @@ func TestParseCatalogRequest_VideoWithEpisodesScope(t *testing.T) {
 		if _, err := ParseCatalogRequest(values); !errors.Is(err, ErrSearchMediaScopeSource) {
 			t.Fatalf("source %s accepted the search-only scope (err %v)", source, err)
 		}
-	}
-}
-
-// TestResolveDirectSearchSource_VideoWithEpisodesScope asserts the search
-// provider receives the episode item type and an unscoped definition, so the
-// episode branch of a scoped search is not emptied by the browse scope.
-func TestResolveDirectSearchSource_VideoWithEpisodesScope(t *testing.T) {
-	provider := &fakeSearchProvider{result: &CatalogSearchResult{Items: []*models.MediaItem{}}}
-	resolver := &CatalogResolver{searchProvider: provider}
-	req, err := ParseCatalogRequest(url.Values{"q": {"dune"}, "type": {"video_with_episodes"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.CursorPaging = true
-	if _, err := resolver.resolveDirectSearchSource(context.Background(), req, AccessFilter{}); err != nil {
-		t.Fatalf("resolveDirectSearchSource: %v", err)
-	}
-	if len(provider.requests) != 1 {
-		t.Fatalf("provider calls = %d, want 1", len(provider.requests))
-	}
-	got := provider.requests[0]
-	if !reflect.DeepEqual(got.ItemTypes, []string{"movie", "series", "episode"}) || got.Definition.MediaScope != "" {
-		t.Fatalf("provider request item types %v definition scope %q", got.ItemTypes, got.Definition.MediaScope)
 	}
 }

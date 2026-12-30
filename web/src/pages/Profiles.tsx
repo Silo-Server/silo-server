@@ -19,8 +19,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useAuth } from "@/hooks/useAuth";
 import { listUserLibraries, useAvailableUserLibraries } from "@/hooks/queries/libraries";
+import { homeLayoutQueryOptions } from "@/hooks/queries/sections";
+import { beginHomeLoad } from "@/lib/startupPriority";
+import { queryClient } from "@/lib/query-client";
 import { useProfiles } from "@/hooks/queries/profiles";
 import { sanitizeAuthRedirect } from "@/lib/authRedirect";
+import { personId, returnPage } from "@/lib/pageOwner";
 import { canAddProfile } from "@/lib/profile-management";
 import { useT, type MessageKey } from "@/i18n";
 import { getInitial } from "@/lib/text";
@@ -55,6 +59,7 @@ export default function Profiles() {
     requireAdvisoryAgeSupported,
     farmAvatarsSupported,
     requestsAllowedSupported,
+    excludedTagsSupported,
     maxProfiles,
   } = useProfiles();
   const { data: libraries = [], isLoading: librariesLoading } = useAvailableUserLibraries();
@@ -64,7 +69,7 @@ export default function Profiles() {
   );
   const [addSession, setAddSession] = useState<AddProfileSession | null>(null);
   const [preparingAdd, setPreparingAdd] = useState(false);
-  const { selectProfile, verifyProfilePin, logout, isImpersonating } = useAuth();
+  const { user, selectProfile, verifyProfilePin, logout, isImpersonating } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const redirectTarget = sanitizeAuthRedirect(searchParams.get("redirect"));
@@ -84,8 +89,16 @@ export default function Profiles() {
     ? PIN_PURPOSE_DESCRIPTIONS[pinRequest.purpose]
     : undefined;
 
-  function enterApp() {
-    navigate(redirectTarget ?? "/");
+  function enterApp(profile: Profile) {
+    const target = redirectTarget ?? returnPage(personId(user, profile)) ?? "/";
+    // Home is next: ask for its layout now rather than once it has mounted.
+    if (target.split(/[?#]/, 1)[0] === "/") {
+      beginHomeLoad();
+      void queryClient.prefetchQuery(homeLayoutQueryOptions(queryClient));
+    }
+    // Use a redirect only once so Back can't send another profile there.
+    if (redirectTarget) navigate(target, { replace: true });
+    else navigate(target);
   }
 
   function handleSelect(profile: Profile) {
@@ -96,7 +109,7 @@ export default function Profiles() {
     }
 
     selectProfile(profile);
-    enterApp();
+    enterApp(profile);
   }
 
   // Adding and managing profiles verify the household's primary profile
@@ -153,7 +166,7 @@ export default function Profiles() {
     setPinRequest(null);
     if (purpose === "select") {
       selectProfile(profile, profileToken);
-      enterApp();
+      enterApp(profile);
       return;
     }
     void continueManaging(purpose, profile, profileToken);
@@ -167,7 +180,7 @@ export default function Profiles() {
   ) {
     if (context.pin === "") {
       selectProfile(profile);
-      enterApp();
+      enterApp(profile);
       return;
     }
 
@@ -175,7 +188,7 @@ export default function Profiles() {
       const response = await verifyProfilePin(profile.id, context.pin);
       if (response.valid && response.profile_token) {
         selectProfile(profile, response.profile_token);
-        enterApp();
+        enterApp(profile);
         return;
       }
     } catch (err) {
@@ -259,6 +272,7 @@ export default function Profiles() {
           requireAdvisoryAgeSupported={requireAdvisoryAgeSupported}
           farmAvatarsSupported={farmAvatarsSupported}
           requestsAllowedSupported={requestsAllowedSupported}
+          excludedTagsSupported={excludedTagsSupported}
           onOpenChange={setEditorOpen}
           onSaveSuccess={(profile, context) => void handleCreateSuccess(profile, context)}
         />
@@ -350,6 +364,7 @@ export default function Profiles() {
         requireAdvisoryAgeSupported={requireAdvisoryAgeSupported}
         farmAvatarsSupported={farmAvatarsSupported}
         requestsAllowedSupported={requestsAllowedSupported}
+        excludedTagsSupported={excludedTagsSupported}
         profileContext={addSession?.profileContext}
         onOpenChange={(open) => {
           if (!open) {

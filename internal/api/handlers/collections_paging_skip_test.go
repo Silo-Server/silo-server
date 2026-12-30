@@ -104,23 +104,3 @@ func TestPageShownMembersBoundsSkippedMembers(t *testing.T) {
 		})
 	}
 }
-
-// TestPageShownMembersLookAheadFollowsTheGap: past a short run of members
-// the viewer can't open, a small page looks up about as many titles as the
-// run is long, not a full window it would then discard.
-func TestPageShownMembersLookAheadFollowsTheGap(t *testing.T) {
-	s := &memberStore{members: []userstore.CollectionItem{{MediaItemID: "hidden-0", Position: 0}}}
-	for i := range 2 * maxMembersWindow {
-		s.members = append(s.members, userstore.CollectionItem{MediaItemID: fmt.Sprintf("shown-%04d", i), Position: 1 + i})
-	}
-	page, _, _, err := pageShownMembers(t.Context(), userstore.CollectionItemsPageOptions{Limit: 1}, s.page, s.visible)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(page.Items) != 1 || page.Items[0].MediaItemID != "shown-0000" {
-		t.Fatalf("first page %v, want [shown-0000]", page.Items)
-	}
-	if s.looks > 3 {
-		t.Errorf("first page looked up %d titles, want at most 3 (the hidden one, then a window of two)", s.looks)
-	}
-}

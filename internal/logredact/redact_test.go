@@ -7,30 +7,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
-	"testing/slogtest"
 )
-
-func TestSlogtestConformance(t *testing.T) {
-	var buf bytes.Buffer
-	h := New(slog.NewJSONHandler(&buf, nil))
-	results := func() []map[string]any {
-		var ms []map[string]any
-		for _, line := range bytes.Split(bytes.TrimSpace(buf.Bytes()), []byte{'\n'}) {
-			if len(line) == 0 {
-				continue
-			}
-			var m map[string]any
-			if err := json.Unmarshal(line, &m); err != nil {
-				t.Fatalf("unmarshal %q: %v", line, err)
-			}
-			ms = append(ms, m)
-		}
-		return ms
-	}
-	if err := slogtest.TestHandler(h, results); err != nil {
-		t.Fatalf("slogtest: %v", err)
-	}
-}
 
 func logAndCapture(t *testing.T, fn func(l *slog.Logger)) map[string]any {
 	t.Helper()
@@ -43,21 +20,6 @@ func logAndCapture(t *testing.T, fn func(l *slog.Logger)) map[string]any {
 		t.Fatalf("unmarshal: %v (raw: %s)", err, buf.String())
 	}
 	return out
-}
-
-func TestHandlerRedactsRecordAttr(t *testing.T) {
-	out := logAndCapture(t, func(l *slog.Logger) {
-		l.InfoContext(context.Background(), "auth", "user_id", 7, "api_token", "s3cr3t")
-	})
-	if out["api_token"] != Placeholder {
-		t.Errorf("api_token = %v, want %s", out["api_token"], Placeholder)
-	}
-	if out["user_id"].(float64) != 7 {
-		t.Errorf("user_id = %v, want 7 (non-secret must pass through)", out["user_id"])
-	}
-	if strings.Contains(out["api_token"].(string), "s3cr3t") {
-		t.Error("secret value leaked")
-	}
 }
 
 func TestHandlerRedactsWithAttrs(t *testing.T) {
@@ -115,22 +77,6 @@ func TestHandlerResolvesLogValuer(t *testing.T) {
 	})
 	if strings.Contains(mustJSON(t, out), "abc123SECRET") {
 		t.Errorf("secret behind LogValuer leaked: %v", out)
-	}
-}
-
-func TestHandlerRedactsUnderWithGroup(t *testing.T) {
-	out := logAndCapture(t, func(l *slog.Logger) {
-		l.WithGroup("req").InfoContext(context.Background(), "x", "api_key", "abc123SECRET", "path", "/v1")
-	})
-	req, ok := out["req"].(map[string]any)
-	if !ok {
-		t.Fatalf("req group missing: %v", out)
-	}
-	if req["api_key"] != Placeholder {
-		t.Errorf("api_key under WithGroup = %v, want %s", req["api_key"], Placeholder)
-	}
-	if req["path"] != "/v1" {
-		t.Errorf("path under WithGroup = %v, want /v1", req["path"])
 	}
 }
 

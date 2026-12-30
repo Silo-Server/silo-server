@@ -1,0 +1,3 @@
+# Moving storage with "Preserve personal uploads" leaves uploaded posters,
+# backdrops, stills and photos behind, and the restart then clears them.
+./internal/storagetransition TestPreserveUploadsCopiesUploadedArtworkDB

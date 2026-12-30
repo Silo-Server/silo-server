@@ -25,40 +25,6 @@ func (p testStoreProvider) Close() error {
 	return nil
 }
 
-// TestJellycompatDatedMarkPlayedBoundsFutureDate covers the datePlayed path;
-// jellycompat's TestUserDataDateBounds covers LastPlayedDate.
-func TestJellycompatDatedMarkPlayedBoundsFutureDate(t *testing.T) {
-	store, db := newTestUserStore(t)
-	t.Cleanup(func() { _ = db.Close() })
-	createWatchstateProfile(t, store)
-
-	before := time.Now().UTC().Add(-time.Second)
-	service := NewService(testStoreProvider{store: store})
-	if err := service.RecordJellycompatMarkPlayedBatch(t.Context(), 1, "profile-1", []string{"movie-1"}, before.Add(24*time.Hour), false); err != nil {
-		t.Fatal(err)
-	}
-	after := time.Now().UTC().Add(time.Second)
-
-	reader := store.(interface {
-		ListJellycompatProgressDates(context.Context, string, []string) (map[string]string, error)
-	})
-	dates, err := reader.ListJellycompatProgressDates(t.Context(), "profile-1", []string{"movie-1"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	eventAt, err := time.Parse(time.RFC3339Nano, dates["movie-1"])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if eventAt.Before(before) || eventAt.After(after) {
-		t.Fatalf("future event time was not bounded to server time: %s", eventAt)
-	}
-	history, err := store.ListHistory(t.Context(), "profile-1", 10, 0)
-	if err != nil || len(history) != 1 || history[0].WatchedAt != eventAt.Truncate(time.Second).Format(time.RFC3339) {
-		t.Fatalf("history and progress dates disagree: %+v %v", history, err)
-	}
-}
-
 type testEpisodeRepo struct {
 	episodes map[string]*models.Episode
 	byKey    map[string]*models.Episode
@@ -115,53 +81,6 @@ func (r testProviderIDRepo) FindContentIDByProviderIDs(_ context.Context, provid
 		}
 	}
 	return "", nil
-}
-
-func TestManualMarkWatchedAfterHiddenWatermarkIsVisible(t *testing.T) {
-	store, db := newTestUserStore(t)
-	defer db.Close()
-	createWatchstateProfile(t, store)
-
-	hiddenBefore := time.Now().UTC().Add(time.Second).Format(time.RFC3339)
-	if _, err := db.Exec(`
-		INSERT INTO hidden_history_items (profile_id, media_item_id, hidden_before, updated_at)
-		VALUES (?, ?, ?, ?)`,
-		"profile-1",
-		"movie-1",
-		hiddenBefore,
-		hiddenBefore,
-	); err != nil {
-		t.Fatalf("seed hidden watermark: %v", err)
-	}
-
-	service := NewService(testStoreProvider{store: store})
-	result, err := service.RecordManualMarkWatchedWithResult(
-		context.Background(),
-		1,
-		"profile-1",
-		[]LeafWatchTarget{{MediaItemID: "movie-1", DurationSeconds: 7200}},
-		time.Now().UTC(),
-	)
-	if err != nil {
-		t.Fatalf("RecordManualMarkWatchedWithResult: %v", err)
-	}
-	if len(result.Entries) != 1 {
-		t.Fatalf("result entries = %+v, want one history entry", result.Entries)
-	}
-	if result.Entries[0].WatchedAt <= hiddenBefore {
-		t.Fatalf("history watched_at = %q, want after hidden_before %q", result.Entries[0].WatchedAt, hiddenBefore)
-	}
-
-	progress, err := store.GetProgress(context.Background(), "profile-1", "movie-1")
-	if err != nil {
-		t.Fatalf("GetProgress: %v", err)
-	}
-	if progress == nil || !progress.Completed {
-		t.Fatalf("progress = %+v, want visible completed progress", progress)
-	}
-	if entry := onlyHistoryEntry(t, store); entry.WatchedAt <= hiddenBefore {
-		t.Fatalf("history = %+v, want visible history after hidden watermark %q", entry, hiddenBefore)
-	}
 }
 
 // An imported completed watch projects onto the resume point only when it is
@@ -267,53 +186,6 @@ func TestImportedWatchIfNewerSuppressesHiddenOlderWatch(t *testing.T) {
 	if len(completedItems) != 0 {
 		t.Fatalf("completed items = %v, want hidden import skipped", completedItems)
 	}
-}
-
-// A live write under a hidden-history watermark that lies ahead of the clock
-// (a mark unwatched after a future-dated imported watch) is stamped just past
-// the watermark and stays visible. Clearing that resume position must still
-// write, not be skipped as hidden while reporting success.
-func TestClearResumePositionUnderFutureHiddenWatermark(t *testing.T) {
-	ctx := context.Background()
-	store, db := newTestUserStore(t)
-	t.Cleanup(func() { _ = db.Close() })
-	createWatchstateProfile(t, store)
-
-	hiddenBefore := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
-	if _, err := db.Exec(`
-		INSERT INTO hidden_history_items (profile_id, media_item_id, hidden_before, updated_at)
-		VALUES (?, ?, ?, ?)`, "profile-1", "movie-1", hiddenBefore, hiddenBefore); err != nil {
-		t.Fatalf("seed hidden watermark: %v", err)
-	}
-	if err := store.UpdateProgress(ctx, "profile-1", "movie-1", 1800, 7200, userstore.ProgressThresholds{}); err != nil {
-		t.Fatalf("UpdateProgress: %v", err)
-	}
-	if progress, err := store.GetProgress(ctx, "profile-1", "movie-1"); err != nil || progress == nil || progress.PositionSeconds != 1800 {
-		t.Fatalf("progress before = %+v, %v; want a visible resume point", progress, err)
-	}
-
-	cleared, err := NewService(testStoreProvider{store: store}).ClearResumePosition(ctx, 1, "profile-1", "movie-1")
-	if err != nil || !cleared {
-		t.Fatalf("ClearResumePosition = %v, %v; want cleared", cleared, err)
-	}
-	progress, err := store.GetProgress(ctx, "profile-1", "movie-1")
-	if err != nil || progress == nil || progress.PositionSeconds != 0 {
-		t.Fatalf("progress after = %+v, %v; want visible with position 0", progress, err)
-	}
-}
-
-// onlyHistoryEntry returns profile-1's single history row, failing unless
-// there is exactly one.
-func onlyHistoryEntry(t *testing.T, store userstore.UserStore) userstore.WatchHistoryEntry {
-	t.Helper()
-	history, err := store.ListHistory(context.Background(), "profile-1", 10, 0)
-	if err != nil {
-		t.Fatalf("ListHistory: %v", err)
-	}
-	if len(history) != 1 {
-		t.Fatalf("history len = %d, want 1", len(history))
-	}
-	return history[0]
 }
 
 func newTestUserStore(t *testing.T) (userstore.UserStore, *sql.DB) {

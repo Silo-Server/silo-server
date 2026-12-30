@@ -33,6 +33,7 @@ import (
 	"golang.org/x/sync/semaphore"
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
+	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 )
 
@@ -171,7 +172,8 @@ func (c *Client) Endpoint() string { return c.endpoint }
 func (c *Client) KeyPrefix() string { return c.keyPrefix }
 
 // BeginMutationFence waits for active object mutations and blocks new ones
-// until the returned function is called. Reads and presigning remain available.
+// until the returned function is called. Reads and presigning remain available,
+// except ObjectMatches.
 func (c *Client) BeginMutationFence(ctx context.Context) (func(), error) {
 	if err := c.mutations.Acquire(ctx, mutationFenceWeight); err != nil {
 		return nil, err
@@ -233,6 +235,12 @@ type PutOptions struct {
 	// CacheControl is stored as the object's Cache-Control metadata when it is
 	// not empty.
 	CacheControl string
+	// Concurrency is how many parts a streaming upload sends at once; zero
+	// or one sends them one at a time, as does an upload the provider starts
+	// to rate limit. An upload of a body that cannot seek holds up to
+	// max(1, Concurrency)+2 parts in memory, so set it only for a trusted
+	// stream whose caller has sized its parts. PutObject ignores it.
+	Concurrency int
 }
 
 // apply sets the options on a PutObject request.
@@ -374,9 +382,9 @@ func (c *Client) PutObjectStream(ctx context.Context, bucket, key string, r io.R
 const MaxUploadParts = 10_000
 
 // PutObjectStreamParts is PutObjectStream with partSize-byte parts, for
-// objects that may be larger than 10,000 default parts: the multipart upload
-// holds one part in memory at a time, and an object can be at most
-// MaxUploadParts parts. A partSize below the default uses the default.
+// objects that may be larger than 10,000 default parts: an object can be at
+// most MaxUploadParts parts. Parts are sent one at a time. A partSize below
+// the default uses the default.
 func (c *Client) PutObjectStreamParts(ctx context.Context, bucket, key string, r io.Reader, contentType string, partSize int64) error {
 	return c.PutObjectStreamPartsWith(ctx, bucket, key, r, contentType, partSize, PutOptions{})
 }
@@ -406,7 +414,10 @@ func (c *Client) PutObjectStreamPartsWith(ctx context.Context, bucket, key strin
 
 	uploader := manager.NewUploader(c.s3Client, func(u *manager.Uploader) {
 		u.PartSize = partSize
-		u.Concurrency = 1
+		u.Concurrency = max(1, opts.Concurrency)
+		if u.Concurrency > 1 {
+			u.S3 = &parallelParts{UploadAPIClient: u.S3}
+		}
 	})
 	if _, err := uploader.Upload(ctx, input); err != nil {
 		return fmt.Errorf("s3 PutObject stream %s/%s: %w", bucket, key, err)
@@ -769,7 +780,14 @@ func (c *Client) ObjectAvailable(ctx context.Context, bucket, key string) (bool,
 // credential lacks s3:ListBucket) or access is denied. The caller's rewrite
 // settles it: a credential that may write succeeds, and a real denial fails
 // the PUT with the backend's error code.
+//
+// It waits for the mutation fence like the PUT it can replace, so an object is
+// not reused from storage that is being moved away.
 func (c *Client) ObjectMatches(ctx context.Context, bucket, key string, data []byte) (bool, error) {
+	if err := c.mutations.Acquire(ctx, 1); err != nil {
+		return false, err
+	}
+	defer c.mutations.Release(1)
 	objectKey := c.prefixedKey(key)
 	out, err := c.s3Client.HeadObject(ctx, &s3.HeadObjectInput{
 		Bucket: aws.String(bucket),
@@ -915,7 +933,7 @@ func (c *Client) deleteObjects(ctx context.Context, bucket string, keys []string
 				code := s3ErrorCode(err)
 				slog.WarnContext(ctx, "s3 DeleteObjects: batch request failed", "component", "s3client",
 					"keys", len(batch), "code", code)
-				return deleted, withThrottle(fmt.Errorf("s3 DeleteObjects %s: %s", bucket, code), err)
+				return deleted, withCause(fmt.Errorf("s3 DeleteObjects %s: %s", bucket, code), err)
 			}
 			// Fall back to individual deletes if batch is not supported.
 			for _, key := range batch {
@@ -932,7 +950,7 @@ func (c *Client) deleteObjects(ctx context.Context, bucket string, keys []string
 						return deleted, ctxErr
 					}
 					slog.WarnContext(ctx, "s3 DeleteObjects fallback: failed to delete", "component", "s3client", "key", key, "code", s3ErrorCode(delErr))
-					recordFailure(withThrottle(fmt.Errorf("s3 DeleteObjects %s/%s: %s", bucket, key, s3ErrorCode(delErr)), delErr))
+					recordFailure(withCause(fmt.Errorf("s3 DeleteObjects %s/%s: %s", bucket, key, s3ErrorCode(delErr)), delErr))
 					continue
 				}
 				deleted++
@@ -963,7 +981,11 @@ func (c *Client) deleteObjects(ctx context.Context, bucket string, keys []string
 					"key", key, "code", code)
 				// The backend's free-form message is omitted from both the log
 				// and the returned error: it may echo credentials or signed URLs.
-				recordFailure(fmt.Errorf("s3 DeleteObjects %s/%s: %s", bucket, key, code))
+				failure := fmt.Errorf("s3 DeleteObjects %s/%s: %s", bucket, key, code)
+				if code == accessDeniedCode {
+					failure = fmt.Errorf("%w: %w", failure, ErrAccessDenied)
+				}
+				recordFailure(failure)
 			}
 		}
 	}
@@ -974,13 +996,16 @@ func (c *Client) deleteObjects(ctx context.Context, bucket string, keys []string
 	return deleted, nil
 }
 
-// withThrottle returns err with ErrThrottled in its chain when cause is a
-// provider rate limit that outlasted every SDK retry. Only the sentinel is
-// attached, not cause: the SDK error carries the backend's free-form message,
-// which deleteObjects keeps out of what it returns.
-func withThrottle(err, cause error) error {
-	if errors.Is(cause, ErrThrottled) {
+// withCause returns err with ErrThrottled or ErrAccessDenied in its chain when
+// that is what cause was. Only the sentinel is attached, not cause: the SDK
+// error carries the backend's free-form message, which deleteObjects keeps out
+// of what it returns.
+func withCause(err, cause error) error {
+	switch {
+	case errors.Is(cause, ErrThrottled):
 		return fmt.Errorf("%w: %w", err, ErrThrottled)
+	case AccessDenied(cause):
+		return fmt.Errorf("%w: %w", err, ErrAccessDenied)
 	}
 	return err
 }
@@ -999,6 +1024,35 @@ func ErrorCode(err error) string {
 // no response arrived.
 func HTTPStatus(err error) int { return httpStatusCode(err) }
 
+// AccessDenied reports whether the backend refused the credentials behind err,
+// or found them without the permission the request needs. It goes by code
+// where there is one: providers also send 403 for a rate limit, a full quota or
+// a wrong clock.
+func AccessDenied(err error) bool {
+	switch ErrorCode(err) {
+	case "":
+		return errors.Is(err, ErrAccessDenied)
+	case accessDeniedCode, "InvalidAccessKeyId", "SignatureDoesNotMatch", "InvalidToken", "ExpiredToken",
+		// A response without a body, such as any to a HEAD request, is named
+		// after its HTTP status.
+		"Forbidden", "Unauthorized":
+		return true
+	}
+	return false
+}
+
+// LogText returns err's text for a log line. The backend's own error is cut to
+// its code, because the rest may echo credentials or signed URLs, and a
+// credential in the configured endpoint is masked. It expects at most one such
+// error in err's chain.
+func LogText(err error) string {
+	text := err.Error()
+	if apiErr, ok := errors.AsType[smithy.APIError](err); ok {
+		text = strings.ReplaceAll(text, apiErr.Error(), safeErrorCode(apiErr.ErrorCode()))
+	}
+	return logredact.ErrorText(errors.New(text))
+}
+
 // s3ErrorCode returns the backend error code for err without its free-form
 // message, which may echo credentials or signed URLs.
 func s3ErrorCode(err error) string {
@@ -1008,7 +1062,10 @@ func s3ErrorCode(err error) string {
 	return "request failed"
 }
 
-const unrecognizedErrorCode = "unrecognized error code"
+const (
+	unrecognizedErrorCode = "unrecognized error code"
+	accessDeniedCode      = "AccessDenied"
+)
 
 // safeErrorCode returns code when it looks like an S3 error code (a short
 // identifier such as "AccessDenied") and a fixed placeholder otherwise. The code

@@ -179,9 +179,9 @@ const BYTE_CAPACITY_L = [17, 32, 53, 78, 106, 134, 154, 192, 230, 271, 321, 367]
 
 /** The smallest a drawn QR code is, and the least width of one module, in CSS pixels. */
 export const MIN_QR_PIXELS = 176;
-export const MIN_MODULE_PIXELS = 3.5;
+const MIN_MODULE_PIXELS = 3.5;
 /** The white quiet zone a QR code needs on every side, in modules. */
-export const QUIET_ZONE_MODULES = 4;
+const QUIET_ZONE_MODULES = 4;
 
 /**
  * How to draw a scan code's QR code, in CSS pixels: the code's width, and the

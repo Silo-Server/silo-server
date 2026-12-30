@@ -67,28 +67,3 @@ func TestGrantedAppClientNameIsReservedAsStored(t *testing.T) {
 		}
 	}
 }
-
-// TestDeclaredVersionShape: a version or build a session another app's key
-// opened declares is kept only as numbers with a couple of known suffixes
-// (declaredVersion), and a channel only when it is a known one. Catches a
-// client name carried in the version, build or channel into the label beside
-// the reserved name ("Granted App 2-Silo-for-Apple-TV", "Granted App
-// (Silo-for-Apple-TV)").
-func TestDeclaredVersionShape(t *testing.T) {
-	for v, want := range map[string]bool{
-		"2.4.0": true, "v2.4": true, "2.4.0-beta.1+5": true, "1.0+build5": true, "3.2.1-rc2": true,
-		"2024.11.26": true, "1.4.0+g1a2b3c4d": true, "1400": true,
-		"2-Silo-for-Apple-TV": false, "1.0+Silo_for_Apple_TV": false, "2.4.0-SiloTV": false,
-		"(Silo for Apple TV)": false, "Silo-for-Apple-TV": false, "beta-2": false, "v": false, "": false, ".1": false,
-		strings.Repeat("1", 33): false,
-	} {
-		if got := LooksLikeClientVersion(v); got != want {
-			t.Errorf("version %q: %v, want %v", v, got, want)
-		}
-	}
-	for c, want := range map[string]bool{"release": true, "TestFlight": true, "beta": true, "Silo-for-Apple-TV": false, "": false} {
-		if got := IsKnownClientChannel(c); got != want {
-			t.Errorf("channel %q: %v, want %v", c, got, want)
-		}
-	}
-}

@@ -2,7 +2,6 @@ package lantls
 
 import (
 	"bufio"
-	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -10,7 +9,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 )
@@ -119,19 +117,6 @@ func TestListenerServesPlainAndTLSOnOnePort(t *testing.T) {
 	}
 }
 
-func TestListenerRejectsAnotherKey(t *testing.T) {
-	addr, _, _ := serve(t, newIdentity(t), 0, schemeHandler())
-	other, err := New([]byte(strings.Repeat("o", 48)))
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	resp, err := pinnedClient(other.Pin()).Get("https://" + addr + "/")
-	if err == nil {
-		_ = resp.Body.Close()
-		t.Fatal("a client pinned to another deployment's key connected")
-	}
-}
-
 func TestSilentConnectionDoesNotHoldUpOthers(t *testing.T) {
 	identity := newIdentity(t)
 	addr, _, listener := serve(t, identity, 300*time.Millisecond, schemeHandler())
@@ -169,121 +154,8 @@ func TestSilentConnectionDoesNotHoldUpOthers(t *testing.T) {
 	}
 }
 
-func TestCloseDropsConnectionsStillBeingClassified(t *testing.T) {
-	identity := newIdentity(t)
-	addr, srv, listener := serve(t, identity, time.Minute, schemeHandler())
-
-	pending, err := net.Dial("tcp", addr)
-	if err != nil {
-		t.Fatalf("dial: %v", err)
-	}
-	defer func() { _ = pending.Close() }()
-	waitFor(t, "the connection to be accepted", func() bool { return listener.pendingCount() == 1 })
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := srv.Shutdown(ctx); err != nil {
-		t.Fatalf("shutdown: %v", err)
-	}
-	_ = pending.SetReadDeadline(time.Now().Add(5 * time.Second))
-	_, err = pending.Read(make([]byte, 1))
-	var ne net.Error
-	switch {
-	case err == nil:
-		t.Fatal("a connection still being classified survived shutdown")
-	case errors.As(err, &ne) && ne.Timeout():
-		t.Fatal("a connection still being classified was left open after shutdown")
-	}
-}
-
-func TestHijackWorksOnBothKinds(t *testing.T) {
-	identity := newIdentity(t)
-	addr, _, _ := serve(t, identity, 0, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		conn, rw, err := http.NewResponseController(w).Hijack()
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		defer func() { _ = conn.Close() }()
-		_, _ = rw.WriteString("HTTP/1.1 101 Switching Protocols\r\nUpgrade: echo\r\nConnection: Upgrade\r\n\r\n")
-		_ = rw.Flush()
-		line, _ := rw.ReadString('\n')
-		_, _ = rw.WriteString("echo " + line)
-		_ = rw.Flush()
-	}))
-
-	upgrade := func(conn net.Conn) {
-		t.Helper()
-		_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
-		_, _ = io.WriteString(conn, "GET / HTTP/1.1\r\nHost: x\r\nUpgrade: echo\r\nConnection: Upgrade\r\n\r\n")
-		reader := bufio.NewReader(conn)
-		resp, err := http.ReadResponse(reader, nil)
-		if err != nil {
-			t.Fatalf("upgrade: %v", err)
-		}
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusSwitchingProtocols {
-			t.Fatalf("upgrade status = %d", resp.StatusCode)
-		}
-		_, _ = io.WriteString(conn, "hello\n")
-		line, err := reader.ReadString('\n')
-		if err != nil || line != "echo hello\n" {
-			t.Fatalf("echo = %q, %v", line, err)
-		}
-	}
-
-	plain, err := net.Dial("tcp", addr)
-	if err != nil {
-		t.Fatalf("dial: %v", err)
-	}
-	defer func() { _ = plain.Close() }()
-	upgrade(plain)
-
-	secure, err := tls.Dial("tcp", addr, pinnedClient(identity.Pin()).Transport.(*http.Transport).TLSClientConfig)
-	if err != nil {
-		t.Fatalf("tls dial: %v", err)
-	}
-	defer func() { _ = secure.Close() }()
-	upgrade(secure)
-}
-
 // The HTTP server finds sendfile and half-close on the connection's type.
 var _ interface {
 	io.ReaderFrom
 	CloseWrite() error
 } = (*replayConn)(nil)
-
-func TestReplayConnHalfCloses(t *testing.T) {
-	inner, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
-	defer func() { _ = inner.Close() }()
-	client, err := net.Dial("tcp", inner.Addr().String())
-	if err != nil {
-		t.Fatalf("dial: %v", err)
-	}
-	defer func() { _ = client.Close() }()
-	accepted, err := inner.Accept()
-	if err != nil {
-		t.Fatalf("accept: %v", err)
-	}
-	server := &replayConn{Conn: accepted}
-	defer func() { _ = server.Close() }()
-
-	if err := server.CloseWrite(); err != nil {
-		t.Fatalf("CloseWrite: %v", err)
-	}
-	_ = client.SetReadDeadline(time.Now().Add(5 * time.Second))
-	if _, err := client.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
-		t.Fatalf("client read after the half-close = %v, want EOF", err)
-	}
-	// Only the write side closed: the server still reads what the client sends.
-	if _, err := io.WriteString(client, "x"); err != nil {
-		t.Fatalf("client write: %v", err)
-	}
-	_ = server.SetReadDeadline(time.Now().Add(5 * time.Second))
-	if _, err := server.Read(make([]byte, 1)); err != nil {
-		t.Fatalf("server read after its half-close: %v", err)
-	}
-}

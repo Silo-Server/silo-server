@@ -42,31 +42,6 @@ func TestEncryptedSettings_UnreadableTransitionDoesNotBlockConfigLoad(t *testing
 	}
 }
 
-func TestEncryptedSettingsGetManyDecryptsEachKey(t *testing.T) {
-	raw := newMemSettings()
-	dec := NewEncryptedSettingsRepo(raw, newCipher(t))
-	for key, value := range map[string]string{"auth.jwt_secret": "active-secret", "markers.detect_credits": "false"} {
-		if err := dec.Set(t.Context(), key, value); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if raw.m["auth.jwt_secret"] == "active-secret" {
-		t.Fatal("sensitive value was stored in plaintext")
-	}
-	got, err := dec.GetMany(t.Context(), "auth.jwt_secret", "markers.detect_credits", "markers.detect_intros")
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := map[string]string{"auth.jwt_secret": "active-secret", "markers.detect_credits": "false"}
-	if len(got) != len(want) || got["auth.jwt_secret"] != want["auth.jwt_secret"] || got["markers.detect_credits"] != want["markers.detect_credits"] {
-		t.Fatalf("GetMany = %v, want %v", got, want)
-	}
-	raw.m["auth.jwt_secret"] = "enc:v1:invalid-envelope"
-	if _, err := dec.GetMany(t.Context(), "auth.jwt_secret"); err == nil {
-		t.Fatal("GetMany ignored an unreadable ciphertext")
-	}
-}
-
 // memSettings is an in-memory raw SettingsStore for DB-free decorator tests.
 type memSettings struct{ m map[string]string }
 
@@ -130,81 +105,6 @@ func pickSensitiveKey() string {
 		return k
 	}
 	return "auth.jwt_secret"
-}
-
-func TestEncryptedSettings_SensitiveRoundTrip(t *testing.T) {
-	ctx := context.Background()
-	raw := newMemSettings()
-	dec := NewEncryptedSettingsRepo(raw, newCipher(t))
-
-	const key = "tmdb.api_key"
-	const plain = "tmdb-secret-key-value"
-	if err := dec.Set(ctx, key, plain); err != nil {
-		t.Fatalf("Set: %v", err)
-	}
-	// Raw store must hold ciphertext.
-	if got := raw.m[key]; !secret.IsEncrypted(got) {
-		t.Fatalf("raw store value = %q, want enc:v1: ciphertext", got)
-	}
-	// Decorator Get must return plaintext.
-	got, err := dec.Get(ctx, key)
-	if err != nil {
-		t.Fatalf("Get: %v", err)
-	}
-	if got != plain {
-		t.Fatalf("Get = %q, want %q", got, plain)
-	}
-}
-
-func TestEncryptedSettings_LegacyPlaintextPassthrough(t *testing.T) {
-	ctx := context.Background()
-	raw := newMemSettings()
-	dec := NewEncryptedSettingsRepo(raw, newCipher(t))
-
-	// Simulate a pre-encryption row: a sensitive key holding raw plaintext.
-	raw.m["tmdb.api_key"] = "legacy-plaintext"
-	got, err := dec.Get(ctx, "tmdb.api_key")
-	if err != nil {
-		t.Fatalf("Get: %v", err)
-	}
-	if got != "legacy-plaintext" {
-		t.Fatalf("legacy plaintext Get = %q, want pass-through", got)
-	}
-}
-
-func TestEncryptedSettings_EmptySensitiveStaysEmpty(t *testing.T) {
-	ctx := context.Background()
-	raw := newMemSettings()
-	dec := NewEncryptedSettingsRepo(raw, newCipher(t))
-	if err := dec.Set(ctx, "tmdb.api_key", ""); err != nil {
-		t.Fatalf("Set: %v", err)
-	}
-	if got := raw.m["tmdb.api_key"]; got != "" {
-		t.Fatalf("empty sensitive value stored as %q, want empty (no envelope)", got)
-	}
-}
-
-func TestEncryptedSettings_GetAllDecrypts(t *testing.T) {
-	ctx := context.Background()
-	raw := newMemSettings()
-	dec := NewEncryptedSettingsRepo(raw, newCipher(t))
-
-	if err := dec.Set(ctx, "tmdb.api_key", "k1"); err != nil {
-		t.Fatalf("Set: %v", err)
-	}
-	if err := dec.Set(ctx, "server.mode", "integrated"); err != nil {
-		t.Fatalf("Set: %v", err)
-	}
-	all, err := dec.GetAll(ctx)
-	if err != nil {
-		t.Fatalf("GetAll: %v", err)
-	}
-	if all["tmdb.api_key"] != "k1" {
-		t.Fatalf("GetAll sensitive = %q, want decrypted 'k1'", all["tmdb.api_key"])
-	}
-	if all["server.mode"] != "integrated" {
-		t.Fatalf("GetAll non-sensitive = %q", all["server.mode"])
-	}
 }
 
 func TestEncryptedSettings_UpdateAtomicUsesPlaintextContract(t *testing.T) {

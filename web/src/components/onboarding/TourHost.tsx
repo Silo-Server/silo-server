@@ -174,7 +174,10 @@ export function TourHost({ flow, resumeStep, onDone }: TourHostProps) {
       }}
     >
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4 backdrop-blur-xl">
+        <DialogPrimitive.Overlay
+          data-page-dim="70"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4 backdrop-blur-xl"
+        >
           <DialogPrimitive.Content
             aria-describedby={undefined}
             onOpenAutoFocus={(e) => {

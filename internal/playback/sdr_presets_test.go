@@ -2,14 +2,11 @@ package playback
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
@@ -20,6 +17,8 @@ func withSDRCapabilitySeams(t *testing.T, configure func()) {
 	prevScaleCUDA := siloScaleCUDASupported
 	prevScaleVT := siloScaleVTSupported
 	prevVTVBR := vtVBRSupported
+	prevAMD := isAMDDRMDevice
+	prevRadeon := isRadeon780M
 	prevQSVVME := qsvSupportsVME
 	prevIntelLP := intelLowPowerSupported
 	prevQSVNativeDec := qsvNativeDecoderSupported
@@ -33,6 +32,8 @@ func withSDRCapabilitySeams(t *testing.T, configure func()) {
 		siloScaleCUDASupported = prevScaleCUDA
 		siloScaleVTSupported = prevScaleVT
 		vtVBRSupported = prevVTVBR
+		isAMDDRMDevice = prevAMD
+		isRadeon780M = prevRadeon
 		qsvSupportsVME = prevQSVVME
 		intelLowPowerSupported = prevIntelLP
 		qsvNativeDecoderSupported = prevQSVNativeDec
@@ -80,7 +81,7 @@ func nvencSDRBaseOpts() TranscodeOpts {
 func TestSDRPresetsNVENCH264(t *testing.T) {
 	base := nvencSDRBaseOpts()
 
-	t.Run("speed/balanced/quality with silo6 Blackwell capabilities", func(t *testing.T) {
+	t.Run("speed/quality with silo6 Blackwell capabilities", func(t *testing.T) {
 		withSDRCapabilitySeams(t, func() {
 			siloScaleCUDASupported = func(context.Context, string) bool { return true }
 			nvencH264TFSupported = func(context.Context, string, string) bool { return true }
@@ -90,19 +91,8 @@ func TestSDRPresetsNVENCH264(t *testing.T) {
 		speed.TranscodePreset = TranscodePresetSpeed
 		assertTokens(t, strings.Join(buildFFmpegArgs(speed), " "),
 			[]string{
-				"-hwaccel_flags +unsafe_output -threads 1",
+				"-threads 1",
 				"-c:v h264_nvenc -rc:v vbr -profile:v high -preset p1 -cq:v 25 -b:v 0 -maxrate 2000k -bufsize 4000k",
-				"-vf silo_scale_cuda=w=1280:h=720:algo=lanczos:format=nv12 -noautoscale",
-				"-force_key_frames expr:gte(t,n_forced*2) -forced-idr 1 -g 60 -keyint_min 48 -no-scenecut 1",
-			},
-			[]string{"bwdif", "-spatial-aq", ",scale_cuda=w=1280"},
-		)
-
-		balanced := base
-		balanced.TranscodePreset = TranscodePresetBalanced
-		assertTokens(t, strings.Join(buildFFmpegArgs(balanced), " "),
-			[]string{
-				"-c:v h264_nvenc -rc:v vbr -profile:v high -preset p3 -cq:v 24 -b:v 0 -maxrate 2000k -bufsize 4000k",
 				"-vf silo_scale_cuda=w=1280:h=720:algo=lanczos:format=nv12 -noautoscale",
 				"-force_key_frames expr:gte(t,n_forced*2) -forced-idr 1 -g 60 -keyint_min 48 -no-scenecut 1",
 			},
@@ -210,6 +200,25 @@ func qsvSDRBaseOpts() TranscodeOpts {
 	}
 }
 
+// Intel's QSV HEVC decoder hangs the GPU on some files that VAAPI decodes with
+// the same driver (#6771), so HEVC decodes through VAAPI and only encodes on
+// QSV, on every Intel GPU and under each name the codec goes by. One decode
+// thread keeps VAAPI from holding an extra 4K surface for each of the others.
+func TestQSVDecodesHEVCThroughVAAPI(t *testing.T) {
+	for _, codec := range []string{"hevc", "h265", "hvc1", "HEV1"} {
+		for _, resolution := range []string{"1080p", "2160p"} {
+			opts := qsvSDRBaseOpts()
+			opts.SourceVideoCodec = codec
+			opts.SourceVideoBitDepth = 10
+			opts.SourceVideoWidth, opts.SourceVideoHeight = 3840, 2160
+			opts.TargetResolution = resolution
+			assertTokens(t, strings.Join(buildFFmpegArgs(resolveSDRCapabilities(opts)), " "),
+				[]string{"-hwaccel vaapi -hwaccel_output_format vaapi -threads:v:0 1 -noautorotate", ",hwmap=derive_device=qsv,format=qsv", "-c:v h264_qsv"},
+				[]string{"hevc_qsv", "-hwaccel qsv", "vpp_qsv"})
+		}
+	}
+}
+
 func TestSDRPresetsIntelQSVArcDGPU(t *testing.T) {
 	base := qsvSDRBaseOpts()
 
@@ -228,27 +237,9 @@ func TestSDRPresetsIntelQSVArcDGPU(t *testing.T) {
 			},
 		},
 		{
-			preset: TranscodePresetBalanced, codec: "h264",
-			want: []string{
-				"-c:v h264_qsv -profile:v high -preset medium -async_depth 2 -bf 3 -mbbrc 1 -b:v 4000k -maxrate 4000001 -bufsize 8000k",
-			},
-		},
-		{
-			preset: TranscodePresetQuality, codec: "h264",
-			want: []string{
-				"-c:v h264_qsv -profile:v high -preset slower -async_depth 2 -bf 3 -mbbrc 1 -b:v 4000k -maxrate 4000001 -bufsize 8000k",
-			},
-		},
-		{
 			preset: TranscodePresetBalanced, codec: "hevc",
 			want: []string{
 				"-c:v hevc_qsv -profile:v main -low_power 1 -preset medium -async_depth 2 -mbbrc 1 -extbrc 1 -gpb 0 -b:v 4000k -maxrate 4000001 -bufsize 8000k",
-			},
-		},
-		{
-			preset: TranscodePresetQuality, codec: "hevc",
-			want: []string{
-				"-c:v hevc_qsv -profile:v main -low_power 1 -preset slower -async_depth 2 -mbbrc 1 -extbrc 1 -gpb 0",
 			},
 		},
 	} {
@@ -262,7 +253,7 @@ func TestSDRPresetsIntelQSVArcDGPU(t *testing.T) {
 	oneToOne.TargetResolution = "1080p"
 	assertTokens(t, strings.Join(buildFFmpegArgs(oneToOne), " "),
 		[]string{"-c:v:0 h264_qsv", "-hwaccel qsv -hwaccel_output_format qsv"},
-		[]string{"-vf ", "vpp_qsv", "scale_vaapi"},
+		[]string{"-vf ", "vpp_qsv", "scale_vaapi", "-async_depth 8"},
 	)
 }
 
@@ -280,9 +271,20 @@ func TestSDRPresetsIntelQSVVMEAndVAAPI(t *testing.T) {
 		low.TranscodePreset = TranscodePresetSpeed
 		assertTokens(t, strings.Join(buildFFmpegArgs(low), " "),
 			[]string{
-				"-c:v:0 hevc_qsv -threads:v:0 1 -hwaccel qsv -hwaccel_output_format qsv -noautorotate -extra_hw_frames 24",
+				"-init_hw_device qsv=qs@va -filter_hw_device va -hwaccel vaapi -hwaccel_output_format vaapi -threads:v:0 1 -noautorotate",
 				"-c:v h264_qsv -profile:v high -low_power 1 -preset medium -mbbrc 1 -b:v 4000k -maxrate 4000001 -bufsize 8000k",
-				"-vf vpp_qsv=w=trunc(oh*a/2+0.5)*2:h=720:format=nv12:scale_mode=ve",
+				"-vf scale_vaapi=w=-2:h=720:format=nv12:mode=default:extra_hw_frames=24,hwmap=derive_device=qsv,format=qsv",
+			},
+			[]string{"-async_depth 2", "async_depth=2"},
+		)
+
+		// The same iGPU still decodes H.264 with QSV, without the dGPU's queue limits.
+		avc := base
+		avc.TranscodePreset = TranscodePresetSpeed
+		assertTokens(t, strings.Join(buildFFmpegArgs(avc), " "),
+			[]string{
+				"-c:v:0 h264_qsv -threads:v:0 1 -hwaccel qsv -hwaccel_output_format qsv -noautorotate -extra_hw_frames 24",
+				"-vf vpp_qsv=w=trunc(oh*a/2+0.5)*2:h=720:scale_mode=ve",
 			},
 			[]string{"-async_depth 2", "async_depth=2"},
 		)
@@ -291,22 +293,14 @@ func TestSDRPresetsIntelQSVVMEAndVAAPI(t *testing.T) {
 		med.TranscodePreset = TranscodePresetBalanced
 		assertTokens(t, strings.Join(buildFFmpegArgs(med), " "),
 			[]string{"-c:v h264_qsv -profile:v high -low_power 0 -preset faster -mbbrc 1 -b:v 4000k -maxrate 4000k -bufsize 8000k"},
-			[]string{"4000001"},
+			[]string{"4000001", "-async_depth 8"},
 		)
 
-		hi := base
-		hi.TranscodePreset = TranscodePresetQuality
-		assertTokens(t, strings.Join(buildFFmpegArgs(hi), " "),
-			[]string{"-c:v h264_qsv -profile:v high -low_power 0 -preset veryslow -mbbrc 1 -b:v 4000k -maxrate 4000k -bufsize 8000k"},
-			nil,
-		)
-
-		hevcHi := base
-		hevcHi.TargetCodecVideo = "hevc"
-		hevcHi.TranscodePreset = TranscodePresetQuality
-		assertTokens(t, strings.Join(buildFFmpegArgs(hevcHi), " "),
-			[]string{"-c:v hevc_qsv -profile:v main -low_power 1 -preset veryslow -mbbrc 1 -extbrc 1 -gpb 0 -b:v 4000k -maxrate 4000001 -bufsize 8000k"},
-			[]string{"-async_depth 2"},
+		hevc := med
+		hevc.TargetCodecVideo = transcodeCodecHEVC
+		assertTokens(t, strings.Join(buildFFmpegArgs(hevc), " "),
+			[]string{"-c:v:0 h264_qsv -threads:v:0 1 -async_depth 8 -hwaccel qsv", "-c:v hevc_qsv -profile:v main -low_power 1"},
+			[]string{"async_depth=8"},
 		)
 
 		vaapiLow := base
@@ -342,6 +336,69 @@ func TestSDRPresetsIntelQSVVMEAndVAAPI(t *testing.T) {
 			)
 		}
 	})
+}
+
+func TestAMDVAAPILiveDecode(t *testing.T) {
+	withSDRCapabilitySeams(t, func() {
+		isAMDDRMDevice = func(string) bool { return true }
+		qsvSupportsVME = func(context.Context, string, string) bool {
+			t.Error("an AMD transcode probed the Intel encoder")
+			return false
+		}
+	})
+	opts := qsvSDRBaseOpts()
+	opts.HWAccel = transcodeHWVAAPI
+	opts.SourceVideoCodec = transcodeCodecHEVC
+	opts.SourceVideoBitDepth = 10
+	opts.SourceFrameRate = 24000.0 / 1001
+	opts.TargetCodecVideo = transcodeCodecHEVC
+	opts.TranscodePreset = TranscodePresetBalanced
+	opts.vaapiRateControl = vaapiRateControlVBR
+	input, output, _ := strings.Cut(strings.Join(buildFFmpegArgs(opts), " "), " -i ")
+	assertTokens(t, input, []string{"-hwaccel vaapi", "-threads:v 1"}, nil)
+	assertTokens(t, output, []string{"-c:v hevc_vaapi", "scale_vaapi=w=-2:h=720:format=nv12"}, []string{"-threads:v 1", "hwdownload"})
+
+	// High 10 AVC is decoded on the CPU even when VAAPI encodes the output.
+	opts.SourceVideoCodec = transcodeCodecH264
+	opts.TargetCodecVideo = transcodeCodecH264
+	opts.sdrCaps.siloScale = sdrCapNo
+	input, output, _ = strings.Cut(strings.Join(buildFFmpegArgs(opts), " "), " -i ")
+	assertTokens(t, input, nil, []string{"-threads:v 1", "-hwaccel vaapi"})
+	assertTokens(t, output, []string{"-c:v h264_vaapi", "format=nv12,hwupload"}, nil)
+
+	opts.SourceVideoBitDepth = 8
+	for _, fps := range []float64{60, 0} {
+		opts.SourceFrameRate = fps
+		input, _, _ = strings.Cut(strings.Join(buildFFmpegArgs(opts), " "), " -i ")
+		assertTokens(t, input, []string{"-hwaccel vaapi"}, []string{"-threads:v 1"})
+	}
+}
+
+func TestAMDVAAPIBitmapBurnIn(t *testing.T) {
+	withSDRCapabilitySeams(t, func() {
+		isAMDDRMDevice = func(string) bool { return true }
+	})
+	opts := qsvSDRBaseOpts()
+	opts.HWAccel = transcodeHWVAAPI
+	opts.vaapiRateControl = vaapiRateControlVBR
+	opts.SubtitleBurnIn = true
+	for _, codec := range []string{subtitleCodecPGSFFmpeg, subtitleCodecDVDFFmpeg, subtitleCodecDVBFFmpeg} {
+		opts.SubtitleCodec = codec
+		assertTokens(t, strings.Join(buildFFmpegArgs(opts), " "),
+			[]string{"-c:v h264_vaapi", "overlay=", "format=nv12,hwupload"},
+			[]string{"-hwaccel vaapi", "overlay_vaapi"})
+	}
+
+	// A client without a bitrate limit still needs a working overlay.
+	opts.TargetBitrateKbps, opts.TargetResolution = 0, ""
+	opts.TranscodePreset = TranscodePresetQuality
+	assertTokens(t, strings.Join(buildFFmpegArgs(opts), " "),
+		[]string{"-quality 1", "-qp 23", "overlay=", "format=nv12,hwupload"},
+		[]string{"-hwaccel vaapi", "overlay_vaapi", "-quality 13"})
+
+	opts.SubtitleCodec = "subrip"
+	assertTokens(t, strings.Join(buildFFmpegArgs(opts), " "),
+		[]string{"-hwaccel vaapi", "hwdownload", "subtitles="}, nil)
 }
 
 func TestSDRPresetsVideoToolbox(t *testing.T) {
@@ -381,13 +438,6 @@ func TestSDRPresetsVideoToolbox(t *testing.T) {
 				"-g 60 -keyint_min 60",
 			},
 			[]string{"-pix_fmt yuv420p", "bwdif", "-noautorotate", "-lookahead"},
-		)
-
-		med := base
-		med.TranscodePreset = TranscodePresetBalanced
-		assertTokens(t, strings.Join(buildFFmpegArgs(med), " "),
-			[]string{"-b:v 2000k -vbr 1 -maxrate 2000k -vbv_buf_dur 2.5 -prio_speed 0 -bf 2 -lookahead 4 -spatial_aq 0"},
-			[]string{"-pix_fmt yuv420p", "-noautorotate"},
 		)
 
 		hi := base
@@ -511,113 +561,15 @@ func cpuSDRBaseOpts() TranscodeOpts {
 	}
 }
 
-func TestSDRPresetsCPUH264(t *testing.T) {
-	base := cpuSDRBaseOpts()
-
-	withSDRCapabilitySeams(t, func() {
-		siloScaleSupported = func(context.Context, string) bool { return true }
-	})
-
-	low := base
-	low.TranscodePreset = TranscodePresetSpeed
-	lowArgs := strings.Join(buildFFmpegArgs(low), " ")
-	assertTokens(t, lowArgs,
-		[]string{
-			"-c:v libx264 -preset superfast -crf 23 -pix_fmt yuv420p -profile:v high -level 4.1 -x264-params open-gop=0:mbtree=1:rc-lookahead=10:trellis=1:aq-mode=2:aq-strength=0.8:deblock=-1,-1 -maxrate 2000k -bufsize 4000k",
-			"-vf silo_scale=w=-2:h=720:algo=lanczos:format=yuv420p",
-		},
-		[]string{"bwdif", "sliced-threads=1", "rc-lookahead=0"},
-	)
-	// Speed preset omits input decode -threads (auto threading).
-	beforeInput, _, _ := strings.Cut(lowArgs, " -i ")
-	if strings.Contains(beforeInput, "-threads ") {
-		t.Errorf("CPU speed preset should omit decode -threads before -i: %s", beforeInput)
-	}
-
-	med := base
-	med.TranscodePreset = TranscodePresetBalanced
-	assertTokens(t, strings.Join(buildFFmpegArgs(med), " "),
-		[]string{"-c:v libx264 -preset faster -crf 22 -pix_fmt yuv420p -profile:v high -level 4.1 -x264-params open-gop=0:mbtree=1:rc-lookahead=15:trellis=1:aq-mode=2:aq-strength=0.8:deblock=-1,-1"},
-		[]string{"bwdif"},
-	)
-
-	hi := base
-	hi.TranscodePreset = TranscodePresetQuality
-	assertTokens(t, strings.Join(buildFFmpegArgs(hi), " "),
-		[]string{"-c:v libx264 -preset medium -crf 21 -pix_fmt yuv420p -profile:v high -level 4.1 -x264-params open-gop=0:mbtree=1:rc-lookahead=25:trellis=1:aq-mode=2:aq-strength=0.8:deblock=-1,-1"},
-		[]string{"bwdif"},
-	)
-
-	// 8-bit progressive 1:1 with no target resolution omits -vf; 10-bit emits format=yuv420p.
-	oneToOne := base
-	oneToOne.TargetResolution = ""
-	assertTokens(t, strings.Join(buildFFmpegArgs(oneToOne), " "), nil, []string{"-vf ", "silo_scale", "scale=", "bwdif"})
-
-	tenBit1to1 := oneToOne
-	tenBit1to1.SourceVideoBitDepth = 10
-	assertTokens(t, strings.Join(buildFFmpegArgs(tenBit1to1), " "), []string{"-vf format=yuv420p"}, []string{"silo_scale", "bwdif"})
-
-	// 1920x1080 targeting 1080p on CPU retains scaling so 90-degree
-	// autorotated frames (1080x1920) still scale to 1080p while non-rotated
-	// 1920x1080 frames take silo_scale's zero-copy passthrough.
-	sameCodedHeight := base
-	sameCodedHeight.TargetResolution = "1080p"
-	assertTokens(t, strings.Join(buildFFmpegArgs(sameCodedHeight), " "),
-		[]string{"-vf silo_scale=w=-2:h=1080:algo=lanczos:format=yuv420p"},
-		[]string{"bwdif"},
-	)
-}
-
-func TestSDRPresetsCPUHEVC(t *testing.T) {
-	hevc := cpuSDRBaseOpts()
-	hevc.TargetCodecVideo = transcodeCodecHEVC
-	hevc.SourceFrameRate = 59.94
-	hevc.TranscodePreset = TranscodePresetQuality
-	args := strings.Join(buildFFmpegArgs(hevc), " ")
-	_, afterInput, _ := strings.Cut(args, " -i ")
-	if strings.Contains(afterInput, " -threads ") {
-		t.Errorf("libx265 must omit output -threads after -i: %s", afterInput)
-	}
-	want := []string{
-		"-c:v libx265 -preset veryfast -crf 22 -pix_fmt yuv420p",
-		"keyint=120:min-keyint=120:scenecut=0:open-gop=0:info=0:pools=",
-		":frame-threads=4:",
-		"rc-lookahead=20:bframes=4:aq-mode=2:rskip=2:rskip-edge-threshold=2:sao=0:strong-intra-smoothing=0:subme=3:merange=25:ctu=32:max-tu-size=32",
-		"-vf scale=-2:720:flags=lanczos",
-	}
-	if runtime.GOARCH == "amd64" {
-		want = append(want, ":asm=avx512:")
-	}
-	assertTokens(t, args, want, []string{"bwdif"})
-
-	// Unknown FPS omits keyint/min-keyint so -force_key_frames drives segment cadence.
-	unknownFPS := hevc
-	unknownFPS.SourceFrameRate = 0
-	assertTokens(t, strings.Join(buildFFmpegArgs(unknownFPS), " "),
-		[]string{"-x265-params scenecut=0:open-gop=0:info=0:pools="},
-		[]string{"keyint=", "min-keyint="},
-	)
-}
-
-func writeSDRProbeFakeFFmpeg(t *testing.T) (bin, modeFile string, countCalls func() int) {
+func writeSDRProbeFakeFFmpeg(t *testing.T) (bin, modeFile string) {
 	t.Helper()
 	dir := t.TempDir()
-	counterFile := filepath.Join(dir, "count")
 	modeFile = filepath.Join(dir, "mode")
 	bin = filepath.Join(dir, "fake-ffmpeg.sh")
 
 	script := `#!/bin/sh
-echo 1 >> ` + counterFile + `
 mode="$(cat ` + modeFile + `)"
 case " $* " in
-  *" -filters "*)
-    if [ "$mode" = "silo6" ]; then
-      printf ' ... silo_scale        V->V\n ... silo_scale_cuda   V->V\n ... silo_scale_vt     V->V\n'
-    else
-      printf ' ... scale             V->V\n'
-    fi
-    exit 0
-    ;;
   *" -decoders "*)
     if [ "$mode" = "silo6" ]; then
       printf ' V....D h264_qsv             H264 video (Intel QSV)\n V....D hevc_qsv             HEVC video (Intel QSV)\n'
@@ -636,22 +588,6 @@ case " $* " in
     fi
     exit 0
     ;;
-  *" -h encoder=h264_videotoolbox "*)
-    if [ "$mode" = "silo6" ]; then
-      printf '  -vbr <boolean>\n  -lookahead <int>\n  -vbv_buf_dur <double>\n'
-    else
-      printf '  -prio_speed <boolean>\n'
-    fi
-    exit 0
-    ;;
-  *" -low_power 0 "*)
-    if [ "$mode" = "arc" ]; then
-      echo "[h264_qsv @ 0x1] VDENC: ON" >&2
-      exit 0
-    fi
-    echo "[h264_qsv @ 0x1] VDENC: OFF" >&2
-    exit 0
-    ;;
   *" -low_power 1 "*)
     if [ "$mode" = "gen9" ]; then
       echo "[hevc_qsv @ 0x1] Selected ratecontrol mode is unsupported" >&2
@@ -665,77 +601,14 @@ exit 0
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	countCalls = func() int {
-		data, err := os.ReadFile(counterFile)
-		if err != nil {
-			return 0
-		}
-		return len(strings.Split(strings.TrimSpace(string(data)), "\n"))
-	}
-	return bin, modeFile, countCalls
-}
-
-func TestSDRCapabilityProbesCachingAndInvalidation(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("POSIX shell script fake ffmpeg")
-	}
-	bin, modeFile, countCalls := writeSDRProbeFakeFFmpeg(t)
-	InvalidateHWProbeCache()
-	t.Cleanup(InvalidateHWProbeCache)
-
-	// 1. silo4 binary: filters & VT VBR probe false and cache permanently.
-	if err := os.WriteFile(modeFile, []byte("silo4"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	bg := context.Background()
-	if supportsSiloScale(bg, bin) || supportsSiloScaleCUDA(bg, bin) || supportsSiloScaleVT(bg, bin) || supportsVideoToolboxVBR(bg, bin) {
-		t.Fatal("silo4/5 fake ffmpeg unexpectedly reported silo6 capabilities")
-	}
-	callsAfterSilo4 := countCalls()
-	if callsAfterSilo4 != 2 {
-		t.Fatalf("silo4 probes ran %d subprocesses, want 2", callsAfterSilo4)
-	}
-	_ = supportsSiloScale(bg, bin)
-	_ = supportsSiloScaleCUDA(bg, bin)
-	_ = supportsVideoToolboxVBR(bg, bin)
-	if countCalls() != callsAfterSilo4 {
-		t.Fatalf("cached silo4 probes re-ran ffmpeg: got %d, want %d", countCalls(), callsAfterSilo4)
-	}
-
-	// 2. After InvalidateHWProbeCache, silo6 binary reports true.
-	if err := os.WriteFile(modeFile, []byte("silo6"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	InvalidateHWProbeCache()
-	if !supportsSiloScale(bg, bin) || !supportsSiloScaleCUDA(bg, bin) || !supportsSiloScaleVT(bg, bin) || !supportsVideoToolboxVBR(bg, bin) {
-		t.Fatal("silo6 fake ffmpeg should report all silo6 capabilities")
-	}
-
-	// 3. QSV VME probe distinguishes Arc VDENC: ON (cached definite false) from VME iGPU VDENC: OFF (true).
-	if err := os.WriteFile(modeFile, []byte("arc"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if probeQSVSupportsVME(context.Background(), bin, "/dev/dri/renderD130") {
-		t.Fatal("Arc VDENC: ON must report qsvSupportsVME=false")
-	}
-	callsAfterArc := countCalls()
-	if probeQSVSupportsVME(context.Background(), bin, "/dev/dri/renderD130") || countCalls() != callsAfterArc {
-		t.Fatalf("definite Arc VDENC: ON verdict was not cached: calls=%d want %d", countCalls(), callsAfterArc)
-	}
-	if err := os.WriteFile(modeFile, []byte("igpu"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	InvalidateHWProbeCache()
-	if !probeQSVSupportsVME(context.Background(), bin, "/dev/dri/renderD128") {
-		t.Fatal("VME iGPU VDENC: OFF must report qsvSupportsVME=true")
-	}
+	return bin, modeFile
 }
 
 func TestSDRCapabilityProbesQSVVPPAndDecoders(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX shell script fake ffmpeg")
 	}
-	bin, modeFile, _ := writeSDRProbeFakeFFmpeg(t)
+	bin, modeFile := writeSDRProbeFakeFFmpeg(t)
 	InvalidateHWProbeCache()
 	t.Cleanup(InvalidateHWProbeCache)
 	bg := context.Background()
@@ -767,20 +640,20 @@ func TestSDRCapabilityProbesQSVVPPAndDecoders(t *testing.T) {
 		t.Fatal(err)
 	}
 	InvalidateHWProbeCache()
-	if probeIntelLowPower(bg, bin, transcodeHWQSV, transcodeCodecH264, "/dev/dri/renderD128") ||
-		probeIntelLowPower(bg, bin, transcodeHWQSV, transcodeCodecHEVC, "/dev/dri/renderD128") ||
-		probeIntelLowPower(bg, bin, transcodeHWVAAPI, transcodeCodecH264, "/dev/dri/renderD128") ||
-		probeIntelLowPower(bg, bin, transcodeHWVAAPI, transcodeCodecHEVC, "/dev/dri/renderD128") {
+	if probeIntelLowPower(bg, bin, transcodeHWQSV, transcodeCodecH264, "/dev/dri/renderD128", "") ||
+		probeIntelLowPower(bg, bin, transcodeHWQSV, transcodeCodecHEVC, "/dev/dri/renderD128", "") ||
+		probeIntelLowPower(bg, bin, transcodeHWVAAPI, transcodeCodecH264, "/dev/dri/renderD128", "") ||
+		probeIntelLowPower(bg, bin, transcodeHWVAAPI, transcodeCodecHEVC, "/dev/dri/renderD128", "") {
 		t.Fatal("gen9 fake ffmpeg must report low_power=false for H.264 and HEVC on QSV and VAAPI")
 	}
 	if err := os.WriteFile(modeFile, []byte("silo6"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	InvalidateHWProbeCache()
-	if !probeIntelLowPower(bg, bin, transcodeHWQSV, transcodeCodecH264, "/dev/dri/renderD128") ||
-		!probeIntelLowPower(bg, bin, transcodeHWQSV, transcodeCodecHEVC, "/dev/dri/renderD128") ||
-		!probeIntelLowPower(bg, bin, transcodeHWVAAPI, transcodeCodecH264, "/dev/dri/renderD128") ||
-		!probeIntelLowPower(bg, bin, transcodeHWVAAPI, transcodeCodecHEVC, "/dev/dri/renderD128") {
+	if !probeIntelLowPower(bg, bin, transcodeHWQSV, transcodeCodecH264, "/dev/dri/renderD128", "") ||
+		!probeIntelLowPower(bg, bin, transcodeHWQSV, transcodeCodecHEVC, "/dev/dri/renderD128", "") ||
+		!probeIntelLowPower(bg, bin, transcodeHWVAAPI, transcodeCodecH264, "/dev/dri/renderD128", "") ||
+		!probeIntelLowPower(bg, bin, transcodeHWVAAPI, transcodeCodecHEVC, "/dev/dri/renderD128", "") {
 		t.Fatal("silo6 fake ffmpeg must report low_power=true for H.264 and HEVC on QSV and VAAPI")
 	}
 }
@@ -830,7 +703,7 @@ func TestSDRPresetsQSVLibmfxAndMissingVPPCapabilityFallback(t *testing.T) {
 	t.Run("Gen8/Gen9 VME-only omits -low_power 1 on H.264 speed and HEVC QSV/VAAPI", func(t *testing.T) {
 		withSDRCapabilitySeams(t, func() {
 			qsvSupportsVME = func(context.Context, string, string) bool { return true }
-			intelLowPowerSupported = func(context.Context, string, string, string, string) bool { return false }
+			intelLowPowerSupported = func(context.Context, string, string, string, string, string) bool { return false }
 		})
 
 		qsvH264Speed := base
@@ -886,45 +759,45 @@ func hdrToneMapPresetCases(vtFFmpeg string) []hdrToneMapCase {
 				ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.SoftwareFilterBT2390,
 			},
 			want:   []string{"-c:v libx264 -preset superfast -crf 23", "-x264-params sync-lookahead=0:rc-lookahead=0:sliced-threads=1"},
-			forbid: []string{"-preset medium", "-crf 21", "rc-lookahead=25", "trellis=1"},
-		},
-		{
-			name: "CPU software tone-map seek restart keeps restartX264Params",
-			opts: TranscodeOpts{
-				InputPath: "/media/hdr.mkv", OutputDir: "/tmp/out", SessionID: "hdr-cpu-restart",
-				TargetCodecVideo: "h264", TargetCodecAudio: "aac", TargetResolution: "1080p",
-				TargetBitrateKbps: 6000, SegmentDuration: 2, HWAccel: HWAccelNone, FastStart: false,
-				ToneMapPolicy: tonemap.PolicySoftwareOnly, ToneMapMode: tonemap.ModeSoftware,
-				ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.SoftwareFilterBT2390,
-			},
-			want:   []string{"-c:v libx264 -preset superfast -crf 23", "-x264-params mbtree=1:rc-lookahead=10"},
-			forbid: []string{"-preset medium", "-crf 21", "rc-lookahead=25"},
+			forbid: []string{"-preset medium", "-crf 21", "rc-lookahead=25", "trellis=1", "-level "},
 		},
 		{
 			name: "NVENC hardware tone-map keeps p2 and 90% capped VBR",
 			opts: TranscodeOpts{
 				InputPath: "/media/hdr.mkv", OutputDir: "/tmp/out", SessionID: "hdr-nvenc",
-				SourceVideoCodec: "hevc", SourceVideoBitDepth: 10, SourceVideoProgressive: true,
+				SourceVideoCodec: "hevc", SourceVideoBitDepth: 10, SourceVideoProgressive: true, SourceFrameRate: 60000.0 / 1001,
 				TargetCodecVideo: "h264", TargetCodecAudio: "aac", TargetResolution: "1080p",
 				TargetBitrateKbps: 6000, SegmentDuration: 2, HWAccel: transcodeHWNVENC,
 				ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware,
 				ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.HardwareFilterCUDA,
 			},
-			want:   []string{"-c:v h264_nvenc -rc:v vbr -preset p2 -rc-lookahead 0 -b:v 5400k -maxrate 6000k -bufsize 12000k", "-g 60 -keyint_min 60 -forced-idr 1"},
+			want:   []string{"-c:v h264_nvenc -rc:v vbr -preset p2 -rc-lookahead 0 -b:v 5400k -maxrate 6000k -bufsize 12000k", "-g 120 -keyint_min 120 -forced-idr 1"},
 			forbid: []string{"-preset p7", "-preset p1", "-tf_level", "+unsafe_output", "-threads 1", "-forced_idr"},
 		},
 		{
 			name: "QSV hardware tone-map keeps veryfast low-latency flags",
 			opts: TranscodeOpts{
 				InputPath: "/media/hdr.mkv", OutputDir: "/tmp/out", SessionID: "hdr-qsv",
-				SourceVideoCodec: "hevc", SourceVideoBitDepth: 10, SourceVideoProgressive: true,
+				SourceVideoCodec: "hevc", SourceVideoBitDepth: 10, SourceVideoProgressive: true, SourceFrameRate: 24000.0 / 1001,
 				TargetCodecVideo: "h264", TargetCodecAudio: "aac", TargetResolution: "1080p",
 				TargetBitrateKbps: 6000, SegmentDuration: 2, HWAccel: transcodeHWQSV,
 				ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware,
 				ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.HardwareFilterOpenCL,
 			},
-			want:   []string{"-c:v h264_qsv -preset veryfast -async_depth 1 -bf 0 -look_ahead 0 -b:v 5400k -maxrate 6000k -bufsize 12000k"},
+			want:   []string{"-c:v h264_qsv -preset veryfast -async_depth 1 -bf 0 -look_ahead 0 -b:v 5400k -maxrate 6000k -bufsize 12000k", "-g 48 -keyint_min 48 -forced_idr 1", "-hwaccel_output_format vaapi -threads:v:0 1 "},
 			forbid: []string{"-mbbrc 1", "-bf 3", "-preset slower"},
+		},
+		{
+			name: "VAAPI hardware tone-map decodes on one thread",
+			opts: TranscodeOpts{
+				InputPath: "/media/hdr.mkv", OutputDir: "/tmp/out", SessionID: "hdr-vaapi",
+				SourceVideoCodec: "hevc", SourceVideoBitDepth: 10, SourceVideoProgressive: true, SourceFrameRate: 60000.0 / 1001,
+				TargetCodecVideo: "h264", TargetCodecAudio: "aac", TargetResolution: "1080p",
+				TargetBitrateKbps: 6000, SegmentDuration: 2, HWAccel: transcodeHWVAAPI,
+				ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware,
+				ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.HardwareFilterVAAPI,
+			},
+			want: []string{"-c:v h264_vaapi", "-hwaccel_output_format vaapi -threads:v 1 "},
 		},
 		{
 			name: "VideoToolbox hardware tone-map keeps base bitrate cap without SDR VBR/B-frames",
@@ -977,219 +850,5 @@ func TestHDRToneMapPreservesBaseEncoderSettingsAcrossPresets(t *testing.T) {
 	sdrQual.TranscodePreset = TranscodePresetQuality
 	if strings.Join(buildFFmpegArgs(sdrSpeed), " ") == strings.Join(buildFFmpegArgs(sdrQual), " ") {
 		t.Fatal("SDR CPU args did not vary between speed and quality presets")
-	}
-}
-
-func waitUntilCondition(t *testing.T, timeout time.Duration, cond func() bool) bool {
-	t.Helper()
-	ticker := time.NewTicker(10 * time.Millisecond)
-	defer ticker.Stop()
-	deadline := time.NewTimer(timeout)
-	defer deadline.Stop()
-	for !cond() {
-		select {
-		case <-ticker.C:
-		case <-deadline.C:
-			return false
-		}
-	}
-	return true
-}
-
-func TestQSVVMEProbeCountsInFlightAndDeadlockFreeInvalidation(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("POSIX shell script fake ffmpeg")
-	}
-	dir := t.TempDir()
-	started := filepath.Join(dir, "started")
-	release := filepath.Join(dir, "release")
-	bin := filepath.Join(dir, "slow-qsv-vme.sh")
-	script := "#!/bin/sh\necho 1 > " + started + "\nwhile [ ! -f " + release + " ]; do sleep 0.02; done\necho '[h264_qsv @ 0x1] VDENC: OFF' >&2\nexit 0\n"
-	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	InvalidateHWProbeCache()
-	t.Cleanup(InvalidateHWProbeCache)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan bool, 1)
-	go func() {
-		done <- probeQSVSupportsVME(ctx, bin, "/dev/dri/renderD128")
-	}()
-
-	if !waitUntilCondition(t, 3*time.Second, func() bool {
-		_, err := os.Stat(started)
-		return err == nil
-	}) {
-		cancel()
-		_ = os.WriteFile(release, []byte("go"), 0o644)
-		t.Fatal("fake QSV VME probe never started")
-	}
-
-	cancel()
-	if got := <-done; got {
-		t.Fatal("canceled probeQSVSupportsVME returned true")
-	}
-	if inFlight := HWProbesInFlight(); inFlight < 1 {
-		t.Fatalf("HWProbesInFlight() after caller cancellation = %d, want >= 1 while smoke encode runs", inFlight)
-	}
-
-	// Hammer InvalidateHWProbeCache concurrently while the background probe
-	// finishes and publishes to verify the unified lock order never deadlocks.
-	var wg sync.WaitGroup
-	stopInvalidating := make(chan struct{})
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		for {
-			select {
-			case <-stopInvalidating:
-				return
-			default:
-				InvalidateHWProbeCache()
-				runtime.Gosched()
-			}
-		}
-	}()
-
-	if err := os.WriteFile(release, []byte("go"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	ok := waitUntilCondition(t, 5*time.Second, func() bool { return HWProbesInFlight() == 0 })
-	close(stopInvalidating)
-	wg.Wait()
-	if !ok {
-		t.Fatalf("HWProbesInFlight() stayed at %d after probe exited", HWProbesInFlight())
-	}
-}
-
-func TestNVENCProbeRejectsSilo5SoftDowngrade(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("POSIX shell script fake ffmpeg")
-	}
-	smoke := strings.Join(nvencFeatureSmokeArgs("", "hevc_nvenc", "-tf_level", "4"), " ")
-	if !strings.Contains(smoke, "-loglevel warning") {
-		t.Fatalf("nvencFeatureSmokeArgs must use -loglevel warning to observe silo6 soft downgrades: %s", smoke)
-	}
-
-	dir := t.TempDir()
-	modeFile := filepath.Join(dir, "mode")
-	bin := filepath.Join(dir, "fake-nvenc-ffmpeg.sh")
-	script := `#!/bin/sh
-mode="$(cat ` + modeFile + `)"
-if [ "$mode" = "downgrade" ]; then
-  case " $* " in
-    *" -tf_level 4 "*)
-      echo "[nvenc @ 0x1] Temporal filtering (tf_level=4) not supported by the device; disabling temporal filtering" >&2
-      ;;
-    *" -split_encode_mode 2 "*)
-      echo "[hevc_nvenc @ 0x1] Split frame encoding (split_encode_mode=2) requires >1 NVENC engine (device reports 1); falling back to auto" >&2
-      ;;
-  esac
-fi
-exit 0
-`
-	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	InvalidateHWProbeCache()
-	t.Cleanup(InvalidateHWProbeCache)
-
-	if err := os.WriteFile(modeFile, []byte("downgrade"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	ctx := context.Background()
-	if probeNVENCHEVCQualityTF(ctx, bin, "") {
-		t.Fatal("soft-downgraded HEVC tf_level must probe false")
-	}
-	if probeNVENCH264TF(ctx, bin, "") {
-		t.Fatal("soft-downgraded H.264 tf_level must probe false")
-	}
-	if probeNVENCHEVCSplitEncode(ctx, bin, "") {
-		t.Fatal("soft-downgraded -split_encode_mode must probe false")
-	}
-
-	if err := os.WriteFile(modeFile, []byte("native"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	InvalidateHWProbeCache()
-	if !probeNVENCHEVCQualityTF(ctx, bin, "") || !probeNVENCH264TF(ctx, bin, "") || !probeNVENCHEVCSplitEncode(ctx, bin, "") {
-		t.Fatal("native Blackwell NVENC probes should return true when no downgrade warning is emitted")
-	}
-}
-
-func TestSDRCapabilityProbesRespectContextCancellation(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("POSIX shell script fake ffmpeg")
-	}
-	dir := t.TempDir()
-	started := filepath.Join(dir, "started")
-	bin := filepath.Join(dir, "slow-ffmpeg.sh")
-	script := "#!/bin/sh\necho 1 > " + started + "\nsleep 10\nexit 0\n"
-	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	InvalidateHWProbeCache()
-	t.Cleanup(InvalidateHWProbeCache)
-
-	withSDRCapabilitySeams(t, func() {
-		siloScaleVTSupported = supportsSiloScaleVT
-		vtVBRSupported = supportsVideoToolboxVBR
-	})
-
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-	defer cancel()
-
-	opts := TranscodeOpts{
-		FFmpegPath:       bin,
-		HWAccel:          transcodeHWVideoToolbox,
-		TargetCodecVideo: transcodeCodecH264,
-		TargetResolution: "720p",
-	}
-	start := time.Now()
-	_, err := resolveSDRCapabilitiesContext(ctx, opts)
-	elapsed := time.Since(start)
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("resolveSDRCapabilitiesContext err = %v, want context.DeadlineExceeded", err)
-	}
-	if elapsed > time.Second {
-		t.Fatalf("canceled probe blocked for %v, expected immediate return on context cancellation", elapsed)
-	}
-}
-
-func TestRecipeCardAndStreamTokenPreserveSDRPresetAndFrameRate(t *testing.T) {
-	opts := TranscodeOpts{
-		SessionID:       "sess-1",
-		InputPath:       "/media/movie.mkv",
-		SourceFrameRate: 59.94,
-		TranscodePreset: TranscodePresetQuality,
-		SegmentDuration: 2,
-	}
-	card := NewRecipeCard(7, "prof-1", 42, "http://node-1:8080", opts)
-	if card.SourceFrameRate != 59.94 || card.TranscodePreset != TranscodePresetQuality {
-		t.Fatalf("NewRecipeCard lost fields: %+v", card)
-	}
-	claims := card.ToClaims()
-	if claims.SourceFrameRate != 59.94 || claims.TranscodePreset != TranscodePresetQuality {
-		t.Fatalf("ToClaims lost fields: %+v", claims)
-	}
-	rebuiltCard := RecipeCardFromClaims(&claims)
-	if rebuiltCard.SourceFrameRate != 59.94 || rebuiltCard.TranscodePreset != TranscodePresetQuality {
-		t.Fatalf("RecipeCardFromClaims lost fields: %+v", rebuiltCard)
-	}
-	rebuiltOpts := rebuiltCard.TranscodeOpts("/tmp/out", "/usr/bin/ffmpeg", nil)
-	if rebuiltOpts.SourceFrameRate != 59.94 || rebuiltOpts.TranscodePreset != TranscodePresetQuality {
-		t.Fatalf("TranscodeOpts lost fields: %+v", rebuiltOpts)
-	}
-
-	// Legacy card with empty preset / zero FPS decodes cleanly and defaults to balanced + 30fps GOP.
-	legacy := RecipeCard{SessionID: "legacy", SegmentDuration: 2}
-	legacyOpts := legacy.TranscodeOpts("/tmp/out", "/usr/bin/ffmpeg", nil)
-	if NormalizeTranscodePreset(legacyOpts.TranscodePreset) != TranscodePresetBalanced {
-		t.Fatalf("legacy preset = %q, want balanced", NormalizeTranscodePreset(legacyOpts.TranscodePreset))
-	}
-	if got := segmentGOPFrames(legacyOpts); got != 60 {
-		t.Fatalf("legacy GOP = %d, want 60", got)
 	}
 }

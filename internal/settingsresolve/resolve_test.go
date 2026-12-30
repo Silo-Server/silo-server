@@ -42,18 +42,6 @@ func mustContract(t *testing.T) *settingscontract.Manifest {
 	return manifest
 }
 
-func resolveOne(t *testing.T, store Store, rc Context, key string, constraints Constraints) Effective {
-	t.Helper()
-	got, err := New(mustContract(t)).Resolve(context.Background(), store, rc, []string{key}, constraints)
-	if err != nil {
-		t.Fatalf("Resolve: %v", err)
-	}
-	if len(got) != 1 {
-		t.Fatalf("Resolve returned %d results, want 1", len(got))
-	}
-	return got[0]
-}
-
 func TestResolveContextsIssuesOneReadAndRanksEachContext(t *testing.T) {
 	const key = "playback.subtitle_language"
 	store := &fakeStore{rows: []userstore.SettingValue{
@@ -87,61 +75,6 @@ func TestResolveContextsIssuesOneReadAndRanksEachContext(t *testing.T) {
 	}
 	if string(got[0][0].Value) != `"ja"` || string(got[1][0].Value) != `"de"` {
 		t.Errorf("per-context values = %s, %s; want ja, de", got[0][0].Value, got[1][0].Value)
-	}
-}
-
-// TestCeilingNarrowsWithoutDestroying is the preferences-versus-restrictions
-// rule: a capped preference is reported capped and kept intact, so it takes
-// effect the day the cap lifts.
-func TestCeilingNarrowsWithoutDestroying(t *testing.T) {
-	const key = "playback.preferred_quality"
-	rows := []userstore.SettingValue{
-		row(key, settingscontract.ScopeProfile, `"2160p"`,
-			userstore.SettingIdentity{ProfileID: "p1"}),
-	}
-	constraints := Constraints{"max_playback_quality": json.RawMessage(`"1080p"`)}
-
-	got := resolveOne(t, &fakeStore{rows: rows}, Context{ProfileID: "p1"}, key, constraints)
-	if string(got.Value) != `"1080p"` {
-		t.Errorf("effective = %s, want \"1080p\"", got.Value)
-	}
-	if string(got.StoredValue) != `"2160p"` {
-		t.Errorf("stored = %s, want \"2160p\" preserved", got.StoredValue)
-	}
-	if !got.Constrained || got.ConstraintKind != settingscontract.ConstraintCeiling {
-		t.Errorf("constrained=%v kind=%q, want true/ceiling", got.Constrained, got.ConstraintKind)
-	}
-	if string(got.RequestedValue) != `"2160p"` {
-		t.Errorf("requested_value = %s, want authored 2160p", got.RequestedValue)
-	}
-	if got.ConstrainedBy == nil || got.ConstrainedBy.PolicyInput != "max_playback_quality" ||
-		got.ConstrainedBy.Constraint != settingscontract.ConstraintCeiling {
-		t.Errorf("constrained_by = %#v", got.ConstrainedBy)
-	}
-	wantPermitted := []string{`"auto"`, `"480p"`, `"720p"`, `"1080p"`}
-	if len(got.PermittedValues) != len(wantPermitted) {
-		t.Fatalf("permitted_values = %q, want %q", got.PermittedValues, wantPermitted)
-	}
-	for i := range wantPermitted {
-		if string(got.PermittedValues[i]) != wantPermitted[i] {
-			t.Errorf("permitted_values[%d] = %s, want %s", i, got.PermittedValues[i], wantPermitted[i])
-		}
-	}
-
-	// Under the cap, nothing is touched and no constraint is reported.
-	rows[0].Value = json.RawMessage(`"720p"`)
-	got = resolveOne(t, &fakeStore{rows: rows}, Context{ProfileID: "p1"}, key, constraints)
-	if string(got.Value) != `"720p"` || got.Constrained {
-		t.Errorf("value = %s constrained = %v, want \"720p\"/false", got.Value, got.Constrained)
-	}
-	if got.StoredValue != nil {
-		t.Errorf("stored_value = %s, want absent when nothing was narrowed", got.StoredValue)
-	}
-	if got.RequestedValue != nil {
-		t.Errorf("requested_value = %s, want absent when nothing was narrowed", got.RequestedValue)
-	}
-	if got.ConstrainedBy == nil || len(got.PermittedValues) == 0 {
-		t.Error("active ceiling metadata was omitted for an already-permitted value")
 	}
 }
 

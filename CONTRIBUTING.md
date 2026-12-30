@@ -180,9 +180,9 @@ Keep the tests you add cheap:
   nothing else can show, and only once per behavior.
 - A test that needs Postgres runs in CI only when a CI list or job selects it
   (see [Validate your change](#validate-your-change)). Name a new one in
-  `scripts/ci/db-contracts.txt`, or `scripts/ci/db-pins.txt` for a query
-  budget, in the same change, or don't write it. No CI job has Redis, so don't
-  add tests that need a live Redis.
+  its package's file under [`scripts/ci/db-contracts/`](scripts/ci/db-contracts/README.md),
+  or `scripts/ci/db-pins.txt` for a query budget, in the same change, or don't
+  write it. No CI job has Redis, so don't add tests that need a live Redis.
 
 When a change makes a test redundant, delete it in the same change. Reviewers,
 human or agent, should ask for a test only when its absence lets a regression
@@ -206,7 +206,7 @@ migrations, and repository layout, including how to iterate against
 While iterating, run the focused tests for what you touched:
 
 ```sh
-go test ./internal/<package>/...
+go test -trimpath -count=1 ./internal/<package>/...
 cd web && pnpm exec vitest run path/to/changed.test.tsx
 ```
 
@@ -219,12 +219,11 @@ pull request take effect only after it merges.
 ```sh
 # Go
 make embed-stub
-go build ./...
+go build -trimpath ./...              # shares compiled packages with make and other worktrees
 gofmt -l .                      # must print nothing
 go mod tidy -diff               # must print nothing
-go vet ./...
+go vet -trimpath ./...
 make lint-changed                   # BASE_REF=origin/<pr-base> when not main
-make lint-router-recovery
 make test-go
 
 # Web
@@ -246,15 +245,16 @@ make verify-apiv2-openapi
 make verify-apiv2-web-types
 make verify-apiv2-contract          # BASE_REF=origin/<pr-base> when not main
 make verify-apiv2-fixtures
-go test -count=1 -run '^TestCommittedArtifactMatchesRouter$' ./internal/apiv2/
+go test -trimpath -count=1 -run '^TestCommittedArtifactMatchesRouter$' ./internal/apiv2/
+make verify-darwin-node             # type-checks the macOS node
 make verify-local-paths
 make verify-case-collisions
-make verify-actionlint              # actionlint 1.7.12
-make verify-shellcheck              # ShellCheck 0.11.0
-make verify-size-ratchet            # BASE_REF=origin/<pr-base> when not main
+make verify-actionlint              # actionlint 1.7.12, when workflows change
+make verify-shellcheck              # ShellCheck 0.11.0, when shell scripts change
+python3 .github/actions/ci-tools/test_ci_tools.py   # when CI tools change
 make verify-bidi
 make verify-migrations              # BASE_REF=origin/<pr-base> when not main
-make verify-prometheus-rules
+make verify-prometheus-rules        # when deploy/observability changes
 ```
 
 The Web lint gate uses ESLint's bulk suppressions for existing findings.
@@ -272,47 +272,53 @@ canceled, missing, or unexpectedly skipped work; only jobs excluded by the
 selection may skip. Selection tools come from the trusted reusable workflow's
 main branch.
 
-`Go test` splits the Go suite across six shards (`internal/apiv2` split across
-two shards alongside `cmd/silo` and the other `apiv2`-importing packages,
-`internal/api/handlers`, `internal/playback`/`internal/transcodenode`/`internal/auth`,
-dependency and subprocess checks plus the remaining uncached packages and
-`queryattr -race`, and the rest of the repository), which own the spec and
-fixture assertions. `Go vet` splits Linux vet across four shards alongside
-`Go vet-darwin` and `Go contracts`; `Go lint` shards changed-line and full-tree
-linting across five shards alongside `Go router`, which also checks module
-tidiness, fork pins, and `gofmt`. Router recovery checks the whole tree. The
-contract job checks generated artifacts and API compatibility with
-`CONTRACT_GO_TESTS=0` to avoid repeating the suite's assertions. Local verify
-targets remain complete by default. Scheduled runs and pushes to `main` also
-run `Go govulncheck`. Seven runners share `Web test` on all runs. On pull
-requests, scheduled runs and manual runs, web lint and formatting run alongside
-the build. On pushes, the same job checks and uploads the frontend so retrying a
-failed check also produces a fresh bundle for the image build.
+Every job has to catch something no other job catches. Runners are shared by all
+open pull requests, so a job costs queue time as well as its own minutes. Add a
+step to an existing job before you add a job, and run a check only when its
+inputs change.
 
-`Go integration` runs its race tests against a PostgreSQL 17 database
-for the Watch Party, history import, and marker claim migration tests, and a
-migrated pgvector database for the tests that need the full schema. Each
-`Go DB pins` shard and `Go DB external auth` start their own pgvector database.
+- `Go test` has six shards: the packages that import `internal/apiv2`,
+  `internal/apiv2` itself, and the rest split four ways. Each shard compiles its
+  packages once, runs all their tests without a database, then runs the listed
+  tests that need Postgres. Shard 1 also has FFmpeg and runs the live TV tests in
+  [ffmpeg-tests.txt](scripts/ci/ffmpeg-tests.txt); other tests that need FFmpeg
+  skip in CI. Shard 3 runs live TV's `hub` and `session` tests with `-race`.
+- `Go lint` reports findings on changed lines, so it analyzes only the packages
+  with changed Go files. It includes `go vet`; `go test` runs a subset of vet.
+- `Go contracts` checks generated artifacts, API compatibility, migrations,
+  module tidiness, fork pins and `gofmt`. It passes `CONTRACT_GO_TESTS=0` to
+  avoid repeating the suite's assertions. It also type-checks the macOS node, which
+  Linux never compiles.
+- `Web` lints, typechecks and builds in one job. `Web test` splits the suite over
+  two runners.
+- `Repository checks` needs no toolchain and runs on every pull request.
+
+A daily [security audit](.github/workflows/security-audit.yml) runs govulncheck
+and `pnpm audit`, because advisories appear without a commit.
 
 Touching `internal/apiv2` registrations? Run
 `make apiv2-openapi apiv2-fixtures apiv2-web-types` and commit what they write;
 the gates above fail when the artifact, the fixture tree, or the web types are
 stale.
 
-`make test-go` has no database, so every DB-backed test in it skips. The
-`Go DB pins` jobs read both [query budgets](scripts/ci/db-pins.txt) and
-[database contracts](scripts/ci/db-contracts.txt). Twelve runners share the
-work: shard 1 runs the `internal/apiv2`-dependent packages, and shards 2
-through 12 balance the remaining packages while only splitting the largest
-packages (`backup` and `catalog`). Each package compiles once per shard and
-runs its tests against cloned copies of the migrated database.
-Run `make test-db-pins` for both lists locally or add `DB_PINS_SHARD=1/12`
-through `DB_PINS_SHARD=12/12` to reproduce one shard. A missing, skipped or failing
-test in either list fails the job. A test that pins a statement count or query plan
-belongs in the budget list, added in the same change. Run this target when you
-change database or query code or add a pin. It needs a disposable, migrated
-database that nothing else is connected to (`go run ./scripts/ci/dbpins -shared`
-runs against it directly instead); with the PostgreSQL service from
+CI compiles this repository's own packages without optimization
+(`.github/actions/setup-go`), because its Go jobs spend far longer compiling than
+running tests. The image build still optimizes the binary it ships.
+
+`make test-go` skips every DB-backed test unless `SILO_TEST_DATABASE_URL` is set.
+The `Go test` jobs also run the tests listed in
+[query budgets](scripts/ci/db-pins.txt) and
+[database contracts](scripts/ci/db-contracts/README.md), each package against its own
+copy of the migrated database. A missing, skipped or failing test in either list
+fails the job. A test that pins a statement count or query plan belongs in the
+budget list, added in the same change.
+
+Run `make test-db-pins` for both lists when you change database or query code or
+add a pin, or `make test-shard TEST_SHARD=1/6` through `TEST_SHARD=6/6` to
+reproduce one CI job. Both copy a disposable, migrated database, so nothing else
+may be connected to it. To run the lists without copying, use
+`go run ./scripts/ci/dbpins -shared -list scripts/ci/db-pins.txt -list scripts/ci/db-contracts.txt -list scripts/ci/db-contracts`.
+With the PostgreSQL service from
 [DEVELOPMENT.md](DEVELOPMENT.md#local-development)
 running under the Compose defaults:
 
@@ -327,28 +333,19 @@ make test-db-pins
 When retiring a duplicate test, name the surviving test that exercises the
 production behavior. Preserve unique assertions there before deleting the
 duplicate. If that keeper needs Postgres, it must run in CI: query budgets
-belong in `scripts/ci/db-pins.txt`; other database contracts belong in
-`scripts/ci/db-contracts.txt`. `make test-db-pins` is the CI entry point for both
-lists. To run only the database contracts, use `make test-db-contracts` against
-the same disposable, migrated database.
+belong in `scripts/ci/db-pins.txt`; other database contracts belong in their
+package's file under `scripts/ci/db-contracts/`. To run only the database contracts, use
+`make test-db-contracts` against the same disposable, migrated database.
 
 `make lint` runs `golangci-lint` over the whole tree and reports inherited
 findings the repository does not pass yet; CI only gates the lines your branch
-changed. `make lint-changed` checks exactly those lines, and it usually
-analyses only the packages your branch touched, so it takes seconds where a
-cold run over `./...` takes minutes of every core. A branch that deletes or
-renames a file in a Go package, or touches shared Go inputs such as `go.mod`,
-`go.sum`, the `Makefile`, a workflow, or the lint config, gets a full-tree
-analysis instead. Do not add to the inherited findings.
+changed. `make lint-changed` checks exactly those lines and analyzes only the
+packages they are in, so it takes seconds where a cold run over `./...` takes
+minutes of every core. Do not add to the inherited findings.
 Never pass `--allow-parallel-runners`: concurrent runs queue behind one
 another on purpose.
 
-Format files as touched with gofmt/goimports. `make verify-size-ratchet` fails
-when a Go file crosses 1,000 lines, a Go test file crosses 2,000 lines, or a
-TS/TSX file crosses 800 lines compared with the base revision. Generated files
-are excluded; files already over their limit at the base do not fail this check.
-The changed-line lint gate also checks function length, cyclomatic complexity,
-and nesting with funlen, gocyclo, and nestif. Test synchronization waits on
+Format files as touched with gofmt/goimports. Test synchronization waits on
 observable state; timing tests explain `//nolint:forbidigo // <reason>` exceptions.
 
 Summarize the relevant commands and results in the pull request. Name required

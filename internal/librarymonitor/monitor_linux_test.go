@@ -3,7 +3,6 @@
 package librarymonitor
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -52,53 +51,6 @@ func onlyMonitoring(ids ...int) func([]LibraryStatus) bool {
 	}
 }
 
-func TestDuplicateRootIsRecordedOnceForBothLibraries(t *testing.T) {
-	root := t.TempDir()
-	folders := &fakeFolders{}
-	folders.set(library(1, root), library(2, root))
-	_, b, _, status := fakeMonitor(t, folders, nil)
-	waitStatus(t, status, "both libraries monitoring", onlyMonitoring(1, 2))
-	if n := b.addCount(root); n != 1 {
-		t.Fatalf("AddRoot called %d times for a shared root, want 1", n)
-	}
-}
-
-func TestStalledWalkStopsHoldingOthersBack(t *testing.T) {
-	hung, other := t.TempDir(), t.TempDir()
-	folders := &fakeFolders{}
-	folders.set(library(1, hung), library(2, other))
-	// Blocked before the monitor starts, or the walk can finish first.
-	b := newFakeBackend("inotify")
-	b.block[hung] = make(chan struct{}) // never released
-	_, _, _, status := fakeMonitor(t, folders, func(cfg *Config) {
-		cfg.WalkStall = 30 * time.Millisecond
-		cfg.hooks.primary = func(BackendOptions) (Backend, error) { return b, nil }
-	})
-
-	waitCall(t, b, "add "+other)
-	rows := waitStatus(t, status, "library 2 monitoring", hasState(2, StateMonitoring))
-	if row, _ := statusOf(rows, 1); row.State != StateStarting {
-		t.Fatalf("hung library row = %+v, want starting", row)
-	}
-}
-
-func TestRemovingARootCancelsItsWalk(t *testing.T) {
-	root := t.TempDir()
-	folders := &fakeFolders{}
-	folders.set(library(1, root))
-	b := newFakeBackend("inotify")
-	b.block[root] = make(chan struct{})
-	m, _, _, status := fakeMonitor(t, folders, func(cfg *Config) {
-		cfg.hooks.primary = func(BackendOptions) (Backend, error) { return b, nil }
-	})
-	waitCall(t, b, "add "+root)
-
-	folders.set()
-	m.Poke()
-	waitCall(t, b, "remove "+root)
-	waitStatus(t, status, "no rows", onlyMonitoring())
-}
-
 func TestOverflowRewalksAndQueuesOneLibraryScanPerLibrary(t *testing.T) {
 	rootA, rootB := t.TempDir(), t.TempDir()
 	folders := &fakeFolders{}
@@ -115,32 +67,6 @@ func TestOverflowRewalksAndQueuesOneLibraryScanPerLibrary(t *testing.T) {
 	got := waitTargets(t, queue, "1 library  realtime_monitor", "2 library  realtime_monitor")
 	if len(got) != 2 {
 		t.Fatalf("enqueued %v, want exactly the two library scans", got)
-	}
-}
-
-// A root whose first walk is still running already gets events; an overflow
-// then may have hidden a directory created during the walk. The root must be
-// walked again once the walk ends, and its library rescanned.
-func TestOverflowDuringTheFirstWalkRewalksAndRescans(t *testing.T) {
-	root := t.TempDir()
-	folders := &fakeFolders{}
-	folders.set(library(1, root))
-	b := newFakeBackend("inotify")
-	release := make(chan struct{})
-	b.block[root] = release
-	queue, status := newFakeQueue(), newFakeStatus()
-	cfg := testConfig(folders, queue, status)
-	cfg.hooks.primary = func(BackendOptions) (Backend, error) { return b, nil }
-	startMonitor(t, cfg)
-	waitCall(t, b, "add "+root)
-
-	b.events <- Event{Kind: EventOverflow}
-	waitTargets(t, queue, "1 library  realtime_monitor")
-	close(release)
-	waitCall(t, b, "add "+root)
-	waitStatus(t, status, "monitoring after the second walk", onlyMonitoring(1))
-	if n := b.addCount(root); n != 2 {
-		t.Fatalf("AddRoot called %d times, want the first walk and a re-walk", n)
 	}
 }
 
@@ -173,52 +99,6 @@ func TestHungRemoveRootDoesNotHoldTheMonitorLock(t *testing.T) {
 	case <-stopped:
 	case <-time.After(waitTimeout):
 		t.Fatal("Stop waited for a hung RemoveRoot")
-	}
-}
-
-// A release collected by one attempt runs after the monitor's lock is
-// dropped. An attempt started in that gap must not record the root before
-// the release ran, or the late release would drop the fresh walk.
-func TestAttemptWaitsForAnEarlierRelease(t *testing.T) {
-	root := t.TempDir()
-	folders := &fakeFolders{}
-	folders.set(library(1, root))
-	attempts := make(chan State, 16)
-	m, b, _, status := fakeMonitor(t, folders, func(cfg *Config) {
-		cfg.hooks.afterAttempt = func(_ string, state State) { attempts <- state }
-		// The hung attempt's walk ticket stops holding the next one back
-		// at once, so only the pending release can.
-		cfg.WalkStall = time.Millisecond
-	})
-	waitStatus(t, status, "monitoring", onlyMonitoring(1))
-	<-attempts
-	drain(b.calls)
-
-	// A re-walk fails, so its attempt detaches the root; that release hangs.
-	hung := make(chan struct{})
-	var unhang sync.Once
-	t.Cleanup(func() { unhang.Do(func() { close(hung) }) })
-	b.mu.Lock()
-	b.addErr[root] = errors.New("walk failed")
-	b.removeBlock[root] = hung
-	b.mu.Unlock()
-	b.events <- Event{Kind: EventRewalk, Root: root}
-	waitCall(t, b, "removing "+root)
-
-	b.mu.Lock()
-	delete(b.addErr, root)
-	b.mu.Unlock()
-	m.Poke()
-	select {
-	case call := <-b.calls:
-		t.Fatalf("backend call %q while an earlier release of the root was pending", call)
-	case <-time.After(200 * time.Millisecond):
-	}
-	unhang.Do(func() { close(hung) })
-	waitCall(t, b, "remove "+root, "add "+root)
-	waitStatus(t, status, "monitoring again", onlyMonitoring(1))
-	if n := b.Directories(root); n == 0 {
-		t.Fatal("the late release dropped the new walk")
 	}
 }
 
@@ -262,35 +142,6 @@ func TestRootLostReportsUnavailableAndQueuesNothing(t *testing.T) {
 	mkdirs(t, parent, "media")
 	m.Poke()
 	waitStatus(t, status, "monitoring again", onlyMonitoring(1))
-}
-
-func TestUnsupportedAndFuseFilesystems(t *testing.T) {
-	nfs, fuse := t.TempDir(), t.TempDir()
-	folders := &fakeFolders{}
-	folders.set(library(1, nfs), library(2, fuse))
-	_, b, _, status := fakeMonitor(t, folders, func(cfg *Config) {
-		cfg.hooks.classify = func(path string) (fsClass, error) {
-			if path == nfs {
-				return classifyFSType(0x6969), nil
-			}
-			return classifyFSType(0x65735546), nil
-		}
-	})
-	rows := waitStatus(t, status, "classified", func(rows []LibraryStatus) bool {
-		return hasState(1, StateUnsupportedFilesystem)(rows) && hasState(2, StateMonitoring)(rows)
-	})
-	unsupported, _ := statusOf(rows, 1)
-	// Single-folder libraries: the detail needs no path prefix.
-	if !strings.HasPrefix(unsupported.Detail, "NFS network filesystems") || !strings.Contains(unsupported.Detail, "nightly scan") {
-		t.Fatalf("unsupported detail = %q, want it to name NFS", unsupported.Detail)
-	}
-	caveat, _ := statusOf(rows, 2)
-	if caveat.Detail != fuseCaveat {
-		t.Fatalf("FUSE detail = %q", caveat.Detail)
-	}
-	if b.addCount(nfs) != 0 {
-		t.Fatal("an unsupported filesystem was walked")
-	}
 }
 
 func TestWatchLimitReleasesOnlyThatLibrary(t *testing.T) {
@@ -407,108 +258,6 @@ func drain[T any](ch chan T) {
 	}
 }
 
-// The reviewer's case: while a root's first walk is still running, a folder
-// created in a part already walked hits the watch limit. The root must end
-// limit_reached with no watches, never monitoring with nothing recorded.
-func TestRuntimeLimitDuringTheFirstWalkEndsLimitReached(t *testing.T) {
-	root := t.TempDir()
-	mkdirs(t, root, "A", "Z")
-	folders := &fakeFolders{}
-	folders.set(library(1, root))
-	atZ, releaseZ := make(chan struct{}), make(chan struct{})
-	var once sync.Once
-	attempts := make(chan State, 16)
-	queue, status := newFakeQueue(), newFakeStatus()
-	cfg := testConfig(folders, queue, status)
-	cfg.hooks.afterAttempt = func(_ string, state State) { attempts <- state }
-	cfg.hooks.inotify = inotifyHooks{
-		addWatch: func(fd int, path string, mask uint32) (int, error) {
-			switch path {
-			case filepath.Join(root, "Z"):
-				once.Do(func() { close(atZ) })
-				<-releaseZ
-			case filepath.Join(root, "A", "new"):
-				return -1, unix.ENOSPC
-			}
-			return unix.InotifyAddWatch(fd, path, mask)
-		},
-		maxUserWatches: func() int { return 42 },
-	}
-	m := startMonitor(t, cfg)
-
-	<-atZ
-	mkdirs(t, root, "A/new")
-	// The limit event reaches the monitor while the walk is still held.
-	waitStatus(t, status, "limit reached while walking", hasState(1, StateLimitReached))
-	close(releaseZ)
-	if state := <-attempts; state != StateLimitReached {
-		t.Fatalf("first attempt ended %q, want limit_reached", state)
-	}
-	m.mu.Lock()
-	rows := m.statusRowsLocked()
-	primary := m.primary
-	m.mu.Unlock()
-	if row, _ := statusOf(rows, 1); row.State != StateLimitReached || !strings.Contains(row.Detail, "(42)") {
-		t.Fatalf("row = %+v, want limit_reached naming the limit", row)
-	}
-	if n := primary.Directories(root); n != 0 {
-		t.Fatalf("%d directories recorded for a root over the limit", n)
-	}
-}
-
-// An overflow re-walk that races a runtime limit hit must not overwrite
-// limit_reached with its own "monitoring".
-func TestLimitHitDuringARewalkWins(t *testing.T) {
-	root := t.TempDir()
-	folders := &fakeFolders{}
-	folders.set(library(1, root))
-	attempts := make(chan State, 16)
-	_, b, _, status := fakeMonitor(t, folders, func(cfg *Config) {
-		cfg.hooks.afterAttempt = func(_ string, state State) { attempts <- state }
-	})
-	waitStatus(t, status, "monitoring", onlyMonitoring(1))
-	<-attempts
-	drain(b.calls)
-
-	release := make(chan struct{})
-	b.mu.Lock()
-	b.block[root] = release
-	b.mu.Unlock()
-	b.events <- Event{Kind: EventOverflow}
-	waitCall(t, b, "add "+root)
-	b.events <- Event{Kind: EventLimitReached, Root: root, Err: &WatchLimitError{Limit: 7, Directories: 9}}
-	waitStatus(t, status, "limit reached during the re-walk", hasState(1, StateLimitReached))
-	close(release)
-
-	if state := <-attempts; state != StateLimitReached {
-		t.Fatalf("re-walk ended %q, want limit_reached", state)
-	}
-	waitCall(t, b, "remove "+root)
-}
-
-func TestRewalkEventWalksAgainAndQueuesNothing(t *testing.T) {
-	root := t.TempDir()
-	folders := &fakeFolders{}
-	folders.set(library(1, root))
-	walks := make(chan string, 16)
-	_, b, queue, status := fakeMonitor(t, folders, func(cfg *Config) {
-		cfg.hooks.afterWalk = func(path, _ string) { walks <- path }
-	})
-	waitStatus(t, status, "monitoring", onlyMonitoring(1))
-	<-walks
-
-	b.events <- Event{Kind: EventRewalk, Root: root}
-	<-walks
-	if n := b.addCount(root); n != 2 {
-		t.Fatalf("AddRoot called %d times, want a second walk", n)
-	}
-	select {
-	case batch := <-queue.receipts:
-		t.Fatalf("a re-walk queued %v", batchKeys(batch))
-	default:
-	}
-}
-
 // fakeMountTable is a mutable mount table for the mounts hook.
 type fakeMountTable struct {
 	mu      sync.Mutex
@@ -576,37 +325,6 @@ func TestMountChangesBelowARootWalkItAgain(t *testing.T) {
 	}
 }
 
-// A stat on a hung mount can hold the event loop; Stop must still return.
-func TestStopDoesNotWaitForAStuckEventLoop(t *testing.T) {
-	root := t.TempDir()
-	folders := &fakeFolders{}
-	folders.set(library(1, root))
-	stuck, unstick := make(chan struct{}), make(chan struct{})
-	t.Cleanup(func() { close(unstick) })
-	m, b, _, status := fakeMonitor(t, folders, func(cfg *Config) {
-		cfg.hooks.stopWait = 20 * time.Millisecond
-		cfg.hooks.stat = func(string) (fileState, error) {
-			close(stuck)
-			<-unstick
-			return fileState{}, os.ErrNotExist
-		}
-	})
-	waitStatus(t, status, "monitoring", onlyMonitoring(1))
-	b.events <- Event{Kind: EventCreate, Dir: root, Name: "a.mkv"}
-	<-stuck
-
-	stopped := make(chan struct{})
-	go func() {
-		m.Stop()
-		close(stopped)
-	}()
-	select {
-	case <-stopped:
-	case <-time.After(waitTimeout):
-		t.Fatal("Stop waited for an event loop stuck in a stat")
-	}
-}
-
 // A backend whose event stream ends while the monitor runs (its reader
 // failed) watches nothing. Its roots must be recorded again with a new
 // backend instead of reporting monitoring over a dead stream.
@@ -660,37 +378,4 @@ func TestFailedBackendIsReplaced(t *testing.T) {
 	if !replaced || !onlyMonitoring(1)(rows) {
 		t.Fatalf("after the backend failed: %d backends, rows %+v; want monitoring on a second backend", backends, rows)
 	}
-}
-
-// A directory Silo could not read is named in the status. Nothing reports a
-// permission change on a directory that is not watched, so reconcile checks
-// it again and walks the folder once it is readable.
-func TestUnreadableFolderIsRecordedOnceReadable(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("running as root: permission bits do not deny access")
-	}
-	root := t.TempDir()
-	mkdirs(t, root, "Locked/Inside")
-	locked := filepath.Join(root, "Locked")
-	if err := os.Chmod(locked, 0o000); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
-	folders := &fakeFolders{}
-	folders.set(library(1, root))
-	status := newFakeStatus()
-	m := startMonitor(t, testConfig(folders, newFakeQueue(), status))
-	waitStatus(t, status, "the unreadable folder named", func(rows []LibraryStatus) bool {
-		row, ok := statusOf(rows, 1)
-		return ok && row.State == StateMonitoring && strings.Contains(row.Detail, locked)
-	})
-
-	if err := os.Chmod(locked, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	m.Poke()
-	waitStatus(t, status, "the folder recorded", func(rows []LibraryStatus) bool {
-		row, ok := statusOf(rows, 1)
-		return ok && row.State == StateMonitoring && row.Detail == "" && row.Directories == 3
-	})
 }

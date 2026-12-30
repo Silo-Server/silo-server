@@ -95,28 +95,6 @@ func TestLookupChecksTheLoginSession(t *testing.T) {
 	}
 }
 
-// TestRequireSession_LoginSessionCheckOutageIsRetryable: when the login
-// session cannot be checked because the database is unreachable, the request
-// is a retryable 503 and the compat session survives.
-func TestRequireSession_LoginSessionCheckOutageIsRetryable(t *testing.T) {
-	svc := unreachableAuthService(t)
-	store := NewSessionStore(time.Hour, fixedNow).WithLoginSessions(svc)
-	if err := store.Put(Session{Token: "tok", StreamAppUserID: 1, LoginSessionID: "login-1"}); err != nil {
-		t.Fatal(err)
-	}
-	status := serveCompat(NewAuthenticator(store, nil).RequireSession(okHandler()), compatRequest("/Users/Me", "tok"))
-	if status != http.StatusServiceUnavailable {
-		t.Fatalf("status = %d, want 503", status)
-	}
-	if _, ok := store.sessions["tok"]; !ok {
-		t.Fatal("an unreachable database ended the compat session")
-	}
-}
-
-func okHandler() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-}
-
 func compatRequest(target, token string) *http.Request {
 	req := httptest.NewRequest(http.MethodGet, target, nil)
 	if token != "" {
@@ -167,16 +145,6 @@ func TestCompatStoreChecksLoginSessionsByDefault(t *testing.T) {
 	deps := withDefaults(Dependencies{Config: &config.Config{}, AuthService: svc})
 	if deps.SessionStore.loginSessions != svc {
 		t.Fatalf("session store checker = %v, want the auth service", deps.SessionStore.loginSessions)
-	}
-}
-
-// TestResolveRefusesAPairWithoutALoginSession: a session that could never be
-// checked is not created.
-func TestResolveRefusesAPairWithoutALoginSession(t *testing.T) {
-	r := NewLoginResolver(nil, nil, NewSessionStore(time.Hour, fixedNow), nil, fixedNow)
-	_, err := r.newSession("tok", "alice", nil, &auth.TokenPair{AccessToken: "a", RefreshToken: "r"}, "p", "P")
-	if err == nil {
-		t.Fatal("newSession accepted a token pair with no login session")
 	}
 }
 

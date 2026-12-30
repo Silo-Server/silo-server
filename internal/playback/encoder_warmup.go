@@ -41,29 +41,34 @@ var hardwareEncoderWarmupCache = newHardwareEncoderWarmupState()
 
 type hardwareEncoderWarmupRunner func(context.Context, string, ...string) ([]byte, error)
 
-// WarmHardwareEncoder performs one bounded, best-effort single-frame encode on
-// each configured hardware device. It primes driver and encoder state behind
-// process startup so the first viewer does not pay that one-time cost.
-func WarmHardwareEncoder(ctx context.Context, ffmpegPath, configuredHWAccel, configuredHWDevice string) error {
-	return warmHardwareEncoderCached(ctx, ffmpegPath, configuredHWAccel, configuredHWDevice,
-		hardwareEncoderWarmupCache, ResolveHWAccelWithFFmpegContext, runHardwareEncoderWarmup)
+// WarmHardwareEncoder primes the configured encoder during server startup.
+func WarmHardwareEncoder(ctx context.Context, ffmpegPath, configuredHWAccel, configuredHWDevice, preset string) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	ffmpegPath = ResolveFFmpegPath(ffmpegPath)
+	backend := ResolveHWAccelWithFFmpegContext(ctx, configuredHWAccel, ffmpegPath, configuredHWDevice)
+	if configuredHWAccel == HWAccelAuto && backend == transcodeHWNVENC {
+		// Automatic detection already encoded H.264. Use the warmup for
+		// the live preset's optional feature instead of repeating that encode.
+		// Its absence must not disqualify an otherwise working encoder.
+		switch NormalizeTranscodePreset(preset) {
+		case TranscodePresetBalanced:
+			probeNVENCHEVCSplitEncode(ctx, ffmpegPath, configuredHWDevice)
+		case TranscodePresetQuality:
+			probeNVENCH264TF(ctx, ffmpegPath, configuredHWDevice)
+		}
+		return ctx.Err()
+	}
+	return warmHardwareEncoderCached(ctx, ffmpegPath, backend, configuredHWDevice, hardwareEncoderWarmupCache, runHardwareEncoderWarmup)
 }
 
 func warmHardwareEncoderCached(
 	ctx context.Context,
-	ffmpegPath, configuredHWAccel, configuredHWDevice string,
+	ffmpegPath, backend, configuredHWDevice string,
 	state *hardwareEncoderWarmupState,
-	resolve func(ctx context.Context, hwAccel, ffmpegPath, hwDevice string) string,
 	run hardwareEncoderWarmupRunner,
 ) error {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	if state == nil || resolve == nil || run == nil {
-		return nil
-	}
-	ffmpegPath = ResolveFFmpegPath(ffmpegPath)
-	backend := resolve(ctx, configuredHWAccel, ffmpegPath, configuredHWDevice)
 	if backend == "" || backend == HWAccelNone {
 		return nil
 	}
@@ -115,6 +120,23 @@ func warmHardwareEncoderWithRunner(ctx context.Context, timeout time.Duration, f
 			continue
 		}
 		attemptCtx, cancel := context.WithTimeout(ctx, timeout)
+		if backend == transcodeHWQSV {
+			// Wait for the shared command to exit before declaring warmup
+			// complete. A driver that rejects VME may still work in default
+			// mode with the time remaining on this device's deadline.
+			entry := probeQSVEncoder(ctx, ffmpegPath, device, func(args ...string) ([]byte, error) {
+				return run(attemptCtx, ffmpegPath, args...)
+			})
+			if entry.definite {
+				cancel()
+				continue
+			}
+			if err := attemptCtx.Err(); err != nil {
+				cancel()
+				result = errors.Join(result, err)
+				continue
+			}
+		}
 		output, err := run(attemptCtx, ffmpegPath, args...)
 		cancel()
 		if err != nil {
@@ -176,9 +198,10 @@ func hardwareSmokeEncodeArgs(backend, device string) []string {
 		base = append(base, tonemap.VAAPIInitDeviceArgs(vaapiHWDeviceAlias, device)...)
 		base = append(base, "-filter_hw_device", vaapiHWDeviceAlias)
 	case transcodeHWNVENC:
-		if strings.TrimSpace(device) != "" {
-			base = append(base, "-init_hw_device", "cuda=cu:"+device, "-filter_hw_device", "cu")
-		}
+		// Even an unconfigured CUDA decoder selects device zero. Without
+		// CUDA input frames NVENC could probe a different GPU.
+		base = append(base, tonemap.CUDAInitDeviceArgs(nvencFilterDeviceAlias, device)...)
+		base = append(base, "-filter_hw_device", nvencFilterDeviceAlias)
 	default:
 		return nil
 	}
@@ -189,10 +212,7 @@ func hardwareSmokeEncodeArgs(backend, device string) []string {
 	case transcodeHWVAAPI:
 		base = append(base, "-vf", "format=nv12,hwupload", "-frames:v", "1", "-an", "-c:v", "h264_vaapi")
 	case transcodeHWNVENC:
-		if strings.TrimSpace(device) != "" {
-			base = append(base, "-vf", "hwupload_cuda")
-		}
-		base = append(base, "-frames:v", "1", "-an", "-c:v", "h264_nvenc")
+		base = append(base, "-vf", "hwupload", "-frames:v", "1", "-an", "-c:v", encoderH264NVENC)
 	}
 	return append(base, "-f", "null", "-")
 }

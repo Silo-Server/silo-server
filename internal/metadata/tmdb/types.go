@@ -337,6 +337,25 @@ type castEntry struct {
 	Order       int    `json:"order"`
 }
 
+// aggregateCreditsResponse is a series' cast across every season
+// (/tv/{id}/aggregate_credits). A person appears once, with each role they
+// were credited for and how many episodes it covered.
+type aggregateCreditsResponse struct {
+	Cast []aggregateCastEntry `json:"cast"`
+}
+
+type aggregateCastEntry struct {
+	ID                int    `json:"id"`
+	Name              string `json:"name"`
+	ProfilePath       string `json:"profile_path"`
+	Order             int    `json:"order"`
+	TotalEpisodeCount int    `json:"total_episode_count"`
+	Roles             []struct {
+		Character    string `json:"character"`
+		EpisodeCount int    `json:"episode_count"`
+	} `json:"roles"`
+}
+
 type crewEntry struct {
 	ID         int    `json:"id"`
 	Name       string `json:"name"`

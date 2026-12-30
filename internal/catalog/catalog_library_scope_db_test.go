@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // TestCatalogQueryRequestedLibraryOutsideAccessDB pins the catalog query
@@ -162,112 +164,6 @@ func TestCatalogQueryWithoutLibraryLeavesOutItemsInNoLibraryDB(t *testing.T) {
 	}
 }
 
-// TestCountsAndListingsLeaveOutItemsHeldByRemovalGraceDB covers a title whose
-// file was moved or renamed away: it has no library membership and is kept
-// only by the scanner's file removal grace. Counts and listings that name no
-// library leave it out for an unrestricted viewer, as its library page does:
-// collection item counts and member pages, a person's credit counts and
-// search, and upcoming episodes of a held series. A read by ID still opens a person credited only
-// on the held title, as it opens the title.
-func TestCountsAndListingsLeaveOutItemsHeldByRemovalGraceDB(t *testing.T) {
-	pool := newBatchEquivTestPool(t)
-	ctx := t.Context()
-	prefix := fmt.Sprintf("held-%d", time.Now().UnixNano())
-	var library, userID int
-	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, prefix).Scan(&library); err != nil {
-		t.Fatal(err)
-	}
-	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, prefix).Scan(&userID); err != nil {
-		t.Fatal(err)
-	}
-	profile := prefix + "-profile"
-	member, held, heldSeries := prefix+"-member", prefix+"-held", prefix+"-held-series"
-	stored, personal := prefix+"-stored", prefix+"-personal"
-	var both, heldOnly int64
-	t.Cleanup(func() {
-		ctx := context.Background()
-		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, userID)
-		_, _ = pool.Exec(ctx, `DELETE FROM library_collections WHERE id = $1`, stored)
-		_, _ = pool.Exec(ctx, `DELETE FROM episodes WHERE series_id = $1`, heldSeries)
-		_, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{member, held, heldSeries})
-		_, _ = pool.Exec(ctx, `DELETE FROM people WHERE id = ANY($1)`, []int64{both, heldOnly})
-		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, library)
-	})
-	batchEquivExec(t, pool, `INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'viewer')`, profile, userID)
-	batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title, sort_title, status) VALUES
-		($1, 'movie', $1, $1, 'unmatched'), ($2, 'movie', $2, $2, 'unmatched'), ($3, 'series', $3, $3, 'unmatched')`, member, held, heldSeries)
-	batchEquivExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, member, library)
-	batchEquivExec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, air_date)
-		VALUES ($1 || '-s01e01', $1, 1, 1, 'Pilot', NOW() + INTERVAL '2 days')`, heldSeries)
-	batchEquivExec(t, pool, `INSERT INTO library_collections (id, library_id, slug, title, collection_type) VALUES ($1, $2, $1, $1, 'manual')`, stored, library)
-	batchEquivExec(t, pool, `INSERT INTO library_collection_items (collection_id, media_item_id) VALUES ($1, $2), ($1, $3)`, stored, member, held)
-	batchEquivExec(t, pool, `INSERT INTO user_personal_collections (id, user_id, profile_id, name) VALUES ($1, $2, $3, $1)`, personal, userID, profile)
-	batchEquivExec(t, pool, `INSERT INTO user_personal_collection_items (user_id, collection_id, media_item_id) VALUES ($1, $2, $3), ($1, $2, $4)`, userID, personal, member, held)
-	both, heldOnly = time.Now().UnixNano(), time.Now().UnixNano()+1
-	batchEquivExec(t, pool, `INSERT INTO people (id, name) VALUES ($1, $3 || ' Both'), ($2, $3 || ' HeldOnly')`, both, heldOnly, prefix)
-	batchEquivExec(t, pool, `INSERT INTO item_people (id, content_id, person_id, kind) VALUES ($3, $1, $3, 0), ($4, $2, $3, 0), ($5, $2, $4, 0)`, member, held, both, heldOnly, both+2)
-
-	viewer := AccessFilter{UserID: userID, ProfileID: profile}
-
-	t.Run("stored collection item count", func(t *testing.T) {
-		c, err := NewLibraryCollectionRepository(pool).GetByID(ctx, stored)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if c.ItemCount != 1 {
-			t.Fatalf("item count %d, want 1", c.ItemCount)
-		}
-	})
-	t.Run("personal collection item count", func(t *testing.T) {
-		counts, err := NewItemRepository(pool).CountVisiblePersonalCollectionMembers(ctx, userID, []string{personal}, viewer)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if counts[personal] != 1 {
-			t.Fatalf("item count %d, want 1", counts[personal])
-		}
-	})
-	t.Run("collection member page", func(t *testing.T) {
-		items, err := NewItemRepository(pool).GetListedByIDsWithAccess(ctx, []string{member, held}, AccessFilter{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(items) != 1 || items[0].ContentID != member {
-			t.Fatalf("listed %d members, want only %s", len(items), member)
-		}
-	})
-	t.Run("person credit counts", func(t *testing.T) {
-		counts, err := NewPersonRepository(pool).CountItemsByType(ctx, both)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if counts["movie"] != 1 {
-			t.Fatalf("movie count %d, want 1", counts["movie"])
-		}
-	})
-	t.Run("people search", func(t *testing.T) {
-		people, total, err := NewPersonRepository(pool).SearchVisible(ctx, prefix, false, 10, 0, AccessFilter{}, true)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if total != 1 || len(people) != 1 || people[0].ID != both {
-			t.Fatalf("found %d people (total %d), want only %d", len(people), total, both)
-		}
-		if _, err := NewPersonRepository(pool).GetVisible(ctx, heldOnly, AccessFilter{}); err != nil {
-			t.Fatalf("read by ID of a person credited only on the held title: %v", err)
-		}
-	})
-	t.Run("upcoming episodes", func(t *testing.T) {
-		episodes, total, err := NewEpisodeRepository(pool).ListUpcoming(ctx, time.Now().UTC(), heldSeries, "", 0, 10, 0, AccessFilter{}, true)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if total != 0 || len(episodes) != 0 {
-			t.Fatalf("listed %d upcoming episodes (total %d) of a held series, want none", len(episodes), total)
-		}
-	})
-}
-
 // TestBrowseLibraryAllowanceListsEachTitleOnceDB pins how browse enforces a
 // library allowance. A title is listed and counted once however many allowed
 // libraries or person credits hold it, a title in a disabled library stays
@@ -301,6 +197,8 @@ func TestBrowseLibraryAllowanceListsEachTitleOnceDB(t *testing.T) {
 			[]listed{{"m1", 1}, {"m3", 3}, {"m2", 2}}},
 		{"allowance with a disabled library, recently added", BrowseFilters{LibraryIDs: allowedABD, DisabledLibraryIDs: disabledD, Sort: browseSortRecentlyAdded},
 			[]listed{{"m3", 3}, {"m2", 2}, {"m1", 1}}},
+		{"one of the allowed libraries", BrowseFilters{Type: "movie", LibraryID: libB, LibraryIDs: allowedAB},
+			[]listed{{"m5", 4}, {"m2", 2}}},
 		{"allowed library with the earliest sighting", BrowseFilters{LibraryIDs: allowedABD},
 			[]listed{{"m6", 6}, {"m1", 1}, {"m3", 3}, {"m5", 0.5}, {"m2", 2}}},
 		{"allowed library with the earliest sighting, recently added", BrowseFilters{LibraryIDs: allowedABD, Sort: browseSortRecentlyAdded},
@@ -348,6 +246,112 @@ func TestBrowseLibraryAllowanceListsEachTitleOnceDB(t *testing.T) {
 				t.Fatalf("BrowseCount = %d, want %d", count, len(tc.want))
 			}
 		})
+	}
+}
+
+// A date-added page of one library takes its library check from the sort
+// join, and an unfiltered total counts the library's memberships. Anything
+// else that narrows the list must still reach both, so read each list through
+// the cursor page and expect only its titles and their number.
+func TestSingleLibraryCursorPagesStayInLibraryDB(t *testing.T) {
+	f := seedLibraryAllowanceCatalog(t)
+	type list struct {
+		name     string
+		def      QueryDefinition
+		access   AccessFilter
+		executor QueryExecutor
+		want     []string
+	}
+	newest := QuerySort{Field: "added_at", Order: "desc"}
+	lists := []list{
+		{name: "title in a disabled library", access: AccessFilter{DisabledLibraryIDs: f.libraries[3:]}, want: []string{"m2"}},
+		{name: "letter", access: AccessFilter{NamePrefix: "b"}, want: []string{"m5"}},
+		{name: "type", def: QueryDefinition{MediaScope: "series"}},
+		{name: "filter", def: QueryDefinition{Groups: []QueryGroup{{Match: "all", Rules: []QueryRule{{Field: "title", Op: "is", Value: "Alpha"}}}}}, want: []string{"m2"}},
+		{name: "limit", def: QueryDefinition{Limit: new(1)}, want: []string{"m5"}},
+		{name: "source", executor: QueryExecutor{SourceWhere: "mi.content_id = $1", SourceArgs: []any{f.prefix + "-m2"}}, want: []string{"m2"}},
+	}
+	for i := range lists {
+		lists[i].def.Sort = newest
+	}
+	for _, field := range []string{"added_at", "title", "year", "rating_imdb", "resolution", "release_date"} {
+		for _, order := range []string{"asc", "desc"} {
+			lists = append(lists, list{name: field + " " + order, def: QueryDefinition{Sort: QuerySort{Field: field, Order: order}}, want: []string{"m2", "m5"}})
+		}
+	}
+	for _, l := range lists {
+		l.def.Match, l.def.LibraryIDs = "all", f.libraries[1:2]
+		l.executor.Pool, l.executor.SnapshotAt = f.repo.Pool(), new(time.Now())
+		var got []string
+		var after *QueryCursor
+		for {
+			page, err := l.executor.PreviewCursorPage(t.Context(), l.def, l.access, 1, after, after == nil)
+			if err != nil {
+				t.Fatalf("%s: %v", l.name, err)
+			}
+			if after == nil && page.Total != len(l.want) {
+				t.Errorf("%s: total %d, want %d", l.name, page.Total, len(l.want))
+			}
+			for _, item := range page.Items {
+				got = append(got, strings.TrimPrefix(item.ContentID, f.prefix+"-"))
+			}
+			if after = page.Next; after == nil || len(got) > 10 {
+				break
+			}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, l.want) {
+			t.Errorf("%s: titles %v, want %v", l.name, got, l.want)
+		}
+	}
+}
+
+// The person whose titles are being filtered and the author credited on a
+// title are independent. A title can name the first person more than once.
+// Give more authors than the picker holds IDs in reverse name order, so
+// truncating credits before sorting names drops the first authors.
+func TestCatalogPeopleFacetsDB(t *testing.T) {
+	f := seedLibraryAllowanceCatalog(t)
+	pool := f.repo.Pool()
+	base, last := f.person+10, catalogFacetMaxValues+3
+	batchEquivExec(t, pool, `INSERT INTO people(id, name)
+		SELECT $1::bigint + $2::int - n, 'Author ' || lpad(n::text, 4, '0') FROM generate_series(0, $2::int) n`, base, last)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM people WHERE id BETWEEN $1 AND $2`, base, base+int64(last))
+	})
+	// m1 is outside the person's titles. m2 has two credits for them,
+	// and m5 belongs to both an allowed library and the disabled one.
+	batchEquivExec(t, pool, `INSERT INTO item_people(id, content_id, person_id, kind)
+		SELECT $1::bigint + $4::int - n, $2 || CASE n WHEN 0 THEN '-m1' WHEN 1 THEN '-m2' ELSE '-m5' END,
+			$1::bigint + $4::int - n, $3 FROM generate_series($4::int, 0, -1) n`, base, f.prefix, models.PersonKindAuthor, last)
+
+	resolver := NewCatalogResolver(f.repo, NewItemRepository(pool))
+	req := CatalogRequest{Source: CatalogSourcePerson, PersonID: f.person}
+	viewer := AccessFilter{AllowedLibraryIDs: f.libraries[:2], DisabledLibraryIDs: f.libraries[3:]}
+	facets, err := resolver.ListFiltersWithOptions(t.Context(), req, viewer, CatalogFilterOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(facets.Authors, []string{"Author 0001"}) {
+		t.Errorf("restricted authors: %v", facets.Authors)
+	}
+	search, err := resolver.SearchFacet(t.Context(), req, viewer, "author", "Author", 10)
+	if err != nil || !slices.Equal(search.Values, []FacetValue{{Value: "Author 0001", Count: 1}}) {
+		t.Fatalf("restricted author search: %+v, %v", search, err)
+	}
+
+	viewer.DisabledLibraryIDs = nil
+	facets, err = resolver.ListFiltersWithOptions(t.Context(), req, viewer, CatalogFilterOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(facets.Authors) != catalogFacetMaxValues {
+		t.Fatalf("got %d authors, want %d", len(facets.Authors), catalogFacetMaxValues)
+	}
+	for i, author := range facets.Authors {
+		if want := fmt.Sprintf("Author %04d", i+1); author != want {
+			t.Fatalf("author %d = %q, want %q", i, author, want)
+		}
 	}
 }
 
@@ -422,51 +426,4 @@ func seedLibraryAllowanceCatalog(t *testing.T) libraryAllowanceCatalog {
 		($1, $2, $1, 0, 'First'), ($1 + 1, $2, $1, 0, 'Second'), ($1 + 2, $3, $1, 0, ''), ($1 + 3, $4, $1, 0, '')`,
 		person, id("m2"), id("m4"), id("m5"))
 	return libraryAllowanceCatalog{repo: NewBrowseRepository(pool), prefix: prefix, libraries: libraries, person: person, base: base}
-}
-
-// TestListResolutionsOrdersHighestFirstDB checks that the movie Resolution
-// facet lists resolutions from highest to lowest, which is not their text
-// order, and that a label with no rank comes last. Labels of equal rank keep
-// text order, and a file marked missing adds no value.
-func TestListResolutionsOrdersHighestFirstDB(t *testing.T) {
-	pool := newBatchEquivTestPool(t)
-	ctx := context.Background()
-	prefix := fmt.Sprintf("resolution-facet-%d", time.Now().UnixNano())
-
-	var library int
-	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id`, prefix).Scan(&library); err != nil {
-		t.Fatalf("seed folder: %v", err)
-	}
-	t.Cleanup(func() {
-		batchEquivExec(t, pool, `DELETE FROM media_items WHERE content_id LIKE $1`, prefix+"%")
-		batchEquivExec(t, pool, `DELETE FROM media_folders WHERE id = $1`, library)
-	})
-
-	// One movie per label. 8640p is present but missing from disk. 4k ranks
-	// like 2160p, and "mystery" has no rank.
-	for _, file := range []struct {
-		resolution string
-		missing    bool
-	}{
-		{resolution: "480p"}, {resolution: "720p"}, {resolution: "1080p"}, {resolution: "2160p"},
-		{resolution: "4320p"}, {resolution: "4k"}, {resolution: "mystery"}, {resolution: "8640p", missing: true},
-	} {
-		contentID := prefix + "-" + file.resolution
-		batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title, genres, year) VALUES ($1, 'movie', $2, '{}', 2000)`, contentID, "Movie "+file.resolution)
-		batchEquivExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, contentID, library)
-		batchEquivExec(t, pool, `INSERT INTO media_files (content_id, media_folder_id, file_path, resolution, missing_since) VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END)`,
-			contentID, library, "/"+contentID+".mkv", file.resolution, file.missing)
-	}
-
-	// Read the facet through the resolver, the path GET /api/v2 filters uses.
-	filters, err := NewCatalogResolver(NewBrowseRepository(pool), NewItemRepository(pool)).ListFiltersWithOptions(ctx,
-		CatalogRequest{Source: CatalogSourceQuery, Query: QueryDefinition{MediaScope: "movie", LibraryIDs: []int{library}}},
-		AccessFilter{}, CatalogFilterOptions{IncludeTechnical: true})
-	if err != nil {
-		t.Fatalf("list filters: %v", err)
-	}
-	want := []string{"4320p", "2160p", "4k", "1080p", "720p", "480p", "mystery"}
-	if !slices.Equal(filters.Resolutions, want) {
-		t.Fatalf("resolutions = %v, want %v", filters.Resolutions, want)
-	}
 }

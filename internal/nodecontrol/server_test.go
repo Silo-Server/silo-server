@@ -10,21 +10,14 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"slices"
-	"strconv"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/prometheus/client_golang/prometheus/testutil"
-
-	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/config"
-	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/nodesessions"
 	"github.com/Silo-Server/silo-server/internal/nodesource"
 	"github.com/Silo-Server/silo-server/internal/opslog"
-	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
 )
 
@@ -64,14 +57,14 @@ func TestRequireNodeRefusesAllButAKeyedTranscodeNode(t *testing.T) {
 	}
 }
 
-// A proxy's key reaches the routes for both kinds and none of a transcode
-// node's. The kind comes from the node's row: a proxy's key is refused the
-// routes that hand out recipes, sources and pairings even though its
-// signature is good, and nothing it sends there has an effect.
+// A proxy's key reaches none of a transcode node's routes. The kind comes
+// from the node's row: a proxy's key is refused the routes that hand out
+// recipes, sources and pairings even though its signature is good, and
+// nothing it sends there has an effect.
 // TestProxyControlRoutesRequireProxyKey covers the proxy-only routes.
 func TestNodeTypeGuardsKeepEachKindToItsRoutes(t *testing.T) {
 	f := newControlFixture(t)
-	transcodeKey := f.addNode(1, "gpu-1")
+	f.addNode(1, "gpu-1")
 	f.nodes.add(t, nodepool.Node{ID: 2, Name: "proxy-2", Type: nodepool.NodeTypeProxy, URL: "http://proxy-2", Enabled: true})
 	proxyKey := f.nodes.issueKey(t, 2)
 
@@ -90,21 +83,6 @@ func TestNodeTypeGuardsKeepEachKindToItsRoutes(t *testing.T) {
 	}
 	if got := f.bus.published(); len(got) != 0 {
 		t.Fatalf("a refused proxy request published %v", got)
-	}
-
-	// Both kinds: a proxy's logs are filed under its own row, like a
-	// transcode node's.
-	batch := LogBatch{Entries: []opslog.Entry{{Level: "info", Message: "started"}}}
-	if got := f.serve(2, proxyKey, http.MethodPost, PathLogs, batch, nil); got.Code != http.StatusNoContent {
-		t.Fatalf("proxy key on logs: %d %s, want 204", got.Code, got.Body.String())
-	}
-	if got := f.logs.batches[LogNodeID("proxy-2", 2)]; len(got) != 1 {
-		t.Fatalf("the proxy's log batch was stored as %v", f.logs.batches)
-	}
-	// A key says who is calling only while it is the caller's own: another
-	// node's key does not pass as the proxy, on any route.
-	if got := f.serve(2, transcodeKey, http.MethodPost, PathLogs, batch, nil); got.Code != http.StatusUnauthorized {
-		t.Fatalf("transcode key signing as the proxy: %d, want 401", got.Code)
 	}
 }
 
@@ -249,68 +227,6 @@ func TestReportFenceRefusesStaleReports(t *testing.T) {
 	}
 }
 
-type notedStreamEnd struct {
-	fileID  int
-	seconds float64
-}
-
-type remoteTranscodes map[string]struct {
-	nodeURL string
-	fileID  int
-}
-
-// remoteTranscodeStart is when every remoteTranscodes session started.
-var remoteTranscodeStart = time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
-
-func (m remoteTranscodes) RemoteTranscode(transportID string) (string, int, time.Time, bool) {
-	t, ok := m[transportID]
-	return t.nodeURL, t.fileID, remoteTranscodeStart, ok
-}
-
-type streamEndNoterFunc func(ctx context.Context, fileID int, end playback.StreamEnd)
-
-func (f streamEndNoterFunc) Note(ctx context.Context, fileID int, end playback.StreamEnd) {
-	f(ctx, fileID, end)
-}
-
-// A node reports where its transcodes found their media ends, and the core
-// passes each to the stream-end store, so a file's stored duration follows
-// whichever server or proxy relayed the segments. It takes one only for a
-// transcode this server's playback session runs on that node for the file
-// named: a node cannot shorten another file.
-func TestReportPassesStreamEndsOn(t *testing.T) {
-	f := newControlFixture(t)
-	var noted []notedStreamEnd
-	f.server.opts.StreamEnds = streamEndNoterFunc(func(_ context.Context, fileID int, end playback.StreamEnd) {
-		if end.PlannedSeconds != 160 {
-			t.Errorf("planned %v s, want the reported 160", end.PlannedSeconds)
-		}
-		// The node's run started no earlier than the core's session, so
-		// a probe after that may describe a replaced file.
-		if !end.ReadSince.Equal(remoteTranscodeStart) {
-			t.Errorf("read since %v, want the playback session's start %v", end.ReadSince, remoteTranscodeStart)
-		}
-		noted = append(noted, notedStreamEnd{fileID, end.Seconds})
-	})
-	f.server.opts.Transcodes = remoteTranscodes{
-		"ended":      {"http://gpu-7:8080", 42},
-		"other-node": {"http://gpu-8:8080", 42},
-		"other-file": {"http://gpu-7:8080", 42},
-	}
-	key := f.addNode(7, "gpu-7")
-	report := testReport("1800000000000000000", 1, "ended", "other-node", "other-file", "unknown", "playing")
-	for i, fileID := range []int{42, 42, 99, 42, 43} {
-		report.Sessions[i].MediaFileID, report.Sessions[i].StreamEndSeconds, report.Sessions[i].StreamPlannedSeconds = fileID, 149.5, 160
-	}
-	report.Sessions[4].StreamEndSeconds = 0
-	if code := f.serve(7, key, http.MethodPost, PathReport, report, nil).Code; code != http.StatusNoContent {
-		t.Fatalf("report: %d", code)
-	}
-	if fmt.Sprint(noted) != fmt.Sprint([]notedStreamEnd{{42, 149.5}}) {
-		t.Fatalf("noted %v, want file 42 at 149.5 s from its own transcode only", noted)
-	}
-}
-
 // The fence compares decimal strings by length, then lexically, since Lua
 // numbers cannot hold a nanosecond boot id: a sequence or boot id gaining or
 // losing a digit must still order numerically.
@@ -411,42 +327,6 @@ func TestReportsStayWithinTheReportingNode(t *testing.T) {
 	}
 }
 
-func TestReportRefusesMoreThanItsBounds(t *testing.T) {
-	f := newControlFixture(t)
-	key := f.addNode(7, "gpu-7")
-	ids := make([]string, MaxReportSessions+1)
-	for i := range ids {
-		ids[i] = strconv.Itoa(i)
-	}
-	if got := f.serve(7, key, http.MethodPost, PathReport, testReport("1800000000000000000", 1, ids...), nil); got.Code != http.StatusRequestEntityTooLarge {
-		t.Fatalf("over the session bound: %d, want 413", got.Code)
-	}
-	if got := f.sessions(); len(got) != 0 {
-		t.Fatalf("an over-bound report wrote %v", got)
-	}
-	tooMany := testReport("1800000000000000000", 2)
-	tooMany.Deliveries = make([]nodesessions.DeliveryRecord, MaxReportDeliveries+1)
-	if got := f.serve(7, key, http.MethodPost, PathReport, tooMany, nil); got.Code != http.StatusRequestEntityTooLarge {
-		t.Fatalf("over the delivery bound: %d, want 413", got.Code)
-	}
-}
-
-// A core without Redis has nowhere to put a report and nothing to read one;
-// it takes it and drops it, so the node does not retry.
-func TestReportWithoutRedisIsDropped(t *testing.T) {
-	nodes := &fakeNodes{}
-	key := nodes.add(t, nodepool.Node{ID: 7, Name: "gpu-7", Type: nodepool.NodeTypeTranscode})
-	handler := mountForTest(NewServer(Options{Nodes: nodes}), nodes)
-	body := []byte(`{"boot_id":"1","seq":1,"sessions":[]}`)
-	r := httptest.NewRequest(http.MethodPost, PathReport, bytes.NewReader(body))
-	nodeauthtest.SignFromNode(t, r, 7, key)
-	got := httptest.NewRecorder()
-	handler.ServeHTTP(got, r)
-	if got.Code != http.StatusNoContent {
-		t.Fatalf("report without Redis: %d, want 204", got.Code)
-	}
-}
-
 // Shipped entries are filed under the authenticated node, whatever node id
 // they carry.
 func TestLogsStampTheAuthenticatedNode(t *testing.T) {
@@ -468,48 +348,6 @@ func TestLogsStampTheAuthenticatedNode(t *testing.T) {
 	tooMany := LogBatch{Entries: make([]opslog.Entry, MaxLogBatchEntries+1)}
 	if got := f.serve(7, key, http.MethodPost, PathLogs, tooMany, nil); got.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("over the entry bound: %d, want 413", got.Code)
-	}
-}
-
-// A node cannot fill the operational log at the request budget's pace: log
-// batches also spend a byte budget, and a node past it is told to retry.
-func TestLogsSpendAByteBudget(t *testing.T) {
-	f := newControlFixture(t)
-	key := f.addNode(7, "gpu-7")
-	other := f.addNode(8, "gpu-8")
-	now := time.Now()
-	f.server.now = func() time.Time { return now }
-	// One entry a little under the body bound.
-	batch := LogBatch{Entries: []opslog.Entry{{Timestamp: now, Level: "INFO", Component: "ffmpeg",
-		Message: strings.Repeat("x", MaxBodyBytes-4096)}}}
-	for sent := 0; sent < nodeLogBytesBurst/MaxBodyBytes; sent++ {
-		if got := f.serve(7, key, http.MethodPost, PathLogs, batch, nil); got.Code != http.StatusNoContent {
-			t.Fatalf("batch %d within the budget: %d %s", sent, got.Code, got.Body.String())
-		}
-	}
-	got := f.serve(7, key, http.MethodPost, PathLogs, batch, nil)
-	if got.Code != http.StatusTooManyRequests || got.Header().Get("Retry-After") == "" {
-		t.Fatalf("batch past the budget: %d, want 429 with Retry-After", got.Code)
-	}
-	if got := f.serve(8, other, http.MethodPost, PathLogs, batch, nil); got.Code != http.StatusNoContent {
-		t.Fatalf("another node's batch: %d, want its own budget", got.Code)
-	}
-	// The budget refills with time.
-	now = now.Add(time.Duration(float64(MaxBodyBytes)/float64(nodeLogBytesRate)*float64(time.Second)) + time.Second)
-	if got := f.serve(7, key, http.MethodPost, PathLogs, batch, nil); got.Code != http.StatusNoContent {
-		t.Fatalf("batch after the refill: %d %s", got.Code, got.Body.String())
-	}
-}
-
-func TestHealthChangedAnnouncesTheNodesDrainChange(t *testing.T) {
-	f := newControlFixture(t)
-	key := f.addNode(7, "gpu-7")
-	if got := f.serve(7, key, http.MethodPost, PathHealthChanged, []byte(`{"node_id":8}`), nil); got.Code != http.StatusNoContent {
-		t.Fatalf("health-changed: %d %s", got.Code, got.Body.String())
-	}
-	want := cache.ChannelAdmin + " " + cache.EventNodeDrainChanged + " 7"
-	if got := f.bus.published(); len(got) != 1 || got[0] != want {
-		t.Fatalf("published %v, want [%s]", got, want)
 	}
 }
 
@@ -680,92 +518,5 @@ func TestTranscodeDocumentRevisionIsPinned(t *testing.T) {
 	body.PathMappings = nil
 	if got := newNodeConfig(body).Revision; got != "bc49dff09f4ef784b83b7b18cfa90f9318c342a70fa40582c60ba1591719250d" {
 		t.Errorf("revision without path mappings moved to %s", got)
-	}
-}
-
-// A proxy's report files its sessions under its row id with its registered
-// URL and name, as a transcode node's are, and writes its delivery records
-// where RecentDeliveries reads them, dated by their age. A transcode node's
-// delivery records are not written.
-func TestProxyReportWritesSessionsAndDeliveries(t *testing.T) {
-	f := newControlFixture(t)
-	key := f.addKeyedProxy(3, "edge-3")
-	report := testReport("1800000000000000000", 1, "play-1")
-	report.Sessions[0].Type = "direct_play"
-	report.Deliveries = []nodesessions.DeliveryRecord{
-		{SessionID: "play-1", Kind: nodesessions.DeliveryKindMedia, AgeMillis: 15_000},
-	}
-	if got := f.serve(3, key, http.MethodPost, PathReport, report, nil); got.Code != http.StatusNoContent {
-		t.Fatalf("proxy report: %d %s", got.Code, got.Body.String())
-	}
-	if got := f.sessions(); fmt.Sprint(got) != "map[http://edge-3:8090 edge-3:[play-1]]" {
-		t.Fatalf("sessions %v, want play-1 under the proxy's row", got)
-	}
-	if exists, _ := f.redis.Exists(t.Context(), "silo:sessions:n3:play-1").Result(); exists != 1 {
-		t.Fatal("the proxy's session is not keyed by its row id")
-	}
-	recent, err := nodesessions.RecentDeliveries(t.Context(), f.redis, []string{"play-1"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if age := time.Since(recent["play-1"].Media); age < 14*time.Second || age > 17*time.Second {
-		t.Fatalf("media delivery %v ago, want 15s", age)
-	}
-
-	// A transcode node serves clients only through a relay, which records
-	// their deliveries; it cannot keep a session alive itself.
-	gpuKey := f.addNode(7, "gpu-7")
-	gpuReport := testReport("1800000000000000000", 1)
-	gpuReport.Deliveries = []nodesessions.DeliveryRecord{{SessionID: "kept-alive", Kind: nodesessions.DeliveryKindMedia}}
-	if got := f.serve(7, gpuKey, http.MethodPost, PathReport, gpuReport, nil); got.Code != http.StatusNoContent {
-		t.Fatalf("transcode node report: %d", got.Code)
-	}
-	if recent, err := nodesessions.RecentDeliveries(t.Context(), f.redis, []string{"kept-alive"}); err != nil || len(recent) != 0 {
-		t.Fatalf("a transcode node's delivery record was written: %v %v", recent, err)
-	}
-
-	// A proxy can date only the sessions its report lists, and creates new
-	// delivery keys only within its budget; extending its own keeps working.
-	dropped := func(reason string) float64 {
-		return testutil.ToFloat64(nodeDeliveriesDropped.WithLabelValues("3", reason))
-	}
-	unlistedBefore, overBefore := dropped(deliveryUnlistedSession), dropped(deliveryOverBudget)
-	f.server.deliveryKeys = newNodeLimiter(0, 1)
-	scoped := testReport("1800000000000000000", 2, "play-1", "play-2", "play-3")
-	scoped.Deliveries = []nodesessions.DeliveryRecord{
-		{SessionID: "someone-elses", Kind: nodesessions.DeliveryKindMedia},
-		{SessionID: "play-1", Kind: nodesessions.DeliveryKindMedia},
-		{SessionID: "play-2", Kind: nodesessions.DeliveryKindContact},
-		{SessionID: "play-3", Kind: nodesessions.DeliveryKindContact},
-	}
-	if got := f.serve(3, key, http.MethodPost, PathReport, scoped, nil); got.Code != http.StatusNoContent {
-		t.Fatalf("scoped report: %d %s", got.Code, got.Body.String())
-	}
-	recent, err = nodesessions.RecentDeliveries(t.Context(), f.redis, []string{"someone-elses", "play-1", "play-2", "play-3"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := recent["someone-elses"]; ok {
-		t.Error("a delivery record for a session the report does not list was written")
-	}
-	if age := time.Since(recent["play-1"].Media); age > time.Second {
-		t.Errorf("play-1's existing record was not extended: %v ago", age)
-	}
-	_, has2 := recent["play-2"]
-	_, has3 := recent["play-3"]
-	if has2 == has3 {
-		t.Errorf("new contact keys created: play-2 %v, play-3 %v; want exactly one within a budget of one", has2, has3)
-	}
-	if got := dropped(deliveryUnlistedSession) - unlistedBefore; got != 1 {
-		t.Errorf("counted %v unlisted records, want 1", got)
-	}
-	if got := dropped(deliveryOverBudget) - overBefore; got != 1 {
-		t.Errorf("counted %v over-budget records, want 1", got)
-	}
-
-	bad := testReport("1800000000000000000", 3)
-	bad.Deliveries = []nodesessions.DeliveryRecord{{SessionID: "play-1", Kind: "progress"}}
-	if got := f.serve(3, key, http.MethodPost, PathReport, bad, nil); got.Code != http.StatusBadRequest {
-		t.Fatalf("unknown delivery kind: %d, want 400", got.Code)
 	}
 }

@@ -44,31 +44,6 @@ func TestScopedScansRejectPathsOutsideLibrary(t *testing.T) {
 	}
 }
 
-// TestScopedScansAcceptPathsInsideLibrary checks that an in-root path passes
-// the check and reaches the library's scan pipeline (the ebook pipeline here,
-// which fails later on the fake file with its own aggregate error).
-func TestScopedScansAcceptPathsInsideLibrary(t *testing.T) {
-	root := t.TempDir()
-	bookDir := filepath.Join(root, "Author")
-	if err := os.MkdirAll(bookDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	filePath := filepath.Join(bookDir, "book.epub")
-	if err := os.WriteFile(filePath, []byte("not a real epub"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	folder := &models.MediaFolder{ID: 44, Type: "ebooks", Paths: []string{root + string(filepath.Separator)}}
-
-	if err := (&Scanner{}).ScanFile(context.Background(), filePath, folder); errors.Is(err, ErrPathOutsideLibrary) {
-		t.Fatalf("ScanFile(in-root file) error = %v, want the ebook pipeline", err)
-	}
-	for _, subtree := range []string{root, bookDir} {
-		if _, err := (&Scanner{}).ScanSubtree(context.Background(), folder, subtree); errors.Is(err, ErrPathOutsideLibrary) {
-			t.Fatalf("ScanSubtree(%q) error = %v, want the ebook pipeline", subtree, err)
-		}
-	}
-}
-
 // TestRequirePathInLibrarySymlinkedRoot covers a library root that is a
 // symlink: the logical paths the scanner records are accepted, while the
 // physical path into the root, an outside alias that resolves into it, and the

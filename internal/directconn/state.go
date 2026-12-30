@@ -9,9 +9,9 @@ type DirectState interface {
 	// it. A device without a live enrollment returns ok=false.
 	Device(ctx context.Context, userID int, deviceID string) (DeviceDirect, bool, error)
 	// AwaitDevice is Device for a request that asks for the direct transport.
-	// When the device's own registration confirms a direct path to the API host
-	// that the API host has not confirmed yet, it waits a short, bounded time
-	// for that confirmation and reloads the enrollment after the wait.
+	// It can wait briefly for the host's own confirmation when a peer
+	// confirms this host or a Direct-only peer has published endpoints
+	// but no confirmation yet. It reloads the enrollment after the wait.
 	AwaitDevice(ctx context.Context, userID int, deviceID string) (DeviceDirect, bool, error)
 	// PreparePathWait reads the enrollment once for concurrent replans.
 	// Each caller can run the returned wait with its own context. A nil

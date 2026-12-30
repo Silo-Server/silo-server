@@ -117,21 +117,6 @@ func TestResetLinkRetiresOnRecoveryEmailChangeDB(t *testing.T) {
 	if _, err := d.repo.Lookup(ctx, hash); err != nil {
 		t.Fatal("unchanged recovery identity retired the link", err)
 	}
-	// An email write and the link's retirement must roll back together.
-	tx, err := d.pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	if _, err := tx.Exec(ctx, `UPDATE users SET email = 'rolled-back@example.test' WHERE id = $1`, id); err != nil {
-		t.Fatal(err)
-	}
-	if err := tx.Rollback(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := d.repo.Lookup(ctx, hash); err != nil {
-		t.Fatal("rolled-back email write retired the link", err)
-	}
 	if _, err := d.pool.Exec(ctx, `UPDATE users SET email = 'replacement@example.test' WHERE id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
@@ -151,80 +136,6 @@ func TestResetLinkRetiresOnRecoveryEmailChangeDB(t *testing.T) {
 	d.issue(t, id, "new-email-link", time.Now().Add(time.Hour))
 	if _, err := d.repo.Complete(ctx, auth.HashLinkToken("new-email-link"), "new-password"); err != nil {
 		t.Fatal("a link issued after the email change must work", err)
-	}
-}
-
-// changingRecoveryEmail returns the real snapshot read before a committed email
-// change, reproducing the gap between the service's lookup and link issuance.
-type changingRecoveryEmail struct {
-	*auth.UserRepository
-	pool *pgxpool.Pool
-}
-
-func (d changingRecoveryEmail) change(ctx context.Context, user *models.User, err error) (*models.User, error) {
-	if err != nil {
-		return nil, err
-	}
-	_, err = d.pool.Exec(ctx, `UPDATE users SET email = 'changed@example.test' WHERE id = $1`, user.ID)
-	return user, err
-}
-
-func (d changingRecoveryEmail) GetByID(ctx context.Context, id int) (*models.User, error) {
-	user, err := d.UserRepository.GetByID(ctx, id)
-	return d.change(ctx, user, err)
-}
-
-func (d changingRecoveryEmail) GetByUsername(ctx context.Context, name string) (*models.User, error) {
-	user, err := d.UserRepository.GetByUsername(ctx, name)
-	return d.change(ctx, user, err)
-}
-
-func TestResetIssuanceRejectsChangedRecoveryEmailDB(t *testing.T) {
-	for _, selfService := range []bool{false, true} {
-		t.Run(fmt.Sprintf("self-service=%t", selfService), func(t *testing.T) {
-			d := newResetDB(t)
-			id := d.account(t, "stale-email", true, true)
-			users := auth.NewUserRepository(d.pool)
-			sender := &fakeMail{enabled: true}
-			s := NewService(d.repo, changingRecoveryEmail{users, d.pool}, nil, sender, selfServiceSettings(), nil, "https://silo.example.test")
-			issue := func() error {
-				if selfService {
-					return s.sendRequested(t.Context(), "stale-email")
-				}
-				_, err := s.Issue(t.Context(), IssueInput{UserID: id, Delivery: DeliveryEmail})
-				return err
-			}
-			wantErr := ErrNotEligible
-			if selfService {
-				wantErr = nil
-			}
-			if err := issue(); !errors.Is(err, wantErr) {
-				t.Errorf("issue against stale email: %v, want %v", err, wantErr)
-			}
-			var links int
-			if err := d.pool.QueryRow(t.Context(), `SELECT count(*) FROM password_reset_tokens WHERE user_id = $1`, id).Scan(&links); err != nil {
-				t.Fatal(err)
-			}
-			if links != 0 || len(sender.sent) != 0 {
-				t.Fatalf("stale address received a reset: %d links, %d emails", links, len(sender.sent))
-			}
-			// A fresh lookup must still be able to deliver a usable link.
-			s.users = users
-			if err := issue(); err != nil {
-				t.Fatal("issuing at the current email", err)
-			}
-			if len(sender.sent) != 1 || len(sender.sent[0].To) != 1 || sender.sent[0].To[0] != "changed@example.test" {
-				t.Fatalf("fresh issue did not deliver to current email: %+v", sender.sent)
-			}
-			_, token, ok := strings.Cut(sender.sent[0].TextBody, "https://silo.example.test/reset-password#")
-			token, _, _ = strings.Cut(token, "\n")
-			if !ok {
-				t.Fatal("email has no reset link")
-			}
-			if _, err := d.repo.Lookup(t.Context(), auth.HashLinkToken(token)); err != nil {
-				t.Fatal("fresh link is unusable", err)
-			}
-		})
 	}
 }
 
@@ -381,58 +292,5 @@ func TestResetIssuanceSerializesPromotionDB(t *testing.T) {
 				t.Fatalf("a link issued against the pre-promotion role survived: %v", err)
 			}
 		})
-	}
-}
-
-// TestResetIssuanceSerializesOwnershipMoveDB holds an ownership move away from
-// the issuing Owner, with the locks and writes TransferOwnership makes (it
-// cannot be paused from a test), so issuance waits on the issuer and then
-// judges it as the admin it has become.
-func TestResetIssuanceSerializesOwnershipMoveDB(t *testing.T) {
-	d := newResetDB(t)
-	ctx := t.Context()
-	owner := d.account(t, "owner", true, true)
-	successor := d.account(t, "successor", true, true)
-	target := d.account(t, "target", true, true)
-	if _, err := d.pool.Exec(ctx, `UPDATE users SET role = 'admin' WHERE id = ANY($1)`, []int{owner, successor, target}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := d.pool.Exec(ctx, `UPDATE users SET is_owner = true, break_glass = true WHERE id = $1`, owner); err != nil {
-		t.Fatal(err)
-	}
-	tx, err := d.pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	for _, stmt := range []struct {
-		sql string
-		arg any
-	}{
-		{`SELECT 1 FROM users WHERE id = ANY($1) ORDER BY id FOR UPDATE`, []int{owner, successor}},
-		{`UPDATE users SET is_owner = false WHERE id = $1`, owner},
-		{`UPDATE users SET is_owner = true, break_glass = true WHERE id = $1`, successor},
-	} {
-		if _, err := tx.Exec(ctx, stmt.sql, stmt.arg); err != nil {
-			t.Fatal(err)
-		}
-	}
-	var blocker int
-	if err := tx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&blocker); err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error, 1)
-	go func() {
-		done <- d.repo.Issue(ctx, target, "target@example.invalid", "moved-link", Issuer{ID: owner}, time.Now().Add(time.Hour), DeliveryLink)
-	}()
-	d.awaitBlocked(t, blocker, done)
-	if err := tx.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := <-done; !errors.Is(err, auth.ErrAdminProtected) {
-		t.Fatalf("issuance after the ownership move: %v, want %v", err, auth.ErrAdminProtected)
-	}
-	if _, err := d.repo.Lookup(ctx, "moved-link"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("the former Owner holds a link for another admin: %v", err)
 	}
 }

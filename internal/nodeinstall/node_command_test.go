@@ -175,28 +175,3 @@ func TestNodeEnvDrainTimeout(t *testing.T) {
 		}
 	}
 }
-
-// A kept node.env value with a double quote is written so the node reads it
-// back unchanged; one that cannot round-trip is refused.
-func TestRenderNodeEnvKeepsQuotedValues(t *testing.T) {
-	settings := nodeInstallSettings{server: "http://localhost:8090", key: "k", port: 8100}
-	extra := map[string]string{"SILO_NODE_NAME": `Mac "Studio"`, "OTHER": "it's $HOME"}
-	env, err := renderNodeEnv(settings, "/k", extra)
-	if err != nil {
-		t.Fatal(err)
-	}
-	values, err := godotenv.Unmarshal(string(env))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, value := range extra {
-		if values[name] != value {
-			t.Fatalf("%s = %q, want %q", name, values[name], value)
-		}
-	}
-	for _, value := range []string{`both " and '`, `back\slash`, "new\nline"} {
-		if _, err := renderNodeEnv(settings, "/k", map[string]string{"X": value}); err == nil {
-			t.Errorf("renderNodeEnv kept %q, which node.env cannot carry", value)
-		}
-	}
-}

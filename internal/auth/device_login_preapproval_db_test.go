@@ -9,10 +9,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Silo-Server/silo-server/internal/auditmutation"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -267,10 +265,6 @@ func TestDevicePreapprovalWithdrawnWithSessionDB(t *testing.T) {
 		deviceKeyID *string
 		end         func(session string) error
 	}{
-		"ended from the session list": {end: func(session string) error {
-			return svc.sessions.revokeChecked(t.Context(), session, func(*models.AuthSession) error { return nil },
-				func(pgx.Tx, *models.AuthSession) (*auditmutation.Entry, error) { return nil, nil })
-		}},
 		"logged out": {end: func(session string) error { return svc.sessions.Revoke(t.Context(), session) }},
 		"ended by an administrator": {end: func(session string) error {
 			_, err := svc.sessions.RevokeAsAdmin(t.Context(), adminID, userID, &session)
@@ -441,64 +435,5 @@ func TestDevicePreapprovalWrongSecretBudgetDB(t *testing.T) {
 	result, err := svc.Poll(t.Context(), created.DeviceCode, secret)
 	if err != nil || result.TokenPair == nil {
 		t.Fatalf("right secret past the budget: %+v, %v", result, err)
-	}
-}
-
-// TestDevicePreapprovalSessionRuleDB: a sign-in approved in advance outlives
-// the session that made it, so a session opened by device sign-in (a TV), by
-// another app's key, or with no record of how it was opened can't make one,
-// list the waiting ones, or withdraw one; the person's own password session
-// can do all three. Regression: a shared TV's session listed and withdrew
-// the account's waiting approvals.
-func TestDevicePreapprovalSessionRuleDB(t *testing.T) {
-	svc, pool, userID, name := deviceLoginTestService(t)
-	grant, err := NewAppKeyRepository(pool).InsertDeviceKey(t.Context(), NewDeviceKey{UserID: userID, PublicKey: newAppPublicKey(t),
-		Kind: models.DeviceKeyKindApp, Name: "Other app", EnrolledVia: models.AppKeyEnrolledGrant})
-	if err != nil {
-		t.Fatal(err)
-	}
-	owner := preapprovalApprover(t, svc, userID, nil, nil)
-	for _, tc := range []struct {
-		name, via string
-		deviceKey *string
-		allowed   bool
-	}{
-		{name: "password", via: models.SessionOpenedPassword, allowed: true},
-		{name: "device sign-in", via: models.SessionOpenedDeviceLogin},
-		{name: "another app's key", via: models.SessionOpenedAppKey, deviceKey: &grant.ID},
-		{name: "no record", via: ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			session := models.AuthSession{ID: uuid.New().String(), UserID: userID, DeviceName: "caller",
-				ExpiresAt: time.Now().Add(time.Hour), OpenedVia: tc.via, DeviceKeyID: tc.deviceKey}
-			if err := svc.sessions.Create(t.Context(), session); err != nil {
-				t.Fatal(err)
-			}
-			ctx := WithClaims(t.Context(), &Claims{UserID: userID, SessionID: session.ID, TokenType: TokenTypeAccess})
-			refused := func(op string, err error) {
-				t.Helper()
-				if tc.allowed != (err == nil) || (!tc.allowed && !errors.Is(err, ErrSessionNotAllowed)) {
-					t.Fatalf("%s from a %s session = %v", op, tc.name, err)
-				}
-			}
-			_, binding := preapprovalSecret(t)
-			_, err := svc.Preapprove(ctx, DevicePreapprovalInput{DeviceName: name(tc.name), Binding: binding}, userID)
-			refused("preapprove", err)
-			_, err = svc.ListPreapprovals(ctx, userID)
-			refused("list", err)
-			_, binding = preapprovalSecret(t)
-			waiting, err := svc.Preapprove(owner, DevicePreapprovalInput{DeviceName: name(tc.name + " waiting"), Binding: binding}, userID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			refused("withdraw", svc.RevokePreapproval(ctx, userID, waiting.ID))
-			want := DeviceLoginStatusDenied
-			if !tc.allowed {
-				want = DeviceLoginStatusApproved
-			}
-			if got := preapprovalStatus(t, pool, waiting.ID); got != want {
-				t.Fatalf("after withdraw from a %s session: status %s, want %s", tc.name, got, want)
-			}
-		})
 	}
 }

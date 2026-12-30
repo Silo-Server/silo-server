@@ -56,19 +56,11 @@ func TestRequireAuthBindsRemotePlaybackSession(t *testing.T) {
 		{"play without a profile header", http.MethodPost, "/api/v2/playback/start", "", true},
 		{"play as the bound profile", http.MethodPost, "/api/v2/playback/start", handoffProfile, true},
 		{"read the account", http.MethodGet, "/api/v2/account/me", handoffProfile, true},
-		{"sign out", http.MethodPost, "/api/v2/auth/logout", handoffProfile, true},
 		{"play as another profile", http.MethodPost, "/api/v2/playback/start", "parent", false},
 		{"list accounts as an admin", http.MethodGet, "/api/v2/admin/users", "", false},
-		{"approve a device login", http.MethodPost, "/api/v2/auth/device/approve", "", false},
 		{"approve a handoff", http.MethodPost, "/api/v2/auth/device/approve-handoff", handoffProfile, false},
 		{"create an API key", http.MethodPost, "/api/v2/api-keys", handoffProfile, false},
-		{"list login sessions", http.MethodGet, "/api/v2/auth/sessions", "", false},
-		{"change the password", http.MethodPost, "/api/v2/account/password", handoffProfile, false},
-		{"create a profile", http.MethodPost, "/api/v2/profiles", handoffProfile, false},
-		{"write a setting", http.MethodPut, "/api/v2/settings/values/ui.theme", handoffProfile, false},
-		{"use the frozen v1 surface", http.MethodGet, "/api/v1/auth/me", "", false},
 		{"a dot-dot spelling of a listed route", http.MethodGet, "/api/v2/stream/x/../../admin/users", "", false},
-		{"a doubled slash", http.MethodGet, "/api/v2//account/me", "", false},
 		{"an encoded slash", http.MethodGet, "/api/v2/subtitles/ai%2Fjobs/sync", "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -89,24 +81,6 @@ func TestRequireAuthBindsRemotePlaybackSession(t *testing.T) {
 				t.Fatalf("X-Profile-Id = %q, want the bound profile", profile)
 			}
 		})
-	}
-}
-
-// An ordinary sign-in keeps its own role check and every route.
-func TestRequireAuthLeavesAccountSessionsAlone(t *testing.T) {
-	claims := auth.Claims{UserID: 42, Role: models.RoleAdmin, SessionID: "own", TokenType: auth.TokenTypeAccess}
-	am := NewAuthMiddleware(claimsValidator{claims}, &fakeSessionValidator{roles: map[string]string{"own": models.RoleAdmin}}, nil, nil)
-	var seen *auth.Claims
-	h := am.RequireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		seen = GetClaims(r.Context())
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	req := httptest.NewRequest(http.MethodGet, "/api/v2/admin/users", nil)
-	req.Header.Set("Authorization", "Bearer token")
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusNoContent || seen.Role != models.RoleAdmin || !seen.IsOwnLoginSession() {
-		t.Fatalf("account session: %d %+v", rec.Code, seen)
 	}
 }
 

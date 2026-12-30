@@ -81,25 +81,26 @@ func (h *PlaybackHandler) compatScrobbleEvent(
 	if !identified {
 		source = firstMediaSource(playSession)
 	}
-	duration := 0.0
-	if source != nil {
-		duration = float64(source.Version.Duration)
-	}
 	position := compatScrobblePosition(playSession, upstreamSession)
 	if positionOverride != nil {
 		position = *positionOverride
 	}
+	// Providers follow the whole item, so a part reports its place on it.
+	progress, ok := h.itemProgress(scrobbleCtx, playSession.ItemID, source, identified, position)
+	if !ok {
+		return watchsync.ScrobbleEvent{}, false
+	}
 	completed := false
-	if action == compatScrobbleStop && duration > 0 {
-		_, completed, _ = userstore.ResolveProgressState(position, duration, h.sourceThresholds(scrobbleCtx, source, identified))
+	if action == compatScrobbleStop && progress.duration > 0 {
+		_, completed, _ = userstore.ResolveProgressState(progress.position, progress.duration, progress.thresholds)
 	}
 	event := watchsync.ResolveScrobbleIdentity(scrobbleCtx, h.StableIdentityResolver, watchsync.ScrobbleEvent{
 		PlaybackSessionID: upstreamSession.ID,
 		UserID:            upstreamSession.UserID,
 		ProfileID:         upstreamSession.ProfileID,
 		MediaItemID:       playSession.ItemID,
-		PositionSeconds:   position,
-		DurationSeconds:   duration,
+		PositionSeconds:   progress.position,
+		DurationSeconds:   progress.duration,
 		Completed:         completed,
 		OccurredAt:        time.Now().UTC(),
 	})

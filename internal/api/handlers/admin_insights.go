@@ -55,6 +55,8 @@ type AdminInsightsWindowQuery struct {
 	// across accounts (every account can have a "default" profile), so it is
 	// rejected without UserID.
 	ProfileID string
+
+	profilesOutsidePostgres bool
 }
 
 // AdminInsightsPeopleQuery extends the shared window query with People table controls.
@@ -346,12 +348,13 @@ type AdminInsightsDevices struct {
 	Audio           AdminInsightsAudioUsage
 }
 
-// AdminInsightsClientVersionRow is one reported client version: the sessions
+// AdminInsightsClientVersionRow is one reported client version and build: the sessions
 // it played in the window and when it was last seen.
 type AdminInsightsClientVersionRow struct {
 	ClientName       string
 	DevicePlatform   string
 	ClientVersion    string
+	ClientBuild      string // empty when the client reported none
 	IsJellyfinClient bool
 	Sessions         int64
 	LastSeenAt       *time.Time
@@ -652,6 +655,7 @@ func (h *AdminHandler) ReadAdminInsightsActivity(ctx context.Context, q AdminIns
 }
 
 func (h *AdminHandler) ReadAdminInsightsPeople(ctx context.Context, q AdminInsightsPeopleQuery, refresh bool) (*AdminInsightsPeople, error) {
+	q.profilesOutsidePostgres = h.profilesOutsidePostgres()
 	if h.InsightsSource != nil {
 		if refresh {
 			ctx = h.InsightsSource.Refresh(ctx)
@@ -717,6 +721,7 @@ func (h *AdminHandler) ReadAdminInsightsLibrary(ctx context.Context, q AdminInsi
 }
 
 func (h *AdminHandler) ReadAdminInsightsProblems(ctx context.Context, q AdminInsightsProblemsQuery, refresh bool) (*AdminInsightsProblems, error) {
+	q.profilesOutsidePostgres = h.profilesOutsidePostgres()
 	if h.InsightsSource != nil {
 		if refresh {
 			ctx = h.InsightsSource.Refresh(ctx)
@@ -732,6 +737,7 @@ func (h *AdminHandler) ReadAdminInsightsProblems(ctx context.Context, q AdminIns
 // ReadAdminInsightsTitle reads one title's detail. It is small and keyed by an
 // arbitrary content id, so it skips the cache.
 func (h *AdminHandler) ReadAdminInsightsTitle(ctx context.Context, q AdminInsightsTitleQuery) (*AdminInsightsTitle, error) {
+	q.profilesOutsidePostgres = h.profilesOutsidePostgres()
 	if h.pool == nil {
 		return nil, ErrAdminDashboardUnavailable
 	}
@@ -864,6 +870,33 @@ func pickInsightsBucketUnit(span time.Duration) string {
 	default:
 		return InsightsBucketMonth
 	}
+}
+
+// ResolveInsightsPeriod is an Insights window as the instants it spans,
+// [from, to): the same window, in the same timezone, every Insights tab reads.
+// All time starts at the Unix epoch.
+func ResolveInsightsPeriod(nowUTC time.Time, rangeRaw, fromDateRaw, toDateRaw, tzRaw string) (from, to time.Time, err error) {
+	w, err := resolveInsightsWindow(nowUTC, rangeRaw, fromDateRaw, toDateRaw, tzRaw)
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	if w.AllTime {
+		return time.Unix(0, 0).UTC(), w.To, nil
+	}
+	return w.From, w.To, nil
+}
+
+// InsightsPeriod is the time an Insights range covers: started at or after from,
+// and before to when to is set. A zero from is all time.
+func InsightsPeriod(now time.Time, rangeRaw, fromDate, toDate, tz string) (from, to time.Time, err error) {
+	win, err := resolveInsightsWindow(now.UTC(), rangeRaw, fromDate, toDate, tz)
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	if win.Range == InsightsRangeCustom {
+		to = win.To
+	}
+	return win.From, to, nil
 }
 
 func resolveInsightsWindow(nowUTC time.Time, rangeRaw, fromDateRaw, toDateRaw, tzRaw string) (resolvedInsightsWindow, error) {

@@ -7,6 +7,7 @@ import { useCurrentProfile } from "@/hooks/useCurrentProfile";
 import { useUICustomization } from "@/hooks/useUICustomization";
 import { initialCarouselSlideCount } from "@/lib/carouselWindow";
 import { ownerName } from "@/lib/collections/personalOwnership";
+import { sectionRowHeight, sectionRowShape } from "@/lib/sectionRowShape";
 import { useSectionTitle } from "@/lib/sectionTitle";
 import { carouselCardWidthClasses } from "@/lib/uiCustomization";
 
@@ -18,7 +19,14 @@ import { carouselCardWidthClasses } from "@/lib/uiCustomization";
  */
 export function CollectionsRow({ section }: { section: ResolvedSection }) {
   const sectionTitle = useSectionTitle();
-  return <CollectionCardsRow title={sectionTitle(section)} cards={section.collections ?? []} />;
+  const { cardPresentation } = useUICustomization();
+  return (
+    <CollectionCardsRow
+      title={sectionTitle(section)}
+      cards={section.collections ?? []}
+      intrinsicHeight={sectionRowHeight(sectionRowShape(section, cardPresentation.poster_size))}
+    />
+  );
 }
 
 /**
@@ -30,10 +38,13 @@ export function CollectionCardsRow({
   title,
   cards,
   edgePadding,
+  intrinsicHeight,
 }: {
   title: string;
   cards: SectionCollectionCard[];
   edgePadding?: boolean;
+  /** See MediaCarousel. */
+  intrinsicHeight?: string;
 }) {
   const { cardPresentation } = useUICustomization();
   const widthClasses = carouselCardWidthClasses(cardPresentation.poster_size);
@@ -57,7 +68,12 @@ export function CollectionCardsRow({
       : undefined;
 
   return (
-    <MediaCarousel title={title} windowing={windowing} edgePadding={edgePadding}>
+    <MediaCarousel
+      title={title}
+      windowing={windowing}
+      edgePadding={edgePadding}
+      intrinsicHeight={intrinsicHeight}
+    >
       {cards.map((card) => (
         <div key={`${card.source}:${card.id}`} className={widthClasses} role="listitem">
           <CollectionPosterCard

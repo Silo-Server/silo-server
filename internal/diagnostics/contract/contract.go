@@ -27,32 +27,6 @@ const (
 )
 
 var (
-	manifestRequiredFields = []string{
-		"schema_version",
-		"report",
-		"destination",
-		"consent",
-		"device_summary",
-		"playback_session_ids",
-		"log_summary",
-		"archive",
-	}
-	manifestReportRequiredFields = []string{
-		"type",
-		"captured_at",
-		"capture_session_id",
-		"app_version",
-		"app_build",
-		"platform",
-		"os_version",
-	}
-	manifestDestinationRequiredFields = []string{"server_instance_id"}
-	manifestConsentRequiredFields     = []string{"mode", "notice_version"}
-	manifestCrashRequiredFields       = []string{"summary", "source", "provenance", "occurred_at"}
-	manifestDeviceSummaryFields       = []string{"manufacturer", "model", "os", "form_factor"}
-	manifestLogSummaryRequiredFields  = []string{"lines", "bytes_gz", "dropped_lines", "categories", "debug_logging"}
-	manifestArchiveRequiredFields     = []string{"entries", "bytes", "uncompressed_bytes", "sha256"}
-
 	reportTypes       = []string{"crash", "anr", "native_crash", "hang", "abnormal_exit", "manual"}
 	platforms         = []string{"android", "android-tv", "ios", "tvos", "roku"}
 	crashSources      = []string{"ueh", "exit_info", "metrickit", "exit_sentinel", "watchdog"}
@@ -64,7 +38,6 @@ var (
 		"pre_failure",
 		"post_restart",
 	}
-	deviceRequiredFields = []string{"captured_at", "provenance", "identity", "display", "audio", "video_codecs", "network"}
 
 	ArchiveEntryAllowlist = []string{
 		"manifest.json",

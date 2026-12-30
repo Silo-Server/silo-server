@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -51,20 +52,21 @@ func (r *fmp4GroupReader) start(group []byte) (float64, error) {
 	return float64(pts) / float64(r.timescale), nil
 }
 
-func (r *fmp4GroupReader) join(groups [][]byte, shift float64) ([]byte, error) {
-	joined, err := joinFMP4Groups(groups)
-	if err != nil {
-		return nil, err
+func (r *fmp4GroupReader) join(w io.Writer, groups [][]byte, shift float64) error {
+	out := fmp4GroupWriter{reader: r, shift: shift}
+	for i, group := range groups {
+		if err := out.write(w, group, i == 0); err != nil {
+			return err
+		}
 	}
-	if math.Abs(shift) <= 1e-6 {
-		return joined, nil
-	}
-	return shiftFMP4Decode(joined, shift, r.scales, r.trackID)
+	return nil
 }
 
 const (
-	boxMoof = "moof"
-	boxTraf = "traf"
+	fmp4ShiftTolerance = 1e-6
+	boxMoof            = "moof"
+	boxTraf            = "traf"
+	boxMdat            = "mdat"
 )
 
 type fmp4Box struct {
@@ -99,6 +101,30 @@ func fmp4Boxes(data []byte) ([]fmp4Box, error) {
 		data = data[size:]
 	}
 	return boxes, nil
+}
+
+// fmp4MediaOffset recognizes a complete prefix of ordinary boxes and a
+// single mdat extending exactly to EOF. The same start and join parsers
+// validate and filter the prefix as for a complete group. Use the full
+// reader for extended sizes, multiple media boxes or a longer prefix.
+func fmp4MediaOffset(head []byte, total int64) int64 {
+	for at := int64(0); at+8 <= int64(len(head)); {
+		size := int64(binary.BigEndian.Uint32(head[at:]))
+		if size < 8 {
+			return 0
+		}
+		if string(head[at+4:at+8]) == boxMdat {
+			if size == total-at {
+				return at
+			}
+			return 0
+		}
+		if size > int64(len(head))-at {
+			return 0
+		}
+		at += size
+	}
+	return 0
 }
 
 func fmp4Child(data []byte, typ string) ([]byte, bool) {
@@ -258,34 +284,48 @@ func firstCompositionOffset(traf []byte) (int64, error) {
 	return int64(raw), nil
 }
 
-// joinFMP4Groups concatenates keyframe-group segments into one media
-// segment: every moof and mdat in order, the first group's styp, and no sidx,
-// whose byte references would be wrong in the joined file. Fragment data
-// offsets are relative to each moof, so whole moof/mdat pairs move freely.
-func joinFMP4Groups(groups [][]byte) ([]byte, error) {
-	size := 0
-	for _, g := range groups {
-		size += len(g)
+// Each fragment addresses media relative to its own moof. After a seek,
+// adjust the track times in the moof while leaving the media on disk.
+// Only the first styp survives. A sidx would point into the old group.
+type fmp4GroupWriter struct {
+	reader    *fmp4GroupReader
+	shift     float64
+	dropMedia bool
+}
+
+func (out *fmp4GroupWriter) write(w io.Writer, data []byte, first bool) error {
+	boxes, err := fmp4Boxes(data)
+	if err != nil {
+		return err
 	}
-	out := make([]byte, 0, size)
-	for i, g := range groups {
-		boxes, err := fmp4Boxes(g)
-		if err != nil {
-			return nil, err
+	for _, b := range boxes {
+		if b.typ == "sidx" || !first && b.typ == "styp" {
+			continue
 		}
-		for _, b := range boxes {
-			switch b.typ {
-			case "sidx":
-				continue
-			case "styp":
-				if i > 0 {
-					continue
-				}
+		raw := b.raw
+		if b.typ == boxMoof && math.Abs(out.shift) > fmp4ShiftTolerance {
+			raw, err = shiftMoof(b, out.shift, out.reader.scales, out.reader.trackID)
+			if err != nil {
+				return err
 			}
-			out = append(out, b.raw...)
+			// Dropping an audio fragment also drops its following mdat,
+			// whether that box is buffered or copied from a file.
+			out.dropMedia = raw == nil
+			if out.dropMedia {
+				continue
+			}
+		}
+		if b.typ == boxMdat && out.dropMedia {
+			out.dropMedia = false
+			continue
+		}
+		if n, err := w.Write(raw); err != nil {
+			return err
+		} else if n != len(raw) {
+			return io.ErrShortWrite
 		}
 	}
-	return out, nil
+	return nil
 }
 
 // fmp4TrackTimescales maps each track's ID to its media timescale, from an
@@ -331,48 +371,11 @@ func fmp4TrackTimescales(init []byte) (map[uint32]uint32, error) {
 	return scales, nil
 }
 
-// shiftFMP4Decode returns a media segment with every track fragment moved
-// shift seconds later on its timeline. It reports an error for a track without
-// a known timescale, or a decode time that would overflow a version 0 tfdt.
-//
-// An audio fragment the shift would start before zero, which a tfdt can't
-// express, loses its leading samples until the next one starts at or after
-// zero. That is an encoder's priming: a run that transcodes audio from the
-// file's start emits it before the video, so its offset is later than the
-// run the timeline came from. The samples kept stay where the timeline puts
-// them, so the stream stays continuous; only its first audio frame or two
-// goes, and a fragment that holds no more than those goes whole. A video
-// fragment that would start before zero is an error: a run is placed by its
-// first keyframe.
-func shiftFMP4Decode(segment []byte, shift float64, scales map[uint32]uint32, videoTrack uint32) ([]byte, error) {
-	top, err := fmp4Boxes(segment)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]byte, 0, len(segment))
-	droppedMoof := false
-	for _, b := range top {
-		if b.typ == boxMoof {
-			moof, err := shiftMoof(b, shift, scales, videoTrack)
-			if err != nil {
-				return nil, err
-			}
-			// A moof left without track fragments goes with its mdat.
-			droppedMoof = moof == nil
-			out = append(out, moof...)
-			continue
-		}
-		if droppedMoof && b.typ == "mdat" {
-			droppedMoof = false
-			continue
-		}
-		out = append(out, b.raw...)
-	}
-	return out, nil
-}
-
-// shiftMoof returns moof with its track fragments shifted (shiftFMP4Decode),
-// or nil when no track fragment is left.
+// shiftMoof moves the decode times by shift seconds. An audio fragment
+// starting before zero loses its leading samples until the first retained
+// sample has a nonnegative decode time. This can happen with encoder
+// priming after a restart. If no track remains, omit the fragment.
+// The first video keyframe anchors the run and must never be dropped.
 func shiftMoof(moof fmp4Box, shift float64, scales map[uint32]uint32, videoTrack uint32) ([]byte, error) {
 	children, err := fmp4Boxes(moof.payload)
 	if err != nil {
@@ -426,7 +429,7 @@ func shiftMoof(moof fmp4Box, shift float64, scales map[uint32]uint32, videoTrack
 }
 
 // shiftTraf returns traf with its tfdt shifted, and the media size of any
-// samples dropped from its start (shiftFMP4Decode).
+// samples dropped from its start.
 func shiftTraf(traf fmp4Box, shift float64, scales map[uint32]uint32, videoTrack uint32) ([]byte, uint32, error) {
 	raw := append([]byte(nil), traf.raw...)
 	payload := raw[len(raw)-len(traf.payload):]

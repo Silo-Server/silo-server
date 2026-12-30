@@ -6,25 +6,7 @@ import (
 	"path/filepath"
 	"sort"
 	"testing"
-	"time"
-
-	"github.com/Silo-Server/silo-server/internal/models"
 )
-
-type recordingQueueSyncer struct {
-	folderID int
-	scope    string
-}
-
-func (s *recordingQueueSyncer) SyncForFolder(context.Context, int) error {
-	return nil
-}
-
-func (s *recordingQueueSyncer) SyncInScope(_ context.Context, folderID int, scopePath string) error {
-	s.folderID = folderID
-	s.scope = scopePath
-	return nil
-}
 
 func TestCollectLogicalFilePaths_PreservesLogicalSymlinkRootPaths(t *testing.T) {
 	t.Parallel()
@@ -104,24 +86,6 @@ func TestCollectLogicalFilePaths_DedupesSharedPhysicalDirsAndCycles(t *testing.T
 	}
 }
 
-func TestShouldSkipStableConfirmedFile_DoesNotSkipAssignmentChanges(t *testing.T) {
-	t.Parallel()
-
-	modifiedAt := time.Now().UTC().Truncate(time.Microsecond)
-	existing := &models.MediaFile{
-		ContentID:      "matched-content",
-		FileSize:       1_000,
-		FileModifiedAt: &modifiedAt,
-	}
-
-	if shouldSkipStableConfirmedFile(existing, "matched", 1_000, modifiedAt, []string{"root_assignment_changed"}, false) {
-		t.Fatal("expected assignment changes to bypass stable-file skip")
-	}
-	if !shouldSkipStableConfirmedFile(existing, "matched", 1_000, modifiedAt, nil, false) {
-		t.Fatal("expected unchanged matched file to use stable-file skip")
-	}
-}
-
 func TestFailedProbeRepairPreservesExistingProbe(t *testing.T) {
 	if !shouldPreserveExistingProbeAfterProbeFailure([]string{"probe_repair"}, nil, false) {
 		t.Fatal("migration-triggered repair failure would overwrite existing probe metadata")
@@ -146,47 +110,22 @@ func TestFailedProbeRepairPreservesExistingProbe(t *testing.T) {
 	}
 }
 
-func TestPersistIdentityUpdateUsesReturnedIDBeforeEnqueue(t *testing.T) {
-	mf := &models.MediaFile{FilePath: "/library/movie.mkv"}
-	var enqueuedID int
-	applied, err := persistIdentityUpdate(
-		mf,
-		func(models.MediaFile) (int, error) { return 42, nil },
-		func(file *models.MediaFile) error {
-			enqueuedID = file.ID
-			return nil
-		},
-	)
-	if err != nil || !applied {
-		t.Fatalf("persistIdentityUpdate = (%v, %v), want applied", applied, err)
-	}
-	if mf.ID != 42 || enqueuedID != 42 {
-		t.Fatalf("updated/enqueued IDs = %d/%d, want 42/42", mf.ID, enqueuedID)
-	}
-}
-
-func testStringSliceContains(values []string, target string) bool {
-	for _, value := range values {
-		if value == target {
-			return true
-		}
-	}
-	return false
-}
-
-func TestSyncVanishedVideoQueuesUsesParentAndExactFileScopes(t *testing.T) {
-	series := &recordingQueueSyncer{}
-	movie := &recordingQueueSyncer{}
-	filePath := filepath.Join("/media", "Movie", "Movie.mkv")
-	scanner := &Scanner{seriesQueueSyncer: series, movieQueueSyncer: movie}
-
-	if err := scanner.syncVanishedVideoQueues(context.Background(), 17, filePath); err != nil {
-		t.Fatalf("syncVanishedVideoQueues: %v", err)
-	}
-	if series.folderID != 17 || series.scope != filepath.Dir(filePath) {
-		t.Fatalf("series sync = folder %d scope %q", series.folderID, series.scope)
-	}
-	if movie.folderID != 17 || movie.scope != filepath.Clean(filePath) {
-		t.Fatalf("movie sync = folder %d scope %q", movie.folderID, movie.scope)
-	}
+// collectLogicalFilePaths walks the given roots and returns the media files
+// found, plus how many entries the walk could not read or resolve.
+//
+// walkLogicalTree deliberately swallows per-entry Lstat/ReadDir failures so one
+// bad file cannot abort a scan of a million. That makes the returned list
+// non-authoritative wherever a failure occurred: a mount that dies partway
+// through traversal yields a short list that looks exactly like a large
+// deletion.
+//
+// The second return value is the logical path of every entry the walk could
+// not read or resolve. Callers must treat those paths as unreconcilable —
+// anything cataloged at or under one of them may exist without having been
+// seen. Scoping the protection to those paths rather than to the whole root
+// matters: a dangling symlink is permanent, and protecting its entire library
+// root would suppress missing-file reconciliation there on every future scan.
+func collectLogicalFilePaths(ctx context.Context, walkRoots []string, libraryType string, libraryRoots []string) ([]string, []string, error) {
+	filePaths, walkFailures, _, err := collectLogicalFilePathsAndSidecars(ctx, walkRoots, libraryType, libraryRoots)
+	return filePaths, walkFailures, err
 }

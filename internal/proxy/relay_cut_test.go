@@ -166,7 +166,12 @@ func TestRevocationReachesARelayWaitingForTheNodesHeaders(t *testing.T) {
 			if cut := tc.cut(streams); cut != 1 {
 				t.Fatalf("the revocation cut %d responses, want the waiting relay", cut)
 			}
-			got := <-answered
+			var got answer
+			select {
+			case got = <-answered:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the waiting relay was not ended by the revocation")
+			}
 			if got.err != nil || got.status != http.StatusGone {
 				t.Fatalf("the waiting relay was answered %d %q (%v), want 410 and no media", got.status, got.body, got.err)
 			}

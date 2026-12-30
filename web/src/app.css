@@ -495,6 +495,13 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   }
 }
 
+/* A controller sends no keys, so after a click the browser leaves the ring off
+   anything a menu or dialog focuses itself (see gamepadInput.ts). */
+:root[data-controller] :focus:not(:focus-visible, [tabindex="-1"][role="dialog"], main) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
 /* Forced colors (Windows High Contrast) drops box-shadows and background
    images and replaces author colours with the user's palette, but keeps the
    system colours an author sets. These rules are unlayered so they beat the
@@ -539,7 +546,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
      and set a system colour on everything inside them. */
   nav :is(a, button):is([aria-current="page"], [aria-current="true"]),
   [role="tab"][aria-selected="true"],
-  [role="radio"][aria-checked="true"]:not([data-slot^="radio"]) {
+  [role="radio"][aria-checked="true"]:not([data-slot^="radio"], [data-slot="color-swatch"]) {
     forced-color-adjust: none;
     border-color: Highlight;
     background-color: Highlight;
@@ -547,10 +554,27 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   }
   nav :is(a, button):is([aria-current="page"], [aria-current="true"]) *,
   [role="tab"][aria-selected="true"] *,
-  [role="radio"][aria-checked="true"]:not([data-slot^="radio"]) * {
+  [role="radio"][aria-checked="true"]:not([data-slot^="radio"], [data-slot="color-swatch"]) * {
     border-color: currentColor;
     background-color: transparent;
     color: inherit;
+  }
+
+  /* Color swatches keep their own colour in forced colors so the palette
+     still shows each choice. A CanvasText border frames every swatch on the
+     page, and a thicker Highlight border with an inner Canvas gap marks the
+     selected one without colliding with the outer focus-visible outline. */
+  [data-slot="color-swatch"] {
+    forced-color-adjust: none;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+  [data-slot="color-swatch"][aria-checked="true"] {
+    border: 3px solid Highlight;
+    box-shadow: inset 0 0 0 2px Canvas;
+  }
+  [data-slot="color-swatch"]:disabled {
+    border-color: GrayText;
   }
 }
 
@@ -603,6 +627,172 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     --warning-label: var(--warning);
     --info-label: var(--info);
     --destructive-label: color-mix(in srgb, var(--contrast-boost) 25%, var(--destructive));
+  }
+
+  /* ── TV channel colors ──────────────────────────────────────
+     A channel's color is one of eleven names the server stores
+     (docs/tv-api.md, "Channel branding"). This block is the one place a
+     name becomes a value; components set `data-channel-color` and read
+     the three properties at the end.
+
+       --tv-<name>          the tile's fill, under --tv-tile-foreground
+                            (4.5:1 or better against it)
+       --tv-<name>-accent   the same hue as a mark on the page's own
+                            surface: a progress bar, a ring
+
+     :root holds the values for a light page. A dark theme sets lighter
+     accents in its own block, and gives indigo, purple and slate an edge:
+     their tiles sit close to a dark page.
+     ───────────────────────────────────────────────────────── */
+  :root {
+    /* Grounds for a channel logo with transparent ground, by its art: a
+       light plate under dark art and a dark one under light art, the same
+       in both themes, since the art's tone does not change with the page. */
+    --tv-logo-plate-light: #f4f4f5;
+    --tv-logo-plate-dark: #27272a;
+    --tv-tile-foreground: #ffffff;
+    --tv-red: #dc2626;
+    --tv-orange: #c2410c;
+    --tv-amber: #b45309;
+    --tv-green: #15803d;
+    --tv-teal: #0f766e;
+    --tv-cyan: #0e7490;
+    --tv-blue: #2563eb;
+    --tv-indigo: #4f46e5;
+    --tv-purple: #7e22ce;
+    --tv-pink: #be185d;
+    --tv-slate: #475569;
+    --tv-red-accent: #b91c1c;
+    --tv-orange-accent: #c2410c;
+    --tv-amber-accent: #b45309;
+    --tv-green-accent: #15803d;
+    --tv-teal-accent: #0f766e;
+    --tv-cyan-accent: #0e7490;
+    --tv-blue-accent: #1d4ed8;
+    --tv-indigo-accent: #4338ca;
+    --tv-purple-accent: #7e22ce;
+    --tv-pink-accent: #be185d;
+    --tv-slate-accent: #475569;
+  }
+  [data-channel-color="red"] {
+    --channel-tile: var(--tv-red);
+    --channel-accent: var(--tv-red-accent);
+  }
+  [data-channel-color="orange"] {
+    --channel-tile: var(--tv-orange);
+    --channel-accent: var(--tv-orange-accent);
+  }
+  [data-channel-color="amber"] {
+    --channel-tile: var(--tv-amber);
+    --channel-accent: var(--tv-amber-accent);
+  }
+  [data-channel-color="green"] {
+    --channel-tile: var(--tv-green);
+    --channel-accent: var(--tv-green-accent);
+  }
+  [data-channel-color="teal"] {
+    --channel-tile: var(--tv-teal);
+    --channel-accent: var(--tv-teal-accent);
+  }
+  [data-channel-color="cyan"] {
+    --channel-tile: var(--tv-cyan);
+    --channel-accent: var(--tv-cyan-accent);
+  }
+  [data-channel-color="blue"] {
+    --channel-tile: var(--tv-blue);
+    --channel-accent: var(--tv-blue-accent);
+  }
+  [data-channel-color="indigo"] {
+    --channel-tile: var(--tv-indigo);
+    --channel-accent: var(--tv-indigo-accent);
+  }
+  [data-channel-color="purple"] {
+    --channel-tile: var(--tv-purple);
+    --channel-accent: var(--tv-purple-accent);
+  }
+  [data-channel-color="pink"] {
+    --channel-tile: var(--tv-pink);
+    --channel-accent: var(--tv-pink-accent);
+  }
+  [data-channel-color="slate"] {
+    --channel-tile: var(--tv-slate);
+    --channel-accent: var(--tv-slate-accent);
+  }
+  /* ── TV program kinds ───────────────────────────────────────
+     The guide can tint a program by what it is. Each kind takes one of
+     the channel colors above, so it is right on a light and a dark page
+     as they are: `--kind` is the fill it is mixed from, `--kind-accent`
+     the mark drawn on the page's own surface. A kind is never said by
+     color alone: the guide's menu and a program's details name it. */
+  [data-kind="movie"] {
+    --kind: var(--tv-purple);
+    --kind-accent: var(--tv-purple-accent);
+  }
+  [data-kind="series"] {
+    --kind: var(--tv-blue);
+    --kind-accent: var(--tv-blue-accent);
+  }
+  [data-kind="sports"] {
+    --kind: var(--tv-green);
+    --kind-accent: var(--tv-green-accent);
+  }
+  [data-kind="news"] {
+    --kind: var(--tv-amber);
+    --kind-accent: var(--tv-amber-accent);
+  }
+  [data-kind="kids"] {
+    --kind: var(--tv-pink);
+    --kind-accent: var(--tv-pink-accent);
+  }
+  [data-kind="music"] {
+    --kind: var(--tv-red);
+    --kind-accent: var(--tv-red-accent);
+  }
+  [data-kind="documentary"] {
+    --kind: var(--tv-teal);
+    --kind-accent: var(--tv-teal-accent);
+  }
+  [data-kind="shopping"] {
+    --kind: var(--tv-slate);
+    --kind-accent: var(--tv-slate-accent);
+  }
+  /* The guide kept to one kind: programs of any other step back until pointed at.
+     Only their surface and edge fade: the text stays the muted one, which reads on
+     the page. Important, over the cell's own utilities (guideCellClass). */
+  [data-guide-only="movie"] [role="gridcell"]:not([data-kind="movie"]),
+  [data-guide-only="series"] [role="gridcell"]:not([data-kind="series"]),
+  [data-guide-only="sports"] [role="gridcell"]:not([data-kind="sports"]),
+  [data-guide-only="news"] [role="gridcell"]:not([data-kind="news"]),
+  [data-guide-only="kids"] [role="gridcell"]:not([data-kind="kids"]),
+  [data-guide-only="music"] [role="gridcell"]:not([data-kind="music"]),
+  [data-guide-only="documentary"] [role="gridcell"]:not([data-kind="documentary"]),
+  [data-guide-only="shopping"] [role="gridcell"]:not([data-kind="shopping"]) {
+    &:not(:hover, :focus-visible, [aria-selected="true"]) {
+      color: var(--muted-foreground) !important;
+      background-color: transparent !important;
+      border-color: color-mix(in srgb, var(--border) 60%, transparent) !important;
+    }
+  }
+
+  .tv-kind-swatch {
+    width: 0.625rem;
+    height: 0.625rem;
+    flex: none;
+    border-radius: 0.1875rem;
+    background-color: var(--kind-accent, var(--muted-foreground));
+  }
+  /* Tinted by type or not at all, a cell takes nothing from its channel's color. */
+  [data-guide-color="type"] [role="gridcell"],
+  [data-guide-color="none"] [role="gridcell"] {
+    --channel-tile: initial;
+    --channel-accent: initial;
+  }
+  /* The wash and the edge of a cell tinted by type are utilities on the cell
+     itself (GuideRow), where they stand over its own surface utilities. */
+  [data-theme="midnight-cinema"] [data-channel-color="indigo"],
+  [data-theme="midnight-cinema"] [data-channel-color="purple"],
+  [data-theme="midnight-cinema"] [data-channel-color="slate"] {
+    --channel-edge: color-mix(in srgb, var(--channel-accent) 65%, transparent);
   }
 
   /* ── Contrast-adjustable tokens ─────────────────────────────
@@ -715,6 +905,20 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     --surface-raised-base: #28282e;
     --ambient: #e8e8ec;
     --ambient-glow-opacity: 0.08;
+
+    /* TV channel colors on a dark page: lighter accents than :root's
+       (see "TV channel colors" above). */
+    --tv-red-accent: #f87171;
+    --tv-orange-accent: #fb923c;
+    --tv-amber-accent: #fbbf24;
+    --tv-green-accent: #4ade80;
+    --tv-teal-accent: #2dd4bf;
+    --tv-cyan-accent: #22d3ee;
+    --tv-blue-accent: #60a5fa;
+    --tv-indigo-accent: #818cf8;
+    --tv-purple-accent: #c084fc;
+    --tv-pink-accent: #f472b6;
+    --tv-slate-accent: #94a3b8;
   }
 }
 
@@ -842,7 +1046,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
      --font-weight-* theme variables, so redefining them here reaches every
      form of the class: `font-medium`, `focus:font-medium`, `md:font-semibold`,
      `file:font-medium`. Component CSS (here, player-hud.css,
-     setup-wizard.css) sets weights through the same variables rather than
+     setup.css) sets weights through the same variables rather than
      fixed numbers. 800 is the UI font's heaviest weight and stays put. */
   html[data-text-weight="strong"] {
     --font-weight-ui: 520;
@@ -914,10 +1118,21 @@ html[data-navigation-direction]::view-transition-new(main-content) {
      --primary (a brand accent may differ). Underline it instead, behind the
      pointer gate the `hover` variant uses at the top of this file. The line
      takes the foreground colour: in the link's own colour, a dark accent
-     would hide it under a title that keeps its own colour. */
-  html[data-high-contrast="true"]:where([data-fine-pointer="true"]) .hover\:text-primary:hover {
+     would hide it under a title that keeps its own colour. A muted link's
+     `hover:text-foreground` is held the same way, so it gets the underline
+     too, unless it already shows a hover background (sidebar items, season
+     pills). */
+  html[data-high-contrast="true"]:where([data-fine-pointer="true"]) .hover\:text-primary:hover,
+  html[data-high-contrast="true"]:where([data-fine-pointer="true"])
+    a.text-muted-foreground.hover\:text-foreground:not([class*="hover:bg-"]):hover {
     text-decoration-line: underline;
     text-decoration-color: var(--foreground);
+  }
+  /* Muted destructive buttons are mostly icon-only removes, where an
+     underline has nothing to draw under, so they fill instead. */
+  html[data-high-contrast="true"]:where([data-fine-pointer="true"])
+    button.text-muted-foreground.hover\:text-destructive:enabled:hover {
+    background-color: var(--surface-hover);
   }
   /* Out of forced colors for the same reason as muted text: it would
      override the selected controls' Highlight border. */
@@ -1240,6 +1455,21 @@ html[data-navigation-direction]::view-transition-new(main-content) {
      used to animate `max-width` now just fade; the frame does the hiding. */
   .sidebar-fade {
     transition: opacity var(--duration-sidebar-collapse) var(--ease-sidebar-collapse);
+  }
+
+  /* Keep native scrollbars available with system high contrast. */
+  @media (forced-colors: none) {
+    .tv-guide-scroll {
+      scrollbar-width: none;
+    }
+    .tv-guide-scroll::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .tv-guide-scroll[data-panning],
+  .tv-guide-scroll[data-panning] * {
+    cursor: grabbing;
   }
 
   /* ── Sidebar Scrollbar ────────────────────────────────────── */
@@ -1610,6 +1840,30 @@ html[data-navigation-direction]::view-transition-new(main-content) {
      menu can't flip sides and put the pointer back over the card. */
   .media-card:is(:hover, :has(.media-card-action-trigger[data-state="open"])) {
     transform: translateY(-4px);
+  }
+
+  /* Carousel card widths by poster size, for heights that derive from them
+     (sectionRowHeight). Keep in step with carouselCardWidthClasses(). */
+  :root {
+    --carousel-card-w-compact: 120px;
+    --carousel-card-w-standard: 140px;
+    --carousel-card-w-large: 170px;
+    --carousel-card-w-wide: 260px;
+  }
+  @media (width >= 40rem) {
+    :root {
+      --carousel-card-w-compact: 140px;
+      --carousel-card-w-standard: 160px;
+      --carousel-card-w-large: 195px;
+      --carousel-card-w-wide: 315px;
+    }
+  }
+  @media (width >= 64rem) {
+    :root {
+      --carousel-card-w-compact: 160px;
+      --carousel-card-w-standard: 185px;
+      --carousel-card-w-large: 220px;
+    }
   }
 
   /* Home/library pages can contain hundreds of cards across off-screen rows.
@@ -1986,7 +2240,8 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     transition:
       background var(--duration-normal) var(--ease-default),
       backdrop-filter var(--duration-normal) var(--ease-default),
-      border-color var(--duration-normal) var(--ease-default);
+      border-color var(--duration-normal) var(--ease-default),
+      padding-inline-end var(--duration-normal) var(--ease-default);
   }
   @media (min-width: 1024px) {
     .library-marquee-header {
@@ -2626,6 +2881,74 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     border: 1px solid rgba(255, 60, 60, 0.2);
   }
 
+  /* ── TV channel tile ─────────────────────────────────────── */
+  /* The square a channel is known by: its logo, or a monogram, on the
+     channel's color. Without a color it is a neutral surface. The values
+     come from "TV channel colors" above, through data-channel-color.   */
+  .tv-channel-tile {
+    background-color: var(--channel-tile, var(--secondary));
+    color: var(--secondary-foreground);
+    box-shadow: inset 0 0 0 1px var(--channel-edge, var(--border));
+  }
+  .tv-channel-tile[data-channel-color] {
+    color: var(--tv-tile-foreground);
+    box-shadow: inset 0 0 0 1px var(--channel-edge, transparent);
+  }
+  /* A logo's plate (ChannelBadge): set only on a tile without a color. */
+  .tv-channel-tile[data-logo-tone="dark"] {
+    background-color: var(--tv-logo-plate-light);
+  }
+  .tv-channel-tile[data-logo-tone="light"] {
+    background-color: var(--tv-logo-plate-dark);
+  }
+  /* A small control in Live's toolbars and lists: on a touch screen it
+     takes the presses around it as well, 44 px high where there is room, and
+     looks the same. Sideways it stops short of its neighbor. */
+  @media (pointer: coarse) {
+    .tv-touch {
+      position: relative;
+    }
+    .tv-touch::before {
+      content: "";
+      position: absolute;
+      inset-block: min(0px, calc((100% - 2.75rem) / 2));
+      inset-inline: clamp(-4px, calc((100% - 2.75rem) / 2), 0px);
+    }
+  }
+
+  /* A pane that fills the screen to its foot (useFillViewport) sits in a page
+     that must not be taller than the screen. The app's main area is a full
+     screen tall under the phone header, which alone makes a short page
+     scroll; it gives that up around such a pane. Set as an attribute by
+     useFillViewport instead of `main:has(...)` so DOM updates inside `main`
+     (virtualized grids/lists) do not trigger document-wide `:has()` style
+     invalidations on every scroll frame. */
+  main[data-has-fill-viewport] {
+    /* Over the layout's own min-h-screen utility, which a later layer sets. */
+    min-height: 0 !important;
+  }
+
+  /* A program with no picture: its box, washed in the channel's color under
+     the channel's initials. Decoration; the title is in text beside it. */
+  .tv-channel-wash {
+    background:
+      radial-gradient(
+        120% 90% at 50% 0%,
+        color-mix(
+          in srgb,
+          var(--channel-wash, var(--channel-tile, var(--muted-foreground))) 55%,
+          transparent
+        ),
+        transparent 70%
+      ),
+      color-mix(
+        in srgb,
+        var(--channel-wash, var(--channel-tile, var(--muted-foreground))) 22%,
+        var(--card)
+      );
+    color: color-mix(in srgb, var(--channel-accent, var(--muted-foreground)) 70%, transparent);
+  }
+
   /* ── Progress Bar ────────────────────────────────────────── */
   /* Thin progress indicator for watch progress on cards/heroes.
      Usage: <div class="progress-bar">
@@ -2722,18 +3045,52 @@ html[data-navigation-direction]::view-transition-new(main-content) {
     }
   }
 
-  /* Admin pages scroll the document, so moving between a short page and a
-     long one (Insights tabs, for one) added or dropped the scrollbar and
-     shifted the whole layout sideways. Reserve its space while the admin
-     shell is mounted. Radix's scroll lock measures the scrollbar as the
-     window width minus the document width, which the reserved gutter now
-     always is, and would add that much body margin when a dialog or sheet
-     opens; the gutter already holds the page in place, so drop the margin. */
-  :root[data-admin-shell] {
+  /* Pages scroll the document, so moving between a short page and a long one
+     added or dropped the scrollbar and shifted the whole layout sideways.
+     Reserve its space while either shell is mounted. The full-screen players
+     cover the page, so they get the whole window. So does a trailer in the
+     browser's own fullscreen, which Chromium keeps out of the reserved space.
+     Radix's scroll lock measures the scrollbar as the window width minus the
+     document width, which the reserved gutter now always is, and would add
+     that much body margin when a dialog or sheet opens; the gutter already
+     holds the page in place, so drop the margin. */
+  :root:is([data-admin-shell], [data-app-shell]):not(
+      :has(.audiobook-player, .hud.fixed, :fullscreen)
+    ) {
     scrollbar-gutter: stable;
   }
-  :root[data-admin-shell] body[data-scroll-locked] {
-    margin-right: 0 !important;
+  /* The audiobook player opens over a page that may still scroll, and the
+     page's scrollbar would show beside it. */
+  :root:has(.audiobook-player) {
+    overflow: hidden;
+  }
+  /* Nothing on the page can paint over that space, a dialog's dimmed backdrop
+     included; only the root's own colour shows there. Dim it along with the
+     page: the shared overlays are black at 50%, two of them stack to 75%, and
+     an overlay of its own strength says so in `data-page-dim`. */
+  :root:is([data-admin-shell], [data-app-shell]) {
+    background-color: color-mix(in srgb, var(--background), black var(--page-dim, 0%));
+    transition: background-color var(--duration-fast) var(--ease-default);
+  }
+  :root:has([data-slot$="-overlay"][data-state="open"]) {
+    --page-dim: 50%;
+  }
+  :root:has([data-page-dim="70"][data-state="open"]) {
+    --page-dim: 70%;
+  }
+  :root:has(
+    [data-slot$="-overlay"][data-state="open"] ~ [data-slot$="-overlay"][data-state="open"]
+  ) {
+    --page-dim: 75%;
+  }
+  /* Safari before 18.2 reserves no gutter, so there the margin has to stay. */
+  @supports (scrollbar-gutter: stable) {
+    :root:is([data-admin-shell], [data-app-shell]):not(
+        :has(.audiobook-player, .hud.fixed, :fullscreen)
+      )
+      body[data-scroll-locked] {
+      margin-right: 0 !important;
+    }
   }
 
   .impersonation-banner {
@@ -2923,10 +3280,60 @@ html[data-navigation-direction]::view-transition-new(main-content) {
    element that shows them sets `data-cursive` when they hold Arabic-script text
    (hasArabicScript in lib/direction). !important in @layer base outranks every
    other letter-spacing: later layers' !important (Tailwind's `tracking-*!`),
-   unlayered rules such as setup-wizard.css, and inline styles. */
+   unlayered rules such as setup.css, and inline styles. */
 @layer base {
   :lang(ar),
   [data-cursive] {
     letter-spacing: normal !important;
+  }
+}
+
+/* A full-bleed row runs to the window's edge, which stops short of the
+   scrollbar's reserved space on a page that doesn't scroll. Soften the last
+   few pixels so a card isn't cut off beside an empty strip. The row's end
+   padding is wider than this, so its last card is never faded. The stops
+   ease in and out, as a straight ramp shows a line where it starts. */
+@media (min-width: 64rem) {
+  .row-edge-fade {
+    mask-image: linear-gradient(
+      calc(-90deg * var(--dir-sign)),
+      transparent,
+      rgb(0 0 0 / 2%) 0.1562rem,
+      rgb(0 0 0 / 10%) 0.3125rem,
+      rgb(0 0 0 / 28%) 0.4688rem,
+      rgb(0 0 0 / 50%) 0.625rem,
+      rgb(0 0 0 / 72%) 0.7812rem,
+      rgb(0 0 0 / 90%) 0.9375rem,
+      rgb(0 0 0 / 98%) 1.094rem,
+      black 1.25rem
+    );
+  }
+}
+
+/* The desktop activity button floats in the top corner (Layout): 1.25rem from
+   the edge and 2.25rem wide. While it shows, a header whose controls end in
+   that corner keeps 1.125rem between them and the button. PageHeader
+   has `clear-activity-button`; put it on any other such row. A row that already ends short of
+   the window's edge says how far in `--activity-inset`; the default is the
+   layout's `--page-gutter`. Those measure from `100vw`, which counts the
+   scrollbar, so they take off 1rem for it. Unlayered, so it beats the row's own padding. */
+@media (min-width: 64rem) {
+  .clear-activity-button,
+  .first-row-clears-activity-button > :first-child .carousel-header {
+    transition: padding-inline-end var(--duration-normal) var(--ease-default);
+  }
+  :root[data-activity-button]
+    :is(.clear-activity-button, .first-row-clears-activity-button > :first-child .carousel-header) {
+    padding-inline-end: max(0px, 4.625rem - var(--activity-inset, var(--page-gutter, 0px)));
+  }
+  /* The two-column A–Z rail already keeps more room than this free. */
+  :root[data-activity-button] .library-marquee-header:not(:has(~ * [data-letter-bar-columns="2"])) {
+    padding-inline-end: 4.625rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .clear-activity-button,
+  .first-row-clears-activity-button > :first-child .carousel-header {
+    transition: none;
   }
 }

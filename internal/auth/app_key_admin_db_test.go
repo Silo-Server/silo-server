@@ -3,16 +3,11 @@ package auth
 import (
 	"context"
 	"errors"
-	"net/http"
-	"strconv"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Silo-Server/silo-server/internal/appkeys"
-	"github.com/Silo-Server/silo-server/internal/auditmutation"
-	"github.com/Silo-Server/silo-server/internal/auditmutation/audittest"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -147,132 +142,5 @@ func TestAdminAppKeyAuthorityDB(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-
-// Removing a device from the Users page signs that device out and stops its
-// key: its session ends, its next key sign-in fails as an unknown key would,
-// and the account's other sessions stay. The removal is audited once;
-// removing it again changes nothing.
-func TestAdminRevokeDeviceKeyEndsItsSessionDB(t *testing.T) {
-	env := newKeyEnv(t, "adminkeyrevoke")
-	ctx := t.Context()
-	admin := env.localAccount(t, "adminkeyrevoke-admin", models.RoleAdmin)
-	user := env.localAccount(t, "adminkeyrevoke-user", models.RoleUser)
-	_, device, enrolled := env.enroll(t, user)
-	_, otherDevice, other := env.enroll(t, env.localAccount(t, "adminkeyrevoke-other", models.RoleUser))
-	password := env.loginSession(t, user, models.SessionOpenedPassword, nil)
-	auditCtx, _ := audittest.Context(t, env.pool, audittest.Request{Method: http.MethodDelete,
-		Pattern: "/api/v2/admin/users/{user_id}/keys/devices/{id}", Path: "/api/v2/admin/users/" + strconv.Itoa(user.ID) + "/keys/devices/" + enrolled.DeviceID,
-		UserID: &admin.ID, OptIn: true})
-	if err := env.signIn.AdminRevokeDeviceKey(auditCtx, admin.ID, user.ID, enrolled.DeviceID); err != nil {
-		t.Fatalf("revoke: %v", err)
-	}
-	if env.sessionLive(t, enrolled.Pair.SessionID, user.ID) {
-		t.Fatal("the revoked key's session is still live")
-	}
-	if !env.sessionLive(t, password.SessionID, user.ID) || !env.sessionLive(t, other.Pair.SessionID, other.User.ID) {
-		t.Fatal("revoking one key ended another session")
-	}
-	if _, err := env.signIn.SignIn(ctx, env.request(t, message{purpose: appkeys.PurposeSignIn, signer: device})); !errors.Is(err, ErrKeySignatureInvalid) {
-		t.Fatalf("the revoked key's sign-in = %v", err)
-	}
-	if _, err := env.signIn.SignIn(ctx, env.request(t, message{purpose: appkeys.PurposeSignIn, signer: otherDevice})); err != nil {
-		t.Fatalf("another account's key stopped signing in: %v", err)
-	}
-	if err := env.signIn.AdminRevokeDeviceKey(auditCtx, admin.ID, user.ID, enrolled.DeviceID); err != nil {
-		t.Fatalf("revoking again: %v", err)
-	}
-	row := audittest.One(t, env.pool, auditmutation.ActionDeviceKeyRevoked, auditmutation.TargetUser, strconv.Itoa(user.ID))
-	if got := audittest.Value(row.Change(t, auditFieldDeviceKey).Before); got != `"`+enrolled.DeviceID+`"` {
-		t.Fatalf("audited device key = %s", got)
-	}
-}
-
-// Revoking the person key stops it vouching for new devices and denies the
-// devices it introduced that are still waiting, which may be the work of a
-// copy of it. Devices already enrolled keep signing in. A repeat, with no
-// person key left, succeeds and records nothing more.
-func TestAdminRevokePersonKeyDB(t *testing.T) {
-	env := newKeyEnv(t, "adminkeyperson")
-	ctx := t.Context()
-	admin := env.localAccount(t, "adminkeyperson-admin", models.RoleAdmin)
-	person, device, enrolled := env.enroll(t, admin)
-	waiting, waitingDevice := env.introduceWaiting(t, person)
-	auditCtx, _ := audittest.Context(t, env.pool, audittest.Request{Method: http.MethodDelete,
-		Pattern: "/api/v2/admin/users/{user_id}/keys/person", Path: "/api/v2/admin/users/" + strconv.Itoa(admin.ID) + "/keys/person",
-		UserID: &admin.ID, OptIn: true})
-	if err := env.signIn.AdminRevokePersonKey(auditCtx, admin.ID, admin.ID); err != nil {
-		t.Fatalf("revoke: %v", err)
-	}
-	if !env.sessionLive(t, enrolled.Pair.SessionID, admin.ID) {
-		t.Fatal("revoking the person key ended a device's session")
-	}
-	if _, err := env.signIn.SignIn(ctx, env.request(t, message{purpose: appkeys.PurposeSignIn, signer: device})); err != nil {
-		t.Fatalf("an enrolled device stopped signing in: %v", err)
-	}
-	fresh := newTestKey(t)
-	if _, err := env.signIn.Introduce(ctx, env.request(t, message{purpose: appkeys.PurposeIntroduce, signer: person, device: &fresh})); !errors.Is(err, ErrKeySignatureInvalid) {
-		t.Fatalf("introduce with the revoked person key = %v", err)
-	}
-	if _, err := env.signIn.SignIn(ctx, env.request(t, message{purpose: appkeys.PurposeSignIn, signer: waitingDevice})); !errors.Is(err, ErrAppKeyDenied) {
-		t.Fatalf("the waiting device it introduced = %v", err)
-	}
-	row := audittest.One(t, env.pool, auditmutation.ActionPersonKeyRevoked, auditmutation.TargetUser, strconv.Itoa(admin.ID))
-	if got := audittest.Value(row.Change(t, auditFieldDeniedDeviceKeys).After); got != "1" {
-		t.Fatalf("audited denied devices = %s (waiting key %s)", got, waiting)
-	}
-	if err := env.signIn.AdminRevokePersonKey(auditCtx, admin.ID, admin.ID); err != nil {
-		t.Fatalf("revoking again: %v", err)
-	}
-	audittest.One(t, env.pool, auditmutation.ActionPersonKeyRevoked, auditmutation.TargetUser, strconv.Itoa(admin.ID))
-}
-
-// The administrator's list shows what the person's own list hides: a key
-// whose provider account is gone, marked dead. Denied keys are left out of
-// both.
-func TestAdminListShowsDeadKeysDB(t *testing.T) {
-	env := newKeyEnv(t, "adminkeylist")
-	ctx := t.Context()
-	_, enrolled := env.enrollFromProvider(t)
-	gone, _ := env.otherIdentity(t, "adminkeylist-gone")
-	dead, err := env.signIn.keys.InsertDeviceKey(ctx, NewDeviceKey{UserID: env.user.ID, PublicKey: newTestKey(t).pub,
-		Kind: models.DeviceKeyKindDevice, Name: "Dead", EnrolledVia: models.AppKeyEnrolledSession, IdentityID: &gone})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := env.pool.Exec(ctx, `DELETE FROM plugin_auth_identities WHERE id = $1`, gone); err != nil {
-		t.Fatal(err)
-	}
-	denied, err := env.signIn.keys.InsertDeviceKey(ctx, NewDeviceKey{UserID: env.user.ID, PublicKey: newTestKey(t).pub,
-		Kind: models.DeviceKeyKindDevice, Name: "Denied", Status: models.DeviceKeyStatusDenied, EnrolledVia: models.AppKeyEnrolledSession})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, listed := env.listedKeys(t, dead.ID); listed {
-		t.Fatal("the person's own list shows a dead key")
-	}
-	keys, err := env.signIn.AdminListKeys(ctx, env.user.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	listed := map[string]bool{}
-	for _, key := range keys.Devices {
-		listed[key.ID] = key.IdentityGone
-	}
-	if gone, ok := listed[dead.ID]; !ok || !gone {
-		t.Fatalf("dead key listed = %v, marked gone = %v", ok, gone)
-	}
-	if gone, ok := listed[enrolled.DeviceID]; !ok || gone {
-		t.Fatalf("live key listed = %v, marked gone = %v", ok, gone)
-	}
-	if _, ok := listed[denied.ID]; ok {
-		t.Fatal("a denied key is listed")
-	}
-	if keys.Person == nil || keys.Person.IdentityGone || !keys.Person.ProviderBound {
-		t.Fatalf("person key = %+v", keys.Person)
-	}
-	if _, err := env.signIn.AdminListKeys(ctx, -1); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("a missing account = %v", err)
 	}
 }

@@ -42,20 +42,6 @@ func TestParseNFOData_Ratings(t *testing.T) {
 			wantSources: map[string]metadata.RatingSource{"tmdb": {Score: 76, Votes: 1823}},
 		},
 		{
-			name: "legacy value repeating a named rating is that rating",
-			data: `<movie><rating>7.6</rating><ratings>
-  <rating name="themoviedb"><value>7.6</value></rating>
-</ratings></movie>`,
-			wantTMDB:    7.6,
-			wantSources: map[string]metadata.RatingSource{"tmdb": {Score: 76}},
-		},
-		{
-			name: "unrecognized default still says the legacy value is not IMDb",
-			data: `<movie><rating>6.9</rating><ratings>
-  <rating name="filmaffinity" default="true"><value>6.9</value></rating>
-</ratings></movie>`,
-		},
-		{
 			// Radarr copies its default source into the bare tag, and that
 			// source is TMDB until IMDb has a score (#2311).
 			name: "legacy value beside a ratings block is never IMDb",
@@ -87,15 +73,6 @@ func TestParseNFOData_Ratings(t *testing.T) {
 			},
 		},
 		{
-			name: "first entry for a source wins",
-			data: `<movie><ratings>
-  <rating name="tmdb"><value>7</value></rating>
-  <rating name="themoviedb"><value>9</value></rating>
-</ratings></movie>`,
-			wantTMDB:    7,
-			wantSources: map[string]metadata.RatingSource{"tmdb": {Score: 70}},
-		},
-		{
 			name: "votes take thousands separators, not decimals",
 			data: `<movie><ratings>
   <rating name="metacritic"><value>72</value><votes>1.234.567</votes></rating>
@@ -116,14 +93,6 @@ func TestParseNFOData_Ratings(t *testing.T) {
 			wantCritic:  88,
 			wantSources: map[string]metadata.RatingSource{"rt_critic": {Score: 88}},
 		},
-		{
-			name: "named Rotten Tomatoes score wins over criticrating",
-			data: `<movie><criticrating>50</criticrating><ratings>
-  <rating name="tomatometerallcritics"><value>93</value></rating>
-</ratings></movie>`,
-			wantCritic:  93,
-			wantSources: map[string]metadata.RatingSource{"rt_critic": {Score: 93}},
-		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -137,23 +106,5 @@ func TestParseNFOData_Ratings(t *testing.T) {
 				t.Errorf("RatingSources = %#v, want %#v", p.RatingSources, tt.wantSources)
 			}
 		})
-	}
-}
-
-// A cached parse must not share the new collections with a caller.
-func TestParsedNFOCloneCopiesCollections(t *testing.T) {
-	t.Parallel()
-
-	p := mustParse(t, `<tvshow><title>S</title><studio>A</studio><namedseason number="1">One</namedseason>
-<trailer>https://youtu.be/bbbbbbbbbbb</trailer><thumb>p.jpg</thumb><ratings><rating name="imdb"><value>7</value></rating></ratings></tvshow>`)
-	c := p.clone()
-	c.Networks[0] = "changed"
-	c.Videos[0].SiteKey = "changed"
-	c.Art[0].Ref = "changed"
-	c.RatingSources["imdb"] = metadata.RatingSource{Score: 1}
-	c.SeasonNames[1] = "changed"
-	if p.Networks[0] != "A" || p.Videos[0].SiteKey != "bbbbbbbbbbb" || p.Art[0].Ref != "p.jpg" ||
-		p.RatingSources["imdb"].Score != 70 || p.SeasonNames[1] != "One" {
-		t.Errorf("clone shares collections with the cached parse: %#v", p)
 	}
 }

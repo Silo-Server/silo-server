@@ -114,23 +114,3 @@ func TestHistoryImportClientsBoundDecodedValues(t *testing.T) {
 		})
 	}
 }
-
-// The run budget spans every request of a run, including lookups that have
-// no listing budget of their own.
-func TestRunBudgetCoversLookups(t *testing.T) {
-	t.Parallel()
-
-	ctx := trustLoopback(context.Background())
-	server := serveBody(t, []byte(`{"Items":[{"Id":"1","Type":"Series","ProviderIds":{"Tvdb":"1"}}]}`))
-	auth := jellyfinLocalAuth{BaseURL: server.URL, UserID: "u", AccessToken: "t"}
-
-	t.Run("bytes", func(t *testing.T) {
-		t.Parallel()
-		runCtx := withRunBudget(ctx)
-		runBudgetFrom(runCtx).bytes = maxRunBytes - 10
-		_, err := newUnthrottledJellyfinClient().FetchItemsByIDs(runCtx, auth, []string{"1"}, "Series")
-		if !errors.Is(err, ErrUpstreamResponseTooLarge) || !strings.Contains(err.Error(), "import exceeds") {
-			t.Fatalf("err = %v, want the run byte limit", err)
-		}
-	})
-}

@@ -96,12 +96,12 @@ func registerBranding(reg *Registry) {
 		}
 		raw.Responses = map[string]*huma.Response{
 			"200": {Description: "Branding image bytes (no body for HEAD)", Headers: headers, Content: content},
-			"304": {Description: "Image unchanged", Headers: headers},
+			"304": {Description: imageUnchangedDescription, Headers: headers},
 			"404": {Description: "Unknown, absent, or stale asset"},
 			"412": {Description: "Image precondition failed"},
 			"500": {Description: "Asset could not be read"},
 		}
-		RegisterRaw(reg, RawOperation{Operation: raw, Protocol: "branding-image", Reason: "Image bytes and HEAD/conditional HTTP semantics bypass JSON encoding."}, http.HandlerFunc(reg.serveBrandingAsset))
+		RegisterRaw(reg, RawOperation{Operation: raw, Protocol: "branding-image", Reason: imageProtocolReason}, http.HandlerFunc(reg.serveBrandingAsset))
 	}
 }
 func (reg *Registry) serveBrandingAsset(w http.ResponseWriter, r *http.Request) {

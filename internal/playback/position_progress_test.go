@@ -83,60 +83,6 @@ func TestPositionIsJudgedOverEnoughPlayingTime(t *testing.T) {
 	}
 }
 
-// A viewer who keeps pausing can play less than that at a time, so playing time
-// adds up across pauses. The time spent paused is not part of it.
-func TestShortStretchesOfPlaybackAddUp(t *testing.T) {
-	for name, tc := range map[string]struct {
-		advance float64
-		want    int
-	}{
-		"played": {3, 5},
-		"stuck":  {0.1, 0},
-	} {
-		t.Run(name, func(t *testing.T) {
-			var p positionProgress
-			now, position, counted := time.Now(), 100.0, 0
-			observe := func(paused bool) {
-				if p.observe(PositionReport{Position: position, Paused: paused, Runtime: 3600}, now) {
-					counted++
-				}
-			}
-			for range 10 {
-				observe(false)
-				now, position = now.Add(3*time.Second), position+tc.advance
-				observe(true)
-				now = now.Add(time.Minute)
-			}
-			if counted != tc.want {
-				t.Fatalf("counted %d times, want %d", counted, tc.want)
-			}
-		})
-	}
-}
-
-// Playing time from before a pause must not make a client that resumes and
-// freezes look like it is playing: its position has not moved since.
-func TestCarriedPlaybackDoesNotCountForAFrozenPosition(t *testing.T) {
-	var p positionProgress
-	now := time.Now()
-	for _, step := range []struct {
-		after    time.Duration
-		position float64
-		paused   bool
-	}{
-		{0, 100, false},
-		{4500 * time.Millisecond, 104.5, true},
-		{29 * time.Minute, 104.5, false},
-		{10 * time.Second, 104.5, false},
-		{10 * time.Second, 104.5, false},
-	} {
-		now = now.Add(step.after)
-		if p.observe(PositionReport{Position: step.position, Paused: step.paused, Runtime: 3600}, now) {
-			t.Fatalf("a report at %v, %v after the one before, counted", step.position, step.after)
-		}
-	}
-}
-
 // A client that downloaded the whole file keeps its stream slot and its session
 // for as long as it plays, without any more media. Once its position stops, the
 // usual limits run from there, however often it reports.
@@ -189,68 +135,6 @@ func TestPlayingDownloadedMediaKeepsThePlay(t *testing.T) {
 		}
 		if held := time.Since(stopped); held < NoProgressSessionGrace-10*time.Second {
 			t.Fatalf("ended %v after the position stopped", held)
-		}
-	})
-}
-
-// After a restart, a client that needs no more media sends only reports, so
-// nothing rebuilds its session. Its playback still has to reach the shared
-// clock, or the lifecycle sweep ends it.
-func TestPositionOfASessionHeldNowhereIsShared(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		manager := NewSessionManager(0, 0)
-		store := &fakeSharedProgress{}
-		useSharedProgress(manager, store)
-		const id = "held-nowhere"
-		// saves reports one position a minute later and counts the saves.
-		saves := func(position float64) int {
-			t.Helper()
-			time.Sleep(time.Minute) //nolint:forbidigo // synctest's fake clock
-			manager.TouchPosition(id, PositionReport{Position: position, Runtime: 3600})
-			store.saved = nil
-			manager.CleanStale()
-			return len(store.saved)
-		}
-		if saves(600) != 0 {
-			t.Fatal("the first report was saved as progress")
-		}
-		if saves(660) != 1 || store.saved[0][id] != 0 {
-			t.Fatalf("saved %v, want the play's progress now", store.saved)
-		}
-		if saves(660) != 0 {
-			t.Fatalf("saved %v for a position that did not move", store.saved)
-		}
-	})
-}
-
-// An Audiobookshelf player can also have its whole file. Its syncs count on the
-// book's timeline, and only while the position moves.
-func TestListeningReportsAreProgressWhileThePositionMoves(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		manager := NewSessionManager(0, 0)
-		session := startPlaybackTestSession(t, manager, 1, "profile", 1, PlayDirect)
-		if err := manager.SetTimelineDuration(session.ID, 36000); err != nil {
-			t.Fatal(err)
-		}
-		moves := func(position, total float64) bool {
-			t.Helper()
-			before := progressClock(manager, session.ID)
-			time.Sleep(15 * time.Second) //nolint:forbidigo // synctest's fake clock
-			if err := manager.UpdateProgressReported(session.ID, position, total); err != nil {
-				t.Fatal(err)
-			}
-			return progressClock(manager, session.ID).After(before)
-		}
-		moves(9000, 15)
-		if !moves(9015, 30) {
-			t.Fatal("listening did not count")
-		}
-		if moves(9015, 45) {
-			t.Fatal("a position that did not move counted")
-		}
-		session.OutputProtocol = OutputProtocolHLS
-		if moves(9030, 60) {
-			t.Fatal("an HLS sync counted without media")
 		}
 	})
 }

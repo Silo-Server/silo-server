@@ -1,6 +1,15 @@
 import type { Query, QueryClient, QueryFilters } from "@tanstack/react-query";
 import { isLibraryLayoutQueryKey } from "@/lib/queryInvalidation";
-import { catalogKeys, historyKeys, personKeys, progressKeys, recKeys, sectionKeys } from "./keys";
+import {
+  catalogKeys,
+  historyKeys,
+  isTitlePageRecapKey,
+  personKeys,
+  progressKeys,
+  recKeys,
+  sectionKeys,
+  watchCompanionKeys,
+} from "./keys";
 
 const playbackSurfaceFilters: QueryFilters[] = [
   { queryKey: catalogKeys.all },
@@ -12,6 +21,10 @@ const playbackSurfaceFilters: QueryFilters[] = [
   {
     queryKey: sectionKeys.libraryRoot(),
     predicate: (query) => !isLibraryLayoutQueryKey(query.queryKey),
+  },
+  {
+    queryKey: watchCompanionKeys.reads(),
+    predicate: (query) => isTitlePageRecapKey(query.queryKey),
   },
 ];
 

@@ -3,6 +3,7 @@ import type { EffectiveRecipeV3, VideoClaimsV3 } from "../protocol-v3";
 
 interface SubtitleDynamicRangeOptions {
   browserEngineActive: boolean;
+  browserEngineOutput?: "sdr" | "hdr";
   plan?: {
     claims?: { video?: Partial<VideoClaimsV3> };
     effective_recipe?: Pick<EffectiveRecipeV3, "dynamic_range">;
@@ -13,13 +14,15 @@ interface SubtitleDynamicRangeOptions {
 
 export function resolveWebSubtitleDynamicRange({
   browserEngineActive,
+  browserEngineOutput,
   plan,
   displaySupportsHdr,
   isWebKit,
 }: SubtitleDynamicRangeOptions): SubtitleDynamicRange {
-  // The WebGPU presenter outputs SDR. On WebKit the display query can report
-  // standard dynamic range even when Safari is presenting HDR on an XDR panel.
-  if (browserEngineActive || (!displaySupportsHdr && !isWebKit)) return "sdr";
+  // The engine presents compatible base layers as HDR or SDR, never DV.
+  if (browserEngineActive) return browserEngineOutput ?? "sdr";
+  // Safari can show native HDR on a display that reports standard range.
+  if (!displaySupportsHdr && !isWebKit) return "sdr";
 
   const claims = plan?.claims?.video;
   if (claims?.dolby_vision) return "dolbyVision";

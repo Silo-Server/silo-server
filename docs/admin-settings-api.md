@@ -9,13 +9,16 @@ no-store responses:
   defaults applied, using the same redaction policy as stored settings.
 - `GET /api/v2/admin/settings/{key}`: one visible stored value and its
   `restart_required` flag. It applies bootstrap precedence. Sensitive and
-  machine-managed keys answer 404, and so do missing and empty values. The
-  setup wizard reads its Redis configuration through it and treats only 404 as
-  absence, rejecting responses that arrive after an authority change.
+  machine-managed keys answer 404, and so do missing and empty values.
 - `GET /api/v2/admin/settings/restart-keys`: the compiled `keys` and `prefixes`
   whose changes need a server restart (`internal/config/restart_keys.go`).
   `GET /api/v2/admin/server/status` reports whether such a change is pending
   (see [server status and restarts](admin-api.md#server-status-and-restarts)).
+- `GET /api/v2/admin/settings/profile-metadata-languages`: `languages`, a sorted
+  list of metadata languages set on the server's profiles, to suggest a value
+  for `metadata.saved_languages`. Profiles that follow the library or each
+  title's original language add none. The list is empty when no profile sets a
+  metadata language, and on servers that keep user data in SQLite.
 - `GET /api/v2/admin/settings/sensitive-status`: configured secret key names,
   `managed_by_env` names, and `managed_by_env_vars`. Values are never returned.
   `configured` and `managed_by_env` are arrays and `managed_by_env_vars` is an
@@ -335,6 +338,21 @@ OpenAI decides whether the account and model support the requested tier. Silo
 does not silently fall back after a provider rejection. Switching to another
 provider or a ChatGPT plan keeps the setting but omits it from requests. Speech
 and embedding requests do not use this setting.
+
+Understory covers Watch Companion in the player and Catch me up on title pages; the
+`understory.enabled` server setting turns it on or off.
+
+`understory.chat_model` gives Understory recaps and answers their own
+model using the same text provider. Its default, an empty string, uses
+`ai.chat_model` with `ai.reasoning_effort` and `ai.service_tier`. While
+`understory.chat_model` is set, `understory.reasoning_effort` and
+`understory.service_tier` apply instead of the text model's effort and
+tier. Both default to an empty string, take the same values, follow the same
+rules, and are ignored while `understory.chat_model` is empty. With a
+ChatGPT plan, the model must be one the active account offers; activating an
+account without it clears `understory.chat_model` and
+`understory.reasoning_effort`. Backups do not restore these three keys to
+another server, as with `ai.chat_model`.
 
 The following operations require an acting administrator:
 

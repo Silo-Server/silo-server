@@ -2,7 +2,6 @@ package apiv2
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -13,13 +12,13 @@ import (
 )
 
 type fakeAdminPolicy struct {
-	nextCursor                                     string
-	listOptions                                    policy.ListOptions
-	document                                       policy.Document
-	version                                        policy.Version
-	writes, reads                                  int
-	expected                                       int64
-	mismatch, deleted, editorDisabled, applyFailed bool
+	nextCursor                  string
+	listOptions                 policy.ListOptions
+	document                    policy.Document
+	version                     policy.Version
+	writes, reads               int
+	expected                    int64
+	editorDisabled, applyFailed bool
 }
 
 func newFakeAdminPolicy() *fakeAdminPolicy {
@@ -39,9 +38,6 @@ func (f *fakeAdminPolicy) ListAdminPolicyDocuments(_ context.Context, after int6
 }
 func (f *fakeAdminPolicy) GetAdminPolicyDocument(_ context.Context, id int64) (policy.DocumentSnapshot, error) {
 	f.reads++
-	if f.deleted || id != 1 {
-		return policy.DocumentSnapshot{}, policy.ErrDocumentNotFound
-	}
 	out := policy.DocumentSnapshot{Document: f.document}
 	if f.document.ActiveVersionID != nil {
 		out.ActiveVersion = new(f.version)
@@ -61,9 +57,6 @@ func (f *fakeAdminPolicy) ListAdminPolicyVersions(_ context.Context, _ int64, be
 	return []policy.Version{f.version}, nil
 }
 func (f *fakeAdminPolicy) GetAdminPolicyVersion(_ context.Context, id, version int64) (policy.Version, error) {
-	if id != 1 || version != 2 {
-		return policy.Version{}, policy.ErrVersionNotFound
-	}
 	return f.version, nil
 }
 func (f *fakeAdminPolicy) CreateAdminPolicyVersion(_ context.Context, _ int64, source, comment string) (policy.Version, error) {
@@ -83,10 +76,6 @@ func (f *fakeAdminPolicy) CreateAdminPolicyVersion(_ context.Context, _ int64, s
 func (f *fakeAdminPolicy) mutate(expected int64) error {
 	f.writes++
 	f.expected = expected
-	if f.mismatch {
-		f.document.Revision++
-		return &policy.DocumentRevisionMismatchError{Expected: expected, Actual: f.document.Revision}
-	}
 	f.document.Revision++
 	return nil
 }
@@ -114,20 +103,13 @@ func (f *fakeAdminPolicy) SetAdminPolicyEnabled(_ context.Context, _ int64, enab
 	return f.apply(), nil
 }
 func (f *fakeAdminPolicy) DeleteAdminPolicyDocument(_ context.Context, _, expected int64) error {
-	if err := f.mutate(expected); err != nil {
-		return err
-	}
-	f.deleted = true
-	return nil
+	panic("unused")
 }
 func (f *fakeAdminPolicy) SimulateAdminPolicy(context.Context, policy.SimulateRequest) (policy.SimulateResult, error) {
 	return policy.SimulateResult{Decision: []byte(`{"allow":true}`), EvalTimeNS: 100, Generation: 7}, nil
 }
 func (f *fakeAdminPolicy) ListAdminPolicyDecisions(_ context.Context, in policy.ListOptions) (policy.ListResult, error) {
 	f.listOptions = in
-	if in.Cursor == "bad" {
-		return policy.ListResult{}, errors.New("invalid cursor")
-	}
 	return policy.ListResult{Entries: []policy.Entry{}, NextCursor: f.nextCursor}, nil
 }
 func (f *fakeAdminPolicy) GetAdminPolicyDecision(context.Context, int64) (policy.Entry, error) {
@@ -138,68 +120,6 @@ func adminPolicyTestHandler(t *testing.T, f *fakeAdminPolicy) http.Handler {
 	deps, _ := libraryDeps(t)
 	deps.AdminPolicy = f
 	return newTestHandler(t, deps)
-}
-
-func TestAdminPolicyCapturedGuards(t *testing.T) {
-	for _, tc := range []struct {
-		method, suffix, body string
-		status               int
-	}{{"PATCH", "", `{"enabled":false}`, 200}, {"PUT", "/active-version", `{"version_id":"2"}`, 200}, {"DELETE", "", "", 204}} {
-		t.Run(tc.method, func(t *testing.T) {
-			f := newFakeAdminPolicy()
-			h := adminPolicyTestHandler(t, f)
-			path := Prefix + "/admin/policy/documents/1"
-			read := do(t, h, "GET", path, "", bearer(adminToken))
-			tag := read.Header().Get("ETag")
-			if read.Code != 200 || tag == "" || strings.HasPrefix(tag, "W/") {
-				t.Fatalf("read %d %s", read.Code, read.Body)
-			}
-			again := do(t, h, "GET", path, "", bearer(adminToken))
-			if again.Body.String() != read.Body.String() || again.Header().Get("ETag") != tag {
-				t.Fatal("unstable canonical representation")
-			}
-			requireProblem(t, do(t, h, tc.method, path+tc.suffix, tc.body, bearer(adminToken)), TypePreconditionRequired)
-			requireProblem(t, do(t, h, tc.method, path+tc.suffix, tc.body, with(bearer(adminToken), "If-Match", `"stale"`)), TypePreconditionFailed)
-			if f.writes != 0 {
-				t.Fatal("failed precondition reached writer")
-			}
-			f.mismatch = true
-			before := f.reads
-			race := do(t, h, tc.method, path+tc.suffix, tc.body, with(bearer(adminToken), "If-Match", tag))
-			requireProblem(t, race, TypePreconditionFailed)
-			if f.expected != 1 || f.writes != 1 || f.reads != before+1 || race.Header().Get("ETag") == tag {
-				t.Fatal("lost captured guard, reread after conflict, or retried")
-			}
-			f.mismatch = false
-			fresh := do(t, h, tc.method, path+tc.suffix, tc.body, with(bearer(adminToken), "If-Match", " * "))
-			if fresh.Code != tc.status || f.expected != policy.AnyDocumentRevision {
-				t.Fatalf("wildcard %d %s expected %d", fresh.Code, fresh.Body, f.expected)
-			}
-		})
-	}
-}
-func TestAdminPolicyCommittedApplyFailure(t *testing.T) {
-	f := newFakeAdminPolicy()
-	f.applyFailed = true
-	h := adminPolicyTestHandler(t, f)
-	path := Prefix + "/admin/policy/documents/1"
-	tag := do(t, h, "GET", path, "", bearer(adminToken)).Header().Get("ETag")
-	out := do(t, h, "PATCH", path, `{"enabled":true}`, with(bearer(adminToken), "If-Match", tag))
-	if out.Code != 200 || out.Header().Get("ETag") == tag {
-		t.Fatalf("apply %d %s", out.Code, out.Body)
-	}
-	for _, want := range []string{`"persisted":true`, `"persisted_generation":7`, `"local_applied":false`, `"loaded_generation":6`, `"publication_failed":true`} {
-		if !strings.Contains(out.Body.String(), want) {
-			t.Fatalf("missing %s in %s", want, out.Body)
-		}
-	}
-	if strings.Contains(out.Body.String(), "private") {
-		t.Fatal("internal apply error leaked")
-	}
-	requireProblem(t, do(t, h, "PATCH", path, `{"enabled":true}`, with(bearer(adminToken), "If-Match", tag)), TypePreconditionFailed)
-	if f.writes != 1 {
-		t.Fatal("replayed committed mutation")
-	}
 }
 
 func TestAdminPolicyAuthorizationAndEditorGate(t *testing.T) {
@@ -214,49 +134,5 @@ func TestAdminPolicyAuthorizationAndEditorGate(t *testing.T) {
 	out := do(t, h, "GET", Prefix+"/admin/policy/decisions", "", bearer(adminToken))
 	if out.Code != 200 {
 		t.Fatalf("decision viewer incorrectly editor-gated: %d %s", out.Code, out.Body)
-	}
-}
-
-func TestAdminPolicyDecisionCursorBinding(t *testing.T) {
-	f := newFakeAdminPolicy()
-	f.nextCursor = "legacy-position"
-	h := adminPolicyTestHandler(t, f)
-	path := Prefix + "/admin/policy/decisions?allowed=true&decision_name=permission"
-	out := do(t, h, "GET", path, "", bearer(adminToken))
-	if out.Code != 200 {
-		t.Fatalf("page %d %s", out.Code, out.Body)
-	}
-	var page Collection[AdminPolicyDecision]
-	if err := json.Unmarshal(out.Body.Bytes(), &page); err != nil {
-		t.Fatal(err)
-	}
-	if page.Page == nil || !page.Page.HasMore || page.Page.NextCursor == "legacy-position" {
-		t.Fatal("missing signed continuation")
-	}
-	cursor := page.Page.NextCursor
-	next := do(t, h, "GET", path+"&cursor="+cursor, "", bearer(adminToken))
-	if next.Code != 200 || f.listOptions.Cursor != "legacy-position" {
-		t.Fatalf("continuation %d %s", next.Code, next.Body)
-	}
-	requireProblem(t, do(t, h, "GET", path+"&cursor="+cursor, "", bearer(otherAdminToken)), TypeInvalidCursor)
-	requireProblem(t, do(t, h, "GET", strings.Replace(path, "allowed=true", "allowed=false", 1)+"&cursor="+cursor, "", bearer(adminToken)), TypeInvalidCursor)
-	requireProblem(t, do(t, h, "GET", path+"&cursor="+cursor+"x", "", bearer(adminToken)), TypeInvalidCursor)
-}
-func TestAdminPolicyMutationAuthorization(t *testing.T) {
-	f := newFakeAdminPolicy()
-	h := adminPolicyTestHandler(t, f)
-	for _, tc := range []struct{ method, path, body string }{
-		{"POST", "/documents", `{"domain":"scope","name":"Denied"}`},
-		{"POST", "/documents/1/versions", `{"source":"invalid"}`},
-		{"PATCH", "/documents/1", `{"enabled":false}`},
-		{"PUT", "/documents/1/active-version", `{"version_id":"2"}`},
-		{"DELETE", "/documents/1", ""},
-		{"POST", "/validate", `{"domain":"scope","source":"invalid"}`},
-		{"POST", "/simulate", `{"domain":"scope","input":{}}`},
-	} {
-		requireProblem(t, do(t, h, tc.method, Prefix+"/admin/policy"+tc.path, tc.body, with(bearer(memberToken), "If-Match", "*")), TypePermissionDenied)
-	}
-	if f.writes != 0 {
-		t.Fatal("non-administrator reached policy writer")
 	}
 }

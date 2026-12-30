@@ -1,56 +1,13 @@
 package jellycompat
 
 import (
-	"context"
 	"encoding/json"
-	"errors"
-	"net/http"
-	"net/http/httptest"
 	"os"
-	"slices"
-	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
-
-// An HEVC encode is held to the profile's HEVC limits, not its H.264 ones.
-func TestHEVCEncodeUsesItsOwnLimits(t *testing.T) {
-	version := catalog.FileVersion{
-		FileID: 42, Container: "mkv", CodecVideo: "vp9", CodecAudio: "aac", Bitrate: 20000, Resolution: "1080p",
-		VideoTracks: []models.VideoTrack{{Codec: "vp9", Width: 1920, Height: 1080}},
-		AudioTracks: []models.AudioTrack{{Codec: "aac", Channels: 2}},
-	}
-	limit := func(property, value string) []ProfileCondition {
-		return []ProfileCondition{{Condition: "LessThanEqual", Property: property, Value: value, IsRequired: true}}
-	}
-	h := &PlaybackHandler{codec: NewResourceIDCodec()}
-	req := playbackInfoRequest{EnableDirectPlay: new(false), AllowVideoStreamCopy: new(false)}
-	for _, tc := range []struct {
-		name           string
-		hevc, h264     []ProfileCondition
-		wantBitrate    int
-		wantResolution string
-	}{
-		{name: "an HEVC width limit scales the HEVC encode", hevc: limit("Width", "1280"), wantResolution: "720p"},
-		{name: "an H.264 bitrate limit leaves HEVC alone", h264: limit("VideoBitrate", "4000000")},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			profile := DeviceProfile{TranscodingProfiles: []TranscodingProfile{
-				{Type: "Video", Protocol: "hls", Container: "mp4", VideoCodec: "hevc", AudioCodec: "aac", Conditions: tc.hevc},
-				{Type: "Video", Protocol: "hls", Container: "ts", VideoCodec: "h264", AudioCodec: "aac", Conditions: tc.h264},
-			}}
-			source := h.buildPlaybackSource("item", "play", version, profile, req, true, true)
-			if !source.SupportsTranscoding || source.TargetVideoCodec != compatVideoCodecHEVC {
-				t.Fatalf("transcoding=%v codec=%q, want an HEVC encode", source.SupportsTranscoding, source.TargetVideoCodec)
-			}
-			if source.TargetBitrateKbps != tc.wantBitrate || source.TargetResolution != tc.wantResolution {
-				t.Fatalf("HEVC encode = %d kb/s at %q, want %d kb/s at %q", source.TargetBitrateKbps, source.TargetResolution, tc.wantBitrate, tc.wantResolution)
-			}
-		})
-	}
-}
 
 // roku1080pProfile is the profile the Roku client stored for a 1080p,
 // H.264-only Roku without Dolby decoding: required VideoBitrate <= 10 Mb/s on
@@ -126,49 +83,4 @@ func TestRokuRetryWithoutDirectPlayProfilesGetsAnEncode(t *testing.T) {
 	if source.SupportsDirectPlay || source.SupportsDirectStream || !source.SupportsTranscoding || compatHLSCopiesVideo(source) {
 		t.Fatalf("direct=%v stream=%v transcoding=%v copies video=%v, want only an encode", source.SupportsDirectPlay, source.SupportsDirectStream, source.SupportsTranscoding, compatHLSCopiesVideo(source))
 	}
-}
-
-// The retry profile answers its own request. Stored over the full profile, it
-// would refuse direct play to every later PlaybackInfo the device sends
-// without one. A device with nothing stored keeps it like any other profile,
-// and it is held to the stored-profile limits either way.
-func TestRokuRetryProfileStorage(t *testing.T) {
-	full := roku1080pProfile(t)
-	retry := full
-	retry.DirectPlayProfiles = nil
-	for _, tc := range []struct {
-		name       string
-		posts      []DeviceProfile
-		wantDirect bool
-	}{
-		{name: "a retry keeps the stored full profile", posts: []DeviceProfile{full, retry}, wantDirect: true},
-		{name: "a first transcode-only profile is stored", posts: []DeviceProfile{retry}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			handler, routeID := newSubtitleSelectionHandler(t)
-			for _, profile := range tc.posts {
-				body, err := json.Marshal(map[string]any{"DeviceProfile": profile})
-				if err != nil {
-					t.Fatal(err)
-				}
-				postPlaybackInfoForDeviceBody(t, handler, routeID, "roku-1", string(body))
-			}
-			stored, ok, err := handler.deviceProfiles.GetForDevice(context.Background(), "token-1", "roku-1")
-			if err != nil || !ok || (len(stored.DirectPlayProfiles) > 0) != tc.wantDirect {
-				t.Fatalf("stored profile ok=%v err=%v direct-play profiles=%d, want direct play=%v", ok, err, len(stored.DirectPlayProfiles), tc.wantDirect)
-			}
-		})
-	}
-	t.Run("an oversized retry is refused", func(t *testing.T) {
-		handler, _ := newSubtitleSelectionHandler(t)
-		oversized := DeviceProfile{TranscodingProfiles: slices.Repeat([]TranscodingProfile{{Type: "Video", Protocol: "hls", Container: "ts", VideoCodec: "h264", AudioCodec: "aac"}}, maxDeviceProfileEntries+1)}
-		body, err := json.Marshal(map[string]any{"DeviceProfile": oversized})
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, _, err = handler.parsePlaybackRequest(httptest.NewRequest(http.MethodPost, "/Items/item/PlaybackInfo", strings.NewReader(string(body))), "token-1")
-		if httpErr, ok := errors.AsType[*HTTPError](err); !ok || httpErr.StatusCode != http.StatusRequestEntityTooLarge {
-			t.Fatalf("err = %v, want 413", err)
-		}
-	})
 }

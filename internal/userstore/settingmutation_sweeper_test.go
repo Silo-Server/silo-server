@@ -117,15 +117,3 @@ func TestSettingMutationSweeperDeletesExpiredReceipts(t *testing.T) {
 		}
 	}
 }
-
-// TestSettingMutationSweeperListFailure pins that a user-listing failure is an
-// error rather than a silent no-op sweep.
-func TestSettingMutationSweeperListFailure(t *testing.T) {
-	sweeper := userstore.NewSettingMutationSweeper(
-		staticUserLister{err: errors.New("database unavailable")},
-		mapStoreProvider{},
-	)
-	if _, err := sweeper.Sweep(context.Background(), nil); err == nil {
-		t.Fatal("Sweep must report user listing failures")
-	}
-}

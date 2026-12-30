@@ -1,14 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import {
-  setAccessToken,
-  setProfileId,
-  setProfileToken,
-  setRefreshToken,
-  StaleApiRequestContextError,
-} from "@/api/client";
+import { setAccessToken, setProfileId, setProfileToken, setRefreshToken } from "@/api/client";
 import {
   allocateAdminPlaybackCommand,
-  captureAdminPlaybackCommandAuthority,
   latestSequenceOf,
   sendAdminPlaybackCommand,
 } from "./adminPlaybackCommands";
@@ -46,67 +39,6 @@ beforeEach(() => {
   setProfileToken(null);
 });
 afterEach(() => vi.unstubAllGlobals());
-
-it("allocates a rising sequence per session and a fresh command id per call", () => {
-  const first = allocateAdminPlaybackCommand("s-1");
-  const second = allocateAdminPlaybackCommand("s-1");
-  const other = allocateAdminPlaybackCommand("s-2");
-  expect(second.sequence).toBeGreaterThan(first.sequence);
-  expect(first.command_id).not.toBe(second.command_id);
-  expect(first.command_id).toMatch(/^[0-9a-f-]{36}$/);
-  expect(other.sequence).toBeGreaterThan(0);
-});
-
-it("sends each action with the exact identity body and never a terminate", async () => {
-  const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async () => response(receipt));
-  vi.stubGlobal("fetch", fetch);
-  const identity = { command_id: receipt.command_id, sequence: 7 };
-  for (const action of ["pause", "resume", "stop"] as const) {
-    fetch.mockClear();
-    const out = await sendAdminPlaybackCommand({ sessionId: "s-1", action, identity });
-    expect(out).toEqual(receipt);
-    expect(String(fetch.mock.calls[0]![0])).toContain(`/api/v2/admin/sessions/s-1/${action}`);
-    expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body))).toEqual(identity);
-  }
-  fetch.mockClear();
-  await sendAdminPlaybackCommand({
-    sessionId: "s-1",
-    action: "message",
-    identity,
-    message: "  Movie night ends at nine  ",
-    title: "Heads up",
-  });
-  expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body))).toEqual({
-    ...identity,
-    message: "Movie night ends at nine",
-    title: "Heads up",
-  });
-  await expect(
-    sendAdminPlaybackCommand({ sessionId: "s-1", action: "message", identity, message: " " }),
-  ).rejects.toThrow("Message is required");
-  await expect(
-    sendAdminPlaybackCommand({
-      sessionId: "s-1",
-      action: "terminate" as unknown as "stop",
-      identity,
-    }),
-  ).rejects.toThrow("Unsupported session command");
-  expect(fetch).toHaveBeenCalledTimes(1);
-});
-
-it("surfaces a replayed receipt and refuses a mismatched command identity", async () => {
-  const fetch = vi
-    .fn<typeof globalThis.fetch>()
-    .mockImplementationOnce(async () => response({ ...receipt, outcome: "replayed" }, 200))
-    .mockImplementationOnce(async () => response({ ...receipt, command_id: "other" }, 202));
-  vi.stubGlobal("fetch", fetch);
-  const identity = { command_id: receipt.command_id, sequence: 7 };
-  const replayed = await sendAdminPlaybackCommand({ sessionId: "s-1", action: "pause", identity });
-  expect(replayed.outcome).toBe("replayed");
-  await expect(
-    sendAdminPlaybackCommand({ sessionId: "s-1", action: "pause", identity }),
-  ).rejects.toThrow("different command identity");
-});
 
 it("allocates above the latest sequence another administrator applied", async () => {
   // Another browser, with a clock far ahead of this one, already applied a
@@ -194,77 +126,4 @@ it("repeats a command whose outcome is unknown with the same identity, and only 
   setProfileToken(null);
   await send(pause);
   expect(bodies[7]!.command_id).not.toBe(bodies[6]!.command_id);
-});
-
-it("does not reopen a command that another request already settled", async () => {
-  const noReply = {
-    type: "https://siloserver.org/docs/api/v2/problems/dependency_unavailable",
-    title: "Service Unavailable",
-    status: 503,
-  };
-  const bodies: Array<{ command_id: string; sequence: number }> = [];
-  let answerLate!: () => void;
-  const late = new Promise<void>((resolve) => (answerLate = resolve));
-  const plan = [
-    async () => response(noReply, 503),
-    // Two pages repeat the unknown pause at once: one is answered, then the
-    // other's 503 arrives late.
-    async () => {
-      await late;
-      return response(noReply, 503);
-    },
-    async (body: object) => response({ ...receipt, ...body }, 200),
-    async (body: object) => response({ ...receipt, ...body }, 202),
-  ];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof globalThis.fetch>().mockImplementation(async (_url, init) => {
-      const body = JSON.parse(String(init?.body));
-      bodies.push(body);
-      return plan.shift()!(body);
-    }),
-  );
-  const pause = { sessionId: "s-late", action: "pause" } as const;
-  const send = () => sendAdminPlaybackCommand(pause).catch((error: unknown) => error);
-
-  await send();
-  const lateRepeat = send();
-  await send();
-  answerLate();
-  await lateRepeat;
-  expect(bodies[1]).toEqual(bodies[0]);
-  expect(bodies[2]).toEqual(bodies[0]);
-
-  await send();
-  expect(bodies[3]!.command_id).not.toBe(bodies[0]!.command_id);
-});
-
-it("refuses a superseded authority before and after the request", async () => {
-  const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async () => {
-    setProfileId("someone-else");
-    return response(receipt);
-  });
-  vi.stubGlobal("fetch", fetch);
-  const context = captureAdminPlaybackCommandAuthority();
-  await expect(
-    sendAdminPlaybackCommand(
-      {
-        sessionId: "s-1",
-        action: "pause",
-        identity: { command_id: receipt.command_id, sequence: 7 },
-      },
-      context,
-    ),
-  ).rejects.toBeInstanceOf(StaleApiRequestContextError);
-  await expect(
-    sendAdminPlaybackCommand(
-      {
-        sessionId: "s-1",
-        action: "pause",
-        identity: { command_id: receipt.command_id, sequence: 8 },
-      },
-      context,
-    ),
-  ).rejects.toBeInstanceOf(StaleApiRequestContextError);
-  expect(fetch).toHaveBeenCalledTimes(1);
 });

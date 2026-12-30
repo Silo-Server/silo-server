@@ -40,6 +40,7 @@ All paths below are absolute. Errors are RFC 9457 problem documents; a rejected 
 | `getSettingValue`                        | `GET /api/v2/settings/values/{key}`                  |
 | `updateSettingValue`                     | `PUT /api/v2/settings/values/{key}`                  |
 | `deleteSettingValue`                     | `DELETE /api/v2/settings/values/{key}`               |
+| `updateSettingValues`                    | `PUT /api/v2/settings/values/batch`                  |
 
 The admin projection is not part of the settings
 section; it has its own operations, `listAdminUserSettingValues` (`GET /api/v2/admin/users/{id}/settings/values`),
@@ -52,15 +53,15 @@ overlay-config and plugin operations. `X-Profile-Token` is optional everywhere.
 
 ### Contract discovery and capabilities
 
-`GET /api/v2/settings/contract` returns the canonical public manifest bytes and their `ETag`,
-with `Cache-Control: private, no-cache`. It does not answer a conditional `If-None-Match` GET
-with `304`, so a client compares the `ETag` (or the capability document's `contract_etag`)
-itself and re-fetches.
+`GET /api/v2/settings/contract` returns the canonical public manifest bytes and a weak `ETag`
+(`W/"…"`), with `Cache-Control: private, no-cache`. It answers `304` to an `If-None-Match` naming
+either that tag or the strong spelling in the capability document's `contract_etag`. A client that
+compares the two itself must ignore the `W/` prefix.
 
-`GET /api/v2/settings/contract/capabilities` returns eleven settings-specific members plus the
-common `revision`, `state` and `allowed` fields. The previous numeric `revision` is now
-`manifest_revision`; string `revision` identifies the complete authorized capability document.
-All fourteen fields are present, and `scopes` and `client_families` are never null. This capability
+`GET /api/v2/settings/contract/capabilities` reports settings features alongside the
+common `revision`, `state` and `allowed` fields. The numeric `manifest_revision` identifies
+the settings manifest. The string `revision` identifies the complete authorized capability
+document. The `scopes` and `client_families` arrays are never null. This capability
 read supports `ETag` and `If-None-Match` revalidation with `Cache-Control: private, no-cache`;
 a matching authorized representation returns a bodyless `304`.
 
@@ -86,6 +87,7 @@ is illustrative):
     "web"
   ],
   "supports_batched_effective": true,
+  "supports_batched_writes": true,
   "supports_idempotent_writes": true,
   "supports_atomic_shortcuts": true,
   "supports_device_rename": true,
@@ -188,8 +190,8 @@ constraint members when a policy constrained it, and — when a stored row won �
 plus the winning row's own scope and identity members. A default winner has none of the row
 members.
 
-A definition marked `admin_default` (today `ui.title_art`, `ui.next_up_mode` and
-`ui.next_up_new_releases_first`) can have its default replaced for the
+A definition marked `admin_default` (today `ui.title_art`, `ui.next_up_mode`,
+`ui.next_up_new_releases_first` and `tv.live_buffer_seconds`) can have its default replaced for the
 whole server by an administrator. The value is stored as JSON text in the server setting
 `defaults.<key>` (for example `defaults.ui.title_art`), written through the admin settings API and
 validated against the definition's value schema; an empty value removes it. A viewer with no stored
@@ -204,6 +206,18 @@ nodes, a node that can read its settings answers with the previous default for a
 after the event, so a client that keeps what it read should read once more after that. The server
 applies the same value wherever it reads the setting itself, such as the Next Up row and ordering in
 home sections and in Jellyfin `/Shows/NextUp`.
+
+### Batch writes
+
+When `supports_batched_writes` is true, `PUT /api/v2/settings/values/batch` accepts
+an `entries` array with 1 to 200 writes or clears. Each entry names a `key`, a
+`scope`, any identifiers the scope needs, and either a `value` or `"delete": true`.
+The response lists the resulting values in request order. The flag describes server
+support. A session may read the contract without permission to write settings.
+
+The same profile and device checks apply as for a single write. If two entries address
+the same stored value or any entry fails validation, the server rejects the entire
+batch. Use the dedicated shortcut operation for `nav.shortcuts`.
 
 ### Batch effective resolution
 
@@ -309,7 +323,8 @@ An empty `contexts` list is refused at the schema (`resolve_effective_settings_c
 
 A key the settings contract does not define is request input, not a missing resource, so the
 server answers `422` `validation_failed` at the key's declared location: `query.keys` on the list
-and effective GETs, `body.keys` on the batch POST, `path.key` on the single-key operations. The
+and effective GETs, `body.keys` on the batch POST, `body.entries[i].key` on the batch PUT, and
+`path.key` on writes to an individual key. The
 same rule covers the whole-document refusal of `nav.shortcuts` on `updateSettingValue` and
 `deleteSettingValue` and every other rejected request member.
 
@@ -551,16 +566,31 @@ changes. Jellyfin's separate library projection is unchanged.
 Both require acting-administrator authority. Account IDs are strings; device IDs
 remain opaque and are scoped to their account. Profile identities and counts stay
 separate from the login account. Timestamps use UTC milliseconds, with absent or
-unparseable historical metadata represented as null.
+unparseable historical metadata represented as null. `client_version` and
+`client_build` are the app version and build the device last reported in
+`X-Silo-Client-Version` and `X-Silo-Client-Build` when it registered (a settings
+read or write, or a playback start). They are absent when it reported none.
 
 The list preserves descending activity order, followed by username, device name,
 and device ID; account ID resolves ties. Signed cursors bind this position to the
 actor, selected profile and page size. This is a live list: registration or
-settings changes can reorder entries between pages. Each page still enumerates
-all account stores using the existing concurrency limit of eight. Response paging
-does not imply a database-bounded query or a snapshot. The web collects up to
-100 pages of 100 records and rejects missing/repeated continuations or overflow
-without publishing a partial list.
+settings changes can reorder entries between pages. Each page reads every
+account's devices: with the Postgres user store in a fixed number of statements,
+with SQLite from each account's store, eight at a time. Response paging does not
+imply a database-bounded query or a snapshot. The web collects up to 100 pages of
+200 records and rejects missing/repeated continuations or overflow without
+publishing a partial list.
+
+`GET /api/v2/admin/devices/accounts` lists the accounts that have a device, by
+username (or email) without regard to case, with each account's device, profile,
+override and flagged-device counts. It takes `limit` and `cursor`. With
+`summary=true` the response also counts every device by override count, family and
+last activity, whatever the page. It reads every account's devices for each page,
+as the device list does. Admin › Devices opens on this list, reads one account's
+devices from `GET /api/v2/admin/users/{id}/devices` when its group opens, and
+collects the full device list only for a search, a filter or another grouping.
+The server's flag rule and device families must match the web's `detectAnomalies`
+and `classifyPlatform`, which the page uses once it has the devices.
 
 Device summaries merge registrations, legacy settings and canonical settings,
 deduplicating mirrored keys. Detail's `settings` array retains legacy compatibility
@@ -570,8 +600,8 @@ values. Metadata reads capture account/profile authority and discard stale
 responses. No playback-session control, login revocation, push registration or
 settings mutation is added by these reads.
 
-`GET /api/v2/admin/devices/capabilities` returns `available` for the same
-administrator authority. Missing account/store dependencies produce
+`GET /api/v2/admin/devices/capabilities` returns `available`, `client_version`
+(devices carry the two app fields) and `accounts` (the account list exists) for the same administrator authority. Missing account/store dependencies produce
 `dependency_unavailable` from the metadata reads. No Apple, Android or Jellyfin
 administrator-device metadata consumer was found.
 
@@ -629,6 +659,13 @@ Watch-state rules:
   `UserDataSaved` with save reason `TogglePlayed` marks the item played or
   unplayed by its `played` boolean, and is malformed without one; other save
   reasons are ignored. The payload `timestamp` orders events and must parse.
+- A stop or pause that doesn't complete the item is skipped at position 0 or
+  before the admin's minimum resume point. `playback.min_resume_unit` selects
+  the setting: `percent` uses `playback.min_resume_threshold` (5% of runtime
+  by default), and `minutes` uses `playback.min_resume_minutes`. A skipped
+  event leaves the resume point and watch history unchanged and doesn't count
+  as an applied event. With `percent`, an event without a runtime is skipped
+  only at position 0. A Plex stop or pause at position 0 is ignored instead.
 - For one external user and item, an event older than the last applied one is
   dropped, and an event with the same timestamp applies only if it completes the
   item or advances the position by at least five seconds. A replayed delivery
@@ -638,6 +675,13 @@ Watch-state rules:
   wins, including over an unplayed mark, unless it is the write of the last
   event applied for that external user and item, recognized by its time and
   position. There is no exactly-once guarantee beyond these rules.
+- Watch-state deliveries for one external user and item are applied one at a
+  time across API servers, so these rules also hold for events that arrive
+  together. The exception is a Plex playback start, whose time is not saved: a
+  stop or completion that arrived before the start but is applied after it is
+  handled as if the start had not happened yet. A delivery that waits 30 seconds
+  in all, for its item and for other deliveries on the same server, fails with
+  500 and changes no watch state.
 
 A Plex connection's `base_url` follows the history import rule for server
 addresses: it must be on the public internet unless the account is an admin or
@@ -1045,8 +1089,9 @@ artwork location and `artwork_storage.private_locked` for the operational
 location. `artwork_storage.status_known` is true only when the server read the
 settings successfully; when false, the lock values must not be used to permit
 location edits.
-Selecting `s3` without a configured `s3.public_bucket`, or clearing the bucket
-while `s3` is selected, is rejected as `invalid_settings`.
+If the artwork location is still unlocked, selecting `s3` without a configured
+`s3.public_bucket` or clearing the bucket while `s3` is selected returns
+`422 validation_failed`. A change to a locked location returns `409 conflict` first.
 
 `metadata.image_workers` sizes the pool that downloads and encodes provider
 artwork in parallel. The same per-server limit also covers manual refreshes
@@ -1054,9 +1099,10 @@ and copies of local artwork found next to media files. `0`, the default, runs
 one encode per CPU core.
 Each encode is single-threaded in libvips, so the pool is the only source of
 parallelism; a lower value keeps a shared household server responsive during a
-first scan, a higher one finishes the backlog sooner. The value is capped by the
-process memory limit at one worker per 512 MiB and applies to the next run
-without a restart.
+first scan, a higher one finishes the backlog sooner. On Linux, background
+encodes run at a lower CPU priority (`nice 10`) than the rest of Silo, while a
+manual refresh keeps normal priority. The value is capped by the process memory
+limit at one worker per 512 MiB and applies to the next run without a restart.
 
 `metadata.fallback_language` is the language metadata refreshes use when
 providers have no title, description, or episode text in a library's metadata
@@ -1064,10 +1110,15 @@ language. It defaults to `en`; any registered two-letter ISO 639-1 code is
 accepted, and `original` turns the fallback off so the original language is
 used, as before the setting existed. A refresh that writes an item in its base
 language fetches the missing text in the fallback language and stores it there.
-Gaps the fallback language cannot fill keep the original-language text. A
-manual refresh asks for fallback text even where text is stored. A scheduled
-refresh asks only for fields that have no stored text, and not again for text
-no language had on an earlier pass.
+Gaps the fallback language cannot fill keep the original-language text.
+Descriptions and taglines in either language are stored with that language, so
+AI translation into the item's language covers them. Text stored before servers
+recorded this counts as being in the item's own language until a manual refresh
+or a full library refresh writes it again. That refresh leaves a locked
+description as it is, and one no provider sends any text for. A manual refresh
+asks for fallback text even where text is stored. A scheduled refresh asks only
+for fields that have no stored text, and not again for text no language had on
+an earlier pass.
 Text in another library's language row is never filled: those rows fall back to
 the base row when read.
 
@@ -1078,6 +1129,20 @@ English, language-neutral, then any other language. This applies to English
 libraries too, where a textless poster now beats one titled in another
 language. With it off, a poster in any language still beats a textless one.
 The setting applies without a restart.
+
+`metadata.saved_languages` (default empty) is a server-wide setting listing the
+languages in which refreshes save movie and series titles, descriptions and
+taglines from metadata providers (TMDB, TVDB). The value is empty for none,
+`all` for every language the providers supply, or comma-separated language tags
+such as `ar,es,pt-BR`. Profiles using a saved language as their metadata
+language see items in that language, and search finds their titles. Existing
+items get text for newly listed languages on their next scheduled or manual
+refresh. Each language uses about 0.5 MB of database space per 1,000 movies and
+series, and `all` uses about 10 MB. Libraries always save text in their own
+language. Removing a language stops refreshes from saving new text in it; text
+already saved stays visible and titles stay searchable. Seasons and episodes
+are not covered. See "Localized titles and descriptions" in
+[catalog-api.md](catalog-api.md).
 
 `metadata.cache_images` defaults to `true` on fresh installations. It no longer
 requires a public S3 bucket because local artwork storage is available. With it

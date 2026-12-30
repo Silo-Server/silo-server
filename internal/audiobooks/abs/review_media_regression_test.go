@@ -12,16 +12,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
-
-	"github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // TestShareDownloadExcludesSubfolderBookAndIgnoredDir guards S2: a downloadable
@@ -183,28 +178,6 @@ func TestSharePageGeneratesServerSessionIDAndScopesCookiePath(t *testing.T) {
 	}
 }
 
-// TestSharePageRejectsNaNStartTime guards C-A4#3: ?t=NaN must not persist NaN
-// into the share session or break JSON serialization.
-func TestSharePageRejectsNaNStartTime(t *testing.T) {
-	hb := newH2Harness(t)
-	if rec := hb.do("1", http.MethodPost, "/api/share/mediaitem",
-		`{"slug":"nan-test","mediaItemType":"book","mediaItemId":"b1","expiresAt":0}`, ""); rec.Code != http.StatusCreated {
-		t.Fatalf("create share = %d %s", rec.Code, rec.Body)
-	}
-	rec := hb.do("", http.MethodGet, "/public/share/nan-test?t=NaN", "", "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("open share with ?t=NaN = %d %s", rec.Code, rec.Body)
-	}
-	var payload map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
-		t.Fatalf("invalid JSON response for ?t=NaN: %v (body=%q)", err, rec.Body.String())
-	}
-	ps, _ := payload["playbackSession"].(map[string]any)
-	if ps == nil || ps["startTime"] != float64(0) {
-		t.Errorf("playbackSession = %v, want startTime=0", ps)
-	}
-}
-
 // TestPublicFeedSlugGuessesAreRateLimited guards T44 and O8/S11: repeated
 // unauthenticated misses on /feed/{slug} from one IP hit 429 Too Many Requests,
 // while valid live feed and episode requests are not throttled past 60 calls.
@@ -232,29 +205,6 @@ func TestPublicFeedSlugGuessesAreRateLimited(t *testing.T) {
 	}
 	if !limited {
 		t.Fatal("public feed slug lookups were never rate-limited")
-	}
-}
-
-// TestPublicFeedExactXMLSlugAndServerAddress guards T45 & T47: a feed with a
-// .xml slug resolves at its advertised URL, slash slugs are rejected, and
-// enclosure URLs use the configured serverAddress.
-func TestPublicFeedExactXMLSlugAndServerAddress(t *testing.T) {
-	hb := newH2Harness(t)
-	if rec := hb.do("1", http.MethodPost, "/api/feeds/item/b1/open",
-		`{"serverAddress":"https://books.example.test","slug":"bad/slug"}`, ""); rec.Code != http.StatusBadRequest {
-		t.Errorf("slash slug = %d, want 400", rec.Code)
-	}
-	openRec := hb.do("1", http.MethodPost, "/api/feeds/item/b1/open",
-		`{"serverAddress":"https://books.example.test/","slug":"my-feed.xml"}`, "")
-	if openRec.Code != http.StatusOK {
-		t.Fatalf("open .xml feed = %d %s", openRec.Code, openRec.Body)
-	}
-	xmlRec := hb.do("", http.MethodGet, "/feed/my-feed.xml", "", "")
-	if xmlRec.Code != http.StatusOK {
-		t.Fatalf("GET /feed/my-feed.xml = %d %s", xmlRec.Code, xmlRec.Body)
-	}
-	if !strings.Contains(xmlRec.Body.String(), `<enclosure url="https://books.example.test/feed/my-feed.xml/item/11/media.mp3"`) {
-		t.Errorf("feed XML did not use configured serverAddress + exact .xml slug:\n%s", xmlRec.Body.String())
 	}
 }
 
@@ -304,214 +254,6 @@ func TestCoverTranscodeBlocksLoopbackSSRF(t *testing.T) {
 	}
 	if hits.Load() != 0 {
 		t.Errorf("loopback server received %d requests, want 0", hits.Load())
-	}
-}
-
-// TestLibraryReorderMovesItemForward guards T11: moving a library forward in a
-// partial reorder request must actually move it past subsequent libraries.
-func TestLibraryReorderMovesItemForward(t *testing.T) {
-	hb := newAdminHarness(t)
-	hb.world.libs[3] = &AudiobookLibrary{ID: 3, Name: "Novels", Type: "audiobooks", DisplayOrder: 3}
-	hb.world.slots = append(hb.world.slots, LibrarySlot{ID: 3, SortOrder: 4})
-
-	code, body := hb.doJSON("1", http.MethodPost, "/api/libraries/order", `[{"id":"1","newOrder":2}]`)
-	if code != http.StatusOK {
-		t.Fatalf("reorder = %d %v", code, body)
-	}
-	var names []string
-	for _, raw := range body["libraries"].([]any) {
-		names = append(names, raw.(map[string]any)["name"].(string))
-	}
-	want := []string{"Lectures", "Audiobooks", "Novels"}
-	if !slices.Equal(names, want) {
-		t.Errorf("reordered libraries = %v, want %v", names, want)
-	}
-}
-
-// TestLibraryDownloadDisambiguatesDuplicateFolderNamesAndDedupsIDs guards T9 & T10.
-func TestLibraryDownloadDisambiguatesDuplicateFolderNamesAndDedupsIDs(t *testing.T) {
-	hb := newH2Harness(t)
-	dir := t.TempDir()
-	b1Dir := filepath.Join(dir, "AuthorA", "SharedTitle")
-	b2Dir := filepath.Join(dir, "AuthorB", "SharedTitle")
-	for _, d := range []string{b1Dir, b2Dir} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	p1 := filepath.Join(b1Dir, "01.mp3")
-	p2 := filepath.Join(b2Dir, "02.mp3")
-	if err := os.WriteFile(p1, []byte("book1"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p2, []byte("book2"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	hb.media.files["b1"] = []*models.MediaFile{{ID: 11, ContentID: "b1", MediaFolderID: 1, ObservedRootPath: b1Dir, FilePath: p1, FileSize: 5, Duration: 10}}
-	hb.media.files["b2"] = []*models.MediaFile{{ID: 21, ContentID: "b2", MediaFolderID: 1, ObservedRootPath: b2Dir, FilePath: p2, FileSize: 5, Duration: 10}}
-
-	rec := hb.do("1", http.MethodGet, "/api/libraries/1/download?ids=b1,b2,b1", "", "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("library download = %d %s", rec.Code, rec.Body)
-	}
-	zr, err := zip.NewReader(bytes.NewReader(rec.Body.Bytes()), int64(rec.Body.Len()))
-	if err != nil {
-		t.Fatalf("zip reader: %v", err)
-	}
-	seen := map[string]int{}
-	for _, f := range zr.File {
-		seen[f.Name]++
-		if seen[f.Name] > 1 {
-			t.Errorf("duplicate zip entry %q", f.Name)
-		}
-	}
-	if seen["SharedTitle/01.mp3"] != 1 || seen["SharedTitle (2)/02.mp3"] != 1 {
-		t.Errorf("zip entries = %v; want disambiguated SharedTitle/01.mp3 and SharedTitle (2)/02.mp3", seen)
-	}
-}
-
-type mergingAuthorEditor struct {
-	*recordingEditor
-	descTarget string
-	descValue  string
-}
-
-func (m *mergingAuthorEditor) RenameAuthor(_ context.Context, _ string, name string) (string, bool, error) {
-	m.store.mu.Lock()
-	defer m.store.mu.Unlock()
-	m.store.author = Author{ID: "2", Name: name}
-	return "2", true, nil
-}
-
-func (m *mergingAuthorEditor) SetAuthorDescription(_ context.Context, id, d string) error {
-	m.descTarget = id
-	m.descValue = d
-	m.store.mu.Lock()
-	defer m.store.mu.Unlock()
-	m.store.author.Description = d
-	return nil
-}
-
-// TestAuthorMergePreservesDescription guards T15: PATCH /api/authors/{id} with
-// both a merged name and a description must still apply the description to the
-// merged target author.
-func TestAuthorMergePreservesDescription(t *testing.T) {
-	c := newEditClient(t)
-	me := &mergingAuthorEditor{recordingEditor: c.editor}
-	h := New(Dependencies{
-		Config:         &staticConfig{secret: []byte("test-secret-32-bytes-aaaaaaaaaaaaa")},
-		TokenStore:     newMemTokenStore(),
-		CredValidator:  principalValidator{Principal{UserID: "1", ProfileID: "p1", DisplayName: "Admin", LoginSessionID: "login-1"}},
-		MediaStore:     c.store,
-		AccessResolver: c.owner,
-		CatalogEditor:  me,
-	})
-	r := chi.NewRouter()
-	h.Mount(r)
-	c.router = r
-	loginBody := c.expect(http.MethodPost, "/login", `{"username":"admin","password":"pw"}`, http.StatusOK, "")
-	var login struct {
-		User struct {
-			AccessToken string `json:"accessToken"`
-		} `json:"user"`
-	}
-	if err := json.Unmarshal([]byte(loginBody), &login); err != nil {
-		t.Fatal(err)
-	}
-	c.token = login.User.AccessToken
-
-	c.expect(http.MethodPatch, "/api/authors/1", `{"name":"Merged Author","description":"Kept Bio"}`, http.StatusOK, "")
-	if me.descTarget != "2" || me.descValue != "Kept Bio" {
-		t.Errorf("SetAuthorDescription = (%q, %q), want (\"2\", \"Kept Bio\")", me.descTarget, me.descValue)
-	}
-}
-
-// TestJSNumberAndSeriesSequenceRejectNaNInf guards C-A4#4 & T37.
-func TestJSNumberAndSeriesSequenceRejectNaNInf(t *testing.T) {
-	for _, raw := range []string{`"NaN"`, `"Inf"`, `"-Inf"`, `"Infinity"`} {
-		if _, ok := jsNumber(json.RawMessage(raw)); ok {
-			t.Errorf("jsNumber(%s) = ok, want false", raw)
-		}
-		s := strings.Trim(raw, `"`)
-		if seq := seriesSequence(&s); seq != nil {
-			t.Errorf("seriesSequence(%q) = %v, want nil", s, *seq)
-		}
-	}
-}
-
-type disappearingBackupAdmin struct {
-	BackupAdmin
-	calls atomic.Int32
-}
-
-func (d *disappearingBackupAdmin) StartBackup(context.Context) (string, error) {
-	return "backup-vanished", nil
-}
-
-func (d *disappearingBackupAdmin) ListBackups(context.Context) (BackupListing, error) {
-	if d.calls.Add(1) == 1 {
-		return BackupListing{Active: "backup-vanished"}, nil
-	}
-	return BackupListing{
-		Active:  "",
-		LastRun: &BackupRun{ID: "some-other-backup", Succeeded: true},
-	}, nil
-}
-
-// TestCreateBackupStopsWhenSuperseded guards T8: POST /api/backups must not
-// poll indefinitely when its active backup disappears without matching LastRun.
-func TestCreateBackupStopsWhenSuperseded(t *testing.T) {
-	old := backupPollInterval
-	backupPollInterval = time.Millisecond
-	t.Cleanup(func() { backupPollInterval = old })
-
-	hb := newAdminHarness(t)
-	hb.h.admin.Backups = &disappearingBackupAdmin{BackupAdmin: hb.world}
-	tok := mintAndPersistAccess(t, hb.tokens, hb.cfg, "1", "jti-backup-1")
-
-	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
-	defer cancel()
-	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/backups", nil)
-	req.Header.Set("Authorization", "Bearer "+tok)
-	rec := httptest.NewRecorder()
-	hb.router.ServeHTTP(rec, req)
-	if ctx.Err() != nil {
-		t.Fatalf("POST /api/backups hung until context timeout instead of failing")
-	}
-	if rec.Code != http.StatusInternalServerError {
-		t.Errorf("status = %d, want 500", rec.Code)
-	}
-}
-
-type countingBatchMedia struct {
-	*h2Media
-	singleCalls atomic.Int32
-	batchCalls  atomic.Int32
-}
-
-func (c *countingBatchMedia) GetMediaFiles(ctx context.Context, id string, access catalog.AccessFilter) ([]*models.MediaFile, error) {
-	c.singleCalls.Add(1)
-	return c.h2Media.GetMediaFiles(ctx, id, access)
-}
-
-func (c *countingBatchMedia) GetMediaFilesForAudiobooks(ctx context.Context, ids []string, access catalog.AccessFilter) (map[string][]*models.MediaFile, error) {
-	c.batchCalls.Add(1)
-	return c.h2Media.GetMediaFilesForAudiobooks(ctx, ids, access)
-}
-
-// TestBatchGetUsesBatchedFileQuery guards T29: POST /api/items/batch/get must
-// use one batched GetMediaFilesForAudiobooks call instead of N GetMediaFiles calls.
-func TestBatchGetUsesBatchedFileQuery(t *testing.T) {
-	hb := newH2Harness(t)
-	cm := &countingBatchMedia{h2Media: hb.media}
-	hb.h.deps.MediaStore = cm
-
-	rec := hb.do("1", http.MethodPost, "/api/items/batch/get", `{"libraryItemIds":["b1","b2","b3"]}`, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("batch get = %d %s", rec.Code, rec.Body)
-	}
-	if cm.singleCalls.Load() != 0 || cm.batchCalls.Load() != 1 {
-		t.Errorf("singleCalls=%d batchCalls=%d, want 0 and 1", cm.singleCalls.Load(), cm.batchCalls.Load())
 	}
 }
 

@@ -26,6 +26,7 @@ type Group struct {
 	TranscodeAllowed           bool
 	AudioTranscodeAllowed      bool
 	MaxStreams                 int
+	ConditionalLiveStreams     int
 	MaxTranscodes              int
 	MaxRemoteStreamBitrateKbps int
 	MaxLocalStreamBitrateKbps  int
@@ -49,6 +50,7 @@ func (g Group) Policy() GroupPolicy {
 		TranscodeAllowed:           g.TranscodeAllowed,
 		AudioTranscodeAllowed:      g.AudioTranscodeAllowed,
 		MaxStreams:                 g.MaxStreams,
+		ConditionalLiveStreams:     g.ConditionalLiveStreams,
 		MaxTranscodes:              g.MaxTranscodes,
 		MaxRemoteStreamBitrateKbps: g.MaxRemoteStreamBitrateKbps,
 		MaxLocalStreamBitrateKbps:  g.MaxLocalStreamBitrateKbps,
@@ -69,6 +71,7 @@ type CreateGroupInput struct {
 	TranscodeAllowed           bool
 	AudioTranscodeAllowed      bool
 	MaxStreams                 int
+	ConditionalLiveStreams     int
 	MaxTranscodes              int
 	MaxRemoteStreamBitrateKbps int
 	MaxLocalStreamBitrateKbps  int
@@ -89,6 +92,7 @@ type UpdateGroupInput struct {
 	TranscodeAllowed           *bool
 	AudioTranscodeAllowed      *bool
 	MaxStreams                 *int
+	ConditionalLiveStreams     *int
 	MaxTranscodes              *int
 	MaxRemoteStreamBitrateKbps *int
 	MaxLocalStreamBitrateKbps  *int
@@ -122,7 +126,7 @@ func NewGroupStore(pool *pgxpool.Pool) *GroupStore {
 
 const accessGroupSelectColumns = `g.id, g.name, g.description, g.library_ids, g.max_playback_quality,
 	g.download_allowed, g.download_transcode_allowed, g.transcode_allowed, g.audio_transcode_allowed,
-	g.max_streams, g.max_transcodes, g.max_remote_stream_bitrate_kbps, g.max_local_stream_bitrate_kbps,
+	g.max_streams, g.conditional_live_streams, g.max_transcodes, g.max_remote_stream_bitrate_kbps, g.max_local_stream_bitrate_kbps,
 	g.max_profiles, g.allowed_permissions, g.requests_allowed, g.is_default, g.created_at, g.updated_at, g.configuration_revision`
 
 type groupScanner interface {
@@ -142,6 +146,7 @@ func scanGroup(row groupScanner) (*Group, error) {
 		&g.TranscodeAllowed,
 		&g.AudioTranscodeAllowed,
 		&g.MaxStreams,
+		&g.ConditionalLiveStreams,
 		&g.MaxTranscodes,
 		&g.MaxRemoteStreamBitrateKbps,
 		&g.MaxLocalStreamBitrateKbps,
@@ -170,6 +175,7 @@ func scanGroupPolicy(row groupScanner) (*GroupPolicy, error) {
 		&p.TranscodeAllowed,
 		&p.AudioTranscodeAllowed,
 		&p.MaxStreams,
+		&p.ConditionalLiveStreams,
 		&p.MaxTranscodes,
 		&p.MaxRemoteStreamBitrateKbps,
 		&p.MaxLocalStreamBitrateKbps,
@@ -259,10 +265,10 @@ func (s *GroupStore) Create(ctx context.Context, input CreateGroupInput) (*Group
 		INSERT INTO access_groups (
 			name, description, library_ids, max_playback_quality,
 			download_allowed, download_transcode_allowed, transcode_allowed, audio_transcode_allowed,
-			max_streams, max_transcodes, max_remote_stream_bitrate_kbps, max_local_stream_bitrate_kbps,
+			max_streams, conditional_live_streams, max_transcodes, max_remote_stream_bitrate_kbps, max_local_stream_bitrate_kbps,
 			max_profiles, allowed_permissions, requests_allowed, is_default
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 		RETURNING id`,
 		name,
 		input.Description,
@@ -273,6 +279,7 @@ func (s *GroupStore) Create(ctx context.Context, input CreateGroupInput) (*Group
 		input.TranscodeAllowed,
 		input.AudioTranscodeAllowed,
 		input.MaxStreams,
+		input.ConditionalLiveStreams,
 		input.MaxTranscodes,
 		input.MaxRemoteStreamBitrateKbps,
 		input.MaxLocalStreamBitrateKbps,
@@ -365,6 +372,11 @@ func (s *GroupStore) UpdateConditional(ctx context.Context, id int64, input Upda
 	if input.MaxStreams != nil {
 		sets = append(sets, fmt.Sprintf("max_streams = $%d", arg))
 		args = append(args, *input.MaxStreams)
+		arg++
+	}
+	if input.ConditionalLiveStreams != nil {
+		sets = append(sets, fmt.Sprintf("conditional_live_streams = $%d", arg))
+		args = append(args, *input.ConditionalLiveStreams)
 		arg++
 	}
 	if input.MaxTranscodes != nil {
@@ -471,6 +483,7 @@ func (s *GroupStore) UpdateConditional(ctx context.Context, id int64, input Upda
 }
 
 // Delete removes an access group. User memberships are cleared by the FK.
+// A group that live invitations use is refused (GroupUsedByInvitationsError).
 // The default group cannot be deleted — promote another group to default
 // first — so new-user creation always finds a governing group.
 func (s *GroupStore) Delete(ctx context.Context, id int64) error {
@@ -498,10 +511,14 @@ func (s *GroupStore) DeleteConditional(ctx context.Context, id int64, guard Grou
 	if err = refuseSignInMappedGroup(ctx, tx, id); err != nil {
 		return err
 	}
+	revoked, err := releaseGroupInvitations(ctx, tx, id)
+	if err != nil {
+		return err
+	}
 	if _, err = tx.Exec(ctx, `DELETE FROM access_groups WHERE id=$1`, id); err != nil {
 		return err
 	}
-	audit, err := recordGroupMutation(ctx, tx, row, nil)
+	audit, err := recordGroupDelete(ctx, tx, row, revoked)
 	if err != nil {
 		return err
 	}
@@ -541,6 +558,10 @@ func (s *GroupStore) DeleteMovingMembers(ctx context.Context, id int64, guard Gr
 	if err = refuseSignInMappedGroup(ctx, tx, id); err != nil {
 		return err
 	}
+	revoked, err := releaseGroupInvitations(ctx, tx, id)
+	if err != nil {
+		return err
+	}
 	memberAudits, err := moveGroupMembersToDefault(ctx, tx, id)
 	if err != nil {
 		return err
@@ -548,7 +569,7 @@ func (s *GroupStore) DeleteMovingMembers(ctx context.Context, id int64, guard Gr
 	if _, err = tx.Exec(ctx, `DELETE FROM access_groups WHERE id=$1`, id); err != nil {
 		return err
 	}
-	audit, err := recordGroupMutation(ctx, tx, row, nil)
+	audit, err := recordGroupDelete(ctx, tx, row, revoked)
 	if err != nil {
 		return err
 	}
@@ -614,6 +635,46 @@ func (e *GroupUsedBySignInError) Error() string {
 }
 
 func (e *GroupUsedBySignInError) Unwrap() error { return ErrGroupUsedBySignIn }
+
+// ErrGroupUsedByInvitations reports a delete of an access group that
+// invitations which can still be accepted assign.
+var ErrGroupUsedByInvitations = errors.New("access group is used by pending invitations")
+
+// GroupUsedByInvitationsError counts the live invitations that use the group.
+// It matches ErrGroupUsedByInvitations.
+type GroupUsedByInvitationsError struct {
+	Count int
+}
+
+func (e *GroupUsedByInvitationsError) Error() string {
+	return fmt.Sprintf("%s: %d", ErrGroupUsedByInvitations.Error(), e.Count)
+}
+
+func (e *GroupUsedByInvitationsError) Unwrap() error { return ErrGroupUsedByInvitations }
+
+// releaseGroupInvitations refuses deleting group id while a live invitation
+// uses it, and revokes the expired ones, returning how many. The foreign key
+// would clear their group, so accepting or resending one would place the
+// account in the default group. The caller holds the group's row lock, which
+// invitation create and resend take before any invitation row, so none can
+// start using the group.
+func releaseGroupInvitations(ctx context.Context, tx pgx.Tx, id int64) (int64, error) {
+	var live int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM invitations
+		WHERE access_group_id = $1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > clock_timestamp()`, id).Scan(&live); err != nil {
+		return 0, fmt.Errorf("checking invitations for access group: %w", err)
+	}
+	if live > 0 {
+		return 0, &GroupUsedByInvitationsError{Count: live}
+	}
+	// None is live, so every invitation still pending here has expired.
+	tag, err := tx.Exec(ctx, `UPDATE invitations SET revoked_at = clock_timestamp(), updated_at = clock_timestamp()
+		WHERE access_group_id = $1 AND accepted_at IS NULL AND revoked_at IS NULL`, id)
+	if err != nil {
+		return 0, fmt.Errorf("revoking expired invitations for access group: %w", err)
+	}
+	return tag.RowsAffected(), nil
+}
 
 // refuseSignInMappedGroup refuses deleting group id while a sign-in
 // provider's group mapping uses it: its accounts would lose the group the
@@ -686,7 +747,7 @@ func QueueGroupPolicy(batch *pgx.Batch, userID int) func(pgx.BatchResults) (*Gro
 const groupPolicyForUserQuery = `
 		SELECT g.id, g.library_ids, g.max_playback_quality, g.download_allowed,
 			g.download_transcode_allowed, g.transcode_allowed, g.audio_transcode_allowed,
-			g.max_streams, g.max_transcodes, g.max_remote_stream_bitrate_kbps, g.max_local_stream_bitrate_kbps,
+			g.max_streams, g.conditional_live_streams, g.max_transcodes, g.max_remote_stream_bitrate_kbps, g.max_local_stream_bitrate_kbps,
 			g.max_profiles, g.allowed_permissions, g.requests_allowed
 		FROM users u
 		JOIN access_groups g ON g.id = u.access_group_id
@@ -720,7 +781,7 @@ func GroupPolicyByName(ctx context.Context, db interface {
 	policy, err := scanGroupPolicy(db.QueryRow(ctx, `
 		SELECT g.id, g.library_ids, g.max_playback_quality, g.download_allowed,
 			g.download_transcode_allowed, g.transcode_allowed, g.audio_transcode_allowed,
-			g.max_streams, g.max_transcodes, g.max_remote_stream_bitrate_kbps, g.max_local_stream_bitrate_kbps,
+			g.max_streams, g.conditional_live_streams, g.max_transcodes, g.max_remote_stream_bitrate_kbps, g.max_local_stream_bitrate_kbps,
 			g.max_profiles, g.allowed_permissions, g.requests_allowed
 		FROM access_groups g WHERE g.name = $1`, name))
 	if errors.Is(err, pgx.ErrNoRows) {

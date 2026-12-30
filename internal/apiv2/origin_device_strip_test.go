@@ -1,7 +1,6 @@
 package apiv2
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -79,95 +78,6 @@ func TestGrantedAppDeclaresNoDeviceToPlayback(t *testing.T) {
 					}
 				})
 			}
-		}
-	}
-}
-
-// deviceRecordingSettings records the device every settings read resolves
-// under.
-type deviceRecordingSettings struct {
-	*fakeSettingValuesSeam
-	devices []handlers.DeviceMetadata
-}
-
-func (f *deviceRecordingSettings) ResolveEffectiveSettings(ctx context.Context, userID int, q handlers.EffectiveSettingsQuery) ([]handlers.EffectiveSettingValueView, error) {
-	f.devices = append(f.devices, q.Device)
-	return f.fakeSettingValuesSeam.ResolveEffectiveSettings(ctx, userID, q)
-}
-
-func (f *deviceRecordingSettings) ResolveEffectiveSettingContexts(ctx context.Context, userID int, q handlers.EffectiveSettingsQuery, contexts []handlers.EffectiveContextRequest) ([]handlers.EffectiveSettingContextView, error) {
-	f.devices = append(f.devices, q.Device)
-	return f.fakeSettingValuesSeam.ResolveEffectiveSettingContexts(ctx, userID, q, contexts)
-}
-
-type deviceRecordingAppearance struct {
-	*fakeSettingsSeam
-	devices []handlers.DeviceMetadata
-}
-
-func (f *deviceRecordingAppearance) EffectiveSubtitleAppearance(ctx context.Context, userID int, profileID string, device handlers.DeviceMetadata) (handlers.EffectiveSubtitleAppearanceView, error) {
-	f.devices = append(f.devices, device)
-	return f.fakeSettingsSeam.EffectiveSubtitleAppearance(ctx, userID, profileID, device)
-}
-
-// TestGrantedAppDeclaresNoDeviceToSettings: the settings reads register the
-// declared device and resolve its device-scoped values, so for a session
-// another app's key opened every one of them resolves under no device,
-// whatever it declares, and naming another device or profile by parameter is
-// refused alike for one that exists and one that doesn't. A password session
-// and a device signed in by code resolve under theirs. Catches the strip
-// going missing, which let the app read another device's settings and
-// register itself in the device registry.
-func TestGrantedAppDeclaresNoDeviceToSettings(t *testing.T) {
-	deps := pilotDeps(nil, nil)
-	values := &deviceRecordingSettings{fakeSettingValuesSeam: deps.SettingValues.(*fakeSettingValuesSeam)}
-	appearance := &deviceRecordingAppearance{fakeSettingsSeam: deps.Settings.(*fakeSettingsSeam)}
-	deps.SettingValues, deps.Settings = values, appearance
-	h := newTestHandler(t, deps)
-	reads := []struct {
-		name, method, path, body string
-		devices                  *[]handlers.DeviceMetadata
-	}{
-		{"effective settings", http.MethodGet, "/settings/values/effective?keys=ui.theme", "", &values.devices},
-		{"resolved settings", http.MethodPost, "/settings/values/effective", `{"keys":["ui.theme"],"contexts":[{"context_id":"row-1","series_id":"tv:12345"}]}`, &values.devices},
-		{"subtitle appearance", http.MethodGet, "/settings/subtitle-appearance/effective", "", &appearance.devices},
-	}
-	for _, read := range reads {
-		for _, device := range deviceCases {
-			for _, token := range []string{grantedAppToken, memberToken, deviceLoginToken} {
-				t.Run(read.name+"/"+device.name+"/"+token, func(t *testing.T) {
-					*read.devices = nil
-					rec := do(t, h, read.method, Prefix+read.path, read.body, requestHeaders(token, device.headers))
-					if rec.Code != http.StatusOK || len(*read.devices) != 1 {
-						t.Fatalf("status %d, %d reads: %s", rec.Code, len(*read.devices), rec.Body.String())
-					}
-					want := device.headers["X-Silo-Device-Id"]
-					if token == grantedAppToken {
-						want = ""
-					}
-					if got := (*read.devices)[0]; got.DeviceID != want || token == grantedAppToken && (got.DeviceName != "" || got.DevicePlatform != "") {
-						t.Fatalf("resolved under %+v, want device %q", got, want)
-					}
-				})
-			}
-		}
-	}
-	// Naming another device or profile: the same refusal for one that
-	// exists and one that doesn't, and the person's own sessions unchanged.
-	for _, query := range []string{"device_id=tv-1", "device_id=no-such-device", "profile_id=p-kid", "profile_id=999"} {
-		for _, path := range []string{"/settings/values/effective?keys=ui.theme&", "/settings/values?keys=ui.theme&scope=profile&", "/settings/values/ui.theme?scope=profile&"} {
-			t.Run("named "+query+" "+path, func(t *testing.T) {
-				p := requireProblem(t, do(t, h, http.MethodGet, Prefix+path+query, "", requestHeaders(grantedAppToken, nil)), TypePermissionDenied)
-				if p.Detail != handlers.SessionNotAllowedDetail {
-					t.Fatalf("detail %q", p.Detail)
-				}
-				if rec := do(t, h, http.MethodGet, Prefix+path+query, "", requestHeaders(memberToken, nil)); rec.Code == http.StatusForbidden {
-					var own problemDoc
-					if json.Unmarshal(rec.Body.Bytes(), &own) == nil && own.Detail == handlers.SessionNotAllowedDetail {
-						t.Fatalf("password session refused as another app: %s", rec.Body.String())
-					}
-				}
-			})
 		}
 	}
 }

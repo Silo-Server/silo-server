@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/redis/go-redis/v9"
 
 	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -25,11 +24,11 @@ type revocationTestNode struct {
 
 func newRevocationTestNode(t *testing.T, redisAddr string) revocationTestNode {
 	t.Helper()
-	client := redis.NewClient(&redis.Options{Addr: redisAddr})
-	t.Cleanup(func() { _ = client.Close() })
-	bus := cache.NewEventBus(config.RedisConfig{URL: "redis://" + redisAddr})
+	cfg := config.RedisConfig{URL: "redis://" + redisAddr}
+	bus := cache.NewEventBus(cfg)
 	t.Cleanup(func() { _ = bus.Close() })
-	deny, streams := newStreamRevocation(t.Context(), client)
+	deny, streams, closeRedis := newStreamRevocation(t.Context(), cfg)
+	t.Cleanup(closeRedis)
 	return revocationTestNode{bus: bus, deny: deny, streams: streams}
 }
 

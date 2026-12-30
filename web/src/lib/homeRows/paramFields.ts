@@ -33,11 +33,6 @@ const FIELD_KEYS: Record<string, { primary?: string[]; more?: string[] }> = {
   },
 };
 
-export function paramFieldKeys(sectionType: string): string[] {
-  const keys = FIELD_KEYS[sectionType];
-  return [...(keys?.primary ?? []), ...(keys?.more ?? [])];
-}
-
 /** Whether this kind has fields in a slot on this page. */
 export function hasParamFields(
   sectionType: string,

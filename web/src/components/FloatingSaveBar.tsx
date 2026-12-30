@@ -10,6 +10,7 @@ import {
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
+import { keepToastsAbove } from "@/lib/toastClearance";
 import { cn } from "@/lib/utils";
 
 // One container that every inline editor with unsaved changes adds its bar to,
@@ -40,6 +41,14 @@ export function FloatingSaveBarSlot({
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [activeCount, setActiveCount] = useState(0);
   const docked = variant === "docked";
+  const floating = useCallback((node: HTMLElement | null) => {
+    setSlot(node);
+    const letGo = keepToastsAbove(node);
+    return () => {
+      setSlot(null);
+      letGo?.();
+    };
+  }, []);
 
   const register = useCallback(() => {
     setActiveCount((n) => n + 1);
@@ -60,7 +69,7 @@ export function FloatingSaveBarSlot({
           {activeCount === 0 && idleFooter}
         </div>
       ) : (
-        <div ref={setSlot} className={STACK_CLASS} />
+        <div ref={floating} className={STACK_CLASS} />
       )}
     </SlotContext.Provider>
   );
@@ -163,5 +172,9 @@ export function FloatingSaveBar({
     </div>
   );
   if (ctx?.slot) return createPortal(bar, ctx.slot);
-  return <div className={STACK_CLASS}>{bar}</div>;
+  return (
+    <div ref={keepToastsAbove} className={STACK_CLASS}>
+      {bar}
+    </div>
+  );
 }

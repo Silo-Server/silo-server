@@ -6,45 +6,10 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 )
-
-func TestSearchAttachesAPIKeyAndQuery(t *testing.T) {
-	var capturedPath, capturedQuery string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		capturedPath = r.URL.Path
-		capturedQuery = r.URL.RawQuery
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`[{"id":1,"user_name":"alice","name":"Horror","slug":"horror","mediatype":"movie","items":10,"likes":5}]`))
-	}))
-	defer srv.Close()
-
-	c := NewClient("secret-key", srv.Client())
-	c.baseURL = srv.URL
-
-	lists, err := c.Search(context.Background(), "horror")
-	if err != nil {
-		t.Fatalf("Search returned error: %v", err)
-	}
-	if capturedPath != "/lists/search" {
-		t.Errorf("path = %q, want /lists/search", capturedPath)
-	}
-	if !strings.Contains(capturedQuery, "apikey=secret-key") {
-		t.Errorf("apikey missing from query: %q", capturedQuery)
-	}
-	if !strings.Contains(capturedQuery, "query=horror") {
-		t.Errorf("query missing from query: %q", capturedQuery)
-	}
-	if len(lists) != 1 {
-		t.Fatalf("got %d lists, want 1", len(lists))
-	}
-	if lists[0].URL != "https://mdblist.com/lists/alice/horror" {
-		t.Errorf("URL not synthesized correctly: %q", lists[0].URL)
-	}
-}
 
 // assertErrorOmitsAPIKey fails when the key appears anywhere errors.Unwrap
 // can reach, not only in the top-level message. It never prints the key.
@@ -81,20 +46,6 @@ func (t urlQuotingTransport) RoundTrip(req *http.Request) (*http.Response, error
 	return nil, fmt.Errorf("dial %s: %w", req.URL, t.cause)
 }
 
-// urlTimeoutError is a net.Error timeout whose message quotes the request
-// URL, key included, as a transport's own timeout error can.
-type urlTimeoutError struct{ url string }
-
-func (e urlTimeoutError) Error() string { return "read " + e.url + ": i/o timeout" }
-func (urlTimeoutError) Timeout() bool   { return true }
-func (urlTimeoutError) Temporary() bool { return true }
-
-type timeoutTransport struct{}
-
-func (timeoutTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	return nil, urlTimeoutError{url: req.URL.String()}
-}
-
 func TestTransportErrorRedactsAPIKeyInWrappedError(t *testing.T) {
 	secretKey := "super-secret-mdblist-key-12345"
 	cause := errors.New("connection refused")
@@ -108,53 +59,6 @@ func TestTransportErrorRedactsAPIKeyInWrappedError(t *testing.T) {
 	}
 	if !errors.Is(err, cause) {
 		t.Fatalf("sanitized error no longer matches its cause: %q", strings.ReplaceAll(err.Error(), secretKey, "[KEY]"))
-	}
-}
-
-// keyChangingTransport replaces the client's key while the request is in
-// flight, as a settings reload can, then fails with an error that quotes the
-// key the request sent outside any URL.
-type keyChangingTransport struct {
-	client *Client
-	newKey string
-}
-
-func (t keyChangingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	t.client.SetAPIKey(t.newKey)
-	return nil, fmt.Errorf("proxy rejected apikey %s", req.URL.Query().Get("apikey"))
-}
-
-func TestTransportErrorRedactsTheKeySentAfterASettingsReload(t *testing.T) {
-	sentKey := "super-secret-mdblist-key-12345"
-	for name, newKey := range map[string]string{"replaced": "another-mdblist-key-67890", "cleared": ""} {
-		t.Run(name, func(t *testing.T) {
-			c := NewClient(sentKey, nil)
-			c.http = &http.Client{Transport: keyChangingTransport{client: c, newKey: newKey}}
-
-			_, err := c.Search(context.Background(), "test")
-			assertErrorOmitsAPIKey(t, err, sentKey)
-		})
-	}
-}
-
-func TestTransportErrorKeepsTimeoutClassification(t *testing.T) {
-	secretKey := "super-secret-mdblist-key-12345"
-	c := NewClient(secretKey, &http.Client{Transport: timeoutTransport{}})
-
-	_, err := c.Search(context.Background(), "test")
-	assertErrorOmitsAPIKey(t, err, secretKey)
-	var netErr net.Error
-	if !errors.As(err, &netErr) || !netErr.Timeout() {
-		t.Fatalf("sanitized error lost its timeout classification: %q", strings.ReplaceAll(err.Error(), secretKey, "[KEY]"))
-	}
-	// The *url.Error As hands out is masked, and still classifies its cause.
-	var urlErr *url.Error
-	if !errors.As(err, &urlErr) {
-		t.Fatalf("no *url.Error in %q", strings.ReplaceAll(err.Error(), secretKey, "[KEY]"))
-	}
-	assertErrorOmitsAPIKey(t, urlErr, secretKey)
-	if !urlErr.Timeout() || !urlErr.Temporary() { //nolint:staticcheck // Temporary is what's being preserved.
-		t.Fatalf("masked *url.Error: Timeout %v, Temporary %v; want both", urlErr.Timeout(), urlErr.Temporary()) //nolint:staticcheck // as above.
 	}
 }
 

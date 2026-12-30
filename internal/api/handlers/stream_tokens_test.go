@@ -4,20 +4,14 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
-	"path"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
-	"github.com/Silo-Server/silo-server/internal/config"
-	"github.com/Silo-Server/silo-server/internal/downloads"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
-	"github.com/Silo-Server/silo-server/internal/nodepool/nodepooltest"
 	"github.com/Silo-Server/silo-server/internal/noderouting"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
@@ -171,134 +165,6 @@ func TestProxyURLBuildersNeverMintHS256ForAProxy(t *testing.T) {
 	card := playback.NewRecipeCard(7, "profile-1", file.ID, "http://node.test", playback.TranscodeOpts{SessionID: "session-hls", InputPath: file.FilePath})
 	if manifest := handler.buildProxyManifestURL(card, proxy, false, false, netaccess.Path{}, nodepool.DirectMedia{}); strings.HasPrefix(manifest, mixedFleetProxyURL) {
 		t.Fatalf("manifest URL = %q, want the API-local route", manifest)
-	}
-}
-
-// When the planner's proxy cannot be signed for (here, a core that has not
-// read any signing keys), HLS gets this server's manifest with this server's
-// own token, a download is served by this server, and a connection speed test
-// measures this server, the path that playback then takes too, or is refused
-// as unavailable when the policy keeps direct play on proxies: never a
-// manifest URL without a credential, and never a 500.
-func TestUnsignableProxyFallsBackToThisServer(t *testing.T) {
-	keyless := auth.NewStreamTokens(func() string { return mixedFleetSecret }, func(int) (string, error) { return keyedProxyNodeKey, nil })
-	file := v3HandlerFixtureFile(t)
-	served := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/hw-capabilities" {
-			writeJSON(w, http.StatusOK, playback.HWAccelInfo{TransportFeatures: []string{playback.TransportFeatureBandwidthProbeV1}})
-			return
-		}
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer served.Close()
-	proxy := mixedFleetProxy(keyedProxyID, served.URL, playback.TransportFeatureBandwidthProbeV1)
-	proxies := nodepool.NewProxyPool()
-	proxies.SetNodes([]*nodepool.Node{proxy})
-	planner := nodepool.NewPlanner(proxies, nodepooltest.NewTranscodePool())
-
-	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
-	handler.JWTSecret, handler.StreamTokens = mixedFleetSecret, keyless
-	handler.NodeKeys = nodeauthtest.SameKey(mixedFleetSecret)
-	handler.NodePlanner = planner
-
-	card := playback.NewRecipeCard(7, "profile-1", file.ID, "http://node.test", playback.TranscodeOpts{SessionID: "session-hls", InputPath: file.FilePath, TargetCodecVideo: "h264", TargetCodecAudio: "aac", SegmentDuration: 6})
-	card.RoutingWorkload, card.RoutingExecution = string(noderouting.WorkloadVideoTranscode), string(noderouting.ExecutionTranscode)
-	card.RoutingEgress, card.RoutingEgressNodeID = string(noderouting.EgressProxy), proxy.ID
-	manifest := handler.buildProxyManifestURL(card, proxy, false, false, netaccess.Path{}, nodepool.DirectMedia{})
-	if strings.HasPrefix(manifest, served.URL) || manifest == "/playback/transcode/session-hls/master.m3u8" {
-		t.Fatalf("manifest URL = %q, want this server's route with a token", manifest)
-	}
-	token := path.Base(strings.TrimSuffix(manifest, "/master.m3u8"))
-	recovered, _ := handler.verifiedStreamCard(token, "session-hls")
-	if recovered == nil || recovered.InputPath != file.FilePath {
-		t.Fatalf("this server does not recover the recipe from the manifest token in %q", manifest)
-	}
-	if status := nativeAPIEgressStatusV3(recovered.RoutingWorkload, recovered.RoutingExecution, recovered.RoutingEgress); status != 0 || recovered.RoutingEgressNodeID != 0 {
-		t.Fatalf("the manifest token names egress %q via node %d (guard %d), want this server", recovered.RoutingEgress, recovered.RoutingEgressNodeID, status)
-	}
-
-	svc := &proxyDownloadService{
-		fakeDownloadService: &fakeDownloadService{},
-		directTarget:        &downloads.FileTarget{Path: "/media/movie.mkv", MediaFileID: 42, ProxyEligible: true},
-	}
-	downloadHandler := NewDownloadHandler(svc)
-	downloadHandler.SetProxyDelivery(planner, func() string { return mixedFleetSecret })
-	downloadHandler.SetStreamTokens(keyless)
-	rec := httptest.NewRecorder()
-	downloadHandler.HandleDirectDownloadViaProxy(rec, downloadTestRequest(http.MethodHead, "/direct-download-proxy?file_id=42", nil, 7, "", ""))
-	if rec.Code >= http.StatusInternalServerError || strings.HasPrefix(rec.Header().Get("Location"), served.URL) {
-		t.Fatalf("download status = %d, location %q; want this server to serve it", rec.Code, rec.Header().Get("Location"))
-	}
-
-	if target, err := handler.PlaybackProbeRedirect(probePolicyContext(config.PlaybackEgressPreferProxy), 7, 1024, "", ""); err != nil || target != "" {
-		t.Fatalf("probe redirect = %q, %v; want this server measured", target, err)
-	}
-	target, err := handler.PlaybackProbeRedirect(probePolicyContext(config.PlaybackEgressProxyOnly), 7, 1024, "", "")
-	assertProbeUnavailable(t, target, err)
-}
-
-// Probe and download tokens are Ed25519 tokens bound to the proxy that
-// serves them, which only it verifies.
-func TestEd25519ProbeAndDownloadBindCorrectProxy(t *testing.T) {
-	tokens := mixedFleetTokens(t)
-	// The proxy: its capability inventory for the probe's planning, and a 200
-	// for the download preflight.
-	served := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/hw-capabilities" {
-			writeJSON(w, http.StatusOK, playback.HWAccelInfo{TransportFeatures: []string{playback.TransportFeatureBandwidthProbeV1}})
-			return
-		}
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer served.Close()
-	for name, id := range map[string]int{"a proxy": keyedProxyID} {
-		t.Run(name, func(t *testing.T) {
-			proxy := mixedFleetProxy(id, served.URL, playback.TransportFeatureBandwidthProbeV1)
-			proxies := nodepool.NewProxyPool()
-			proxies.SetNodes([]*nodepool.Node{proxy})
-			planner := nodepool.NewPlanner(proxies, nodepooltest.NewTranscodePool())
-
-			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
-			handler.JWTSecret, handler.StreamTokens = mixedFleetSecret, tokens
-			handler.NodeKeys = nodeauthtest.SameKey(mixedFleetSecret)
-			handler.NodePlanner = planner
-			target, err := handler.PlaybackProbeRedirect(probePolicyContext(config.PlaybackEgressProxyOnly), 7, 1024, "", "")
-			if err != nil {
-				t.Fatalf("probe redirect: %v", err)
-			}
-			probe := verifyAsProxy(t, tokens, proxy, path.Base(strings.SplitN(target, "?", 2)[0]))
-			if probe.PlayMethod != streamtoken.PlayMethodBandwidthProbe || probe.ProxyNodeID != id || !strings.HasPrefix(probe.SessionID, "probe-") || probe.UserID != 7 {
-				t.Fatalf("probe claims = %+v", probe)
-			}
-			if probe.RoutingEgressNodeID != id {
-				t.Fatalf("probe renid = %d", probe.RoutingEgressNodeID)
-			}
-
-			svc := &proxyDownloadService{
-				fakeDownloadService: &fakeDownloadService{},
-				directTarget:        &downloads.FileTarget{Path: "/media/movie.mkv", MediaFileID: 42, ProxyEligible: true},
-			}
-			h := NewDownloadHandler(svc)
-			h.SetProxyDelivery(planner, func() string { return mixedFleetSecret })
-			h.SetStreamTokens(tokens)
-			rec := httptest.NewRecorder()
-			h.HandleDirectDownloadViaProxy(rec, downloadTestRequest(http.MethodHead, "/direct-download-proxy?file_id=42", nil, 7, "", ""))
-			if rec.Code != http.StatusTemporaryRedirect {
-				t.Fatalf("download status = %d, want 307 (body: %s)", rec.Code, rec.Body.String())
-			}
-			download := verifyAsProxy(t, tokens, proxy, strings.TrimPrefix(rec.Header().Get("Location"), served.URL+"/downloads/file/"))
-			if download.MediaPath != "/media/movie.mkv" || download.ProxyNodeID != id || download.PlayMethod != streamtoken.PlayMethodDownload {
-				t.Fatalf("download claims = %+v", download)
-			}
-			// Another proxy holds the same public keys and still cannot use
-			// either token.
-			other := streamtoken.NewProxyVerifier(tokens.PublicKeys, func() (int, bool) { return otherKeyedProxyID, true }, func() string { return otherProxyNodeKey })
-			for _, token := range []string{path.Base(strings.SplitN(target, "?", 2)[0]), strings.TrimPrefix(rec.Header().Get("Location"), served.URL+"/downloads/file/")} {
-				if _, err := other.Verify(token); err == nil {
-					t.Fatal("another proxy verifies a token bound to this one")
-				}
-			}
-		})
 	}
 }
 

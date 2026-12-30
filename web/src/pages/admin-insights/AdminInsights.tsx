@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { flushSync } from "react-dom";
+import { Link } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { History, RefreshCw, RotateCcw } from "lucide-react";
 
@@ -15,6 +16,8 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SeasonalWrapped } from "@/components/wrapped/SeasonalWrapped";
+import { WrappedLauncher } from "@/components/wrapped/WrappedLauncher";
 import {
   markAdminInsightsRefresh,
   useAdminInsightsCapabilities,
@@ -32,13 +35,17 @@ import type { MessageKey } from "@/locales/keys";
 import { AiUsageTab } from "./AiUsageTab";
 import { BandwidthTab } from "./BandwidthTab";
 import { DevicesTab } from "./DevicesTab";
+import { DownloadsTab } from "./DownloadsTab";
 import { InsightsDashboardPinsProvider } from "./InsightsDashboardPins";
 import { LibraryTab } from "./LibraryTab";
 import { SubtitleJobs } from "./SubtitleJobs";
 import { LiveActivityTab } from "./LiveActivityTab";
+import { LiveTvTab } from "./LiveTvTab";
+import { adminTvLiveKeys } from "@/pages/admin-tv/live/liveQueries";
 import { PeopleTab } from "./PeopleTab";
 import { PlaybackTab } from "./PlaybackTab";
 import { PersonDetailSheet } from "./PersonDetailSheet";
+import { useProblemPreferences } from "./useProblemPreferences";
 import { ProblemsTab } from "./ProblemsTab";
 import { TitleDetailSheet } from "./TitleDetailSheet";
 import { TitlesTab } from "./TitlesTab";
@@ -70,7 +77,8 @@ const RANGE_LABELS: Record<InsightsRange, MessageKey> = {
 export default function AdminInsights() {
   const t = useT();
   const queryClient = useQueryClient();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const preferences = useProblemPreferences();
+  const { params: searchParams, updateParams, reset, hasPreferences } = preferences;
   const browserTz = useMemo(() => detectBrowserTimezone(), []);
   const filters = useMemo(
     () => parseInsightsUrlState(searchParams, browserTz),
@@ -85,24 +93,25 @@ export default function AdminInsights() {
     refetch: refetchCapabilities,
   } = useAdminInsightsCapabilities();
   const hasProblems = capabilities?.problems === true;
-  const checkingProblems = filters.tab === "problems" && capabilitiesPending;
+  const hasDownloads = capabilities?.downloads === true;
+  const hasWrapped =
+    !capabilitiesFailed &&
+    capabilities?.state === "available" &&
+    capabilities.allowed &&
+    capabilities.breakdowns;
+  const checkingTab =
+    (filters.tab === "problems" || filters.tab === "downloads") && capabilitiesPending;
   const activeTab: InsightsTab =
-    filters.tab === "problems" && !hasProblems ? DEFAULT_INSIGHTS_TAB : filters.tab;
+    (filters.tab === "problems" && !hasProblems) || (filters.tab === "downloads" && !hasDownloads)
+      ? DEFAULT_INSIGHTS_TAB
+      : filters.tab;
   const { data: libraries = [] } = useAdminLibraries();
   const { data: users = [] } = useAdminUsers();
   const { refetch: refetchSessions } = useAdminSessions();
 
+  const [problemsRefresh, setProblemsRefresh] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const refreshStartRef = useRef<number | null>(null);
-
-  const updateParams = useCallback(
-    (mutate: (next: URLSearchParams) => void) => {
-      const next = new URLSearchParams(searchParams);
-      mutate(next);
-      setSearchParams(next, { replace: true });
-    },
-    [searchParams, setSearchParams],
-  );
 
   const handleTabChange = useCallback(
     (value: string) => {
@@ -158,8 +167,8 @@ export default function AdminInsights() {
     if (filters.tab !== DEFAULT_INSIGHTS_TAB) {
       next.set("tab", filters.tab);
     }
-    setSearchParams(next, { replace: true });
-  }, [filters.tab, setSearchParams]);
+    reset(next);
+  }, [filters.tab, reset]);
 
   const handleRefresh = useCallback(async () => {
     refreshStartRef.current = Date.now();
@@ -170,10 +179,20 @@ export default function AdminInsights() {
           refetchSessions(),
           refreshSubtitleJobs(queryClient),
           capabilitiesFailed && refetchCapabilities(),
+          queryClient.invalidateQueries({ queryKey: adminTvLiveKeys.streams() }),
         ]);
       } else {
         markAdminInsightsRefresh();
-        await queryClient.invalidateQueries({ queryKey: adminKeys.insightsRoot() });
+        if (activeTab === "problems") {
+          await queryClient.cancelQueries({ queryKey: [...adminKeys.insightsRoot(), "problems"] });
+          // Move observers off the old cutoff before invalidating. If mounting the
+          // first page already triggered a fresh read, join that request.
+          flushSync(() => setProblemsRefresh((n) => n + 1));
+        }
+        await queryClient.invalidateQueries(
+          { queryKey: adminKeys.insightsRoot() },
+          { cancelRefetch: activeTab !== "problems" },
+        );
       }
     } finally {
       const started = refreshStartRef.current;
@@ -201,13 +220,13 @@ export default function AdminInsights() {
   const isLiveTab = activeTab === "activity";
   const hasNonDefaultFilters =
     !isLiveTab &&
-    (filters.range !== "30d" ||
+    ((activeTab === "problems" && hasPreferences) ||
+      filters.range !== "30d" ||
       filters.tz !== browserTz ||
       filters.libraryId !== undefined ||
       filters.userId !== undefined);
 
-  // The tabs don't fit a phone: the strip scrolls sideways there and keeps
-  // the active tab in view.
+  // Keep the active tab in view when the strip overflows on a phone.
   const {
     ref: tabStrip,
     edges: tabEdges,
@@ -215,13 +234,15 @@ export default function AdminInsights() {
   } = useScrollStrip<HTMLDivElement>(`[role="tab"][data-state="active"]`, activeTab);
   // Bandwidth and AI usage are kept per UTC day for the whole server.
   const utcServerTab = activeTab === "bandwidth" || activeTab === "ai";
-  const showLibraryFilter = !utcServerTab;
+  const showLibraryFilter = !utcServerTab && activeTab !== "livetv" && activeTab !== "downloads";
   const showAccountFilter =
     activeTab === "playback" ||
     activeTab === "problems" ||
     activeTab === "titles" ||
     activeTab === "library" ||
-    activeTab === "devices";
+    activeTab === "devices" ||
+    activeTab === "livetv" ||
+    activeTab === "downloads";
   const showTimezoneFilter = !utcServerTab;
   // The detail panels honor only the filters this tab shows: an account or
   // library chosen on another tab stays in the URL but is hidden here.
@@ -242,6 +263,12 @@ export default function AdminInsights() {
           subtitle={t("web.admin.insights.subtitle")}
           actions={
             <div className="flex flex-wrap items-center gap-2">
+              {hasWrapped ? (
+                <WrappedLauncher
+                  serverInvitations={capabilities?.invitations}
+                  serverTitle={t("web.admin.insights.wrapped.serverTitle")}
+                />
+              ) : null}
               <Button variant="ghost" size="sm" asChild>
                 <Link to="/admin/history">
                   <History className="h-3.5 w-3.5" />
@@ -273,6 +300,15 @@ export default function AdminInsights() {
           }
         />
 
+        <SeasonalWrapped
+          admin={{
+            title: (year) => t("web.admin.insights.wrapped.inviteTitle", { year }),
+            description: t("web.admin.insights.wrapped.inviteDescription"),
+            watch: t("web.admin.insights.wrapped.inviteWatch"),
+            storyTitle: t("web.admin.insights.wrapped.serverTitle"),
+          }}
+          ready={hasWrapped && !!capabilities?.invitations && !detail.titleId && !detail.person}
+        />
         <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-5">
           <div
             ref={tabStrip}
@@ -312,8 +348,16 @@ export default function AdminInsights() {
               <TabsTrigger value="bandwidth" className="flex-none">
                 {t("web.admin.insights.tabs.bandwidth")}
               </TabsTrigger>
+              {hasDownloads && (
+                <TabsTrigger value="downloads" className="flex-none">
+                  {t("web.admin.insights.tabs.downloads")}
+                </TabsTrigger>
+              )}
               <TabsTrigger value="ai" className="flex-none">
                 {t("web.admin.insights.tabs.ai")}
+              </TabsTrigger>
+              <TabsTrigger value="livetv" className="flex-none">
+                {t("web.admin.insights.tabs.liveTv")}
               </TabsTrigger>
             </TabsList>
           </div>
@@ -485,7 +529,7 @@ export default function AdminInsights() {
           </div>
 
           <TabsContent value="activity" className="mt-0 space-y-5">
-            {checkingProblems ? (
+            {checkingTab ? (
               <Skeleton className="h-64 rounded-2xl" aria-busy="true" />
             ) : activeTab === "activity" ? (
               <>
@@ -498,7 +542,9 @@ export default function AdminInsights() {
             {activeTab === "playback" ? <PlaybackTab filters={filters} /> : null}
           </TabsContent>
           <TabsContent value="problems" className="mt-0 space-y-5">
-            {activeTab === "problems" ? <ProblemsTab filters={filters} /> : null}
+            {activeTab === "problems" ? (
+              <ProblemsTab preferences={preferences} filters={filters} refresh={problemsRefresh} />
+            ) : null}
           </TabsContent>
           <TabsContent value="titles" className="mt-0 space-y-5">
             {activeTab === "titles" ? <TitlesTab filters={filters} /> : null}
@@ -515,8 +561,14 @@ export default function AdminInsights() {
           <TabsContent value="bandwidth" className="mt-0 space-y-5">
             {activeTab === "bandwidth" ? <BandwidthTab filters={filters} /> : null}
           </TabsContent>
+          <TabsContent value="downloads" className="mt-0 space-y-5">
+            {activeTab === "downloads" ? <DownloadsTab filters={filters} /> : null}
+          </TabsContent>
           <TabsContent value="ai" className="mt-0 space-y-5">
             {activeTab === "ai" ? <AiUsageTab filters={filters} /> : null}
+          </TabsContent>
+          <TabsContent value="livetv" className="mt-0 space-y-5">
+            {activeTab === "livetv" ? <LiveTvTab filters={filters} /> : null}
           </TabsContent>
         </Tabs>
 

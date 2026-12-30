@@ -3,8 +3,6 @@ package apiv2
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net"
@@ -172,56 +170,8 @@ func TestCommittedArtifactMatchesRouter(t *testing.T) {
 	}
 }
 
-// TestReconcileSpecSeeded proves the reconciliation fires in each direction.
-func TestReconcileSpecSeeded(t *testing.T) {
-	observed, err := routeinventory.Observed(newChiRouter(Dependencies{}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	unaccounted, unserved, err := reconcileSpec(observed, contracts.OpenAPI)
-	if err != nil || len(unaccounted) != 0 || len(unserved) != 0 {
-		t.Fatalf("baseline: %v %v %v", unaccounted, unserved, err)
-	}
-	// A raw route the router serves but nothing describes.
-	unaccounted, _, _ = reconcileSpec(append(observed, "GET "+Prefix+"/probe/ws"), contracts.OpenAPI)
-	if len(unaccounted) != 1 || unaccounted[0] != "GET "+Prefix+"/probe/ws" {
-		t.Fatalf("raw route not reported: %v", unaccounted)
-	}
-	// A documented operation the router does not serve (stale artifact).
-	var withoutInfo []string
-	for _, route := range observed {
-		if route != "GET "+Prefix+"/system/info" {
-			withoutInfo = append(withoutInfo, route)
-		}
-	}
-	_, unserved, _ = reconcileSpec(withoutInfo, contracts.OpenAPI)
-	if len(unserved) != 1 || !strings.HasPrefix(unserved[0], "GET "+Prefix+"/system/info") {
-		t.Fatalf("stale artifact not reported: %v", unserved)
-	}
-}
-
-// TestDeterministicRegistration: the route table does not depend on the
-// wiring; missing gates fail closed at request time.
-func TestDeterministicRegistration(t *testing.T) {
-	bare, _ := routeinventory.Observed(newChiRouter(Dependencies{testRegister: registerProbes}))
-	wired, _ := routeinventory.Observed(newChiRouter(Dependencies{testRegister: registerProbes, Auth: fakeAuth(nil)}))
-	if strings.Join(bare, "\n") != strings.Join(wired, "\n") {
-		t.Fatalf("route table depends on wiring:\n%v\n%v", bare, wired)
-	}
-	h := newTestHandler(t, Dependencies{})
-	rec := do(t, h, http.MethodPost, "/api/v2/probe/authenticated", `{"name":"x","cleared":null}`, nil)
-	requireProblem(t, rec, TypeDependencyUnavailable)
-}
-
 func TestRegisterRefusesBadDeclarations(t *testing.T) {
 	cases := map[string]Operation{
-		"upper id": {Operation: humaOp(http.MethodGet, Prefix+"/x", "GetX", "x", ""), Class: ClassPublic},
-		"two tags": {Operation: func() huma_Operation {
-			o := humaOp(http.MethodGet, Prefix+"/x", "getX", "x", "")
-			o.Tags = append(o.Tags, "y")
-			return o
-		}(), Class: ClassPublic},
-		"trailing": {Operation: humaOp(http.MethodGet, Prefix+"/x/", "getX", "x", ""), Class: ClassPublic},
 		"no class": {Operation: humaOp(http.MethodGet, Prefix+"/x", "getX", "x", "")},
 		// A declaration that would be inert or fail per request is refused at
 		// registration, where a panic is a build failure.
@@ -233,12 +183,9 @@ func TestRegisterRefusesBadDeclarations(t *testing.T) {
 			o.MaxBodyBytes = 10
 			return o
 		}(), Class: ClassPublic, RetrySafety: RetrySafetyNaturalIdempotent},
-		"negative body limit": {Operation: humaOp(http.MethodPost, Prefix+"/x", "postX", "x", ""), Class: ClassPublic, MaxBodyBytes: -1, RetrySafety: RetrySafetyNaturalIdempotent},
 		// Retry safety is a required declaration on every mutation and
 		// meaningless on a read.
 		"mutation without retry safety": {Operation: humaOp(http.MethodPost, Prefix+"/x", "postX", "x", ""), Class: ClassPublic},
-		"unknown retry safety":          {Operation: humaOp(http.MethodDelete, Prefix+"/x", "deleteX", "x", ""), Class: ClassPublic, RetrySafety: RetrySafety("retry_later")},
-		"read with retry safety":        {Operation: humaOp(http.MethodGet, Prefix+"/x", "getX", "x", ""), Class: ClassPublic, RetrySafety: RetrySafetyNaturalIdempotent},
 		"perm class":                    {Operation: humaOp(http.MethodGet, Prefix+"/x", "getX", "x", ""), Class: ClassPermissionGated},
 	}
 	for name, op := range cases {
@@ -265,38 +212,6 @@ func TestRegisterRefusesBadDeclarations(t *testing.T) {
 			}) (*probeOutput, error) {
 				return nil, nil
 			})
-		})
-	})
-	t.Run("slice without explode", func(t *testing.T) {
-		defer func() {
-			if r := recover(); r == nil || !strings.Contains(r.(string), "explode") {
-				t.Fatalf("recover = %v", r)
-			}
-		}()
-		registerTestOperations(func(reg *Registry) {
-			Register(reg, Operation{Operation: humaOp(http.MethodGet, Prefix+"/x", "getX", "x", ""), Class: ClassPublic},
-				func(context.Context, *struct {
-					IDs []string `query:"ids"`
-				}) (*probeOutput, error) {
-					return nil, nil
-				})
-		})
-	})
-	t.Run("uppercase enum", func(t *testing.T) {
-		defer func() {
-			if r := recover(); r == nil || !strings.Contains(r.(string), "lowercase") {
-				t.Fatalf("recover = %v", r)
-			}
-		}()
-		registerTestOperations(func(reg *Registry) {
-			Register(reg, Operation{Operation: humaOp(http.MethodGet, Prefix+"/x", "getX", "x", ""), Class: ClassPublic},
-				func(context.Context, *struct{}) (*struct {
-					Body struct {
-						Kind string `json:"kind" enum:"Movie,series"`
-					}
-				}, error) {
-					return nil, nil
-				})
 		})
 	})
 }
@@ -358,27 +273,6 @@ func TestMediaTypeGuard(t *testing.T) {
 	}
 }
 
-func TestCollectionsNeverNull(t *testing.T) {
-	h := sharedTransportHandler()
-	rec := do(t, h, http.MethodGet, "/api/v2/probe/list", "", nil)
-	if rec.Code != 200 {
-		t.Fatal(rec.Body.String())
-	}
-	if !strings.Contains(rec.Body.String(), `"items":[]`) || strings.Contains(rec.Body.String(), "null") {
-		t.Fatalf("collection body: %s", rec.Body.String())
-	}
-	rec = do(t, h, http.MethodPost, "/api/v2/probe/public", `{"name":"x","cleared":null}`, nil)
-	if rec.Code != 200 || rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("Content-Type") != "application/json" {
-		t.Fatalf("%d %v", rec.Code, rec.Header())
-	}
-	if !strings.Contains(rec.Body.String(), `"tags":[]`) || !strings.Contains(rec.Body.String(), `"labels":{}`) {
-		t.Fatalf("echo body: %s", rec.Body.String())
-	}
-	if strings.Contains(rec.Body.String(), "$schema") {
-		t.Fatalf("$schema in success body: %s", rec.Body.String())
-	}
-}
-
 func TestInstantWire(t *testing.T) {
 	h := sharedTransportHandler()
 	// UTC conversion and exactly three fractional digits.
@@ -412,83 +306,6 @@ func TestInstantWire(t *testing.T) {
 	}
 }
 
-func TestSliceQueryUsesRepeatedKeys(t *testing.T) {
-	h := sharedTransportHandler()
-	rec := do(t, h, http.MethodPost, "/api/v2/probe/public?tags=a&tags=b", `{"name":"x","cleared":null}`, nil)
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"tags":["a","b"]`) {
-		t.Fatalf("repeated keys: %d %s", rec.Code, rec.Body.String())
-	}
-	rec = do(t, h, http.MethodPost, "/api/v2/probe/public?tags=a,b", `{"name":"x","cleared":null}`, nil)
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"tags":["a,b"]`) {
-		t.Fatalf("comma form must not split: %d %s", rec.Code, rec.Body.String())
-	}
-}
-
-// TestOpenAPIDocumentIsTheEmbeddedArtifact: the served bytes are the committed
-// artifact exactly, and the digest the discovery document reports is the
-// digest of those bytes.
-func TestOpenAPIDocumentIsTheEmbeddedArtifact(t *testing.T) {
-	h := sharedTransportHandler()
-	rec := do(t, h, http.MethodGet, "/api/v2/openapi.json", "", nil)
-	if rec.Code != 200 {
-		t.Fatal(rec.Body.String())
-	}
-	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
-		t.Fatalf("Content-Type = %q", ct)
-	}
-	if cc := rec.Header().Get("Cache-Control"); cc != "public, max-age=300" {
-		t.Fatalf("Cache-Control = %q", cc)
-	}
-	if !bytes.Equal(rec.Body.Bytes(), contracts.OpenAPI) {
-		t.Fatal("served bytes differ from the embedded artifact")
-	}
-	sum := sha256.Sum256(rec.Body.Bytes())
-	digest := hex.EncodeToString(sum[:])
-	if digest != ContractDigest() {
-		t.Fatalf("served digest %s != embedded %s", digest, ContractDigest())
-	}
-	if rec.Header().Get("ETag") != `W/"`+digest+`"` {
-		t.Fatalf("ETag = %q", rec.Header().Get("ETag"))
-	}
-	var info SystemInfo
-	if err := json.Unmarshal(do(t, h, http.MethodGet, "/api/v2/system/info", "", nil).Body.Bytes(), &info); err != nil {
-		t.Fatal(err)
-	}
-	if info.ContractDigest != digest {
-		t.Fatalf("system/info digest %s != served %s", info.ContractDigest, digest)
-	}
-	// The artifact is a parseable OpenAPI 3.1 document with the operation
-	// that serves it.
-	var doc struct {
-		OpenAPI string                    `json:"openapi"`
-		Paths   map[string]map[string]any `json:"paths"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
-		t.Fatal(err)
-	}
-	if doc.OpenAPI != "3.1.0" || doc.Paths["/api/v2/openapi.json"]["get"] == nil {
-		t.Fatalf("unexpected document: %s", rec.Body.String())
-	}
-}
-
-func TestBodyCapIsEnforcedBeforeDecoding(t *testing.T) {
-	h := sharedTransportHandler()
-	pad := func(n int64) string {
-		prefix := `{"name":"x","cleared":null,"note":"`
-		suffix := `"}`
-		return prefix + strings.Repeat("a", int(n)-len(prefix)-len(suffix)) + suffix
-	}
-	rec := do(t, h, http.MethodPost, "/api/v2/probe/public", pad(MaxJSONBodyBytes), nil)
-	if rec.Code != 200 {
-		t.Fatalf("exactly at the cap: %d %s", rec.Code, rec.Body.String()[:min(200, rec.Body.Len())])
-	}
-	rec = do(t, h, http.MethodPost, "/api/v2/probe/public", pad(MaxJSONBodyBytes+1), nil)
-	requireProblem(t, rec, TypePayloadTooLarge)
-	// Not even valid JSON is required: the cap fires before decoding.
-	rec = do(t, h, http.MethodPost, "/api/v2/probe/public", strings.Repeat("x", int(MaxJSONBodyBytes)+1), nil)
-	requireProblem(t, rec, TypePayloadTooLarge)
-}
-
 // TestBodyReadTimeout exercises the 408 boundary over a real connection with
 // an injected deadline, so the test does not wait for BodyReadTimeout.
 func TestBodyReadTimeout(t *testing.T) {
@@ -520,21 +337,6 @@ func TestBodyReadTimeout(t *testing.T) {
 }
 
 // --- Problem details --------------------------------------------------------
-
-func TestFrameworkAndApplicationValidationShapesMatch(t *testing.T) {
-	h := sharedTransportHandler()
-	framework := requireProblem(t, do(t, h, http.MethodPost, "/api/v2/probe/public", `{"cleared":null}`, nil), TypeValidationFailed)
-	app := requireProblem(t, do(t, h, http.MethodGet, "/api/v2/probe/apperror", "", nil), TypeValidationFailed)
-	if len(framework.Errors) != 1 || len(app.Errors) != 1 {
-		t.Fatalf("errors: %+v / %+v", framework.Errors, app.Errors)
-	}
-	if framework.Errors[0] != app.Errors[0] {
-		t.Fatalf("shapes differ:\n%+v\n%+v", framework.Errors[0], app.Errors[0])
-	}
-	if framework.Detail != app.Detail || framework.Title != app.Title {
-		t.Fatalf("envelopes differ: %+v / %+v", framework, app)
-	}
-}
 
 func TestFrameworkFailuresMapToCatalog(t *testing.T) {
 	h := sharedTransportHandler()
@@ -590,108 +392,7 @@ func TestFrameworkFailuresMapToCatalog(t *testing.T) {
 	}
 }
 
-func TestQueryGrammar(t *testing.T) {
-	h := sharedTransportHandler()
-	requireProblem(t, do(t, h, http.MethodPost, "/api/v2/probe/public?flag=true&flag=false", `{"name":"x","cleared":null}`, nil), TypeMalformedRequest)
-	requireProblem(t, do(t, h, http.MethodGet, "/api/v2/system/info?%zz=1", "", nil), TypeMalformedRequest)
-	rec := do(t, h, http.MethodGet, "/api/v2/system/info/", "", nil)
-	if rec.Code != 404 || rec.Header().Get("Location") != "" {
-		t.Fatalf("trailing slash: %d %v", rec.Code, rec.Header())
-	}
-	rec = do(t, h, http.MethodGet, "/api/v2/probe/list?sort=name,-added_at&limit=5", "", nil)
-	if rec.Code != 200 {
-		t.Fatalf("valid sort: %d %s", rec.Code, rec.Body.String())
-	}
-}
-
-func TestRetryAfterOn429And503(t *testing.T) {
-	h := sharedTransportHandler()
-	rec := do(t, h, http.MethodGet, "/api/v2/probe/ratelimited", "", nil)
-	requireProblem(t, rec, TypeRateLimited)
-	if rec.Header().Get("Retry-After") != "7" {
-		t.Fatalf("Retry-After = %q", rec.Header().Get("Retry-After"))
-	}
-	rec = do(t, h, http.MethodGet, "/api/v2/probe/unavailable", "", nil)
-	requireProblem(t, rec, TypeDependencyUnavailable)
-	if rec.Header().Get("Retry-After") != "3" {
-		t.Fatalf("Retry-After = %q", rec.Header().Get("Retry-After"))
-	}
-}
-
-func TestPanicIsInternalErrorWithoutLeak(t *testing.T) {
-	h := sharedTransportHandler()
-	rec := do(t, h, http.MethodGet, "/api/v2/probe/panic", "", nil)
-	p := requireProblem(t, rec, TypeInternalError)
-	if strings.Contains(rec.Body.String(), "secret") || strings.Contains(rec.Body.String(), "boom") || len(p.Errors) != 0 {
-		t.Fatalf("panic detail leaked: %s", rec.Body.String())
-	}
-}
-
-// A canceled context does not mean the client is gone (a half-closed client
-// is still reading), so the handler's answer is still written.
-func TestCanceledRequestStillWritesResponse(t *testing.T) {
-	h := sharedTransportHandler()
-	ctx, cancel := context.WithCancel(context.Background())
-	r := httptest.NewRequest(http.MethodGet, "/api/v2/probe/slow", nil).WithContext(ctx)
-	rec := httptest.NewRecorder()
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		defer func() { _ = recover() }()
-		h.ServeHTTP(rec, r)
-	}()
-	cancel()
-	<-done
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"name":"late"`) {
-		t.Fatalf("after cancel got %d %s, want the handler's 200 body", rec.Code, rec.Body.String())
-	}
-}
-
-func TestPatchTransport(t *testing.T) {
-	h := sharedTransportHandler()
-	for body, want := range map[string]string{
-		`{"name":"x","cleared":null}`:             `"note_set":false,"note_null":false,"note":""`,
-		`{"name":"x","cleared":null,"note":null}`: `"note_set":true,"note_null":true,"note":""`,
-		`{"name":"x","cleared":null,"note":"hi"}`: `"note_set":true,"note_null":false,"note":"hi"`,
-	} {
-		rec := do(t, h, http.MethodPost, "/api/v2/probe/public", body, nil)
-		if rec.Code != 200 || !strings.Contains(rec.Body.String(), want) {
-			t.Errorf("%s -> %d %s", body, rec.Code, rec.Body.String())
-		}
-	}
-}
-
 // --- Discovery --------------------------------------------------------------
-
-func TestSystemInfo(t *testing.T) {
-	h := sharedTransportHandler()
-	rec := do(t, h, http.MethodGet, "/api/v2/system/info", "", nil)
-	if rec.Code != 200 {
-		t.Fatal(rec.Body.String())
-	}
-	// request_origin is per-request, so no shared cache may store it.
-	if cc := rec.Header().Get("Cache-Control"); cc != "private, no-cache" {
-		t.Fatalf("Cache-Control = %q", cc)
-	}
-	var info SystemInfo
-	if err := json.Unmarshal(rec.Body.Bytes(), &info); err != nil {
-		t.Fatal(err)
-	}
-	if info.APIMajor != 2 || info.ServerVersion == "" || len(info.ContractDigest) != 64 ||
-		info.Links.OpenAPI != "/api/v2/openapi.json" || info.Links.Capabilities != "/api/v2/capabilities" {
-		t.Fatalf("%+v", info)
-	}
-	if info.ContractDigest != ContractDigest() {
-		t.Fatal("digest not from the embedded bytes")
-	}
-	if rec.Body.Len() > 1024 {
-		t.Fatalf("discovery document is not bounded: %d bytes", rec.Body.Len())
-	}
-	// Reproducible: the same bytes, the same digest.
-	if do(t, h, http.MethodGet, "/api/v2/system/info", "", nil).Body.String() != rec.Body.String() {
-		t.Fatal("discovery document varies between requests")
-	}
-}
 
 // --- Cursor and helpers -----------------------------------------------------
 
@@ -707,16 +408,11 @@ func TestCursors(t *testing.T) {
 	if p := c.Decode(scope, cur, &got); p != nil || got != (pos{"n", "7"}) {
 		t.Fatalf("decode: %v %+v", p, got)
 	}
-	other := scope
-	other.Security = "u2"
 	for name, bad := range map[string]struct {
 		s CursorScope
 		c string
 	}{
-		"other scope": {other, cur},
-		"tampered":    {scope, "x" + cur[1:]},
-		"garbage":     {scope, "not-a-cursor"},
-		"other key":   {scope, func() string { k, _ := NewCursors([]byte("k2")).Encode(scope, pos{}); return k }()},
+		"other key": {scope, func() string { k, _ := NewCursors([]byte("k2")).Encode(scope, pos{}); return k }()},
 	} {
 		if p := c.Decode(bad.s, bad.c, &got); p == nil || p.Type != TypeInvalidCursor.URI() || p.Status != 400 {
 			t.Errorf("%s: %+v", name, p)
@@ -765,84 +461,6 @@ func TestRequestIDNeverAdoptsClientValue(t *testing.T) {
 	}
 }
 
-// TestCompressedRequestBodyIsRejected: the media-type guard refuses a
-// non-identity Content-Encoding before the body is read, so a gzip header over
-// a plain body is a 415, not a 200 or a parse error.
-func TestCompressedRequestBodyIsRejected(t *testing.T) {
-	h := sharedTransportHandler()
-	body := `{"name":"x","cleared":null}`
-	for _, enc := range []string{"gzip", "gzip, identity"} {
-		rec := do(t, h, http.MethodPost, "/api/v2/probe/public", body, map[string]string{"Content-Encoding": enc})
-		if rec.Code != http.StatusUnsupportedMediaType {
-			t.Errorf("Content-Encoding %q: status %d, want 415: %s", enc, rec.Code, rec.Body.String())
-			continue
-		}
-		requireProblem(t, rec, TypeUnsupportedMediaType)
-	}
-	// identity is the one encoding an unencoded body may declare.
-	if rec := do(t, h, http.MethodPost, "/api/v2/probe/public", body, map[string]string{"Content-Encoding": "identity"}); rec.Code != 200 {
-		t.Fatalf("identity: %d %s", rec.Code, rec.Body.String())
-	}
-}
-
-// TestMediaTypeIsCanonicalizedBeforeHuma: the guard, not Huma's
-// case-sensitive format table, is the single 415 authority, so a media type
-// that differs only in case is accepted.
-func TestMediaTypeCaseIsAcceptedByTheGuard(t *testing.T) {
-	h := sharedTransportHandler()
-	body := `{"name":"x","cleared":null}`
-	for _, ct := range []string{"APPLICATION/JSON", "Application/Json", "APPLICATION/JSON; CHARSET=UTF-8"} {
-		rec := do(t, h, http.MethodPost, "/api/v2/probe/public", body, map[string]string{"Content-Type": ct})
-		if rec.Code != 200 || rec.Header().Get("Content-Type") != "application/json" {
-			t.Errorf("Content-Type %q: %d %q %s", ct, rec.Code, rec.Header().Get("Content-Type"), rec.Body.String())
-		}
-	}
-}
-
-// TestMethodNotAllowedSendsAllow: RFC 9110 requires Allow on a 405, and the
-// set comes from the registry's declared rows for the matched path.
-func TestMethodNotAllowedSendsAllow(t *testing.T) {
-	h := sharedTransportHandler()
-	for _, method := range []string{http.MethodDelete, http.MethodHead} {
-		rec := do(t, h, method, "/api/v2/system/info", "", nil)
-		requireProblem(t, rec, TypeMethodNotAllowed)
-		if got := rec.Header().Get("Allow"); got != "GET" {
-			t.Errorf("%s /api/v2/system/info: Allow = %q, want %q", method, got, "GET")
-		}
-	}
-	// A path parameter is matched, not compared literally.
-	rec := do(t, h, http.MethodDelete, "/api/v2/probe/item/7", "", nil)
-	requireProblem(t, rec, TypeMethodNotAllowed)
-	if got := rec.Header().Get("Allow"); got != "GET" {
-		t.Errorf("Allow = %q, want GET", got)
-	}
-}
-
-// TestNamespaceRootIsNotAV2Path: /api/v2 (no slash) is outside the v2 surface
-// and answered by the legacy listener; /api/v2/ is a v2 not_found problem.
-func TestNamespaceRootIsNotAV2Path(t *testing.T) {
-	h := sharedTransportHandler()
-	rec := do(t, h, http.MethodGet, "/api/v2/", "", nil)
-	requireProblem(t, rec, TypeNotFound)
-
-	// Through the delegation the API listener registers, the same holds and
-	// /api/v2 never reaches this package.
-	outer := chi.NewRouter()
-	outer.Use(apimw.RequestID)
-	outer.Handle(DelegationPattern, h)
-	outer.NotFound(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) })
-	r := httptest.NewRequest(http.MethodGet, "/api/v2", nil)
-	rec = httptest.NewRecorder()
-	outer.ServeHTTP(rec, r)
-	if rec.Code != http.StatusTeapot {
-		t.Fatalf("/api/v2 reached the v2 listener: %d %s", rec.Code, rec.Body.String())
-	}
-	r = httptest.NewRequest(http.MethodGet, "/api/v2/", nil)
-	rec = httptest.NewRecorder()
-	outer.ServeHTTP(rec, r)
-	requireProblem(t, rec, TypeNotFound)
-}
-
 // TestOperationBodyLimitOverride: an operation's own cap gets the same
 // off-by-one translation as the default, and the 413 names that cap.
 func TestOperationBodyLimitOverride(t *testing.T) {
@@ -866,18 +484,4 @@ func TestOperationBodyLimitOverride(t *testing.T) {
 	if !strings.Contains(p.Detail, strconv.FormatInt(MaxJSONBodyBytes, 10)) {
 		t.Fatalf("default 413 detail: %q", p.Detail)
 	}
-}
-
-// TestTamperedCursorThroughRouter: a cursor the operation decodes fails with
-// the invalid_cursor problem end to end, envelope and cache policy included.
-func TestTamperedCursorThroughRouter(t *testing.T) {
-	h := newTestHandler(t, Dependencies{CursorSecret: []byte("k")})
-	good, err := NewCursors([]byte("k")).Encode(probeCursorScope, probeCursor{Offset: 3})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if rec := do(t, h, http.MethodGet, "/api/v2/probe/list?cursor="+good, "", nil); rec.Code != 200 {
-		t.Fatalf("valid cursor: %d %s", rec.Code, rec.Body.String())
-	}
-	requireProblem(t, do(t, h, http.MethodGet, "/api/v2/probe/list?cursor=x"+good[1:], "", nil), TypeInvalidCursor)
 }

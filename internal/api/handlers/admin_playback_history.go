@@ -43,6 +43,7 @@ type AdminPlaybackHistoryFilter struct {
 	SourceVideoCodec string `json:",omitempty"`
 	SubtitleBurnIn   *bool  `json:",omitempty"`
 	StreamLocation   string `json:",omitempty"`
+	MediaTransport   string `json:",omitempty"`
 	AdaptationReason string `json:",omitempty"`
 	LibraryID        int    `json:",omitempty"`
 	// SeriesID keeps attempts of any episode of one series: episode rows
@@ -94,8 +95,12 @@ type AdminPlaybackHistoryRow struct {
 	ClientIP *string
 	// The play's device, client, stream decisions and end reason; nil when
 	// unknown, which includes every row written before they were recorded.
-	DeviceID, DevicePlatform     *string
+	DeviceID, DevicePlatform *string
+	// Origin is "tv" for a play started from a TV channel and empty for a
+	// library play, which includes every row written before it was recorded.
+	Origin                       string
 	ClientName, ClientVersion    *string
+	ClientBuild                  *string
 	VideoDecision, AudioDecision *string
 	EndReason                    *string
 	// LifecycleSeq is the sequence number of the end the row records; nil
@@ -123,6 +128,7 @@ type AdminPlaybackHistoryRow struct {
 	AdaptationReasons        []string
 	ReportingNode            *string
 	StreamLocation           *string
+	MediaTransport           *string
 	CompatOrigin             *bool
 	IsJellyfinClient         bool
 	RoutingExecution         *string
@@ -259,6 +265,9 @@ func buildAdminPlaybackHistoryWhere(filter AdminPlaybackHistoryFilter, after *Ad
 	if filter.StreamLocation != "" {
 		add("h.stream_location = ", strings.ToLower(strings.TrimSpace(filter.StreamLocation)))
 	}
+	if filter.MediaTransport != "" {
+		add("h.media_transport = ", filter.MediaTransport)
+	}
 	if filter.AdaptationReason != "" {
 		args = append(args, filter.AdaptationReason)
 		conditions = append(conditions, fmt.Sprintf("$%d = ANY(h.adaptation_reasons)", len(args)))
@@ -275,12 +284,13 @@ func buildAdminPlaybackHistoryWhere(filter AdminPlaybackHistoryFilter, after *Ad
 			COALESCE(ep.title, mi.title, '') ILIKE $%d ESCAPE '\'
 			OR COALESCE(sm.title, '') ILIKE $%d ESCAPE '\'
 			OR COALESCE(u.username, '') ILIKE $%d ESCAPE '\'
-			OR COALESCE(h.profile_name, '') ILIKE $%d ESCAPE '\'
+			OR `+adminHistoryProfileNameSQL+` ILIKE $%d ESCAPE '\'
+			OR h.profile_name ILIKE $%d ESCAPE '\'
 			OR COALESCE(h.client_name, '') ILIKE $%d ESCAPE '\'
 			OR COALESCE(h.device_platform, '') ILIKE $%d ESCAPE '\'
 			OR COALESCE(host(h.client_ip), '') ILIKE $%d ESCAPE '\'
 			OR h.session_id ILIKE $%d ESCAPE '\'
-		)`, p, p, p, p, p, p, p, p))
+		)`, p, p, p, p, p, p, p, p, p))
 	}
 	if filter.SessionID != "" {
 		add("h.session_id = ", filter.SessionID)
@@ -292,13 +302,63 @@ func buildAdminPlaybackHistoryWhere(filter AdminPlaybackHistoryFilter, after *Ad
 	return conditions, args
 }
 
-const adminPlaybackHistorySelectSQL = `
+// adminPlaybackHistoryQuery reads up to rows plays, newest ended first.
+//
+// PostgreSQL doesn't apply a series filter before this many joins, so unless the
+// newest plays fill the page it joins every play on the server. A series page
+// instead reads the (media_item_id, ended_at) index: it picks the episodes played
+// last, because any other has a page of newer plays ahead of it, merges their
+// newest plays and joins only the page. Any filter that index can't answer keeps
+// the plain query: it could reject every play of a much-watched episode before
+// the page is full.
+func adminPlaybackHistoryQuery(filter AdminPlaybackHistoryFilter, after *AdminPlaybackHistoryPageKey, rows int, outsidePostgres bool) (string, []any) {
+	const newest = " ORDER BY h.ended_at DESC, h.session_id DESC LIMIT "
+	seriesID := filter.SeriesID
+	indexed := AdminPlaybackHistoryFilter{SeriesID: seriesID, EndedAfter: filter.EndedAfter, EndedBefore: filter.EndedBefore}
+	if seriesID == "" || filter != indexed {
+		conditions, args := buildAdminPlaybackHistoryWhere(filter, after)
+		args = append(args, rows)
+		query := adminPlaybackHistorySelectSQL("admin_playback_history", outsidePostgres)
+		if len(conditions) > 0 {
+			query += " WHERE " + strings.Join(conditions, " AND ")
+		}
+		return query + newest + "$" + strconv.Itoa(len(args)), args
+	}
+
+	filter.SeriesID = ""
+	conditions, args := buildAdminPlaybackHistoryWhere(filter, after)
+	// = ANY keeps the leading sort key, which only that index has in order. A plain
+	// = would drop it, and in a history of few titles PostgreSQL would then walk
+	// every play by date for each episode.
+	conditions = append(conditions, "h.media_item_id = ANY(ARRAY[e.content_id])")
+	args = append(args, rows, seriesID)
+	limit, series := "$"+strconv.Itoa(len(args)-1), "$"+strconv.Itoa(len(args))
+	plays := "FROM admin_playback_history h WHERE " + strings.Join(conditions, " AND ") + " ORDER BY h.media_item_id, h.ended_at DESC"
+	// The last inner limit is a subquery to hide its value: a planner that
+	// expects fewer plays per episode than that reads and sorts them all.
+	history := `(
+		SELECT h.*
+		FROM (
+			SELECT e.content_id
+			FROM episodes e
+			CROSS JOIN LATERAL (SELECT h.ended_at ` + plays + ` LIMIT 1) h
+			WHERE e.series_id = ` + series + `
+			ORDER BY h.ended_at DESC FETCH FIRST ` + limit + ` ROWS WITH TIES
+		) e
+		CROSS JOIN LATERAL (SELECT h.* ` + plays + `, h.session_id DESC LIMIT (SELECT ` + limit + `::bigint)) h` + newest + limit + `)`
+	return adminPlaybackHistorySelectSQL(history, outsidePostgres) + newest + limit, args
+}
+
+// adminPlaybackHistorySelectSQL projects the rows of history, which is
+// admin_playback_history or a subquery of it.
+func adminPlaybackHistorySelectSQL(history string, outsidePostgres bool) string {
+	return `
 	SELECT
 		h.session_id,
 		h.user_id,
 		COALESCE(u.username, ''),
 		h.profile_id,
-		COALESCE(NULLIF(h.profile_name, ''), h.profile_id),
+		` + adminHistoryProfileNameSQL + `,
 		h.media_item_id,
 		h.media_file_id,
 		COALESCE(ep.title, mi.title, ''),
@@ -318,8 +378,10 @@ const adminPlaybackHistorySelectSQL = `
 		host(h.client_ip),
 		h.device_id,
 		h.device_platform,
+		COALESCE(h.origin, ''),
 		h.client_name,
 		h.client_version,
+		h.client_build,
 		h.video_decision,
 		h.audio_decision,
 		h.end_reason,
@@ -340,6 +402,7 @@ const adminPlaybackHistorySelectSQL = `
 		h.adaptation_reasons,
 		h.reporting_node,
 		h.stream_location,
+		h.media_transport,
 		h.compat_origin,
 		h.routing_execution,
 		h.routing_execution_node_id,
@@ -360,8 +423,9 @@ const adminPlaybackHistorySelectSQL = `
 		NULLIF(BTRIM(COALESCE(mf.video_tracks->0->>'video_range_type', '')), ''),
 		mf.media_folder_id::integer,
 		NULLIF(BTRIM(COALESCE(lib.name, '')), '')
-	FROM admin_playback_history h
+	FROM ` + history + ` h
 	LEFT JOIN users u ON u.id = h.user_id
+	` + adminProfileJoinSQL("h", outsidePostgres) + `
 	LEFT JOIN media_items mi ON mi.content_id = h.media_item_id
 	LEFT JOIN episodes ep ON ep.content_id = h.media_item_id
 	LEFT JOIN media_items sm ON sm.content_id = ep.series_id
@@ -369,6 +433,7 @@ const adminPlaybackHistorySelectSQL = `
 	LEFT JOIN media_folders lib ON lib.id = mf.media_folder_id
 	LEFT JOIN stream_nodes exec_node ON exec_node.id = h.routing_execution_node_id
 	LEFT JOIN stream_nodes egress_node ON egress_node.id = h.routing_egress_node_id`
+}
 
 func applySelectedHistoryAudioTrack(row *AdminPlaybackHistoryRow, audioTrackIndex *int, audioTracksJSON string) {
 	if audioTrackIndex == nil || audioTracksJSON == "" || audioTracksJSON == "[]" {
@@ -401,13 +466,13 @@ func scanAdminPlaybackHistoryRow(rows pgx.Rows) (AdminPlaybackHistoryRow, error)
 		&row.StartedAt, &row.EndedAt, &row.EndPositionSeconds, &row.DurationSeconds, &row.Completed,
 		&row.PlayedSeconds, &row.Measured, &row.StartPositionSeconds, &row.PausedSeconds,
 		&row.MeasuredSince, &row.MeasuredUntil, &row.ClientIP,
-		&row.DeviceID, &row.DevicePlatform, &row.ClientName, &row.ClientVersion,
+		&row.DeviceID, &row.DevicePlatform, &row.Origin, &row.ClientName, &row.ClientVersion, &row.ClientBuild,
 		&row.VideoDecision, &row.AudioDecision, &row.EndReason, &row.LifecycleSeq,
 		&row.SeriesTitle, &row.SeasonNumber, &row.EpisodeNumber, &row.Subtitle,
 		&row.TargetVideoCodec, &row.TargetResolution, &row.TargetAudioCodec,
 		&row.TargetAudioChannels, &row.OutputContainer, &row.OutputProtocol,
 		&row.TargetBitrateKbps, &row.TranscodeHWAccel, &row.ToneMapMode,
-		&row.AdaptationReasons, &row.ReportingNode, &row.StreamLocation,
+		&row.AdaptationReasons, &row.ReportingNode, &row.StreamLocation, &row.MediaTransport,
 		&row.CompatOrigin, &row.RoutingExecution, &row.RoutingExecutionNodeID,
 		&row.RoutingExecutionNodeName, &row.RoutingEgress, &row.RoutingEgressNodeID,
 		&row.RoutingEgressNodeName, &row.RouteFactsRecorded,
@@ -455,7 +520,7 @@ func (h *AdminHandler) ListAdminPlaybackHistoryPage(ctx context.Context, filter 
 		return AdminPlaybackHistoryPage{}, err
 	}
 	defer done()
-	return readAdminPlaybackHistoryPage(ctx, tx, filter, after, limit)
+	return h.readAdminPlaybackHistoryPage(ctx, tx, filter, after, limit)
 }
 
 // ReadAdminPlaybackHistoryEntry reads one session's admin history row as the
@@ -475,7 +540,7 @@ func (h *AdminHandler) ReadAdminPlaybackHistoryEntry(ctx context.Context, sessio
 		defer cancel()
 		_ = tx.Rollback(rollbackCtx)
 	}()
-	page, err := readAdminPlaybackHistoryPage(ctx, tx, AdminPlaybackHistoryFilter{SessionID: sessionID}, nil, 1)
+	page, err := h.readAdminPlaybackHistoryPage(ctx, tx, AdminPlaybackHistoryFilter{SessionID: sessionID}, nil, 1)
 	if err != nil || len(page.Items) == 0 {
 		return nil, err
 	}
@@ -483,15 +548,9 @@ func (h *AdminHandler) ReadAdminPlaybackHistoryEntry(ctx context.Context, sessio
 }
 
 // readAdminPlaybackHistoryPage runs a history page query in tx and commits it.
-func readAdminPlaybackHistoryPage(ctx context.Context, tx pgx.Tx, filter AdminPlaybackHistoryFilter, after *AdminPlaybackHistoryPageKey, limit int) (AdminPlaybackHistoryPage, error) {
+func (h *AdminHandler) readAdminPlaybackHistoryPage(ctx context.Context, tx pgx.Tx, filter AdminPlaybackHistoryFilter, after *AdminPlaybackHistoryPageKey, limit int) (AdminPlaybackHistoryPage, error) {
 	var out AdminPlaybackHistoryPage
-	conditions, args := buildAdminPlaybackHistoryWhere(filter, after)
-	args = append(args, limit+1)
-	query := adminPlaybackHistorySelectSQL
-	if len(conditions) > 0 {
-		query += " WHERE " + strings.Join(conditions, " AND ")
-	}
-	query += " ORDER BY h.ended_at DESC, h.session_id DESC LIMIT $" + strconv.Itoa(len(args))
+	query, args := adminPlaybackHistoryQuery(filter, after, limit+1, h.profilesOutsidePostgres())
 	rows, err := tx.Query(ctx, query, args...)
 	if err != nil {
 		return out, err

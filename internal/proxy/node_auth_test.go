@@ -26,7 +26,7 @@ func testNodeKey(t *testing.T, nodeID int) string {
 // admin request and does not say so.
 func TestProxyAdminRoutesAcceptOnlyTheProxysOwnKey(t *testing.T) {
 	own, other := testNodeKey(t, 11), testNodeKey(t, 12)
-	server := newCapabilityProxyServer(t, "unused")
+	server := newSecretProxy(testRuntime(), nil, "unused")
 	server.SetOwnNodeKey(own)
 	serve := func(r *http.Request) *httptest.ResponseRecorder {
 		recorder := httptest.NewRecorder()
@@ -78,7 +78,7 @@ func TestProxyAdminRoutesAcceptOnlyTheProxysOwnKey(t *testing.T) {
 // Both capability routes run ffmpeg, so they must stay inside the signed admin
 // group; the test above only reaches the middleware through /status.
 func TestProxyCapabilityRoutesRequireBearer(t *testing.T) {
-	server := newCapabilityProxyServer(t, "capability-secret")
+	server := newSecretProxy(testRuntime(), nil, "capability-secret")
 	for _, route := range []struct{ method, path string }{
 		{http.MethodGet, "/hw-capabilities"},
 		{http.MethodPost, "/admin/reprobe-capabilities"},

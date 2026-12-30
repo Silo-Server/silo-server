@@ -1,5 +1,5 @@
 {
-  "revision": "4eac72ce21bf036a31682cbb921dbe84cb0f658520c88a05cdcd68ba0808d80b",
+  "revision": "c321c62e99d8f0a5321fdbb034dbdbf421ad5d10ee4cb07cc469dc794d48a713",
   "state": "available",
   "allowed": true,
   "people_media_scope": true,
@@ -11,6 +11,7 @@
   "keyword_rules": true,
   "letter_index": true,
   "item_collections": true,
+  "items_batch": true,
   "provider": "meilisearch",
   "result_window_limit": 1000,
   "session_ttl_seconds": 900,

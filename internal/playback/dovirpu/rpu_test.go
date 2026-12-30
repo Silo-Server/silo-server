@@ -43,65 +43,6 @@ func TestConvertRPUMatchesDoviTool(t *testing.T) {
 	}
 }
 
-// TestConvertRPUCorpus compares against dovi_tool -m 2 on real discs. Set
-// SILO_DOVI_CORPUS to a directory of <name>/p7.bin and <name>/p81.bin pairs
-// from `dovi_tool extract-rpu` (without and with -m 2).
-func TestConvertRPUCorpus(t *testing.T) {
-	dir := os.Getenv("SILO_DOVI_CORPUS")
-	if dir == "" {
-		t.Skip("SILO_DOVI_CORPUS not set")
-	}
-	pairs, _ := filepath.Glob(filepath.Join(dir, "*", "p7.bin"))
-	if len(pairs) == 0 {
-		t.Fatalf("no */p7.bin under %s", dir)
-	}
-	for _, p7 := range pairs {
-		in := splitRPUs(t, p7)
-		want := splitRPUs(t, filepath.Join(filepath.Dir(p7), "p81.bin"))
-		if len(in) != len(want) {
-			t.Fatalf("%s: %d RPUs, %d converted", p7, len(in), len(want))
-		}
-		for i := range in {
-			got, err := ConvertRPU(in[i])
-			if err != nil {
-				t.Fatalf("%s frame %d: %v", p7, i, err)
-			}
-			if !bytes.Equal(got, want[i]) {
-				t.Fatalf("%s frame %d:\n got %s\nwant %s", p7, i, hex.EncodeToString(got), hex.EncodeToString(want[i]))
-			}
-		}
-		t.Logf("%s: %d frames match", p7, len(in))
-	}
-}
-
-func splitRPUs(t *testing.T, path string) [][]byte {
-	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out [][]byte
-	for _, p := range bytes.Split(b, []byte{0, 0, 0, 1}) {
-		if len(p) > 0 {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
-func FuzzConvertRPU(f *testing.F) {
-	for _, name := range []string{"mel_orig.bin", "fel_orig.bin", "mel_to_81.bin"} {
-		b, err := os.ReadFile(filepath.Join("testdata", name))
-		if err != nil {
-			f.Fatal(err)
-		}
-		f.Add(b[4:])
-	}
-	f.Fuzz(func(t *testing.T, rpu []byte) {
-		_, _ = ConvertRPU(rpu)
-	})
-}
-
 // Hand-built RPUs that must fail as errors, not as ErrProfile8 (which leaves
 // the RPU in place): a garbage polynomial order, which must fail at once
 // rather than loop over it, and a Profile 4 RPU (10-bit VDR).

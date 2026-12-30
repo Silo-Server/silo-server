@@ -40,10 +40,7 @@ import (
 type FileContentUpdater interface {
 	UpdateContentID(ctx context.Context, fileID int, filePath, contentID string) error
 	UnlinkContentID(ctx context.Context, fileID int, contentID string) (bool, error)
-	ReplaceContentID(ctx context.Context, oldContentID, newContentID string) (int, error)
-	FindContentIDByRootPath(ctx context.Context, folderID int, rootPath, preferredType string) (string, error)
 	FindContentIDByObservedRootPath(ctx context.Context, folderID int, observedRootPath, preferredType string) (string, error)
-	FindContentIDByGroupKey(ctx context.Context, folderID int, groupKeyVersion int, contentGroupKey, preferredType string) (string, error)
 	ListByGroupKey(ctx context.Context, folderID int, groupKeyVersion int, contentGroupKey string) ([]*models.MediaFile, error)
 	ListByObservedRootPath(ctx context.Context, folderID int, observedRootPath string) ([]*models.MediaFile, error)
 	UpdateContentIDByObservedRootPath(ctx context.Context, folderID int, observedRootPath, contentID string) (int, []string, error)
@@ -64,7 +61,6 @@ type bulkSeriesEpisodeLinker interface {
 type UnmatchedFileLister interface {
 	ClaimUnmatched(ctx context.Context, limit int) ([]*models.MediaFile, error)
 	ClaimUnmatchedByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string, limit int, attemptBefore time.Time) ([]*models.MediaFile, error)
-	MarkMatchAttempted(ctx context.Context, fileID int) error
 }
 
 // UnmatchedItemLister lists unmatched items scoped to a library subtree.
@@ -77,7 +73,6 @@ type UnmatchedItemLister interface {
 type metadataItemRepo interface {
 	GetByID(ctx context.Context, contentID string) (*models.MediaItem, error)
 	GetByExternalID(ctx context.Context, tmdbID, imdbID, tvdbID, itemType string) (*models.MediaItem, error)
-	GetByTitleYearType(ctx context.Context, title string, year int, itemType string) (*models.MediaItem, error)
 	Upsert(ctx context.Context, item *models.MediaItem) error
 	SetStatusUnlessMatched(ctx context.Context, contentID, status string) (bool, error)
 	UpdateProvisionalArtwork(ctx context.Context, read *models.MediaItem, upd *catalog.MetadataUpdate) (bool, error)
@@ -132,8 +127,6 @@ type metadataStaleIDRepo interface {
 type metadataRefreshDebtRepo interface {
 	Get(ctx context.Context, contentID string) (*models.MetadataRefreshDebt, error)
 	GetTarget(ctx context.Context, targetType, contentID string) (*models.MetadataRefreshDebt, error)
-	UpsertDebt(ctx context.Context, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time) error
-	UpsertTargetDebt(ctx context.Context, targetType, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time) error
 	RequestDue(ctx context.Context, targetType, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time, cooldown time.Duration) error
 	MarkFailure(ctx context.Context, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time, attemptCount int, lastError string) error
 	MarkTargetFailure(ctx context.Context, targetType, contentID string, priority int, reasonMask int64, nextRefreshAt time.Time, attemptCount int, lastError string) error
@@ -152,7 +145,6 @@ type metadataLibraryRepo interface {
 	Upsert(ctx context.Context, contentID string, folderID int, firstSeenAt time.Time) error
 	GetFolderIDsForItem(ctx context.Context, contentID string) ([]int, error)
 	GetDistinctMetadataLanguagesForItem(ctx context.Context, contentID string) ([]string, error)
-	CountFoldersForItem(ctx context.Context, contentID string) (int, error)
 }
 
 // metadataRootClaimRepo defines root-claim methods used by createOrFindSkeleton
@@ -161,10 +153,6 @@ type metadataLibraryRepo interface {
 type metadataRootClaimRepo interface {
 	Get(ctx context.Context, folderID int, rootPath string) (*models.MediaItemRoot, error)
 	ClaimRoot(ctx context.Context, folderID int, rootPath, contentID string) error
-}
-
-type metadataScannedRootRepo interface {
-	Get(ctx context.Context, folderID int, rootPath string) (*models.ScannedMediaRoot, error)
 }
 
 type metadataGroupClaimRepo interface {
@@ -223,7 +211,9 @@ type metadataSeasonRepo interface {
 type metadataItemLocalizationRepo interface {
 	Get(ctx context.Context, contentID, language string) (*models.MediaItemLocalization, error)
 	UpsertForIdentity(ctx context.Context, loc *models.MediaItemLocalization, identity catalog.ItemIdentity) (bool, error)
-	ClearMatchText(ctx context.Context, contentID string, keepTitle, keepText bool) error
+	UpsertTitlesForIdentity(ctx context.Context, contentID string, titles []catalog.LocalizedTitle, identity catalog.ItemIdentity) error
+	UpsertDescriptionsForIdentity(ctx context.Context, contentID string, descriptions []catalog.LocalizedDescription, identity catalog.ItemIdentity) error
+	ClearMatchText(ctx context.Context, contentID string, keepText bool) error
 }
 
 type metadataSeasonLocalizationRepo interface {
@@ -292,6 +282,12 @@ var ErrMetadataNotFound = errors.New("no metadata found from any provider")
 const (
 	metadataRefreshNudgeCooldown   = time.Hour
 	metadataOnDemandRefreshTimeout = 2 * time.Minute
+	// refreshFailureRecordTimeout bounds recording the failure of a refresh
+	// that ran out of time, which cannot use the refresh's own context.
+	refreshFailureRecordTimeout = 10 * time.Second
+	// refreshTimeoutRetryDelay is the longest wait after a refresh that ran out
+	// of time.
+	refreshTimeoutRetryDelay = 24 * time.Hour
 )
 
 // isProvider404 returns true if the error string indicates an HTTP 404 from a provider.
@@ -528,6 +524,16 @@ func prefetchSearches(ctx context.Context, sharedSem chan struct{}, chain []Prov
 	return outcomes, sent
 }
 
+// PluginProvider cannot fetch seasons or episodes without its own series
+// ID. Its nil result in that case is not an answer from the plugin.
+func seriesEpisodeFetcher(p Provider, ids map[string]string) (EpisodeProvider, bool) {
+	if plugin, ok := p.(*PluginProvider); ok && ids[plugin.Slug()] == "" {
+		return nil, false
+	}
+	ep, ok := p.(EpisodeProvider)
+	return ep, ok
+}
+
 // seasonFetches returns, at each position of chain, the episode provider a
 // series asks for its seasons and the request it sends: base, in the
 // provider's episode ordering. A position holds nil when the provider is not
@@ -537,7 +543,7 @@ func seasonFetches(chain []Provider, skipLocalProvider bool, order episodeOrderS
 	providers := make([]EpisodeProvider, len(chain))
 	reqs := make([]SeasonsRequest, len(chain))
 	for i, p := range chain {
-		ep, ok := p.(EpisodeProvider)
+		ep, ok := seriesEpisodeFetcher(p, base.ProviderIDs)
 		if !ok {
 			continue
 		}
@@ -626,17 +632,18 @@ type MetadataService struct {
 	staleIDRepo             metadataStaleIDRepo
 	refreshDebtRepo         metadataRefreshDebtRepo
 	rootClaimRepo           metadataRootClaimRepo
-	scannedRootRepo         metadataScannedRootRepo
 	groupClaimRepo          metadataGroupClaimRepo
 	scannedGroupRepo        metadataScannedGroupRepo
 	groupOverrideRepo       metadataGroupOverrideRepo
 	observedLocationRepo    metadataObservedLocationRepo
 	localSidecars           localSidecarStore
 	dbPool                  *pgxpool.Pool
+	orderWriteSlots         chan struct{} // see lockEpisodeOrderWrites; nil without a bound
 	recsStaler              RecommendationStaler
 
 	dedupLocks         keyedDedupLocks
 	onDemandRefresh    keyedRefreshSet
+	lastMatchStart     atomic.Int64 // Unix nanoseconds; see Matching
 	seriesWorkMu       sync.Mutex
 	seriesWork         map[string]*seriesEpisodeWork
 	providerRPCSemOnce sync.Once
@@ -648,8 +655,9 @@ type MetadataService struct {
 	libraryRoots       LibraryRootResolver
 	// localImageProvider overrides the built-in sidecar discovery in tests.
 	localImageProvider ImageProvider
-	autoCacheImages    atomic.Bool  // hot-reloaded from metadata.cache_images
-	fallbackLanguage   atomic.Value // string; hot-reloaded from metadata.fallback_language
+	autoCacheImages    atomic.Bool                    // hot-reloaded from metadata.cache_images
+	fallbackLanguage   atomic.Value                   // string; hot-reloaded from metadata.fallback_language
+	savedLanguages     atomic.Pointer[savedLanguages] // hot-reloaded from metadata.saved_languages
 	imageResolver      interface {
 		ResolveImageURL(ctx context.Context, path string, variant string) string
 	}
@@ -721,7 +729,6 @@ func NewMetadataService(
 	var itemAliasRepo *catalog.ItemAliasRepository
 	var seasonLocalizationRepo metadataSeasonLocalizationRepo
 	var episodeLocalizationRepo metadataEpisodeLocalizationRepo
-	var scannedRootRepo metadataScannedRootRepo
 	var scannedGroupRepo metadataScannedGroupRepo
 	var groupClaimRepo metadataGroupClaimRepo
 	var groupOverrideRepo metadataGroupOverrideRepo
@@ -730,9 +737,13 @@ func NewMetadataService(
 	var enrichmentState enrichmentStateStore
 	var ratingSourceRepo metadataRatingSourceRepo
 	var dbPool *pgxpool.Pool
+	var orderWriteSlots chan struct{}
 	if folderRepo != nil {
 		pool := folderRepo.Pool()
 		dbPool = pool
+		if pool != nil {
+			orderWriteSlots = make(chan struct{}, localSidecarLockSlots(pool))
+		}
 		videoRepo = catalog.NewVideoRepository(pool)
 		enrichmentState = newEnrichmentStateRepository(pool)
 		ratingSourceRepo = catalog.NewRatingSourceRepository(pool)
@@ -741,7 +752,6 @@ func NewMetadataService(
 		itemAliasRepo = catalog.NewItemAliasRepository(pool)
 		seasonLocalizationRepo = catalog.NewSeasonLocalizationRepository(pool)
 		episodeLocalizationRepo = catalog.NewEpisodeLocalizationRepository(pool)
-		scannedRootRepo = scanner.NewScannedRootRepository(pool)
 		scannedGroupRepo = scanner.NewScannedGroupRepository(pool)
 		groupClaimRepo = catalog.NewGroupClaimRepository(pool)
 		groupOverrideRepo = scanner.NewMediaGroupOverrideRepository(pool)
@@ -769,13 +779,13 @@ func NewMetadataService(
 		staleIDRepo:             staleIDRepo,
 		refreshDebtRepo:         NewRefreshDebtRepository(dbPool),
 		rootClaimRepo:           rootClaimRepo,
-		scannedRootRepo:         scannedRootRepo,
 		groupClaimRepo:          groupClaimRepo,
 		scannedGroupRepo:        scannedGroupRepo,
 		groupOverrideRepo:       groupOverrideRepo,
 		observedLocationRepo:    observedLocationRepo,
 		enrichmentState:         enrichmentState,
 		dbPool:                  dbPool,
+		orderWriteSlots:         orderWriteSlots,
 		chainCache:              make(map[string]chainCacheEntry),
 		chainCacheTTL:           60 * time.Second,
 	}
@@ -877,6 +887,20 @@ func (s *MetadataService) InvalidateChainCache() {
 	s.chainCacheMu.Unlock()
 }
 
+// matchingWindow is how long after the start of a match Matching still counts
+// the server as matching. It covers the gaps between titles and most slow
+// ones, and it lets go of a match that hangs, such as on a dead network share.
+const matchingWindow = time.Minute
+
+// Matching reports whether this server is working through its match queues: an
+// initial match, or a rerun of one, started within matchingWindow. The
+// plugins' request limits are per server, so background work that would take
+// requests from its own matching can wait. Refreshes don't count, and neither
+// does a scan's retry of titles that stayed unmatched.
+func (s *MetadataService) Matching() bool {
+	return time.Since(time.Unix(0, s.lastMatchStart.Load())) < matchingWindow
+}
+
 // Process runs the unified metadata pipeline with per-level chain resolution.
 //
 // When a pass fails after the item was written, Process returns a partial
@@ -887,6 +911,9 @@ func (s *MetadataService) InvalidateChainCache() {
 func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*ProcessResult, error) {
 	if s != nil && s.hooks.process != nil {
 		return s.hooks.process(ctx, req)
+	}
+	if req.Mode == ModeInitialMatch {
+		s.lastMatchStart.Store(time.Now().UnixNano())
 	}
 	// The passes below share one catalog search provider lookup.
 	ctx = catalog.WithSearchIndexProviderMemo(ctx)
@@ -998,13 +1025,14 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 	return &final, nil
 }
 
-// maybeAutoTranslate queues an AI translation for libraries that opted in,
-// when the item's default metadata language differs from the library's. The
-// translation service itself checks whether anything is actually missing, so
-// this fires cheaply on every refresh. Runs in the background — a refresh
-// never waits on (or fails because of) the translation seam.
+// maybeAutoTranslate queues an AI translation for libraries that opted in. The
+// translation service itself checks whether any text is missing in the library's
+// language, so this fires cheaply on every refresh. An item in that language can
+// need it too, since its text may be the fallback language's. Runs in the
+// background — a refresh never waits on (or fails because of) the translation
+// seam.
 func (s *MetadataService) maybeAutoTranslate(ctx context.Context, folderID int, contentID string) {
-	if s.autoTranslator == nil || contentID == "" || folderID <= 0 || s.folderRepo == nil || s.itemRepo == nil {
+	if s.autoTranslator == nil || contentID == "" || folderID <= 0 || s.folderRepo == nil {
 		return
 	}
 	folder, err := s.folderRepo.GetByID(ctx, folderID)
@@ -1013,13 +1041,6 @@ func (s *MetadataService) maybeAutoTranslate(ctx context.Context, folderID int, 
 	}
 	library := strings.TrimSpace(folder.MetadataLanguage)
 	if library == "" {
-		return
-	}
-	item, err := s.itemRepo.GetByID(ctx, contentID)
-	if err != nil || item == nil {
-		return
-	}
-	if strings.EqualFold(strings.TrimSpace(item.DefaultMetadataLanguage), library) {
 		return
 	}
 	go s.autoTranslator.AutoEnqueue(queryattr.Detach(context.WithoutCancel(ctx)), contentID, library)
@@ -1435,13 +1456,6 @@ func (s *MetadataService) seriesChildLocalContextForContent(ctx context.Context,
 	return buildSeriesChildLocalContext(localCtx.primarySidecarSearchPaths, localCtx.allGroupFilePaths, roots...), nil
 }
 
-func (s *MetadataService) directorySidecarSearchPathsForFiles(ctx context.Context, files []*models.MediaFile) []string {
-	paths, _ := s.collectDirectorySidecarSearchPaths(files, func(file *models.MediaFile) (bool, error) {
-		return s.canUseObservedRootForDirectorySidecars(ctx, file.MediaFolderID, file.ObservedRootPath, file.GroupKeyVersion, file.ContentGroupKey), nil
-	})
-	return paths
-}
-
 func (s *MetadataService) collectDirectorySidecarSearchPaths(files []*models.MediaFile, usable func(*models.MediaFile) (bool, error)) ([]string, error) {
 	if len(files) == 0 {
 		return nil, nil
@@ -1784,6 +1798,16 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	// item-level phase: an Identify, and a refresh whose local files conflict
 	// with an admin's Identify choice.
 	skipLocalProvider := req.Mode == ModeIdentify
+	var early map[*PluginProvider]*earlyDetails
+	defer func() {
+		for _, lookup := range early { // A run can end before it uses one.
+			lookup.stop()
+			<-lookup.done
+		}
+	}()
+	// confirmedTMDBID is the TMDB ID of an initial match that TMDB itself
+	// returned in this run, so its details are unlikely to reject it.
+	var confirmedTMDBID string
 
 	switch req.Mode {
 	case ModeInitialMatch:
@@ -1849,7 +1873,8 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		// The files the match is about to read, fingerprinted now and again once
 		// it has read them (settle), so the record it stores describes what it
 		// read and not what a later edit left.
-		req.sidecarMatch = s.snapshotMatchSidecars(ctx, req, contentType, scopeFolderID, libraryRoots)
+		var sidecarsSeen *matchSidecars
+		req.sidecarMatch, sidecarsSeen = s.snapshotMatchSidecars(ctx, req, contentType, scopeFolderID, libraryRoots)
 		localHints := collectLocalIdentityHints(ctx, itemChain, searchQuery, req.recordedStaleProviderIDs)
 		if len(req.durableProviderIDs) > 0 {
 			// A stored item keeps its durable identity; local metadata for
@@ -1889,12 +1914,14 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			selectionHints = &hintsCopy
 		}
 		searchQuery = suppressTitleYearFallbackForTrustedIDs(searchQuery)
-		searchProviders := func(query SearchQuery) ([]SearchResult, bool) {
+		searchChain := itemChain
+		failedSearches := make(map[string]bool)
+		searchProviders := func(query SearchQuery, skipLocal bool) ([]SearchResult, bool) {
 			resultsForQuery := make([]SearchResult, 0)
 			remoteTransientError := false
-			prefetched, sentIDs := prefetchSearches(ctx, s.providerRPCLimiter(), itemChain, skipLocalProvider, query)
-			for i, p := range itemChain {
-				sp, ok := eligibleSearchProvider(p, skipLocalProvider)
+			prefetched, sentIDs := prefetchSearches(ctx, s.providerRPCLimiter(), searchChain, skipLocal, query)
+			for i, p := range searchChain {
+				sp, ok := eligibleSearchProvider(p, skipLocal)
 				if !ok {
 					continue
 				}
@@ -1915,6 +1942,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 					continue
 				}
 				if searchErr != nil {
+					failedSearches[p.Slug()] = !isProvider404(searchErr)
 					if !local && hasTransientMatchError([]error{searchErr}) {
 						remoteTransientError = true
 					}
@@ -1957,7 +1985,17 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			return resultsForQuery, remoteTransientError
 		}
 
-		allResults, remoteTransientErr := searchProviders(searchQuery)
+		// Nothing but the TMDB ID identifies this movie, so this match goes on with
+		// it or fails, and a rejected ID wastes one lookup: the next try is by name.
+		// TMDB's own details come with this search. An ID in the file name that an
+		// NFO replaced would come back if TMDB rejects the NFO's.
+		replacedTagID := len(tagIDs) > 1 || len(tagIDs) == 1 && tagIDs["tmdb"] != accumulatedIDs["tmdb"]
+		if contentType == matchContentTypeMovie && onlyTMDBID(accumulatedIDs) && !replacedTagID {
+			early = startEarlyDetails(ctx, itemChain, MetadataRequest{
+				ProviderIDs: accumulatedIDs, ContentType: contentType, Language: req.Language, FilePath: req.Hints.FilePath,
+			})
+		}
+		allResults, remoteTransientErr := searchProviders(searchQuery, skipLocalProvider)
 		// A dead NFO identity leaves the tag ids alone: when a provider
 		// rejected every id the NFO named, search again with the ids it
 		// replaced, less any the providers just rejected. Clearing the NFO's
@@ -1974,7 +2012,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				}
 			}
 			nfoReplacedTagIDs, nfoHintIDs, nfoVerifiedIDs = nil, nil, nil
-			allResults, remoteTransientErr = searchProviders(searchQuery)
+			allResults, remoteTransientErr = searchProviders(searchQuery, skipLocalProvider)
 		}
 
 		candidates := NormalizeCandidatesForLanguage(allResults, contentType, searchQuery.Language)
@@ -1988,7 +2026,17 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		for _, p := range itemChain {
 			providerPriority = append(providerPriority, p.Slug())
 		}
-		trySelection := func(hints *MatchHints, selectionCandidates []MatchCandidate, partialRemoteSearch bool) (*MatchCandidate, bool) {
+		// An episode-confirmed result with no TMDB, TVDB or IMDb ID, such as a
+		// Sportarr league. It waits until everything below has failed, so it
+		// can't replace a match one of those would make.
+		type providerOnlyMatch struct {
+			winner     *MatchCandidate
+			hints      *MatchHints
+			candidates []MatchCandidate
+		}
+		var providerOnly providerOnlyMatch
+		providerOnlyCheckFailed := false
+		trySelection := func(hints *MatchHints, selectionCandidates []MatchCandidate, partialRemoteSearch bool, language string) (*MatchCandidate, bool) {
 			selected, ok := selectInitialMatchCandidate(hints, selectionCandidates, providerPriority)
 			// A lone-result match assumes no other configured provider has rivals;
 			// retry instead of persisting when a remote provider failed transiently.
@@ -1999,9 +2047,19 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				return selected, true
 			}
 			episodeWinner, validationErrors := validateSeriesMatchByEpisodes(
-				ctx, hints, selectionCandidates, itemChain, searchQuery.Language,
+				ctx, hints, selectionCandidates, itemChain, language,
 			)
 			providerMatchErrors = append(providerMatchErrors, validationErrors...)
+			if len(validationErrors) > 0 {
+				contenders, _ := episodeValidationContenders(hints, selectionCandidates)
+				providerOnlyCheckFailed = providerOnlyCheckFailed || providerIDRichness(contenders[0].ProviderIDs) == 0
+			}
+			if episodeWinner != nil && providerIDRichness(episodeWinner.ProviderIDs) == 0 {
+				if providerOnly.winner == nil {
+					providerOnly = providerOnlyMatch{episodeWinner, hints, selectionCandidates}
+				}
+				return nil, false
+			}
 			if episodeWinner != nil {
 				return episodeWinner, true
 			}
@@ -2009,25 +2067,31 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				return nil, false
 			}
 			runtimeWinner, runtimeErrors := ValidateMovieMatchByRuntime(
-				ctx, hints, selectionCandidates, itemChain, searchQuery.Language,
+				ctx, hints, selectionCandidates, itemChain, language,
 			)
 			providerMatchErrors = append(providerMatchErrors, runtimeErrors...)
 			return runtimeWinner, runtimeWinner != nil
 		}
 
 		effectiveHints := selectionHints
-		// Every identity's results, primary first, for the alias check below.
-		type aliasAttempt struct {
-			hints      *MatchHints
-			candidates []MatchCandidate
+		// Every identity searched, primary first, for the checks below.
+		attempts := []*matchAttempt{{hints: selectionHints, results: allResults, candidates: candidates}}
+		winner, matched := trySelection(selectionHints, candidates, remoteTransientErr, searchQuery.Language)
+		// tryAttempt selects from an attempt's candidates and keeps the
+		// strongest attempt for the decision record.
+		tryAttempt := func(attempt *matchAttempt, language string) {
+			winner, matched = trySelection(attempt.hints, attempt.candidates, remoteTransientErr, language)
+			if matched || attempt.hints == effectiveHints || len(candidates) == 0 ||
+				bestCandidateScore(attempt.hints, attempt.candidates) > bestCandidateScore(effectiveHints, candidates) {
+				candidates, effectiveHints = attempt.candidates, attempt.hints
+			}
 		}
-		aliasAttempts := []aliasAttempt{{selectionHints, candidates}}
-		winner, matched := trySelection(selectionHints, candidates, remoteTransientErr)
 		// Structured IDs remain decisive and never fall back to a title search.
 		// For title/year identities, try independently parsed path hypotheses only
 		// after the primary identity fails. Each attempt is bounded and scored
 		// against the identity that produced its provider query.
-		if !matched && !trustedHintIDsPresent(selectionHints) {
+		titleSearchFallback := !matched && !trustedHintIDsPresent(selectionHints)
+		if titleSearchFallback {
 			for _, alternate := range compactAlternateMatchIdentities(selectionHints) {
 				// A bare year may belong to the series title. Keep any primary
 				// candidates for review rather than replacing them with that guess.
@@ -2043,32 +2107,58 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				alternateQuery := searchQuery
 				alternateQuery.Title = alternate.Title
 				alternateQuery.Year = alternate.Year
-				alternateResults, alternateRemoteTransientErr := searchProviders(alternateQuery)
+				alternateResults, alternateRemoteTransientErr := searchProviders(alternateQuery, skipLocalProvider)
 				remoteTransientErr = remoteTransientErr || alternateRemoteTransientErr
-				alternateCandidates := NormalizeCandidatesForLanguage(alternateResults, contentType, alternateQuery.Language)
-				if len(alternateCandidates) == 0 {
+				attempt := &matchAttempt{
+					hints: &alternateHints, results: alternateResults,
+					candidates: NormalizeCandidatesForLanguage(alternateResults, contentType, alternateQuery.Language),
+				}
+				attempts = append(attempts, attempt)
+				if len(attempt.candidates) == 0 {
 					continue
 				}
-				aliasAttempts = append(aliasAttempts, aliasAttempt{&alternateHints, alternateCandidates})
-				alternateWinner, alternateMatched := trySelection(&alternateHints, alternateCandidates, remoteTransientErr)
-				if len(candidates) == 0 || alternateMatched || bestCandidateScore(&alternateHints, alternateCandidates) > bestCandidateScore(effectiveHints, candidates) {
-					candidates = alternateCandidates
-					effectiveHints = &alternateHints
-				}
-				if alternateMatched {
-					winner = alternateWinner
-					matched = true
+				tryAttempt(attempt, searchQuery.Language)
+				if matched {
 					break
 				}
 			}
 		}
-		// Last: a search may still hold the right result under a title it didn't
+		// A folder named in English can't match results titled only in the
+		// library's language and the original one: search again for the English
+		// titles. They only decide the match; metadata is still fetched in the
+		// library's language. Local sidecars hold the same titles in any
+		// language, so only remote providers are asked.
+		//
+		// After a temporary provider failure this waits for the item's retry: a
+		// rival known only by its English title could be missing. A permanent
+		// failure doesn't hold it back, as in the library-language search.
+		englishSearchFailed := false
+		tryEnglishTitles := func(attempt *matchAttempt) {
+			query := searchQuery
+			query.Title, query.Year, query.Language = attempt.hints.Title, attempt.hints.Year, matchFallbackLanguage
+			englishResults, englishTransientErr := searchProviders(query, true)
+			if englishTransientErr {
+				englishSearchFailed = true
+				return
+			}
+			changed := attempt.addEnglishTitles(englishResults, contentType, searchQuery.Language)
+			// Episode files named in English are compared with English episode
+			// titles, so they are worth another try with the same candidates.
+			if changed || hasLocalEpisodeTitles(attempt.hints) {
+				tryAttempt(attempt, matchFallbackLanguage)
+			}
+		}
+		englishTitles := titleSearchFallback && needsEnglishTitles(contentType, searchQuery.Language)
+		if !matched && englishTitles && !hasTransientMatchError(providerMatchErrors) {
+			tryEnglishTitles(attempts[0])
+		}
+		// A search may still hold the right result under a title it didn't
 		// return, such as a regional release title, and the provider's details
 		// can confirm it. Check each identity's results in the order searched.
-		if !matched {
+		if !matched && !englishSearchFailed {
 			aliasCtx, cancelAlias := context.WithTimeout(ctx, titleAliasValidationTimeout)
 			aliasBudget := maxTitleAliasValidationCandidates
-			for _, attempt := range aliasAttempts {
+			for _, attempt := range attempts {
 				aliasWinner, aliasErrors := validateMatchByProviderTitleAliases(
 					aliasCtx, attempt.hints, attempt.candidates, itemChain, searchQuery.Language, &aliasBudget,
 				)
@@ -2084,6 +2174,58 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			}
 			cancelAlias()
 		}
+		// Last, the English titles of the alternate identities, which are weaker
+		// guesses than anything above.
+		if englishTitles {
+			for _, attempt := range attempts[1:] {
+				if matched || hasTransientMatchError(providerMatchErrors) {
+					break
+				}
+				if attempt.hints.HintSource == seriesReleaseYearHintSource && len(attempts[0].candidates) != 0 {
+					continue
+				}
+				tryEnglishTitles(attempt)
+			}
+		}
+		// Every search so far sent the file's path and hash with the IDs. A
+		// provider that takes any of them for an ID to look up never gets to the
+		// title, so ask once more by title alone. Providers that just failed are
+		// left for the item's retry; one that doesn't know the file has not.
+		if titleIDs := withoutEphemeralProviderIDs(accumulatedIDs); !matched && titleSearchFallback && len(titleIDs) < len(accumulatedIDs) {
+			fileIDs := accumulatedIDs
+			accumulatedIDs = titleIDs
+			titleQuery := searchQuery
+			titleQuery.ProviderIDs = accumulatedIDs
+			searchChain = slices.DeleteFunc(slices.Clone(itemChain), func(p Provider) bool { return failedSearches[p.Slug()] })
+			titleResults, titleTransientErr := searchProviders(titleQuery, true)
+			remoteTransientErr = remoteTransientErr || titleTransientErr
+			if len(titleResults) > 0 {
+				tryAttempt(&matchAttempt{
+					hints: selectionHints, results: titleResults,
+					candidates: NormalizeCandidatesForLanguage(titleResults, contentType, searchQuery.Language),
+				}, searchQuery.Language)
+			}
+			if !matched {
+				// A provider may still look details up by the file.
+				for key, value := range fileIDs {
+					if isEphemeralProviderIDKey(key) {
+						accumulatedIDs[key] = value
+					}
+				}
+			}
+		}
+		// Retry when the episodes of such a result could not be checked, or when a
+		// provider that failed may have the preferred match. Any error but a 404
+		// counts: plugins can report an outage in words hasTransientMatchError
+		// misses.
+		retryProviderOnly := !matched && providerOnlyCheckFailed
+		if !matched && providerOnly.winner != nil {
+			retryProviderOnly = slices.ContainsFunc(providerMatchErrors, func(err error) bool { return !isProvider404(err) })
+			if !retryProviderOnly {
+				winner, matched = providerOnly.winner, true
+				effectiveHints, candidates = providerOnly.hints, providerOnly.candidates
+			}
+		}
 		trustedIDTypeMismatch := false
 		if !matched && len(candidates) == 0 && trustedHintIDsPresent(selectionHints) {
 			if mismatchCandidates := s.trustedIDTypeMismatchCandidates(
@@ -2095,15 +2237,17 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			}
 		}
 		matchDecision = buildMatchDecision(effectiveHints, candidates, winner, matched, providerMatchErrors)
-		if contentType == matchContentTypeMovie {
-			matchDecision.localMovieDigest = movieIdentityDigest(allResults)
+		if retryProviderOnly {
+			matchDecision.Outcome = MatchOutcomeProviderTransient
 		}
+		matchDecision.storedIDs, matchDecision.sidecars = req.durableProviderIDs, sidecarsSeen
 		if trustedIDTypeMismatch {
 			matchDecision.Outcome = MatchOutcomeTrustedIDTypeMismatch
 		}
 		if matched && winner != nil {
 			maps.Copy(replacedProviderIDKeys,
 				applyCandidateProviderIDConsensus(accumulatedIDs, winner, quarantinedProviderIDKeys))
+			confirmedTMDBID = winner.ConfirmedProviderIDs["tmdb"]
 		}
 
 	case ModeIdentify:
@@ -2333,7 +2477,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	// localMetadataUnreadable marks the levels where a fill-empty pass went on
 	// without a local sidecar it could not read (withLocalMetadataUnreadable).
 	var localMetadataUnreadable localArtworkLevel
-	for _, p := range itemChain {
+	for i, p := range itemChain {
 		mp, ok := p.(MetadataProvider)
 		if !ok {
 			continue
@@ -2346,7 +2490,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if isIdentityHinter && skipLocalProvider {
 			continue
 		}
-		result, err := mp.GetMetadata(ctx, MetadataRequest{
+		metadataReq := MetadataRequest{
 			ProviderIDs:               accumulatedIDs,
 			ContentType:               contentType,
 			Language:                  req.Language,
@@ -2357,7 +2501,13 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			PrimarySidecarSearchPaths: primarySidecarSearchPaths,
 			GroupTitle:                groupTitle,
 			GroupYear:                 groupYear,
-		})
+		}
+		plugin, isPlugin := p.(*PluginProvider)
+		// Local providers come first in the chain and can still change the IDs.
+		if isPlugin && early == nil && confirmedTMDBID != "" && contentType == matchContentTypeMovie && onlyTMDBID(accumulatedIDs) {
+			early = startEarlyDetails(ctx, itemChain[i+1:], metadataReq)
+		}
+		result, err := early[plugin].orAsk(ctx, mp, metadataReq)
 		if keepStoredValuesOnLocalReadError(req.Mode, err) {
 			return nil, fmt.Errorf("metadata: %s: %w", p.Slug(), err)
 		}
@@ -2618,9 +2768,13 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		// Each provider's seasons and episodes are kept apart until both are
 		// fetched: one provider numbers the series (mergeSeriesStructure).
 		structures := newProviderStructures()
+		failed := make(map[capabilityKey]bool)
 		seasonsComplete := true
 		for i, p := range seasonChain {
 			if seasonProviders[i] == nil {
+				if _, plugin := p.(*PluginProvider); plugin {
+					structures.of(p.Slug(), false).missingSeriesID = true
+				}
 				continue
 			}
 			_, isIdentityHinter := p.(IdentityHintProvider)
@@ -2647,6 +2801,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 					"provider", p.Slug(), "error", err)
 				if !errors.Is(err, ErrLocalMetadataUnavailable) {
 					structures.of(p.Slug(), isIdentityHinter).failed = true
+					failed[chainProviderKey(p)] = true
 					continue
 				}
 				// A fill-empty pass keeps the seasons the local provider could read.
@@ -2676,6 +2831,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			}
 		}
 		sort.Ints(episodeSeasonNumbers)
+		structures.episodeSeasonCount = len(episodeSeasonNumbers)
 		if len(episodeSeasonNumbers) > 0 {
 			episodeChain, err = resolveChain("episode")
 			if err != nil {
@@ -2700,7 +2856,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			fetches := make([]episodeFetch, 0, len(episodeSeasonNumbers)*len(episodeChain))
 			for _, seasonNumber := range episodeSeasonNumbers {
 				for _, p := range episodeChain {
-					ep, ok := p.(EpisodeProvider)
+					ep, ok := seriesEpisodeFetcher(p, accumulatedIDs)
 					if !ok {
 						continue
 					}
@@ -2758,6 +2914,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 						"provider", p.Slug(), "season", seasonNumber, "error", err)
 					if !errors.Is(err, ErrLocalMetadataUnavailable) {
 						structures.of(p.Slug(), isIdentityHinter).failed = true
+						failed[chainProviderKey(p)] = true
 						continue
 					}
 					// A fill-empty pass keeps the episodes the local provider could read.
@@ -2771,6 +2928,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 					markLocalEpisodeTitles(episodes)
 				}
 				structure := structures.of(p.Slug(), isIdentityHinter)
+				if err == nil {
+					structure.episodeResponses++
+				}
 				structure.episodes = append(structure.episodes, episodes...)
 			}
 		}
@@ -2780,13 +2940,18 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if err != nil {
 			return nil, err
 		}
+		chain, err := s.seriesDefaultStructureChain(ctx, req.ContentID, episodeChain)
+		if err != nil {
+			return nil, err
+		}
+		structures.selectDateProviders(chain, failed)
 		var structureSlug string
 		if explicitOrder {
 			allSeasons, allEpisodes, structureSlug = mergeSeriesStructure(structures.list, structures.episodeChain, episodeOrder.Provider, req.Language)
 		}
 		// Every series carries the order it was fetched with, so a save that
 		// lands meanwhile keeps this refresh from writing by its numbers.
-		structure := episodeStructure{order: episodeOrder, orderRead: true}
+		structure := episodeStructure{order: episodeOrder, orderRead: true, dateFolderID: scopeFolderID, reviseDates: structureSlug != ""}
 		switch {
 		case slices.Contains(renumberIDKeys, structureSlug):
 			allSeasons, allEpisodes, structure.fileNumbers = applyEpisodeOrder(episodeOrder, allSeasons, allEpisodes, structureSlug, structures.list, req.Language)
@@ -2803,21 +2968,32 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			}
 			allEpisodes = nil
 		default:
-			// No renumber follows (no explicit order, or a structure
-			// provider whose IDs no episode row carries), so every provider
-			// merges by number.
-			allSeasons, allEpisodes = mergeSeriesByNumber(structures, req.Language)
 			// Providers can number one series differently (TVDB's S2E10
 			// is TMDB's S1E35), and every numbering is stored. Without an
 			// explicit order, the calendar and air dates follow the
 			// provider that numbers the series.
 			if !explicitOrder {
-				preferred, err := s.seriesDefaultStructureProvider(ctx, req.ContentID, episodeChain)
-				if err != nil {
-					return nil, err
-				}
+				preferred := firstRemoteEpisodeProvider(chain)
+				structure.reviseDates = preferred == "" // Local NFOs are the only source.
 				structure.defaultOrder, structure.defaultListing = defaultOrderMarking(structures, preferred)
+				if structures.artworkPlugin(preferred) {
+					// A numbering plugin may have no translations. Only the
+					// canonical write can adopt another provider's listing.
+					fallback := structures.fallbackProvider(chain, seasonChain, episodeChain)
+					_, structure.canonicalFallback = defaultOrderMarking(structures, fallback)
+				}
 			}
+			// No renumber follows (no explicit order, or a structure
+			// provider whose IDs no episode row carries), so every provider
+			// merges by number.
+			if listing := structure.canonicalListing(); listing != nil {
+				structureSlug = listing.provider
+				structure.reviseDates = true
+			}
+			allSeasons, allEpisodes = mergeSeriesByNumber(structures, req.Language, structureSlug)
+		}
+		if structureSlug != "" && s.chainRepo != nil {
+			structure.dateChain = episodeDateChain(chain, structureSlug)
 		}
 		ctx = withEpisodeStructure(ctx, structure)
 	}
@@ -2906,7 +3082,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if result.ContentID != req.ContentID && refreshAttemptCounted(ctx, RefreshTargetItem, req.ContentID) {
 			syncCtx = withCountedRefreshAttempt(ctx, RefreshTargetItem, result.ContentID)
 		}
-		if syncErr := s.syncRefreshDebtForItem(syncCtx, result.ContentID); syncErr != nil {
+		if syncErr := s.syncRefreshedTargetDebt(syncCtx, RefreshTargetItem, result.ContentID); syncErr != nil {
 			slog.WarnContext(ctx, "metadata: failed to sync refresh debt after successful metadata refresh", "component", "metadata",
 				"content_id", result.ContentID,
 				"error", syncErr)
@@ -2921,6 +3097,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 
 func buildMatchDecision(hints *MatchHints, candidates []MatchCandidate, winner *MatchCandidate, matched bool, providerErrors []error) *MatchDecision {
 	decision := &MatchDecision{CandidateCount: len(candidates), Threshold: automaticMatchAcceptanceFloor}
+	scored := rankMatchCandidates(hints, candidates)
 	switch {
 	case matched && winner != nil:
 		decision.Outcome = MatchOutcomeMatched
@@ -2938,22 +3115,14 @@ func buildMatchDecision(hints *MatchHints, candidates []MatchCandidate, winner *
 		// and the fallbacks after selection (episode or title-alias validation)
 		// only accept, so selecting again names the rule that rejected them.
 		// Outcomes a caller reclassifies afterwards drop the rule when bounded.
-		if _, ok, rejection := selectInitialMatch(hints, candidates, nil); !ok {
+		if _, ok, rejection := selectFromScored(hints, scored, nil); !ok {
 			decision.Rejection = rejection.rule
 			decision.RequiredScore = rejection.requiredScore
 		}
 	}
 
-	scored := make([]MatchCandidate, len(candidates))
-	copy(scored, candidates)
-	for i := range scored {
-		annotateCandidateMatch(&scored[i], hints)
-	}
-	sort.SliceStable(scored, func(i, j int) bool { return scored[i].MatchScore > scored[j].MatchScore })
-	if len(scored) > 3 {
-		scored = scored[:3]
-	}
-	for _, candidate := range scored {
+	for _, item := range scored[:min(3, len(scored))] {
+		candidate := item.candidate
 		reasons := append([]string(nil), candidate.MatchReasons...)
 		if matched && winner != nil && sameMatchCandidate(candidate, *winner) {
 			for _, reason := range winner.MatchReasons {
@@ -3005,7 +3174,7 @@ func hasTransientMatchError(errs []error) bool {
 			return true
 		}
 		message := strings.ToLower(err.Error())
-		for _, marker := range []string{"timeout", "deadline exceeded", "connection reset", "connection refused", "temporarily unavailable", "unavailable", "rate limit", "too many requests", "http 429", "http 500", "http 502", "http 503", "http 504"} {
+		for _, marker := range []string{"timeout", "deadline exceeded", "connection reset", "connection refused", "temporarily unavailable", "unavailable", "rate limit", "too many requests", "http 429", "http 500", "http 502", "http 503", "http 504", "server error 5"} {
 			if strings.Contains(message, marker) {
 				return true
 			}
@@ -3059,6 +3228,11 @@ func mergePreferredTitleMetadata(accumulator, result *MetadataResult, language, 
 		return
 	}
 	if attributeAliases {
+		for _, localized := range result.LocalizedTitles {
+			localized.Provider = provider
+			accumulator.LocalizedTitles = append(accumulator.LocalizedTitles, localized)
+		}
+		accumulator.LocalizedDescriptions = append(accumulator.LocalizedDescriptions, result.LocalizedDescriptions...)
 		if accumulator.titleAliasProviders == nil {
 			accumulator.titleAliasProviders = make(map[string]bool)
 		}
@@ -3122,6 +3296,28 @@ func (s *MetadataService) persistItemAliases(ctx context.Context, contentID, lan
 		}
 		byProvider[provider] = append(byProvider[provider], models.MediaItemAlias{
 			ContentID: contentID, Title: alias.Title, Language: alias.Language, Kind: alias.Kind, Provider: provider,
+		})
+	}
+	// A viewer searches for the title they see. Search matches the text alone,
+	// so a title that several languages share is listed once.
+	saved := s.savedLanguages.Load()
+	shown := make(map[string]struct{})
+	for tag, title := range localizedText(result.LocalizedTitles, "", saved.regions()) {
+		if saved.has(tag) {
+			shown[title] = struct{}{}
+		}
+	}
+	for _, localized := range result.LocalizedTitles {
+		if _, ok := shown[strings.TrimSpace(localized.Title)]; !ok {
+			continue
+		}
+		if slices.ContainsFunc(byProvider[localized.Provider], func(listed models.MediaItemAlias) bool {
+			return strings.EqualFold(listed.Title, localized.Title)
+		}) {
+			continue
+		}
+		byProvider[localized.Provider] = append(byProvider[localized.Provider], models.MediaItemAlias{
+			ContentID: contentID, Title: localized.Title, Language: localized.Language, Kind: titleAliasKindLocalized, Provider: localized.Provider,
 		})
 	}
 	for provider, complete := range result.titleAliasProviders {
@@ -3203,6 +3399,7 @@ func (s *MetadataService) mergeAndPersist(
 
 	isNew := req.ContentID == "" && req.Mode == ModeInitialMatch
 	contentID := req.ContentID
+	mergedIntoExisting := false
 	var existingItem *models.MediaItem
 	// Rebinding, canonicalizing and re-anchoring each commit the item's new
 	// ID before the rest of the write. A later failure reports that ID with
@@ -3218,6 +3415,7 @@ func (s *MetadataService) mergeAndPersist(
 		unlockDedup := s.lockDedupKey(dedupKeyFromProviderIDs(contentType, accumulator.ProviderIDs))
 		existing, _ := s.findExistingByProviderIDs(ctx, accumulator.ProviderIDs, contentType, contentID)
 		if existing != nil && isConfirmedOwnershipStatus(existing.Status) {
+			mergedIntoExisting = true
 			contentID = existing.ContentID
 			isNew = false
 			existingItem = existing
@@ -3290,11 +3488,12 @@ func (s *MetadataService) mergeAndPersist(
 	// Identity repairs (rebinding, local-ID promotion) belong to matching and
 	// refreshes, never to an enrichment write.
 	if !req.writesFieldsOnly() && !isNew && contentID != "" && existingItem != nil && (isProvisionalOwnershipStatus(existingItem.Status) || len(durableIDs) == 0) {
-		reboundTo, err := s.rebindItemByProviderIDsLocked(ctx, contentID, accumulator.ProviderIDs, contentType, len(durableIDs) == 0, req.Mode == ModeIdentify)
+		reboundTo, err := s.rebindItemByProviderIDsLocked(ctx, contentID, accumulator.ProviderIDs, contentType, req.Mode == ModeIdentify)
 		if err != nil {
 			return nil, err
 		}
 		if reboundTo != "" {
+			mergedIntoExisting = true
 			contentID = reboundTo
 			if err := fence.enter(ctx, contentID); err != nil {
 				return nil, err
@@ -3331,6 +3530,7 @@ func (s *MetadataService) mergeAndPersist(
 			if err := fence.enter(ctx, contentID); err != nil {
 				return nil, err
 			}
+			mergedIntoExisting = mergedIntoExisting || !renamed
 			replacesShow = replacesShow && renamed
 			resetsRow = resetsRow && renamed
 			rebuildsRow = rebuildsRow && renamed
@@ -3367,6 +3567,7 @@ func (s *MetadataService) mergeAndPersist(
 			if err := fence.enter(ctx, contentID); err != nil {
 				return nil, err
 			}
+			mergedIntoExisting = mergedIntoExisting || !renamed
 			replacesShow = replacesShow && renamed
 			resetsRow = resetsRow && renamed
 			rebuildsRow = rebuildsRow && renamed
@@ -3453,8 +3654,12 @@ func (s *MetadataService) mergeAndPersist(
 		if corrected || resetsRow || rebuildsRow {
 			req.fallback.ignoreStoredText()
 		}
+		keepsText := fallbackPolicyFor(req.Mode).keepStored && !corrected && !resetsRow && !rebuildsRow
 		req.fallback.applyToItem(accumulator, req.Language, existingItem, keepStoredTitle)
 		req.fallback.applyToChildren(seasons, episodes, req.Language, contentID)
+		if keepsText {
+			s.markOriginalText(seasons, episodes, req.Language)
+		}
 	case fallbackLanguage != "":
 		// Text a provider marked as another language is no translation: the
 		// localization row stays empty and falls back to the base row. With
@@ -3467,20 +3672,29 @@ func (s *MetadataService) mergeAndPersist(
 		dropForeignText(&accumulator.Tagline, &accumulator.taglineLanguage, req.Language)
 		dropForeignChildText(seasons, episodes, req.Language)
 	}
-	// Whether the providers listed any people, before the merge below folds
-	// the stored item into the accumulator.
+	// Whether the providers listed any people, and the titles they sent, before
+	// the merge below folds the stored item into the accumulator.
 	providersListPeople := len(accumulator.People) > 0
+	// The original title is its language's, for want of a localized one.
+	providerTitles := append(slices.Clip(accumulator.LocalizedTitles),
+		TitleAlias{Title: accumulator.OriginalTitle, Language: accumulator.OriginalLanguage})
+	providerDescriptions := accumulator.LocalizedDescriptions
+	if s.savedLanguages.Load().none() {
+		providerTitles, providerDescriptions = nil, nil
+	}
 	// The merge below replaces accumulator with the stored item, whose text is
 	// in the canonical language; a non-canonical write keeps the text it
 	// fetched in req.Language for the localization row.
 	var fetchedText *MetadataResult
 	if !isCanonicalWrite {
 		fetchedText = &MetadataResult{
-			Title:           accumulator.Title,
-			SortTitle:       accumulator.SortTitle,
-			Overview:        accumulator.Overview,
-			Tagline:         accumulator.Tagline,
-			TitleIsFallback: accumulator.TitleIsFallback,
+			Title:            accumulator.Title,
+			SortTitle:        accumulator.SortTitle,
+			Overview:         accumulator.Overview,
+			Tagline:          accumulator.Tagline,
+			TitleIsFallback:  accumulator.TitleIsFallback,
+			OverviewLanguage: accumulator.OverviewLanguage,
+			taglineLanguage:  accumulator.taglineLanguage,
 		}
 	}
 
@@ -3575,6 +3789,7 @@ func (s *MetadataService) mergeAndPersist(
 	item := metadataResultToItem(accumulator, contentType)
 	carryItemOnlyArtwork(item, storedArtwork)
 	item.DefaultMetadataLanguage = canonicalLanguage
+	labelItemText(item)
 	item.MatchedAt = &now
 	item.LastRefreshed = &now
 	item.RefreshFailures = 0
@@ -3708,7 +3923,8 @@ func (s *MetadataService) mergeAndPersist(
 	// A book's work ids came from the match a reset or a correction replaces.
 	// corrected compares only TMDB, TVDB and IMDb ids, which books lack, so an
 	// Identify of a book, the admin naming the book, counts as one too; the
-	// answers it fetches supply the claims again.
+	// answers it fetches supply the claims again. Ids read from the book's own
+	// files are not the match's and stay (DeleteWorkClaimsTx).
 	clearsWorkClaims := resetsRow || corrected || (req.Mode == ModeIdentify && bookid.HasWorkIDs(item.Type))
 	// A correction empties what it keeps outside the item row. The credits go
 	// before the new identity is stored: afterwards a retry is no correction,
@@ -3720,7 +3936,7 @@ func (s *MetadataService) mergeAndPersist(
 		if err := s.clearUnlistedCredits(ctx, contentID, item, mergeLocked); err != nil {
 			return nil, err
 		}
-		clearLocalizations = &localizationClear{keepTitle: isFieldLocked(locked, FieldName), keepText: isFieldLocked(locked, FieldOverview)}
+		clearLocalizations = &localizationClear{keepText: isFieldLocked(locked, FieldOverview)}
 	}
 	// A non-canonical write puts the text in localization rows, so the base row
 	// does not show what the match read from the files: it records nothing.
@@ -3738,6 +3954,8 @@ func (s *MetadataService) mergeAndPersist(
 		contentType,
 		itemWriteSteps{
 			sidecar:            sidecarRecord,
+			movieFileID:        req.movieFileID,
+			fieldsOnly:         req.writesFieldsOnly(),
 			identityChosen:     req.Mode == ModeIdentify,
 			clearLocalizations: clearLocalizations,
 			clearChildEdits:    replacesShow,
@@ -3745,6 +3963,7 @@ func (s *MetadataService) mergeAndPersist(
 			clearCredits:       (resetsRow || rebuildsRow) && creditsUnlisted(item, mergeLocked),
 			clearWorkClaims:    clearsWorkClaims,
 			workClaims:         accumulator.WorkClaims,
+			preserveArtwork:    !handleArtwork,
 			rebound: func(ctx context.Context, reboundID string) error {
 				if !handleArtwork || !fence.eligible {
 					return nil
@@ -3779,6 +3998,21 @@ func (s *MetadataService) mergeAndPersist(
 			contentID = persistedContentID
 		}
 		return nil, err
+	}
+	// A merge (including conflict recovery during persistence) can change
+	// which library leads the survivor's chain. Only a full refresh of that
+	// series can choose its fallback. A plain ID rename keeps the same chain.
+	// Recovery can also leave the fallback provider's ID with another title,
+	// whose episodes the listing then holds.
+	if structure := episodeStructureOf(ctx); structure.orderRead {
+		// The incoming library may number the survivor's episodes differently.
+		fallback := structure.canonicalFallback
+		if mergedIntoExisting || persistedContentID != contentID ||
+			(fallback != nil && accumulator.ProviderIDs[fallback.provider] == "") {
+			structure.reviseDates = false
+			structure.canonicalFallback = nil
+		}
+		ctx = withEpisodeStructure(ctx, structure)
 	}
 	contentID = persistedContentID
 	item.ContentID = contentID
@@ -3829,9 +4063,46 @@ func (s *MetadataService) mergeAndPersist(
 		copiesOf := accumulator
 		if localMetadataUnreadableLevels(ctx)&localArtworkItem != 0 {
 			copiesOf = nil
+		} else if existingLoc != nil && !req.enrichmentOnly {
+			// Stored text that is what the providers send is there because a
+			// refresh in another language filled it in (persistLocalizedTitles,
+			// persistLocalizedDescriptions). This library's own, which an NFO
+			// can supply, replaces it. Any other text came from a library in
+			// this language and follows the merge mode.
+			regions := s.savedLanguages.Load().regions()
+			filledIn := func(stored, fetched string, sent map[string]string) bool {
+				return stored != "" && strings.TrimSpace(fetched) != "" && sent[existingLoc.Language] == stored
+			}
+			if !fetchedText.TitleIsFallback && filledIn(existingLoc.Title, fetchedText.Title, localizedText(providerTitles, canonicalLanguage, regions)) {
+				existingLoc.Title, existingLoc.SortTitle = "", ""
+			}
+			if existingLoc.OverviewSource == models.LocalizationSourceProvider &&
+				filledIn(existingLoc.Overview, fetchedText.Overview, localizedOverviews(providerDescriptions, canonicalLanguage, regions)) {
+				existingLoc.Overview = ""
+			}
+			if existingLoc.TaglineSource == models.LocalizationSourceProvider &&
+				filledIn(existingLoc.Tagline, fetchedText.Tagline, localizedTaglines(providerDescriptions, canonicalLanguage, regions)) {
+				existingLoc.Tagline = ""
+			}
+		}
+		text := localizedItemText(fetchedText, accumulator, locked)
+		if existingLoc != nil {
+			// Provider text takes the place of an AI translation in either merge
+			// mode. The repository keeps the translation when the field goes out
+			// empty (dropAIText): with nothing fetched, for a locked field, whose
+			// text is the canonical one, and for text in another language.
+			dropAIText(&existingLoc.Overview, existingLoc.OverviewSource)
+			dropAIText(&existingLoc.Tagline, existingLoc.TaglineSource)
+			overviewLocked := isFieldLocked(locked, FieldOverview)
+			if overviewLocked || isForeignText(fetchedText.Overview, fetchedText.OverviewLanguage, req.Language) {
+				dropAIText(&text.Overview, existingLoc.OverviewSource)
+			}
+			if overviewLocked || isForeignText(fetchedText.Tagline, fetchedText.taglineLanguage, req.Language) {
+				dropAIText(&text.Tagline, existingLoc.TaglineSource)
+			}
 		}
 		loc := buildItemLocalizationRecord(
-			existingLoc, contentID, req.Language, contentType, localizedItemText(fetchedText, accumulator, locked), copiesOf,
+			existingLoc, contentID, req.Language, contentType, text, copiesOf,
 			images, mergeMode, req.Language, fallbackLanguage,
 			isFieldLocked(locked, FieldName),
 			keepStored, req.Mode == ModeIdentify,
@@ -3847,6 +4118,22 @@ func (s *MetadataService) mergeAndPersist(
 		} else {
 			slog.InfoContext(ctx, "metadata: skipped a localization fetched under provider IDs the item no longer holds", "component", "metadata",
 				"content_id", contentID, "language", req.Language)
+		}
+	}
+
+	if s.itemLocalizationRepo != nil && (contentType == matchContentTypeMovie || contentType == matchContentTypeSeries) {
+		// A local re-apply asks no provider, so an NFO's original title doesn't
+		// replace what they sent.
+		replace := mergeMode == MergeReplaceUnlocked && !req.localReapply
+		if err := s.persistLocalizedTitles(ctx, item, providerTitles, req.Language, replace); err != nil {
+			// The item is stored by now, and its people and library membership
+			// come next. The next refresh tries the titles again.
+			slog.WarnContext(ctx, "metadata: storing localized titles failed", "component", "metadata",
+				"content_id", contentID, "error", err)
+		}
+		if err := s.persistLocalizedDescriptions(ctx, item, providerDescriptions, req.Language, replace); err != nil {
+			slog.WarnContext(ctx, "metadata: storing localized descriptions failed", "component", "metadata",
+				"content_id", contentID, "error", err)
 		}
 	}
 
@@ -3951,7 +4238,7 @@ func (s *MetadataService) mergeAndPersist(
 	if req.Mode == ModeInitialMatch && req.FolderID != "" {
 		folderID := 0
 		fmt.Sscanf(req.FolderID, "%d", &folderID)
-		if err := s.upsertLibraryMembershipIfMatched(ctx, contentID, item.Status, folderID); err != nil {
+		if err := s.upsertLibraryMembershipIfMatched(ctx, contentID, item.Status, folderID, req.movieFileID); err != nil {
 			s.logLibraryMembershipError("ensuring matched library membership", contentID, folderID, err)
 		}
 	}
@@ -3993,9 +4280,9 @@ func (s *MetadataService) mergeAndPersist(
 }
 
 // localizationClear is the itemWriteSteps step that empties a corrected
-// item's localized text and artwork; keepTitle and keepText hold the fields an
-// admin locked.
-type localizationClear struct{ keepTitle, keepText bool }
+// item's localized text and artwork; keepText holds the descriptions an admin
+// locked.
+type localizationClear struct{ keepText bool }
 
 // creditsUnlisted reports whether the merged item lists no credits and a lock
 // holds neither group, so the stored credits have to go.
@@ -4024,6 +4311,8 @@ func (s *MetadataService) clearUnlistedCredits(ctx context.Context, contentID st
 // providers no longer list, a reset, an identity correction or a book's
 // Identify dropping its work ids, and the work ids the providers' answers claim.
 type itemWriteSteps struct {
+	movieFileID int
+	fieldsOnly  bool
 	// sidecar, when set, stores the sidecar record of the files an initial match
 	// read, in the transaction that moves the item to matched, when the row was
 	// absent or a skeleton (writeItemWithMatchRecord).
@@ -4037,6 +4326,10 @@ type itemWriteSteps struct {
 	clearCredits       bool
 	clearWorkClaims    bool
 	workClaims         []bookid.WorkClaims
+	// preserveArtwork leaves an existing row's artwork as stored, for a write
+	// that skipped the artwork pass. A retry on another row keeps it too: that
+	// row's artwork is its own.
+	preserveArtwork bool
 	// rebound, when set, runs after conflict recovery moved the write to
 	// another row and before it is retried there, so the artwork the retry
 	// stores is chosen for that row (see artworkFence).
@@ -4081,7 +4374,7 @@ func (s *MetadataService) persistItemAndProviderIDs(
 	// Without a transaction the clear goes first: if it fails, the identity
 	// stays as it was and a retry is still a correction that clears.
 	if lc := steps.clearLocalizations; lc != nil && s.itemLocalizationRepo != nil {
-		if err := s.itemLocalizationRepo.ClearMatchText(ctx, item.ContentID, lc.keepTitle, lc.keepText); err != nil {
+		if err := s.itemLocalizationRepo.ClearMatchText(ctx, item.ContentID, lc.keepText); err != nil {
 			return "", err
 		}
 	}
@@ -4188,8 +4481,22 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
+	if err := guardMovieMatch(ctx, tx, steps.movieFileID); err != nil {
+		return err
+	}
 	if err := catalog.GuardMetadataCurationItems(ctx, tx, item.ContentID); err != nil {
 		return err
+	}
+	// A conversion to an extra may have removed the movie since the merge
+	// read it. Hold the existing row through the fields-only upsert.
+	if steps.fieldsOnly {
+		tag, err := tx.Exec(ctx, "SELECT 1 FROM media_items WHERE content_id=$1 FOR UPDATE", item.ContentID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return catalog.ErrItemNotFound
+		}
 	}
 	// A Reset to Provider drops the stored locks before the upsert, whose
 	// artwork columns read them, and commits or fails with the reset's values.
@@ -4199,7 +4506,12 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 		}
 	}
 
-	upsertItem := func() error { return itemRepo.UpsertTx(ctx, tx, item) }
+	upsertItem := func() error {
+		if steps.preserveArtwork {
+			return itemRepo.UpsertPreservingArtworkTx(ctx, tx, item)
+		}
+		return itemRepo.UpsertTx(ctx, tx, item)
+	}
 	recorded := false
 	if steps.sidecar != nil {
 		recorded, err = writeItemWithMatchRecord(ctx, tx, steps.sidecar.itemRecord(item.ContentID), upsertItem)
@@ -4240,7 +4552,7 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 		}
 	}
 	if lc := steps.clearLocalizations; lc != nil {
-		if err := catalog.ClearLocalizedMatchTx(ctx, tx, item.ContentID, lc.keepTitle, lc.keepText); err != nil {
+		if err := catalog.ClearLocalizedMatchTx(ctx, tx, item.ContentID, lc.keepText); err != nil {
 			return err
 		}
 	}
@@ -4329,7 +4641,10 @@ func (s *MetadataService) refreshItem(ctx context.Context, req ProcessRequest, i
 			// its own: another worker may hold its claim, and its reasons and
 			// schedule aren't this refresh's to rewrite. The debt this refresh
 			// was working off belongs to the ID it started from.
-			if incErr := s.itemRepo.IncrementRefreshFailure(ctx, result.ContentID); incErr != nil && !errors.Is(incErr, catalog.ErrItemNotFound) {
+			recordCtx, cancel, _ := refreshFailureContext(ctx, err)
+			incErr := s.itemRepo.IncrementRefreshFailure(recordCtx, result.ContentID)
+			cancel()
+			if incErr != nil && !errors.Is(incErr, catalog.ErrItemNotFound) {
 				slog.WarnContext(ctx, "metadata: failed to record refresh failure", "component", "metadata",
 					"content_id", result.ContentID,
 					"error", incErr)
@@ -4359,27 +4674,6 @@ func (s *MetadataService) refreshItem(ctx context.Context, req ProcessRequest, i
 		return ErrMetadataNotFound
 	}
 	return nil
-}
-
-// RefreshScheduledItem re-fetches metadata for a single content item using the
-// background refresh merge policy.
-func (s *MetadataService) RefreshScheduledItem(ctx context.Context, contentID string) error {
-	return s.RefreshScheduledTarget(ctx, RefreshTargetItem, contentID)
-}
-
-// RefreshScheduledTarget re-fetches metadata for a queued item, season, or
-// episode target using the background refresh merge policy. The caller must
-// have claimed the target's debt row: the claim counted this attempt, so a
-// target that reaches its terminal attempts here reports it.
-//
-// A queued item may be the durable recovery for a viewer's trailer request
-// whose process died mid-refresh (see RequestTrailersRefresh). That request
-// consumed a week-long cooldown slot and took its release hook down with the
-// process, so this path adopts both: it carries the same failure semantics, and
-// a recovery that fails hands the slot back instead of leaving the viewer
-// blocked for a week over trailers nobody ever stored.
-func (s *MetadataService) RefreshScheduledTarget(ctx context.Context, targetType, contentID string) error {
-	return s.RefreshScheduledTargetForLibrary(ctx, targetType, contentID, 0, "")
 }
 
 // RefreshScheduledTargetForLibrary keeps a saved match on the provider chain
@@ -4502,6 +4796,11 @@ func (s *MetadataService) refreshTarget(ctx context.Context, targetType, content
 		return s.refreshItemTarget(ctx, contentID, folderID, mode, incrementDebtAttempt, reset)
 	case RefreshTargetSeason:
 		seriesID, err := s.refreshSeasonTarget(ctx, contentID, folderID, mode, reset)
+		if errors.Is(err, errSeasonListUnread) && mode != ModeScheduledRefresh {
+			// A manual refresh is done with what the other providers sent, but a
+			// season queued for this list stays queued.
+			return nil
+		}
 		if err != nil {
 			s.recordRefreshTargetFailure(ctx, targetType, contentID, err, incrementDebtAttempt)
 			return err
@@ -5029,7 +5328,7 @@ type onDemandRefreshHooks struct {
 func (s *MetadataService) runOnDemandMetadataRefresh(targetType, contentID string, hooks onDemandRefreshHooks) {
 	go func() {
 		defer s.releaseOnDemandMetadataRefresh(targetType, contentID)
-		ctx, cancel := context.WithTimeout(context.Background(), metadataOnDemandRefreshTimeout)
+		ctx, cancel := WithRefreshTimeLimit(context.Background(), metadataOnDemandRefreshTimeout)
 		defer cancel()
 		if hooks.decorateContext != nil {
 			ctx = hooks.decorateContext(ctx)
@@ -5096,23 +5395,80 @@ func refreshTargetKey(targetType, contentID string) string {
 	return targetType + ":" + contentID
 }
 
+// errRefreshTimeLimit is the cause of a context that reached the limit set by
+// WithRefreshTimeLimit. It wraps DeadlineExceeded because an HTTP client can
+// return the cause as its error.
+var errRefreshTimeLimit = fmt.Errorf("metadata refresh time limit reached: %w", context.DeadlineExceeded)
+
+// WithRefreshTimeLimit bounds the refresh of one target. A refresh that reaches
+// this limit, as one does when a provider hangs, is recorded as a failure. One
+// stopped from outside is not: a canceled task, a server shutdown, lost claims,
+// or a limit on the whole job, which also ends the refreshes of targets the job
+// never got to.
+func WithRefreshTimeLimit(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeoutCause(ctx, limit, errRefreshTimeLimit)
+}
+
+// refreshTimedOut reports that the refresh on ctx reached its own time limit.
+func refreshTimedOut(ctx context.Context) bool {
+	return errors.Is(context.Cause(ctx), errRefreshTimeLimit)
+}
+
+// refreshFailureContext returns the context and the error to record a refresh's
+// failure with. A refresh that timed out has no usable context left, so its
+// failure gets a detached one with a short limit. Its error names the time
+// limit, because the refresh can end with another one: a provider that hangs
+// can look like one that found nothing.
+func refreshFailureContext(ctx context.Context, refreshErr error) (context.Context, context.CancelFunc, error) {
+	if !refreshTimedOut(ctx) {
+		return ctx, func() {}, refreshErr
+	}
+	if !errors.Is(refreshErr, errRefreshTimeLimit) {
+		refreshErr = fmt.Errorf("%w: %w", errRefreshTimeLimit, refreshErr)
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), refreshFailureRecordTimeout)
+	return ctx, cancel, refreshErr
+}
+
+// nextRefreshAtAfterFailure is nextRefreshAtForDebt for a refresh that failed
+// with refreshErr. A timeout says the provider or the server was busy, not that
+// the target has nothing to find, so its wait stops at refreshTimeoutRetryDelay
+// however many attempts the row has.
+func nextRefreshAtAfterFailure(refreshErr error, reasonMask int64, attemptCount int, now time.Time) time.Time {
+	next := nextRefreshAtForDebt(reasonMask, attemptCount, now)
+	if limit := now.Add(refreshTimeoutRetryDelay); errors.Is(refreshErr, errRefreshTimeLimit) && next.After(limit) {
+		return limit
+	}
+	return next
+}
+
 // refreshFailureLeavesNoDebt reports a refresh error that must not become
-// refresh debt. A canceled refresh is not a failure. A curation-scope refusal
-// means a delegated curator's refresh would have merged onto an item outside
-// their libraries: debt is retried as automatic work with no curator scope, so
-// recording it would let the retry perform that merge.
-func refreshFailureLeavesNoDebt(err error) bool {
-	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
-		errors.Is(err, access.ErrMetadataCurationScope)
+// refresh debt. A refresh stopped from outside is not a failure, but one that
+// reached its own time limit is: left unrecorded, its row stays due and is
+// claimed again once its lease ends.
+// A curation-scope refusal means a delegated curator's refresh would have
+// merged onto an item outside their libraries: debt is retried as automatic
+// work with no curator scope, so recording it would let the retry perform that
+// merge.
+func refreshFailureLeavesNoDebt(ctx context.Context, err error) bool {
+	if errors.Is(err, access.ErrMetadataCurationScope) {
+		return true
+	}
+	if refreshTimedOut(ctx) {
+		return false
+	}
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
 func (s *MetadataService) recordRefreshFailure(ctx context.Context, contentID string, refreshErr error, incrementDebtAttempt bool) {
 	if s == nil || s.itemRepo == nil || strings.TrimSpace(contentID) == "" || refreshErr == nil {
 		return
 	}
-	if refreshFailureLeavesNoDebt(refreshErr) {
+	if refreshFailureLeavesNoDebt(ctx, refreshErr) {
 		return
 	}
+	ctx, cancel, refreshErr := refreshFailureContext(ctx, refreshErr)
+	defer cancel()
 	if err := s.itemRepo.IncrementRefreshFailure(ctx, contentID); err != nil && !errors.Is(err, catalog.ErrItemNotFound) {
 		slog.WarnContext(ctx, "metadata: failed to record refresh failure", "component", "metadata",
 			"content_id", contentID,
@@ -5136,9 +5492,11 @@ func (s *MetadataService) recordRefreshTargetFailure(ctx context.Context, target
 	if s == nil || s.refreshDebtRepo == nil || strings.TrimSpace(contentID) == "" || refreshErr == nil {
 		return
 	}
-	if refreshFailureLeavesNoDebt(refreshErr) {
+	if refreshFailureLeavesNoDebt(ctx, refreshErr) {
 		return
 	}
+	ctx, cancel, refreshErr := refreshFailureContext(ctx, refreshErr)
+	defer cancel()
 	if err := s.syncRefreshDebtTargetFailure(ctx, targetType, contentID, refreshErr, incrementDebtAttempt); err != nil {
 		slog.WarnContext(ctx, "metadata: failed to sync refresh debt after target refresh failure", "component", "metadata",
 			"target_type", targetType,
@@ -5299,7 +5657,7 @@ func (s *MetadataService) syncRefreshDebtForEpisode(ctx context.Context, episode
 		episodeID,
 		effectiveRefreshDebtPriority(reasonMask, attemptCount),
 		reasonMask,
-		nextRefreshAtForEpisodeDebt(reasonMask, attemptCount, now, episode),
+		nextRefreshAtForEpisode(reasonMask, attemptCount, now, episode),
 	)
 }
 
@@ -5360,7 +5718,7 @@ func (s *MetadataService) syncRefreshDebtFailure(ctx context.Context, contentID 
 		contentID,
 		effectiveRefreshDebtPriority(reasonMask, attemptCount),
 		reasonMask,
-		nextRefreshAtForDebt(reasonMask, attemptCount, now),
+		nextRefreshAtAfterFailure(refreshErr, reasonMask, attemptCount, now),
 		attemptCount,
 		refreshErr.Error(),
 	)
@@ -5392,7 +5750,7 @@ func (s *MetadataService) syncRefreshDebtTargetFailure(ctx context.Context, targ
 		contentID,
 		effectiveRefreshDebtPriority(reasonMask, attemptCount),
 		reasonMask,
-		nextRefreshAtForDebt(reasonMask, attemptCount, now),
+		nextRefreshAtAfterFailure(refreshErr, reasonMask, attemptCount, now),
 		attemptCount,
 		refreshErr.Error(),
 	)
@@ -5480,7 +5838,7 @@ func (s *MetadataService) refreshSeasonTarget(ctx context.Context, seasonID stri
 	}
 	var seasonReset *childReset
 	if reset {
-		seasonReset = &childReset{contentID: season.ContentID}
+		seasonReset = &childReset{contentID: season.ContentID, language: season.DefaultMetadataLanguage}
 	}
 	return season.SeriesID, s.refreshSeriesChildTarget(ctx, season.SeriesID, season.SeasonNumber, 0, folderID, mode, seasonReset)
 }
@@ -5496,9 +5854,20 @@ func (s *MetadataService) refreshEpisodeTarget(ctx context.Context, episodeID st
 	}
 	var episodeReset *childReset
 	if reset {
-		episodeReset = &childReset{episode: true, contentID: episode.ContentID}
+		episodeReset = &childReset{episode: true, contentID: episode.ContentID, language: episode.DefaultMetadataLanguage}
 	}
 	return episode.SeriesID, s.refreshSeriesChildTarget(ctx, episode.SeriesID, episode.SeasonNumber, episode.EpisodeNumber, folderID, mode, episodeReset)
+}
+
+// targetAnswer is what the providers sent in one language for the season or
+// episode a refresh is for.
+type targetAnswer struct {
+	providerIDs     map[string]string
+	seasons         []SeasonResult
+	seasonsComplete bool
+	episodes        []EpisodeResult
+	structures      *providerStructures
+	searched        localArtworkLevel
 }
 
 func (s *MetadataService) refreshSeriesChildTarget(
@@ -5572,8 +5941,8 @@ func (s *MetadataService) refreshSeriesChildTarget(
 			s.syncSeriesEpisodeStateOrDefer(syncCtx, seriesID)
 		}
 	}()
-	// Listing the series' files once serves both the sidecar context and the
-	// local identity check.
+	// Listing the series' files once serves the sidecar context, the local
+	// identity check and every language's provider search.
 	localCtx := s.localProviderContextForContent(ctx, seriesID, folderID)
 	childCtx, err := s.seriesChildLocalContextForContent(ctx, seriesID, folderID, localCtx)
 	if err != nil {
@@ -5587,8 +5956,12 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	// child write when they are held by more than one library.
 	ctx = withChildArtworkViews(ctx, folderID)
 	// A series without an explicit order lists only its numbering
-	// provider's episodes; a failed lookup only skips that marking.
+	// provider's episodes. A refresh also needs that provider to notice new
+	// episodes and an unread list; a Reset to Provider only skips the marking.
 	scoped, err := s.scopedDefaultOrderFor(ctx, seriesID, folderID)
+	if err != nil && reset == nil {
+		return err
+	}
 	if err != nil {
 		slog.WarnContext(ctx, "metadata: resolving the default-order listing failed", "component", "metadata",
 			"series_id", seriesID, "error", err)
@@ -5596,9 +5969,45 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	// A Reset to Provider empties its target row once, after the providers
 	// answered, and in the series' own language when the refresh fetches it.
 	seriesLanguage := strings.TrimSpace(series.DefaultMetadataLanguage)
-	resetLanguageListed := seriesLanguage == "" || slices.ContainsFunc(languages, func(l string) bool { return strings.EqualFold(l, seriesLanguage) })
+	seriesLanguageListed := seriesLanguage == "" || slices.ContainsFunc(languages, func(l string) bool { return strings.EqualFold(l, seriesLanguage) })
+	if reset != nil {
+		// Its lookups come first, so one that fails leaves the row as it was.
+		slices.SortStableFunc(languages, func(a, b string) int {
+			switch isA, isB := strings.EqualFold(a, seriesLanguage), strings.EqualFold(b, seriesLanguage); {
+			case isA == isB:
+				return 0
+			case isA:
+				return -1
+			}
+			return 1
+		})
+	}
+	fetchTarget := func(language string, strict bool) (*targetAnswer, error) {
+		var answer targetAnswer
+		var err error
+		if answer.providerIDs, err = s.resolveSeriesRefreshProviderIDs(ctx, series, folderID, language, localCtx, skipLocal, strict); err != nil {
+			return nil, err
+		}
+		var seasonSearched, episodeSearched localArtworkLevel
+		if answer.seasons, seasonSearched, answer.seasonsComplete, err = s.fetchTargetSeasonResults(ctx, answer.providerIDs, folderID, language, seasonNumber, childCtx, skipLocal, strict); err != nil {
+			return nil, err
+		}
+		if answer.episodes, answer.structures, episodeSearched, err = s.fetchTargetEpisodeResults(ctx, answer.providerIDs, folderID, language, seasonNumber, episodeNumber, childCtx, skipLocal, strict); err != nil {
+			return nil, err
+		}
+		answer.searched = seasonSearched | episodeSearched
+		return &answer, nil
+	}
+	// ownAnswer is the answer in the language of the reset row's text, when an
+	// earlier pass had to ask for it.
+	var ownAnswer *targetAnswer
 	resetApplied := false
-	for _, language := range languages {
+	seasonQueued := false
+	// listUnread reports that the provider that numbers the series failed or
+	// isn't in this library's chain. Its answer in the series' own language
+	// counts, when the refresh asks for that.
+	listUnread := false
+	for i, language := range languages {
 		canonicalLanguage := strings.TrimSpace(series.DefaultMetadataLanguage)
 		if canonicalLanguage == "" {
 			canonicalLanguage = strings.TrimSpace(language)
@@ -5607,25 +6016,31 @@ func (s *MetadataService) refreshSeriesChildTarget(
 			canonicalLanguage = "en"
 		}
 		canonical := strings.EqualFold(language, canonicalLanguage)
-		// Only the pass that empties the target, or one that writes its base
-		// text, is held to the reset's every-provider-answered rule. Another
-		// language's write keeps the base text and, like any refresh, keeps a
-		// stored value a provider sends empty, so a lookup that fails there
-		// can't empty anything and fails as softly as an ordinary refresh's,
-		// even after the reset committed.
-		strict := reset != nil && (canonical || (!resetApplied && !resetLanguageListed))
+		// Only the pass that empties the target is held to the reset's
+		// every-provider-answered rule: the first one with an answer in the
+		// series' own language or the one the row's text is in. Any later write,
+		// like an ordinary refresh's, keeps a stored value a provider sends
+		// empty, so a lookup that fails there can't empty anything and fails as
+		// softly, even after the reset committed.
+		ownText := reset != nil && ownsBaseText(reset.language, language)
+		resets := reset != nil && !resetApplied && (canonical || ownText || !seriesLanguageListed)
 
-		providerIDs, err := s.resolveSeriesRefreshProviderIDs(ctx, series, folderID, language, skipLocal, strict)
-		if err != nil {
-			return err
+		answer := ownAnswer
+		if answer == nil || !ownText {
+			if answer, err = fetchTarget(language, resets); err != nil {
+				return err
+			}
 		}
-		seasons, seasonSearched, seasonsComplete, err := s.fetchTargetSeasonResults(ctx, providerIDs, folderID, language, seasonNumber, childCtx, skipLocal, strict)
-		if err != nil {
-			return err
+		providerIDs, seasons, episodes := answer.providerIDs, answer.seasons, answer.episodes
+		if scoped.preferred != "" && (canonical || !seriesLanguageListed) && !numberingProviderAnswered(answer.structures, scoped.preferred) {
+			listUnread = true
 		}
-		episodes, episodeStructures, episodeSearched, err := s.fetchTargetEpisodeResults(ctx, providerIDs, folderID, language, seasonNumber, episodeNumber, childCtx, skipLocal, strict)
-		if err != nil {
-			return err
+		if episodeNumber > 0 && reset == nil && !seasonQueued {
+			// Before the write: once the episode is complete, nothing would
+			// retry a request that failed.
+			if seasonQueued, err = s.queueSeasonForNewEpisodes(ctx, seriesID, seasonNumber, scoped, answer.structures); err != nil {
+				return err
+			}
 		}
 		if len(seasons) == 0 && len(episodes) == 0 {
 			continue
@@ -5634,24 +6049,40 @@ func (s *MetadataService) refreshSeriesChildTarget(
 			if err := s.fillTargetChildText(ctx, series, providerIDs, folderID, language, seasonNumber, episodeNumber, childCtx, seasons, episodes, mode, mergeMode, reset); err != nil {
 				return err
 			}
+			// A reset has emptied its target by the merge, so this only
+			// protects the other rows of the answer.
+			s.markOriginalText(seasons, episodes, language)
 		} else if s.FallbackLanguage() != "" {
 			// Text a provider marked as another language is no translation.
 			dropForeignChildText(seasons, episodes, language)
 		}
-		if reset != nil && !resetApplied && (canonical || !resetLanguageListed) {
-			if err := reset.apply(ctx, s, !canonical); err != nil {
+		if resets && !ownText && !reset.hasTextIn(seasonNumber, episodeNumber, seasons, episodes) &&
+			slices.ContainsFunc(languages[i+1:], func(l string) bool { return ownsBaseText(reset.language, l) }) {
+			// The pass in the row's own language brings its text back, so that
+			// language has to answer before the row is emptied.
+			if ownAnswer, err = fetchTarget(reset.language, true); err != nil {
+				return err
+			}
+		}
+		if ownText && !canonical && resets {
+			if err := reset.checkLanguage(ctx, s); err != nil {
+				return err
+			}
+		}
+		if resets {
+			if err := reset.apply(ctx, s, !canonical && !ownText); err != nil {
 				return err
 			}
 			resetApplied = true
 		}
 		// A scoped refresh sees part of the series, so it never clears the
 		// seasons it was not asked about, even for Identify.
-		persistCtx := withSeasonBackdropAuthority(ctx, min(seasonBackdropAuthorityFor(mode, seasonsComplete), seasonBackdropsAnswered))
+		persistCtx := withSeasonBackdropAuthority(ctx, min(seasonBackdropAuthorityFor(mode, answer.seasonsComplete), seasonBackdropsAnswered))
 		if s.localArtworkUsable() {
-			persistCtx = withLocalArtworkSearched(persistCtx, seasonSearched|episodeSearched)
+			persistCtx = withLocalArtworkSearched(persistCtx, answer.searched)
 		}
 		if scoped.ok && !canonical {
-			persistCtx = withEpisodeStructure(persistCtx, scoped.localizationStructure(episodeStructures))
+			persistCtx = withEpisodeStructure(persistCtx, scoped.localizationStructure(answer.structures))
 		}
 		_, written, persistErr := s.persistSeasonAndEpisodeRows(persistCtx, series, providerIDs, canonicalLanguage, language, seasons, episodes, mergeMode)
 		if !written {
@@ -5670,7 +6101,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 			return persistErr
 		}
 		if canonical {
-			if err := s.listScoped(ctx, seriesID, scoped, episodeStructures); err != nil {
+			if err := s.listScoped(ctx, seriesID, scoped, answer.structures); err != nil {
 				slog.WarnContext(ctx, "metadata: marking default-order episode listing failed", "component", "metadata",
 					"series_id", seriesID, "season", seasonNumber, "error", err)
 			}
@@ -5679,8 +6110,12 @@ func (s *MetadataService) refreshSeriesChildTarget(
 	if !updated {
 		return ErrMetadataNotFound
 	}
-	// The providers listed nothing in the series' own language but did in
-	// another, whose write leaves the base row alone: the target was not reset.
+	if listUnread && episodeNumber == 0 && reset == nil {
+		return fmt.Errorf("season %d: %w from %s", seasonNumber, errSeasonListUnread, scoped.preferred)
+	}
+	// The providers listed nothing in the series' own language or the row's, but
+	// did in another, whose write leaves the base row alone: the target was not
+	// reset.
 	if reset != nil && !resetApplied {
 		return fmt.Errorf("metadata: reset to provider: the providers have no %s data for this series", seriesLanguage)
 	}
@@ -5689,7 +6124,7 @@ func (s *MetadataService) refreshSeriesChildTarget(
 
 // resolveSeriesRefreshProviderIDs fails a Reset to Provider (reset) when a
 // provider's search didn't answer, as processInternal's search does.
-func (s *MetadataService) resolveSeriesRefreshProviderIDs(ctx context.Context, series *models.MediaItem, folderID int, language string, skipLocal, reset bool) (map[string]string, error) {
+func (s *MetadataService) resolveSeriesRefreshProviderIDs(ctx context.Context, series *models.MediaItem, folderID int, language string, localCtx localProviderContext, skipLocal, reset bool) (map[string]string, error) {
 	accumulatedIDs := make(map[string]string)
 	if series == nil {
 		return accumulatedIDs, nil
@@ -5718,7 +6153,6 @@ func (s *MetadataService) resolveSeriesRefreshProviderIDs(ctx context.Context, s
 		ProviderIDs: accumulatedIDs,
 		Language:    language,
 	}
-	localCtx := s.localProviderContextForContent(ctx, series.ContentID, folderID)
 	searchQuery.FilePath = localCtx.filePath
 	searchQuery.RepresentativeFilePath = localCtx.representativeFilePath
 	searchQuery.ObservedRootPath = localCtx.observedRootPath
@@ -5994,7 +6428,7 @@ func (s *MetadataService) pendingOwnedEpisodeStills(ctx context.Context, seriesI
 			providerContentID = findContentID(series, providerID)
 		}
 		job := episodeStillJobInput(seriesID, providerID, providerContentID, episode)
-		forceCopy := reread && isLocalSidecarSource(job.SourcePath)
+		forceCopy := reread && isLocalImageSourcePath(job.SourcePath)
 		if canCheck && !job.RequeueSucceeded && !forceCopy {
 			cached = append(cached, job)
 			continue
@@ -6054,7 +6488,7 @@ func (s *MetadataService) enqueueImageCacheJobs(ctx context.Context, targetKind,
 	}
 	enqueueCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
-	// An admin's refresh reads the title's local files again, even a copy that
+	// An admin's refresh reads the title's local artwork again, even a copy that
 	// is already running (see EnqueueImageCacheJobInput.Reread). A person's
 	// photo is not part of that request.
 	if ExplicitRereadRequested(ctx) && targetKind != "person" {
@@ -6238,28 +6672,6 @@ func preserveCachedArtwork(providerPath, providerThumbhash, existingCachedPath, 
 	return providerPath, providerThumbhash, providerPath
 }
 
-// resolveImageURLForCache normalizes a stored image path into a downloadable
-// HTTP(S) URL suitable for the image cacher. Returns ok=false if the path is
-// empty, has no scheme, or a plugin-prefixed URL cannot be resolved.
-func (s *MetadataService) resolveImageURLForCache(ctx context.Context, path string) (string, bool) {
-	if path == "" || !strings.Contains(path, "://") {
-		return "", false
-	}
-	if strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") {
-		return path, true
-	}
-	if s.imageResolver == nil {
-		slog.WarnContext(ctx, "metadata: cannot cache plugin image without resolver", "component", "metadata", "url", path)
-		return "", false
-	}
-	resolved := s.imageResolver.ResolveImageURL(ctx, path, "original")
-	if resolved == "" {
-		slog.WarnContext(ctx, "metadata: resolver returned empty URL for image", "component", "metadata", "url", path)
-		return "", false
-	}
-	return resolved, true
-}
-
 type episodeResultKey struct {
 	seasonNumber  int
 	episodeNumber int
@@ -6313,6 +6725,9 @@ func accumulateEpisodeResults(accumulator map[episodeResultKey]*EpisodeResult, e
 		existing := accumulator[key]
 		if existing == nil {
 			cp := episode
+			// Later providers add their IDs; the provider's own answer must
+			// not gain them (artworkOnly).
+			cp.ProviderIDs = maps.Clone(episode.ProviderIDs)
 			accumulator[key] = &cp
 			continue
 		}
@@ -6330,6 +6745,7 @@ func mergeEpisodeInto(existing *EpisodeResult, episode EpisodeResult, language s
 
 	recordEpisodeStillFallback(existing, episode)
 	preferLocalEpisodeStill(existing, &episode)
+	mergeScalar(&existing.refreshAirDate, episode.refreshAirDate, MergeFillEmpty)
 	MergeEpisodeResult(&episode, existing, MergeFillEmpty)
 }
 
@@ -6420,10 +6836,8 @@ func buildItemLocalizationRecord(
 		*loc = *existing
 		loc.ContentID = contentID
 		loc.Language = language
-		// AI text is not dropped here, unlike seasons and episodes: a locked
-		// field passes the canonical value as accumulator, so a dropped field
-		// would fill with canonical text. A nil canonical leaves stored copies
-		// alone.
+		// The caller drops AI text, as a locked field passes the canonical value
+		// as accumulator. A nil canonical leaves stored copies alone.
 		if canonical != nil {
 			clearCanonicalCopy(&loc.Title, canonical.Title)
 			clearCanonicalCopy(&loc.SortTitle, canonical.SortTitle)
@@ -6564,6 +6978,7 @@ func seasonResultFromModel(season *models.Season) SeasonResult {
 		SeasonNumber:     season.SeasonNumber,
 		Title:            season.Title,
 		Overview:         season.Overview,
+		OverviewLanguage: season.OverviewTextLanguage(),
 		PosterPath:       season.PosterPath,
 		PosterSourcePath: season.PosterSourcePath,
 		PosterThumbhash:  season.PosterThumbhash,
@@ -6580,14 +6995,15 @@ func episodeResultFromModel(episode *models.Episode) EpisodeResult {
 	}
 
 	result := EpisodeResult{
-		SeasonNumber:    episode.SeasonNumber,
-		EpisodeNumber:   episode.EpisodeNumber,
-		Title:           episode.Title,
-		Overview:        episode.Overview,
-		Runtime:         episode.Runtime,
-		StillPath:       episode.StillPath,
-		StillSourcePath: episode.StillSourcePath,
-		StillThumbhash:  episode.StillThumbhash,
+		SeasonNumber:     episode.SeasonNumber,
+		EpisodeNumber:    episode.EpisodeNumber,
+		Title:            episode.Title,
+		Overview:         episode.Overview,
+		OverviewLanguage: episode.OverviewTextLanguage(),
+		Runtime:          episode.Runtime,
+		StillPath:        episode.StillPath,
+		StillSourcePath:  episode.StillSourcePath,
+		StillThumbhash:   episode.StillThumbhash,
 		ProviderIDs: map[string]string{
 			"imdb": episode.ImdbID,
 			"tmdb": episode.TmdbID,
@@ -6824,6 +7240,9 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 	seriesID := series.ContentID
 	seasonIDs := make(map[int]string, len(seasons))
 	isCanonicalWrite := strings.EqualFold(canonicalLanguage, language)
+	lendsBase := sync.OnceValue(func() bool {
+		return s.lendsBaseText(ctx, seriesID, canonicalLanguage, language)
+	})
 	// Seasons and episodes that two libraries share take their art from the
 	// selector, read under the series' lock, which this write holds until the
 	// children and their observations are stored. The lock comes before the
@@ -6847,7 +7266,8 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 	// must not hold up a save, and the answer under the lock still decides
 	// whether what they showed is used.
 	childArt.readViews(ctx)
-	orderRead := episodeStructureOf(ctx).orderRead
+	structure := episodeStructureOf(ctx)
+	orderRead := structure.orderRead
 	if isCanonicalWrite && s.dbPool != nil && (orderRead || childArt != nil) {
 		release, err := s.lockEpisodeOrderWrites(ctx, seriesID)
 		if err != nil {
@@ -6972,12 +7392,15 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 	// provider result and wrote, for the records a match stores.
 	var createdChildren seriesChildWrites
 	type preparedEpisodeWrite struct {
-		model    *models.Episode
+		model *models.Episode
+		// provider is the fetched episode, for the localization row's text.
 		provider EpisodeResult
 		// created is true when no stored row was at the episode's numbers.
 		created bool
 		// artworkOnly is set for an episode whose still alone is written.
 		artworkOnly bool
+		// movesDate is true when the write replaces a stored air date.
+		movesDate bool
 	}
 
 	// One targeted read replaces the per-season point lookups without loading
@@ -7066,8 +7489,19 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		}
 		providerSeason := season
 		providerSeason.PosterPath, providerSeason.PosterSourcePath = splitProviderImagePath(season.PosterPath)
-		if existingSeason != nil && isCanonicalWrite {
-			mergedSeason := seasonResultFromModel(existingSeason)
+		fetchedSeason := providerSeason
+		baseLanguage := canonicalLanguage
+		writesBase := isCanonicalWrite
+		mergedSeason := seasonResultFromModel(existingSeason)
+		if existingSeason != nil && !isCanonicalWrite {
+			writesBase = writesBaseText(seasonBaseText(&mergedSeason), seasonBaseText(&providerSeason),
+				existingSeason.DefaultMetadataLanguage, language, existingSeason.LockedFields, lendsBase)
+		}
+		if existingSeason != nil && writesBase {
+			baseLanguage = yieldBaseText(storedSeasonBaseText(&mergedSeason), seasonBaseText(&providerSeason), existingSeason.DefaultMetadataLanguage, language, existingSeason.LockedFields,
+				func(title, overview string) bool {
+					return s.keepSeasonText(ctx, existingSeason.ContentID, existingSeason.DefaultMetadataLanguage, title, overview)
+				})
 			MergeSeasonResult(&providerSeason, &mergedSeason, mergeMode)
 			// preserveCachedArtwork sees the raw provider path so a local
 			// file:// source still routes into *_source_path here.
@@ -7133,8 +7567,9 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			SeriesID:                seriesID,
 			SeasonNumber:            providerSeason.SeasonNumber,
 			Title:                   providerSeason.Title,
-			DefaultMetadataLanguage: canonicalLanguage,
+			DefaultMetadataLanguage: baseLanguage,
 			Overview:                providerSeason.Overview,
+			OverviewLanguage:        storedTextLanguage(providerSeason.Overview, providerSeason.OverviewLanguage, baseLanguage),
 			PosterPath:              providerSeason.PosterPath,
 			PosterSourcePath:        providerSeason.PosterSourcePath,
 			PosterThumbhash:         providerSeason.PosterThumbhash,
@@ -7143,7 +7578,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		switch {
 		case backdropAuthority == seasonBackdropsKept:
 		case mergeMode == MergeFillEmpty:
-			// A fill-empty pass only fills an empty backdrop, as it does text;
+			// A fill-empty pass only fills an empty backdrop;
 			// the repository checks it is still empty when it writes.
 			if season.BackdropPath != "" && (existingSeason == nil || existingSeason.BackdropPath == "") {
 				setProviderSeasonBackdrop(dbSeason, existingSeason, season.BackdropPath, backdropLocked, s.autoCacheImages.Load())
@@ -7159,13 +7594,16 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				dbSeason.PosterSourcePath = existingSeason.PosterSourcePath
 				dbSeason.PosterThumbhash = existingSeason.PosterThumbhash
 			}
-			if !isCanonicalWrite {
+			if !writesBase {
 				dbSeason.Title = existingSeason.Title
-				dbSeason.Overview = existingSeason.Overview
+				dbSeason.Overview, dbSeason.OverviewLanguage = existingSeason.Overview, existingSeason.OverviewLanguage
+				dbSeason.DefaultMetadataLanguage = existingSeason.DefaultMetadataLanguage
+			}
+			if !writesBase || (!isCanonicalWrite && !replaceableArtworkSource(existingSeason.PosterSourcePath)) ||
+				(isCanonicalWrite && keepsLentArtwork(language, baseLanguage, existingSeason.PosterPath, existingSeason.PosterSourcePath, dbSeason.PosterSourcePath)) {
 				dbSeason.PosterPath = existingSeason.PosterPath
 				dbSeason.PosterSourcePath = existingSeason.PosterSourcePath
 				dbSeason.PosterThumbhash = existingSeason.PosterThumbhash
-				dbSeason.DefaultMetadataLanguage = existingSeason.DefaultMetadataLanguage
 			}
 		} else {
 			sid, genErr := deriveSeasonContentID(seriesID, providerSeason.SeasonNumber)
@@ -7175,6 +7613,14 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				return preparedSeasonWrite{}, false
 			}
 			dbSeason.ContentID = sid
+			switch {
+			case isCanonicalWrite:
+			case lendsBase():
+				dbSeason.DefaultMetadataLanguage = language
+				dbSeason.OverviewLanguage = storedTextLanguage(providerSeason.Overview, providerSeason.OverviewLanguage, language)
+			default:
+				clearSeasonBase(dbSeason)
+			}
 		}
 		if providerSeason.AirDate != "" {
 			if t, parseErr := time.Parse("2006-01-02", providerSeason.AirDate); parseErr == nil {
@@ -7185,6 +7631,10 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		// persist a blank title and then be skipped by fallback synthesis.
 		if dbSeason.Title == "" {
 			dbSeason.Title = fallbackSeasonTitle(dbSeason.SeasonNumber)
+		}
+		if !isCanonicalWrite && writesBase {
+			// The localization row takes the fetched values, not the base row's.
+			providerSeason = fetchedSeason
 		}
 		return preparedSeasonWrite{model: dbSeason, provider: providerSeason, created: existingSeason == nil, artworkOnly: season.artworkOnly}, true
 	}
@@ -7459,13 +7909,13 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 						"",
 					)
 					seasonModel.Title = mergedSeason.Title
-					seasonModel.Overview = mergedSeason.Overview
+					seasonModel.Overview, seasonModel.OverviewLanguage = mergedSeason.Overview, existingSeason.OverviewLanguage
 					seasonModel.PosterPath = mergedSeason.PosterPath
 					seasonModel.PosterSourcePath = mergedSeason.PosterSourcePath
 					seasonModel.PosterThumbhash = mergedSeason.PosterThumbhash
 				} else {
 					seasonModel.Title = existingSeason.Title
-					seasonModel.Overview = existingSeason.Overview
+					seasonModel.Overview, seasonModel.OverviewLanguage = existingSeason.Overview, existingSeason.OverviewLanguage
 					seasonModel.PosterPath = existingSeason.PosterPath
 					seasonModel.PosterSourcePath = existingSeason.PosterSourcePath
 					seasonModel.PosterThumbhash = existingSeason.PosterThumbhash
@@ -7540,7 +7990,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 	// on another's row, so this refresh leaves the episodes alone and reports
 	// the failure. An order saved since this refresh read it is no failure:
 	// the refresh that save queued applies it.
-	structureKey := episodeStructureOf(ctx).provider
+	structureKey := structure.provider
 	renumbered := false
 	var renumberErr error
 	if isCanonicalWrite && len(episodes) > 0 && structureKey != "" {
@@ -7619,6 +8069,16 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			return s.episodeRepo.GetBySeriesAndNumber(ctx, seriesID, ep.SeasonNumber, ep.EpisodeNumber)
 		}
 
+		// Only a canonical refresh that knows the numbering can reschedule
+		// an episode. An unreadable NFO may hold a higher-priority date.
+		refreshDates := isCanonicalWrite && structure.reviseDates && localMetadataUnreadableLevels(ctx)&localArtworkEpisode == 0
+		// Most refreshes move no date and need none of the checks at the write.
+		episodeWriteCtx := func(writes ...preparedEpisodeWrite) context.Context {
+			if !slices.ContainsFunc(writes, func(w preparedEpisodeWrite) bool { return w.movesDate }) {
+				return ctx
+			}
+			return catalog.WithEpisodeDateScope(ctx, structure.dateFolderID, structure.dateChainCurrent())
+		}
 		prepareEpisode := func(ep EpisodeResult, forcePointRead bool) (preparedEpisodeWrite, bool) {
 			existingEpisode, err := loadEpisode(ep, forcePointRead)
 			if err != nil && !errors.Is(err, catalog.ErrEpisodeNotFound) {
@@ -7641,8 +8101,18 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			}
 			providerEpisode := ep
 			providerEpisode.StillPath, providerEpisode.StillSourcePath = splitProviderImagePath(ep.StillPath)
-			if existingEpisode != nil && isCanonicalWrite {
-				mergedEpisode := episodeResultFromModel(existingEpisode)
+			baseLanguage := canonicalLanguage
+			writesBase := isCanonicalWrite
+			mergedEpisode := episodeResultFromModel(existingEpisode)
+			if existingEpisode != nil && !isCanonicalWrite {
+				writesBase = writesBaseText(episodeBaseText(&mergedEpisode), episodeBaseText(&providerEpisode),
+					existingEpisode.DefaultMetadataLanguage, language, existingEpisode.LockedFields, lendsBase)
+			}
+			if existingEpisode != nil && writesBase {
+				baseLanguage = yieldBaseText(episodeBaseText(&mergedEpisode), episodeBaseText(&providerEpisode), existingEpisode.DefaultMetadataLanguage, language, existingEpisode.LockedFields,
+					func(title, overview string) bool {
+						return s.keepEpisodeText(ctx, existingEpisode.ContentID, existingEpisode.DefaultMetadataLanguage, title, overview)
+					})
 				MergeEpisodeResult(&providerEpisode, &mergedEpisode, mergeMode)
 				// preserveCachedArtwork sees the raw provider path so a local
 				// file:// source still routes into *_source_path here.
@@ -7679,8 +8149,9 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				SeasonNumber:            providerEpisode.SeasonNumber,
 				EpisodeNumber:           providerEpisode.EpisodeNumber,
 				Title:                   providerEpisode.Title,
-				DefaultMetadataLanguage: canonicalLanguage,
+				DefaultMetadataLanguage: baseLanguage,
 				Overview:                providerEpisode.Overview,
+				OverviewLanguage:        storedTextLanguage(providerEpisode.Overview, providerEpisode.OverviewLanguage, baseLanguage),
 				Runtime:                 providerEpisode.Runtime,
 				ImdbID:                  providerEpisode.ProviderIDs["imdb"],
 				TmdbID:                  providerEpisode.ProviderIDs["tmdb"],
@@ -7697,10 +8168,13 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 					dbEp.StillSourcePath = existingEpisode.StillSourcePath
 					dbEp.StillThumbhash = existingEpisode.StillThumbhash
 				}
-				if !isCanonicalWrite {
+				if !writesBase {
 					dbEp.Title = existingEpisode.Title
-					dbEp.Overview = existingEpisode.Overview
+					dbEp.Overview, dbEp.OverviewLanguage = existingEpisode.Overview, existingEpisode.OverviewLanguage
 					dbEp.DefaultMetadataLanguage = existingEpisode.DefaultMetadataLanguage
+				}
+				if !writesBase || (!isCanonicalWrite && !replaceableArtworkSource(existingEpisode.StillSourcePath)) ||
+					(isCanonicalWrite && keepsLentArtwork(language, baseLanguage, existingEpisode.StillPath, existingEpisode.StillSourcePath, dbEp.StillSourcePath)) {
 					dbEp.StillPath = existingEpisode.StillPath
 					dbEp.StillSourcePath = existingEpisode.StillSourcePath
 					dbEp.StillThumbhash = existingEpisode.StillThumbhash
@@ -7714,10 +8188,33 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 					return preparedEpisodeWrite{}, false
 				}
 				dbEp.ContentID = eid
+				switch {
+				case isCanonicalWrite:
+				case lendsBase():
+					dbEp.DefaultMetadataLanguage = language
+					dbEp.OverviewLanguage = storedTextLanguage(providerEpisode.Overview, providerEpisode.OverviewLanguage, language)
+				default:
+					clearEpisodeBase(dbEp)
+				}
 			}
-			if providerEpisode.AirDate != "" {
-				if t, parseErr := time.Parse("2006-01-02", providerEpisode.AirDate); parseErr == nil {
+			airDate, movesDate := providerEpisode.AirDate, false
+			if existingEpisode != nil && mergeMode == MergeFillEmpty {
+				dbEp.AirDate = existingEpisode.AirDate
+				switch {
+				case slices.Contains(existingEpisode.LockedFields, int(FieldReleaseDates)):
+					airDate = ""
+				case dbEp.AirDate != nil:
+					airDate = ""
+					if refreshDates && ep.refreshAirDate != "" && ep.refreshAirDate != dbEp.AirDate.Format(time.DateOnly) {
+						airDate, movesDate = ep.refreshAirDate, true
+					}
+				}
+			}
+			if airDate != "" {
+				if t, parseErr := time.Parse(time.DateOnly, airDate); parseErr == nil && t.Year() > 0 {
 					dbEp.AirDate = &t
+				} else if existingEpisode != nil {
+					dbEp.AirDate = existingEpisode.AirDate
 				}
 			}
 			if providerEpisode.Ratings.TMDB > 0 {
@@ -7731,7 +8228,10 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			if dbEp.Title == "" {
 				dbEp.Title = fallbackEpisodeTitle(dbEp.EpisodeNumber)
 			}
-			return preparedEpisodeWrite{model: dbEp, provider: providerEpisode, created: existingEpisode == nil, artworkOnly: ep.artworkOnly}, true
+			if awaitsFile(existingEpisode, dbEp) {
+				dbEp.MetadataSource = episodeSourceAwaitingFile
+			}
+			return preparedEpisodeWrite{model: dbEp, provider: ep, created: existingEpisode == nil, artworkOnly: ep.artworkOnly, movesDate: movesDate}, true
 		}
 
 		finishEpisodeSequential := func(write preparedEpisodeWrite) {
@@ -7757,7 +8257,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			}
 		}
 		upsertEpisodeModel := func(write preparedEpisodeWrite) bool {
-			if err := s.episodeRepo.Upsert(ctx, write.model); err != nil {
+			if err := s.episodeRepo.Upsert(episodeWriteCtx(write), write.model); err != nil {
 				slog.WarnContext(ctx, "metadata: failed to upsert episode", "component", "metadata",
 					"series_id", seriesID, "season", write.model.SeasonNumber,
 					"episode", write.model.EpisodeNumber, "error", err)
@@ -7866,7 +8366,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			if len(modelsToPersist) > 0 {
 				successfulWrites := bulkUpsertWithFallback(writes,
 					func([]preparedEpisodeWrite) error {
-						return s.episodeRepo.BulkUpsert(ctx, seriesID, modelsToPersist)
+						return s.episodeRepo.BulkUpsert(episodeWriteCtx(writes...), seriesID, modelsToPersist)
 					},
 					func(err error) {
 						slog.WarnContext(ctx, "metadata: failed to bulk upsert episodes; falling back to single-row writes",
@@ -7894,7 +8394,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		// Rows created above take their file numbers too; the renumber gave
 		// the existing rows theirs. A file whose episode is a created row
 		// stayed where the renumber's relink found it, so it relinks again.
-		if renumbered && episodeStructureOf(ctx).fileNumbers {
+		if renumbered && structure.fileNumbers {
 			if err := s.storeEpisodeFileNumbers(ctx, seriesID, episodes, created); err != nil {
 				slog.WarnContext(ctx, "metadata: storing episode file numbers failed", "component", "metadata",
 					"series_id", seriesID, "error", err)
@@ -7902,13 +8402,12 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		}
 	}
 
-	if structure := episodeStructureOf(ctx); structure.defaultOrder {
+	if structure.defaultOrder {
 		var err error
-		switch {
-		case !isCanonicalWrite:
+		if !isCanonicalWrite {
 			err = s.unlistCreatedEpisodes(ctx, seriesID, createdIDs, structure.defaultListing)
-		case structure.defaultListing != nil:
-			err = s.reconcileDefaultOrderListing(ctx, seriesID, *structure.defaultListing, false)
+		} else if listing := structure.canonicalListing(); listing != nil {
+			err = s.reconcileDefaultOrderListing(ctx, seriesID, *listing, false)
 		}
 		if err != nil {
 			slog.WarnContext(ctx, "metadata: marking default-order episode listing failed", "component", "metadata",
@@ -8263,12 +8762,6 @@ func (s *MetadataService) fileNumbersLackEpisode(ctx context.Context, seriesID s
 		}
 	}
 	return false
-}
-
-func (s *MetadataService) linkSeriesFilesToEpisodes(ctx context.Context, seriesID string) {
-	if err := s.linkSeriesFilesAndQueueStills(ctx, seriesID, false); err == nil {
-		s.refreshSeriesEpisodeMetadataState(ctx, seriesID, time.Now())
-	}
 }
 
 func (s *MetadataService) ensureSeriesEpisodeLinks(ctx context.Context, seriesID string) error {
@@ -8654,10 +9147,13 @@ func selectAirDateEpisodeCandidate(candidates []*models.Episode, seriesItem *mod
 			break
 		}
 	}
+	titled := func(title string) func(*models.Episode) bool {
+		title = normalizeTitleForScoring(title)
+		return func(candidate *models.Episode) bool { return normalizeTitleForScoring(candidate.Title) == title }
+	}
 	titleMatched := true
 	if airDateTitleIsEvidence(hint.title) {
-		title := normalizeTitleForScoring(hint.title)
-		titleMatched = narrow(func(candidate *models.Episode) bool { return normalizeTitleForScoring(candidate.Title) == title })
+		titleMatched = narrow(titled(hint.title))
 	}
 	if hint.seasonKnown {
 		narrow(func(candidate *models.Episode) bool { return candidate.SeasonNumber == hint.seasonNum })
@@ -8671,6 +9167,16 @@ func selectAirDateEpisodeCandidate(candidates []*models.Episode, seriesItem *mod
 	// numbering of the same episode, which a series without an explicit
 	// order stores too (reconcileDefaultOrderListing).
 	narrow(func(candidate *models.Episode) bool { return !candidate.Unlisted })
+
+	// Sonarr's DVD, Raw-HD, and Unknown qualities also end real titles ("Into
+	// the Unknown"), so reading one as a quality is a guess. It only breaks a
+	// tie every rule above left, and never changes an episode they settled on.
+	if !titleMatched {
+		title := sonarrTitleWordQualityPattern.ReplaceAllString(hint.title, "")
+		if airDateTitleIsEvidence(title) {
+			narrow(titled(title))
+		}
+	}
 
 	if len(remaining) != 1 {
 		return nil, false
@@ -8836,6 +9342,7 @@ func (s *MetadataService) refreshSeriesEpisodeMetadataState(ctx context.Context,
 	}
 
 	s.syncVisibleEpisodeRefreshDebts(ctx, seriesID, actionableEpisodes, now)
+	s.queueSeasonsForArrivedEpisodes(ctx, seriesID, episodes)
 
 	// A by-date file has no episode number to build a scanner_fallback
 	// placeholder from, so the episode debt above never sees it. One that aired
@@ -9038,7 +9545,7 @@ func syncEpisodeRefreshDebtsInBatch(ctx context.Context, repo batchedEpisodeDebt
 			ContentID:     episode.ContentID,
 			Priority:      effectiveRefreshDebtPriority(reasonMask, attemptCount),
 			ReasonMask:    reasonMask,
-			NextRefreshAt: nextRefreshAtForEpisodeDebt(reasonMask, attemptCount, now.UTC(), episode),
+			NextRefreshAt: nextRefreshAtForEpisode(reasonMask, attemptCount, now.UTC(), episode),
 		})
 	}
 	return repo.MarkTargetSuccessMany(ctx, RefreshTargetEpisode, entries)
@@ -9066,7 +9573,7 @@ func (s *MetadataService) syncVisibleEpisodeRefreshDebt(ctx context.Context, epi
 		episode.ContentID,
 		effectiveRefreshDebtPriority(reasonMask, attemptCount),
 		reasonMask,
-		nextRefreshAtForEpisodeDebt(reasonMask, attemptCount, now.UTC(), episode),
+		nextRefreshAtForEpisode(reasonMask, attemptCount, now.UTC(), episode),
 	)
 }
 
@@ -9496,7 +10003,7 @@ func scannedGroupIdentityChanged(group *models.ScannedMediaGroup, file *models.M
 			map[string]string{"tmdb": group.TmdbID, "imdb": group.ImdbID, "tvdb": group.TvdbID},
 			map[string]string{"tmdb": currentIDs.TmdbID, "imdb": currentIDs.ImdbID, "tvdb": currentIDs.TvdbID},
 		)
-		return len(conflicts) > 0
+		return conflicts
 	}
 	// Some callers rely entirely on the scanned group and supply no parsed
 	// identity. Punctuation differences are not identity changes.
@@ -9706,7 +10213,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 	// creating an item per episode just pollutes the catalog. Record the root
 	// for admin visibility and skip skeleton creation; the movie match queue
 	// excludes files beneath such roots so they are not re-enqueued on every
-	// sync (see movieQueueFileEligibleCond). "mixed" libraries are left
+	// sync (see movieQueueFileBaseEligibleCond). "mixed" libraries are left
 	// untouched because they legitimately host series.
 	//
 	// This fires on the structural signal alone (season dir + SxxExx), even when
@@ -9748,6 +10255,13 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 	))
 	defer unlockDedup()
 
+	// A scan can convert this file to a trailer between the link and
+	// membership writes, including when another library owns the movie.
+	var movieFileID int
+	if res.Type == matchContentTypeMovie {
+		movieFileID = file.ID
+	}
+
 	// Dedup 1: confirmed content-group ownership always wins, including for
 	// movies. Provisional claims are intentionally ignored.
 	if contentGroupKey != "" && s.groupClaimRepo != nil && !splitPinned {
@@ -9778,7 +10292,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 				if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, existing.ContentID); linkErr != nil {
 					return nil, fmt.Errorf("linking file to confirmed root item: %w", linkErr)
 				}
-				if err := s.upsertLibraryMembership(ctx, existing.ContentID, folderID); err != nil {
+				if err := s.upsertLibraryMembership(ctx, existing.ContentID, folderID, movieFileID); err != nil {
 					s.logLibraryMembershipError("upserting confirmed root membership", existing.ContentID, folderID, err)
 				}
 				res.ContentID = existing.ContentID
@@ -9799,7 +10313,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 			if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, existingContentID); linkErr != nil {
 				return nil, fmt.Errorf("linking file to existing root item: %w", linkErr)
 			}
-			if err := s.upsertLibraryMembership(ctx, existingContentID, folderID); err != nil {
+			if err := s.upsertLibraryMembership(ctx, existingContentID, folderID, movieFileID); err != nil {
 				s.logLibraryMembershipError("upserting existing root item membership", existingContentID, folderID, err)
 			}
 			res.ContentID = existingContentID
@@ -9822,7 +10336,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 			if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, existingContentID); linkErr != nil {
 				return nil, fmt.Errorf("linking file to existing group item: %w", linkErr)
 			}
-			if err := s.upsertLibraryMembership(ctx, existingContentID, folderID); err != nil {
+			if err := s.upsertLibraryMembership(ctx, existingContentID, folderID, movieFileID); err != nil {
 				s.logLibraryMembershipError("upserting existing group item membership", existingContentID, folderID, err)
 			}
 			res.ContentID = existingContentID
@@ -9870,7 +10384,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 				if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, existing.ContentID); linkErr != nil {
 					return nil, fmt.Errorf("linking file to existing item: %w", linkErr)
 				}
-				if err := s.upsertLibraryMembership(ctx, existing.ContentID, folderID); err != nil {
+				if err := s.upsertLibraryMembership(ctx, existing.ContentID, folderID, movieFileID); err != nil {
 					s.logLibraryMembershipError("upserting existing external-id membership", existing.ContentID, folderID, err)
 				}
 			}
@@ -9928,6 +10442,18 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 	item.ImdbID = res.ImdbID
 	item.TvdbID = res.TvdbID
 
+	// A group override can force the ID of an item that is already matched.
+	// Upsert would reset that item to a skeleton, so keep its row. Except for a
+	// flat series file, the match still runs and adds a new season's episodes.
+	var alreadyMatched bool
+	if groupOverrideProviderIDs(groupOverride) != nil && contentid.IsProviderAnchored(contentID) {
+		existing, err := s.itemRepo.GetByID(ctx, contentID)
+		if err != nil && !errors.Is(err, catalog.ErrItemNotFound) {
+			return nil, fmt.Errorf("loading the item a group override names: %w", err)
+		}
+		alreadyMatched = existing != nil && isConfirmedOwnershipStatus(existing.Status)
+	}
+
 	if inserter, ok := s.itemRepo.(metadataItemInsertRepo); ok && flatSeriesGroup {
 		// Another node may have created, and even matched, this group's item
 		// after the group check above. Upsert would reset it to a skeleton, so
@@ -9940,14 +10466,16 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 			if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, contentID); linkErr != nil {
 				return nil, fmt.Errorf("linking file to existing group item: %w", linkErr)
 			}
-			if err := s.upsertLibraryMembership(ctx, contentID, folderID); err != nil {
+			if err := s.upsertLibraryMembership(ctx, contentID, folderID, movieFileID); err != nil {
 				s.logLibraryMembershipError("upserting existing group item membership", contentID, folderID, err)
 			}
 			res.ContentID = contentID
 			return res, nil
 		}
-	} else if err := s.itemRepo.Upsert(ctx, item); err != nil {
-		return nil, fmt.Errorf("creating skeleton item: %w", err)
+	} else if !alreadyMatched {
+		if err := s.itemRepo.Upsert(ctx, item); err != nil {
+			return nil, fmt.Errorf("creating skeleton item: %w", err)
+		}
 	}
 
 	// Link file, claim root, and create library membership.
@@ -9974,7 +10502,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 		}
 		return nil, errors.Join(fmt.Errorf("validating skeleton folder before membership: %w", err), unlinkErr)
 	}
-	if err := s.upsertLibraryMembership(ctx, contentID, folderID); err != nil {
+	if err := s.upsertLibraryMembership(ctx, contentID, folderID, movieFileID); err != nil {
 		unlinkErr := s.unlinkSkeletonFile(ctx, file.ID, contentID)
 		if cleanupErr := s.deleteCreatedSkeleton(ctx, contentID); cleanupErr != nil {
 			slog.WarnContext(ctx, "metadata: failed to clean up membershipless skeleton", "component", "metadata",
@@ -9989,6 +10517,9 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 
 	res.ContentID = contentID
 	res.IsNew = true
+	if alreadyMatched {
+		res.ItemStatus = string(MatchOutcomeMatched)
+	}
 	return res, nil
 }
 
@@ -10207,9 +10738,12 @@ func (s *MetadataService) updateItemStatus(ctx context.Context, contentID, statu
 // upsertLibraryMembership creates a library membership for the given item
 // regardless of status. Pending and unmatched items are now visible in library
 // browse results so users can see and manually match them.
-func (s *MetadataService) upsertLibraryMembership(ctx context.Context, contentID string, folderID int) error {
+func (s *MetadataService) upsertLibraryMembership(ctx context.Context, contentID string, folderID, movieFileID int) error {
 	if s == nil || s.libraryRepo == nil || folderID <= 0 || contentID == "" {
 		return nil
+	}
+	if repo, ok := s.libraryRepo.(*catalog.LibraryItemRepository); ok && movieFileID != 0 {
+		return repo.UpsertForMovieFile(ctx, contentID, folderID, movieFileID)
 	}
 	return s.libraryRepo.Upsert(ctx, contentID, folderID, time.Now())
 }
@@ -10218,15 +10752,11 @@ func (s *MetadataService) upsertLibraryMembership(ctx context.Context, contentID
 // item's status is "matched". This is kept for the mergeAndPersist flow where
 // the item was just enriched and is known to be matched; the caller passes the
 // status it stored rather than reading the row back.
-func (s *MetadataService) upsertLibraryMembershipIfMatched(ctx context.Context, contentID, status string, folderID int) error {
-	if s == nil || s.libraryRepo == nil || folderID <= 0 || contentID == "" {
-		return nil
-	}
+func (s *MetadataService) upsertLibraryMembershipIfMatched(ctx context.Context, contentID, status string, folderID, movieFileID int) error {
 	if status != "matched" {
 		return nil
 	}
-
-	return s.libraryRepo.Upsert(ctx, contentID, folderID, time.Now())
+	return s.upsertLibraryMembership(ctx, contentID, folderID, movieFileID)
 }
 
 func (s *MetadataService) logLibraryMembershipError(action, contentID string, folderID int, err error) {
@@ -10274,29 +10804,6 @@ func (s *MetadataService) confirmedOwnershipItem(ctx context.Context, contentID 
 	return item, true
 }
 
-func (s *MetadataService) rebindSkeletonByProviderIDs(
-	ctx context.Context,
-	skeletonContentID string,
-	providerIDs map[string]string,
-	itemType string,
-) (string, error) {
-	if s == nil || skeletonContentID == "" {
-		return "", nil
-	}
-	unlockDedup := s.lockDedupKey(dedupKeyFromProviderIDs(itemType, providerIDs))
-	defer unlockDedup()
-	return s.rebindSkeletonByProviderIDsLocked(ctx, skeletonContentID, providerIDs, itemType)
-}
-
-func (s *MetadataService) rebindSkeletonByProviderIDsLocked(
-	ctx context.Context,
-	skeletonContentID string,
-	providerIDs map[string]string,
-	itemType string,
-) (string, error) {
-	return s.rebindItemByProviderIDsLocked(ctx, skeletonContentID, providerIDs, itemType, false, false)
-}
-
 // rebindItemByProviderIDsLocked merges the source onto the confirmed item
 // that already owns its provider IDs. With markIdentity (an Identify) the
 // merge also records the choice on that item, as reanchorContentID does.
@@ -10305,7 +10812,6 @@ func (s *MetadataService) rebindItemByProviderIDsLocked(
 	sourceContentID string,
 	providerIDs map[string]string,
 	itemType string,
-	allowMatchedSource bool,
 	markIdentity bool,
 ) (string, error) {
 	if s == nil || sourceContentID == "" {
@@ -10321,7 +10827,7 @@ func (s *MetadataService) rebindItemByProviderIDsLocked(
 	if existing == nil || existing.ContentID == "" || existing.ContentID == sourceContentID {
 		return "", nil
 	}
-	if err := s.rebindItemOnto(ctx, sourceContentID, existing.ContentID, allowMatchedSource, markIdentity); err != nil {
+	if err := s.rebindItemOnto(ctx, sourceContentID, existing.ContentID, markIdentity); err != nil {
 		return "", err
 	}
 	slog.InfoContext(ctx, "metadata: rebound skeleton to existing item", "component", "metadata",
@@ -10419,28 +10925,38 @@ func (s *MetadataService) recoverProviderIDConflictWith(
 			return canonicalID, nil
 		}
 	}
-	return s.rebindItemByProviderIDsLocked(ctx, sourceContentID, providerIDs, itemType, allowMatchedSource, merge.markIdentity)
+	return s.rebindItemByProviderIDsLocked(ctx, sourceContentID, providerIDs, itemType, merge.markIdentity)
 }
 
-func (s *MetadataService) rebindSkeletonToExistingItem(ctx context.Context, fromContentID, toContentID string) error {
-	return s.rebindItemToExistingItem(ctx, fromContentID, toContentID, false)
-}
-
-func (s *MetadataService) rebindItemToExistingItem(ctx context.Context, fromContentID, toContentID string, allowMatchedSource bool) error {
-	return s.rebindItemOnto(ctx, fromContentID, toContentID, allowMatchedSource, false)
+func (s *MetadataService) rebindItemToExistingItem(ctx context.Context, fromContentID, toContentID string) error {
+	return s.rebindItemOnto(ctx, fromContentID, toContentID, false)
 }
 
 // rebindItemOnto is rebindItemToExistingItem that, with markIdentity, also
 // records an Identify choice on the target in the same transaction.
-func (s *MetadataService) rebindItemOnto(ctx context.Context, fromContentID, toContentID string, allowMatchedSource, markIdentity bool) error {
+//
+// It deletes the source whatever its status is by then: another pass can match
+// the source after the caller read it as pending. A source kept here would be
+// an empty item that no cleanup removes, whose episodes hold on to provider
+// IDs the target's episodes need, because those are unique (#4613).
+func (s *MetadataService) rebindItemOnto(ctx context.Context, fromContentID, toContentID string, markIdentity bool) error {
 	if s == nil || fromContentID == "" || toContentID == "" || fromContentID == toContentID {
 		return nil
 	}
 	if s.dbPool == nil {
 		return fmt.Errorf("rebind skeleton requires database pool")
 	}
+	// A pass still writing the source's episodes locks them before the source,
+	// the reverse of the delete's cascade. Giving up on that deadlock could
+	// leave two matched items, which later passes refuse to merge.
+	return retryOnDeadlock(ctx, func() error {
+		return s.rebindItemOntoOnce(ctx, fromContentID, toContentID, markIdentity)
+	})
+}
 
-	tx, err := s.dbPool.BeginTx(ctx, catalog.MetadataCurationTxOptions(ctx))
+// rebindItemOntoOnce runs one rebindItemOnto transaction.
+func (s *MetadataService) rebindItemOntoOnce(ctx context.Context, fromContentID, toContentID string, markIdentity bool) error {
+	tx, err := s.dbPool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return fmt.Errorf("begin skeleton rebind transaction: %w", err)
 	}
@@ -10548,6 +11064,16 @@ func (s *MetadataService) rebindItemOnto(ctx context.Context, fromContentID, toC
 			args: []any{fromContentID, toContentID},
 		},
 		{
+			name: "drop provider work ids a source file names",
+			sql:  catalog.DeleteOutrankedWorkClaimsSQL,
+			args: []any{fromContentID, toContentID},
+		},
+		{
+			name: "move book info files",
+			sql:  `UPDATE book_info_files SET content_id = $2 WHERE content_id = $1`,
+			args: []any{fromContentID, toContentID},
+		},
+		{
 			name: "move work ids",
 			sql: `
 				UPDATE media_item_work_ids src
@@ -10564,7 +11090,7 @@ func (s *MetadataService) rebindItemOnto(ctx context.Context, fromContentID, toC
 		// A target with no embedding keeps the source's until the backfill
 		// re-embeds it from the target's own text, as the provider-ID merge
 		// does. The source's row goes with the source item (ON DELETE
-		// CASCADE), and stays when the source item survives.
+		// CASCADE).
 		{
 			name: "merge embeddings",
 			sql: `
@@ -10589,13 +11115,23 @@ func (s *MetadataService) rebindItemOnto(ctx context.Context, fromContentID, toC
 			args: []any{fromContentID, toContentID},
 		},
 		{
-			name: "delete orphaned skeleton",
+			// Custom tags are curator data no provider restores, and a
+			// profile's excluded tags read them: the survivor keeps both
+			// rows' tags.
+			name: "keep custom tags",
 			sql: `
-				DELETE FROM media_items
-				WHERE content_id = $1
-				  AND lower(trim(status)) = ANY($2::text[])
+				UPDATE media_items dest
+				SET custom_tags = ` + mergedCustomTagsSQL + `
+				FROM media_items src
+				WHERE dest.content_id = $2 AND src.content_id = $1
+				  AND src.custom_tags <> '{}'
 			`,
-			args: []any{fromContentID, rebindDeletableStatuses(allowMatchedSource)},
+			args: []any{fromContentID, toContentID},
+		},
+		{
+			name: "delete source item",
+			sql:  `DELETE FROM media_items WHERE content_id = $1`,
+			args: []any{fromContentID},
 		},
 	}
 
@@ -10627,9 +11163,6 @@ func (s *MetadataService) rebindItemOnto(ctx context.Context, fromContentID, toC
 		if err := catalog.MarkIdentityChosenTx(ctx, tx, toContentID); err != nil {
 			return err
 		}
-	}
-	if err := catalog.RecomputeSeriesEpisodeMembershipDenorms(ctx, tx, []string{fromContentID}); err != nil {
-		return err
 	}
 
 	if err := catalog.EnqueueSearchIndexRename(ctx, tx, fromContentID, toContentID); err != nil {
@@ -10801,14 +11334,6 @@ func mergeEpisodeIDPairs(ctx context.Context, tx pgx.Tx, fromContentID, toConten
 	return pairs, nil
 }
 
-func rebindDeletableStatuses(allowMatchedSource bool) []string {
-	statuses := []string{"pending", "unmatched", "ambiguous"}
-	if allowMatchedSource {
-		statuses = append(statuses, "matched")
-	}
-	return statuses
-}
-
 func isProviderIDUniqueConflict(err error) bool {
 	return isPgConstraintViolation(err, "23505", "media_item_provider_ids_provider_provider_id_item_type_key")
 }
@@ -10907,7 +11432,7 @@ func (s *MetadataService) repairMatchedDuplicateProviderOwnersByFolderAndPathPre
 		if pair.source == "" || pair.target == "" || pair.source == pair.target {
 			continue
 		}
-		if err := s.rebindItemToExistingItem(ctx, pair.source, pair.target, true); err != nil {
+		if err := s.rebindItemToExistingItem(ctx, pair.source, pair.target); err != nil {
 			return repaired, fmt.Errorf("repairing duplicate matched item %s -> %s: %w", pair.source, pair.target, err)
 		}
 		repaired++
@@ -10929,6 +11454,13 @@ var ephemeralProviderIDKeys = map[string]struct{}{
 func isEphemeralProviderIDKey(key string) bool {
 	_, ok := ephemeralProviderIDKeys[strings.ToLower(strings.TrimSpace(key))]
 	return ok
+}
+
+// withoutEphemeralProviderIDs returns a copy of ids without the query-only keys.
+func withoutEphemeralProviderIDs(ids map[string]string) map[string]string {
+	external := copyMap(ids)
+	maps.DeleteFunc(external, func(key, _ string) bool { return isEphemeralProviderIDKey(key) })
+	return external
 }
 
 func copyMap(m map[string]string) map[string]string {
@@ -11111,7 +11643,9 @@ func itemToMetadataResult(item *models.MediaItem) *MetadataResult {
 		OriginalTitle:     item.OriginalTitle,
 		SortTitle:         item.SortTitle,
 		Overview:          item.Overview,
+		OverviewLanguage:  item.OverviewTextLanguage(),
 		Tagline:           item.Tagline,
+		taglineLanguage:   item.TaglineTextLanguage(),
 		Year:              item.Year,
 		Runtime:           item.Runtime,
 		ContentRating:     item.ContentRating,
@@ -11192,7 +11726,9 @@ func metadataResultToItem(r *MetadataResult, contentType string) *models.MediaIt
 		OriginalTitle:     r.OriginalTitle,
 		SortTitle:         r.SortTitle,
 		Overview:          r.Overview,
+		OverviewLanguage:  r.OverviewLanguage,
 		Tagline:           r.Tagline,
+		TaglineLanguage:   r.taglineLanguage,
 		Year:              r.Year,
 		Runtime:           r.Runtime,
 		ContentRating:     r.ContentRating,
@@ -11737,87 +12273,6 @@ func itemImageCacheAttribution(item *models.MediaItem, providerIDs map[string]st
 		providerContentID = item.ContentID
 	}
 	return providerID, providerContentID
-}
-
-// cacheItemImages downloads, processes, and uploads item images to S3
-// concurrently. Failures are logged and the original CDN URL is preserved.
-func (s *MetadataService) cacheItemImages(ctx context.Context, item *models.MediaItem, images []RemoteImage) {
-	type imageField struct {
-		path      *string
-		thumbhash *string
-		imageType ImageType
-	}
-	fields := []imageField{
-		{&item.PosterPath, &item.PosterThumbhash, ImagePoster},
-		{&item.BackdropPath, &item.BackdropThumbhash, ImageBackdrop},
-		{&item.LogoPath, nil, ImageLogo},
-	}
-
-	type cacheJob struct {
-		field       imageField
-		url         string
-		downloadURL string
-		providerID  string
-	}
-
-	// Prepare jobs, resolving plugin URLs upfront.
-	var jobs []cacheJob
-	for _, f := range fields {
-		url := *f.path
-		downloadURL, ok := s.resolveImageURLForCache(ctx, url)
-		if !ok {
-			continue
-		}
-
-		providerID := findProviderID(images, url)
-		if providerID == "" {
-			providerID = "unknown"
-		}
-		jobs = append(jobs, cacheJob{field: f, url: url, downloadURL: downloadURL, providerID: providerID})
-	}
-
-	// Cache all images concurrently.
-	type cacheResult struct {
-		idx    int
-		result *CacheImageResult
-	}
-	results := make(chan cacheResult, len(jobs))
-	var wg sync.WaitGroup
-	for i, job := range jobs {
-		wg.Add(1)
-		go func(idx int, j cacheJob) {
-			defer wg.Done()
-			r, err := s.imageCacher.CacheImage(ctx, CacheImageRequest{
-				SourceURL:   j.downloadURL,
-				ProviderID:  j.providerID,
-				ContentType: pluralContentType(item.Type),
-				ContentID:   findContentID(item, j.providerID),
-				ImageType:   j.field.imageType,
-			})
-			if err != nil {
-				slog.WarnContext(ctx, "metadata: image cache failed, keeping CDN URL", "component", "metadata",
-					"url", j.url, "error", err)
-				return
-			}
-			results <- cacheResult{idx: idx, result: r}
-		}(i, job)
-	}
-	wg.Wait()
-	close(results)
-
-	for cr := range results {
-		j := jobs[cr.idx]
-		if j.field.imageType == ImagePoster {
-			// Keep the provider-origin path the cache rewrite erases below:
-			// outbound notification embeds build public provider-CDN poster
-			// URLs from it (local storage URLs never leave the server).
-			item.PosterSourcePath = j.url
-		}
-		*j.field.path = CachedImageOriginalPath(cr.result)
-		if j.field.thumbhash != nil && cr.result.Thumbhash != "" {
-			*j.field.thumbhash = cr.result.Thumbhash
-		}
-	}
 }
 
 // findProviderID returns the ProviderID of the RemoteImage matching the given URL.

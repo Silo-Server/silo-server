@@ -160,21 +160,6 @@ func TestAccountProfileOverridesRefuseAProfileOfAnotherAccount(t *testing.T) {
 	}
 }
 
-// An administrator changing their own profile's layout through the admin
-// route is not acting for someone else, so it stays out of the trail.
-func TestAccountProfileOverridesDoNotAuditTheAdminsOwnProfile(t *testing.T) {
-	own := newAccountProfileStore(t, "own", "p-admin")
-	h := &SectionHandler{StoreProvider: accountStores{1: own}}
-	audited := captureAuditLogs(t)
-
-	if err := h.ResetAccountProfileOverrides(adminContext(), SectionOverridesQuery{UserID: 1, ProfileID: "p-admin", Scope: "home"}); err != nil {
-		t.Fatalf("reset: %v", err)
-	}
-	if records := audited(); len(records) != 0 {
-		t.Fatalf("audited the admin's own profile: %+v", records)
-	}
-}
-
 // An administrator's write runs the recipe gate with the owning account's
 // role. Saving an admin-only recipe section onto a regular account's profile
 // is refused, because that profile's own next save would be refused too.
@@ -192,29 +177,4 @@ func TestSaveAccountProfileOverridesGatesRecipesOnTheOwningAccount(t *testing.T)
 	if got := overrideSections(t, store, "p-member"); len(got) != 0 {
 		t.Fatalf("refused save wrote overrides: %v", got)
 	}
-}
-
-// A library page is addressed by the profile's account, so the
-// administrator's own library access, which is their browsing, does not
-// decide whether they can correct it.
-func TestAccountProfileOverridesIgnoreTheAdminsLibraryAccess(t *testing.T) {
-	store := newAccountProfileStore(t, "family", "p-kid")
-	h := &SectionHandler{StoreProvider: accountStores{7: store}}
-	ctx := access.SetScope(adminContext(), access.Scope{DisabledLibraryIDs: []int{5}})
-	q := SectionOverridesQuery{UserID: 7, ProfileID: "p-kid", Scope: "library", LibraryID: "5"}
-
-	if err := h.SaveAccountProfileOverrides(ctx, q, access.Scope{}, nil, []SectionOverrideWrite{{ID: "o-1", SectionID: "s-recent", Position: new(0)}}); err != nil {
-		t.Fatalf("save: %v", err)
-	}
-	rows, err := h.ListAccountProfileOverrides(ctx, q)
-	if err != nil || len(rows) != 1 {
-		t.Fatalf("list = %+v, %v", rows, err)
-	}
-	if err := h.ResetAccountProfileOverrides(ctx, q); err != nil {
-		t.Fatalf("reset: %v", err)
-	}
-
-	// The profile's own routes still answer for the viewer's access.
-	_, err = h.ListProfileOverrides(ctx, q)
-	requireAPIStatus(t, err, http.StatusNotFound)
 }

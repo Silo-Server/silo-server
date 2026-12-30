@@ -14,6 +14,7 @@ import {
 import { SiloBrand } from "@/components/SiloBrand";
 import { findLibraryType } from "@/components/admin/libraries/libraryTypes";
 import { useAuth } from "@/hooks/useAuth";
+import { useLiveTVAvailable } from "@/hooks/queries/tv";
 import { useIntentPrefetch } from "@/hooks/useIntentPrefetch";
 import { speculationAllowed } from "@/lib/intentPrefetch";
 import {
@@ -75,6 +76,7 @@ import {
   Settings,
   Sparkles,
   CalendarDays,
+  Tv,
   Home,
   UsersRound,
   ChevronDown,
@@ -89,6 +91,7 @@ import { useUICustomization } from "@/hooks/useUICustomization";
 import { menuItemKey } from "@/lib/uiCustomization";
 import { Direction } from "radix-ui";
 import { getInitial } from "@/lib/text";
+import { LIVE_PATH } from "@/lib/tv/paths";
 
 // Same icons the admin library-type picker shows; Library only for a type the
 // picker does not know.
@@ -274,8 +277,11 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
   const { pins } = useSidebarPins();
   const { togglePin, canToggle } = useToggleSidebarPin();
   const { primaryMenu } = useUICustomization();
-  const { data: pluginSettings } = usePluginSettingsList();
-  const requestStatus = useRequestFeatureStatus();
+  // Keep optional navigation reads behind Home's first cards. The route
+  // itself can still request its capabilities immediately.
+  const criticalContentLoaded = useCriticalContentLoaded();
+  const { data: pluginSettings } = usePluginSettingsList(criticalContentLoaded);
+  const requestStatus = useRequestFeatureStatus({ enabled: criticalContentLoaded });
   const requestsEnabled = requestStatus.data?.requests_enabled === true;
   // A profile blocked from requests keeps the hub only to see and cancel the
   // requests it made itself, so the link shows only when it has some. For
@@ -283,20 +289,24 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
   const profileRequestsBlocked = profile?.requests_allowed === false;
   const ownRequests = useMyMediaRequests(
     { limit: 1 },
-    { enabled: requestsEnabled && profileRequestsBlocked, pollDownloads: false },
+    {
+      enabled: criticalContentLoaded && requestsEnabled && profileRequestsBlocked,
+      pollDownloads: false,
+    },
   );
   const showRequestsNav =
     requestsEnabled && (!profileRequestsBlocked || (ownRequests.data?.length ?? 0) > 0);
-  const showIssuesNav = canReportIssues(useIssueStatus().data);
+  const showIssuesNav = canReportIssues(useIssueStatus({ enabled: criticalContentLoaded }).data);
+  // Hidden until the capability says TV channels are on and this profile may
+  // use them, so the entry never shows and then goes.
+  const { available: showLiveTVNav } = useLiveTVAvailable({ enabled: Boolean(profile) });
   // Optimistic while loading (the setting defaults to on, so hiding until the
   // capability resolves would flash); hidden when the admin kill switch is off
   // or the server has no notifications API (worker modes → query errors).
-  const notificationCapability = useNotificationCapability();
+  const notificationCapability = useNotificationCapability(criticalContentLoaded);
   const showNotificationsNav = notificationCapability.isError
     ? false
     : (notificationCapability.data?.in_app.enabled ?? true);
-  // The badge waits for the page's first content (see startupPriority).
-  const criticalContentLoaded = useCriticalContentLoaded();
   const { data: unreadNotifications } = useUnreadNotificationCount(
     Boolean(profile) && showNotificationsNav && criticalContentLoaded,
   );
@@ -431,7 +441,8 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
       }
     });
   }, [libraries, pinLabel, primaryMenu, t]);
-  const showDiscoverNav = primaryMenuLinks === null || showRequestsNav || showNotificationsNav;
+  const showDiscoverNav =
+    primaryMenuLinks === null || showRequestsNav || showLiveTVNav || showNotificationsNav;
 
   const catalogState = useMemo(
     () =>
@@ -579,6 +590,8 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
     // moving overflow frame that narrows it to the 64px rail. The right border lives on a
     // border box, so the border rides along and lands exactly on the rail edge.
     <aside
+      // Arrowing into the sidebar lands on the current page's entry.
+      data-nav-group
       data-collapsed={railCollapsed ? "true" : undefined}
       className="border-sidebar-border/70 sidebar-surface fixed start-0 top-0 bottom-0 z-40 w-[260px] overflow-hidden border-e"
       onMouseEnter={handleMouseEnter}
@@ -942,6 +955,25 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
                     </ViewTransitionLink>
                   </li>
                 ) : null}
+                {showLiveTVNav && (
+                  <li>
+                    <ViewTransitionLink
+                      to={LIVE_PATH}
+                      onClick={onNavigate}
+                      className={navLinkClass(LIVE_PATH)}
+                      aria-current={isActive(LIVE_PATH) ? "page" : undefined}
+                    >
+                      {isActive(LIVE_PATH) && (
+                        <span
+                          className="absolute start-0 top-1/2 h-[18px] w-[3px] -translate-y-1/2 rounded-e-sm"
+                          style={{ background: "var(--primary)" }}
+                        />
+                      )}
+                      <Tv className="h-[18px] w-[18px] shrink-0" />
+                      <SidebarLabel show={showLabels}>{t("web.tv.title")}</SidebarLabel>
+                    </ViewTransitionLink>
+                  </li>
+                )}
                 {showNotificationsNav && (
                   <li>
                     <ViewTransitionLink

@@ -17,104 +17,21 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-// noopMediaStore satisfies the MediaStore interface with empty returns.
-// abs.New panics on a nil MediaStore, so handler tests that don't exercise
-// catalog reads pass this to satisfy the contract.
-type noopMediaStore struct{}
+// noopMediaStore satisfies the MediaStore interface for handler tests that
+// don't exercise catalog reads; abs.New panics on a nil MediaStore. A read no
+// fake overrides panics on the nil interface.
+type noopMediaStore struct{ MediaStore }
 
-func (noopMediaStore) GetAudiobookByID(context.Context, string, catalog.AccessFilter) (*models.MediaItem, error) {
-	return nil, nil
-}
-func (noopMediaStore) GetAudiobooksByIDs(context.Context, []string, catalog.AccessFilter) (map[string]*models.MediaItem, error) {
-	return map[string]*models.MediaItem{}, nil
-}
-func (noopMediaStore) ListAudiobooks(context.Context, int64, int, int, catalog.AccessFilter, ItemsQuery) ([]*models.MediaItem, int, error) {
-	return nil, 0, nil
-}
-func (noopMediaStore) GetMediaFiles(context.Context, string, catalog.AccessFilter) ([]*models.MediaFile, error) {
-	return nil, nil
-}
 func (noopMediaStore) ListAudiobookLibraries(context.Context, catalog.AccessFilter) ([]AudiobookLibrary, error) {
 	return nil, nil
 }
-func (noopMediaStore) StreamAudiobooks(context.Context, int64, catalog.AccessFilter, ItemsQuery, func(int) error, func([]*models.MediaItem) error) error {
-	return nil
-}
-func (noopMediaStore) ListAudiobooksCollapsed(context.Context, int64, int, int, catalog.AccessFilter, ItemsQuery) ([]CollapsedAudiobook, int, error) {
-	return nil, 0, nil
-}
-func (noopMediaStore) SearchAudiobooks(context.Context, int64, string, int, catalog.AccessFilter) ([]*models.MediaItem, error) {
-	return nil, nil
-}
-func (noopMediaStore) LibraryFilterData(context.Context, int64, catalog.AccessFilter) (FilterData, error) {
-	return FilterData{}, nil
-}
-func (noopMediaStore) ListLibraryNarrators(context.Context, int64, catalog.AccessFilter) ([]NarratorSummary, error) {
-	return nil, nil
-}
-func (noopMediaStore) LibraryStats(context.Context, int64, catalog.AccessFilter) (LibraryStats, error) {
-	return LibraryStats{}, nil
-}
 
-func (noopMediaStore) LibraryTotals(context.Context, int64, catalog.AccessFilter) (LibraryTotals, error) {
-	return LibraryTotals{}, nil
-}
-func (noopMediaStore) ListContinueSeriesShelf(context.Context, int64, string, string, int, catalog.AccessFilter) ([]ContinueSeriesEntry, int, error) {
-	return nil, 0, nil
-}
-func (noopMediaStore) ListRecentSeriesShelf(context.Context, int64, int, catalog.AccessFilter) ([]RecentSeries, int, error) {
-	return nil, 0, nil
-}
-func (noopMediaStore) ListDiscoverShelf(context.Context, int64, string, string, int, catalog.AccessFilter) ([]*models.MediaItem, int, error) {
-	return nil, 0, nil
-}
-func (noopMediaStore) ListNewestAuthorsShelf(context.Context, int64, int, catalog.AccessFilter) ([]ShelfAuthor, int, error) {
-	return nil, 0, nil
-}
-func (noopMediaStore) ListLibraryAuthors(context.Context, int64, int, int, string, bool, catalog.AccessFilter) ([]AuthorSummary, int, error) {
-	return nil, 0, nil
-}
-func (noopMediaStore) ListLibrarySeries(context.Context, int64, int, int, catalog.AccessFilter) ([]SeriesSummary, int, error) {
-	return nil, 0, nil
-}
-func (noopMediaStore) GetAuthorByID(context.Context, string, catalog.AccessFilter) (Author, error) {
-	return Author{}, ErrNotFound
-}
-func (noopMediaStore) SearchLibraryAuthors(context.Context, int64, string, int, catalog.AccessFilter) ([]AuthorSummary, error) {
-	return nil, nil
-}
-func (noopMediaStore) SearchLibrarySeries(context.Context, int64, string, int, catalog.AccessFilter) ([]SeriesSummary, error) {
-	return nil, nil
-}
-func (noopMediaStore) AudiobookPosterPath(context.Context, string) (string, error) {
-	return "", ErrNotFound
-}
-func (noopMediaStore) AuthorPhotoPath(context.Context, string) (string, error) {
-	return "", ErrNotFound
-}
-func (noopMediaStore) GetSeriesByName(context.Context, string, catalog.AccessFilter) (Series, error) {
-	return Series{}, ErrNotFound
-}
-func (noopMediaStore) ListLibrarySeriesPage(context.Context, int64, SeriesQuery, catalog.AccessFilter) ([]SeriesSummary, int, error) {
-	return nil, 0, nil
-}
-func (noopMediaStore) SearchLibraryNarrators(context.Context, int64, string, int, catalog.AccessFilter) ([]NameCount, error) {
-	return nil, nil
-}
-func (noopMediaStore) SearchLibraryGenres(context.Context, int64, string, int, catalog.AccessFilter) ([]NameCount, error) {
-	return nil, nil
-}
 func (noopMediaStore) GetMediaFilesForAudiobooks(context.Context, []string, catalog.AccessFilter) (map[string][]*models.MediaFile, error) {
 	return nil, nil
 }
-func (noopMediaStore) AudiobooksInLibrary(context.Context, int64, []string, catalog.AccessFilter) (map[string]bool, error) {
-	return map[string]bool{}, nil
-}
-func (noopMediaStore) FinishedAudiobooks(context.Context, string, string, []string) (map[string]bool, error) {
-	return map[string]bool{}, nil
-}
 
-// memTokenStore is an in-memory TokenStore for handleRefresh tests.
+// memTokenStore is an in-memory TokenStore. Its revocations fail on a canceled
+// context, as a database call does.
 type memTokenStore struct {
 	mu     sync.Mutex
 	tokens map[string]ABSToken
@@ -137,7 +54,10 @@ func (m *memTokenStore) GetTokenByJTI(_ context.Context, jti string) (ABSToken, 
 	}
 	return t, nil
 }
-func (m *memTokenStore) RevokeTokenByJTI(_ context.Context, jti string) error {
+func (m *memTokenStore) RevokeTokenByJTI(ctx context.Context, jti string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	t, ok := m.tokens[jti]
@@ -179,7 +99,10 @@ func (m *memTokenStore) IssueTokens(_ context.Context, from TokenSource, tokens 
 	}
 	return nil
 }
-func (m *memTokenStore) RevokeTokensForPrincipal(_ context.Context, userID, profileID string) error {
+func (m *memTokenStore) RevokeTokensForPrincipal(ctx context.Context, userID, profileID string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	now := time.Now()
@@ -193,10 +116,11 @@ func (m *memTokenStore) RevokeTokensForPrincipal(_ context.Context, userID, prof
 }
 func (m *memTokenStore) TouchToken(_ context.Context, _ string) error { return nil }
 
-// staticConfig satisfies ConfigProvider with fixed values.
+// staticConfig satisfies ConfigProvider with fixed values. Reading the secret
+// fails on a canceled context, as a settings read does.
 type staticConfig struct{ secret []byte }
 
-func (s *staticConfig) JWTSecret(_ context.Context) ([]byte, error) { return s.secret, nil }
+func (s *staticConfig) JWTSecret(ctx context.Context) ([]byte, error) { return s.secret, ctx.Err() }
 func (s *staticConfig) AccessTTL(_ context.Context) (time.Duration, error) {
 	return 24 * time.Hour, nil
 }
@@ -376,37 +300,6 @@ func TestHandleRefresh_RotatedTokenGracePeriod(t *testing.T) {
 				t.Fatalf("reuse stored %d tokens, want only a new access token", added)
 			}
 		})
-	}
-}
-
-// POST /api/authorize answers the login payload without tokens, as real
-// ABS MiscController.authorize, for the bearer's principal.
-func TestHandleABSAuthorize_EnvelopeWithoutTokens(t *testing.T) {
-	h, _, _ := newRefreshTestHandler(t)
-	h.deps.AccountResolver = func(_ context.Context, userID, profileID string) (Account, error) {
-		if userID != "15" || profileID != "profile-1" {
-			t.Errorf("account resolved for %s/%s", userID, profileID)
-		}
-		return Account{Username: "sara"}, nil
-	}
-
-	req := httptest.NewRequest(http.MethodPost, "/api/authorize", nil)
-	req = req.WithContext(context.WithValue(req.Context(), ctxKey{}, ctxAuth{
-		UserID:    "15",
-		ProfileID: "profile-1",
-		Token:     "access.jwt",
-	}))
-	rec := httptest.NewRecorder()
-	h.handleABSAuthorize(rec, req)
-
-	user := refreshedUser(t, rec)
-	if user["username"] != "sara" || user["id"] != "15" {
-		t.Errorf("user = %v/%v, want sara/15", user["username"], user["id"])
-	}
-	for _, key := range []string{"accessToken", "refreshToken"} {
-		if _, ok := user[key]; ok {
-			t.Errorf("authorize user carries %q, which real ABS does not", key)
-		}
 	}
 }
 

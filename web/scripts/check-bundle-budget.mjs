@@ -10,7 +10,8 @@
 // It fails when the vendor chunk is missing or imports another chunk, since
 // its URL then stops surviving releases, when dist/index.html loads a
 // stylesheet or classic script from another origin that holds back first
-// paint, and when a built stylesheet has a rule whose blur only Safari draws.
+// paint, when a built stylesheet has a rule whose blur only Safari draws, and
+// when the eager CSS declares Tailwind's cascade layers out of order.
 //
 // Usage: node scripts/check-bundle-budget.mjs
 import { existsSync, readFileSync } from "node:fs";
@@ -27,7 +28,7 @@ const manifestPath = path.join(webRoot, ".bundle-manifest.json");
  * every chunk reachable through static imports, and the CSS those chunks
  * carry. Dynamic imports are lazy and stay out.
  */
-export function eagerFiles(manifest, entryKey = "index.html") {
+function eagerFiles(manifest, entryKey = "index.html") {
   if (!manifest[entryKey]) throw new Error(`manifest has no ${entryKey} entry`);
   const js = [];
   const css = new Set();
@@ -55,7 +56,7 @@ export const VENDOR_CHUNK_NAME = "vendor-react";
  * itself, so an import only appears after a config change splits vendor code
  * across chunks, such as a second manual chunk that claims a shared module.
  */
-export function vendorChunkFailures(manifest) {
+function vendorChunkFailures(manifest) {
   const vendor = Object.values(manifest).find((chunk) => chunk.name === VENDOR_CHUNK_NAME);
   if (!vendor) {
     return [
@@ -89,7 +90,7 @@ function isCrossOrigin(url) {
  * that block rendering. Module, async, and deferred scripts do not block, and
  * neither do print-only stylesheets or preconnect and preload hints.
  */
-export function crossOriginRenderBlocking(html) {
+function crossOriginRenderBlocking(html) {
   const blocking = [];
   for (const [, tag, source] of html.matchAll(tagPattern)) {
     const attributes = parseAttributes(source);
@@ -110,7 +111,7 @@ export function crossOriginRenderBlocking(html) {
 }
 
 /** Returns one message per cross-origin render-blocking resource. */
-export function renderBlockingFailures(blocking) {
+function renderBlockingFailures(blocking) {
   return blocking.map(
     (url) =>
       `index.html blocks first paint on ${url}. ` +
@@ -125,7 +126,7 @@ export function renderBlockingFailures(blocking) {
  * Lightning CSS pass produces these from `backdrop-filter: X;` followed by
  * `-webkit-backdrop-filter: X;`; see the glass section of src/app.css.
  */
-export function webkitOnlyBackdropRules(css) {
+function webkitOnlyBackdropRules(css) {
   const selectors = [];
   for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const properties = new Set(
@@ -136,6 +137,34 @@ export function webkitOnlyBackdropRules(css) {
     }
   }
   return selectors;
+}
+
+/** Tailwind's cascade layers, lowest priority first. */
+const TAILWIND_LAYERS = ["theme", "base", "components", "utilities"];
+
+/**
+ * Returns one message when the layers of the eager stylesheets first appear in
+ * another order than Tailwind's. The browser orders layers by first appearance,
+ * and the build drops Tailwind's own order statement, so a stylesheet with
+ * `@layer components` that precedes app.css makes Preflight (`base`) beat every
+ * utility: all padding and margin utilities compute to 0.
+ * `css` is the eager stylesheets joined in load order.
+ */
+function layerOrderFailures(css) {
+  const first = new Map();
+  for (const match of css.matchAll(/@layer\s+([^{};]+)[{;]/g)) {
+    for (const name of match[1].split(",").map((part) => part.trim())) {
+      if (TAILWIND_LAYERS.includes(name) && !first.has(name)) first.set(name, match.index);
+    }
+  }
+  const seen = [...first].sort((a, b) => a[1] - b[1]).map(([name]) => name);
+  const wanted = TAILWIND_LAYERS.filter((name) => first.has(name));
+  if (seen.join() === wanted.join()) return [];
+  return [
+    `the eager CSS first declares the layers in the order ${seen.join(", ")}, not ${wanted.join(", ")}. ` +
+      "A stylesheet with @layer blocks loads before app.css, so Preflight beats every utility. " +
+      "Import app.css before any module that imports a layered stylesheet (main.tsx).",
+  ];
 }
 
 function brotliSize(bytes) {
@@ -167,19 +196,22 @@ function measure() {
         "Declare backdrop-filter after -webkit-backdrop-filter in the source.",
     ),
   );
+  const eagerCss = css.map((file) => readFileSync(path.join(distDir, file), "utf8")).join("\n");
   return {
     files,
     blocking,
     chunkCount: Object.values(manifest).filter((chunk) => chunk.file.endsWith(".js")).length,
     vendorFailures: vendorChunkFailures(manifest),
     backdropFailures,
+    layerFailures: layerOrderFailures(eagerCss),
   };
 }
 
 function main(argv) {
   if (argv.length > 0) throw new Error(`unknown argument: ${argv.join(" ")}`);
 
-  const { files, blocking, chunkCount, vendorFailures, backdropFailures } = measure();
+  const { files, blocking, chunkCount, vendorFailures, backdropFailures, layerFailures } =
+    measure();
   for (const { file, raw, brotli } of files) {
     console.log(`  ${file}  ${raw} B raw, ${brotli} B brotli`);
   }
@@ -189,7 +221,12 @@ function main(argv) {
       `${chunkCount} JS chunks in the manifest`,
   );
 
-  const failures = [...vendorFailures, ...renderBlockingFailures(blocking), ...backdropFailures];
+  const failures = [
+    ...vendorFailures,
+    ...renderBlockingFailures(blocking),
+    ...backdropFailures,
+    ...layerFailures,
+  ];
   for (const failure of failures) console.error(`bundle check: ${failure}`);
   if (failures.length === 0) console.log("bundle check: passed");
   return failures.length === 0 ? 0 : 1;

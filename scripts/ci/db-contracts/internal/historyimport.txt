@@ -1,0 +1,2 @@
+# Importing a source again would not restore a play that lost its history or progress.
+./internal/historyimport TestReimportWritesOnlyPlaysSiloLacks

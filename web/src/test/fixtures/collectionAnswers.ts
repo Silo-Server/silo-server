@@ -51,17 +51,9 @@ export const personalCapabilities = {
  */
 export const adminCollection = { ...getAdminCollectionOk, visibility: "visible" };
 
-/** An empty preview page, personal or admin. */
-export const emptyPreview = { items: [], page: { has_more: false }, total: 0 };
-
 /** The admin collection fixture, as a smart collection of `queryDefinition`. */
 export function adminSmartCollection(queryDefinition: Record<string, unknown>) {
   return { ...adminCollection, collection_type: "smart", query_definition: queryDefinition };
-}
-
-/** The personal collection fixture, as a smart collection of `queryDefinition`. */
-export function personalSmartCollection(queryDefinition: Record<string, unknown>) {
-  return { ...getCollectionOk, collection_type: "smart", query_definition: queryDefinition };
 }
 
 /** The admin collection fixture as a synced collection of `type` with `source`. */

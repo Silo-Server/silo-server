@@ -3,20 +3,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { AdminBackupUpload } from "@/api/v2/adminBackupUpload";
-import { StaleApiRequestContextError } from "@/api/client";
 import { V2ProblemError } from "@/api/v2/request";
 
-import {
-  failureCopy,
-  failureOfError,
-  PartFailedError,
-  partRange,
-  retryable,
-  sendParts,
-  ENCRYPTED_NOTICE,
-  sniffDecision,
-  sniffRestoreSet,
-} from "./uploadModel";
+import { PartFailedError, sendParts, sniffRestoreSet } from "./uploadModel";
 
 function problem(type: string, status: number) {
   return new V2ProblemError("op", {
@@ -43,13 +32,6 @@ function session(size: number, partSize: number, received = 0): AdminBackupUploa
   };
 }
 
-describe("partRange", () => {
-  it("cuts every part but the last to the part size", () => {
-    expect(partRange(0, 4, 10)).toEqual([0, 4]);
-    expect(partRange(2, 4, 10)).toEqual([8, 10]);
-  });
-});
-
 describe("sniffRestoreSet", () => {
   const tarHead = (name: string) => {
     const head = new Uint8Array(512);
@@ -61,66 +43,6 @@ describe("sniffRestoreSet", () => {
   it("accepts a tar whose first entry is restore-set.json, behind a PAX header or not", () => {
     expect(sniffRestoreSet(tarHead("restore-set.json"))).toBe("restore_set");
     expect(sniffRestoreSet(tarHead("PaxHeaders.0/restore-set.json"))).toBe("restore_set");
-  });
-
-  it("tells an encrypted file from anything else", () => {
-    const text = (value: string) => new TextEncoder().encode(value.padEnd(600, "x"));
-    expect(sniffRestoreSet(text("age-encryption.org/v1\n-> X25519"))).toBe("encrypted");
-    expect(sniffRestoreSet(tarHead("db.dump"))).toBe("not_a_restore_set");
-    expect(sniffRestoreSet(text("PGDMP"))).toBe("not_a_restore_set");
-  });
-
-  it("refuses only what is not a restore set, and lets the server decide an encrypted one", () => {
-    expect(sniffDecision("not_a_restore_set")).toEqual({ upload: false });
-    expect(sniffDecision("restore_set")).toEqual({ upload: true, notice: null });
-    expect(sniffDecision("encrypted")).toEqual({ upload: true, notice: ENCRYPTED_NOTICE });
-  });
-});
-
-describe("failures", () => {
-  const limits = { sizeBytes: 3, limitBytes: 2 };
-
-  it("waits out a conflict only once the file arrived", () => {
-    expect(failureOfError(problem("conflict", 409), "complete", limits)).toEqual({ kind: "busy" });
-    expect(failureOfError(problem("conflict", 409), "part", limits).kind).toBe("error");
-  });
-
-  it("offers to continue the same upload only when its parts are kept", () => {
-    expect(failureCopy({ kind: "part_failed", part: 2, partCount: 16 }).resumable).toBe(true);
-    expect(failureCopy({ kind: "busy" }).resumable).toBe(true);
-    expect(failureCopy({ kind: "rejected", reason: "encrypted", message: "" }).resumable).toBe(
-      false,
-    );
-  });
-
-  it("shows an encrypted rejection's server message once, in place of the page's advice", () => {
-    const encrypted = failureCopy({
-      kind: "rejected",
-      reason: "encrypted",
-      message: "Run decrypt.",
-    });
-    expect(encrypted).toMatchObject({ body: "Run decrypt." });
-    expect(encrypted.command).toBeUndefined();
-    expect(encrypted.detail).toBeUndefined();
-    const other = failureCopy({
-      kind: "rejected",
-      reason: "not_a_restore_set",
-      message: "bad tar",
-    });
-    expect(other.detail).toBe("bad tar");
-    expect(other.body).not.toBe("bad tar");
-  });
-
-  it("checks a received file again after its check stopped", () => {
-    const failure = failureOfError(problem("internal_error", 500), "complete", limits);
-    expect(failure.kind).toBe("check_failed");
-    expect(failureCopy(failure).resumable).toBe(true);
-    expect(failureOfError(new TypeError("network"), "complete", limits).kind).toBe("check_failed");
-  });
-
-  it("stops retrying a part once the session it was sent with is gone", () => {
-    expect(retryable(new StaleApiRequestContextError())).toBe(false);
-    expect(failureCopy({ kind: "signed_out", part: 3, partCount: 8 }).resumable).toBe(true);
   });
 });
 

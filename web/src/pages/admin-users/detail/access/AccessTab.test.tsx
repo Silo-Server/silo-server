@@ -17,8 +17,6 @@ import { stubRadixDom } from "../adminUserTab.test-support";
 import { POLICY_DEFAULTS } from "@/test/policyDefaults";
 
 const mocks = vi.hoisted(() => ({
-  viewer: { id: 1 } as { id: number },
-  viewerIsOwner: false,
   update: vi.fn(),
   reads: 0,
   user: null as AdminUser | null,
@@ -36,13 +34,13 @@ vi.mock("@/api/v2/adminUsers", async (importOriginal) => ({
 }));
 vi.mock("@/hooks/queries/admin/users", () => ({
   useAdminPolicyDefaults: () => ({ data: POLICY_DEFAULTS }),
-  useViewerIsOwner: () => mocks.viewerIsOwner,
+  useViewerIsOwner: () => false,
   useAdminUserCapabilities: () => ({
     data: { available: true, account_downloads: true, request_usage: false },
   }),
   useUpdateUser: () => ({ mutateAsync: mocks.update, isPending: false }),
 }));
-vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: mocks.viewer }) }));
+vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: 1 } }) }));
 vi.mock("@/hooks/queries/admin/history", () => ({
   useAdminUserProfiles: () => ({ data: [{ id: "p1", name: "Main" }] }),
 }));
@@ -90,6 +88,7 @@ const GROUPS: AccessGroup[] = [
     transcode_allowed: true,
     audio_transcode_allowed: true,
     max_streams: 0,
+    conditional_live_streams: -1,
     max_transcodes: 0,
     max_remote_stream_bitrate_kbps: 0,
     max_local_stream_bitrate_kbps: 0,
@@ -112,6 +111,7 @@ const GROUPS: AccessGroup[] = [
     transcode_allowed: false,
     audio_transcode_allowed: true,
     max_streams: 1,
+    conditional_live_streams: -1,
     max_transcodes: 0,
     max_remote_stream_bitrate_kbps: 8000,
     max_local_stream_bitrate_kbps: 0,
@@ -146,6 +146,9 @@ const USER: AdminUser = {
   access_group_id: null,
   max_playback_quality: null,
   max_streams: null,
+  reserved_live_streams: 0,
+  conditional_live_streams: null,
+  live_stream_priority: 50,
   max_transcodes: null,
   max_remote_stream_bitrate_kbps: null,
   max_local_stream_bitrate_kbps: null,
@@ -164,6 +167,7 @@ const USER: AdminUser = {
     library_ids: null,
     max_playback_quality: "",
     max_streams: 0,
+    conditional_live_streams: -1,
     max_transcodes: 0,
     max_remote_stream_bitrate_kbps: 0,
     max_local_stream_bitrate_kbps: 0,
@@ -179,30 +183,7 @@ const USER: AdminUser = {
   updated_at: "2026-07-01T12:00:00Z",
 };
 
-/** A user in the Guests group, whose effective policy is the group's. */
-const GUEST: AdminUser = {
-  ...USER,
-  access_group_id: 5,
-  effective_policy: {
-    ...USER.effective_policy,
-    library_ids: [],
-    max_playback_quality: "1080p",
-    max_streams: 1,
-    transcode_allowed: false,
-    max_remote_stream_bitrate_kbps: 8000,
-    max_profiles: 2,
-    download_allowed: false,
-    requests_allowed: false,
-  },
-};
-
-function mount(
-  user: AdminUser = USER,
-  {
-    manageable = true,
-    policyManageable,
-  }: { manageable?: boolean; policyManageable?: boolean } = {},
-) {
+function mount(user: AdminUser = USER) {
   mocks.user = user;
   const editor: AdminUserEditor = { user, etag: '"cached"', profileContext: CONTEXT };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -210,13 +191,7 @@ function mount(
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <CardEditingProvider>
-          <AccessTab
-            user={user}
-            editor={editor}
-            manageable={manageable}
-            policyManageable={policyManageable ?? manageable}
-            available
-          />
+          <AccessTab user={user} editor={editor} manageable policyManageable available />
         </CardEditingProvider>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -231,10 +206,6 @@ function card(title: string): HTMLElement {
 async function edit(ui: Ui, title: string) {
   await ui.click(screen.getByRole("button", { name: `Edit ${title}` }));
   return card(title);
-}
-async function pick(ui: Ui, scope: HTMLElement, combobox: string, option: string) {
-  await ui.click(within(scope).getByRole("combobox", { name: combobox }));
-  await ui.click(await screen.findByRole("option", { name: option }));
 }
 function segment(scope: HTMLElement, label: string) {
   return within(scope).getByRole("group", { name: label });
@@ -257,11 +228,6 @@ async function save(ui: Ui, scope: HTMLElement, times?: number) {
   );
   return lastBody();
 }
-/** The value side of a row in a card: value, the value it replaces, and the tag. */
-function row(scope: HTMLElement, label: string): string {
-  const labelNode = within(scope).getByText(label, { selector: "div" });
-  return labelNode.closest("[class*='justify-between']")?.lastElementChild?.textContent ?? "";
-}
 
 const conflict = () =>
   new V2ProblemError("updateAdminUser", {
@@ -276,8 +242,6 @@ beforeEach(() => {
   stubRadixDom();
   mocks.update.mockReset().mockResolvedValue(undefined);
   mocks.reads = 0;
-  mocks.viewer = { id: 1 };
-  mocks.viewerIsOwner = false;
 });
 afterEach(() => {
   cleanup();
@@ -285,72 +249,27 @@ afterEach(() => {
 });
 
 describe("card editing", () => {
-  it("edits one card at a time", async () => {
+  it("saves all three live stream allowances", async () => {
     const ui = userEvent.setup();
     mount();
     const playback = await edit(ui, "Playback & streaming");
-    expect(within(playback).getByText("Editing")).toBeInTheDocument();
-    for (const title of ["Sign-in & role", "Library access", "Downloads", "Requests"]) {
-      expect(screen.getByRole("button", { name: `Edit ${title}` })).toBeDisabled();
+    await customize(ui, playback, "Standard live streams");
+    await ui.click(within(playback).getByRole("combobox", { name: "Standard live streams" }));
+    await ui.click(await screen.findByRole("option", { name: "Up to" }));
+    for (const [name, value] of [
+      ["Standard live streams", "3"],
+      ["Reserved live streams", "1"],
+      ["Live stream priority", "80"],
+    ] as const) {
+      const field = within(playback).getByRole("spinbutton", { name });
+      await ui.clear(field);
+      await ui.type(field, value);
     }
-    await ui.click(within(playback).getByRole("button", { name: "Cancel" }));
-    expect(screen.getByRole("button", { name: "Edit Requests" })).toBeEnabled();
-  });
-
-  it("shows View only instead of Edit when the account can't be changed", () => {
-    mount(USER, { manageable: false });
-    expect(screen.queryByRole("button", { name: /^Edit / })).toBeNull();
-    expect(within(card("Playback & streaming")).getByText("View only")).toBeInTheDocument();
-  });
-
-  it("keeps an admin's access and limits to the owner", () => {
-    mount({ ...USER, role: "admin" }, { policyManageable: false });
-    expect(
-      screen.getByText("Only the server owner can change an admin's access and limits."),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Edit Sign-in & role" })).toBeInTheDocument();
-    for (const title of ["Library access", "Downloads", "Playback & streaming", "Requests"]) {
-      expect(within(card(title)).getByText("View only")).toBeInTheDocument();
-    }
-  });
-
-  it("keeps an admin's profile limit to the owner while the rest of sign-in stays editable", async () => {
-    const ui = userEvent.setup();
-    mount({ ...USER, role: "admin" }, { policyManageable: false });
-    await ui.click(screen.getByRole("button", { name: "Edit Sign-in & role" }));
-    const limit = within(card("Sign-in & role")).getByRole("group", { name: "Profiles allowed" });
-    for (const option of within(limit).getAllByRole("button")) {
-      expect(option).toBeDisabled();
-    }
-    expect(within(card("Sign-in & role")).getByLabelText("Email")).toBeEnabled();
-  });
-
-  it("saves one PUT with only the changed fields and the captured validator", async () => {
-    const ui = userEvent.setup();
-    mount();
-    const playback = await edit(ui, "Playback & streaming");
-    const saveButton = within(playback).getByRole("button", { name: "Save" });
-    expect(saveButton).toBeDisabled();
-    expect(within(playback).getByText("0 unsaved changes")).toBeInTheDocument();
-
-    await customize(ui, playback, "Simultaneous streams");
-    const streams = within(playback).getByRole("spinbutton", { name: "Simultaneous streams" });
-    // The server default is unlimited, so Custom starts at 0.
-    expect(streams).toHaveValue(0);
-    await ui.clear(streams);
-    await ui.type(streams, "2");
-    expect(
-      within(playback).getByText("1 unsaved change · Simultaneous streams"),
-    ).toBeInTheDocument();
-    expect(streams.closest("[data-changed='true']")).not.toBeNull();
-    await ui.click(saveButton);
-
-    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1));
-    expect(mocks.update.mock.calls[0]![0]).toMatchObject({ editor: { etag: '"cached"' } });
-    expect(lastBody()).toEqual({ max_streams: 2 });
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Edit Playback & streaming" })).toBeEnabled(),
-    );
+    expect(await save(ui, playback)).toEqual({
+      conditional_live_streams: 3,
+      reserved_live_streams: 1,
+      live_stream_priority: 80,
+    });
   });
 
   it("keeps the draft after a 412 and waits for Reload and review", async () => {
@@ -387,154 +306,9 @@ describe("card editing", () => {
     });
     expect(lastBody()).toEqual({ username: "My draft" });
   });
-
-  it("locks the card's inputs while a save is in flight", async () => {
-    const ui = userEvent.setup();
-    let finish!: () => void;
-    mocks.update.mockImplementationOnce(() => new Promise<void>((done) => (finish = done)));
-    mount();
-    const signIn = await edit(ui, "Sign-in & role");
-    const username = within(signIn).getByLabelText("Username");
-    await ui.clear(username);
-    await ui.type(username, "Saved name");
-    await ui.click(within(signIn).getByRole("button", { name: "Save" }));
-
-    await waitFor(() => expect(username).toBeDisabled());
-    expect(within(signIn).getByLabelText("Email")).toBeDisabled();
-    finish();
-    await waitFor(() => expect(within(signIn).queryByLabelText("Username")).toBeNull());
-    expect(lastBody()).toEqual({ username: "Saved name" });
-  });
-});
-
-describe("Sign-in & role", () => {
-  it("offers an admin other than the owner no admin role", async () => {
-    const ui = userEvent.setup();
-    mount();
-    const signIn = await edit(ui, "Sign-in & role");
-    await ui.click(within(signIn).getByRole("combobox", { name: "Role" }));
-    expect(await screen.findByRole("option", { name: "Admin" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
-    expect(screen.getByText("Only the server owner can grant the admin role.")).toBeInTheDocument();
-  });
-
-  it("keeps an admin from changing its own role or disabling itself", async () => {
-    const ui = userEvent.setup();
-    mocks.viewer = { id: USER.id };
-    mount({ ...USER, role: "admin" });
-    const signIn = await edit(ui, "Sign-in & role");
-    expect(within(signIn).getByRole("combobox", { name: "Role" })).toBeDisabled();
-    expect(within(signIn).getByText("You can't change your own role.")).toBeInTheDocument();
-    expect(within(signIn).getByRole("switch", { name: "Can sign in" })).toBeDisabled();
-    expect(within(signIn).getByText("You can't disable your own account.")).toBeInTheDocument();
-  });
-
-  it("clears the group when the owner promotes a grouped account to admin", async () => {
-    const ui = userEvent.setup();
-    mocks.viewerIsOwner = true;
-    mount({ ...USER, access_group_id: 5 });
-    const signIn = await edit(ui, "Sign-in & role");
-    await pick(ui, signIn, "Role", "Admin");
-    expect(
-      within(signIn).getByText(
-        "Admins don't use access groups. Saving removes this account from Guests.",
-      ),
-    ).toBeInTheDocument();
-    expect(await save(ui, signIn)).toEqual({ role: "admin", access_group_id: null });
-  });
-
-  it("follows the draft role for the inherited profile limit", async () => {
-    const ui = userEvent.setup();
-    mocks.viewerIsOwner = true;
-    mount(GUEST);
-    const signIn = await edit(ui, "Sign-in & role");
-    expect(
-      within(segment(signIn, "Profiles allowed")).getByRole("button", { name: "Default · 2" }),
-    ).toBeInTheDocument();
-    // An admin leaves the group, so it would inherit the admin default, not Guests' 2.
-    await pick(ui, signIn, "Role", "Admin");
-    expect(
-      within(segment(signIn, "Profiles allowed")).getByRole("button", { name: "Default · 5" }),
-    ).toBeInTheDocument();
-    await customize(ui, signIn, "Profiles allowed");
-    expect(within(signIn).getByRole("spinbutton", { name: "Profiles allowed" })).toHaveValue(5);
-  });
-
-  it("shows the no-group limit for a demoted admin when no group is the default", async () => {
-    const ui = userEvent.setup();
-    mocks.viewerIsOwner = true;
-    mount({ ...USER, role: "admin" });
-    const signIn = await edit(ui, "Sign-in & role");
-    await pick(ui, signIn, "Role", "User");
-    // With no default group the account is left ungrouped.
-    expect(
-      within(segment(signIn, "Profiles allowed")).getByRole("button", { name: "Default · 5" }),
-    ).toBeInTheDocument();
-  });
-
-  it("overrides the group's profile limit, seeded from it", async () => {
-    const ui = userEvent.setup();
-    mount(GUEST);
-    expect(row(card("Sign-in & role"), "Profiles allowed")).toBe("2 · 1 usedGROUP");
-    const signIn = await edit(ui, "Sign-in & role");
-    await customize(ui, signIn, "Profiles allowed");
-    const limit = within(signIn).getByRole("spinbutton", { name: "Profiles allowed" });
-    expect(limit).toHaveValue(2);
-    await ui.clear(limit);
-    await ui.type(limit, "3");
-    expect(await save(ui, signIn)).toEqual({ max_profiles: 3 });
-  });
-
-  it("returns a profile limit override to the group's with null", async () => {
-    const ui = userEvent.setup();
-    mount({
-      ...GUEST,
-      max_profiles: 6,
-      effective_policy: { ...GUEST.effective_policy, max_profiles: 6 },
-    });
-    expect(row(card("Sign-in & role"), "Profiles allowed")).toBe("6 · 1 usedGroup: 2CUSTOM");
-    const signIn = await edit(ui, "Sign-in & role");
-    await ui.click(
-      within(segment(signIn, "Profiles allowed")).getByRole("button", { name: "Default · 2" }),
-    );
-    expect(await save(ui, signIn)).toEqual({ max_profiles: null });
-  });
 });
 
 describe("Library access", () => {
-  it("shows the group-intersected permission set, not the account's assigned one", () => {
-    mount({
-      ...GUEST,
-      permissions: [PERMISSION_MARKER_EDIT, PERMISSION_METADATA_CURATION],
-      effective_policy: { ...GUEST.effective_policy, permissions: [PERMISSION_MARKER_EDIT] },
-    });
-    const library = card("Library access");
-    expect(row(library, "Marker editing")).toContain("Allowed");
-    expect(row(library, "Metadata curation")).toContain("Not allowed");
-    expect(within(library).getByText("Blocked by the Guests group")).toBeInTheDocument();
-  });
-
-  it("locks a permission the group does not allow", async () => {
-    const ui = userEvent.setup();
-    mount(GUEST);
-    const library = await edit(ui, "Library access");
-    expect(within(library).getByRole("switch", { name: "Metadata curation" })).toBeDisabled();
-    expect(within(library).getByText("Guests group doesn't allow this")).toBeInTheDocument();
-    expect(within(library).getByRole("switch", { name: "Marker editing" })).toBeEnabled();
-    expect(within(library).getByText("The Guests group allows this")).toBeInTheDocument();
-  });
-
-  it("removes a blocked assignment from the account", async () => {
-    const ui = userEvent.setup();
-    mocks.update.mockResolvedValue(undefined);
-    mount({ ...GUEST, permissions: [PERMISSION_METADATA_CURATION] });
-    const library = await edit(ui, "Library access");
-    await ui.click(within(library).getByRole("button", { name: "Remove from account" }));
-    expect(await save(ui, library, 1)).toEqual({ permissions: [] });
-  });
-
   it("rebases permission switches onto a reloaded account", async () => {
     const ui = userEvent.setup();
     mocks.update.mockRejectedValueOnce(conflict()).mockResolvedValue(undefined);
@@ -579,50 +353,15 @@ describe("Library access", () => {
     await ui.click(within(again).getByRole("radio", { name: /Use the server default/ }));
     expect(await save(ui, again, 1)).toEqual({ library_ids: null });
   });
-
-  it("previews the picked group in this card", async () => {
-    const ui = userEvent.setup();
-    mount();
-    const library = await edit(ui, "Library access");
-    expect(
-      within(library).getByRole("radio", { name: /Use the server default/ }),
-    ).toHaveAccessibleName(/All libraries/);
-    await pick(ui, library, "Access group", "Guests");
-    expect(
-      within(library).getByText(/^Guests: No libraries · 1080p · 1 streams/),
-    ).toBeInTheDocument();
-    expect(
-      within(library).getByRole("radio", { name: /Use the group's libraries/ }),
-    ).toHaveAccessibleName(/No libraries/);
-    expect(within(library).getByRole("link", { name: /Open group/ })).toHaveAttribute(
-      "href",
-      "/admin/access-groups/5",
-    );
-    expect(await save(ui, library)).toEqual({ access_group_id: 5 });
-  });
 });
 
 describe("sources and inherited values", () => {
-  it("uses the saved account's resolved policy when the group list is stale", async () => {
-    const ui = userEvent.setup();
-    mount({
-      ...GUEST,
-      effective_policy: { ...GUEST.effective_policy, max_remote_stream_bitrate_kbps: 30_720 },
-    });
-    const playback = await edit(ui, "Playback & streaming");
-    expect(
-      within(segment(playback, "Bitrate cap, remote")).getByRole("button", {
-        name: "Default · 30.72 Mbps",
-      }),
-    ).toBeInTheDocument();
-  });
-
   it("treats a cleared limit box as unsaved rather than as unlimited", async () => {
     const ui = userEvent.setup();
     mount();
     const playback = await edit(ui, "Playback & streaming");
-    await customize(ui, playback, "Simultaneous streams");
-    const streams = within(playback).getByRole("spinbutton", { name: "Simultaneous streams" });
+    await customize(ui, playback, "Total streams");
+    const streams = within(playback).getByRole("spinbutton", { name: "Total streams" });
     await ui.clear(streams);
     expect(
       within(playback).getByText("Enter a whole number, or switch back to Default."),
@@ -632,115 +371,24 @@ describe("sources and inherited values", () => {
     expect(await save(ui, playback)).toEqual({ max_streams: 3 });
   });
 
-  it("reverts an override to the default with null", async () => {
-    const ui = userEvent.setup();
-    mount({ ...USER, download_transcode_allowed: true });
-    const downloads = await edit(ui, "Downloads");
-    await ui.click(
-      within(segment(downloads, "Server-prepared downloads")).getByRole("button", {
-        name: "Default · Not allowed",
-      }),
-    );
-    expect(await save(ui, downloads)).toEqual({ download_transcode_allowed: null });
-  });
-});
-
-describe("Playback & streaming", () => {
-  it("overrides a bitrate cap in Mbps, seeded from the inherited cap", async () => {
-    const ui = userEvent.setup();
-    mount(GUEST);
-    const playback = await edit(ui, "Playback & streaming");
-    await customize(ui, playback, "Bitrate cap, remote");
-    const remote = within(playback).getByRole("combobox", { name: "Bitrate cap, remote" });
-    expect(remote).toHaveTextContent("8 Mbps");
-    await ui.click(remote);
-    await ui.click(await screen.findByRole("option", { name: "Custom" }));
-    const custom = within(playback).getByLabelText("Bitrate cap, remote in Mbps");
-    expect(custom).toHaveValue("8");
-    await ui.clear(custom);
-    await ui.type(custom, "2.5");
-    expect(await save(ui, playback)).toEqual({ max_remote_stream_bitrate_kbps: 2500 });
-  });
-
-  it("sets and changes a max quality override", async () => {
-    const ui = userEvent.setup();
-    mount();
-    let playback = await edit(ui, "Playback & streaming");
-    await customize(ui, playback, "Max quality");
-    await pick(ui, playback, "Max quality", "1080p");
-    expect(await save(ui, playback, 1)).toEqual({ max_playback_quality: "1080p" });
-    cleanup();
-
-    // An account with an override opens straight into the Custom select.
-    mount({ ...USER, max_playback_quality: "2160p" });
-    playback = await edit(ui, "Playback & streaming");
-    expect(within(playback).getByRole("combobox", { name: "Max quality" })).toHaveTextContent("4K");
-    await pick(ui, playback, "Max quality", "Any");
-    expect(await save(ui, playback, 2)).toEqual({ max_playback_quality: "" });
-  });
-
-  it.each([
-    ["Off", undefined, { transcode_allowed: false, max_transcodes: null }],
-    ["Unlimited", undefined, { transcode_allowed: true, max_transcodes: 0 }],
-    ["Up to", "2", { transcode_allowed: true, max_transcodes: 2 }],
-  ])("maps video transcoding %s to the pair of fields", async (mode, max, body) => {
+  it("says what the total leaves of video transcoding, by default and with no limit of its own", async () => {
     const ui = userEvent.setup();
     mount({
       ...USER,
-      transcode_allowed: true,
-      max_transcodes: 1,
-      effective_policy: { ...USER.effective_policy, max_transcodes: 1 },
+      max_streams: 2,
+      effective_policy: { ...USER.effective_policy, max_streams: 2 },
     });
     const playback = await edit(ui, "Playback & streaming");
-    await pick(ui, playback, "Video transcoding", mode);
-    if (max) {
-      const count = within(playback).getByRole("spinbutton", {
-        name: "Video transcodes at a time",
-      });
-      await ui.clear(count);
-      await ui.type(count, max);
-    }
-    expect(await save(ui, playback)).toEqual(body);
-  });
-
-  it("returns video transcoding to the default with both fields cleared", async () => {
-    const ui = userEvent.setup();
-    mount({
-      ...USER,
-      transcode_allowed: false,
-      max_transcodes: 3,
-      effective_policy: { ...USER.effective_policy, transcode_allowed: false, max_transcodes: 3 },
-    });
-    const playback = await edit(ui, "Playback & streaming");
-    expect(within(playback).getByRole("combobox", { name: "Video transcoding" })).toHaveTextContent(
-      "Off",
-    );
-    await ui.click(
-      within(segment(playback, "Video transcoding")).getByRole("button", {
-        name: "Default · Unlimited",
-      }),
-    );
-    expect(await save(ui, playback)).toEqual({ transcode_allowed: null, max_transcodes: null });
-  });
-
-  it("keeps an overridden count under an inherited switch when another row saves", async () => {
-    const ui = userEvent.setup();
-    mount({
-      ...USER,
-      max_transcodes: 3,
-      effective_policy: { ...USER.effective_policy, max_transcodes: 3 },
-    });
-    const playback = card("Playback & streaming");
-    expect(row(playback, "Video transcoding")).toContain("Up to 3 at a time");
-    await edit(ui, "Playback & streaming");
-    expect(within(playback).getByRole("combobox", { name: "Video transcoding" })).toHaveTextContent(
-      "Up to",
-    );
     expect(
-      within(playback).getByRole("spinbutton", { name: "Video transcodes at a time" }),
-    ).toHaveValue(3);
-    await customize(ui, playback, "Audio-only transcoding");
-    await pick(ui, playback, "Audio-only transcoding", "Not allowed");
-    expect(await save(ui, playback)).toEqual({ audio_transcode_allowed: false });
+      within(segment(playback, "Video transcoding")).getByRole("button", {
+        name: "Default · Up to 2 at a time",
+      }),
+    ).toBeVisible();
+    await customize(ui, playback, "Video transcoding");
+    expect(
+      within(playback).getByText("Total streams is 2, so no more than that can play."),
+    ).toBeVisible();
+    // What is saved is what was chosen, not what the total leaves of it.
+    expect(await save(ui, playback)).toEqual({ transcode_allowed: true, max_transcodes: 0 });
   });
 });

@@ -185,7 +185,7 @@ type Effects interface {
 // TitleCatalog is the slice of the catalog titles need.
 type TitleCatalog interface {
 	ResolveProviderAliases(ctx context.Context, aliases []catalog.ProviderAlias) (map[int64][]string, error)
-	ItemProviderAliases(ctx context.Context, contentID string) (string, []catalog.ProviderAlias, error)
+	ItemProviderAliasesForIDs(ctx context.Context, contentIDs []string) ([]catalog.ProviderAlias, error)
 	EnsureAccessibleIDs(ctx context.Context, contentIDs []string, filter catalog.AccessFilter) (map[string]bool, error)
 }
 
@@ -326,8 +326,10 @@ func (o *Observation) PromotionSource() string {
 	return promotionSource(o.Title.ID, o.EntryVersion)
 }
 
+const promotionSourcePrefix = "title:"
+
 func promotionSource(titleID int64, version string) string {
-	return fmt.Sprintf("title:%d:%s", titleID, version)
+	return fmt.Sprintf(promotionSourcePrefix+"%d:%s", titleID, version)
 }
 
 // Observe returns nil when no watchlist tracks this title.
@@ -443,27 +445,52 @@ func (s *Titles) PromoteProfile(ctx context.Context, v Viewer) ([]string, error)
 	if err != nil || len(versions) == 0 {
 		return nil, err
 	}
-	return s.promote(ctx, v, versions, aliases)
+	return s.promote(ctx, v, versions, aliases, nil)
 }
 
 // PromoteItem promotes the viewer's entries whose title carries any of the
 // catalog item's current or former provider IDs. Item detail calls it before
 // reporting in_watchlist.
 func (s *Titles) PromoteItem(ctx context.Context, v Viewer, contentID string) ([]string, error) {
-	mediaType, itemAliases, err := s.catalog.ItemProviderAliases(ctx, contentID)
-	if err != nil || len(itemAliases) == 0 {
-		return nil, err
-	}
-	providers := make([]string, len(itemAliases))
-	providerIDs := make([]string, len(itemAliases))
-	for i, a := range itemAliases {
-		providers[i], providerIDs[i] = a.Provider, a.ProviderID
-	}
-	versions, aliases, err := s.repo.profileEntriesMatching(ctx, v.UserID, v.ProfileID, mediaType, providers, providerIDs)
+	versions, aliases, err := s.matchingEntries(ctx, v, []string{contentID})
 	if err != nil || len(versions) == 0 {
 		return nil, err
 	}
-	return s.promote(ctx, v, versions, aliases)
+	return s.promote(ctx, v, versions, aliases, nil)
+}
+
+func (s *Titles) matchingEntries(ctx context.Context, v Viewer, contentIDs []string) (map[int64]string, []titleAlias, error) {
+	items, err := s.catalog.ItemProviderAliasesForIDs(ctx, contentIDs)
+	if err != nil || len(items) == 0 {
+		return nil, nil, err
+	}
+	return s.repo.profileEntriesMatching(ctx, v.UserID, v.ProfileID, items)
+}
+
+// PromoteWatchlistItems reconciles a batch of visible cards before the
+// caller reads membership. Profiles with no pending titles cost one probe.
+func (s *Titles) PromoteWatchlistItems(ctx context.Context, access catalog.AccessFilter, contentIDs []string) {
+	v, ok := viewerFromAccess(access)
+	if s == nil || !ok || len(contentIDs) == 0 {
+		return
+	}
+	if err := s.promoteCards(ctx, v, contentIDs); err != nil && ctx.Err() == nil {
+		slog.WarnContext(ctx, "watchlist promotion failed; the read continues without it",
+			"component", "watchlist", "user_id", v.UserID, "profile_id", v.ProfileID, "error", err)
+	}
+}
+
+func (s *Titles) promoteCards(ctx context.Context, v Viewer, contentIDs []string) error {
+	var pending bool
+	if err := s.repo.pool.QueryRow(ctx, profileHasEntriesSQL, v.UserID, v.ProfileID).Scan(&pending); err != nil || !pending {
+		return err
+	}
+	versions, aliases, err := s.matchingEntries(ctx, v, contentIDs)
+	if err != nil || len(versions) == 0 {
+		return err
+	}
+	_, err = s.promote(ctx, v, versions, aliases, contentIDs)
+	return err
 }
 
 // promote moves each resolved entry onto the library watchlist. Under the
@@ -473,7 +500,7 @@ func (s *Titles) PromoteItem(ctx context.Context, v Viewer, contentID string) ([
 // the caller whose delete removed the entry runs the side effects, and only
 // when it inserted the library entry or finished a prior attempt for this
 // exact source. An independent add can have the same added_at.
-func (s *Titles) promote(ctx context.Context, v Viewer, versions map[int64]string, aliases []titleAlias) ([]string, error) {
+func (s *Titles) promote(ctx context.Context, v Viewer, versions map[int64]string, aliases []titleAlias, onlyIDs []string) ([]string, error) {
 	if s.catalog == nil || s.storeFor == nil {
 		return nil, nil
 	}
@@ -529,6 +556,11 @@ func (s *Titles) promote(ctx context.Context, v Viewer, versions map[int64]strin
 			continue
 		}
 		contentID := contentIDs[0]
+		// Resolve ambiguity across all visible copies before restricting a
+		// batch to its requested cards. A shared alias can resolve elsewhere.
+		if onlyIDs != nil && !slices.Contains(onlyIDs, contentID) {
+			continue
+		}
 		moved, newToUser, err := s.promoteOne(ctx, store, v, titleID, contentID, versions[titleID])
 		if err != nil {
 			errs = append(errs, err)
@@ -559,23 +591,42 @@ func (s *Titles) promoteOne(ctx context.Context, store promotionStore, v Viewer,
 	addToLibrary := func(conn *pgx.Conn, addedAt time.Time) (bool, error) {
 		// Reuse the title transaction for stores on this pool. Acquiring a
 		// second connection here would block forever on a pool of one.
+		shared := false
 		if s.binder != nil {
 			if bound, ok := s.binder.BindSession(s.repo.pool, conn, v.UserID); ok {
 				store = bound
+				shared = true
+			}
+		}
+		if !shared {
+			// Different pending titles can resolve to the same item. Order
+			// their promotions even if a SQLite removal separates the inserts.
+			if _, err := conn.Exec(ctx, `SELECT pg_advisory_xact_lock($1::integer,
+				hashtext('watchlist-promotion:' || $2 || ':' || $3))`, v.UserID, v.ProfileID, contentID); err != nil {
+				return false, fmt.Errorf("locking watchlist promotion: %w", err)
 			}
 		}
 		inserted, err := store.AddPromotedWatchlistEntry(ctx, v.ProfileID, contentID, addedAt, source)
 		if err != nil {
 			return false, fmt.Errorf("adding promoted watchlist item: %w", err)
 		}
-		if inserted {
-			return true, nil
+		if !inserted {
+			existing, err := store.GetWatchlistEntry(ctx, v.ProfileID, contentID)
+			if err != nil {
+				return false, fmt.Errorf("reading promoted watchlist item: %w", err)
+			}
+			if existing == nil || existing.Version != source {
+				return false, nil
+			}
 		}
-		existing, err := store.GetWatchlistEntry(ctx, v.ProfileID, contentID)
-		if err != nil {
-			return false, fmt.Errorf("reading promoted watchlist item: %w", err)
+		if !shared {
+			// A SQLite batch may have removed an earlier entry. Replace its
+			// date and aliases in this promotion's transaction, also on retry.
+			if err := ForgetPromotion(ctx, conn, v.UserID, v.ProfileID, contentID); err != nil {
+				return false, err
+			}
 		}
-		return existing != nil && existing.Version == source, nil
+		return true, nil
 	}
 	return s.repo.promoteEntry(ctx, v.UserID, v.ProfileID, titleID, contentID, version, addToLibrary)
 }

@@ -57,15 +57,9 @@ func (d *StreamDeny) recheckOpen(ctx context.Context) {
 	if len(ids) == 0 {
 		return
 	}
-	denied, err := d.LookupMany(ctx, ids)
-	if err != nil {
-		if ctx.Err() == nil && d.shouldWarn() {
-			d.logger().WarnContext(ctx, "stream deny marker recheck failed; open responses keep serving",
-				"component", "playback", "error", err)
-		}
-		return
-	}
-	for _, id := range denied {
-		d.cutOpen(ctx, streams, id, streamDenySignalRecheck)
+	// The lookup ends the responses of the ids it finds denied.
+	if _, err := d.lookupMany(ctx, ids, streamDenyBackgroundReadTimeout); err != nil && ctx.Err() == nil && d.shouldWarn() {
+		d.logger().WarnContext(ctx, "stream deny marker recheck failed; open responses keep serving",
+			"component", "playback", "error", err)
 	}
 }

@@ -34,7 +34,7 @@ func queryAdminInsightsPeopleSnapshot(ctx context.Context, pool *pgxpool.Pool, q
 	}
 	resolveAllTimeBounds(&win, oldestHist)
 	// People covers every account; it takes no account or profile filter.
-	scope := newInsightsPlaysScope(win, AdminInsightsWindowQuery{LibraryID: q.LibraryID})
+	scope := newInsightsPlaysScope(win, AdminInsightsWindowQuery{LibraryID: q.LibraryID, profilesOutsidePostgres: q.profilesOutsidePostgres})
 	whereSQL, whereArgs := buildInsightsHistoryWhere(win, q.LibraryID, 0, "")
 
 	out := &AdminInsightsPeople{
@@ -51,7 +51,8 @@ func queryAdminInsightsPeopleSnapshot(ctx context.Context, pool *pgxpool.Pool, q
 		return nil, err
 	}
 	out.LiveAccounts = int64(len(liveUsers))
-	byUser, err := queryInsightsPeopleProfiles(ctx, tx, scope, liveUsers, liveProfiles, out)
+	search := strings.ToLower(strings.TrimSpace(q.Search))
+	byUser, err := queryInsightsPeopleProfiles(ctx, tx, scope, search, liveUsers, liveProfiles, out)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +61,7 @@ func queryAdminInsightsPeopleSnapshot(ctx context.Context, pool *pgxpool.Pool, q
 	}
 	out.TopProfiles = topInsightsProfiles(byUser)
 
-	allAccounts := finalizeInsightsPeopleAccounts(byUser, q.Search, out)
+	allAccounts := finalizeInsightsPeopleAccounts(byUser, out)
 	sortInsightsAccounts(allAccounts, q.Sort, q.Dir)
 	out.Accounts = allAccounts
 	if err := tx.Commit(ctx); err != nil {
@@ -131,7 +132,7 @@ func queryInsightsLiveUsers(ctx context.Context, tx pgx.Tx, libraryID int) (map[
 // insightsPeopleProfilesSQL groups the window's sessions by profile. A
 // profile appears when it has any session in the window; its play counts may
 // be zero when it only continued a viewing begun before the window.
-func insightsPeopleProfilesSQL(with, counted string) string {
+func insightsPeopleProfilesSQL(with, counted string, outsidePostgres, searching bool) string {
 	return with + `,
 		counted AS (
 			SELECT vr.*, ` + insightsIsPlaySQL("vr") + ` AS is_play FROM vr WHERE ` + counted + `
@@ -156,52 +157,49 @@ func insightsPeopleProfilesSQL(with, counted string) string {
 		)
 		SELECT
 			g.user_id, COALESCE(u.username, ''), COALESCE(u.role, ''),
-			g.profile_id, COALESCE(pn.profile_name, g.profile_id),
+			g.profile_id, ` + insightsProfileNameSQL("g") + `, COALESCE(pn.profile_name, g.profile_id),
 			g.plays, g.sessions, g.movies, g.episodes, g.watch_seconds,
 			g.measured_sessions, g.route_facts_sessions,
 			g.direct_plays, g.remux_plays, g.transcode_plays, g.completed_plays,
 			g.last_seen_at
 		FROM grouped g
 		LEFT JOIN users u ON u.id = g.user_id
-		LEFT JOIN LATERAL (` + insightsProfileNameSQL("g") + `) pn ON TRUE
+		` + adminProfileJoinSQL("g", outsidePostgres) + insightsRecordedProfileJoinSQL("g", searching) + `
 	`
 }
 
-// insightsProfileNameSQL reads a profile's latest recorded display name from
-// history: profile names live in the per-user stores, not in Postgres.
-func insightsProfileNameSQL(alias string) string {
-	return `SELECT p.profile_name
-		FROM admin_playback_history p
-		WHERE p.user_id = ` + alias + `.user_id AND p.profile_id = ` + alias + `.profile_id AND p.profile_name <> ''
-		ORDER BY p.ended_at DESC
-		LIMIT 1`
+// Keep search state out of the returned account and its cached snapshot.
+type insightsPeopleAccount struct {
+	AdminInsightsPersonAccount
+	matchesSearch bool
 }
 
 func queryInsightsPeopleProfiles(
 	ctx context.Context,
 	tx pgx.Tx,
 	scope insightsPlaysScope,
+	search string,
 	liveUsers map[int]bool,
 	liveProfiles map[string]bool,
 	out *AdminInsightsPeople,
-) (map[int]*AdminInsightsPersonAccount, error) {
+) (map[int]*insightsPeopleAccount, error) {
 	var args []any
 	with, counted := scope.viewingRowsSQL(&args)
-	rows, err := tx.Query(ctx, insightsPeopleProfilesSQL(with, counted), args...)
+	rows, err := tx.Query(ctx, insightsPeopleProfilesSQL(with, counted, scope.profilesOutsidePostgres, search != ""), args...)
 	if err != nil {
 		return nil, fmt.Errorf("querying insights people: %w", err)
 	}
 	defer rows.Close()
 
-	byUser := make(map[int]*AdminInsightsPersonAccount)
+	byUser := make(map[int]*insightsPeopleAccount)
 	for rows.Next() {
 		var uid int
-		var username, role, profileID, profileName string
+		var username, role, profileID, profileName, historyLabel string
 		var plays, sessions, movies, episodes, measured, routeFacts, direct, remux, transcode, completed int64
 		var watchSecF float64
 		var lastSeen *time.Time
 		if err := rows.Scan(
-			&uid, &username, &role, &profileID, &profileName,
+			&uid, &username, &role, &profileID, &profileName, &historyLabel,
 			&plays, &sessions, &movies, &episodes, &watchSecF, &measured, &routeFacts,
 			&direct, &remux, &transcode, &completed, &lastSeen,
 		); err != nil {
@@ -221,11 +219,18 @@ func queryInsightsPeopleProfiles(
 			if username == "" {
 				username = fmt.Sprintf("User %d", uid)
 			}
-			acc = &AdminInsightsPersonAccount{
-				UserID: uid, Username: username, Role: role, IsLive: liveUsers[uid],
-				Profiles: make([]AdminInsightsPersonProfile, 0, 2),
+			acc = &insightsPeopleAccount{
+				AdminInsightsPersonAccount: AdminInsightsPersonAccount{
+					UserID: uid, Username: username, Role: role, IsLive: liveUsers[uid],
+					Profiles: make([]AdminInsightsPersonProfile, 0, 2),
+				},
+				matchesSearch: search == "" || strings.Contains(strings.ToLower(username), search),
 			}
 			byUser[uid] = acc
+		}
+		if !acc.matchesSearch {
+			acc.matchesSearch = strings.Contains(strings.ToLower(profileName), search) ||
+				strings.Contains(strings.ToLower(historyLabel), search)
 		}
 		acc.Plays += plays
 		acc.Sessions += sessions
@@ -250,7 +255,7 @@ func queryInsightsPeopleProfiles(
 	return byUser, rows.Err()
 }
 
-func queryInsightsPeopleTopClients(ctx context.Context, tx pgx.Tx, libraryID int, whereSQL string, whereArgs []any, byUser map[int]*AdminInsightsPersonAccount) error {
+func queryInsightsPeopleTopClients(ctx context.Context, tx pgx.Tx, libraryID int, whereSQL string, whereArgs []any, byUser map[int]*insightsPeopleAccount) error {
 	rows, err := tx.Query(ctx, `
 		SELECT DISTINCT ON (h.user_id)
 			h.user_id, BTRIM(h.client_name) AS client_name
@@ -279,23 +284,7 @@ func queryInsightsPeopleTopClients(ctx context.Context, tx pgx.Tx, libraryID int
 	return rows.Err()
 }
 
-func accountMatchesSearch(acc *AdminInsightsPersonAccount, searchLower string) bool {
-	if searchLower == "" {
-		return true
-	}
-	if strings.Contains(strings.ToLower(acc.Username), searchLower) {
-		return true
-	}
-	for _, p := range acc.Profiles {
-		if strings.Contains(strings.ToLower(p.ProfileName), searchLower) {
-			return true
-		}
-	}
-	return false
-}
-
-func finalizeInsightsPeopleAccounts(byUser map[int]*AdminInsightsPersonAccount, search string, out *AdminInsightsPeople) []AdminInsightsPersonAccount {
-	searchLower := strings.ToLower(strings.TrimSpace(search))
+func finalizeInsightsPeopleAccounts(byUser map[int]*insightsPeopleAccount, out *AdminInsightsPeople) []AdminInsightsPersonAccount {
 	allAccounts := make([]AdminInsightsPersonAccount, 0, len(byUser))
 	for _, acc := range byUser {
 		acc.MeasuredShare = roundInsightsRate(acc.MeasuredSessions, acc.Sessions)
@@ -311,8 +300,8 @@ func finalizeInsightsPeopleAccounts(byUser map[int]*AdminInsightsPersonAccount, 
 			return cmp.Compare(a.ProfileName, b.ProfileName)
 		})
 		out.ActiveAccounts++
-		if accountMatchesSearch(acc, searchLower) {
-			allAccounts = append(allAccounts, *acc)
+		if acc.matchesSearch {
+			allAccounts = append(allAccounts, acc.AdminInsightsPersonAccount)
 		}
 	}
 	out.TotalAccounts = int64(len(allAccounts))
@@ -371,7 +360,7 @@ const insightsTopProfilesLimit = 10
 // topInsightsProfiles ranks every account's profiles together by plays, then
 // watch time. It reads all accounts, so it does not depend on the account
 // sort, search or page.
-func topInsightsProfiles(byUser map[int]*AdminInsightsPersonAccount) []AdminInsightsTopProfile {
+func topInsightsProfiles(byUser map[int]*insightsPeopleAccount) []AdminInsightsTopProfile {
 	out := make([]AdminInsightsTopProfile, 0, insightsTopProfilesLimit)
 	for _, acc := range byUser {
 		for _, p := range acc.Profiles {

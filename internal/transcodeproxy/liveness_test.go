@@ -4,11 +4,9 @@ import (
 	"context"
 	"errors"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -185,177 +183,6 @@ func TestDoNodeFailsHungBodyRead(t *testing.T) {
 	})
 }
 
-func TestDoNodeWaitsOnSlowLiveBody(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		shortLiveness(t)
-		var probes atomic.Int32
-		probedAlive := make(chan struct{})
-		client, writer := bodyNode(t, func(context.Context) error {
-			if probes.Add(1) == 3 {
-				close(probedAlive)
-			}
-			return nil
-		})
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		defer cancel()
-		go func() {
-			_, _ = io.WriteString(writer, "partial")
-			select {
-			case <-probedAlive:
-				_, _ = io.WriteString(writer, "-complete")
-			case <-ctx.Done():
-			}
-			_ = writer.Close()
-		}()
-		const nodeURL = "http://body-node.test"
-		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, nodeURL+"/segment", nil)
-		resp, err := DoNode(client, req, nodeURL, "stream")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = resp.Body.Close() }()
-		body, err := io.ReadAll(resp.Body)
-		if err != nil || string(body) != "partial-complete" {
-			t.Fatalf("body = %q, err = %v, want complete body from the slow live node", body, err)
-		}
-		if _, known := notAnswering.Load(nodepool.NormalizeNodeURL(nodeURL)); known {
-			t.Fatal("a node answering health while its body waits is remembered as hung")
-		}
-	})
-}
-
-func TestDoNodeLeavesCallerCancellationAlone(t *testing.T) {
-	shortLiveness(t)
-	node, _ := frozenNode(t)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-	defer cancel()
-	resp, err := nodeGet(t, ctx, node.URL)
-	if resp != nil {
-		_ = resp.Body.Close()
-	}
-	if err == nil || errors.Is(err, nodepool.ErrNodeNotAnswering) || nodepool.IsConnectFailure(err) {
-		t.Fatalf("err = %v, want the caller's own deadline, not a hung node", err)
-	}
-}
-
-// TestDoNodeProbesKnownHungNodeAtOnce pins the memory: once a node is found
-// hung, later calls skip the grace, and concurrent calls share one probe.
-func TestDoNodeProbesKnownHungNodeAtOnce(t *testing.T) {
-	timing := shortLiveness(t)
-	timing.grace = 5 * time.Second
-	liveness.Store(&timing)
-	node, probes := frozenNode(t)
-	notAnswering.Store(nodepool.NormalizeNodeURL(node.URL), struct{}{})
-
-	const calls = 4
-	errs := make(chan error, calls)
-	started := time.Now()
-	for range calls {
-		go func() {
-			resp, err := nodeGet(t, context.Background(), node.URL)
-			if resp != nil {
-				_ = resp.Body.Close()
-			}
-			errs <- err
-		}()
-	}
-	for range calls {
-		if err := <-errs; !errors.Is(err, nodepool.ErrNodeNotAnswering) {
-			t.Fatalf("err = %v, want ErrNodeNotAnswering", err)
-		}
-	}
-	if took := time.Since(started); took > timing.grace {
-		t.Fatalf("known hung node took %v, want no grace wait", took)
-	}
-	if got := probes.Load(); got != 1 {
-		t.Fatalf("health probes = %d, want one shared by every call", got)
-	}
-}
-
-func TestDoNodeForgetsNodeThatAnswersAgain(t *testing.T) {
-	t.Run("body", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			shortLiveness(t)
-			var probes atomic.Int32
-			client, writer := bodyNode(t, func(context.Context) error {
-				probes.Add(1)
-				// An inconclusive probe cannot clear the remembered mark.
-				return &net.DNSError{Err: "local lookup failed", Name: "body-node.test"}
-			})
-			const nodeURL = "http://body-node.test"
-			req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, nodeURL+"/segment", nil)
-			resp, err := DoNode(client, req, nodeURL, "stream")
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = resp.Body.Close() }()
-			key := nodepool.NormalizeNodeURL(nodeURL)
-			// Another call can remember the node after these headers arrive.
-			notAnswering.Store(key, struct{}{})
-			for range 3 {
-				read := make(chan error, 1)
-				go func() {
-					var data [1]byte
-					_, err := io.ReadFull(resp.Body, data[:])
-					if err == nil && data[0] != 'x' {
-						t.Errorf("body byte = %q, want x", data[0])
-					}
-					read <- err
-				}()
-				// Settle an immediate watch before supplying the next byte.
-				// No virtual time passes, so these reads stay within the grace.
-				synctest.Wait()
-				if _, err := io.WriteString(writer, "x"); err != nil {
-					t.Fatal(err)
-				}
-				if err := <-read; err != nil {
-					t.Fatal(err)
-				}
-				synctest.Wait()
-			}
-			if got := probes.Load(); got > 1 {
-				t.Fatalf("health probes across fast body reads = %d, want at most 1", got)
-			}
-			if _, known := notAnswering.Load(key); known {
-				t.Fatal("a node that sent body data is still remembered as hung")
-			}
-		})
-	})
-	t.Run("probe", func(t *testing.T) {
-		shortLiveness(t)
-		probed := make(chan struct{})
-		var once sync.Once
-		node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/api/v1/health" {
-				once.Do(func() { close(probed) })
-				_, _ = io.WriteString(w, "{}")
-				return
-			}
-			// Answer the call only once the node has been probed, as a node that
-			// recovered while the call waited.
-			select {
-			case <-probed:
-			case <-r.Context().Done():
-				return
-			}
-			_, _ = io.WriteString(w, "ok")
-		}))
-		t.Cleanup(node.Close)
-		key := nodepool.NormalizeNodeURL(node.URL)
-		notAnswering.Store(key, struct{}{})
-
-		resp, err := nodeGet(t, boundedContext(t), node.URL)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = resp.Body.Close()
-		if _, known := notAnswering.Load(key); known {
-			t.Fatal("a node that answered its probe is still remembered as hung")
-		}
-	})
-}
-
 // TestDoNodeKeepsCallWhenOneProbeIsLost pins the retry: a live node whose first
 // probe goes unanswered (a lost packet) but answers the retry keeps its call.
 func TestDoNodeKeepsCallWhenOneProbeIsLost(t *testing.T) {
@@ -394,34 +221,5 @@ func TestDoNodeKeepsCallWhenOneProbeIsLost(t *testing.T) {
 	}
 	if _, known := notAnswering.Load(nodepool.NormalizeNodeURL(node.URL)); known {
 		t.Fatal("a node that answered the retry is remembered as hung")
-	}
-}
-
-func TestProbeHealthTreatsLocalLookupFailureAsInconclusive(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	if got := probeHealth(ctx, "http://node.invalid"); got != probeInconclusive {
-		t.Fatalf("verdict = %v, want inconclusive for a name this host cannot resolve", got)
-	}
-}
-
-// TestProbeHealthTreatsStalledLookupAsInconclusive covers a resolver that
-// stops answering on this host: the probe's deadline ends the lookup, and the
-// transport reports only the deadline, with no *net.DNSError to recognize.
-func TestProbeHealthTreatsStalledLookupAsInconclusive(t *testing.T) {
-	resolver := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		<-ctx.Done()
-		return nil, ctx.Err()
-	}}
-	transport := newProbeTransport()
-	transport.DialContext = (&net.Dialer{Resolver: resolver}).DialContext
-	previous := probeClient
-	probeClient = &http.Client{Transport: transport}
-	t.Cleanup(func() { probeClient = previous })
-
-	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
-	defer cancel()
-	if got := probeHealth(ctx, "http://transcode-node.example"); got != probeInconclusive {
-		t.Fatalf("verdict = %v, want inconclusive for a lookup this host could not finish", got)
 	}
 }

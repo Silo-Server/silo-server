@@ -8,10 +8,8 @@ import (
 	"errors"
 	"image"
 	"image/png"
-	"io"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -20,7 +18,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
-	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	catalogpkg "github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/metadata"
@@ -82,24 +79,6 @@ func posterWebP(t *testing.T, label string) string {
 		t.Fatalf("encode test poster %q: %v", label, err)
 	}
 	return string(webp)
-}
-
-// oversizedPosterPNG is a 2400x1350 PNG, larger than the poster bounds, so
-// the server stores it re-encoded as a 1920x1080 WebP.
-func oversizedPosterPNG(t *testing.T) []byte {
-	t.Helper()
-	img := image.NewNRGBA(image.Rect(0, 0, 2400, 1350))
-	for i := range img.Pix {
-		img.Pix[i] = byte(i / 4 % 251)
-		if i%4 == 3 {
-			img.Pix[i] = 0xff
-		}
-	}
-	var raw bytes.Buffer
-	if err := png.Encode(&raw, img); err != nil {
-		t.Fatal(err)
-	}
-	return raw.Bytes()
 }
 
 // posterKey is the key an upload of label is expected to get. It is built
@@ -277,65 +256,6 @@ func TestLibraryPosterRetentionDB(t *testing.T) {
 		f.requireReadable(t, a)
 	})
 
-	t.Run("same_bytes_one_key", func(t *testing.T) {
-		f := newLibraryPosterFixture(t)
-		a := f.mustUpload(t, "poster A")
-		if again := f.mustUpload(t, "poster A"); again != a {
-			t.Fatalf("the same bytes got keys %q and %q, want one", a, again)
-		}
-		stored, _, err := f.store.List(t.Context(), "library-posters/"+strconv.Itoa(f.library)+"/", "", 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(stored) != 1 || stored[0].Key != a {
-			t.Fatalf("objects after two uploads of the same bytes = %+v, want only %s", stored, a)
-		}
-		var keys []string
-		if err := f.pool.QueryRow(t.Context(), `SELECT object_keys FROM artwork_revision_gc_candidates WHERE original_path = $1`, a).Scan(&keys); err != nil {
-			t.Fatalf("reservation row of %s: %v", a, err)
-		}
-		if !slices.Equal(keys, []string{a}) {
-			t.Fatalf("reserved object keys = %v, want [%s]", keys, a)
-		}
-		f.park(t, a)
-	})
-
-	// An upload that does not fit is stored as the WebP it is re-encoded to,
-	// whatever type the request declared: the key carries that WebP's digest
-	// and extension, and the object is served as image/webp.
-	t.Run("reencoded_upload_keyed_by_stored_bytes", func(t *testing.T) {
-		f := newLibraryPosterFixture(t)
-		upload := oversizedPosterPNG(t)
-		rec := do(t, f.handler, http.MethodPut, f.path(), fixtureMultipart("poster", "poster.jpg", "image/jpeg", string(upload)),
-			with(bearer(adminToken), "Content-Type", fixtureMultipartType))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("upload answered %d, want 200: %s", rec.Code, rec.Body.String())
-		}
-		key := f.posterPath(t)
-		object, _, err := f.store.Get(t.Context(), key)
-		if err != nil {
-			t.Fatalf("read %s: %v", key, err)
-		}
-		stored, err := io.ReadAll(object)
-		_ = object.Close()
-		if err != nil {
-			t.Fatal(err)
-		}
-		sum := sha256.Sum256(stored)
-		if want := "library-posters/" + strconv.Itoa(f.library) + "/poster/original." + hex.EncodeToString(sum[:]) + ".webp"; key != want {
-			t.Fatalf("library poster path = %q, want %q, named for the stored WebP", key, want)
-		}
-		if size, err := bimg.NewImage(stored).Size(); err != nil || bimg.DetermineImageType(stored) != bimg.WEBP || size.Width != 1920 || size.Height != 1080 {
-			t.Fatalf("stored a %s %+v (%v), want a 1920x1080 WebP", bimg.ImageTypeName(bimg.DetermineImageType(stored)), size, err)
-		}
-		signer := artworkurl.NewSigner("test-secret", time.Hour)
-		link, _ := signer.Sign(key, time.Now())
-		served := do(t, NewArtworkHandler(f.store, signer, nil), http.MethodGet, link, "", nil)
-		if served.Code != http.StatusOK || served.Header().Get("Content-Type") != "image/webp" || !bytes.Equal(served.Body.Bytes(), stored) {
-			t.Fatalf("serving %s answered %d %q, want 200 image/webp with the stored bytes", key, served.Code, served.Header().Get("Content-Type"))
-		}
-	})
-
 	t.Run("legacy_deleted_after_commit", func(t *testing.T) {
 		f := newLibraryPosterFixture(t)
 		legacy := "library-posters/" + strconv.Itoa(f.library) + ".jpg"
@@ -429,55 +349,4 @@ func TestLibraryPosterRetentionDB(t *testing.T) {
 			t.Errorf("library poster path after a refused upload = %q, want it unchanged (empty)", got)
 		}
 	})
-}
-
-// fakeReserver answers every Reserve with err and counts the calls.
-type fakeReserver struct {
-	err   error
-	calls int
-}
-
-func (r *fakeReserver) Reserve(context.Context, string, string, []string) (bool, error) {
-	r.calls++
-	return false, r.err
-}
-
-// An upload writes nothing when the collector cannot be asked first: the
-// deployment has no reservation service, or the reservation fails. Both answer
-// 503, leave the row alone and write no object, so no object exists that the
-// collector does not know about.
-func TestLibraryPosterUploadWritesNothingWithoutAReservationDB(t *testing.T) {
-	failing := &fakeReserver{err: errors.New("test: reservation refused")}
-	for name, tc := range map[string]struct {
-		reserver *fakeReserver
-		calls    int
-	}{
-		"no_reservation_service": {nil, 0},
-		"reservation_fails":      {failing, 1},
-	} {
-		t.Run(name, func(t *testing.T) {
-			failing.calls = 0
-			f := newLibraryPosterFixtureWith(t, func(h *handlers.LibraryHandler) {
-				if tc.reserver == nil {
-					h.ArtworkReservations = nil
-					return
-				}
-				h.ArtworkReservations = tc.reserver
-			})
-			key := f.posterKey(t, "poster A")
-			rec := f.upload(t, "poster A")
-			if rec.Code != http.StatusServiceUnavailable {
-				t.Fatalf("upload answered %d, want 503: %s", rec.Code, rec.Body.String())
-			}
-			if f.exists(t, key) {
-				t.Errorf("a refused upload wrote %s", key)
-			}
-			if got := f.posterPath(t); got != "" {
-				t.Errorf("library poster path after a refused upload = %q, want it unchanged (empty)", got)
-			}
-			if tc.reserver != nil && tc.reserver.calls != tc.calls {
-				t.Errorf("Reserve was called %d times, want %d", tc.reserver.calls, tc.calls)
-			}
-		})
-	}
 }

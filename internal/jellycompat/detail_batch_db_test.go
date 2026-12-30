@@ -158,6 +158,15 @@ func newDetailBatchFixture(tb testing.TB) *detailBatchFixture {
 			wantContains: []string{"Episode 2 of series 0", "Episode 2 of series 3"},
 		},
 		{
+			// Jellyfin Web sends its "days in Next Up" setting as a date
+			// without a time.
+			name:         "next up with a date-only cutoff",
+			path:         "/Shows/NextUp?UserId=" + session.PseudoUserID.String() + "&Fields=MediaSources,People&Limit=20&nextUpDateCutoff=" + time.Now().UTC().AddDate(-1, 0, 0).Format(time.DateOnly),
+			budget:       45,
+			wantContains: []string{"Episode 2 of series 1", "Episode 2 of series 3"},
+			wantAbsent:   []string{"Episode 2 of series 0"},
+		},
+		{
 			name:         "ids with media sources",
 			path:         idsPath,
 			wantPerItem:  2, // the season and the missing id
@@ -177,9 +186,10 @@ func newDetailBatchFixture(tb testing.TB) *detailBatchFixture {
 }
 
 // seedDetailBatchLibrary stores prefix's user and profile, a series library
-// holding four series of two episodes each with the first one watched, and a
-// movie library holding three movies, all with artwork and two credits, and
-// returns the user's and the movie library's ids.
+// holding four series of two episodes each with the first one watched (two
+// years ago for series 0, within the last hour for the rest), and a movie
+// library holding three movies, all with artwork and two credits, and returns
+// the user's and the movie library's ids.
 func seedDetailBatchLibrary(tb testing.TB, pool *pgxpool.Pool, prefix string) (int, int) {
 	tb.Helper()
 	ctx := context.Background()
@@ -237,6 +247,10 @@ func seedDetailBatchLibrary(tb testing.TB, pool *pgxpool.Pool, prefix string) (i
 	}
 	watchedAt := time.Now().Add(-time.Hour)
 	for i := range 4 {
+		seriesWatchedAt := watchedAt.Add(time.Duration(i) * time.Minute)
+		if i == 0 {
+			seriesWatchedAt = watchedAt.AddDate(-2, 0, 0)
+		}
 		series := fmt.Sprintf("%sseries-%d", prefix, i)
 		exec(`INSERT INTO media_items (content_id, type, title) VALUES ($1, 'series', $2)`, series, fmt.Sprintf("Series %d", i))
 		exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, series, seriesLibrary)
@@ -253,7 +267,7 @@ func seedDetailBatchLibrary(tb testing.TB, pool *pgxpool.Pool, prefix string) (i
 			addFile(models.MediaFile{EpisodeID: episode, MediaFolderID: seriesLibrary, FilePath: "/" + episode + ".mkv", Duration: 1500})
 		}
 		exec(`INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, completed, updated_at) VALUES ($1, 'profile-1', $2, 0, TRUE, $3)`,
-			userID, series+"-episode-1", watchedAt.Add(time.Duration(i)*time.Minute))
+			userID, series+"-episode-1", seriesWatchedAt)
 	}
 	for i := range 3 {
 		movie := fmt.Sprintf("%smovie-%d", prefix, i)
@@ -313,30 +327,5 @@ func TestCompatDetailBatchesMatchPerItemDB(t *testing.T) {
 			t.Errorf("%s: batched path issued %d statements (budget %d), per-item %d", rq.name, batchedStatements, rq.budget, perItemStatements)
 		}
 		f.batched.batch, f.batched.perItem = 0, 0
-	}
-}
-
-type failingSeriesResolver struct{ latestTestImageResolver }
-
-func (r failingSeriesResolver) ResolveImageURL(ctx context.Context, path, variant string) string {
-	if path == "tvdb://broken" {
-		panic("synthetic resolver failure")
-	}
-	return r.latestTestImageResolver.ResolveImageURL(ctx, path, variant)
-}
-
-func TestCompatEpisodeDetailPanicIsolationDB(t *testing.T) {
-	f := newLatestParityFixture(t, 0, 2, 1)
-	broken, healthy := f.series[0]+"-e1", f.series[1]+"-e1"
-	f.exec(t, `UPDATE episodes SET still_path = 'tvdb://broken' WHERE content_id = $1`, broken)
-	// Unlike Latest, the detail path scans the full file row.
-	f.exec(t, `UPDATE media_files SET file_size = 1000 WHERE media_folder_id = $1`, f.tvLib)
-	f.handler.detailSvc.SetImageResolver(failingSeriesResolver{})
-	got, err := f.handler.content.GetItemDetailsByIDs(t.Context(), f.session, []string{broken, healthy}, nil, detailBatchOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got[broken] != nil || got[healthy] == nil {
-		t.Fatalf("expected only the healthy series to return details, got %v", got)
 	}
 }

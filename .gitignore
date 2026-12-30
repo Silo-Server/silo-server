@@ -22,6 +22,8 @@ coverage.html
 # Temp
 /tmp/
 *.tmp
+# Screenshots that test scripts leave in the repository root
+/*.png
 .local/
 
 # Worktrees
@@ -50,6 +52,7 @@ web/dist/
 web/.bundle-manifest.json
 plugins/metadb/dist/
 web/*.tsbuildinfo
+web/wasm/relinked/
 
 docs/inspiration
 # Agent-authored plans/specs are ephemeral scratch: written here while working,
@@ -93,3 +96,4 @@ docker-compose.local.yml
 output/
 /settingsgen
 /playbackfixtures
+__pycache__/

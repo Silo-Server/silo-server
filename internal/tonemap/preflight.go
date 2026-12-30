@@ -697,9 +697,7 @@ func sourceConversionPreflightArgs(request SourcePreflightRequest, position floa
 			if device == "" {
 				device = defaultDRIRenderDevice
 			}
-			args = append(args, VAAPIInitDeviceArgs("va", device)...)
-			args = append(args, VAAPIOpenCLInitArgs("va", request.Filter, request.Kind)...)
-			args = append(args, "-filter_hw_device", "va")
+			args = append(args, VAAPIToneMapDeviceArgs("va", device, request.Filter, request.Kind)...)
 			if !request.SoftwareVideoDecode {
 				args = append(args, "-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi")
 			}
@@ -707,8 +705,7 @@ func sourceConversionPreflightArgs(request SourcePreflightRequest, position floa
 			if device == "" {
 				device = "0"
 			}
-			args = append(args, CUDAInitDeviceArgs("cu", device)...)
-			args = append(args, "-filter_hw_device", "cu", "-hwaccel", "cuda", "-hwaccel_output_format", "cuda")
+			args = append(args, CUDADecodeDeviceArgs("cu", device)...)
 		case BackendVideoToolbox:
 			if request.SoftwareVideoDecode {
 				args = append(args, "-init_hw_device", "videotoolbox=vt", "-filter_hw_device", "vt")
@@ -759,7 +756,7 @@ func sourceConversionPreflightFilter(request SourcePreflightRequest) string {
 	}
 	if request.Backend == BackendNVENC {
 		if IsSDRSource(request.Kind) && !CUDASupportsSDR(request.Filter) {
-			return "hwdownload,format=" + NVENCSoftwareFallbackPixelFormat(request.SourceBitDepth) + "," + SoftwareFilter(request.Kind, "") + ",format=nv12,hwupload_cuda"
+			return "hwdownload,format=" + NVENCSoftwareFallbackPixelFormat(request.SourceBitDepth) + "," + SoftwareFilter(request.Kind, "") + ",format=nv12,hwupload"
 		}
 		return SourceParameters(request.Kind) + "," + CUDAFilterWith(request.Filter, request.Kind, 0) + "," + HDRMetadataRemovalFilter()
 	}
@@ -771,8 +768,11 @@ func sourceConversionPreflightFilter(request SourcePreflightRequest) string {
 		return intelOpenCLPreflightUpload(request) + filter + "," + HDRMetadataRemovalFilter()
 	}
 	filter := VAAPIFilter(request.Kind)
+	if VulkanToneMaps(request.Filter, request.Kind) {
+		filter = VulkanFilter(request.Kind, 0)
+	}
 	if request.SoftwareVideoDecode {
-		filter = SoftwareUploadFilter(request.Kind) + filter
+		filter = VAAPISoftwareUploadFilter(request.Filter, request.Kind) + filter
 	}
 	return filter + "," + HDRMetadataRemovalFilter()
 }

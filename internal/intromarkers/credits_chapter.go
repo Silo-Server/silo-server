@@ -1,8 +1,9 @@
 package intromarkers
 
 import (
+	"cmp"
 	"regexp"
-	"sort"
+	"slices"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -59,8 +60,12 @@ func DetectChapterCredits(chapters []models.MediaChapter, duration float64, isMo
 		return Segment{}, false
 	}
 	limits := creditsLimitsFor(isMovie)
-	sorted := append([]models.MediaChapter(nil), chapters...)
-	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].StartSeconds < sorted[j].StartSeconds })
+	byStart := func(a, b models.MediaChapter) int { return cmp.Compare(a.StartSeconds, b.StartSeconds) }
+	sorted := chapters
+	if !slices.IsSortedFunc(sorted, byStart) {
+		sorted = slices.Clone(chapters)
+		slices.SortStableFunc(sorted, byStart)
+	}
 	isCredits := func(i int) bool {
 		title := normalizeChapterTitle(sorted[i].Title)
 		if !isCreditsChapterTitle(title, isMovie) {

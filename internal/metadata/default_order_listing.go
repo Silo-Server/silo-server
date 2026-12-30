@@ -22,8 +22,9 @@ import (
 // numbering of the provider that numbers the series: the episodes it lists
 // (with the local providers', which are numbered like the files), the seasons
 // it returned episodes for, and, when its seasons call answered, every season
-// it shows (nil otherwise).
+// it shows (nil otherwise). provider is that provider's slug.
 type defaultOrderListing struct {
+	provider      string
 	listed        []EpisodeResult
 	loadedSeasons []int32
 	shownSeasons  []int32
@@ -34,15 +35,15 @@ type defaultOrderListing struct {
 // explicit order every provider's episodes are still stored by number; the
 // listing only decides which of them a calendar shows. It reports false when
 // nothing can be listed: the search stopped at a provider that failed, no
-// remote provider has episodes, or the one found isn't preferred, since a
+// remote provider has episodes, the one found isn't preferred, since a
 // library whose chain lacks the series' provider would list another
-// numbering than the series' other refreshes do.
+// numbering than the series' other refreshes do, or it only has artwork.
 func defaultOrderListingFor(structures *providerStructures, preferred string) (defaultOrderListing, bool) {
 	structure, failed := searchStructureProvider(structures.list, structures.episodeChain, preferred)
-	if failed || structure == nil || (preferred != "" && structure.slug != preferred) {
+	if failed || structure == nil || (preferred != "" && structure.slug != preferred) || structure.artworkOnly() {
 		return defaultOrderListing{}, false
 	}
-	listing := defaultOrderListing{loadedSeasons: targetSeasonNumbers(nil, structure.episodes)}
+	listing := defaultOrderListing{provider: structure.slug, loadedSeasons: targetSeasonNumbers(nil, structure.episodes)}
 	var seasons []SeasonResult
 	for i := range structures.list {
 		if p := &structures.list[i]; p.local || p == structure {
@@ -62,6 +63,22 @@ func (s *MetadataService) DefaultEpisodeProvider(rows []catalog.EpisodeProvider)
 	if len(s.staticProviders) != 0 {
 		return firstRemoteEpisodeProvider(s.staticProviders), nil
 	}
+	for _, row := range orderedEpisodeProviders(rows) {
+		if !row.Builtin {
+			return row.Slug, nil
+		}
+		provider, ok := builtinProvider(row.Slug)
+		if !ok {
+			return "", fmt.Errorf("unknown built-in episode provider %q", row.Slug)
+		}
+		if slug := firstRemoteEpisodeProvider([]Provider{provider}); slug != "" {
+			return slug, nil
+		}
+	}
+	return "", nil
+}
+
+func orderedEpisodeProviders(rows []catalog.EpisodeProvider) []catalog.EpisodeProvider {
 	rows = slices.DeleteFunc(rows, func(row catalog.EpisodeProvider) bool {
 		return row.Fallback && !providerEligibleForFallback(row.Metadata, "episode")
 	})
@@ -90,19 +107,81 @@ func (s *MetadataService) DefaultEpisodeProvider(rows []catalog.EpisodeProvider)
 		}
 		return cmp.Compare(a.Priority, b.Priority)
 	})
-	for _, row := range rows {
-		if !row.Builtin {
-			return row.Slug, nil
+	return rows
+}
+
+// Keep the remote chain through the numbering installation. A save can
+// change its priority or replace it without changing the series order.
+func episodeDateChain(chain []Provider, slug string) []capabilityKey {
+	var keys []capabilityKey
+	for _, p := range chain {
+		key := chainProviderKey(p)
+		if key.installationID == 0 {
+			continue
 		}
-		provider, ok := builtinProvider(row.Slug)
-		if !ok {
-			return "", fmt.Errorf("unknown built-in episode provider %q", row.Slug)
-		}
-		if slug := firstRemoteEpisodeProvider([]Provider{provider}); slug != "" {
-			return slug, nil
+		keys = append(keys, key)
+		if p.Slug() == slug {
+			return keys
 		}
 	}
-	return "", nil
+	return nil
+}
+
+func (s episodeStructure) dateChainCurrent() func([]catalog.EpisodeProvider) bool {
+	if len(s.dateChain) == 0 {
+		return nil
+	}
+	return func(rows []catalog.EpisodeProvider) bool {
+		// Like resolveLibrariesChain, keep each installation's first position.
+		var keys []capabilityKey
+		for _, row := range orderedEpisodeProviders(rows) {
+			key := capabilityKey{row.Installation, row.Slug}
+			if row.Builtin || slices.Contains(keys, key) {
+				continue
+			}
+			keys = append(keys, key)
+			if len(keys) == len(s.dateChain) {
+				return slices.Equal(keys, s.dateChain)
+			}
+		}
+		return false
+	}
+}
+
+// artworkOnly reports whether p's seasons and episodes, if any, are only
+// numbers to hang posters and stills on. An artwork plugin (AURA) returns the
+// ones it has images for, which says nothing about the ones the series has.
+func (p *providerStructure) artworkOnly() bool {
+	return !slices.ContainsFunc(p.seasons, func(s SeasonResult) bool {
+		return (s.PosterPath == "" && s.BackdropPath == "") ||
+			s.ContentID != "" || s.Title != "" || s.Overview != "" || s.AirDate != ""
+	}) && !slices.ContainsFunc(p.episodes, func(e EpisodeResult) bool {
+		return e.StillPath == "" || e.ContentID != "" || len(e.ProviderIDs) != 0 || e.Title != "" ||
+			e.Overview != "" || e.AirDate != "" || e.Runtime != 0 || e.Ratings != (Ratings{})
+	})
+}
+
+// A plugin can implement both RPCs just to supply artwork. Skip it only
+// when a full refresh got nothing but artwork from it. A scoped refresh
+// cannot tell whether it numbers other seasons. TVDB and TMDB can be empty
+// in one language even when they number the series in another.
+func (full *providerStructures) artworkPlugin(slug string) bool {
+	if isEpisodeOrderProvider(slug) || !numberingProviderAnswered(full, slug) {
+		return false
+	}
+	i, ok := full.index[slug]
+	if !ok {
+		return false
+	}
+	p := &full.list[i]
+	return p.seasonsAuthoritative && p.artworkOnly() &&
+		full.episodeSeasonCount > 0 && p.episodeResponses == full.episodeSeasonCount
+}
+
+func remoteEpisodeProvider(p Provider) bool {
+	_, local := p.(IdentityHintProvider)
+	_, episodes := p.(EpisodeProvider)
+	return !local && episodes
 }
 
 // firstRemoteEpisodeProvider is the first remote episode provider of chain,
@@ -110,10 +189,29 @@ func (s *MetadataService) DefaultEpisodeProvider(rows []catalog.EpisodeProvider)
 // included: the merge by number puts the first one's episodes first.
 func firstRemoteEpisodeProvider(chain []Provider) string {
 	for _, p := range chain {
-		if _, local := p.(IdentityHintProvider); local {
+		if remoteEpisodeProvider(p) {
+			return p.Slug()
+		}
+	}
+	return ""
+}
+
+// Results are merged by slug. If different installations share a slug,
+// their answers cannot establish that a provider only had artwork or that the
+// fallback listing came from the installation selected across libraries.
+func (full *providerStructures) fallbackProvider(chain, seasons, episodes []Provider) string {
+	for _, p := range chain {
+		if !remoteEpisodeProvider(p) {
 			continue
 		}
-		if _, ok := p.(EpisodeProvider); ok {
+		key := chainProviderKey(p)
+		conflicts := func(other Provider) bool {
+			return other.Slug() == p.Slug() && chainProviderKey(other) != key
+		}
+		if slices.ContainsFunc(chain, conflicts) || slices.ContainsFunc(seasons, conflicts) || slices.ContainsFunc(episodes, conflicts) {
+			return ""
+		}
+		if !full.artworkPlugin(p.Slug()) {
 			return p.Slug()
 		}
 	}
@@ -130,7 +228,7 @@ func firstRemoteEpisodeProvider(chain []Provider) string {
 //   - seasons known and episodes listed: the full listing;
 //   - episodes listed, seasons unknown: the rows at its numbers are listed
 //     and nothing is unlisted;
-//   - seasons known, nothing listed in this pass's language: no listing, so
+//   - no series ID, or seasons known but no episodes in this language:
 //     a localization pass unlists the rows it created (unlistCreatedEpisodes);
 //   - neither, or the provider wasn't asked for episodes or a call of it
 //     failed: nothing is marked (marks is false), since then its silence
@@ -138,6 +236,11 @@ func firstRemoteEpisodeProvider(chain []Provider) string {
 func defaultOrderMarking(structures *providerStructures, preferred string) (marks bool, listing *defaultOrderListing) {
 	if !numberingProviderAnswered(structures, preferred) {
 		return false, nil
+	}
+	// An unqueried plugin cannot authorize a fallback. A translation
+	// must still hide new rows supplied only by lower-priority providers.
+	if i, ok := structures.index[preferred]; ok && structures.list[i].missingSeriesID {
+		return true, nil
 	}
 	seasonsKnown := false
 	for i := range structures.list {
@@ -205,17 +308,14 @@ func (s *MetadataService) unlistCreatedEpisodes(ctx context.Context, seriesID st
 		listing = &defaultOrderListing{}
 	}
 	seasons, numbers, loaded := listing.numbers()
-	tx, err := s.dbPool.Begin(ctx)
+	// A localization pass doesn't hold the episode order writes lock, so
+	// this takes it and leaves the rows alone once an order was saved
+	// since the pass read it.
+	tx, err := s.beginEpisodeOrderWrites(ctx, seriesID)
 	if err != nil {
 		return fmt.Errorf("default listing: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	// A localization pass doesn't hold the episode order writes lock, so
-	// this takes it and leaves the rows alone once an order was saved
-	// since the pass read it.
-	if err := lockEpisodeOrderWritesTx(ctx, tx, seriesID); err != nil {
-		return err
-	}
 	if current, err := episodeOrderRevision(ctx, tx, seriesID); err != nil || current != episodeStructureOf(ctx).order.Revision {
 		return err
 	}
@@ -243,40 +343,38 @@ func (s *MetadataService) unlistCreatedEpisodes(ctx context.Context, seriesID st
 	return tx.Commit(ctx)
 }
 
-// seriesDefaultStructureProvider is the provider that numbers a series
-// without an explicit order: the first remote episode provider of the
-// combined chain of its enabled libraries, in library order (as
-// resolveLibrariesChain merges them), so refreshes through each of its
-// libraries agree. A series in one library uses chain, that library's.
-func (s *MetadataService) seriesDefaultStructureProvider(ctx context.Context, contentID string, chain []Provider) (string, error) {
+// Select providers in the same library order even when only one of the
+// series' libraries requested the refresh.
+func (s *MetadataService) seriesDefaultStructureChain(ctx context.Context, contentID string, chain []Provider) ([]Provider, error) {
 	if s == nil || s.libraryRepo == nil || contentID == "" {
-		return firstRemoteEpisodeProvider(chain), nil
+		return chain, nil
 	}
 	folderIDs, err := s.libraryRepo.GetFolderIDsForItem(ctx, contentID)
 	if err != nil {
-		return "", fmt.Errorf("loading libraries for the default structure provider: %w", err)
+		return nil, fmt.Errorf("loading libraries for the default structure provider: %w", err)
 	}
 	folderIDs, err = s.enabledChainScopeFolders(ctx, folderIDs)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if len(folderIDs) <= 1 {
-		return firstRemoteEpisodeProvider(chain), nil
+		return chain, nil
 	}
 	combined, err := s.resolveLibrariesChain(ctx, folderIDs, "episode")
 	if err != nil {
-		return "", fmt.Errorf("resolving the combined episode chain: %w", err)
+		return nil, fmt.Errorf("resolving the combined episode chain: %w", err)
 	}
-	if slug := firstRemoteEpisodeProvider(combined); slug != "" {
-		return slug, nil
+	if firstRemoteEpisodeProvider(combined) != "" {
+		return combined, nil
 	}
-	return firstRemoteEpisodeProvider(chain), nil
+	return chain, nil
 }
 
 // scopedDefaultOrder is what a season or episode refresh needs to mark the
 // listing of a series without an explicit order: the series' order (for
-// checkEpisodeOrderCurrent) and its numbering provider. ok is false for a
-// series with an explicit order.
+// checkEpisodeOrderCurrent) and its numbering provider. ok is false when the
+// refresh can't mark the listing. preferred is empty for a series with an
+// explicit order.
 type scopedDefaultOrder struct {
 	order     episodeOrderSettings
 	preferred string
@@ -299,10 +397,11 @@ func (s *MetadataService) scopedDefaultOrderFor(ctx context.Context, seriesID st
 	if err != nil || explicit {
 		return scopedDefaultOrder{}, err
 	}
-	preferred, err := s.seriesDefaultStructureProvider(ctx, seriesID, chain)
+	chain, err = s.seriesDefaultStructureChain(ctx, seriesID, chain)
 	if err != nil {
 		return scopedDefaultOrder{}, err
 	}
+	preferred := firstRemoteEpisodeProvider(chain)
 	// Without the provider in the Seasons chain, a full refresh may never
 	// have fetched its other seasons, so hiding another numbering's rows
 	// could hide episodes it has under seasons not stored.
@@ -311,7 +410,7 @@ func (s *MetadataService) scopedDefaultOrderFor(ctx context.Context, seriesID st
 		return scopedDefaultOrder{}, err
 	}
 	if !slices.ContainsFunc(seasonChain, func(p Provider) bool { return p != nil && p.Slug() == preferred }) {
-		return scopedDefaultOrder{}, nil
+		return scopedDefaultOrder{preferred: preferred}, nil
 	}
 	return scopedDefaultOrder{order: order, preferred: preferred, ok: true}, nil
 }
@@ -359,16 +458,17 @@ func (s *MetadataService) reconcileDefaultOrderListing(ctx context.Context, seri
 	if s == nil || s.dbPool == nil {
 		return nil
 	}
-	tx, err := s.dbPool.BeginTx(ctx, catalog.MetadataCurationTxOptions(ctx))
+	var tx pgx.Tx
+	var err error
+	if lockOrder {
+		tx, err = s.beginEpisodeOrderWrites(ctx, seriesID)
+	} else {
+		tx, err = s.dbPool.BeginTx(ctx, episodeOrderTxOptions)
+	}
 	if err != nil {
 		return fmt.Errorf("default listing: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if lockOrder {
-		if err := lockEpisodeOrderWritesTx(ctx, tx, seriesID); err != nil {
-			return err
-		}
-	}
 	if err := s.checkEpisodeOrderCurrent(ctx, tx, seriesID); err != nil {
 		if errors.Is(err, errEpisodeOrderSuperseded) {
 			return nil
@@ -444,14 +544,11 @@ func (s *MetadataService) relistDefaultOrderEpisodeSlot(ctx context.Context, ser
 	if err != nil || explicit {
 		return err
 	}
-	tx, err := s.dbPool.Begin(ctx)
+	tx, err := s.beginEpisodeOrderWrites(ctx, seriesID)
 	if err != nil {
 		return fmt.Errorf("relisting default-order episode %s: %w", contentID, err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err := lockEpisodeOrderWritesTx(ctx, tx, seriesID); err != nil {
-		return err
-	}
 	if revision, err := episodeOrderRevision(ctx, tx, seriesID); err != nil || revision != order.Revision {
 		return err
 	}

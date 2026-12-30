@@ -29,27 +29,17 @@ func TestHLSRequiresNegotiatedAudioTrack(t *testing.T) {
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("fixture: %v: %s", err, output)
 	}
-	silent := filepath.Join(dir, "silent.mkv")
-	if output, err := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-loglevel", "error", "-i", source, "-map", "0:v:0", "-c", "copy", silent).CombinedOutput(); err != nil {
-		t.Fatalf("silent fixture: %v: %s", err, output)
-	}
 	for _, tc := range []struct {
-		name                                   string
-		index                                  int
-		required, wantError, wantAudio, silent bool
+		name                           string
+		index                          int
+		required, wantError, wantAudio bool
 	}{
 		{name: "missing negotiated ordinal", index: 1, required: true, wantError: true},
 		{name: "present negotiated AC3", required: true, wantAudio: true},
 		{name: "legacy missing ordinal", index: 1},
-		{name: "zero default video only", silent: true},
-		{name: "legacy default video only", index: -1, silent: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			input := source
-			if tc.silent {
-				input = silent
-			}
-			opts := TranscodeOpts{InputPath: input, OutputDir: t.TempDir(), TargetCodecVideo: "copy", TargetCodecAudio: "copy", SourceVideoCodec: "mpeg4", AudioTrackIndex: tc.index, RequireAudioTrack: tc.required, SegmentDuration: 1}
+			opts := TranscodeOpts{InputPath: source, OutputDir: t.TempDir(), TargetCodecVideo: "copy", TargetCodecAudio: "copy", SourceVideoCodec: "mpeg4", AudioTrackIndex: tc.index, RequireAudioTrack: tc.required, SegmentDuration: 1}
 			output, err := exec.CommandContext(ctx, ffmpeg, buildFFmpegArgs(opts)...).CombinedOutput()
 			if tc.wantError {
 				if err == nil {

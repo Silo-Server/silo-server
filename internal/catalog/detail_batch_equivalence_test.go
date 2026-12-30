@@ -8,36 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/Silo-Server/silo-server/internal/models"
 )
-
-// batchEquivFileFetcher is a FileVersionFetcher (and the optional batch
-// fileVersionBatchFetcher) backed by one in-memory map. Serving both the
-// per-item GetByContentID and the batched ListByContentIDs from the same
-// backing data is how the real scanner.FileRepository behaves, without
-// pulling the scanner package in (which would create an import cycle).
-type batchEquivFileFetcher struct {
-	files map[string][]*models.MediaFile
-}
-
-func (f *batchEquivFileFetcher) GetByContentID(_ context.Context, contentID string) ([]*models.MediaFile, error) {
-	return f.files[contentID], nil
-}
-
-func (f *batchEquivFileFetcher) GetByEpisodeID(_ context.Context, _ string) ([]*models.MediaFile, error) {
-	return nil, nil
-}
-
-func (f *batchEquivFileFetcher) ListByContentIDs(_ context.Context, contentIDs []string) (map[string][]*models.MediaFile, error) {
-	out := make(map[string][]*models.MediaFile, len(contentIDs))
-	for _, id := range contentIDs {
-		if files, ok := f.files[id]; ok {
-			out[id] = files
-		}
-	}
-	return out, nil
-}
 
 // newTestPool connects to SILO_TEST_DATABASE_URL, skipping when it is unset.
 func newTestPool(t *testing.T) *pgxpool.Pool {

@@ -25,6 +25,8 @@ compare the declared handler and authorization with the source route inventory
 and validate real status responses against the listener-specific schemas. Worker
 bearer failures remain `text/plain`; they are not native API Problem Details.
 Hardware capability responses use the existing `playback.HWAccelInfo` shape.
+See [transcode node capability reports](../transcode-node-api.md#capability-reports)
+for the request and response headers used during Vulkan retries.
 
 Describing a worker operation does not change its routing, middleware, execution,
 or delivery authorization. Root probe readiness and wire-generation acceptance remain separate from hardware capability
@@ -68,17 +70,19 @@ arriving at the cap less one cannot both pass. The routes that
 count a job refuse: `POST /transcode/start` (plain text, as when draining),
 `POST /downloads/prepare` (plain text), `POST /trickplay/extract` (reason
 `node_busy`) and a progressive remux `GET`. Work that continues a job the node
-holds is never refused: a start with a session id the node runs, a start or
-remux for a `playback_session_id` it runs exactly one session or remux for
-(the replacement overlaps what it replaces; a third transport for one
-playback session is new work), a remux `GET` for a playback session it runs
-nothing for now but served within ten minutes (a seek or a reconnect), a
-prepare whose artifact it is
-preparing or has prepared with the same recipe (one it has to encode again
-takes a slot), and the rebuild of a lost HLS session. Chapter-thumbnail extraction and media
-sampling count no job and are not capped. A node that declares a
-prepared-download budget (`SILO_NODE_DOWNLOAD_ARTIFACT_MAX_BYTES`) refuses a
-new preparation once its last measurement of the directory reaches it, with
+holds skips the cap when it arrives: a start with a session id the node runs, a
+start or remux for a `playback_session_id` it runs exactly one session or remux
+for (one transport may overlap another), a remux `GET` for a playback session it
+runs nothing for now but served within ten minutes (a seek or a reconnect), a
+prepare whose artifact it is preparing or has prepared with the same recipe (one
+it has to encode again takes a slot), and the rebuild of a lost HLS session.
+Only a start or remux that skipped the cap this way is checked again before it
+registers: if by then the playback session has neither a running transport nor a
+progressive remux served in the last ten minutes, the request needs a free slot
+like other new work and is refused at the cap. Chapter-thumbnail extraction and
+media sampling count no job and are not capped. A node that declares a
+prepared-download budget (`SILO_NODE_DOWNLOAD_ARTIFACT_MAX_BYTES`) refuses a new
+preparation once its last measurement of the directory reaches it, with
 `X-Silo-Node-Refusal: storage_full`. Every other `503`, a draining refusal
 included, carries no `X-Silo-Node-Refusal`, and a core that does not read the
 header treats these refusals as it treats a draining one.
@@ -379,6 +383,16 @@ recipe checks, GPU admission and the configuration reload guard run before
 execution. Same-ID replacement may remove the predecessor before a later start
 fails.
 
+When its local mount refuses the source, the node names the cause in
+`X-Silo-Source-Error`: `mount_mismatch` on the 409 when the mount does not
+show the approved revision, and `mount_unresponsive` on the 503 when the mount
+does not answer. The core skips that node on a software tone mapping retry
+only after one of these. A node reading through the core returns an untagged
+409 when it cannot stage text subtitles, and the core keeps the software retry
+because a temporary read failure can clear. Untagged 409s and 503s, including
+those from older nodes that omit the header, keep their existing retry
+behavior.
+
 Success is 202 with JSON-encoded `TranscodeStartResponse`, including available
 recipe attestations. The current handler does not set Content-Type: the HTTP
 server emits text/plain. The description uses JSON Schema content annotations
@@ -429,6 +443,31 @@ retain standard conditional behavior. HEAD suppresses bytes. Rolling write
 deadlines and stream accounting remain unchanged; a later read failure can
 truncate committed bytes without a new status. No transfer receipt, worker
 reconstruction or new native route is introduced.
+
+## Live TV
+
+The API owner signs all five live requests with the transcode node's key.
+The node serves these routes only on the worker listener. During an upgrade
+a worker without the routes refuses the start. The planner can try another
+executor subject to the configured execution and egress policies.
+
+- `POST /live/start` reserves one ordinary job slot for an HLS rendition
+  and returns its ID. The worker uses its own FFmpeg, devices and storage. A
+  worker that reads HEVC sources says so in the reply (`HEVC`). An older one
+  would accept such a channel and then call it unsupported, so the API ends the
+  job and tries the next executor.
+- `POST /live/{job_id}/feed` takes a sequence number starting at zero,
+  the scratch budget in bytes and up to 5,000 transport packets. An empty
+  batch keeps the job alive during a source reconnect. The reply includes
+  the current epoch, master, progress, usage and any terminal outcome.
+  The worker rejects repeated or out of order sequences. After 15 seconds
+  without a valid batch, the job expires even if players keep reading it.
+- `GET /live/{job_id}/playlist` reads the requested epoch with the viewing
+  session's rewind window. `GET /live/{job_id}/segment` serves a named
+  segment and supports byte ranges. The API checks media access before
+  forwarding a request.
+- `DELETE /live/{job_id}` stops the job and waits for release. Force reload
+  and shutdown also stop jobs. Draining lets current jobs finish.
 
 ## Authentication
 

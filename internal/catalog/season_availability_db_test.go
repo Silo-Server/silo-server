@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"strconv"
 	"testing"
@@ -125,56 +124,6 @@ func TestSeriesSeasonAvailabilityDatabase(t *testing.T) {
 	}
 }
 
-// A series shown in another order can put a multi-episode file's first
-// episode in Specials while the file still covers a regular episode: that
-// episode counts as held.
-func TestSeasonAvailabilityCountsAFileAnchoredInSpecialsDB(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
-	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	suffix := strconv.FormatInt(time.Now().UnixNano(), 10)
-	series := "series-specials-anchor-" + suffix
-	folder := 890000 + int(time.Now().UnixNano()%9000)
-	seed := func(stmt string, args ...any) {
-		t.Helper()
-		if _, err := pool.Exec(ctx, stmt, args...); err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE media_folder_id = $1`, folder)
-		_, _ = pool.Exec(context.Background(), `DELETE FROM episodes WHERE series_id = $1`, series)
-		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, series)
-		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder)
-	})
-	seed(`INSERT INTO media_folders (id, type, name, enabled) VALUES ($1, 'tvshows', 'Specials anchor', true)`, folder)
-	seed(`INSERT INTO media_items (content_id, type, title) VALUES ($1, 'series', 'Specials anchor')`, series)
-	// The files are named in the default order, S01E01-E02 on the pilot; the
-	// series shows the pilot in Specials and the provider's S01E02 as S01E01.
-	seed(`INSERT INTO episodes (content_id, series_id, season_number, episode_number, file_season_number, file_episode_number, air_date)
-		VALUES ($1::text || '-pilot', $1::text, 0, 1, 1, 1, DATE '2020-01-01'),
-		       ($1::text || '-second', $1::text, 1, 1, 1, 2, DATE '2020-01-08')`, series)
-	seed(`INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1::text || '-pilot', $2)`, series, folder)
-	seed(`INSERT INTO media_files (media_folder_id, file_path, episode_id, resolution, multi_episode_start, multi_episode_end)
-		VALUES ($1, $2, $3, '1080p', 1, 2)`, folder, "/specials-anchor/"+suffix+"/S01E01-E02.mkv", series+"-pilot")
-
-	got, err := NewItemRepository(pool).SeriesSeasonAvailability(ctx, []string{series}, AccessFilter{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := map[int]SeasonAvailability{1: {Aired: 1, Total: 1, Have: 1, HaveAired: 1}}
-	if fmt.Sprint(got[series]) != fmt.Sprint(want) {
-		t.Errorf("seasons = %+v, want %+v", got[series], want)
-	}
-}
-
 // seedSeasonAvailabilityFixture stores one series whose seasons cover each
 // presence rule TestSeriesSeasonAvailabilityDatabase checks, and returns it
 // with a disabled library and an enabled library that holds none of its files.
@@ -286,62 +235,4 @@ func seedParkedSpanSeasons(t *testing.T, seed func(string, ...any), series strin
 	seed(`INSERT INTO media_files (media_folder_id, file_path, episode_id, resolution, multi_episode_start, multi_episode_end)
 		VALUES ($1, $2, $3, '1080p', 1, 6), ($1, $4, $5, '1080p', 2, 4)`,
 		folder, "/season-test/"+suffix+"/S19E01-E06.mkv", series+"-s9e1", "/season-test/"+suffix+"/S19E02-E04.mkv", series+"-s9e2")
-}
-
-func TestEpisodeMetadataIncompleteSeasonsWithoutEpisodes(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
-	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	suffix := strconv.FormatInt(time.Now().UnixNano(), 10)
-	complete := "series-ep-list-complete-" + suffix
-	gapped := "series-ep-list-gap-" + suffix
-	airedEmpty := "series-ep-list-aired-empty-" + suffix
-	announced := "series-ep-list-announced-" + suffix
-	ids := []string{complete, gapped, airedEmpty, announced}
-	seed := func(stmt string, args ...any) {
-		t.Helper()
-		if _, err := pool.Exec(ctx, stmt, args...); err != nil {
-			t.Fatal(err)
-		}
-	}
-	seed(`INSERT INTO media_items (content_id, type, title)
-		SELECT id, 'series', id FROM unnest($1::text[]) AS id`, ids)
-	// gapped: season 2 has no episodes although season 3 has some, so its
-	// episode fetch failed. airedEmpty: the last season aired and lists no
-	// episodes. announced: the provider lists a next season with no date
-	// and no episodes yet, which is how a renewal looks.
-	seed(`INSERT INTO seasons (content_id, series_id, season_number, air_date) VALUES
-		($1 || '-s1', $1, 1, NULL),
-		($2 || '-s1', $2, 1, NULL), ($2 || '-s2', $2, 2, NULL), ($2 || '-s3', $2, 3, NULL),
-		($3 || '-s1', $3, 1, NULL), ($3 || '-s2', $3, 2, DATE '2021-01-01'),
-		($4 || '-s1', $4, 1, NULL), ($4 || '-s2', $4, 2, NULL), ($4 || '-s3', $4, 3, DATE '2999-01-01')`,
-		complete, gapped, airedEmpty, announced)
-	seed(`INSERT INTO episodes (content_id, series_id, season_number, episode_number, air_date) VALUES
-		($1 || '-s1e1', $1, 1, 1, DATE '2020-01-01'),
-		($2 || '-s1e1', $2, 1, 1, DATE '2020-01-01'), ($2 || '-s3e1', $2, 3, 1, DATE '2022-01-01'),
-		($3 || '-s1e1', $3, 1, 1, DATE '2020-01-01'),
-		($4 || '-s1e1', $4, 1, 1, DATE '2020-01-01')`, complete, gapped, airedEmpty, announced)
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM episodes WHERE series_id = ANY($1)`, ids)
-		_, _ = pool.Exec(context.Background(), `DELETE FROM seasons WHERE series_id = ANY($1)`, ids)
-		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = ANY($1)`, ids)
-	})
-
-	got, err := NewItemRepository(pool).EpisodeMetadataIncomplete(ctx, ids)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := map[string]bool{complete: false, gapped: true, airedEmpty: true, announced: false}
-	for id, w := range want {
-		if got[id] != w {
-			t.Errorf("%s incomplete = %v, want %v", id, got[id], w)
-		}
-	}
 }

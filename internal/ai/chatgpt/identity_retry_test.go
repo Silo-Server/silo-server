@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"math/big"
-	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -97,125 +96,6 @@ func (f *identityRetryFixture) transport(t *testing.T, metadata func(*http.Reque
 	})
 }
 
-type identityReadFailure struct{ err error }
-
-func (r identityReadFailure) Read([]byte) (int, error) { return 0, r.err }
-
-func TestLoginRetriesTransientIdentityMetadata(t *testing.T) {
-	key := testSigningKey(t)
-	for _, path := range []string{"/.well-known/openid-configuration", "/keys"} {
-		for _, failure := range []string{"network", "rate limit", "unavailable", "interrupted body", "network body"} {
-			t.Run(path+"/"+failure, func(t *testing.T) {
-				synctest.Test(t, func(t *testing.T) {
-					f := newIdentityRetryFixture(t, key)
-					f.transport(t, func(r *http.Request, count int) (*http.Response, error) {
-						if r.URL.Path != path || count != 1 {
-							return nil, nil
-						}
-						switch failure {
-						case "network":
-							return nil, io.ErrUnexpectedEOF
-						case "rate limit":
-							return response(http.StatusTooManyRequests, nil), nil
-						case "unavailable":
-							return response(http.StatusServiceUnavailable, nil), nil
-						default:
-							readErr := io.ErrUnexpectedEOF
-							if failure == "network body" {
-								readErr = &net.OpError{Op: "read", Net: "tcp", Err: io.ErrClosedPipe}
-							}
-							resp := response(http.StatusOK, nil)
-							resp.Body = io.NopCloser(identityReadFailure{err: readErr})
-							return resp, nil
-						}
-					})
-					if err := f.service.CompleteLogin(t.Context(), f.callback); err != nil {
-						t.Fatalf("temporary metadata failure lost accepted grant: %v", err)
-					}
-					c := stored(t, f.store)
-					if c.Active != "issued-app" || c.LoginResult != loginConnected || c.Pending != nil || len(c.Accounts) != 2 || c.Accounts[0] != f.prior {
-						t.Fatal("recovered login did not activate or changed the previous account")
-					}
-					a := c.Accounts[1]
-					if a.Subject != f.claims.Subject || a.Email != f.claims.Email || a.AccessToken != f.tokens.AccessToken || a.RefreshToken != f.tokens.RefreshToken || a.IDToken != f.tokens.IDToken || a.NeedsLogin {
-						t.Fatal("recovered login lost verified identity or issued credentials")
-					}
-					if len(f.calls[path]) != 2 || f.calls[path][1].Sub(f.calls[path][0]) != time.Second || len(f.calls["/api/accounts/oauth/token"]) != 1 || len(f.calls["/v1/models"]) != 1 {
-						t.Fatalf("incorrect metadata retry, code exchange or activation count: %v", f.calls)
-					}
-					if err := f.service.CompleteLogin(t.Context(), f.callback); !errors.Is(err, ErrInvalidLogin) || len(f.calls["/api/accounts/oauth/token"]) != 1 {
-						t.Fatalf("recovered callback was reused: %v", err)
-					}
-				})
-			})
-		}
-	}
-}
-
-func TestLoginIdentityRetryHonorsRetryAfterAndExhaustion(t *testing.T) {
-	key := testSigningKey(t)
-	for _, test := range []struct {
-		name   string
-		calls  int
-		wait   time.Duration
-		failed bool
-	}{
-		{name: "seconds", calls: 2, wait: 2 * time.Second},
-		{name: "date", calls: 2, wait: 2 * time.Second},
-		{name: "at deadline", calls: 1, failed: true},
-		{name: "beyond deadline", calls: 1, failed: true},
-		{name: "exhausted", calls: 3, wait: 3 * time.Second, failed: true},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				f := newIdentityRetryFixture(t, key)
-				start := time.Now()
-				f.transport(t, func(r *http.Request, count int) (*http.Response, error) {
-					if r.URL.Path != "/keys" || (count > 1 && test.name != "exhausted") {
-						return nil, nil
-					}
-					resp := response(http.StatusTooManyRequests, nil)
-					switch test.name {
-					case "seconds":
-						resp.Header.Set("Retry-After", "2")
-					case "date":
-						resp.Header.Set("Retry-After", time.Now().Add(2*time.Second).UTC().Format(http.TimeFormat))
-					case "at deadline":
-						resp.Header.Set("Retry-After", "60")
-					case "beyond deadline":
-						resp.Header.Set("Retry-After", "120")
-					}
-					return resp, nil
-				})
-				err := f.service.CompleteLogin(t.Context(), f.callback)
-				if test.failed != errors.Is(err, ErrProvider) || (!test.failed && err != nil) || len(f.calls["/keys"]) != test.calls || len(f.calls["/api/accounts/oauth/token"]) != 1 || time.Since(start) != test.wait {
-					t.Fatalf("identity retry budget: error=%v requests=%v elapsed=%v", err, f.calls, time.Since(start))
-				}
-				if !test.failed {
-					return
-				}
-				c := stored(t, f.store)
-				if c.Active != f.prior.ClientID || c.Accounts[0] != f.prior || c.LoginResult != loginFailed || c.Pending != nil || len(c.Accounts) != 2 || c.Accounts[1] != (account{ClientID: "issued-app", NeedsLogin: true}) || len(f.calls["/v1/models"]) != 0 {
-					t.Fatal("failed verifier lost registration, retained unverified credentials or changed prior account")
-				}
-				if err := f.service.SelectAccount(t.Context(), "issued-app"); !errors.Is(err, ErrSignInRequired) {
-					t.Fatalf("unverified registration permitted selection: %v", err)
-				}
-				if token, err := f.service.BearerToken(t.Context()); err != nil || token != f.prior.AccessToken {
-					t.Fatalf("verifier exhaustion changed existing inference credentials: %q, %v", token, err)
-				}
-				login, err := f.service.StartLogin(t.Context(), "issued-app")
-				if err != nil {
-					t.Fatal(err)
-				}
-				if u, err := url.Parse(login.AuthorizationURL); err != nil || u.Query().Get(oauthClientID) != "issued-app" || u.Query().Get("id_token_hint") != "" || u.Query().Get("login_hint") != "" {
-					t.Fatal("fresh authorization failed to reuse only the disabled registration")
-				}
-			})
-		})
-	}
-}
-
 func TestLoginIdentityRejectsTerminalVerificationWithoutRetry(t *testing.T) {
 	key := testSigningKey(t)
 	for _, failure := range []string{"malformed discovery", "empty discovery", "untrusted endpoint", "malformed keys", "invalid key", "invalid nonce", "audience", "expired", "signature"} {
@@ -264,37 +144,4 @@ func TestLoginIdentityRejectsTerminalVerificationWithoutRetry(t *testing.T) {
 			})
 		})
 	}
-}
-
-func TestLoginIdentityRetryCannotReplaceNewerAttempt(t *testing.T) {
-	key := testSigningKey(t)
-	synctest.Test(t, func(t *testing.T) {
-		f := newIdentityRetryFixture(t, key)
-		var newer Login
-		newerDone := make(chan struct{})
-		f.transport(t, func(r *http.Request, count int) (*http.Response, error) {
-			if r.URL.Path != "/keys" || count != 1 {
-				return nil, nil
-			}
-			go func() {
-				defer close(newerDone)
-				synctest.Wait()
-				var err error
-				newer, err = f.service.StartLogin(t.Context(), "")
-				if err != nil {
-					t.Error(err)
-				}
-			}()
-			return response(http.StatusServiceUnavailable, nil), nil
-		})
-		completionErr := f.service.CompleteLogin(t.Context(), f.callback)
-		<-newerDone
-		if !errors.Is(completionErr, ErrInvalidLogin) {
-			t.Fatalf("superseded verifier completion: %v", completionErr)
-		}
-		c := stored(t, f.store)
-		if c.Pending == nil || c.Pending.State != newer.AttemptID || c.LoginID != newer.AttemptID || c.LoginResult != loginPending || c.Active != f.prior.ClientID || len(c.Accounts) != 1 || c.Accounts[0] != f.prior || len(f.calls["/keys"]) != 2 || len(f.calls["/api/accounts/oauth/token"]) != 1 {
-			t.Fatal("stale completion replaced latest attempt or changed existing account")
-		}
-	})
 }

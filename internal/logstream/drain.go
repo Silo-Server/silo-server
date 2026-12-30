@@ -69,7 +69,7 @@ type Drain[T any] struct {
 // are dropped. Any other batch the server rejects is dropped at once, so it
 // cannot hold up the stream. Once Run is stopping, each batch gets one
 // attempt, so shutdown stays bounded.
-func (d Drain[T]) Run(ctx context.Context, ch <-chan T) {
+func (d Drain[T]) Run(ctx context.Context, ch <-chan *T) {
 	flushCtx := context.WithoutCancel(ctx)
 	var stopAt time.Time
 	// stopDeadline is zero while ctx is live and, once it has ended,
@@ -91,8 +91,8 @@ func (d Drain[T]) Run(ctx context.Context, ch <-chan T) {
 			batch = batch[:0]
 		}
 	}
-	add := func(entry T) {
-		batch = append(batch, entry)
+	add := func(entry *T) {
+		batch = append(batch, *entry)
 		if len(batch) >= d.Size {
 			flushPending()
 		}

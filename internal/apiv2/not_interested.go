@@ -3,6 +3,8 @@ package apiv2
 import (
 	"context"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
@@ -29,6 +31,7 @@ type NotInterestedService interface {
 	GetNotInterested(ctx context.Context, viewer handlers.PersonalListViewer, itemID string) (entry userstore.NotInterestedEntry, found bool, err error)
 	MarkNotInterested(ctx context.Context, viewer handlers.PersonalListViewer, itemID string) error
 	UnmarkNotInterested(ctx context.Context, viewer handlers.PersonalListViewer, itemID string) error
+	PatchNotInterested(ctx context.Context, viewer handlers.PersonalListViewer, addIDs, removeIDs []string) error
 }
 
 // NotInterestedListInput is the listNotInterested query.
@@ -69,6 +72,16 @@ type NotInterestedEntryOutput struct {
 // interested.
 type NotInterestedCapability struct {
 	Capability
+	BatchNotInterested bool `json:"batch_not_interested,omitempty" required:"false" doc:"Whether patchNotInterested (PATCH /api/v2/not-interested) is served to atomically mark and/or unmark up to 100 movies or series in one request" example:"true"`
+}
+
+// PatchNotInterestedInput marks and/or unmarks up to 100 movies or series Not
+// interested for the acting profile in one atomic request.
+type PatchNotInterestedInput struct {
+	Body struct {
+		Add    []ID `json:"add,omitempty" maxItems:"100" doc:"Movie or series IDs to mark Not interested (up to 100 combined with remove); episodes, seasons and other item kinds are rejected with 422"`
+		Remove []ID `json:"remove,omitempty" maxItems:"100" doc:"Catalog item IDs to clear Not interested marks from (up to 100 combined with add)"`
+	}
 }
 
 // NotInterestedCapabilityOutput is the getNotInterestedCapability response.
@@ -100,14 +113,19 @@ func registerNotInterested(reg *Registry) {
 	Register(reg, withOrigins(viewerNoContentMutation(humaOp(http.MethodDelete, Prefix+"/not-interested/{item_id}", "unmarkNotInterested", "not-interested",
 		"Clear the acting profile's Not interested mark on the item. An absent mark succeeds and changes nothing.")), grantedProfileState),
 		reg.unmarkNotInterested)
+	Register(reg, withOrigins(viewerNoContentMutation(humaOp(http.MethodPatch, Prefix+"/not-interested", "patchNotInterested", "not-interested",
+		"Atomically mark and/or unmark up to 100 movies or series Not interested for the acting profile in one transaction. Episodes, seasons and non-title kinds in add fail atomically with 422; unknown or inaccessible items in add fail atomically with 404 before any write; absent removals succeed as no-ops.")), grantedProfileState),
+		reg.patchNotInterested)
 }
 
 func (reg *Registry) getNotInterestedCapability(_ context.Context, _ *CapabilityInput) (*NotInterestedCapabilityOutput, error) {
 	state := StateAvailable
+	batchSupported := true
 	if reg.deps.NotInterested == nil {
 		state = StateUnsupported
+		batchSupported = false
 	}
-	return &NotInterestedCapabilityOutput{CacheControl: cacheControlPrivateNoCache, Body: NotInterestedCapability{Capability: Capability{State: state}}}, nil
+	return &NotInterestedCapabilityOutput{CacheControl: cacheControlPrivateNoCache, Body: NotInterestedCapability{Capability: Capability{State: state}, BatchNotInterested: batchSupported}}, nil
 }
 
 func (reg *Registry) listNotInterested(ctx context.Context, cursors *Cursors, in *NotInterestedListInput) (*NotInterestedCollectionOutput, error) {
@@ -185,4 +203,83 @@ func (reg *Registry) unmarkNotInterested(ctx context.Context, in *NotInterestedI
 		return nil, serviceProblem(err)
 	}
 	return nil, nil
+}
+
+func (reg *Registry) patchNotInterested(ctx context.Context, in *PatchNotInterestedInput) (*struct{}, error) {
+	if reg.deps.NotInterested == nil {
+		return nil, unavailable("not-interested")
+	}
+	viewer, p := personalListViewer(ctx, imagesize.Request{})
+	if p != nil {
+		return nil, p
+	}
+	addIDs, removeIDs, valErr := validateNotInterestedIDSetDelta(in.Body.Add, in.Body.Remove, handlers.MaxNotInterestedBatchItems)
+	if valErr != nil {
+		return nil, valErr
+	}
+	if err := reg.deps.NotInterested.PatchNotInterested(ctx, viewer, addIDs, removeIDs); err != nil {
+		return nil, serviceProblem(err)
+	}
+	return nil, nil
+}
+
+const (
+	niBatchErrProvideOne = "Provide at least one item in add or remove."
+	niBatchErrEmptyID    = "Item ID must not be empty."
+	niBatchErrDupAdd     = "Duplicate item ID in add."
+	niBatchErrDupRemove  = "Duplicate item ID in remove."
+	niBatchErrOverlap    = "Item ID cannot appear in both add and remove."
+)
+
+func validateNotInterestedIDSetDelta(add, remove []ID, maxTotal int) ([]string, []string, *Problem) {
+	total := len(add) + len(remove)
+	if total == 0 {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: niBatchErrProvideOne})
+	}
+	if total > maxTotal {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
+			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: "Combined add and remove items must not exceed " + strconv.Itoa(maxTotal) + "."})
+	}
+	var errs []ProblemError
+	addSet := make(map[string]struct{}, len(add))
+	addOut := make([]string, 0, len(add))
+	for i, raw := range add {
+		id := strings.TrimSpace(string(raw))
+		loc := "body.add[" + strconv.Itoa(i) + "]"
+		if id == "" {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: niBatchErrEmptyID})
+			continue
+		}
+		if _, dup := addSet[id]; dup {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: niBatchErrDupAdd})
+			continue
+		}
+		addSet[id] = struct{}{}
+		addOut = append(addOut, id)
+	}
+	removeSet := make(map[string]struct{}, len(remove))
+	removeOut := make([]string, 0, len(remove))
+	for i, raw := range remove {
+		id := strings.TrimSpace(string(raw))
+		loc := "body.remove[" + strconv.Itoa(i) + "]"
+		if id == "" {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: niBatchErrEmptyID})
+			continue
+		}
+		if _, dup := removeSet[id]; dup {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: niBatchErrDupRemove})
+			continue
+		}
+		if _, overlap := addSet[id]; overlap {
+			errs = append(errs, ProblemError{Location: loc, Code: codeInvalid, Detail: niBatchErrOverlap})
+			continue
+		}
+		removeSet[id] = struct{}{}
+		removeOut = append(removeOut, id)
+	}
+	if len(errs) > 0 {
+		return nil, nil, NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").WithErrors(errs...)
+	}
+	return addOut, removeOut, nil
 }

@@ -200,6 +200,9 @@ func (s appKeySettle) before(ctx context.Context, tx pgx.Tx, table secretTable, 
 		SELECT id FROM auth_person_keys UNION ALL SELECT id FROM auth_device_keys`); err != nil {
 		return err
 	}
+	if err := dropRestoredPasskeys(ctx, tx); err != nil {
+		return err
+	}
 	staged, err := collectStrings(ctx, tx, `WITH staged AS (
 		UPDATE auth_person_keys k SET revoked_at = now()
 		WHERE k.revoked_at IS NULL AND EXISTS (
@@ -215,6 +218,22 @@ func (s appKeySettle) before(ctx context.Context, tx pgx.Tx, table secretTable, 
 		result.AppKeys.Revoked = append(result.AppKeys.Revoked, key+": its account has another person key here")
 	}
 	return nil
+}
+
+// dropRestoredPasskeys removes the active passkey approvals of each restored
+// person key this server has no live row for. One may have been retired after
+// the backup, and no list shows it, so a lost passkey could approve an
+// administrator's device again. The administrator authorizes the passkey
+// again. Tags the backup holds as retired stay retired.
+func dropRestoredPasskeys(ctx context.Context, tx pgx.Tx) error {
+	columns, err := tableColumns(ctx, tx, tableAuthPersonKeys)
+	if err != nil || !slices.Contains(columns, "passkey_approvals") {
+		return err
+	}
+	_, err = tx.Exec(ctx, `UPDATE auth_person_keys SET passkey_approvals = (
+			SELECT coalesce(jsonb_object_agg(tag, key), '{}') FROM jsonb_each_text(passkey_approvals) b(tag, key) WHERE key = '')
+		WHERE passkey_approvals <> '{}' AND id NOT IN (SELECT id FROM live_app_keys)`)
+	return err
 }
 
 // movedAppKeys is the SQL condition, over the restored key row k, that a

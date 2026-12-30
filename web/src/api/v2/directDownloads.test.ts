@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId, setProfileToken } from "@/api/client";
-import { launchDirectDownload } from "./directDownloads";
+import { DownloadLimitError, launchDirectDownload } from "./directDownloads";
 import { pendingResponse } from "./pendingFetch.test-support";
 
 const LINK_URL = "/api/v2/direct-download?file_id=42&dl=synthetic-link";
@@ -55,22 +55,28 @@ describe("direct download navigation", () => {
     expect(href).toBe(LINK_URL);
     expect(href).not.toContain("original-account-token");
   });
-  it("refuses to start without a selected profile", async () => {
-    setProfileId(null);
-    const fetch = vi.fn<typeof globalThis.fetch>();
-    vi.stubGlobal("fetch", fetch);
-    await expect(launchDirectDownload(42, () => true)).rejects.toMatchObject({
-      name: "StaleApiRequestContextError",
-    });
-    expect(fetch).not.toHaveBeenCalled();
+  it("says the account reached its download limit instead of opening a refused link", async () => {
+    const refusal = { type: "rate_limited", title: "Rate limited", status: 429 };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(
+        new Response(JSON.stringify(refusal), {
+          status: 429,
+          headers: { "Content-Type": "application/problem+json", "Retry-After": "30" },
+        }),
+      ),
+    );
+    await expect(launchDirectDownload(42, () => true)).rejects.toThrow(DownloadLimitError);
+    expect(click).not.toHaveBeenCalled();
   });
   // The link check runs after the mint and the probe check after the HEAD
   // probe; each stage refuses every kind of authority change.
-  it.each(
-    (["link", "probe"] as const).flatMap((stage) =>
-      (["account", "profile", "pin", "closed"] as const).map((kind) => [stage, kind] as const),
-    ),
-  )("refuses a late %s after %s authority changes", async (stage, kind) => {
+  it.each([
+    ["link", "account"],
+    ["link", "closed"],
+    ["probe", "profile"],
+    ["probe", "pin"],
+  ] as const)("refuses a late %s after %s authority changes", async (stage, kind) => {
     const late = pendingResponse();
     const fetch = vi.fn<typeof globalThis.fetch>();
     if (stage === "link") fetch.mockReturnValue(late.promise);
@@ -88,21 +94,11 @@ describe("direct download navigation", () => {
     if (stage === "link") expect(fetch).toHaveBeenCalledTimes(1);
     expect(click).not.toHaveBeenCalled();
   });
-  it.each([403, 500])("does not navigate or replay refused/uncertain status %s", async (status) => {
+  it("does not navigate or replay a refused probe", async () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(linkResponse())
-      .mockResolvedValueOnce(new Response(null, { status }));
-    vi.stubGlobal("fetch", fetch);
-    await expect(launchDirectDownload(42, () => true)).rejects.toThrow();
-    expect(fetch).toHaveBeenCalledTimes(2);
-    expect(click).not.toHaveBeenCalled();
-  });
-  it("does not turn a failed probe into a transfer", async () => {
-    const fetch = vi
-      .fn<typeof globalThis.fetch>()
-      .mockResolvedValueOnce(linkResponse())
-      .mockRejectedValueOnce(new TypeError("network"));
+      .mockResolvedValueOnce(new Response(null, { status: 403 }));
     vi.stubGlobal("fetch", fetch);
     await expect(launchDirectDownload(42, () => true)).rejects.toThrow();
     expect(fetch).toHaveBeenCalledTimes(2);

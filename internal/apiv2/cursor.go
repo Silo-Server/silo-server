@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -41,6 +42,20 @@ type CursorScope struct {
 func (s CursorScope) key() string {
 	return strings.Join([]string{s.OperationID, s.Security, s.Filter, s.Sort, s.Tiebreaker}, "\x00")
 }
+
+// cursorFilter builds CursorScope.Filter from named fields. Each is written
+// as name=length:value, so the whole reads back one way only: no field's
+// text, whatever it holds, can pass for another field or for the boundary
+// between two, and two queries share a filter only when they name the same
+// fields with the same values. A field left out differs from one with an
+// empty value.
+type cursorFilter []string
+
+func (f *cursorFilter) add(name, value string) {
+	*f = append(*f, name+"="+strconv.Itoa(len(value))+":"+value)
+}
+
+func (f *cursorFilter) String() string { return strings.Join(*f, ";") }
 
 // viewerScopeDigest is a stable digest of the visibility-affecting fields of
 // the request's effective access policy (policy revision, whether library
@@ -105,6 +120,10 @@ func scopeDigest(scope access.Scope) string {
 	// policy revision, so the allowed titles key the digest themselves.
 	if len(scope.AllowedTitleIDs) > 0 {
 		parts = append(parts, "allowed="+strings.Join(scope.AllowedTitleIDs, ","))
+	}
+	// Same rule: excluding a tag changes which rows a page holds.
+	if len(scope.ExcludedTags) > 0 {
+		parts = append(parts, "excludedtags="+fmt.Sprintf("%q", scope.ExcludedTags))
 	}
 	canonical := strings.Join(parts, "\x00")
 	sum := sha256.Sum256([]byte(canonical))

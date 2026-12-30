@@ -11,11 +11,11 @@ import type { ResolvedSection } from "@/api/types";
 import { Pin, PinOff } from "lucide-react";
 import { useUICustomization } from "@/hooks/useUICustomization";
 import { useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
+import { sectionRowHeight, sectionRowShape } from "@/lib/sectionRowShape";
 import { useSectionTitle } from "@/lib/sectionTitle";
 import { useT } from "@/i18n";
 import {
   carouselCardWidthClasses,
-  squarePosterSize,
   shortcutLabel,
   WIDE_CAROUSEL_CARD_WIDTH_CLASSES,
 } from "@/lib/uiCustomization";
@@ -114,37 +114,23 @@ export default memo(function SectionRow({
   );
   const { prefs: overlayPrefs, quickActionMode } = useOverlayPrefs();
   const { cardPresentation } = useUICustomization();
-  // A row of audiobooks draws its square covers a size down (squarePosterSize).
-  const posterSize =
-    section.items.length > 0 && section.items.every((it) => it.type === "audiobook")
-      ? squarePosterSize(cardPresentation.poster_size)
-      : cardPresentation.poster_size;
-  const posterWidthClasses = carouselCardWidthClasses(posterSize);
+  const shape = useMemo(
+    () => sectionRowShape(section, cardPresentation.poster_size),
+    [section, cardPresentation.poster_size],
+  );
+  const slideSize = shape.cardSize;
+  const cardWidthClasses =
+    slideSize === "wide" ? WIDE_CAROUSEL_CARD_WIDTH_CLASSES : carouselCardWidthClasses(slideSize);
   const isProgressRow = isProgressSectionType(section.section_type);
   // One spoiler lookup per row rather than one per card.
   const { hideImages, hideOverviews } = useEpisodeSpoilerPrefs({ enabled: isProgressRow });
   const spoilerPrefs = useMemo(() => ({ hideImages, hideOverviews }), [hideImages, hideOverviews]);
-  // Progress rows stay wide (16:9) whenever they hold any video, matching the
-  // native apps, so Continue Watching keeps its shape as movies and episodes
-  // come and go. Only a Continue Watching row made up entirely of books uses
-  // the poster variant, where audiobook covers render square and ebook covers
-  // upright 2:3.
-  const progressCardVariant: "wide" | "poster" =
-    section.section_type === "continue_watching" &&
-    section.items.length > 0 &&
-    section.items.every((it) => it.type === "audiobook" || it.type === "ebook")
-      ? "poster"
-      : "wide";
-  const slideSize = isProgressRow && progressCardVariant === "wide" ? "wide" : posterSize;
   const windowing = useMemo<MediaCarouselWindowing>(
     () => ({
       initialCount: initialCarouselSlideCount(slideSize),
-      placeholderClassName:
-        slideSize === "wide"
-          ? WIDE_CAROUSEL_CARD_WIDTH_CLASSES
-          : carouselCardWidthClasses(slideSize),
+      placeholderClassName: cardWidthClasses,
     }),
-    [slideSize],
+    [slideSize, cardWidthClasses],
   );
   const priorityCount = priority ? visibleCarouselSlideCount(slideSize) : 0;
   const sectionId = section.id;
@@ -176,6 +162,7 @@ export default memo(function SectionRow({
       headerActions={headerActions}
       windowing={windowing}
       onNearEnd={onNearEnd ? handleNearEnd : undefined}
+      intrinsicHeight={sectionRowHeight(shape)}
     >
       {isProgressRow
         ? section.items.map((item, index) => (
@@ -185,13 +172,13 @@ export default memo(function SectionRow({
               libraryId={cardLibraryId}
               overlayPrefs={overlayPrefs}
               quickActionMode={quickActionMode}
-              variant={progressCardVariant}
+              variant={slideSize === "wide" ? "wide" : "poster"}
               spoilerPrefs={spoilerPrefs}
               priority={index < priorityCount}
             />
           ))
         : section.items.map((item, index) => (
-            <div key={`${item.content_id}-${index}`} className={posterWidthClasses} role="listitem">
+            <div key={`${item.content_id}-${index}`} className={cardWidthClasses} role="listitem">
               <SectionItemCard
                 item={item}
                 libraryId={cardLibraryId}

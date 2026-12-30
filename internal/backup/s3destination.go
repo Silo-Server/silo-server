@@ -65,9 +65,29 @@ const defaultPartSize = 8 << 20
 const maxPartSize = 5 << 30
 
 // unknownSizePartSize is the part size when no earlier backup says how
-// large objects get: 10,000 parts of 64 MiB hold about 640 GiB. Parts are
-// sent one at a time, so it is also the most an upload buffers.
+// large objects get: 10,000 parts of 64 MiB hold about 640 GiB.
 const unknownSizePartSize = 64 << 20
+
+// uploadMemory bounds the part buffers of one backup upload.
+const uploadMemory = 256 << 20
+
+// maxUploadConcurrency leaves half of s3client's 16 connections per endpoint
+// to other traffic, such as artwork or a backup's own blob reads on the same
+// store.
+const maxUploadConcurrency = 8
+
+// uploadConcurrency is how many parts of partSize bytes a backup upload
+// sends at once. One part in flight caps throughput at one part per request
+// round trip, which on a distant or busy endpoint is far slower than
+// pg_dump. A backup's body is a stream, for which the uploader holds two
+// parts more than it sends (the first part, read on its own, and one being
+// filled), and those buffers fit in uploadMemory; parts too large for that
+// are sent one at a time, which still holds three of them, so uploadMemory
+// is not a bound for parts over a third of it.
+func uploadConcurrency(partSize int64) int {
+	partSize = max(partSize, defaultPartSize)
+	return int(min(maxUploadConcurrency, max(1, uploadMemory/partSize-2)))
+}
 
 // partSizeFor is the part size that holds an object of twice expected bytes
 // in 9,000 parts, leaving room for growth, rounded up to a whole MiB and
@@ -99,7 +119,13 @@ func (d *S3Destination) Put(ctx context.Context, key string, r io.Reader) error 
 	if err := blobstore.ValidateKey(key); err != nil {
 		return err
 	}
-	return d.client.PutObjectStreamParts(ctx, d.bucket(), key, r, "application/octet-stream", d.PartSize)
+	// A backup sizes its parts (prepareTarget) and sends several at once.
+	// Anything else, such as a restore set upload's part, sends one at a time.
+	var opts s3client.PutOptions
+	if d.PartSize > 0 {
+		opts.Concurrency = uploadConcurrency(d.PartSize)
+	}
+	return d.client.PutObjectStreamPartsWith(ctx, d.bucket(), key, r, "application/octet-stream", d.PartSize, opts)
 }
 
 func (d *S3Destination) Open(ctx context.Context, key string) (io.ReadCloser, int64, error) {

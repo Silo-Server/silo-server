@@ -14,6 +14,8 @@ type ProxyPool struct {
 	nodes   []*Node
 	mu      sync.RWMutex
 	nextIdx atomic.Uint64
+	// own keeps this process's health verdicts across SetNodes.
+	own ownHealth
 }
 
 // NewProxyPool creates an empty proxy pool.
@@ -22,12 +24,20 @@ func NewProxyPool() *ProxyPool {
 }
 
 // SetNodes replaces the node list. Called on startup and when admin changes
-// nodes. Physical GPU identities are derived from each node's stored capability
+// nodes. The rows carry whichever API server's health verdict was stored last;
+// a node this process has checked keeps this process's own (see ownHealth).
+// Physical GPU identities are derived from each node's stored capability
 // report here, so they exist from the first load rather than only after a
 // capability refetch.
 func (p *ProxyPool) SetNodes(nodes []*Node) {
+	recheck, contested := p.setNodes(nodes)
+	recheckContested(recheck, contested)
+}
+
+func (p *ProxyPool) setNodes(nodes []*Node) (func(contestedNode), []contestedNode) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	contested := p.own.keep(p.nodes, nodes)
 	for _, n := range nodes {
 		if n != nil {
 			// Same rule as the transcode pool: URLs are normalized where they
@@ -38,6 +48,7 @@ func (p *ProxyPool) SetNodes(nodes []*Node) {
 		}
 	}
 	p.nodes = nodes
+	return p.own.recheck, contested
 }
 
 // Pick returns a healthy node using round-robin selection.
@@ -88,7 +99,9 @@ func (p *ProxyPool) Nodes() []*Node {
 func (p *ProxyPool) ApplyHealth(id int, checkedURL string, healthy bool, activeJobs, egressKbps int, advertisedHash string, lastStats []byte, networkAccess netaccess.NodeNetworkAccess, checkedAt time.Time) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	applyNodeHealth(p.nodes, id, checkedURL, healthy, activeJobs, egressKbps, advertisedHash, lastStats, networkAccess, nil, checkedAt)
+	if applyNodeHealth(p.nodes, id, checkedURL, healthy, activeJobs, egressKbps, advertisedHash, lastStats, networkAccess, nil, checkedAt) {
+		p.own.record(id, checkedURL, healthy)
+	}
 }
 
 // ApplyHealthReport is ApplyHealth for a whole report, drain state included.
@@ -96,7 +109,9 @@ func (p *ProxyPool) ApplyHealthReport(id int, checkedURL string, report HealthRe
 	drainState := report.DrainState.normalized()
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	applyNodeHealth(p.nodes, id, checkedURL, report.Healthy, report.ActiveJobs, report.EgressKbps, report.CapabilitiesHash, report.LastStats, report.NetworkAccess, &drainState, checkedAt)
+	if applyNodeHealth(p.nodes, id, checkedURL, report.Healthy, report.ActiveJobs, report.EgressKbps, report.CapabilitiesHash, report.LastStats, report.NetworkAccess, &drainState, checkedAt) {
+		p.own.record(id, checkedURL, report.Healthy)
+	}
 }
 
 // ApplyCapabilities records a freshly fetched capability report by swapping the

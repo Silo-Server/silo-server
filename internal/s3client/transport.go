@@ -74,5 +74,3 @@ var sharedHTTPClientValue = &http.Client{
 var sharedDeliveryHTTPClient = &http.Client{Transport: sharedTransportValue, CheckRedirect: checkRedirectBase}
 
 func sharedHTTPClient() *http.Client { return sharedHTTPClientValue }
-
-func sharedTransport() *http.Transport { return sharedTransportValue }

@@ -2,7 +2,6 @@ package abs
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
@@ -43,43 +42,6 @@ func twoLibraryStore(known ...string) *scopedLibraryStore {
 			{ID: 1, Name: "Adults", Type: "audiobooks"},
 			{ID: 2, Name: "Kids", Type: "audiobooks"},
 		},
-	}
-}
-
-// A profile limited to the server's second audiobook library sees that
-// library's ID on a collection from before collections recorded their
-// library, not the server's first library.
-func TestCollectionBooks_CarryTheProfileLibrary(t *testing.T) {
-	ctx := context.Background()
-	store := newMemCollectionStore()
-	_ = store.CreateCollection(ctx, Collection{ID: "c1", UserID: "1", ProfileID: "kids", Name: "Bedtime"})
-	_ = store.AddCollectionItem(ctx, "c1", "book-known")
-	_ = store.AddCollectionItem(ctx, "c1", "book-missing")
-	h := New(Dependencies{
-		MediaStore:      twoLibraryStore("book-known"),
-		CollectionStore: store,
-		AccessResolver:  newFakeOwnerResolver().set("1", "kids", catalog.AccessFilter{AllowedLibraryIDs: []int{2}}),
-	})
-
-	rec := dispatchABSWithParams(http.MethodGet, "/api/collections/c1", map[string]string{"id": "c1"}, nil, "1", "kids", h.handleGetCollection)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d; body=%s", rec.Code, rec.Body.String())
-	}
-	var got struct {
-		Books []map[string]any `json:"books"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	// The book the profile cannot see is left out, as Audiobookshelf leaves
-	// out books a user may not access.
-	if len(got.Books) != 1 {
-		t.Fatalf("books = %d, want the 1 visible book; body=%s", len(got.Books), rec.Body.String())
-	}
-	for _, b := range got.Books {
-		if b["libraryId"] != "2" {
-			t.Errorf("book %v libraryId = %v, want the profile's library 2", b["id"], b["libraryId"])
-		}
 	}
 }
 

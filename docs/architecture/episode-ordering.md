@@ -22,7 +22,11 @@ season TVDB splits in two can stay one long season on TMDB, so TVDB's S2E10 is
 TMDB's S1E35, and merging by number stores both. Such a series still lists
 only the numbering of the provider that numbers it: the first remote episode
 provider of its Episodes chain, a plugin included, taken from the combined
-chain of its enabled libraries (`seriesDefaultStructureProvider`). After a
+chain of its enabled libraries (`seriesDefaultStructureChain`). A plugin that
+answered a full refresh with nothing but artwork (no seasons or episodes, or
+only numbers with posters and stills) numbers nothing, so the canonical write
+follows the next provider (`fallbackProvider`). A scoped refresh or a
+localization write never makes that switch. After a
 canonical write, `reconcileDefaultOrderListing` marks the rows that provider
 doesn't list `unlisted`, in each season it returned episodes for and, when its
 seasons call answered, in each season it doesn't have; a season refresh marks
@@ -40,6 +44,16 @@ in the Seasons chain, since episodes are fetched only for the seasons the
 Seasons chain and the files name. A full refresh then still lists the rows at
 its numbers. When a scan finds a file named for an unlisted row's numbers, it
 lists the row again so the file links to it (`relistDefaultOrderEpisodeSlot`).
+
+A match or scheduled refresh of a whole series otherwise only fills empty
+fields, but it can move an unlocked stored air date to the one from the
+numbering provider or a local NFO. When libraries use different installations
+of the same provider, only the first installation in the series' combined
+Episodes chain can move a date, saved orders included. A failure in a later
+installation leaves the first installation's answer usable. A write that moves
+a date checks the chain again; if the selection changed during the refresh,
+existing dates stay until the next refresh. Refreshes that replace metadata,
+such as a manual refresh, store the merged date instead.
 
 One provider numbers a series with an explicit order: its **structure
 provider**. A metadata refresh fetches every remote provider's seasons and
@@ -61,12 +75,19 @@ episodes and keeps them apart until the structure is chosen
 3. Other providers only fill empty fields of the structure's episodes, through
    the **bridge** (`bridgeEpisodes`): a shared provider ID, then equal-size
    runs of consecutive same-day episodes, then the same numbers on the same
-   day, then the gaps between matched neighbours, and last the same numbers
-   on air dates a day apart. That last pass compares the structure episode's
-   default-order numbers and pairs only in a regular season where both
-   providers list the same episode numbers, each once, and no stronger match
-   pairs different numbers. A bridged episode keeps the structure provider's
-   season and number.
+   day, then the gaps between matched neighbours, and last the same numbers on
+   air dates a day apart. Every pass after the first reads a structure
+   episode's numbers and order as its place in its provider's default order,
+   which the other provider numbers by, since a chosen order can swap
+   episodes. A response with no default numbers at all is read by its own
+   numbers. In one that has them, an episode without them has no such place,
+   and a place two episodes share names neither; those pair only by ID or as a
+   date's only episode, and while any episode lacks a place of its own, the
+   gap and day-apart passes don't run, since they count positions it would
+   hold. The last pass pairs only in a regular season where both providers
+   list the same episode numbers, each once, and no stronger match pairs
+   different numbers. A bridged episode keeps the structure provider's season
+   and number.
 4. Local NFO data describes the library's files, so it is numbered in the
    series' file order. It merges into the episode whose file numbers match
    (`mergeLocalEpisodes`, after `assignFileNumbers`), in chain order, and the
@@ -189,6 +210,14 @@ Splitting files onto another series links them by file numbers too
 A bare number (`Show - 045`) is the 45th regular episode of the provider's
 default order once an admin chose the series' order; otherwise it is read only
 within season 1, where per-season and absolute numbering agree.
+
+An episode refresh writes only its own episode. When the provider that numbers
+the series lists an episode of that season with no row, it also queues a refresh
+of the season, which stores the whole list. A Reset to Provider never does. A
+recent, upcoming or undated episode a provider lists before its file arrives is stored
+with the metadata source `provider_awaiting_file`. Its file queues the season
+once more, so the list is read again while the show runs
+(`season_list_refresh.go`).
 
 A season or episode refresh of a series shown in another order than its
 providers' default refreshes the whole series: the per-target fetch asks

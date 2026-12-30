@@ -377,6 +377,7 @@ func (c *SubtitleCache) serveWindowedSUP(w http.ResponseWriter, r *http.Request,
 			"input", opts.InputPath, "track", opts.TrackIndex, "cache_entry", cachedPath)
 		opts.InputPath = cachedPath
 		opts.InputIsExtractedSup = true
+		opts = windowFromDecoderReset(r.Context(), opts, embeddedsub.PGSLeadInWait)
 		if firstCue, err := readSupFirstCue(cachedPath); err == nil {
 			opts = windowFromCachedSup(opts, firstCue)
 		}
@@ -562,9 +563,6 @@ func (c *SubtitleCache) ExtractText(ctx context.Context, inputPath string, track
 		if fill = c.beginFill(inputPath, trackIndex, format); fill != nil {
 			break
 		}
-		if afterBusyTextFill != nil {
-			afterBusyTextFill()
-		}
 		c.waitForTextFill(ctx, inputPath, TextSubtitleTrack{Ordinal: trackIndex, Format: format})
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -598,15 +596,6 @@ func (c *SubtitleCache) ExtractText(ctx context.Context, inputPath string, track
 
 // textFillRounds bounds ExtractText's lookup, reserve and wait rounds.
 const textFillRounds = 3
-
-// afterBusyTextFill runs when ExtractText finds another fill in progress,
-// before it waits; tests use it to finish that fill in between.
-var afterBusyTextFill func()
-
-// afterTextFillWaitCapture runs once waitForTextFill holds an in-flight
-// fill's done channel, before it blocks on it; tests use it to act while a
-// request is waiting.
-var afterTextFillWaitCapture func()
 
 func normalizeCachedTextSubtitleFormat(format string) string {
 	switch strings.ToLower(strings.TrimPrefix(strings.TrimSpace(format), ".")) {

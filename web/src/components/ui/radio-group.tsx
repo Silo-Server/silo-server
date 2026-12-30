@@ -69,7 +69,7 @@ function RadioCardItem({
       {...props}
     >
       <RadioDot />
-      <span className="truncate text-sm font-semibold">{label}</span>
+      <span className="min-w-0 text-sm font-semibold wrap-anywhere">{label}</span>
       {hint ? (
         <span className="text-muted-foreground col-start-2 text-[0.78125rem]">{hint}</span>
       ) : null}

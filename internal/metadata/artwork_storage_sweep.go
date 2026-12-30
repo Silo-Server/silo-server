@@ -135,34 +135,16 @@ type artworkObjectKey struct {
 	modified time.Time
 }
 
-// parseArtworkObjectKey rebuilds the path the catalog would hold for an object.
+// parseRevisionedObjectKey rebuilds the path the catalog would hold for an object.
 //
-// Every cached artwork column stores the "original" variant of its ladder --
-// verified across 2,139,166 cached rows on the reference deployment, where
-// "original" was the only variant present -- so an object at
-// <dir>/<variant>.<hash>.<ext> is referenced exactly when the catalog holds
-// <dir>/original.<hash>.<ext>. Reconstructing that lets the check be an
-// indexed equality lookup instead of a scan.
+// Every cached artwork column stores the "original" variant of its ladder, so
+// an object at <dir>/<variant>.<hash>.<ext> is referenced exactly when the
+// catalog holds <dir>/original.<hash>.<ext>. Reconstructing that lets the check
+// be an indexed equality lookup instead of a scan.
 //
 // Returns false for anything that does not decompose, which the caller counts
 // and skips. Refusing to guess is the point: an unrecognized key shape is the
 // one case where deleting could destroy something this code does not model.
-//
-// The image cache always writes a ladder into a directory named for its image
-// type (".../poster/w300.<hash>.webp"), so a key whose directory is not one is
-// not cached artwork. That keeps the sweep off objects that only happen to have
-// a three-part name, such as a diagnostic bundle ("<report>.tar.gz"), when a
-// plugin's slug puts its artwork prefix on top of another namespace.
-func parseArtworkObjectKey(info blobstore.ObjectInfo) (artworkObjectKey, bool) {
-	object, ok := parseRevisionedObjectKey(info)
-	if !ok || !inImageTypeDirectory(info.Key) {
-		return artworkObjectKey{}, false
-	}
-	return object, true
-}
-
-// parseRevisionedObjectKey decomposes any <dir>/<variant>.<hash>.<ext> key,
-// whatever its directory.
 func parseRevisionedObjectKey(info blobstore.ObjectInfo) (artworkObjectKey, bool) {
 	dir, file := path.Split(info.Key)
 	if dir == "" || file == "" {
@@ -183,6 +165,12 @@ func parseRevisionedObjectKey(info blobstore.ObjectInfo) (artworkObjectKey, bool
 	}, true
 }
 
+// inImageTypeDirectory reports whether a key can be cached artwork. The image
+// cache always writes a ladder into a directory named for its image type
+// (".../poster/w300.<hash>.webp"). Requiring that keeps the sweep off objects
+// that only happen to have a three-part name, such as a diagnostic bundle
+// ("<report>.tar.gz"), when a plugin's slug puts its artwork prefix on top of
+// another namespace.
 func inImageTypeDirectory(key string) bool {
 	return artworkkey.ImageTypeOf(key, "") != ""
 }
@@ -226,8 +214,8 @@ func (s *ArtworkStorageSweeper) referencedOriginals(ctx context.Context, paths [
 // to tell a page of queued garbage apart from a broken reference check, and
 // leaves such a page to the GC.
 //
-// Live artwork the GC has confirmed is parked with next_attempt_at NULL and
-// does not match here, so a reference check that stops seeing live artwork
+// Stored artwork is parked with next_attempt_at NULL until it is displaced or
+// the GC's dormant sweep misses its reference, and does not match here, so a reference check that stops seeing live artwork
 // still produces an unexplained, lopsided page and still stops the sweep.
 func (s *ArtworkStorageSweeper) scheduledOriginals(ctx context.Context, paths []string) (map[string]struct{}, error) {
 	scheduled := make(map[string]struct{}, len(paths))
@@ -442,7 +430,7 @@ func (s *ArtworkStorageSweeper) SweepPrefix(ctx context.Context, prefix, token s
 				continue
 			}
 			// A revisioned name outside an image-type directory is never
-			// deleted (see parseArtworkObjectKey), but it still counts toward
+			// deleted (see inImageTypeDirectory), but it still counts toward
 			// the anomaly guard as unexplained: leaving it out could shrink a
 			// lopsided page below the guard's floor.
 			if !inImageTypeDirectory(object.key) {

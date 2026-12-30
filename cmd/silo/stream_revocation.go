@@ -7,9 +7,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/redis/go-redis/v9"
-
 	"github.com/Silo-Server/silo-server/internal/cache"
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
@@ -30,12 +29,24 @@ const (
 // the open responses every two seconds, so a deny another server wrote
 // reaches the responses this process is writing. Without Redis the store is
 // nil and only a revoked login session cuts a response.
-func newStreamRevocation(ctx context.Context, client *redis.Client) (*playback.StreamDeny, *playback.OpenStreams) {
-	streams := playback.NewOpenStreams()
-	deny := playback.NewStreamDeny(client)
+//
+// The store bounds its Redis calls with context deadlines while a segment or
+// a stop waits on them, so its client's sockets must give up at that deadline
+// rather than at the URL's read timeout. The caller closes that client with
+// the returned function, which first lets pending marker writes finish.
+func newStreamRevocation(ctx context.Context, cfg config.RedisConfig) (deny *playback.StreamDeny, streams *playback.OpenStreams, closeRedis func()) {
+	client, err := cache.NewDeadlineRedisClientForRole(cfg, "api")
+	if err != nil {
+		slog.WarnContext(ctx, "redis client init failed; a stopped session's stream tokens stay valid until they expire", "component", "playback", "error", err)
+	}
+	streams = playback.NewOpenStreams()
+	deny = playback.NewStreamDeny(client)
 	deny.SetOpenStreams(streams)
 	deny.WatchOpen(ctx)
-	return deny, streams
+	return deny, streams, func() {
+		deny.WaitWrites()
+		_ = cache.CloseRedisClient(client)
+	}
 }
 
 // loginSessionChecker reports whether a login session of an account is still

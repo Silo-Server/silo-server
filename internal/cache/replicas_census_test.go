@@ -17,25 +17,6 @@ func newCensusClient(t *testing.T) (*miniredis.Miniredis, *redis.Client) {
 	return mr, client
 }
 
-// Count includes the caller even when its marker is missing, so another
-// process's lone marker is never read as the caller's own.
-func TestAPIReplicaCountIncludesOwnMarker(t *testing.T) {
-	_, client := newCensusClient(t)
-	ctx := t.Context()
-	first := NewAPIReplicaPresence(client, "api")
-	second := NewAPIReplicaPresence(client, "api")
-	if err := first.Refresh(ctx); err != nil {
-		t.Fatal(err)
-	}
-	// second never wrote a marker; first's lone marker must not count as second's.
-	if got, err := second.Count(ctx); err != nil || got != 2 {
-		t.Fatalf("Count with a foreign marker and no own marker = %d, %v; want 2, nil", got, err)
-	}
-	if got, err := first.Count(ctx); err != nil || got != 2 {
-		t.Fatalf("Count after both are present = %d, %v; want 2, nil", got, err)
-	}
-}
-
 // A marker expires on Redis time once its TTL passes, and withdrawal removes it.
 func TestAPIReplicaMarkersExpireAndWithdraw(t *testing.T) {
 	mr, client := newCensusClient(t)

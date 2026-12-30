@@ -54,6 +54,7 @@ services:
       # The container always listens on these ports. PORT, JF_PORT and ABS_PORT
       # in .env change only the ports published on the host.
       PORT: "8080"
+      SILO_PEER_URL: ${SILO_PEER_URL:-}
       JF_PORT: "8096"
       ABS_PORT: "13378"
       SILO_NET_DIRECT_UDP_PORT: ${SILO_NET_DIRECT_UDP_PORT:-8094}
@@ -94,6 +95,7 @@ services:
       - ${SILO_DATA_ROOT:-/opt/silo}/config:/config
       - ${MEDIA_ROOT:?Set MEDIA_ROOT in .env to the host media path}:${MEDIA_CONTAINER_ROOT:-/mnt/media}:ro
       # Transcode segments, kept out of /config so a backup of it stays small.
+      # The .livetv directory holds the shared rewind buffer for each active live channel.
       - ${SILO_DATA_ROOT:-/opt/silo}/transcode:/tmp/silo-transcode
       # Prepared downloads. While "Prepared file directory" (download.artifact_dir)
       # is blank, Silo keeps them beside the transcode directory rather than in
@@ -110,7 +112,8 @@ services:
       # LXC's limits, so mounting them makes CPU, load, and memory report this
       # container's share instead of the whole machine's. On bare metal or a VM
       # they are the same files Silo reads anyway, so they do no harm. Silo uses
-      # each one separately; removing one only reverts that reading. See
+      # each one separately; removing one only reverts that reading. The memory
+      # file also sizes Silo's heap limit, image budget and artwork workers. See
       # docs/architecture/observability.md#node-resource-sampling.
       - /proc/meminfo:/host/proc/meminfo:ro
       - /proc/stat:/host/proc/stat:ro

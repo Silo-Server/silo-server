@@ -23,9 +23,8 @@ type fakeControlSocket struct {
 	session      string
 	installation string
 	// reach is the rule the last mint carried.
-	reach  func(context.Context) error
-	err    error
-	served int
+	reach func(context.Context) error
+	err   error
 }
 
 func (f *fakeControlSocket) Available() bool { return f.available }
@@ -37,10 +36,7 @@ func (f *fakeControlSocket) Mint(_ context.Context, identity evt.SocketIdentity,
 	}
 	return strings.Repeat("b", 43), time.Now().Add(30 * time.Second), nil
 }
-func (f *fakeControlSocket) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
-	f.served++
-	http.Error(w, "invalid realtime credential", http.StatusUnauthorized)
-}
+func (f *fakeControlSocket) ServeHTTP(w http.ResponseWriter, _ *http.Request) { panic("unused") }
 
 const controlSocketSession = "3fa85f64-5717-4562-b3fc-2c963f66afa6"
 

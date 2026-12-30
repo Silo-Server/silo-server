@@ -1,6 +1,7 @@
 package playback
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"strconv"
@@ -36,18 +37,40 @@ func ManifestRelayAcceptEncoding(r *http.Request) string {
 // headers; WriteHLSManifest encodes it for the client, or sends identity when
 // the client accepts no coding it produces. A node from before zstd and br
 // needs this: it answers a client that refuses identity with identity unless
-// the client takes gzip and the playlist is 1 KiB or more.
+// the client takes gzip and the playlist is 1 KiB or more. A playlist larger
+// than maxManifestBytes, encoded or decoded, is ErrManifestQueryTooLong.
 func RecodeRelayedManifest(r *http.Request, resp *http.Response) (playlist []byte, recode bool, err error) {
 	coding := resp.Header.Get("Content-Encoding")
 	if httpstream.CodingAcceptable(r.Header.Values("Accept-Encoding"), coding) {
 		return nil, false, nil
 	}
-	body, err := io.ReadAll(resp.Body)
+	body, err := ReadRelayedManifest(resp)
 	if err != nil {
 		return nil, true, err
 	}
-	playlist, err = httpstream.DecodeBody(coding, body)
+	playlist, err = httpstream.DecodeBody(coding, body, maxManifestBytes)
+	if errors.Is(err, httpstream.ErrDecodedBodyTooLarge) {
+		err = ErrManifestQueryTooLong
+	}
 	return playlist, true, err
+}
+
+// ReadRelayedManifest reads a node's playlist answer that a relay rewrites or
+// encodes again. A node from before maxManifestBytes can send a larger one:
+// it is ErrManifestQueryTooLong at once when the answer states its length, and
+// otherwise as soon as the read passes the limit.
+func ReadRelayedManifest(resp *http.Response) ([]byte, error) {
+	if resp.ContentLength > maxManifestBytes {
+		return nil, ErrManifestQueryTooLong
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxManifestBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxManifestBytes {
+		return nil, ErrManifestQueryTooLong
+	}
+	return data, nil
 }
 
 // SetHLSManifestHeaders sets the headers WriteHLSManifest sends with every

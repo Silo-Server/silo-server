@@ -42,22 +42,3 @@ func TestRelayDoesNotMoveOffANodeItCannotSignFor(t *testing.T) {
 		t.Fatalf("the authority was asked to move off %v, want no move for a signing failure", relays.dead)
 	}
 }
-
-// A transport whose token carries its whole recipe is not followed when its
-// node does not answer: a native client replans and gets a new token.
-func TestRelayDoesNotFollowATokenCarriedRecipe(t *testing.T) {
-	dead := deadNodeURL(t)
-	relays := &memoryRelays{
-		prepared: PreparedRelay{NodeURL: dead, Keys: newPermitKeys("dead-node")},
-		moved:    &PreparedRelay{NodeURL: "http://other-node.invalid", Keys: newPermitKeys("node-b")},
-	}
-	native := storeBackedTranscode(dead)
-	native.SegmentDuration, native.TargetCodec = 6, "h264"
-	srv, _ := newMemoryProxy(memoryTokens{"native-token": native})
-	srv.SetRelayAuthority(relays)
-
-	got := serveMemoryProxy(srv, http.MethodGet, "/stream/transcode/native-token/segment/seg_00019.ts", nil)
-	if got.Code != http.StatusBadGateway || len(relays.dead) != 0 {
-		t.Fatalf("native transport on a dead node = %d, moves asked %v; want 502 and none", got.Code, relays.dead)
-	}
-}

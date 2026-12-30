@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -218,9 +219,9 @@ func (e *Engine) rebuildTasteProfile(ctx context.Context, userID int, profileID 
 		return false, fmt.Errorf("list watchlist: %w", err)
 	}
 
-	watchProgress, err := e.signalReader().WatchProgressForUser(ctx, userID, profileID)
+	ebookProgress, err := e.signalReader().EbookProgress(ctx, userID, profileID)
 	if err != nil {
-		return false, fmt.Errorf("get watch progress: %w", err)
+		return false, fmt.Errorf("get ebook progress: %w", err)
 	}
 
 	rewatchCounts, err := e.signalReader().RewatchCounts(ctx, userID, profileID)
@@ -249,7 +250,7 @@ func (e *Engine) rebuildTasteProfile(ctx context.Context, userID int, profileID 
 	for _, w := range watchlist {
 		rawIDSet[w.MediaItemID] = struct{}{}
 	}
-	for _, wp := range watchProgress {
+	for _, wp := range ebookProgress {
 		rawIDSet[wp.MediaItemID] = struct{}{}
 	}
 	for _, rc := range rewatchCounts {
@@ -261,9 +262,45 @@ func (e *Engine) rebuildTasteProfile(ctx context.Context, userID int, profileID 
 		rawIDs = append(rawIDs, id)
 	}
 
-	refs, err := e.repo.ResolveCanonicalContentRefs(ctx, rawIDs)
-	if err != nil {
-		return false, fmt.Errorf("resolve canonical content refs: %w", err)
+	// Watch progress is folded into its titles a page at a time, so memory
+	// follows the titles watched and not the length of the history. The first
+	// page is looked up together with the other signals' items.
+	var refs map[string]canonicalContentRef
+	var implicit *implicitSignalBuilder
+	resolve := func(ids []string) (map[string]canonicalContentRef, error) {
+		if implicit == nil {
+			ids = append(ids, rawIDs...)
+		}
+		resolved, err := e.repo.ResolveCanonicalContentRefs(ctx, ids)
+		if err != nil {
+			return nil, fmt.Errorf("resolve canonical content refs: %w", err)
+		}
+		if implicit == nil {
+			refs = resolved
+			implicit = newImplicitSignalBuilder(ebookProgress, rewatchCounts, refs, now, halfLife)
+		}
+		return resolved, nil
+	}
+	if err := e.signalReader().EachWatchProgressPage(ctx, userID, profileID, func(progress []WatchProgressRow) error {
+		ids := make([]string, 0, len(progress)+len(rawIDs))
+		for _, wp := range progress {
+			ids = append(ids, wp.MediaItemID)
+		}
+		pageRefs, err := resolve(ids)
+		if err != nil {
+			return err
+		}
+		for _, wp := range progress {
+			implicit.addProgress(wp, pageRefs[wp.MediaItemID])
+		}
+		return nil
+	}); err != nil {
+		return false, fmt.Errorf("get watch progress: %w", err)
+	}
+	if implicit == nil { // no watch progress
+		if _, err := resolve(nil); err != nil {
+			return false, err
+		}
 	}
 
 	signalCounts := make(map[string]int)
@@ -291,9 +328,7 @@ func (e *Engine) rebuildTasteProfile(ctx context.Context, userID int, profileID 
 		signalCounts[kind]++
 	}
 
-	countWatchSignals(signalCounts, watchProgress, rewatchCounts, refs, now)
-
-	implicitSignals, completedSet := buildCanonicalImplicitSignals(watchProgress, rewatchCounts, refs, now, halfLife)
+	implicitSignals, completedSet := implicit.finish(signalCounts)
 	for canonicalID, weight := range implicitSignals {
 		ensureSignal(canonicalID).ImplicitWeight += weight
 	}
@@ -399,7 +434,21 @@ func (e *Engine) rebuildTasteProfile(ctx context.Context, userID int, profileID 
 	}
 	signalCounts[signalCountPositiveTitles] = levelTitles
 
-	if err := e.repo.UpsertTasteProfile(ctx, userID, profileID, profile, signalCounts, maxContentRating, started); err != nil {
+	positiveIDs := make([]string, len(positiveItems))
+	for i, item := range positiveItems {
+		positiveIDs[i] = item.itemID
+	}
+	titles, err := e.repo.readTitleTerms(ctx, positiveIDs)
+	if err != nil {
+		return false, err
+	}
+	counts, err := e.repo.countTitleTerms(ctx, titles)
+	if err != nil {
+		return false, err
+	}
+	terms := buildTasteTerms(positiveItems, titles, counts)
+
+	if err := e.repo.UpsertTasteProfile(ctx, userID, profileID, profile, terms, signalCounts, maxContentRating, started); err != nil {
 		return false, fmt.Errorf("upsert taste profile: %w", err)
 	}
 
@@ -569,50 +618,12 @@ func (e *Engine) clearTasteProfile(ctx context.Context, userID int, profileID st
 	return nil
 }
 
-// countWatchSignals adds the watch and rewatch signal counts to counts, once
-// per canonical title: a series counts as one title however many of its
-// episodes were watched, in the bucket of its strongest watch.
-func countWatchSignals(counts map[string]int, progress []WatchProgressRow, rewatches []RewatchCount, refs map[string]canonicalContentRef, now time.Time) {
-	strongest := make(map[string]float64)
-	for _, wp := range progress {
-		ref, ok := refs[wp.MediaItemID]
-		if !ok || ref.CanonicalID == "" {
-			continue
-		}
-		weight, ok := implicitWatchWeight(wp, now)
-		if !ok {
-			continue
-		}
-		if best, seen := strongest[ref.CanonicalID]; !seen || weight > best {
-			strongest[ref.CanonicalID] = weight
-		}
-	}
-	for _, weight := range strongest {
-		switch weight {
-		case WeightWatchHigh:
-			counts["watch_high"]++
-		case WeightWatchMed:
-			counts["watch_med"]++
-		case WeightWatchLow:
-			counts[signalKindWatchLow]++
-		}
-	}
-
-	rewatched := make(map[string]struct{})
-	for _, rc := range rewatches {
-		ref, ok := refs[rc.MediaItemID]
-		if !ok || ref.CanonicalID == "" || rc.Count < 2 {
-			continue
-		}
-		rewatched[ref.CanonicalID] = struct{}{}
-	}
-	if len(rewatched) > 0 {
-		counts["rewatch"] += len(rewatched)
-	}
-}
-
-// summaryTopGenres is how many genres the taste-profile summary names.
-const summaryTopGenres = 5
+// summaryTopGenres and summaryTopDirectors are how many genres and directors
+// the taste-profile summary names.
+const (
+	summaryTopGenres    = 5
+	summaryTopDirectors = 5
+)
 
 // clusterTopGenres returns up to n genres of a profile's taste clusters, the
 // genres its personal rows are built from: the first dominant genre of each
@@ -648,8 +659,8 @@ const summarySignalLimit = 1000
 // GetTasteProfileSummary returns a human-readable summary of the user's taste
 // profile. Its genres are those of the taste clusters the personal rows are
 // built from (see clusterTopGenres); its directors those of the titles the
-// profile rated 4 stars or more or favorited.
-func (e *Engine) GetTasteProfileSummary(ctx context.Context, userID int, profileID string) (*TasteProfileSummary, error) {
+// profile rated 4 stars or more or favorited and filter still admits.
+func (e *Engine) GetTasteProfileSummary(ctx context.Context, userID int, profileID string, filter catalog.AccessFilter) (*TasteProfileSummary, error) {
 	meta, err := e.repo.GetTasteProfileMeta(ctx, userID, profileID)
 	if err != nil {
 		return nil, fmt.Errorf("get taste profile meta: %w", err)
@@ -726,28 +737,13 @@ func (e *Engine) GetTasteProfileSummary(ctx context.Context, userID int, profile
 		idSet[ref.CanonicalID] = struct{}{}
 	}
 
-	topDirectors := []string{}
-
-	if len(idSet) > 0 {
-		ids := make([]string, 0, len(idSet))
-		for id := range idSet {
-			ids = append(ids, id)
-		}
-
-		items, err := e.itemRepo.GetByIDs(ctx, ids)
-		if err != nil {
-			return nil, fmt.Errorf("get items for summary: %w", err)
-		}
-
-		directorCounts := make(map[string]int)
-		for _, item := range items {
-			for _, p := range item.People {
-				if p.Kind == models.PersonKindDirector {
-					directorCounts[p.Name]++
-				}
-			}
-		}
-		topDirectors = topN(directorCounts, 5)
+	accessible, err := e.repo.FilterAccessibleItemIDs(ctx, slices.Collect(maps.Keys(idSet)), filter)
+	if err != nil {
+		return nil, fmt.Errorf("filter summary titles: %w", err)
+	}
+	topDirectors, err := e.repo.TopDirectors(ctx, slices.Collect(maps.Keys(accessible)), summaryTopDirectors)
+	if err != nil {
+		return nil, fmt.Errorf("get directors for summary: %w", err)
 	}
 
 	return &TasteProfileSummary{
@@ -770,39 +766,4 @@ func summarySignalCounts(counts map[string]int) map[string]int {
 		}
 	}
 	return out
-}
-
-// topN returns up to n keys from counts, ordered by count descending.
-func topN(counts map[string]int, n int) []string {
-	type kv struct {
-		key   string
-		count int
-	}
-
-	pairs := make([]kv, 0, len(counts))
-	for k, v := range counts {
-		pairs = append(pairs, kv{k, v})
-	}
-
-	// Simple selection sort — n is always small (≤ 5).
-	for i := 0; i < len(pairs) && i < n; i++ {
-		maxIdx := i
-		for j := i + 1; j < len(pairs); j++ {
-			if pairs[j].count > pairs[maxIdx].count {
-				maxIdx = j
-			}
-		}
-		pairs[i], pairs[maxIdx] = pairs[maxIdx], pairs[i]
-	}
-
-	end := n
-	if end > len(pairs) {
-		end = len(pairs)
-	}
-
-	result := make([]string, end)
-	for i := 0; i < end; i++ {
-		result[i] = pairs[i].key
-	}
-	return result
 }

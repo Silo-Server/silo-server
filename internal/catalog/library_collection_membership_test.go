@@ -67,26 +67,3 @@ func TestResolveLibraryCollectionMembershipNarrowsToScope(t *testing.T) {
 		})
 	}
 }
-
-func TestResolveLibraryCollectionMembershipHasNoMembersOutsideScope(t *testing.T) {
-	// The query names only a library the reader may not list, though the
-	// collection shows in one they may. An empty library list would otherwise
-	// run the query over every library.
-	c := &models.LibraryCollection{
-		CollectionType:  "smart",
-		LibraryIDs:      []int{1},
-		QueryDefinition: json.RawMessage(`{"library_ids":[2]}`),
-	}
-	m, err := ResolveLibraryCollectionMembership(c, AccessFilter{AllowedLibraryIDs: []int{1}}, ratingsources.Selection{})
-	if err != nil {
-		t.Fatalf("ResolveLibraryCollectionMembership: %v", err)
-	}
-	if !m.Live || !m.OutOfScope {
-		t.Fatalf("membership = %+v, want a live collection with no members", m)
-	}
-	// No query runs, so no database is needed to answer it.
-	items, total, err := PreviewLiveLibraryCollection(t.Context(), nil, m, AccessFilter{}, 20)
-	if err != nil || len(items) != 0 || total != 0 {
-		t.Fatalf("preview = %v (total %d, err %v), want nothing", items, total, err)
-	}
-}

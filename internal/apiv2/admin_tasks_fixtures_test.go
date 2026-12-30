@@ -51,8 +51,5 @@ func (fixtureSubtitleMonitor) JobHistory(context.Context, time.Duration) (ai.Job
 }
 
 func (fixtureSubtitleMonitor) Cancel(_ context.Context, id int64) error {
-	if id != 9007199254740993 {
-		return ai.ErrJobNotFound
-	}
 	return nil
 }

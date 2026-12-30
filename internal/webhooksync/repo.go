@@ -14,12 +14,13 @@ import (
 var ErrConnectionNotFound = errors.New("webhook sync connection not found")
 
 type Repository struct {
-	pool   *pgxpool.Pool
-	cipher *secret.Cipher
+	pool      *pgxpool.Pool
+	cipher    *secret.Cipher
+	itemLocks *itemLocks
 }
 
 func NewRepository(pool *pgxpool.Pool, cipher *secret.Cipher) *Repository {
-	return &Repository{pool: pool, cipher: cipher}
+	return &Repository{pool: pool, cipher: cipher, itemLocks: newItemLocks(pool)}
 }
 
 // webhookTokenAAD binds a webhook_sync_connections access_token ciphertext to
@@ -277,7 +278,7 @@ func (r *Repository) UpsertSeenUser(ctx context.Context, connectionID, externalU
 	return nil
 }
 
-func (r *Repository) GetItemState(ctx context.Context, connectionID, externalUserID, externalItemID string) (*ItemState, error) {
+func (r *Repository) getItemState(ctx context.Context, connectionID, externalUserID, externalItemID string) (*ItemState, error) {
 	row := r.pool.QueryRow(ctx, `
 		SELECT connection_id, external_user_id, external_item_id, COALESCE(media_item_id, ''),
 		       last_event_at, last_completed, last_position_seconds, updated_at
@@ -298,6 +299,26 @@ func (r *Repository) GetItemState(ctx context.Context, connectionID, externalUse
 	return &state, nil
 }
 
+// LockItemState loads the state of the pair's last event and holds the item's
+// lock, so no other watch-state delivery for the same external user and item,
+// on any API node, reads or applies until unlock is called. Call unlock after
+// UpsertItemState; it is nil when err is not.
+func (r *Repository) LockItemState(ctx context.Context, connectionID, externalUserID, externalItemID string) (state *ItemState, unlock func(), err error) {
+	unlock, err = r.itemLocks.lock(ctx, connectionID, externalUserID, externalItemID)
+	if err != nil {
+		return nil, nil, err
+	}
+	state, err = r.getItemState(ctx, connectionID, externalUserID, externalItemID)
+	if err != nil {
+		unlock()
+		return nil, nil, err
+	}
+	return state, unlock, nil
+}
+
+// UpsertItemState saves the state of the pair's last event. Callers hold the
+// lock from LockItemState. A stored newer event is kept, so a delivery whose
+// lock session was lost cannot move this row back.
 func (r *Repository) UpsertItemState(ctx context.Context, state ItemState) error {
 	_, err := r.pool.Exec(ctx, `
 		INSERT INTO webhook_sync_item_state (
@@ -309,7 +330,8 @@ func (r *Repository) UpsertItemState(ctx context.Context, state ItemState) error
 			last_event_at = EXCLUDED.last_event_at,
 			last_completed = EXCLUDED.last_completed,
 			last_position_seconds = EXCLUDED.last_position_seconds,
-			updated_at = NOW()`,
+			updated_at = NOW()
+		WHERE webhook_sync_item_state.last_event_at <= EXCLUDED.last_event_at`,
 		state.ConnectionID, state.ExternalUserID, state.ExternalItemID, state.MediaItemID,
 		state.LastEventAt, state.LastCompleted, state.LastPositionSecond,
 	)

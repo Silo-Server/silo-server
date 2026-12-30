@@ -14,6 +14,8 @@ interface SessionsState {
 const state = vi.hoisted(() => ({
   sessions: { data: undefined, isLoading: false, error: null } as SessionsState,
   refetch: vi.fn(async () => ({})),
+  liveViewers: [] as unknown[] | undefined,
+  liveError: null as Error | null,
 }));
 
 vi.mock("@/hooks/queries/admin/stats", () => ({
@@ -32,6 +34,14 @@ vi.mock("@/hooks/queries/admin/ips", () => ({
   useIPUsers: () => ({ data: [], isLoading: false, restart: vi.fn() }),
 }));
 vi.mock("@/components/AdminSessionActions", () => ({ AdminSessionActions: () => null }));
+vi.mock("@/pages/admin-tv/live/liveQueries", () => ({
+  useAdminTvStreams: () => ({
+    data: state.liveViewers ? { ingests: [], viewers: state.liveViewers } : undefined,
+    error: state.liveError,
+    isPending: state.liveViewers === undefined && !state.liveError,
+  }),
+}));
+vi.mock("@/hooks/queries/admin/users", () => ({ useAdminUsers: () => ({ data: [] }) }));
 
 function makeSession(id: string, minute = 0): AdminSession {
   return {
@@ -63,50 +73,72 @@ function ui() {
   );
 }
 
-function pressedLayout(): string | undefined {
-  return screen
-    .getAllByRole("button", { pressed: true })
-    .map((button) => button.textContent ?? "")
-    .find((text) => text === "Table" || text === "Cards");
-}
-
 beforeEach(() => {
   localStorage.clear();
   state.sessions = { data: undefined, isLoading: false, error: null };
   state.refetch.mockClear();
+  state.liveViewers = [];
+  state.liveError = null;
 });
 afterEach(() => {
   cleanup();
 });
 
-describe("LiveActivityTab", () => {
-  it("says the list failed to load instead of showing no streams", () => {
-    state.sessions = { data: undefined, isLoading: false, error: new Error("boom") };
-    render(ui());
-    expect(screen.queryByText(/no active streams/i)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /retry/i }));
-    expect(state.refetch).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps the last list when a later refresh fails", () => {
-    state.sessions = { data: sessions(2), isLoading: false, error: new Error("boom") };
-    render(ui());
-    expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();
-    expect(screen.getByText("Title s1")).toBeTruthy();
-  });
-
-  it("doesn't reopen a closed panel when its session shows up again", () => {
-    state.sessions = { data: sessions(2), isLoading: false, error: null };
+describe("LiveActivityTab with live TV", () => {
+  it("filters and counts live and library streams together and keeps cached viewers on error", () => {
+    state.sessions = { data: [], isLoading: false, error: null };
+    state.liveViewers = [
+      {
+        session_id: "l1",
+        channel_id: "c1",
+        channel_name: "News One",
+        channel_number: "101",
+        profile_name: "Alex",
+        client_name: "Mobile",
+        user_id: "1",
+        profile_id: "default",
+        state: "ready",
+        paused: false,
+        timeshift_window_seconds: 0,
+        started_at: "2026-12-08T03:00:00Z",
+        watched_seconds: 65,
+      },
+    ];
     const view = render(ui());
-    expect(pressedLayout()).toBe("Cards");
-    fireEvent.click(screen.getAllByRole("button", { name: /details/i })[0]!);
-    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.getByText("101 News One")).toBeTruthy();
+    expect(screen.queryByText(/no active streams/i)).toBeNull();
 
-    // The newest stream, listed first, drops out, then a later read lists it again.
-    state.sessions = { data: [makeSession("s1", 0)], isLoading: false, error: null };
+    const filter = screen.getByRole("textbox", { name: /Filter by user/ });
+    for (const value of ["alex", "mobile", "news"]) {
+      fireEvent.change(filter, { target: { value } });
+      expect(screen.getByText(/Showing 1 of 1 stream/)).toBeTruthy();
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Movies" }));
+    expect(screen.queryByText("101 News One")).toBeNull();
+    expect(screen.getByText(/Showing 0 of 1 stream/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Movies" }));
+    state.sessions = { data: sessions(1), isLoading: false, error: null };
     view.rerender(ui());
-    state.sessions = { data: sessions(2), isLoading: false, error: null };
+    expect(screen.getByText(/Showing 1 of 2 streams/)).toBeTruthy();
+    fireEvent.change(filter, { target: { value: "" } });
+    expect(screen.getByText("Title s1")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Live" }));
+    expect(screen.queryByText("Title s1")).toBeNull();
+    expect(screen.getByText(/Showing 1 of 2 streams/)).toBeTruthy();
+    state.liveError = new Error("offline");
     view.rerender(ui());
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("101 News One")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /retry/i })).toBeTruthy();
+  });
+
+  it("shows no empty state until a live viewer count is available", () => {
+    state.sessions = { data: [], isLoading: false, error: null };
+    state.liveViewers = undefined;
+    const view = render(ui());
+    expect(screen.queryByText(/no active streams/i)).toBeNull();
+    state.liveError = new Error("offline");
+    view.rerender(ui());
+    expect(screen.queryByText(/no active streams/i)).toBeNull();
+    expect(screen.getByRole("button", { name: /retry/i })).toBeTruthy();
   });
 });

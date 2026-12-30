@@ -29,6 +29,12 @@ type OverlayImageService interface {
 // cap; the cap itself is enforced on the file part.
 const overlayImageFormOverhead = 64 << 10
 
+// Contract text shared by the raw image routes.
+const (
+	imageUnchangedDescription = "Image unchanged"
+	imageProtocolReason       = "Image bytes and HEAD/conditional HTTP semantics bypass JSON encoding."
+)
+
 // overlayImageContentSecurityPolicy hardens served overlay images the way
 // branding assets are: the bytes are always a re-encoded WebP, and the policy
 // keeps a navigated-to image from doing anything else.
@@ -217,12 +223,12 @@ func registerOverlayImages(reg *Registry) {
 		}
 		raw.Responses = map[string]*huma.Response{
 			"200": {Description: "Image bytes (no body for HEAD)", Headers: headers, Content: content},
-			"304": {Description: "Image unchanged", Headers: headers},
+			"304": {Description: imageUnchangedDescription, Headers: headers},
 			"404": {Description: "Unknown or deleted image"},
 			"500": {Description: "Image could not be read"},
 			"503": {Description: "Overlay images are not available on this server"},
 		}
-		RegisterRaw(reg, RawOperation{Operation: Operation{Operation: raw, Class: ClassPublic, ServiceBacked: true}, Protocol: "overlay-image", Reason: "Image bytes and HEAD/conditional HTTP semantics bypass JSON encoding."}, http.HandlerFunc(reg.serveOverlayImage))
+		RegisterRaw(reg, RawOperation{Operation: Operation{Operation: raw, Class: ClassPublic, ServiceBacked: true}, Protocol: "overlay-image", Reason: imageProtocolReason}, http.HandlerFunc(reg.serveOverlayImage))
 	}
 }
 

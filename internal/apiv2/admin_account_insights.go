@@ -40,6 +40,8 @@ type AdminUserDevice struct {
 	DeviceID       string                   `json:"device_id"`
 	DeviceName     string                   `json:"device_name"`
 	DevicePlatform string                   `json:"device_platform"`
+	ClientVersion  string                   `json:"client_version,omitempty" doc:"App version the device last reported; absent when it reported none"`
+	ClientBuild    string                   `json:"client_build,omitempty" doc:"Build of that version the device last reported, an opaque identifier; absent when unknown"`
 	LastSeenAt     NullableInstant          `json:"last_seen_at" doc:"Latest registration by the app; null when the device is known only from saved settings"`
 	LastUpdated    NullableInstant          `json:"last_updated" doc:"Latest of registration and saved-setting writes"`
 	OverrideCount  int                      `json:"override_count" minimum:"0" doc:"Saved per-device settings across profiles"`
@@ -95,6 +97,7 @@ func (reg *Registry) adminAccountTarget(ctx context.Context, raw ID) (int, *Prob
 func adminUserDeviceOf(v handlers.AdminUserDeviceView) AdminUserDevice {
 	out := AdminUserDevice{
 		DeviceID: v.DeviceID, DeviceName: v.DeviceName, DevicePlatform: v.DevicePlatform,
+		ClientVersion: v.ClientVersion, ClientBuild: v.ClientBuild,
 		LastSeenAt: deviceMetadataInstant(v.LastSeenAt), LastUpdated: deviceMetadataInstant(v.LastUpdated),
 		OverrideCount: v.OverrideCount, Profiles: make([]AdminUserDeviceProfile, 0, len(v.Profiles)),
 	}

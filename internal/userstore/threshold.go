@@ -35,12 +35,18 @@ type ProgressThresholds struct {
 	// the timeline the duration measures; zero when unknown. Reaching it
 	// marks the item watched even below WatchedPct.
 	CreditsStartSeconds float64
+	// WatchedFromSeconds is the earliest position on the duration's timeline
+	// that can finish the item; zero means any position can. A part of a
+	// multipart presentation recorded on its item's whole timeline sets it to
+	// where the last part starts, so finishing an earlier part never finishes
+	// the item.
+	WatchedFromSeconds float64
 }
 
 // Watched reports whether position finishes an item of duration seconds:
 // past the watched threshold, or into its end credits.
 func (t ProgressThresholds) Watched(position, duration float64) bool {
-	if duration <= 0 {
+	if duration <= 0 || position < t.WatchedFromSeconds {
 		return false
 	}
 	if position/duration > WatchedFraction(t.WatchedPct) {
@@ -87,13 +93,15 @@ func ResolveProgressState(position, duration float64, t ProgressThresholds) (pos
 	if t.Watched(position, duration) {
 		return 0, true, false
 	}
-	if position > 0 && t.belowMinResume(position, duration) {
+	if position > 0 && t.BelowMinResume(position, duration) {
 		return position, false, true
 	}
 	return position, false, false
 }
 
-func (t ProgressThresholds) belowMinResume(position, duration float64) bool {
+// BelowMinResume reports whether position is too early in the item to resume
+// from. It does not consider whether the item is watched.
+func (t ProgressThresholds) BelowMinResume(position, duration float64) bool {
 	// A fixed time into playback needs no runtime; a share of it does.
 	if t.MinResumeSeconds > 0 {
 		return position < t.MinResumeSeconds

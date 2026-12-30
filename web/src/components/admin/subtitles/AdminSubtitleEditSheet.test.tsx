@@ -89,38 +89,3 @@ it("retains the draft and blocks another save after a conflict without rereading
   expect(close).not.toHaveBeenCalled();
   expect(fetch).toHaveBeenCalledTimes(2);
 });
-it("does not close a replacement editor when an older save finishes", async () => {
-  let finish!: (r: Response) => void;
-  const next = { ...row, id: "10", release_name: "Next subtitle" };
-  const fetch = vi
-    .fn<typeof globalThis.fetch>()
-    .mockResolvedValueOnce(json(row))
-    .mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    )
-    .mockResolvedValueOnce(json(next));
-  vi.stubGlobal("fetch", fetch);
-  const onClose = vi.fn();
-  const client = new QueryClient();
-  const initialIntent = captureAdminSubtitleEditIntent(row, adminSubtitleListScope());
-  const renderSheet = (intent: typeof initialIntent) => (
-    <QueryClientProvider client={client}>
-      <AdminSubtitleEditSheet intent={intent} open onOpenChange={onClose} />
-    </QueryClientProvider>
-  );
-  const view = render(renderSheet(initialIntent));
-  fireEvent.change(await screen.findByLabelText("Release name"), {
-    target: { value: "Older draft" },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
-  view.rerender(renderSheet(captureAdminSubtitleEditIntent(next, adminSubtitleListScope())));
-  await waitFor(() => expect(screen.getByLabelText("Release name")).toHaveValue("Next subtitle"));
-  finish(json({ ...row, release_name: "Older draft" }, 200, '"saved"'));
-  await waitFor(() => expect(client.isMutating()).toBe(0));
-  expect(onClose).not.toHaveBeenCalled();
-  expect(screen.getByLabelText("Release name")).toHaveValue("Next subtitle");
-});

@@ -212,7 +212,12 @@ For example, the first preset in a French response looks like this (abridged):
       "id": "animals",
       "label": "Animaux",
       "presets": [
-        { "id": "farm-cow", "label": "Vache", "url": "/profile-avatars/farm-cow.png" }
+        {
+          "id": "farm-cow",
+          "label": "Vache",
+          "url": "/profile-avatars/farm-cow.png",
+          "image_url": "/api/v2/profile-avatars/farm-cow.<revision>.png?exp=…&sig=…"
+        }
       ]
     }
   ]
@@ -220,14 +225,30 @@ For example, the first preset in a French response looks like this (abridged):
 ```
 
 Display categories and presets in response order. Treat IDs as stable across
-languages and releases. Resolve image paths against the configured server,
-including its base path. Each PNG is 256 by 256 pixels. A server that advertises
+languages and releases. Load `image_url`, resolved against the configured
+server, including its base path. Each PNG is 256 by 256 pixels. A server that advertises
 farm avatars but returns 404 for the catalog supports the original 40 presets.
 Use that bundled list as a fallback. Preserve saved avatars outside that list.
 
+`image_url` and a preset's `avatar_url` are signed links to
+`GET /api/v2/profile-avatars/{id}.{revision}.png`. Only a signed-in caller is
+given one. The image request itself takes no credentials, because browsers and
+native image loaders send none, so anyone holding a link can open it until it
+expires. A link stays the same for up to 72 hours and its picture never changes,
+so cache the image under the path without its query. An invalid or expired link,
+or a picture this server's build does not hold, is `404` with
+`Cache-Control: no-store`; read the profile or the catalog again for a new link.
+A server without `image_url` has only the public path below.
+
+`url` and the public `/profile-avatars/{id}.png` files are deprecated. They need
+no sign-in, answer with a `Deprecation` header, and stay for released apps that
+build that path themselves. Jellyfin clients read avatars through the
+[Jellyfin user image route](jellycompat-api.md), which stays public as those
+clients require.
+
 Send `avatar` as `preset:<id>` on profile creation or update. Profile and
 admin responses return the same reference (for example, `preset:farm-cow`),
-`avatar_source` set to `preset`, and the server-relative `avatar_url`.
+`avatar_source` set to `preset`, and a signed, server-relative `avatar_url`.
 
 The server maps old numbered and DiceBear presets to an animal by profile ID
 on reads and writes. Renaming a profile keeps its animal. A user can replace

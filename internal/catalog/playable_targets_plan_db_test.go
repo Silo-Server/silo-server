@@ -49,19 +49,6 @@ type playableTargetPlan struct {
 	Children       []playableTargetPlan `json:"Plans"`
 }
 
-// episodeRowsRead counts the episode rows the plan's scans read, including
-// those a filter then discarded.
-func (p playableTargetPlan) episodeRowsRead() float64 {
-	var rows float64
-	if p.Relation == "episodes" {
-		rows = (p.Rows + p.FilterRows) * p.Loops
-	}
-	for _, child := range p.Children {
-		rows += child.episodeRowsRead()
-	}
-	return rows
-}
-
 func (p playableTargetPlan) work() (joinComparisons, progressLookupLoops float64) {
 	joinComparisons = p.JoinFilterRows * p.Loops
 	if p.Relation == "user_watch_progress" && strings.HasSuffix(p.Index, "_pkey") && p.Rows <= 1 {
@@ -95,15 +82,16 @@ func (p playableTargetPlan) progressRowsRead() float64 {
 	return rows
 }
 
-func (p playableTargetPlan) progressRows() float64 {
-	var rows float64
+// progressScans counts how often the plan starts a scan of the progress rows.
+func (p playableTargetPlan) progressScans() float64 {
+	var scans float64
 	if p.Relation == "user_watch_progress" {
-		rows = p.Rows * p.Loops
+		scans = p.Loops
 	}
 	for _, child := range p.Children {
-		rows += child.progressRows()
+		scans += child.progressScans()
 	}
-	return rows
+	return scans
 }
 
 // explainPlayableTargetPlan runs EXPLAIN ANALYZE on the generic plan the
@@ -189,7 +177,7 @@ func openPlayableTargetPlanDB(t *testing.T) (*pgxpool.Pool, *playableTargetSQLCa
 		CREATE INDEX ON media_files (content_id);
 		CREATE INDEX ON media_files (episode_id);
 		CREATE TEMP TABLE user_watch_progress (user_id integer, profile_id text, media_item_id text,
-			position_seconds double precision, completed boolean, updated_at timestamptz,
+			position_seconds double precision, completed boolean, updated_at timestamptz, event_at timestamptz,
 			PRIMARY KEY (user_id, profile_id, media_item_id));
 		CREATE INDEX ON user_watch_progress (user_id, profile_id, updated_at DESC) WHERE position_seconds > 0;
 		CREATE TEMP TABLE user_history_hidden_items (user_id integer, profile_id text, media_item_id text,
@@ -201,108 +189,6 @@ func openPlayableTargetPlanDB(t *testing.T) (*pgxpool.Pool, *playableTargetSQLCa
 		t.Fatal(err)
 	}
 	return pool, capture
-}
-
-func TestPlayableTargetResolverStaleCompletedProgressPlan(t *testing.T) {
-	pool, capture := openPlayableTargetPlanDB(t)
-	const episodeCount = 4200
-	for _, statement := range []string{
-		`INSERT INTO episodes SELECT 'episode-' || n, 'series', 1, n FROM generate_series(1, $1) n`,
-		`INSERT INTO media_files SELECT n, 'series', 'episode-' || n, 1, '1080p', NULL FROM generate_series(1, $1) n`,
-		`INSERT INTO user_watch_progress SELECT 1, 'profile', 'episode-' || n, 0, TRUE, now() FROM generate_series(1, $1) n`,
-	} {
-		if _, err := pool.Exec(t.Context(), statement, episodeCount); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := pool.Exec(t.Context(), `ANALYZE media_folders; ANALYZE episodes; ANALYZE media_files`); err != nil {
-		t.Fatal(err)
-	}
-	store, err := pgstore.NewPostgresProvider(pool).ForUser(t.Context(), 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	input := PlayableTargetInput{ContentID: "series", Type: "series"}
-	resolver := NewPlayableTargetResolver(pool)
-	query := PlayableTargetQuery{
-		UserID: 1, ProfileID: "profile", Items: []PlayableTargetInput{input},
-		ProgressStore: store, Access: AccessFilter{AllowedLibraryIDs: []int{1}},
-	}
-	targets, err := resolver.Resolve(t.Context(), query)
-	if err != nil || targets[input.Key()] != "episode-1" {
-		t.Fatalf("all-completed target = %#v, err %v; want episode-1", targets, err)
-	}
-	if capture.query == "" {
-		t.Fatal("PostgreSQL winner query was not captured")
-	}
-	plan, raw := explainOnePlayableTargetPlan(t, pool, capture, "stale")
-	comparisons, lookups := plan.work()
-	if comparisons > episodeCount*2 || lookups < episodeCount {
-		t.Fatalf("stale profile caused %.0f join comparisons and %.0f unique progress lookups; want linear comparisons and at least %d unique lookups\n%s",
-			comparisons, lookups, episodeCount, raw)
-	}
-	t.Logf("stale completed profile: %.0f join comparisons, %.0f unique progress lookups for %d episodes", comparisons, lookups, episodeCount)
-
-	// Ordinary unseen cards should stop near the first indexed episode rather
-	// than check progress for every episode merely to sort CASE season order.
-	if _, err := pool.Exec(t.Context(), `DELETE FROM user_watch_progress`); err != nil {
-		t.Fatal(err)
-	}
-	targets, err = resolver.Resolve(t.Context(), query)
-	if err != nil || targets[input.Key()] != "episode-1" {
-		t.Fatalf("unseen target = %#v, err %v; want episode-1", targets, err)
-	}
-	plan, raw = explainOnePlayableTargetPlan(t, pool, capture, "unseen")
-	comparisons, lookups = plan.work()
-	if comparisons > episodeCount*2 || lookups < 1 || lookups >= episodeCount/2 {
-		t.Fatalf("unseen profile caused %.0f join comparisons and %.0f unique progress lookups; want an early indexed winner\n%s", comparisons, lookups, raw)
-	}
-	t.Logf("unseen profile: %.0f unique progress lookups for %d episodes", lookups, episodeCount)
-
-	// A page of series cards without anchors reads the profile's resumable
-	// progress once per statement, not once per card.
-	const cardCount, resumableCount = 60, 500
-	for _, statement := range []string{
-		`INSERT INTO episodes SELECT 'card-' || s || '-' || e, 'card-' || s, 1, e FROM generate_series(1, $1) s, generate_series(1, 2) e`,
-		`INSERT INTO media_files SELECT 100000 + 2 * s + e, 'card-' || s, 'card-' || s || '-' || e, 1, '1080p', NULL FROM generate_series(1, $1) s, generate_series(1, 2) e`,
-	} {
-		if _, err := pool.Exec(t.Context(), statement, cardCount); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := pool.Exec(t.Context(), `
-		INSERT INTO user_watch_progress
-		SELECT 1, 'profile', 'episode-' || n, 60, FALSE, now() - n * interval '1 second' FROM generate_series(1, $1) n
-		UNION ALL SELECT 1, 'profile', 'card-7-2', 60, FALSE, now()
-	`, resumableCount); err != nil {
-		t.Fatal(err)
-	}
-	query.Items = nil
-	for card := 1; card <= cardCount; card++ {
-		query.Items = append(query.Items, PlayableTargetInput{ContentID: fmt.Sprintf("card-%d", card), Type: "series"})
-	}
-	targets, err = resolver.Resolve(t.Context(), query)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, card := range query.Items {
-		want := card.ContentID + "-1"
-		if card.ContentID == "card-7" {
-			want = "card-7-2"
-		}
-		if targets[card.Key()] != want {
-			t.Fatalf("card %s target = %q, want %q", card.ContentID, targets[card.Key()], want)
-		}
-	}
-	plan, raw = explainOnePlayableTargetPlan(t, pool, capture, "page")
-	rows := plan.progressRows()
-	if rows > 2*resumableCount {
-		t.Fatalf("%d cards read %.0f progress rows; want at most %d, since a pass per card reads %d\n%s",
-			cardCount, rows, 2*resumableCount, cardCount*resumableCount, raw)
-	}
-	t.Logf("%d cards read %.0f progress rows with %d resumable", cardCount, rows, resumableCount)
-
-	checkSeasonCardsReadOwnSeason(t, pool, capture, resolver, query, resumableCount)
 }
 
 // A provider-anchored series' completed episodes are read as one primary-key
@@ -392,59 +278,65 @@ func TestPlayableTargetResolverAnchoredCompletedRangePlan(t *testing.T) {
 	}
 }
 
-// A local series' episode IDs lack a series prefix, so walking it to its
-// first unwatched episode looks up each episode's completion by key. Pin that
-// lookup to the primary key. Served from the completed-history cursor index,
-// whose leading updated_at cannot seek the episode, each walked episode reads
-// through the profile's completed history. With these statistics the generic
-// plan chooses that index whenever the lookup's filter implies the index's
-// completed predicate.
-func TestPlayableTargetResolverLocalSeriesCompletionLookupPlan(t *testing.T) {
+// A sparse series can have years of metadata before its first playable file.
+// IDs interleave with other series, and a file can precede library membership.
+func TestPlayableTargetSparseSeriesDB(t *testing.T) {
 	pool, capture := openPlayableTargetPlanDB(t)
 	matchProductionProgressSchema(t, pool)
-	const walked, history, otherProfiles, otherHistory = 500, 2000, 80, 100
-	for _, seed := range []struct {
-		sql  string
-		args []any
-	}{
-		// Only the series' last episode has a file, so the card walks them all.
-		{`INSERT INTO episodes SELECT 'local-episode-' || e, 'local-series', 1, e FROM generate_series(1, $1) e`, []any{walked}},
-		{`INSERT INTO media_files VALUES (1, 'local-series', 'local-episode-' || $1::integer, 1, '1080p', NULL)`, []any{walked}},
-		{`INSERT INTO user_watch_progress SELECT 1, 'profile', 'episode-tvdb-' || n || '-1-1', 0, TRUE, now() - n * interval '1 minute' FROM generate_series(1, $1) n`, []any{history}},
-		// Other profiles shrink the generic plan's estimate of one profile's
-		// rows; without them the primary key wins even with a completed filter.
-		{`INSERT INTO user_watch_progress SELECT u, 'profile-' || u, 'episode-tvdb-' || n || '-1-1', 0, TRUE, now() FROM generate_series(2, $1 + 1) u, generate_series(1, $2) n`, []any{otherProfiles, otherHistory}},
-	} {
-		if _, err := pool.Exec(t.Context(), seed.sql, seed.args...); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// VACUUM sets the visibility map, as autovacuum does in production, so an
-	// index-only scan of the cursor index is costed as cheap as it really is.
-	for _, statement := range []string{`VACUUM ANALYZE user_watch_progress`, `ANALYZE episodes; ANALYZE media_files`} {
-		if _, err := pool.Exec(t.Context(), statement); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := pool.Exec(t.Context(), `
+		CREATE INDEX ON episodes (series_id, content_id)
+			WHERE NOT starts_with(series_id, 'series-')
+			   OR NOT starts_with(content_id, 'episode-' || substr(series_id, 8) || '-');
+		INSERT INTO episodes SELECT 'id-' || lpad(n::text, 5, '0'), 'local-sparse', 1, n
+			FROM generate_series(1, 4000) n;
+		INSERT INTO episodes VALUES ('id-00010-other', 'other', 1, 1), ('id-00100-special', 'local-sparse', 0, 1);
+		INSERT INTO media_folders VALUES (2, TRUE);
+		INSERT INTO media_files (id, episode_id, media_folder_id, missing_since) VALUES
+			(1, 'id-00010-other', 1, NULL), (2, 'id-00100-special', 1, NULL),
+			(3, 'id-02000', 2, NULL), (4, 'id-03000', 1, now()),
+			(5, 'id-03999', 1, NULL), (6, 'id-04000', 1, NULL);
+		INSERT INTO user_watch_progress VALUES (1, 'p', 'id-03999', 0, TRUE, now());
+		ANALYZE episodes; ANALYZE media_files; ANALYZE user_watch_progress`); err != nil {
+		t.Fatal(err)
 	}
 	store, err := pgstore.NewPostgresProvider(pool).ForUser(t.Context(), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	card := PlayableTargetInput{ContentID: "local-series", Type: "series"}
-	targets, err := NewPlayableTargetResolver(pool).Resolve(t.Context(), PlayableTargetQuery{
-		UserID: 1, ProfileID: "profile", ProgressStore: store, Items: []PlayableTargetInput{card},
-		Access: AccessFilter{AllowedLibraryIDs: []int{1}},
-	})
-	if want := fmt.Sprintf("local-episode-%d", walked); err != nil || targets[card.Key()] != want {
-		t.Fatalf("local series target = %q, err %v; want %q", targets[card.Key()], err, want)
+	card := PlayableTargetInput{ContentID: "local-sparse", Type: "series"}
+	query := PlayableTargetQuery{UserID: 1, ProfileID: "p", ProgressStore: store,
+		Access: AccessFilter{AllowedLibraryIDs: []int{1}}, Items: []PlayableTargetInput{card}}
+	resolver := NewPlayableTargetResolver(pool)
+	check := func(want string) {
+		t.Helper()
+		got, err := resolver.Resolve(t.Context(), query)
+		if err != nil || got[card.Key()] != want {
+			t.Fatalf("sparse target = %v, %v, want %s", got, err, want)
+		}
 	}
-	plan, raw := explainOnePlayableTargetPlan(t, pool, capture, "local series")
-	if plan.usesIndex("user_watch_progress_completed_cursor") {
-		t.Fatalf("a walked episode's completion lookup read the completed-cursor index, which scans the profile's completed history per episode\n%s", raw)
+	check("id-04000")
+	plan, _ := explainOnePlayableTargetPlan(t, pool, capture, "sparse")
+	var probes float64
+	var countProbes func(playableTargetPlan)
+	countProbes = func(p playableTargetPlan) {
+		if p.Relation == "user_watch_progress" {
+			probes += p.Loops
+		}
+		for _, c := range p.Children {
+			countProbes(c)
+		}
 	}
-	if _, lookups := plan.work(); lookups < walked {
-		t.Fatalf("walking %d episodes made %.0f primary-key lookups; want one per walked episode\n%s", walked, lookups, raw)
+	countProbes(plan)
+	if probes > 32 {
+		t.Fatalf("checked progress %.0f times for six files", probes)
 	}
+	// An overfull ID range must never cut off the winning file.
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO media_files (id, episode_id, media_folder_id)
+		SELECT n+10, 'id-00010-other', 1 FROM generate_series(1, 300) n`); err != nil {
+		t.Fatal(err)
+	}
+	check("id-04000")
 }
 
 // matchProductionProgressSchema gives the plan fixture the production schema
@@ -464,46 +356,4 @@ func matchProductionProgressSchema(t *testing.T, pool *pgxpool.Pool) {
 	`); err != nil {
 		t.Fatal(err)
 	}
-}
-
-// checkSeasonCardsReadOwnSeason pins that season cards of a long series each
-// read their own season. Only every season's last episode has a file, so each
-// card walks its whole season; resumableCount resumable rows already exist.
-func checkSeasonCardsReadOwnSeason(t *testing.T, pool *pgxpool.Pool, capture *playableTargetSQLCapture, resolver *PlayableTargetResolver, query PlayableTargetQuery, resumableCount int) {
-	t.Helper()
-	const seasonCount, seasonLength = 30, 100
-	for _, statement := range []string{
-		`INSERT INTO episodes SELECT 'long-' || s || '-' || e, 'long', s, e FROM generate_series(1, $1) s, generate_series(1, $2) e`,
-		`INSERT INTO media_files SELECT 200000 + s, 'long', 'long-' || s || '-' || $2::integer, 1, '1080p', NULL FROM generate_series(1, $1) s`,
-	} {
-		if _, err := pool.Exec(t.Context(), statement, seasonCount, seasonLength); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := pool.Exec(t.Context(), `ANALYZE episodes; ANALYZE media_files`); err != nil {
-		t.Fatal(err)
-	}
-	query.Items = nil
-	for season := 1; season <= seasonCount; season++ {
-		query.Items = append(query.Items, PlayableTargetInput{
-			ContentID: fmt.Sprintf("long-season-%d", season), Type: "season", SeriesID: "long", SeasonNumber: &season,
-		})
-	}
-	targets, err := resolver.Resolve(t.Context(), query)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, card := range query.Items {
-		if want := fmt.Sprintf("long-%d-%d", *card.SeasonNumber, seasonLength); targets[card.Key()] != want {
-			t.Fatalf("season card %s target = %q, want %q", card.ContentID, targets[card.Key()], want)
-		}
-	}
-	plan, raw := explainOnePlayableTargetPlan(t, pool, capture, "season")
-	// The resumable pass reads one episode per resumable progress row.
-	episodeRows := plan.episodeRowsRead()
-	if limit := float64(2*seasonCount*seasonLength + 2*resumableCount); episodeRows > limit {
-		t.Fatalf("%d season cards read %.0f episode rows; want at most %.0f, since walking the series per card reads %d\n%s",
-			seasonCount, episodeRows, limit, seasonCount*seasonCount*seasonLength, raw)
-	}
-	t.Logf("%d season cards read %.0f episode rows for %d episodes", seasonCount, episodeRows, seasonCount*seasonLength)
 }

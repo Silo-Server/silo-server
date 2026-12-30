@@ -265,13 +265,6 @@ func (o *Opener) currentAccess() Access {
 	return access
 }
 
-// SetRenewInterval changes how often an open source renews its grant from
-// RenewInterval, so a test can watch a renewal the core refuses end a job.
-// Call it before the first Open.
-func (o *Opener) SetRenewInterval(interval time.Duration) {
-	o.renewInterval = interval
-}
-
 // Open exchanges a job's grant at the core and returns its source, renewed
 // until it is closed. With local access the core's approved path must be a
 // regular file of the approved size that this node can open on its mount

@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/workmetrics"
 
 	"github.com/Silo-Server/silo-server/internal/ai/jobrunner"
@@ -20,11 +21,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/subtitles"
-)
-
-const (
-	providerTranslated  = "translated"
-	providerTranscribed = "transcribed"
 )
 
 var (
@@ -181,8 +177,8 @@ func (s *Service) TranscribeEnabled() bool {
 
 // Recover clears jobs orphaned by a crashed worker and starts a background
 // reaper that keeps doing so. Call once at startup.
-func (s *Service) Recover() {
-	s.runner.Recover()
+func (s *Service) Recover(queues *workpoll.Poller) {
+	s.runner.Recover(queues, "subtitle_ai_jobs")
 }
 
 // Enqueue validates and queues a job, returning immediately. If an identical
@@ -561,7 +557,7 @@ func (s *Service) runTranscribe(ctx context.Context, job *Job) {
 		Publication: &subtitles.AIJobPublication{JobID: job.ID, Complete: job.Kind == JobKindTranscribe},
 		MediaFileID: job.MediaFileID,
 		UserID:      job.RequestedBy,
-		Provider:    providerTranscribed,
+		Provider:    subtitles.ProviderTranscribed,
 		Language:    language,
 		Format:      subtitles.FormatSRT,
 		ReleaseName: transcriptLabel,
@@ -673,7 +669,7 @@ func (s *Service) finishTranslatedTrack(
 		Publication: &subtitles.AIJobPublication{JobID: job.ID, Complete: true},
 		MediaFileID: job.MediaFileID,
 		UserID:      job.RequestedBy,
-		Provider:    providerTranslated,
+		Provider:    subtitles.ProviderTranslated,
 		Language:    job.TargetLanguage,
 		Format:      subtitles.FormatSRT,
 		ReleaseName: releaseName,

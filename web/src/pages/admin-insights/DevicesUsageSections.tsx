@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { AdminInsightsDevices } from "@/hooks/queries/admin/insights";
 import { useT, type MessageKey, type Translate } from "@/i18n";
 import { formatLocale } from "@/lib/appLocale";
+import { formatAppVersion } from "@/lib/appVersion";
 import { getLanguageName } from "@/lib/languageNames";
 
 import {
@@ -167,7 +168,7 @@ function ClientVersionsCard({ versions }: { versions: AdminInsightsDevices["clie
               <tbody>
                 {versions.map((row) => (
                   <tr
-                    key={`${row.client_name}|${row.device_platform}|${row.client_version}`}
+                    key={`${row.client_name}|${row.device_platform}|${row.client_version}|${row.client_build}`}
                     className="border-border/50 border-t"
                   >
                     <td className="py-1.5 pe-2">
@@ -184,7 +185,7 @@ function ClientVersionsCard({ versions }: { versions: AdminInsightsDevices["clie
                       ) : null}
                     </td>
                     <td className="px-2 py-1.5 font-mono tabular-nums" dir="ltr">
-                      {row.client_version}
+                      {formatAppVersion(row.client_version, row.client_build)}
                     </td>
                     <td className="px-2 py-1.5 text-end tabular-nums">
                       {sessionCount(row.sessions)}

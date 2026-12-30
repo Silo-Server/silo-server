@@ -252,6 +252,16 @@ func ResolveAIEndpoint(values map[string]string, bindingKey string, capability A
 // provider. Keeping the setting when switching providers must not send it to
 // another provider or consume a ChatGPT plan at an API billing tier.
 func ResolveAIServiceTier(values map[string]string) string {
+	return resolveServiceTier(values, AIServiceTierSettingKey)
+}
+
+// ResolveUnderstoryServiceTier applies Understory's saved tier by
+// the same rule.
+func ResolveUnderstoryServiceTier(values map[string]string) string {
+	return resolveServiceTier(values, UnderstoryServiceTierSettingKey)
+}
+
+func resolveServiceTier(values map[string]string, key string) string {
 	if values[AIAuthModeSettingKey] == aiAuthModeChatGPT {
 		return ""
 	}
@@ -263,7 +273,7 @@ func ResolveAIServiceTier(values map[string]string) string {
 	if !ok || provider.Type != AIProviderOpenAI || !provider.Supports(AICapabilityChat) {
 		return ""
 	}
-	return values[AIServiceTierSettingKey]
+	return values[key]
 }
 
 var aiProviderIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
@@ -724,4 +734,13 @@ func detectAIProviderType(baseURL, apiKey string, capability AICapability) (AIPr
 		return AIProviderOllama, baseURL
 	}
 	return AIProviderCustom, baseURL
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if value != "" {
+			return value
+		}
+	}
+	return ""
 }

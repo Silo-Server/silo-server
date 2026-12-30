@@ -12,6 +12,7 @@ import (
 
 type memoryEntry struct {
 	mu        sync.Mutex // makes checking and taking tokens one step
+	limit     Rate       // what both buckets are set to, guarded by mu
 	perSecond *rate.Limiter
 	perMinute *rate.Limiter
 	lastUsed  atomic.Int64 // UnixNano timestamp
@@ -23,6 +24,32 @@ func (e *memoryEntry) touch() {
 
 func (e *memoryEntry) lastUsedTime() time.Time {
 	return time.Unix(0, e.lastUsed.Load())
+}
+
+// setLimit moves both buckets to limit when the key's rate has changed, as it
+// does for an API key an administrator moves to another tier. The caller holds
+// e.mu. Tokens carry over, cut to a smaller bucket's size: a raised key refills
+// at its new rate from now on, and moving back and forth never adds a token,
+// which starting over with full buckets would.
+func (e *memoryEntry) setLimit(limit Rate, now time.Time) {
+	if e.limit == limit {
+		return
+	}
+	e.limit = limit
+	e.perSecond.SetLimitAt(now, rate.Limit(limit.RequestsPerSecond))
+	e.perSecond.SetBurstAt(now, limit.Burst)
+	e.perMinute.SetLimitAt(now, minuteRefill(limit))
+	e.perMinute.SetBurstAt(now, minuteBurst(limit))
+}
+
+// minuteRefill is the minute bucket's refill rate in tokens per second.
+func minuteRefill(limit Rate) rate.Limit {
+	return rate.Limit(limit.RequestsPerMinute / 60.0)
+}
+
+// minuteBurst is the minute bucket's size: a minute's requests, at least one.
+func minuteBurst(limit Rate) int {
+	return max(1, int(math.Ceil(limit.RequestsPerMinute)))
 }
 
 // MemoryLimiter is an in-memory rate limiter using golang.org/x/time/rate.
@@ -52,6 +79,7 @@ func (ml *MemoryLimiter) allowAt(key string, limit Rate, now time.Time) AllowRes
 	// only what no later reservation has counted on.
 	entry.mu.Lock()
 	defer entry.mu.Unlock()
+	entry.setLimit(limit, now)
 
 	// A refusal reports the longer wait, so the retry finds both buckets ready.
 	if delay := max(tokenDelay(entry.perSecond, now), tokenDelay(entry.perMinute, now)); delay > 0 {
@@ -105,17 +133,16 @@ func roundUpToSecond(t time.Time) time.Time {
 	return t
 }
 
+// getOrCreate returns key's entry, new with full buckets at limit when there is
+// none. An existing entry may still be at another limit; see setLimit.
 func (ml *MemoryLimiter) getOrCreate(key string, limit Rate) *memoryEntry {
 	if val, ok := ml.entries.Load(key); ok {
 		return val.(*memoryEntry) //nolint:errcheck,forcetypeassert // entries stores only *memoryEntry
 	}
-	minuteBurst := int(math.Ceil(limit.RequestsPerMinute))
-	if minuteBurst < 1 {
-		minuteBurst = 1
-	}
 	entry := &memoryEntry{
+		limit:     limit,
 		perSecond: rate.NewLimiter(rate.Limit(limit.RequestsPerSecond), limit.Burst),
-		perMinute: rate.NewLimiter(rate.Limit(limit.RequestsPerMinute/60.0), minuteBurst),
+		perMinute: rate.NewLimiter(minuteRefill(limit), minuteBurst(limit)),
 	}
 	entry.touch()
 	actual, _ := ml.entries.LoadOrStore(key, entry)

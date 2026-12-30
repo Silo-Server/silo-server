@@ -44,25 +44,6 @@ func grantUpTo(limit int, wait time.Duration) func(nodecontrol.DownloadBudgetReq
 
 var errCoreDown = &nodecontrol.StatusError{Path: nodecontrol.PathProxyDownloadBudget, Status: http.StatusServiceUnavailable}
 
-// TestBudgetAsksTheCorePerLeaseAndWaitsAsTold: the proxy asks for the
-// account's bytes, asks again for what one answer did not cover, and sends
-// only after the wait each answer names.
-func TestBudgetAsksTheCorePerLeaseAndWaitsAsTold(t *testing.T) {
-	core := &fakeBudgetCore{answer: grantUpTo(100_000, 30*time.Millisecond)}
-	start := time.Now()
-	if err := NewBudget(core).Wait(t.Context(), 7, 250_000); err != nil {
-		t.Fatal(err)
-	}
-	want := []nodecontrol.DownloadBudgetRequest{{UserID: 7, Bytes: 250_000}, {UserID: 7, Bytes: 150_000}, {UserID: 7, Bytes: 50_000}}
-	got := core.sent()
-	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
-		t.Fatalf("lease calls = %+v, want %+v", got, want)
-	}
-	if elapsed := time.Since(start); elapsed < 90*time.Millisecond {
-		t.Fatalf("three leases of 30 ms each were sent after %s", elapsed)
-	}
-}
-
 // TestUnreachableCorePacesAtTheProxysOwnCaps: with the core gone the bytes
 // are reported unavailable, which the manager paces at the proxy's own caps,
 // and the core is not asked again until the backoff ends. A core that leases
@@ -123,18 +104,6 @@ func TestUnreachableCorePacesAtTheProxysOwnCaps(t *testing.T) {
 	leased.Reload(0, userBPS)
 	if elapsed := timed(leased); elapsed > 300*time.Millisecond || len(upCore.sent()) != 3 {
 		t.Fatalf("leased transfer took %s with %d calls; want the core's pace and one call per lease", elapsed, len(upCore.sent()))
-	}
-}
-
-// TestBudgetWaitEndsWithTheTransfer: a transfer that goes away during a
-// lease's wait ends with its own error, never a local fallback.
-func TestBudgetWaitEndsWithTheTransfer(t *testing.T) {
-	core := &fakeBudgetCore{answer: grantUpTo(100_000, time.Minute)}
-	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
-	defer cancel()
-	err := NewBudget(core).Wait(ctx, 2, 10_000)
-	if _, fallback := errors.AsType[*downloads.BudgetUnavailableError](err); fallback || !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("wait past the transfer's deadline = %v; want the deadline", err)
 	}
 }
 

@@ -36,7 +36,7 @@ import (
 // episodes, as an ID in the range need not be an episode of the series.
 // Every other episode of the series (a generated ID, one kept from before the
 // series matched, a legacy series' episodes) comes from
-// idx_episodes_series_unanchored, whose predicate is the NOT starts_with
+// idx_episodes_series_unanchored_id, whose predicate is the NOT starts_with
 // below and must stay identical to it, and is looked up by key. The two sets
 // cover every episode of any series, anchored or not.
 //
@@ -217,13 +217,6 @@ func (r *DroppedSeriesRepo) PurgeProfile(ctx context.Context, userID int, profil
 		return fmt.Errorf("purging profile drops: %w", err)
 	}
 	return nil
-}
-
-// ActiveSeriesIDs returns the series whose drop is active for a profile.
-// Under WithDroppedSeriesMemo it reuses the list read earlier for the profile,
-// which is shared and must not be modified.
-func (r *DroppedSeriesRepo) ActiveSeriesIDs(ctx context.Context, userID int, profileID string) ([]string, error) {
-	return activeDroppedSeriesIDs(ctx, r.pool, userID, profileID)
 }
 
 // droppedSeriesMemoKey keys the context value WithDroppedSeriesMemo installs.

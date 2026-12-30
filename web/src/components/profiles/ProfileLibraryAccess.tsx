@@ -1,11 +1,8 @@
-import { useId } from "react";
-
 import type { UserLibrary } from "@/api/types";
 import { libraryTypeLabel } from "@/components/admin/libraries/libraryTypes";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useT } from "@/i18n";
-import { SWITCH_ROW_TEXT } from "./ProfileEditorDialog.model";
+import { ProfileSwitchCard } from "./ProfileSwitchCard";
 
 /**
  * The profile editor's library access: a library limit for any profile but
@@ -30,7 +27,6 @@ export function ProfileLibraryAccess({
   onLibraryChange: (libraryID: number, allowed: boolean) => void;
 }) {
   const t = useT();
-  const restrictLibrariesId = useId();
 
   if (isPrimary) {
     return (
@@ -44,21 +40,12 @@ export function ProfileLibraryAccess({
   }
 
   return (
-    <div className="border-border space-y-3 rounded-md border p-3">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className={SWITCH_ROW_TEXT}>
-          <Label htmlFor={restrictLibrariesId}>{t("web.profiles.editor.restrictLibraries")}</Label>
-          <p className="text-muted-foreground text-xs">
-            {t("web.profiles.editor.restrictLibrariesHint")}
-          </p>
-        </div>
-        <Switch
-          id={restrictLibrariesId}
-          checked={restricted}
-          onCheckedChange={onRestrictedChange}
-        />
-      </div>
-
+    <ProfileSwitchCard
+      label={t("web.profiles.editor.restrictLibraries")}
+      hint={t("web.profiles.editor.restrictLibrariesHint")}
+      checked={restricted}
+      onCheckedChange={onRestrictedChange}
+    >
       {restricted ? (
         <div className="space-y-2">
           {/* grid-cols-1 holds the column to the list's width. An implicit auto
@@ -97,6 +84,6 @@ export function ProfileLibraryAccess({
           {error ? <p className="text-destructive text-sm">{error}</p> : null}
         </div>
       ) : null}
-    </div>
+    </ProfileSwitchCard>
   );
 }

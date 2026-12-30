@@ -18,7 +18,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
-	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
@@ -61,7 +60,6 @@ type LibraryHandler struct {
 	ArtworkStore          blobstore.Store
 	ArtworkResolver       artworkurl.Resolver
 	appCtx                context.Context
-	EventBus              cache.EventBus
 	EventsHub             *evt.Hub
 	// ArtworkReservations reserves a poster upload's key with the artwork
 	// collector before the object is written. NewLibraryHandler sets it when
@@ -147,7 +145,6 @@ type libraryMovieMatchQueue interface {
 	EnqueueMovieFile(ctx context.Context, fileID int) error
 	SyncForFolder(ctx context.Context, folderID int) error
 	DeleteByFolder(ctx context.Context, folderID int) (int, error)
-	CountStatesByFolder(ctx context.Context, folderID int) (pending int, parked int, err error)
 	CountStatesByFolders(ctx context.Context, folderIDs []int) (map[int]metadata.MatchQueueStateCounts, error)
 	ListByFolder(ctx context.Context, folderID int, limit int, offset int) ([]models.MovieMatchQueueEntry, int, error)
 	RetryNowByFolder(ctx context.Context, folderID int) (int, error)
@@ -158,7 +155,6 @@ type librarySeriesMatchQueue interface {
 	WakeRoot(ctx context.Context, folderID int, observedRootPath string) error
 	SyncForFolder(ctx context.Context, folderID int) error
 	DeleteByFolder(ctx context.Context, folderID int) (int, error)
-	CountStatesByFolder(ctx context.Context, folderID int) (pending int, parked int, err error)
 	CountStatesByFolders(ctx context.Context, folderIDs []int) (map[int]metadata.MatchQueueStateCounts, error)
 	ListByFolder(ctx context.Context, folderID int, limit int, offset int) ([]models.SeriesRootMatchQueueEntry, int, error)
 	RetryNowByFolder(ctx context.Context, folderID int) (int, error)
@@ -256,6 +252,8 @@ type createLibraryRequest struct {
 	BoxSetsEnabled  bool  `json:"-"`
 	BoxSetMinMovies int   `json:"-"`
 	BoxSetsInSearch *bool `json:"-"`
+	// DialogueProcessingEnabled is set only by the v2 createLibrary operation.
+	DialogueProcessingEnabled bool `json:"-"`
 }
 
 // updateLibraryRequest represents the JSON body for PUT /libraries/{id}.
@@ -284,6 +282,8 @@ type updateLibraryRequest struct {
 	BoxSetsInSearch *bool `json:"-"`
 	// EpisodeOrderProvider is set only by the v2 updateLibrary operation.
 	EpisodeOrderProvider *string `json:"-"`
+	// DialogueProcessingEnabled is set only by the v2 updateLibrary operation.
+	DialogueProcessingEnabled *bool `json:"-"`
 }
 
 // affectsTrickplay reports whether the update can change which of the
@@ -343,6 +343,8 @@ type libraryResponse struct {
 	BoxSetsInSearch bool `json:"-"`
 	// EpisodeOrderProvider is read by the v2 library view only.
 	EpisodeOrderProvider string `json:"-"`
+	// DialogueProcessingEnabled is read by the v2 library view only.
+	DialogueProcessingEnabled bool `json:"-"`
 }
 
 type libraryMountCheckRootResponse struct {
@@ -484,6 +486,7 @@ func toLibraryResponse(f *models.MediaFolder) libraryResponse {
 		BoxSetMinMovies:            f.BoxSetMinMovies,
 		BoxSetsInSearch:            f.BoxSetsInSearch,
 		EpisodeOrderProvider:       f.EpisodeOrderProvider,
+		DialogueProcessingEnabled:  f.DialogueProcessingEnabled,
 	}
 }
 
@@ -892,6 +895,9 @@ func scanBoolMetric(result *libraryingest.Result, pick func(*scanner.ScanResult)
 	return pick(result.ScanResult)
 }
 
+// mountCheckTimeout bounds one Check Mount across all of a library's roots.
+const mountCheckTimeout = 60 * time.Second
+
 func (h *LibraryHandler) checkLibraryMount(ctx context.Context, folder *models.MediaFolder) libraryMountCheckResponse {
 	resp := libraryMountCheckResponse{
 		Status:      "ok",
@@ -910,7 +916,12 @@ func (h *LibraryHandler) checkLibraryMount(ctx context.Context, folder *models.M
 
 	unreachable := 0
 	emptyPaths := make([]string, 0, len(folder.Paths))
-	probes := rootcheck.ProbeManyWithTimeout(ctx, folder.Paths, rootcheck.DefaultProbeTimeout)
+	// Leave the catalog query and warning update well inside the API
+	// listener's 120 s write timeout even when many roots list slowly: a root
+	// still listing when this runs out reports a probe timeout.
+	probeCtx, cancel := context.WithTimeout(ctx, mountCheckTimeout)
+	defer cancel()
+	probes := rootcheck.ProbeRoots(probeCtx, folder.Paths)
 	for i, path := range folder.Paths {
 		probe := probes[i]
 		root := libraryMountCheckRootResponse{
@@ -975,19 +986,6 @@ func stringPtr(v string) *string {
 
 func boolPtr(v bool) *bool {
 	return &v
-}
-
-func (h *LibraryHandler) publishCatalogStatsInvalidation(eventType, payload string) {
-	if h.EventBus == nil {
-		return
-	}
-	if err := h.EventBus.Publish(h.appCtx, cache.ChannelCatalog, cache.Event{Type: eventType, Payload: payload}); err != nil {
-		slog.Warn("scan: failed to publish catalog invalidation event",
-			"type", eventType,
-			"payload", payload,
-			"error", err,
-		)
-	}
 }
 
 type libraryMetadataMatchQueueStatusResponse struct {

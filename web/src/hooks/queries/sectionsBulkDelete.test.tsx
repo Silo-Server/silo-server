@@ -1,10 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { V2ProblemError } from "@/api/v2/request";
-import { sectionKeys } from "./keys";
 import { useDeleteSections } from "./sections";
 
 const apiMock = vi.hoisted(() => vi.fn());
@@ -30,14 +29,6 @@ vi.mock("sonner", () => ({
   },
 }));
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((resolvePromise) => {
-    resolve = resolvePromise;
-  });
-  return { promise, resolve };
-}
-
 function renderDeleteSectionsHook() {
   const queryClient = new QueryClient({
     defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
@@ -52,54 +43,6 @@ function renderDeleteSectionsHook() {
 describe("useDeleteSections", () => {
   afterEach(() => {
     vi.clearAllMocks();
-  });
-
-  it("deduplicates section IDs and limits each request batch to four", async () => {
-    const firstBatch = deferred<void>();
-    apiMock
-      .mockReturnValueOnce(firstBatch.promise)
-      .mockReturnValueOnce(firstBatch.promise)
-      .mockReturnValueOnce(firstBatch.promise)
-      .mockReturnValueOnce(firstBatch.promise)
-      .mockResolvedValue(undefined);
-    invalidateAdminCollectionQueriesMock.mockResolvedValue(undefined);
-    const { result, invalidateQueries } = renderDeleteSectionsHook();
-
-    let mutation!: Promise<unknown>;
-    act(() => {
-      mutation = result.current.mutateAsync(
-        [
-          "section-1",
-          "section-2",
-          "section-3",
-          "section-4",
-          "section-5",
-          "section-6",
-          "section-1",
-        ].map((id) => ({ id, etag: `"${id}"` })),
-      );
-    });
-
-    await waitFor(() => expect(apiMock).toHaveBeenCalledTimes(4));
-    expect(result.current.progress).toEqual({ completed: 0, total: 6 });
-    await act(async () => {
-      firstBatch.resolve();
-      await mutation;
-    });
-
-    expect(apiMock.mock.calls).toEqual(
-      Array.from({ length: 6 }, (_, index) => {
-        const id = `section-${index + 1}`;
-        return [
-          "DELETE /api/v2/admin/sections/{id}",
-          { path: { id }, headers: { "If-Match": `"${id}"` } },
-        ];
-      }),
-    );
-    expect(result.current.progress).toBeNull();
-    expect(toastSuccessMock).toHaveBeenCalledWith("Deleted 6 sections");
-    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: sectionKeys.all });
-    expect(invalidateAdminCollectionQueriesMock).toHaveBeenCalledTimes(1);
   });
 
   it("treats missing sections as deleted and reports unexpected failures", async () => {

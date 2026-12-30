@@ -1,5 +1,6 @@
 {
-  "revision": "b0b4875beb0989c8313675f36e32d8cc5f1ff9b616797eab4cdfbb495288f0b3",
+  "revision": "0970c0c3e718b5f0edcc89bc09b8cfe70167eafb4ec38799e5227b0a11d40766",
   "state": "available",
-  "allowed": true
+  "allowed": true,
+  "batch_not_interested": true
 }

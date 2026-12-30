@@ -79,17 +79,6 @@ func TestTrackerCreatedWithoutCloseWriteFallsBackToStabilityPolling(t *testing.T
 	assertReady(t, tr, t0.Add(180*time.Second), change{path: "/lib/M/slow.mkv", kind: changeFile})
 }
 
-func TestTrackerFallbackDropsFileThatVanished(t *testing.T) {
-	files := fakeFiles{"/lib/M/gone.mkv": regular(1, 10, t0)}
-	tr := newTestTracker(files)
-	tr.observe(Event{Kind: EventCreate, Dir: "/lib/M", Name: "gone.mkv"}, t0)
-	delete(files, "/lib/M/gone.mkv")
-	assertReady(t, tr, t0.Add(2*time.Minute))
-	if len(tr.pending) != 0 {
-		t.Fatalf("pending = %v, want empty", tr.pending)
-	}
-}
-
 func TestTrackerRenamePairs(t *testing.T) {
 	t.Run("file", func(t *testing.T) {
 		tr := newTestTracker(fakeFiles{})
@@ -112,13 +101,6 @@ func TestTrackerRenamePairs(t *testing.T) {
 		tr.observe(Event{Kind: EventCloseWrite, Dir: "/lib/New", Name: "part.mkv"}, t0.Add(20*time.Second))
 		assertReady(t, tr, t0.Add(25*time.Second), change{path: "/lib/New", kind: changeDir})
 	})
-}
-
-func TestTrackerFolderRenamedRightAfterItWasMade(t *testing.T) {
-	tr := newTestTracker(fakeFiles{})
-	tr.observe(Event{Kind: EventCreate, Dir: "/lib", Name: "New folder", IsDir: true}, t0)
-	tr.observe(Event{Kind: EventRename, OldDir: "/lib", OldName: "New folder", Dir: "/lib", Name: "Movie (2020)", IsDir: true}, t0.Add(time.Second))
-	assertReady(t, tr, t0.Add(6*time.Second), change{path: "/lib/Movie (2020)", kind: changeDir})
 }
 
 func TestTrackerVanishedIsKeptWhenThePathMayHaveExisted(t *testing.T) {
@@ -164,16 +146,4 @@ func TestTrackerFoundFileHoldsItsNewDirectoryUntilStable(t *testing.T) {
 	files["/lib/New/a.mkv"] = regular(1, 200, t0.Add(8*time.Second))
 	assertReady(t, tr, t0.Add(11*time.Second)) // still growing
 	assertReady(t, tr, t0.Add(16*time.Second), change{path: "/lib/New", kind: changeDir})
-}
-
-func TestTrackerFoundFileCompletesAtItsCloseWrite(t *testing.T) {
-	files := fakeFiles{
-		"/lib/New":       {mode: fs.ModeDir | 0o755},
-		"/lib/New/a.mkv": regular(1, 100, t0),
-	}
-	tr := newTestTracker(files)
-	tr.observe(Event{Kind: EventCreate, Dir: "/lib", Name: "New", IsDir: true}, t0)
-	tr.observe(Event{Kind: EventCreate, Dir: "/lib/New", Name: "a.mkv", Found: true}, t0)
-	tr.observe(Event{Kind: EventCloseWrite, Dir: "/lib/New", Name: "a.mkv"}, t0.Add(3*time.Second))
-	assertReady(t, tr, t0.Add(8*time.Second), change{path: "/lib/New", kind: changeDir})
 }

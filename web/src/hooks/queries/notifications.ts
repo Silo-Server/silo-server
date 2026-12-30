@@ -17,7 +17,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { captureProfileRequestContext, StaleApiRequestContextError } from "@/api/client";
-import { v2ErrorText } from "@/api/v2/request";
+import { readableErrorText, v2ErrorText } from "@/api/v2/request";
 import {
   captureNotificationAuthority,
   notificationScope,
@@ -52,6 +52,7 @@ import type {
 import { notificationKeys } from "./keys";
 import { toast } from "sonner";
 import { codeNumber, t } from "@/i18n";
+import { episodeOwnTitle } from "@/lib/episodeCardLabels";
 import { isIssueNotification, issueNoticeBody, issueNoticeSubject } from "@/lib/issueText";
 
 const NOTIFICATIONS_PAGE_SIZE = 25;
@@ -212,22 +213,6 @@ export function useUnreadNotificationCount(enabled = true) {
     retry: false,
   });
 }
-export function useMarkNotificationRead() {
-  const queryClient = useQueryClient();
-  const context = captureNotificationAuthority();
-  return useMutation({
-    mutationFn: (id: string) => markNotificationRead(id, context),
-    retry: false,
-    onMutate: (id: string) => {
-      requireNotificationAuthority(context);
-      applyNotificationRead(queryClient, { profile_id: context.profileId, id });
-    },
-    onError: () => {
-      toast.error(t("web.notifications.queries.markReadFailed"));
-      invalidateInbox(queryClient, notificationScope(context));
-    },
-  });
-}
 /** How many read requests a bulk mark-read keeps in flight. */
 const MARK_READ_CONCURRENCY = 6;
 /** Marks several notifications read, each through the one-notification
@@ -380,9 +365,7 @@ export function useRequestEmailNotificationAddress() {
     },
     onError: (error, intent) => {
       if (!current(intent) || error instanceof StaleApiRequestContextError) return;
-      toast.error(
-        error instanceof Error ? error.message : t("web.notifications.queries.verificationFailed"),
-      );
+      toast.error(readableErrorText(error, t("web.notifications.queries.verificationFailed")));
     },
   });
   type Options = NonNullable<Parameters<typeof mutation.mutate>[1]>;
@@ -518,9 +501,7 @@ export function useDiscordLinkInit() {
       } catch {
         return;
       }
-      toast.error(
-        error instanceof Error ? error.message : t("web.notifications.queries.discordLinkFailed"),
-      );
+      toast.error(readableErrorText(error, t("web.notifications.queries.discordLinkFailed")));
     },
   });
 }
@@ -689,7 +670,10 @@ export function notificationToast(
   if (notification.type === "episode.available" && notification.series_title) {
     return {
       title: t("web.notifications.toast.newEpisode", { series: notification.series_title }),
-      description: [formatEpisodeCode(notification), notification.episode_title]
+      description: [
+        formatEpisodeCode(notification),
+        episodeOwnTitle(notification.episode_number, notification.episode_title),
+      ]
         .filter(Boolean)
         .join(" — "),
     };

@@ -295,7 +295,7 @@ func (s *MetadataService) SaveEpisodeOrder(ctx context.Context, seriesID string,
 	}
 	orderName := s.episodeOrderName(ctx, seriesID, settings)
 	var saved int64
-	err := pgx.BeginFunc(ctx, s.dbPool, func(tx pgx.Tx) error {
+	err := s.withEpisodeOrderWrites(ctx, seriesID, func(tx pgx.Tx) error {
 		var err error
 		saved, err = storeSeriesOrder(ctx, tx, seriesID, settings, orderName, revision, userID)
 		return err
@@ -317,6 +317,7 @@ func (s *MetadataService) SaveEpisodeOrder(ctx context.Context, seriesID string,
 // never starts over and the custom arrangement stays stored.
 func storeSeriesOrder(ctx context.Context, tx pgx.Tx, seriesID string, settings EpisodeOrderSettings, orderName string, revision *int64, userID int) (int64, error) {
 	// A full refresh writing this series' seasons and episodes finishes first.
+	// The saves already hold this lock (withEpisodeOrderWrites).
 	if err := lockEpisodeOrderWritesTx(ctx, tx, seriesID); err != nil {
 		return 0, err
 	}

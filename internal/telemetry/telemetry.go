@@ -100,10 +100,7 @@ func Setup(ctx context.Context, cfg Config) (*Providers, func(context.Context) e
 		_ = tp.Shutdown(ctx)
 		return noopProviders(), noopShutdown, err
 	}
-	lp := sdklog.NewLoggerProvider(
-		sdklog.WithResource(res),
-		sdklog.WithProcessor(sdklog.NewBatchProcessor(measuredLogExporter{logExp}, sdklog.WithMaxQueueSize(2048), sdklog.WithExportTimeout(5*time.Second))),
-	)
+	lp := newLogProvider(res, logExp)
 	shutdownFuncs = append(shutdownFuncs, lp.Shutdown)
 
 	// Both exporters constructed successfully: now install the globals. Setting
@@ -201,6 +198,14 @@ func newLogExporter(ctx context.Context, cfg Config) (sdklog.Exporter, error) {
 		opts = append(opts, otlplog.WithCompressor("gzip"))
 	}
 	return otlplog.New(ctx, opts...)
+}
+
+// newLogProvider batches records to exporter off the caller's goroutine.
+func newLogProvider(res *resource.Resource, exporter sdklog.Exporter) *sdklog.LoggerProvider {
+	return sdklog.NewLoggerProvider(
+		sdklog.WithResource(res),
+		sdklog.WithProcessor(sdklog.NewBatchProcessor(measuredLogExporter{exporter}, sdklog.WithMaxQueueSize(2048), sdklog.WithExportTimeout(5*time.Second))),
+	)
 }
 
 // newIdempotentShutdown returns a shutdown func that runs the accumulated

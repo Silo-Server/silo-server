@@ -100,7 +100,7 @@ func directMediaFromContext(ctx context.Context) nodepool.DirectMedia {
 // DirectState is wired, answers ok=false and plans as a regular one. A state
 // that cannot be read answers ok=false with the error. await, for a request that
 // asks for the direct transport, lets the read wait briefly for the API host to
-// confirm a path the device already confirms (DirectState.AwaitDevice).
+// confirm the device's path (DirectState.AwaitDevice).
 func (h *PlaybackHandler) loadDirectDeviceV3(ctx context.Context, userID int, device string, await bool) (directconn.DeviceDirect, bool, error) {
 	if device == "" || userID <= 0 || h.DirectState == nil {
 		return directconn.DeviceDirect{}, false, nil
@@ -123,8 +123,8 @@ func (h *PlaybackHandler) loadDirectDeviceV3(ctx context.Context, userID int, de
 // asked for the given transport. Every native request reads it, a seek
 // included: the route rule in playback_route_v3.go needs it before any route is
 // compiled. With await, a request that asks for direct may wait briefly for the
-// API host to confirm a path the device already confirms: a start chooses its
-// transport from what it reads. A replan waits earlier, outside its locks (see
+// API host to confirm the path. A start chooses its transport from that
+// observation. A replan waits earlier, outside its locks (see
 // awaitDirectPathV3); the probe redirect reads no path and does not wait.
 func (h *PlaybackHandler) newDirectRequestV3(ctx context.Context, userID int, device, requested string, await bool) *directRequestV3 {
 	if requested != playback.MediaTransportDirectV3 {
@@ -158,7 +158,7 @@ func (h *PlaybackHandler) joinDirectPreflightV3(key directDeviceV3) (*directPref
 	if p := h.v3DirectPreflights[key]; p != nil {
 		return p, false
 	}
-	if len(h.v3DirectPreflights) >= maxConcurrentReplansV3 {
+	if h.v3DirectLookups >= maxConcurrentReplansV3 {
 		return nil, false
 	}
 	if h.v3DirectPreflights == nil {
@@ -166,6 +166,7 @@ func (h *PlaybackHandler) joinDirectPreflightV3(key directDeviceV3) (*directPref
 	}
 	p := &directPreflightV3{ready: make(chan struct{})}
 	h.v3DirectPreflights[key] = p
+	h.v3DirectLookups++
 	return p, true
 }
 
@@ -211,6 +212,17 @@ func (h *PlaybackHandler) awaitDirectPathV3(ctx context.Context, userID int) {
 	}
 }
 
+// Release the read slot as soon as the store answers. Keep the preflight
+// registered during the path wait so retries can share the answer.
+func (h *PlaybackHandler) prepareDirectPathWaitV3(lookup context.Context, key directDeviceV3) func(context.Context) {
+	defer func() {
+		h.v3ReplanMu.Lock()
+		h.v3DirectLookups--
+		h.v3ReplanMu.Unlock()
+	}()
+	return h.DirectState.PreparePathWait(lookup, key.userID, key.device)
+}
+
 // Publish a usable wait immediately. If the lookup is canceled, remove
 // its entry before waking retries so only one can take over. Neither the
 // lookup nor the path wait holds a session lock or replan slot.
@@ -223,7 +235,7 @@ func (h *PlaybackHandler) runDirectPreflightV3(ctx, lookup context.Context, key 
 			close(p.ready)
 		}
 	}()
-	wait := h.DirectState.PreparePathWait(lookup, key.userID, key.device)
+	wait := h.prepareDirectPathWaitV3(lookup, key)
 	if lookup.Err() != nil {
 		p.retry = true
 		return
@@ -487,6 +499,11 @@ func (h *PlaybackHandler) selectMediaHostV3(r *http.Request, mode mediaAuthModeV
 type keyRetryV3 struct {
 	pinned  bool
 	unkeyed bool
+	// A lost proxy can change the route, but the same source is still
+	// unavailable on workers that refused it during the pinned commit.
+	refusedFileID int
+	refusedNodes  map[string]struct{}
+	refusal       *transportErrorV3
 	// direct is the device's direct state the first run read; the second run
 	// uses the same snapshot without another wait or lookup.
 	direct *directRequestV3

@@ -30,6 +30,7 @@ function legacy(group: Group, memberCount = 0): AccessGroup {
     id: numericID(group.id),
     library_ids: group.library_ids?.map(numericID) ?? null,
     allowed_permissions: group.allowed_permissions ?? null,
+    conditional_live_streams: group.conditional_live_streams ?? -1,
     member_count: memberCount,
   };
 }

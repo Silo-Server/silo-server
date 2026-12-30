@@ -4,10 +4,13 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
+	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -454,7 +457,7 @@ func (m *mapper) itemFromDetailWithFields(item upstreamItemDetail, isFavorite bo
 		dto.Container = strings.ToLower(firstVersion.Container)
 		applyPlayableLocation(&dto, true)
 		if wantField("path") {
-			dto.Path = compatMediaPath(firstVersion)
+			dto.Path = item.mediaPath(firstVersion)
 		}
 		if len(firstVersion.VideoTracks) > 0 {
 			dto.Width = firstVersion.VideoTracks[0].Width
@@ -475,7 +478,7 @@ func (m *mapper) itemFromDetailWithFields(item upstreamItemDetail, isFavorite bo
 					dto.MediaStreams = append(dto.MediaStreams, streams...)
 				}
 				if wantMediaSources {
-					dto.MediaSources = append(dto.MediaSources, detailMediaSourceDTO(sourceID, version, streams))
+					dto.MediaSources = append(dto.MediaSources, detailMediaSourceDTO(sourceID, item.mediaPath(version), version, streams))
 				}
 			}
 		}
@@ -650,7 +653,7 @@ func userDataDTO(itemID string, isFolder bool, data *catalog.SeasonUserData, isF
 
 	if data != nil {
 		pos := clampResumeSeconds(data.PositionSeconds, data.DurationSeconds)
-		dto.PlaybackPositionTicks = secondsToTicks(pos)
+		dto.PlaybackPositionTicks = resumeTicks(pos, data.FilePositionSeconds)
 		dto.PlayedPercentage = playedPercentage(pos, data.DurationSeconds)
 		dto.Played = data.Played
 		dto.UnplayedItemCount = data.UnplayedCount
@@ -662,7 +665,12 @@ func userDataDTO(itemID string, isFolder bool, data *catalog.SeasonUserData, isF
 	if progress != nil {
 		pos := clampResumeSeconds(progress.PositionSeconds, progress.DurationSeconds)
 		played := dto.Played || progress.Completed
-		dto.PlaybackPositionTicks = secondsToTicks(pos)
+		inFile := progress.FilePositionSeconds
+		if data != nil && data.FilePositionSeconds != nil {
+			// The item's own data already names the part its versions open with.
+			inFile = data.FilePositionSeconds
+		}
+		dto.PlaybackPositionTicks = resumeTicks(pos, inFile)
 		dto.PlayedPercentage = playedPercentage(pos, progress.DurationSeconds)
 		dto.Played = played
 		if played {
@@ -678,6 +686,17 @@ func userDataDTO(itemID string, isFolder bool, data *catalog.SeasonUserData, isF
 	}
 
 	return dto
+}
+
+// resumeTicks is where a client resumes. A part of a multipart item plays on its
+// own clock, so its position is the one inside the file. PlayedPercentage stays
+// the share of the whole item. A later part opens one second in at the earliest,
+// because apps take 0 as no resume point and start the first part.
+func resumeTicks(pos float64, inFile *float64) int64 {
+	if pos > 0 && inFile != nil {
+		pos = math.Max(*inFile, 1)
+	}
+	return secondsToTicks(pos)
 }
 
 // playedPercentage derives PlayedPercentage from the same clamped position
@@ -990,11 +1009,11 @@ func derefString(value *string) string {
 	return *value
 }
 
-func detailMediaSourceDTO(sourceID string, version catalog.FileVersion, streams []mediaStreamDTO) mediaSourceDTO {
+func detailMediaSourceDTO(sourceID, path string, version catalog.FileVersion, streams []mediaStreamDTO) mediaSourceDTO {
 	return mediaSourceDTO{
 		Protocol:                            "File",
 		ID:                                  sourceID,
-		Path:                                compatMediaPath(version),
+		Path:                                path,
 		Type:                                "Default",
 		Container:                           strings.ToLower(version.Container),
 		Size:                                version.FileSize,
@@ -1028,11 +1047,6 @@ func detailMediaSourceDTO(sourceID string, version catalog.FileVersion, streams 
 	}
 }
 
-// Every compat user is a non-administrator (see userDTO), and only a viewer
-// who may curate metadata sees where a file lives or what it is called. So a
-// media source is named by its edition and quality, and its path is a stand-in
-// that keeps only the container's extension.
-
 // mediaSourceName names a version for a client's version picker: its edition,
 // then its resolution, video codec and dynamic range ("Extended - 2160p HEVC
 // HDR").
@@ -1056,12 +1070,35 @@ func mediaSourceName(version catalog.FileVersion) string {
 	return strings.Join(parts, " - ")
 }
 
-// compatMediaPath is a version's stand-in path, /silo/{file id}.{container}.
-func compatMediaPath(version catalog.FileVersion) string {
+// Compat viewers cannot see storage paths or filenames. Clients such as Plezy
+// display the last path component, so give episodes a catalog name and keep
+// the file ID in the directory to distinguish versions.
+func (item *upstreamItemDetail) mediaPath(version catalog.FileVersion) string {
 	if version.FileID <= 0 {
 		return ""
 	}
 	name := strconv.Itoa(version.FileID)
+	if item.Type == compatEpisodeType {
+		var parts []string
+		if series := strings.TrimSpace(item.SeriesTitle); series != "" {
+			parts = append(parts, series)
+		}
+		if item.SeasonNumber != nil && item.EpisodeNumber != nil {
+			parts = append(parts, fmt.Sprintf("S%02dE%02d", *item.SeasonNumber, *item.EpisodeNumber))
+		}
+		if title := strings.TrimSpace(item.Title); title != "" {
+			parts = append(parts, title)
+		}
+		label := strings.Map(func(r rune) rune {
+			if unicode.IsControl(r) || strings.ContainsRune(`/\:"<>|?*`, r) {
+				return '_'
+			}
+			return r
+		}, strings.Join(parts, " - "))
+		if label = strings.Trim(label, " ."); label != "" {
+			name += "/" + label
+		}
+	}
 	if ext := strings.ToLower(strings.TrimSpace(version.Container)); ext != "" {
 		name += "." + ext
 	}

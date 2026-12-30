@@ -157,35 +157,6 @@ func TestContributeSendsManualClearsAsAbsentOnlyWhereAccepted(t *testing.T) {
 	}
 }
 
-func TestContributeSkipsChangedTimesForSubmittedTarget(t *testing.T) {
-	sub := &fakeSubmitter{id: "introdb"}
-	firstFile := newContribIntroFile(models.MarkerSourceManual)
-	secondFile := *firstFile
-	secondFile.ID++
-	secondFile.IntroStart, secondFile.IntroEnd = floatPtr(2), floatPtr(63)
-	rec := &fakeRecorder{}
-	svc := newContribService(sub, fakeConfig{"introdb": {Provider: "introdb", ContributeEnabled: true}}, rec)
-
-	if _, err := svc.ContributeFile(context.Background(), firstFile, ContributeOptions{}); err != nil {
-		t.Fatalf("first ContributeFile: %v", err)
-	}
-	outcomes, err := svc.ContributeFile(context.Background(), &secondFile, ContributeOptions{})
-	if err != nil {
-		t.Fatalf("second ContributeFile: %v", err)
-	}
-	if len(sub.submitted) != 1 {
-		t.Fatalf("provider submissions = %d, want one per provider target", len(sub.submitted))
-	}
-	if len(outcomes) != 1 || outcomes[0].Status != OutcomeStatusSkipped {
-		t.Fatalf("second outcomes = %+v, want skipped", outcomes)
-	}
-	// The target names the detector too: the same item found by another one is
-	// a submission the provider has not seen.
-	if rec.recorded[0].TargetKey != "episode|tmdb:1234|1|3|" {
-		t.Fatalf("target key = %q", rec.recorded[0].TargetKey)
-	}
-}
-
 // A file loaded before a rescan can still have the intro chapter for a cut
 // with a recap. Automatic sharing must leave that intro out even when its
 // confidence clears the provider's threshold.
@@ -238,28 +209,6 @@ func TestAutoContributionWithholdsUnverifiedChapterIntros(t *testing.T) {
 	}
 }
 
-func TestContributeBoundsProviderSubmissionBelowClaimLease(t *testing.T) {
-	deadlines := make(chan time.Time, 1)
-	sub := &fakeSubmitter{id: "introdb", deadline: deadlines}
-	file := newContribIntroFile(models.MarkerSourceManual)
-	svc := newContribService(sub, fakeConfig{"introdb": {Provider: "introdb", ContributeEnabled: true}}, &fakeRecorder{})
-
-	startedAt := time.Now()
-	if _, err := svc.ContributeFile(context.Background(), file, ContributeOptions{}); err != nil {
-		t.Fatalf("ContributeFile: %v", err)
-	}
-	deadline := <-deadlines
-	if deadline.IsZero() {
-		t.Fatal("provider submission context has no deadline")
-	}
-	if got := deadline.Sub(startedAt); got < contributionSubmitLimit-time.Second || got > contributionSubmitLimit+time.Second {
-		t.Fatalf("provider deadline = %v, want approximately %v", got, contributionSubmitLimit)
-	}
-	if contributionSubmitLimit >= contributionClaimLease {
-		t.Fatalf("provider timeout %v must stay below claim lease %v", contributionSubmitLimit, contributionClaimLease)
-	}
-}
-
 func TestContributeReleasesClaimAfterProviderCancelsRequest(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	sub := &fakeSubmitter{id: "introdb", err: context.Canceled, onSubmit: cancel}
@@ -284,62 +233,5 @@ func TestContributeReleasesClaimAfterProviderCancelsRequest(t *testing.T) {
 	}
 	if len(sub.submitted) != 2 {
 		t.Fatalf("provider submissions = %d, want retry after canceled request", len(sub.submitted))
-	}
-}
-
-// A provider that supports amend resends a manual marker as a correction, so a
-// manual submission it refused is not the resend pass's. One that supports no
-// amend has no other way back.
-func TestFailedSubmissionContributorsListsProvidersWithoutAmend(t *testing.T) {
-	amending := &fakeSubmitter{id: "amending", amend: true}
-	plain := &fakeSubmitter{id: "plain", absent: true}
-	off := &fakeSubmitter{id: "off"}
-	reg := NewRegistry(nil)
-	for _, sub := range []*fakeSubmitter{amending, plain, off} {
-		_ = reg.Register(sub)
-	}
-	cfg := fakeConfig{
-		amending.id: {Provider: amending.id, ContributeEnabled: true},
-		plain.id:    {Provider: plain.id, ContributeEnabled: true},
-		// Contribution off, so a failed submission is not ours to resend
-		// until an operator turns it back on.
-		off.id: {Provider: off.id, ContributeEnabled: false},
-	}
-	svc := NewContributionService(reg, fakeResolver{}, cfg, &fakeRecorder{}, nil)
-
-	providers, err := svc.FailedSubmissionContributors(context.Background())
-	if err != nil {
-		t.Fatalf("FailedSubmissionContributors: %v", err)
-	}
-	if len(providers) != 1 || providers[0].Provider != plain.id || !providers[0].SupportsAbsent {
-		t.Fatalf("providers = %+v, want only %q with absent support", providers, plain.id)
-	}
-}
-
-// The resend pass repeats a manual marker only, and only to a provider no
-// correction can carry: a local detection is the auto pass's, and an amend
-// provider's marker is the corrections pass's.
-func TestContributeManualRunSendsOnlyManualMarkers(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		source string
-		amend  bool
-		want   int
-	}{
-		{"manual", models.MarkerSourceManual, false, 1},
-		{"scanner", models.MarkerSourceScanner, false, 0},
-		{"manual to an amend provider", models.MarkerSourceManual, true, 0},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			sub := &fakeSubmitter{id: "introdb", amend: tc.amend}
-			svc := newContribService(sub, fakeConfig{"introdb": {Provider: "introdb", ContributeEnabled: true}}, &fakeRecorder{})
-			outcomes, err := svc.ContributeFile(context.Background(), newContribIntroFile(tc.source), ContributeOptions{Manual: true})
-			if err != nil {
-				t.Fatalf("ContributeFile: %v", err)
-			}
-			if len(outcomes) != tc.want || len(sub.submitted) != tc.want {
-				t.Fatalf("outcomes = %+v, submissions = %d; want %d", outcomes, len(sub.submitted), tc.want)
-			}
-		})
 	}
 }

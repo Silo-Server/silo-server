@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/database/workpoll"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 )
 
@@ -145,20 +146,32 @@ func (h *NodeHandler) DeleteAdminNode(ctx context.Context, id int, guard func(in
 // read can otherwise replace a newer pool even when the generation is unchanged.
 // Worker policy watching remains the worker's responsibility; this loop makes no
 // worker requests and does not claim a worker has reloaded or stopped sessions.
-func (h *NodeHandler) StartConfigurationReconciliation(ctx context.Context) {
+// A server that has read no stream nodes twice in a row waits for the first one
+// instead. The second read comes after the usual interval and removes a node a
+// late event read put back.
+func (h *NodeHandler) StartConfigurationReconciliation(ctx context.Context, queues *workpoll.Poller) {
 	if ctx == nil || h.configuration == nil {
 		return
 	}
+	const interval = 5 * time.Second
+	registered := queues.Watch(workpoll.Queue{
+		Name:    "stream_nodes",
+		HasWork: `EXISTS (SELECT 1 FROM stream_nodes)`,
+		Every:   interval,
+	})
 	go func() {
 		var previous []*nodepool.Node
-		ticker := time.NewTicker(5 * time.Second)
-		defer ticker.Stop()
+		settled := false // the last read found no nodes
 		for {
+			wait := interval
 			attempt, cancel := context.WithTimeout(ctx, nodePostCommitTimeout)
 			nodes, _, err := h.configuration.Snapshot(attempt)
 			if err == nil {
 				h.applyConfigurationSnapshot(previous, nodes)
-				previous = nodes
+				if settled && len(nodes) == 0 {
+					wait = registered.Interval
+				}
+				previous, settled = nodes, len(nodes) == 0
 			} else if ctx.Err() == nil {
 				slog.WarnContext(ctx, "node configuration reconciliation will retry", "component", "api")
 			}
@@ -166,7 +179,8 @@ func (h *NodeHandler) StartConfigurationReconciliation(ctx context.Context) {
 			select {
 			case <-ctx.Done():
 				return
-			case <-ticker.C:
+			case <-registered.C:
+			case <-time.After(wait):
 			case <-h.configurationWake:
 			}
 		}

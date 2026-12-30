@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
 import { Info, X } from "lucide-react";
 
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -26,6 +26,7 @@ import {
   type AdminInsightsProblemsQuery,
 } from "@/hooks/queries/admin/insights";
 import { useAdminPlaybackHistoryEntry } from "@/hooks/queries/admin/history";
+import { motionScrollBehavior } from "@/hooks/usePrefersReducedMotion";
 import { exactAmount, useT, type Translate } from "@/i18n";
 import { joinList } from "@/lib/appLocale";
 import type { MessageKey } from "@/locales/keys";
@@ -41,6 +42,11 @@ import {
 } from "./insightsHelpers";
 import { InsightKpiCard, InsightSectionError } from "./insightsShared";
 import { RecentProblems, RefusedStarts, TruncationNote } from "./ProblemsLists";
+import { ProblemDistribution } from "./ProblemDistribution";
+import { PROBLEM_KINDS, REFUSAL_KINDS } from "./problemTimeline";
+import type { useProblemPreferences } from "./useProblemPreferences";
+import { useProblemPage } from "./useProblemPage";
+import { ProblemPagination } from "./problemPagination";
 import { displayName, formatCount, refusalReasonLabel } from "./problemsFormat";
 
 const ALL_VALUE = "all";
@@ -75,6 +81,8 @@ interface ProblemsView {
   deviceModel: string | undefined;
   playMethod: PlayMethod | undefined;
   adaptationReason: string | undefined;
+  problemKind: keyof typeof PROBLEM_KINDS | "problems" | undefined;
+  refusalKind: keyof typeof REFUSAL_KINDS | undefined;
 }
 
 /**
@@ -118,7 +126,15 @@ function groupLabel(t: Translate, groupBy: GroupBy, key: string): string {
 
 function parseProblemsView(params: URLSearchParams): ProblemsView {
   const text = (name: string) => params.get(name)?.trim() || undefined;
+  const problemKind = (Object.keys(PROBLEM_KINDS) as (keyof typeof PROBLEM_KINDS)[]).find(
+    (kind) => kind === params.get("problem_kind"),
+  );
+  const refusalKind = (Object.keys(REFUSAL_KINDS) as (keyof typeof REFUSAL_KINDS)[]).find(
+    (kind) => kind === params.get("refusal_kind"),
+  );
   return {
+    problemKind: params.get("problem_kind") === "problems" ? "problems" : problemKind,
+    refusalKind,
     groupBy: GROUP_BY_VALUES.find((value) => value === params.get("group_by")) ?? "client",
     clientName: text("client_name"),
     devicePlatform: text("device_platform"),
@@ -130,14 +146,23 @@ function parseProblemsView(params: URLSearchParams): ProblemsView {
   };
 }
 
-export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
+export function ProblemsTab({
+  preferences,
+  filters,
+  refresh,
+}: {
+  preferences: ReturnType<typeof useProblemPreferences>;
+  filters: InsightsFilterState;
+  refresh: number;
+}) {
   const t = useT();
-  const [searchParams, setSearchParams] = useSearchParams();
+
+  const { params: searchParams, updateParams, sizes, setSize } = preferences;
   const view = useMemo(() => parseProblemsView(searchParams), [searchParams]);
   const detailTrigger = useRef<HTMLButtonElement | null>(null);
   const [openSessionId, setOpenSessionId] = useState<string | null>(null);
 
-  const queryParams = useMemo<AdminInsightsProblemsQuery>(
+  const scope = useMemo<AdminInsightsProblemsQuery>(
     () => ({
       ...buildInsightsWindowQueryParams(filters),
       group_by: view.groupBy,
@@ -149,8 +174,45 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
     }),
     [filters, view],
   );
-  const query = useAdminInsightsProblems(queryParams, { keepPrevious: true });
+  const { problemKind, refusalKind } = view;
+  const groupsPage = useProblemPage([refresh, scope], sizes.groups, (size) =>
+    setSize("groups", size),
+  );
+  const problemsPage = useProblemPage([refresh, scope, problemKind], sizes.problems, (size) =>
+    setSize("problems", size),
+  );
+  const refusalsPage = useProblemPage([refresh, scope, refusalKind], sizes.refusals, (size) =>
+    setSize("refusals", size),
+  );
+  const { query } = useAdminInsightsProblems(scope, {
+    include_total: true,
+    groups_cursor: groupsPage.cursor,
+    groups_limit: groupsPage.pageSize,
+    problems_cursor: problemsPage.cursor,
+    problems_limit: problemsPage.pageSize,
+    refusals_cursor: refusalsPage.cursor,
+    refusals_limit: refusalsPage.pageSize,
+    problem_kind: problemKind,
+    refusal_kind: refusalKind,
+  });
   const data = query.data;
+  const showTimeline = !!data && "timeline" in data;
+  // The router can commit the new filter after the click's local state updates.
+  // Wait for that filter and its rows before measuring the destination.
+  const pendingJump = useRef<ProblemsView["problemKind"] | ProblemsView["refusalKind"]>(undefined);
+  useEffect(() => {
+    const kind = pendingJump.current;
+    if (!kind || query.isPlaceholderData || query.isFetching) return;
+    if (kind !== problemKind && kind !== refusalKind) return;
+    pendingJump.current = undefined;
+    if (!showTimeline || query.error) return;
+    const heading = document.getElementById(
+      kind === problemKind ? "recent-problems" : "refused-starts",
+    );
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView?.({ behavior: motionScrollBehavior(), block: "start" });
+  });
+
   const problems = data?.problems ?? NO_PROBLEMS;
 
   const detailQuery = useAdminPlaybackHistoryEntry(openSessionId);
@@ -160,15 +222,15 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
 
   const setParam = useCallback(
     (name: string, value: string | null) => {
-      const next = new URLSearchParams(searchParams);
-      if (value) {
-        next.set(name, value);
-      } else {
-        next.delete(name);
-      }
-      setSearchParams(next, { replace: true });
+      updateParams((next) => {
+        if (value) {
+          next.set(name, value);
+        } else {
+          next.delete(name);
+        }
+      });
     },
-    [searchParams, setSearchParams],
+    [updateParams],
   );
 
   const chips = [
@@ -207,19 +269,61 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
   }
 
   if (query.error || !data) {
-    return (
-      <InsightSectionError
-        error={query.error}
-        onRetry={() => {
-          void query.refetch();
-        }}
-      />
-    );
+    return <InsightSectionError error={query.error} onRetry={() => void query.refetch()} />;
   }
 
   const { coverage, totals } = data;
+  function showProblems(kind: NonNullable<ProblemsView["problemKind"]>) {
+    pendingJump.current = kind;
+    if (kind === problemKind) problemsPage.onPageChange(0);
+    setParam("problem_kind", kind);
+  }
+  function showRefusals(kind: keyof typeof REFUSAL_KINDS) {
+    pendingJump.current = kind;
+    if (kind === refusalKind) refusalsPage.onPageChange(0);
+    setParam("refusal_kind", kind);
+  }
+  const pagination = (
+    table: "groups" | "problems" | "refusals",
+    page: ReturnType<typeof useProblemPage>,
+  ) => {
+    if ("groups_page" in data) {
+      return (
+        <ProblemPagination
+          pagination={page}
+          total={data[`${table}_total`] ?? 0}
+          before={data[`${table}_before`] ?? 0}
+          rowCount={data[table].length}
+          pageInfo={data[`${table}_page`]}
+          updating={query.isFetching || query.isPlaceholderData}
+        />
+      );
+    }
+    return data[`${table}_truncated`] ? (
+      <TruncationNote kind={table === "groups" ? "groups" : "newest"} limit={data[table].length} />
+    ) : null;
+  };
   const refused = totals.refused_starts;
   const sessionProblems = totals.failed_starts + totals.heavy_buffering;
+  function summaryAction(kind: NonNullable<ProblemsView["problemKind"]>, count: number) {
+    if (!showTimeline) return undefined;
+    if (count) return () => showProblems(kind);
+    // The two start totals include refusals even if there were no playback sessions.
+    if ((kind === "failed_start" || kind === "problems") && refused.fault)
+      return () => showRefusals("fault");
+  }
+  function refusalLink(kind: keyof typeof REFUSAL_KINDS, label: string) {
+    if (!showTimeline || !refused[kind]) return label;
+    return (
+      <button
+        type="button"
+        className="hover:text-foreground focus-visible:ring-ring relative cursor-pointer rounded-sm text-start underline decoration-dotted underline-offset-2 focus-visible:ring-2 focus-visible:outline-none"
+        onClick={() => showRefusals(kind)}
+      >
+        {label}
+      </button>
+    );
+  }
   const unreported = coverage.unreported_sessions;
   const emptyText =
     coverage.sessions === 0
@@ -232,6 +336,11 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
   return (
     <TooltipProvider delayDuration={150}>
       <div {...insightRefreshProps(query.isPlaceholderData, "space-y-5")}>
+        {!showTimeline && (problemKind || refusalKind) && (
+          <p role="status" className="text-muted-foreground text-sm">
+            <strong>{t("web.catalog.filters.heading")}</strong> {t("error.capability_unsupported")}
+          </p>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           <Select
             value={view.playMethod ?? ALL_VALUE}
@@ -299,6 +408,7 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
           <InsightKpiCard
             label={t("web.admin.insights.problems.card.problems")}
             value={formatCount(totals.problems)}
+            onClick={summaryAction("problems", sessionProblems)}
             accent={totals.problems > 0 ? "warning" : "default"}
             subtext={
               <>
@@ -310,10 +420,13 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
                   })}
                 </div>
                 <div>
-                  {t("web.admin.insights.problems.card.refusedStarts", {
-                    amount: exactAmount(refused.fault),
-                    count: formatCount(refused.fault),
-                  })}
+                  {refusalLink(
+                    "fault",
+                    t("web.admin.insights.problems.card.refusedStarts", {
+                      amount: exactAmount(refused.fault),
+                      count: formatCount(refused.fault),
+                    }),
+                  )}
                 </div>
               </>
             }
@@ -321,6 +434,7 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
           <InsightKpiCard
             label={t("web.admin.insights.problems.card.failedStarts")}
             value={formatCount(totals.failed_starts + refused.fault)}
+            onClick={summaryAction("failed_start", totals.failed_starts)}
             subtext={
               <>
                 <div>
@@ -329,9 +443,12 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
                   })}
                 </div>
                 <div>
-                  {t("web.admin.insights.problems.card.refusedByServer", {
-                    count: formatCount(refused.fault),
-                  })}
+                  {refusalLink(
+                    "fault",
+                    t("web.admin.insights.problems.card.refusedByServer", {
+                      count: formatCount(refused.fault),
+                    }),
+                  )}
                 </div>
               </>
             }
@@ -339,6 +456,7 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
           <InsightKpiCard
             label={t("web.admin.insights.problems.kind.heavyBuffering")}
             value={formatCount(totals.heavy_buffering)}
+            onClick={summaryAction("heavy_buffering", totals.heavy_buffering)}
             subtext={
               coverage.unverified_web_sessions > 0 ? (
                 <span className="inline-flex flex-wrap items-center gap-1">
@@ -351,7 +469,7 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
                       <button
                         type="button"
                         aria-label={t("web.admin.insights.problems.unverifiedTooltip")}
-                        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring cursor-pointer rounded-sm focus-visible:ring-2 focus-visible:outline-none"
+                        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring relative cursor-pointer rounded-sm focus-visible:ring-2 focus-visible:outline-none"
                       >
                         <Info className="h-3.5 w-3.5" />
                       </button>
@@ -367,6 +485,7 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
           <InsightKpiCard
             label={t("web.admin.insights.problems.kind.endedBeforePicture")}
             value={formatCount(totals.ended_before_picture)}
+            onClick={summaryAction("ended_before_picture", totals.ended_before_picture)}
             subtext={t("web.admin.insights.problems.card.notCounted")}
           />
           {/* A grid item's own box stretches to the row, so the card inside must fill it. */}
@@ -374,6 +493,11 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
             <InsightKpiCard
               label={t("web.admin.insights.problems.kind.notSupported")}
               value={formatCount(refused.not_supported)}
+              onClick={
+                showTimeline && refused.not_supported
+                  ? () => showRefusals("not_supported")
+                  : undefined
+              }
               subtext={<NotSupportedReasons reasons={data.not_supported_reasons} />}
             />
           </div>
@@ -394,9 +518,12 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
           ) : null}
           {refused.policy > 0 ? (
             <p>
-              {t("web.admin.insights.problems.policyRefusals", {
-                policy: formatCount(refused.policy),
-              })}
+              {refusalLink(
+                "policy",
+                t("web.admin.insights.problems.policyRefusals", {
+                  policy: formatCount(refused.policy),
+                }),
+              )}
             </p>
           ) : null}
           {refusalsReachBack ? <p>{t("web.admin.insights.problems.refusalRetention")}</p> : null}
@@ -512,22 +639,43 @@ export function ProblemsTab({ filters }: { filters: InsightsFilterState }) {
                 </TableBody>
               </Table>
             )}
-            {data.groups_truncated ? (
-              <TruncationNote kind="groups" limit={data.groups.length} />
-            ) : null}
+            {pagination("groups", groupsPage)}
           </CardContent>
         </Card>
 
         <RecentProblems
           problems={problems}
-          truncated={data.problems_truncated}
-          emptyText={emptyText}
+          controls={
+            showTimeline && (
+              <ProblemDistribution
+                data={data}
+                selected={problemKind}
+                onChange={(value) => setParam("problem_kind", value)}
+              />
+            )
+          }
+          pagination={pagination("problems", problemsPage)}
+          emptyText={showTimeline && problemKind ? t("web.search.noMatches") : emptyText}
           onOpen={(id, trigger) => {
             detailTrigger.current = trigger;
             setOpenSessionId(id);
           }}
         />
-        <RefusedStarts refusals={data.refusals} truncated={data.refusals_truncated} />
+        <RefusedStarts
+          refusals={data.refusals}
+          controls={
+            showTimeline &&
+            (refusalKind || refused.fault + refused.not_supported + refused.policy > 0) && (
+              <ProblemDistribution
+                data={data}
+                refused
+                selected={refusalKind}
+                onChange={(value) => setParam("refusal_kind", value)}
+              />
+            )
+          }
+          pagination={pagination("refusals", refusalsPage)}
+        />
 
         <SessionDetailSheet
           open={openSessionId !== null}
@@ -577,7 +725,7 @@ function NotSupportedReasons({
     <div className="space-y-1.5">
       <div>{t("web.admin.insights.problems.card.notCounted")}</div>
       {reasons.length > 0 ? (
-        <ul className="max-h-40 space-y-1.5 overflow-y-auto pe-1">
+        <ul className="relative max-h-40 space-y-1.5 overflow-y-auto pe-1">
           {reasons.map((reason) => (
             <li key={reason.reason}>
               <div className="flex items-baseline justify-between gap-2">

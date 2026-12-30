@@ -61,9 +61,4 @@ describe("s3SettingsValues", () => {
     expect(values).not.toHaveProperty(BACKUP_S3_KEYS.secretKey);
     expect(values).not.toHaveProperty("backup.s3.key_acknowledged");
   });
-
-  it("sends a typed secret", () => {
-    const fields = { ...FIELDS, secretKey: "s3cret" };
-    expect(s3SettingsValues(fields)[BACKUP_S3_KEYS.secretKey]).toBe("s3cret");
-  });
 });

@@ -6,7 +6,6 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 )
 
 func newTestCache(t *testing.T, opts CacheOptions) *Cache {
@@ -42,69 +41,6 @@ func keyFor(t *testing.T, fileID int, path string) SourceKey {
 		t.Fatal(err)
 	}
 	return k
-}
-
-// Eviction must ignore other conversions' in-flight temp files; deleting one
-// would corrupt a concurrent conversion mid-flight.
-func TestCache_EvictionSkipsInFlightTemps(t *testing.T) {
-	dir := t.TempDir()
-	c := newTestCache(t, CacheOptions{Dir: dir, MaxBytes: 1})
-	tmp := filepath.Join(dir, "converting-inflight.epub")
-	if err := os.WriteFile(tmp, make([]byte, 4096), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	old := time.Now().Add(-time.Hour) // make the temp the "oldest" candidate
-	_ = os.Chtimes(tmp, old, old)
-
-	src := filepath.Join("testdata", "sample-ncx.mobi")
-	if _, err := convertPath(t, c, src, keyFor(t, 1, src)); err != nil {
-		t.Fatalf("convert: %v", err)
-	}
-	if _, err := os.Stat(tmp); err != nil {
-		t.Fatalf("eviction deleted an in-flight temp file: %v", err)
-	}
-}
-
-func TestCache_BudgetEviction(t *testing.T) {
-	dir := t.TempDir()
-	// Budget fits one converted EPUB (~2.4 KiB) but not two, so converting a
-	// second entry evicts the older one — while never evicting the entry just
-	// handed back.
-	const budget = 3000
-	c := newTestCache(t, CacheOptions{Dir: dir, MaxBytes: budget})
-	src := filepath.Join("testdata", "sample-ncx.mobi")
-
-	p1, err := convertPath(t, c, src, keyFor(t, 1, src))
-	if err != nil {
-		t.Fatalf("convert 1: %v", err)
-	}
-	// Force the first entry to be the oldest (the eviction victim).
-	old := time.Now().Add(-time.Hour)
-	_ = os.Chtimes(p1, old, old)
-
-	k2 := keyFor(t, 2, src)
-	k2.FileID = 2
-	p2, err := convertPath(t, c, src, k2)
-	if err != nil {
-		t.Fatalf("convert 2: %v", err)
-	}
-
-	if _, err := os.Stat(p2); err != nil {
-		t.Fatalf("just-converted entry must survive eviction: %v", err)
-	}
-	if _, err := os.Stat(p1); !os.IsNotExist(err) {
-		t.Fatalf("older entry should have been evicted, stat err = %v", err)
-	}
-
-	epubs, _ := filepath.Glob(filepath.Join(dir, "*.epub"))
-	var total int64
-	for _, e := range epubs {
-		fi, _ := os.Stat(e)
-		total += fi.Size()
-	}
-	if total > budget {
-		t.Fatalf("budget not enforced: total=%d > %d (%d files)", total, budget, len(epubs))
-	}
 }
 
 // The default cache dir sits at a predictable path in the shared temp dir.

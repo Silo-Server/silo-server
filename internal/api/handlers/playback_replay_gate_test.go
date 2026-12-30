@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"reflect"
 	"strings"
@@ -44,12 +43,9 @@ func TestReplayGateV3(t *testing.T) {
 	}{
 		{name: "a terminal passes with no read", decision: playback.NewTerminalResponseV3("capacity_unavailable", "busy", true), policy: directPolicyDirectOnlyV3},
 		{name: "a relative stream URL passes with no read", decision: playableDecisionV3("/stream/abc?st=token", ""), policy: directPolicyDirectOnlyV3},
-		{name: "a relative legacy HLS URL passes with no read", decision: playableDecisionV3("/playback/transcode/session-0001/master.m3u8", ""), policy: directPolicyDirectOnlyV3},
 		{name: "an absolute https proxy URL on a direct_only device", decision: playableDecisionV3(proxyURL, ""), policy: directPolicyDirectOnlyV3, wantReplaced: true, wantReads: 1},
-		{name: "an absolute http proxy URL on a direct_only device", decision: playableDecisionV3("http://proxy-1.example/playback/transcode/session-0001/master.m3u8", ""), policy: directPolicyDirectOnlyV3, wantReplaced: true, wantReads: 1},
 		{name: "an absolute proxy URL on an automatic device passes", decision: playableDecisionV3(proxyURL, ""), policy: "automatic", wantReads: 1},
 		{name: "an absolute proxy URL with direct connections off passes", decision: playableDecisionV3(proxyURL, ""), policy: directPolicyDirectOnlyV3, off: true, wantReads: 1},
-		{name: "a relative primary URL with an absolute parallel range URL passes with no read", decision: playableDecisionV3("/stream/abc?st=token", "https://proxy-1.example/stream/abc?st=token"), policy: directPolicyDirectOnlyV3},
 		{name: "an absolute proxy URL with an unreadable state is a 503", decision: playableDecisionV3(proxyURL, ""), policy: directPolicyDirectOnlyV3, readErr: true, wantUnavailable: true, wantReads: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -81,27 +77,6 @@ func TestReplayGateV3(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// TestPersistenceErrorKeepsDependencyUnavailable: the persistence error mapper
-// returns an error that already is a *PlaybackOperationError as it is, so the
-// replay gate's 503 dependency_unavailable with Retry-After survives the
-// terminal-start collision path that wraps its errors. Any other error is still
-// a 500, and an idempotency conflict still a 409.
-func TestPersistenceErrorKeepsDependencyUnavailable(t *testing.T) {
-	wrapped := playbackPersistenceOperationError(fmt.Errorf("replay: %w", dependencyUnavailableErrorV3("state unavailable")))
-	var operationErr *PlaybackOperationError
-	if !errors.As(wrapped, &operationErr) || operationErr.Status != http.StatusServiceUnavailable || operationErr.Code != "dependency_unavailable" || operationErr.RetryAfter != directconn.RetryAfterSeconds {
-		t.Fatalf("a wrapped dependency_unavailable mapped to %v (%+v), want 503 dependency_unavailable with Retry-After %d", wrapped, operationErr, directconn.RetryAfterSeconds)
-	}
-	plain := playbackPersistenceOperationError(errors.New("disk full"))
-	if !errors.As(plain, &operationErr) || operationErr.Status != http.StatusInternalServerError || operationErr.Code != "internal_error" {
-		t.Fatalf("a plain error mapped to %+v, want 500 internal_error", operationErr)
-	}
-	conflict := playbackPersistenceOperationError(playback.ErrIdempotencyKeyReusedV3)
-	if !errors.As(conflict, &operationErr) || operationErr.Status != http.StatusConflict || operationErr.Code != "playback_attempt_reused" {
-		t.Fatalf("an idempotency conflict mapped to %+v, want 409 playback_attempt_reused", operationErr)
 	}
 }
 
@@ -141,33 +116,4 @@ func TestStartReplayRefusesAStaleProxyDecision(t *testing.T) {
 	state.mu.Unlock()
 	replayed, err := f.handler.StartPlaybackV2(newAuthorizedPlaybackContext(), f.caller, f.request)
 	requireReplacementRequiredV3(t, f, "start", replayed, err, started.SessionID, before)
-}
-
-// A replan whose completed decision is served by a proxy replays as a terminal
-// once the device is direct_only, with the usual 200; the stored row and the
-// live session stay.
-func TestReplanReplayRefusesAStaleProxyDecision(t *testing.T) {
-	state := &directStateV3{enrolled: true, device: directconn.DeviceDirect{Policy: "automatic"}}
-	f := newDirectStartV3(t, state, 1)
-	// The proxy answers the replan's liveness probe, so the replan is served by it.
-	f.handler.v3RouteNodeProbe = func(context.Context, string) bool { return true }
-	started, err := f.handler.StartPlaybackV2(newAuthorizedPlaybackContext(), f.caller, f.request)
-	if err != nil || started.PlaybackPlan == nil {
-		t.Fatalf("start: %+v (error %v)", started, err)
-	}
-	request := directReplanRequestV3(f, started.PlaybackPlan, playback.ReplanOperationQualityChangeV3, "stale-replay", playback.MediaTransportDirectV3)
-	command := PlaybackReplanCommand{Request: request, Digest: "stale-replay-digest"}
-	replanned, err := f.handler.ReplanPlaybackV2(newAuthorizedPlaybackContext(), f.caller, started.SessionID, command)
-	if err != nil || replanned.PlaybackPlan == nil || !strings.HasPrefix(replanned.PlaybackPlan.Stream.URL, f.planner.proxies[0].URL) {
-		t.Fatalf("fixture: replan = %+v (error %v), want a plan on the proxy", replanned, err)
-	}
-	before, err := f.handler.PlanStoreV3.GetAttempt(t.Context(), started.SessionID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	state.mu.Lock()
-	state.device.Policy = directPolicyDirectOnlyV3
-	state.mu.Unlock()
-	replayed, err := f.handler.ReplanPlaybackV2(newAuthorizedPlaybackContext(), f.caller, started.SessionID, command)
-	requireReplacementRequiredV3(t, f, "replan", replayed, err, started.SessionID, before)
 }

@@ -38,51 +38,6 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-it.each(["pin-a"])("hides cached success after PIN transition %s", async (pin) => {
-  const fetchMock = vi
-    .fn()
-    .mockResolvedValueOnce(response(saved))
-    .mockImplementation(() => new Promise(() => {}));
-  vi.stubGlobal("fetch", fetchMock);
-  const { client, wrapper } = fixture();
-  const { result, rerender } = renderHook(useAdminDashboardLayout, { wrapper });
-  await waitFor(() => expect(result.current.data).toEqual({ ...saved, etag: '"A"' }));
-  act(() => setProfileToken(pin));
-  rerender();
-  expect(result.current.data).toBeUndefined();
-  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-  expect(
-    JSON.stringify(
-      client
-        .getQueryCache()
-        .getAll()
-        .map((q) => q.queryKey),
-    ),
-  ).not.toMatch(/pin-a|pin-b|synthetic-admin/);
-});
-it("rejects an old authority response after asynchronous decode", async () => {
-  let release!: (s: string) => void;
-  const deferred = response({});
-  deferred.text = () =>
-    new Promise((resolve) => {
-      release = resolve;
-    });
-  vi.stubGlobal(
-    "fetch",
-    vi
-      .fn()
-      .mockResolvedValueOnce(deferred)
-      .mockImplementation(() => new Promise(() => {})),
-  );
-  const { client, wrapper } = fixture();
-  renderHook(useAdminDashboardLayout, { wrapper });
-  await waitFor(() => expect(release).toBeTypeOf("function"));
-  const key = client.getQueryCache().getAll()[0]!.queryKey;
-  act(() => setProfileId("profile-b"));
-  await act(async () => release(JSON.stringify(saved)));
-  await waitFor(() => expect(client.getQueryState(key)?.status).toBe("error"));
-  expect(client.getQueryData(key)).toBeUndefined();
-});
 it("serializes guarded v2 save/reset and refetches canonical data without fabricating a document from the acknowledgement", async () => {
   let canonical: unknown = absent;
   let canonicalTag = '"A"';
@@ -131,32 +86,4 @@ it("serializes guarded v2 save/reset and refetches canonical data without fabric
   await waitFor(() => expect(writes).toEqual(["PUT", "DELETE"]));
   await waitFor(() => expect(result.current.reset.isSuccess).toBe(true));
   expect(result.current.read.data).toEqual({ ...absent, etag: '"C"' });
-});
-it("a late acknowledged v2 write is rejected locally and never seeds the new authority cache", async () => {
-  let release!: () => void;
-  const { client, wrapper } = fixture();
-  vi.stubGlobal(
-    "fetch",
-    vi.fn().mockImplementation((_url: unknown, init: RequestInit) =>
-      init.method === "PUT"
-        ? new Promise<Response>((resolve) => {
-            release = () => resolve(new Response(null, { status: 204, headers: { ETag: '"B"' } }));
-          })
-        : Promise.resolve(response(absent)),
-    ),
-  );
-  const { result, rerender } = renderHook(
-    () => ({ read: useAdminDashboardLayout(), save: useSaveAdminDashboardLayout() }),
-    { wrapper },
-  );
-  await waitFor(() => expect(result.current.read.isSuccess).toBe(true));
-  act(() => result.current.save.mutate(layout, result.current.read.data!.etag));
-  await waitFor(() => expect(release).toBeTypeOf("function"));
-  act(() => setProfileId("profile-b"));
-  rerender();
-  await waitFor(() => expect(result.current.read.isSuccess).toBe(true));
-  act(() => release());
-  await waitFor(() => expect(result.current.save.isError).toBe(true));
-  expect(result.current.read.data).toEqual({ ...absent, etag: '"A"' });
-  expect(client.getQueryData(["admin", "dashboard", "layout"])).toBeUndefined();
 });

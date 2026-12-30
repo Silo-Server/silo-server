@@ -50,6 +50,9 @@ func queryGuard(ctx huma.Context, next func(huma.Context)) {
 	next(ctx)
 }
 
+// paramInQuery is the location of a query parameter in the document.
+const paramInQuery = "query"
+
 type queryParam struct {
 	array   bool
 	boolean bool
@@ -59,7 +62,7 @@ type queryParam struct {
 func queryParams(op *huma.Operation) map[string]queryParam {
 	out := map[string]queryParam{}
 	for _, p := range op.Parameters {
-		if p.In != "query" || p.Schema == nil {
+		if p.In != paramInQuery || p.Schema == nil {
 			continue
 		}
 		out[p.Name] = queryParam{array: p.Schema.Type == huma.TypeArray, boolean: p.Schema.Type == huma.TypeBoolean}

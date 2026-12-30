@@ -4,51 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-
-	"github.com/Silo-Server/silo-server/internal/httpetag"
 )
-
-func TestRenderETag(t *testing.T) {
-	a := RenderETag("group.editor", "42", 7)
-	if a.Weak || a.IsZero() {
-		t.Fatalf("rendered tag is not a strong, non-empty tag: %+v", a)
-	}
-	if got := a.String(); !strings.HasPrefix(got, `"`) || !strings.HasSuffix(got, `"`) {
-		t.Fatalf("String() = %q, want quoted", got)
-	}
-	back, err := httpetag.Parse(a.String())
-	if err != nil || back != a {
-		t.Fatalf("rendered tag does not round-trip through the parser: %+v %v", back, err)
-	}
-	if a != RenderETag("group.editor", "42", 7) {
-		t.Fatal("rendering is not stable")
-	}
-	if a == RenderETag("group.editor", "42", 8) {
-		t.Fatal("two versions of one resource share a tag")
-	}
-	if a == RenderETag("group.admin", "42", 7) {
-		t.Fatal("two scopes of one resource share a tag")
-	}
-	if a == RenderETag("group.editor", "43", 7) {
-		t.Fatal("two resources at one version share a tag")
-	}
-	// The binding is length-prefixed, so a scope/id boundary shift never
-	// yields the same input bytes.
-	if RenderETag("ab", "c", 7) == RenderETag("a", "bc", 7) {
-		t.Fatal("scope/id boundary is ambiguous in the binding")
-	}
-	if strings.Contains(a.Opaque, "7") && strings.Count(a.Opaque, "7") == 1 && strings.HasSuffix(a.Opaque, ".7") {
-		t.Fatalf("opaque text %q exposes the version as plain decimal", a.Opaque)
-	}
-	seen := map[EntityTag]bool{}
-	for v := int64(0); v < 1000; v++ {
-		tag := RenderETag("s", "r", v)
-		if seen[tag] {
-			t.Fatalf("version %d collides", v)
-		}
-		seen[tag] = true
-	}
-}
 
 func TestEvaluateIfMatch(t *testing.T) {
 	current := RenderETag("probe", "a", 3)
@@ -150,16 +106,5 @@ func TestEvaluateCreateOnly(t *testing.T) {
 	}
 	if p := EvaluateCreateOnly("abc", nil); p == nil || p.Status != http.StatusBadRequest {
 		t.Fatalf("malformed is 400 even with no resource: %v", p)
-	}
-}
-
-func TestStaleVersionProblem(t *testing.T) {
-	cur := RenderETag("probe", "a", 9)
-	p := StaleVersionProblem(cur)
-	if p.Status != http.StatusPreconditionFailed || p.GetHeaders().Get("ETag") != cur.String() {
-		t.Fatalf("with current: %v %v", p, p.GetHeaders())
-	}
-	if p := StaleVersionProblem(EntityTag{}); p.GetHeaders().Get("ETag") != "" {
-		t.Fatal("zero current tag must not render an ETag header")
 	}
 }

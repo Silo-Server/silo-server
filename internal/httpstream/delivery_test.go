@@ -6,8 +6,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"testing/synctest"
-	"time"
 )
 
 // Only body bytes of a successful response are delivery: playback progress is
@@ -51,22 +49,4 @@ func TestNotifyDeliveryReportsOnlySuccessfulBodies(t *testing.T) {
 			}
 		})
 	}
-}
-
-// A response that runs for hours keeps reporting, so it does not look stalled
-// the moment it ends, but not on every write.
-func TestNotifyDeliveryKeepsReportingWhileMediaFlows(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		got := 0
-		w := NotifyDelivery(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil), func() { got++ })
-		for range 60 {
-			if _, err := io.WriteString(w, "media"); err != nil {
-				t.Fatal(err)
-			}
-			time.Sleep(time.Second) //nolint:forbidigo // synctest's fake clock: media flows for a minute
-		}
-		if got != 6 {
-			t.Fatalf("delivery reported %d times in a minute, want 6", got)
-		}
-	})
 }

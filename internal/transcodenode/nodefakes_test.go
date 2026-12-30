@@ -120,19 +120,6 @@ func (p *pathSources) refuse(grant string, err error) {
 	p.refused[grant] = err
 }
 
-// open lists the sources opened and not yet closed or withdrawn.
-func (p *pathSources) open() []*testSource {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	var live []*testSource
-	for _, source := range p.opened {
-		if source.ctx.Err() == nil {
-			live = append(live, source)
-		}
-	}
-	return live
-}
-
 // sourcesOf is the opener a test server runs with.
 func sourcesOf(s *Server) *pathSources { return s.opener.(*pathSources) }
 

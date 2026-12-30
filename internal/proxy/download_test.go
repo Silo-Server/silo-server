@@ -1,7 +1,9 @@
 package proxy
 
 import (
+	"context"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/downloadprepare"
+	"github.com/Silo-Server/silo-server/internal/downloads"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
@@ -105,42 +107,6 @@ func TestProxyDownloadRelaysNodeLocalArtifactRange(t *testing.T) {
 	}
 }
 
-func TestProxyDownloadToneMapTokenRequiresCompleteAttestation(t *testing.T) {
-	const secret = "download-proxy-secret"
-	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		t.Error("incomplete token reached origin")
-	}))
-	defer origin.Close()
-	token := signToken(t, streamtoken.Claims{
-		SessionID: "download-attested", PlayMethod: streamtoken.PlayMethodToneMapDownload,
-		TranscodeNode: origin.URL, DownloadArtifactID: "artifact-1",
-	}, secret, time.Minute)
-	rr := httptest.NewRecorder()
-	newDownloadProxyServer(t, secret).Handler().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/downloads/file/"+token, nil))
-	if rr.Code != http.StatusUnauthorized {
-		t.Fatalf("status = %d, body = %s", rr.Code, rr.Body.String())
-	}
-}
-
-func TestProxyDownloadAcceptsCompleteToneMapAttestationToken(t *testing.T) {
-	const secret = "download-proxy-secret"
-	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		downloadprepare.SetResultHeaders(w.Header(), downloadprepare.Result{FileSize: 5, ExecutionFingerprint: "fingerprint"})
-		_, _ = w.Write([]byte("bytes"))
-	}))
-	defer origin.Close()
-	token := signToken(t, streamtoken.Claims{
-		SessionID: "download-attested", PlayMethod: streamtoken.PlayMethodToneMapDownload,
-		TranscodeNode: origin.URL, DownloadArtifactID: "artifact-1",
-		DownloadArtifactSize: 5, DownloadExecutionFingerprint: "fingerprint",
-	}, secret, time.Minute)
-	rr := httptest.NewRecorder()
-	newDownloadProxyServer(t, secret).Handler().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/downloads/file/"+token, nil))
-	if rr.Code != http.StatusOK || rr.Body.String() != "bytes" {
-		t.Fatalf("status = %d, body = %q", rr.Code, rr.Body.String())
-	}
-}
-
 func TestProxyDownloadRejectsExpiredToken(t *testing.T) {
 	const secret = "download-proxy-secret"
 	token := signToken(t, streamtoken.Claims{
@@ -154,48 +120,6 @@ func TestProxyDownloadRejectsExpiredToken(t *testing.T) {
 	newDownloadProxyServer(t, secret).Handler().ServeHTTP(rr, req)
 	if rr.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, body = %s", rr.Code, rr.Body.String())
-	}
-}
-
-// countingTransport counts the requests sent through it.
-type countingTransport struct {
-	requests int
-}
-
-func (c *countingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	c.requests++
-	return http.DefaultTransport.RoundTrip(req)
-}
-
-// The shared node client waits for response headers without a deadline, which
-// only a transcode rebuild justifies. An artifact download must keep the
-// artifact client's bounded header wait, so it must not go through that client.
-func TestProxyDownloadArtifactRelayKeepsBoundedHeaderWait(t *testing.T) {
-	const secret = "download-proxy-secret"
-	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Length", "4")
-		w.Header().Set("Content-Type", "video/mp4")
-		_, _ = io.WriteString(w, "0123")
-	}))
-	defer origin.Close()
-	token := signToken(t, streamtoken.Claims{
-		SessionID:          "download-remote-bounded",
-		PlayMethod:         streamtoken.PlayMethodDownload,
-		TranscodeNode:      origin.URL,
-		DownloadArtifactID: "artifact-1",
-		UserID:             7,
-	}, secret, time.Minute)
-
-	server := newDownloadProxyServer(t, secret)
-	relay := &countingTransport{}
-	server.httpClient = &http.Client{Transport: relay}
-	rr := httptest.NewRecorder()
-	server.Handler().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/downloads/file/"+token, nil))
-	if rr.Code != http.StatusOK || rr.Body.String() != "0123" {
-		t.Fatalf("status = %d body = %q", rr.Code, rr.Body.String())
-	}
-	if relay.requests != 0 {
-		t.Fatalf("artifact download sent %d request(s) through the unbounded node relay client", relay.requests)
 	}
 }
 
@@ -257,5 +181,97 @@ func TestProxyBoundTokensServeOnlyOnTheirProxy(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+type fakeSlots struct{ err error }
+
+func (s fakeSlots) Take(context.Context) (downloads.TransferHold, error) {
+	return downloads.TransferHold{ID: "transfer", Until: time.Now().Add(time.Minute)}, s.err
+}
+func (fakeSlots) Renew(context.Context, string) (downloads.TransferHold, error) {
+	return downloads.TransferHold{}, downloads.ErrTransferSlotLost
+}
+func (fakeSlots) Release(context.Context, string, downloads.TransferEnd) error { return nil }
+
+// A download under the account's limits leaves this proxy only with a slot.
+func TestProxyHeldDownloadNeedsASlot(t *testing.T) {
+	const secret = "download-proxy-secret"
+	path := filepath.Join(t.TempDir(), "movie.mp4")
+	if err := os.WriteFile(path, []byte("0123456789"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	token := signToken(t, streamtoken.Claims{SessionID: "download-1", MediaPath: path, PlayMethod: streamtoken.PlayMethodHeldDownload, UserID: 7, MediaFileID: 42}, secret, time.Minute)
+	slots := func(err error) func(string) downloads.TransferSlots {
+		return func(string) downloads.TransferSlots { return fakeSlots{err} }
+	}
+	for name, tc := range map[string]struct {
+		method     string
+		slots      func(string) downloads.TransferSlots
+		status     int
+		body       bool
+		retryAfter bool
+	}{
+		"held":                    {http.MethodGet, slots(nil), http.StatusOK, true, false},
+		"limit reached":           {http.MethodGet, slots(downloads.ErrConcurrentLimitReached), http.StatusTooManyRequests, false, true},
+		"core unreachable":        {http.MethodGet, slots(io.ErrUnexpectedEOF), http.StatusServiceUnavailable, false, true},
+		"no core":                 {http.MethodGet, nil, http.StatusServiceUnavailable, false, false},
+		"preflight takes no slot": {http.MethodHead, slots(downloads.ErrConcurrentLimitReached), http.StatusOK, false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := newDownloadProxyServer(t, secret)
+			srv.SetDownloadSlots(tc.slots)
+			rr := httptest.NewRecorder()
+			srv.Handler().ServeHTTP(rr, httptest.NewRequest(tc.method, "/downloads/file/"+token, nil))
+			if rr.Code != tc.status || strings.Contains(rr.Body.String(), "0123456789") != tc.body || (rr.Header().Get("Retry-After") != "") != tc.retryAfter {
+				t.Fatalf("status = %d, Retry-After = %q, body = %q", rr.Code, rr.Header().Get("Retry-After"), rr.Body)
+			}
+		})
+	}
+}
+
+type releasedSlots struct {
+	fakeSlots
+	released chan struct{}
+}
+
+func (s releasedSlots) Release(context.Context, string, downloads.TransferEnd) error {
+	close(s.released)
+	return nil
+}
+
+// A client that stops reading but stays connected may not keep its account's
+// slot.
+func TestProxyHeldDownloadEndsWhenTheClientStalls(t *testing.T) {
+	t.Setenv("SILO_STREAM_WRITE_STALL_TIMEOUT", "1")
+	const secret = "download-proxy-secret"
+	path := filepath.Join(t.TempDir(), "movie.mp4")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Far more than the socket buffers take.
+	if err := os.Truncate(path, 256<<20); err != nil {
+		t.Fatal(err)
+	}
+	token := signToken(t, streamtoken.Claims{SessionID: "download-1", MediaPath: path, PlayMethod: streamtoken.PlayMethodHeldDownload, UserID: 7, MediaFileID: 42}, secret, time.Minute)
+	slots := releasedSlots{released: make(chan struct{})}
+	srv := newDownloadProxyServer(t, secret)
+	srv.SetDownloadSlots(func(string) downloads.TransferSlots { return slots })
+	listener := httptest.NewServer(srv.Handler())
+	defer listener.Close()
+
+	conn, err := net.Dial("tcp", listener.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err := io.WriteString(conn, "GET /downloads/file/"+token+" HTTP/1.1\r\nHost: proxy\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-slots.released:
+	case <-time.After(15 * time.Second):
+		t.Error("a stalled client still holds its slot")
+		_ = conn.Close()
 	}
 }

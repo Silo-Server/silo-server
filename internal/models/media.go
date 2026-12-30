@@ -24,6 +24,10 @@ type MediaFolder struct {
 	AutoTranslateMetadata    bool   // AI-translate descriptions when providers lack this language
 	ChapterThumbnailsEnabled bool
 	IntroDetectionEnabled    bool
+	// DialogueProcessingEnabled opts the library into Understory: its
+	// subtitle dialogue may be sent to the server's AI provider to write
+	// recaps and answer viewers' questions. Off by default.
+	DialogueProcessingEnabled bool
 	// TrickplayEnabled turns on seek-bar previews for the library's video
 	// files (internal/trickplay). Off by default.
 	TrickplayEnabled bool
@@ -363,6 +367,25 @@ func (f *MediaFile) IsAudioOnly() bool {
 	return f.AudioOnlyProbeFacts().IsAudioOnly()
 }
 
+// HEVCLevelNeedsDecPicBuffering reports whether a video stream's
+// MaxDecPicBuffering is read: an HEVC stream tagged level 6 (general_level_idc
+// 180) or higher. Level 6 allows a 4K picture 16 buffered pictures where the
+// levels decoders commonly report allow 6, so playback can admit such a
+// stream on a lower-level decoder only by its declared buffer.
+func HEVCLevelNeedsDecPicBuffering(codec string, level int) bool {
+	return strings.EqualFold(strings.TrimSpace(codec), "hevc") && level >= 180
+}
+
+// HEVCCodedDimension is the coded picture dimension playback assumes for an
+// HEVC stream's stored (display) dimension: the display dimension rounded up
+// to a whole 64-sample coding block. An encoder pads the coded picture to its
+// coding block size and crops the padding for display, so the coded picture
+// is no larger unless the stream crops more than that. The scanner records
+// MaxDecPicBuffering only for streams whose coded picture fits this size.
+func HEVCCodedDimension(display int) int {
+	return (display + 63) &^ 63
+}
+
 // NormalizeVideoBitDepth returns an explicit probe value when available and
 // otherwise derives the bit depth from stable ffprobe fields. FFprobe commonly
 // omits bits_per_raw_sample for HEVC even though the pixel format and profile
@@ -451,6 +474,15 @@ type VideoTrack struct {
 	BitDepth        int    `json:"bit_depth,omitempty"`
 	PixelFormat     string `json:"pixel_format,omitempty"`
 	ReferenceFrames int    `json:"reference_frames,omitempty"`
+	// MaxDecPicBuffering is how many decoded pictures an HEVC stream's
+	// sequence parameter set says a decoder must hold
+	// (sps_max_dec_pic_buffering_minus1 + 1 at the highest sub-layer). It is
+	// read only for tracks HEVCLevelNeedsDecPicBuffering selects. Nil means it
+	// was never read; 0 means the stream's parameter sets could not be parsed,
+	// its pictures use tiles, or its coded picture is larger than
+	// HEVCCodedDimension assumes for the stored size. It is stored probe state
+	// for the playback planner: API responses leave it out.
+	MaxDecPicBuffering *int `json:"max_dec_pic_buffering,omitempty" hidden:"true"`
 	// MultiplePPS records whether an H.264 stream redefines the same
 	// pic_parameter_set_id in-band with more than one distinct content. Such
 	// streams cannot be safely stream-copied into an avc1/fMP4 HLS segment:
@@ -693,10 +725,14 @@ type MediaItem struct {
 	Title                   string
 	SortTitle               string
 	DefaultMetadataLanguage string
-	OriginalTitle           string
-	Year                    int
-	Genres                  []string
-	ContentRating           string // PG-13, TV-MA
+	// OverviewLanguage and TaglineLanguage are set when the text is not in
+	// DefaultMetadataLanguage; see OverviewTextLanguage.
+	OverviewLanguage string
+	TaglineLanguage  string
+	OriginalTitle    string
+	Year             int
+	Genres           []string
+	ContentRating    string // PG-13, TV-MA
 	// AdvisoryAge is a recommended minimum viewer age from an advisory service
 	// (Common Sense Media), distinct from the certification in ContentRating.
 	// It never feeds ContentRating or content_rating_age; a profile's
@@ -782,6 +818,11 @@ type MediaItem struct {
 	// signing, set by the query that loads the card. nil when no such query
 	// loaded the item. json:"-" for the same frozen v1 responses.
 	ParentArtwork *EpisodeParentArtwork `json:"-"`
+	// PosterSeries is transient: the series whose poster an episode card shows
+	// in place of its season's, so localization picks the poster the series' own
+	// card shows the viewer. nil on every other card. json:"-" for the same
+	// frozen v1 responses.
+	PosterSeries *MediaItem `json:"-"`
 	// Banner, thumb (landscape), clear art and disc art follow the poster,
 	// backdrop and logo slots. Clear art and disc art are cut-outs and, like
 	// the logo, carry no thumbhash. json:"-" for the same frozen v1 responses.
@@ -839,6 +880,7 @@ type Season struct {
 	Title                   string
 	DefaultMetadataLanguage string
 	Overview                string
+	OverviewLanguage        string // see OverviewTextLanguage
 	AirDate                 *time.Time
 	PosterPath              string
 	PosterSourcePath        string
@@ -895,13 +937,6 @@ type MediaItemGroup struct {
 // MediaItemLibrary represents a row in the media_item_libraries junction table.
 type MediaItemLibrary struct {
 	ContentID     string
-	MediaFolderID int
-	FirstSeenAt   time.Time
-}
-
-// EpisodeLibrary represents a row in the episode_libraries junction table.
-type EpisodeLibrary struct {
-	EpisodeID     string
 	MediaFolderID int
 	FirstSeenAt   time.Time
 }
