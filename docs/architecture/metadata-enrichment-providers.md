@@ -32,13 +32,13 @@ the top level or inside the SDK's `metadata` envelope; the top level wins.
 Nothing in the manifest says which ID a provider uses when an item carries
 several, so the host calls each provider in chain order, with every ID the
 providers ahead of it found. The MDBList plugin is the one exception: it uses
-the TMDB ID whenever there is one. During a new match (not a refresh) of a movie
-whose only known ID is a TMDB ID, the host calls it as soon as TMDB's search
-returns that ID, while TMDB is still fetching details. The host waits for that
-search because TMDB could reject an unconfirmed ID after an early lookup has
-spent a request from MDBList's daily quota. When a title also has a TVDB or IMDb
-ID, the host calls MDBList in turn: if TMDB rejected the TMDB ID, the match would
-go on with the other one and need a second lookup.
+the TMDB ID whenever there is one. During a new movie match (not a refresh),
+if the movie has no other known ID, the host calls MDBList as soon as TMDB's
+search returns a TMDB ID, while TMDB is still fetching details. The host waits
+for that search because TMDB could reject an unconfirmed ID after an early
+lookup has spent a request from MDBList's daily quota. When the movie also has
+a TVDB or IMDb ID, the host calls MDBList in chain order: if TMDB rejected the
+TMDB ID, the match would go on with the other ID and need a second lookup.
 
 ## Error contract for bulk providers
 
