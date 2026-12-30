@@ -22,6 +22,8 @@
 ./internal/catalog TestFolderDeleteKeepsOverlappingLibraryFilesDB
 # History reads years of plays for a viewer who binges a few titles.
 ./internal/catalog TestHistoryCursorWidensForBingesDB
+# Hidden Gems reads every episode of each long-running show it considers.
+./internal/catalog TestHiddenGemsSkipsLongShowEpisodesDB
 # The History page loses removed titles or shows them to a restricted profile.
 ./internal/catalog TestHistoryWithoutLibraryDB
 # A matching refresh stops scheduling localized artwork or a corrected

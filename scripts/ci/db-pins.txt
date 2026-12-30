@@ -86,12 +86,14 @@
 # PostgreSQL path picks what the general path picks.
 ./internal/catalog TestPlayableTargetResolverProfileStateAvailabilityAndAccess
 ./internal/catalog TestPlayableTargetResolverAnchoredCompletedRangePlan
+./internal/catalog TestPlayableTargetSparseSeriesDB
 # Card badges use a Limit over the rank index for each card.
 ./internal/catalog TestOverlaySummariesReadWinnersFromRankIndexDB
 
 # A page of series reads the profile's progress by each series' key range and
 # matches the per-episode rollup, unanchored episode IDs included.
 ./internal/userstore/pgstore TestSeriesWatchCountsReadsProgressByKeyRangeDB
+./internal/userstore/pgstore TestSparseSeriesWatchCountsDB
 
 # A short page should not read a profile's entire progress list.
 ./internal/userstore/pgstore TestProgressPageReadBudgetDB
@@ -181,8 +183,13 @@
 # large the catalog.
 ./internal/recommendations TestDefaultRowQueriesWalkTypeIndexesPostgres
 
-# Home: the recommendation rows of one render share their reads.
+# Home filters two recommendation rows within the same statement budget for
+# short and long histories, and Hidden Gems reads plays only for candidates.
 ./internal/recommendations TestHomeRecommendationRowsShareTheirReadsPostgres
+./internal/catalog TestHiddenGemsReadsOnlyCandidatePlaysDB
+
+# Next Up should not rescan a profile's completions for every special.
+./internal/catalog TestNextUpProgressReadBudgetPostgres
 
 # Profile PIN proofs are invalidated by every PIN writer, including older nodes.
 ./internal/userstore/pgstore TestPostgresProfilePINRevision
