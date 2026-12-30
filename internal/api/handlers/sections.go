@@ -1181,10 +1181,7 @@ type episodeParentImageURLs struct {
 	seasonBackdropURL string
 }
 
-// buildSections renders sections for a viewer described by its context,
-// access filter and artwork size; it is what v1 and v2 share.
-// includeAvailability is only true for native /api/v2 callers: Availability is
-// json:"-" on the frozen v1 card shape.
+// buildSections renders sections for viewer; it is what v1 and v2 share.
 func (h *SectionHandler) buildSections(ctx context.Context, withItems []sections.SectionWithItems, libraryID *int, viewer SectionViewer) homeSectionsResponse {
 	return h.buildSectionsWithUserStates(ctx, withItems, libraryID, viewer, nil, nil)
 }

@@ -4,11 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/sections"
@@ -18,15 +15,7 @@ import (
 // one over both. With versions limited to the library, each row's card carries
 // the badge of the file its title page lists.
 func TestHomeRowsBadgeATitleFromTheirOwnLibraryDB(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
-	pool, err := pgxpool.New(t.Context(), dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
+	pool := matchTestPool(t)
 	movie := fmt.Sprintf("home-badges-%d", time.Now().UnixNano())
 	var movies, discs int
 	t.Cleanup(func() {

@@ -271,15 +271,7 @@ func TestOverlaySummariesReadWinnersFromRankIndexDB(t *testing.T) {
 // page lists there, not a better one from another library. A title the library
 // holds no file for keeps its best accessible file, as its page does.
 func TestOverlaySummariesScopedToALibraryDB(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
-	pool, err := pgxpool.New(t.Context(), dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
+	pool := newTestPool(t)
 	prefix := fmt.Sprintf("overlay-scope-%d", time.Now().UnixNano())
 	var movies, discs int
 	t.Cleanup(func() {
