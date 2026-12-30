@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanner"
@@ -67,24 +69,8 @@ func TestEpisodeMembershipRestoreDuringFileNumberingDB(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	var pid int
-	var once sync.Once
-	numberPool := smallPool(t, 1, queryHook(func(sql string, _ []any) {
-		if strings.Contains(sql, "UPDATE episodes e") {
-			once.Do(func() {
-				close(resume)
-				waitAnyPIDBlockedBy(t, ctx, pool, pid, "membership restore", done)
-			})
-		}
-	}))
-	if err := numberPool.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&pid); err != nil {
-		t.Fatal(err)
-	}
 	target := EpisodeResult{SeasonNumber: 1, EpisodeNumber: 1, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 7}
-	err := (&MetadataService{dbPool: numberPool}).storeEpisodeFileNumbers(ctx, series, []EpisodeResult{target}, false)
-	if scanErr := <-done; scanErr != nil || err != nil {
-		t.Fatalf("scan: %v, numbering: %v", scanErr, err)
-	}
+	numberDuringScan(t, ctx, pool, series, target, func() { close(resume) }, done)
 	var number, bitrate int
 	if err := pool.QueryRow(ctx, `SELECT e.file_episode_number, c.max_bitrate FROM episodes e
 		JOIN episode_libraries l ON l.episode_id=e.content_id
@@ -94,10 +80,36 @@ func TestEpisodeMembershipRestoreDuringFileNumberingDB(t *testing.T) {
 	}
 }
 
+func numberDuringScan(t *testing.T, ctx context.Context, pool *pgxpool.Pool, series string, target EpisodeResult, start func(), done <-chan error) {
+	t.Helper()
+	var pid int
+	var once sync.Once
+	numberPool := smallPool(t, 1, queryHook(func(sql string, _ []any) {
+		if strings.Contains(sql, "UPDATE episodes e") {
+			once.Do(func() {
+				start()
+				waitAnyPIDBlockedBy(t, ctx, pool, pid, "scanner", done)
+			})
+		}
+	}))
+	if err := numberPool.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	err := (&MetadataService{dbPool: numberPool}).storeEpisodeFileNumbers(ctx, series, []EpisodeResult{target}, false)
+	if scanErr := <-done; scanErr != nil || err != nil {
+		t.Fatalf("scan: %v, numbering: %v", scanErr, err)
+	}
+}
+
 // A scanner links a file that arrived after the numbering pass locked the
-// series' files, while that pass is still open. Only production writers run;
-// the gate just holds one unrelated entry to make the overlap repeatable.
+// series' files, before or during the update of the episodes.
 func TestEpisodeLinkDuringFileNumberingDB(t *testing.T) {
+	t.Run("before update", func(t *testing.T) { testEpisodeLinkDuringNumbering(t, true) })
+	t.Run("during update", func(t *testing.T) { testEpisodeLinkDuringNumbering(t, false) })
+}
+
+func testEpisodeLinkDuringNumbering(t *testing.T, before bool) {
+	t.Helper()
 	pool := chainBuiltinTestPool(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
@@ -121,44 +133,49 @@ func TestEpisodeLinkDuringFileNumberingDB(t *testing.T) {
 	exec(`INSERT INTO episode_libraries(episode_id,media_folder_id) SELECT content_id,$2 FROM episodes WHERE series_id=$1`, series, folder)
 	exec(`INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,bitrate) VALUES
 		($1,$2,$6,$1||'/2',800),($1,$3,$6,$1||'/1',500),($1,$4,$6,$1||'/8',1000),($1,$5,$6,$1||'/9',100)`, series, covered, anchor, other, gateEp, folder)
-	gate, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = gate.Rollback(context.Background()) }()
-	if _, err := gate.Exec(ctx, `SELECT 1 FROM episode_catalog_entries WHERE episode_id=$1 FOR UPDATE`, gateEp); err != nil {
-		t.Fatal(err)
-	}
 	target := func(shown, file int) EpisodeResult {
 		return EpisodeResult{SeasonNumber: 1, EpisodeNumber: shown, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: file}
 	}
-	numbered := make(chan error, 1)
-	go func() {
-		numbered <- (&MetadataService{dbPool: pool}).storeEpisodeFileNumbers(ctx, series,
-			[]EpisodeResult{target(1, 21), target(2, 2), target(8, 8), target(9, 29)}, false)
-	}()
-	// The numbering pass has moved the anchor and is waiting on the
-	// last episode. The new file is outside the set it locked.
-	pid := waitAnyPIDBlockedBy(t, ctx, pool, int(gate.Conn().PgConn().PID()), "numbering", numbered)
-	var fileID int
-	path := "/" + series + "/S01E01-E02.mkv"
-	if err := pool.QueryRow(ctx, `INSERT INTO media_files(content_id,media_folder_id,file_path,bitrate,season_number,episode_number,multi_episode_start,multi_episode_end)
-		VALUES($1,$2,$3,2000,1,1,1,2) RETURNING id`, series, folder, path).Scan(&fileID); err != nil {
-		t.Fatal(err)
-	}
 	linked := make(chan error, 1)
-	go func() { linked <- scanner.NewFileRepository(pool).UpdateEpisodeLink(ctx, fileID, path, anchor, 1, 1) }()
-	// The scanner refreshes the lower-ID covered episode before it
-	// waits on the anchor's catalog entry.
-	waitAnyPIDBlockedBy(t, ctx, pool, pid, "scanner link", linked)
-	if err := gate.Rollback(ctx); err != nil {
-		t.Fatal(err)
+	link := func() {
+		var fileID int
+		path := "/" + series + "/S01E01-E02.mkv"
+		if err := pool.QueryRow(ctx, `INSERT INTO media_files(content_id,media_folder_id,file_path,bitrate,season_number,episode_number,multi_episode_start,multi_episode_end)
+			VALUES($1,$2,$3,2000,1,1,1,2) RETURNING id`, series, folder, path).Scan(&fileID); err != nil {
+			t.Fatal(err)
+		}
+		go func() { linked <- scanner.NewFileRepository(pool).UpdateEpisodeLink(ctx, fileID, path, anchor, 1, 1) }()
 	}
-	if err := <-numbered; err != nil {
-		t.Fatalf("numbering: %v", err)
-	}
-	if err := <-linked; err != nil {
-		t.Fatalf("link: %v", err)
+	if before {
+		// The link holds the anchor's foreign key and catalog entry
+		// while waiting for the parent series.
+		numberDuringScan(t, ctx, pool, series, target(1, 21), link, linked)
+	} else {
+		gate, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = gate.Rollback(context.Background()) }()
+		if _, err := gate.Exec(ctx, `SELECT 1 FROM episode_catalog_entries WHERE episode_id=$1 FOR UPDATE`, gateEp); err != nil {
+			t.Fatal(err)
+		}
+		numbered := make(chan error, 1)
+		go func() {
+			numbered <- (&MetadataService{dbPool: pool}).storeEpisodeFileNumbers(ctx, series,
+				[]EpisodeResult{target(1, 21), target(2, 2), target(8, 8), target(9, 29)}, false)
+		}()
+		pid := waitAnyPIDBlockedBy(t, ctx, pool, int(gate.Conn().PgConn().PID()), "numbering", numbered)
+		link()
+		waitAnyPIDBlockedBy(t, ctx, pool, pid, "scanner link", linked)
+		if err := gate.Rollback(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-numbered; err != nil {
+			t.Fatalf("numbering: %v", err)
+		}
+		if err := <-linked; err != nil {
+			t.Fatalf("link: %v", err)
+		}
 	}
 	ex := &catalog.QueryExecutor{Pool: pool, Scope: "episode"}
 	def := catalog.QueryDefinition{MediaScope: "episode", LibraryIDs: []int{folder}, Sort: catalog.QuerySort{Field: "bitrate", Order: "desc"}}

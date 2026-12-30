@@ -519,7 +519,7 @@ func retryBusyNumbering(ctx context.Context, pool *pgxpool.Pool, write func() er
 		if !ok {
 			return err
 		}
-		if _, err := pool.Exec(ctx, `SELECT 1 FROM episodes WHERE content_id = $1 FOR NO KEY UPDATE`, string(busy)); err != nil {
+		if _, err := pool.Exec(ctx, `SELECT 1 FROM episodes WHERE content_id = $1 FOR UPDATE`, string(busy)); err != nil {
 			return fmt.Errorf("waiting for episode %s before numbering: %w", string(busy), err)
 		}
 	}
@@ -561,6 +561,8 @@ func writeEpisodeFileNumbers(ctx context.Context, tx pgx.Tx, seriesID, structure
 	}
 	// Reserve only changing episodes. Check and write the same set in one
 	// snapshot so a newly visible episode cannot bypass the lock check.
+	// FOR UPDATE also conflicts with the foreign key's KEY SHARE when a
+	// scanner links a new file before recomputing the series dates.
 	var busy *string
 	err := tx.QueryRow(ctx, `
 		WITH changes AS MATERIALIZED (
@@ -578,7 +580,7 @@ func writeEpisodeFileNumbers(ctx context.Context, tx pgx.Tx, seriesID, structure
 				SELECT 1 FROM episodes e
 				WHERE e.content_id = v.content_id AND e.series_id = $1
 				  AND e.season_number = v.s AND e.episode_number = v.n
-				FOR NO KEY UPDATE SKIP LOCKED
+				FOR UPDATE SKIP LOCKED
 			)
 			LIMIT 1
 		), updated AS (
