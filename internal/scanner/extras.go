@@ -826,42 +826,54 @@ func (s *Scanner) extrasNeedingWork(ctx context.Context, folderID int, extras []
 			}
 		}
 		for batch := range slices.Chunk(sameFile, extraBatchSize) {
+			ids := make([]string, 0, len(batch))
+			for _, lookup := range batch {
+				ids = append(ids, existingByPath[lookup.candidate.Path].ExtraID)
+			}
+			stored, err := s.extraRepo.GetByIDs(ctx, ids)
+			if err != nil && ctx.Err() == nil {
+				slog.WarnContext(ctx, "scanner: reading stored extras failed", "component", "scanner", "folder_id", folderID, "error", err)
+			}
+			// Storing a picture takes time, so do that before looking up the
+			// owners.
+			if s.imageCacher != nil {
+				if _, ok := settleAtOnce(ctx, s.workerCount(), batch, func(lookup extraParentLookup) bool {
+					path := lookup.candidate.Path
+					extra, ok := stored[existingByPath[path].ExtraID]
+					return !ok || stillDirs.find(ctx, path).matches(extra.StillSource)
+				}, func(lookup extraParentLookup) bool {
+					path := lookup.candidate.Path
+					extra := stored[existingByPath[path].ExtraID]
+					s.syncExtraStill(ctx, extra.ContentID, path, extra.StillSource, stillDirs)
+					return true
+				}); !ok {
+					return
+				}
+			}
 			// Writing the changed ones takes time too, so check the rest again
 			// after it.
 			for len(batch) > 0 {
-				stillSources, err := s.unchangedExtras(ctx, batch, existingByPath)
+				parents, err := resolveExtraParents(ctx, s.fileRepo.pool, batch)
 				if err != nil && ctx.Err() == nil {
-					slog.WarnContext(ctx, "scanner: checking unchanged extras failed", "component", "scanner", "folder_id", folderID, "error", err)
+					slog.WarnContext(ctx, "scanner: looking up the owners of extras failed", "component", "scanner", "folder_id", folderID, "error", err)
 				}
 				var unchanged []extraParentLookup
 				for _, lookup := range batch {
 					if ctx.Err() != nil {
 						return
 					}
-					if _, ok := stillSources[lookup.candidate.Path]; ok {
+					path := lookup.candidate.Path
+					if storedAsScanned(lookup.candidate, parents[path], existingByPath[path], stored) {
 						unchanged = append(unchanged, lookup)
 					} else if !yield(lookup.candidate) {
 						return
 					}
 				}
-				if len(unchanged) < len(batch) {
-					batch = unchanged
-					continue
+				if len(unchanged) == len(batch) {
+					stats.Unchanged += len(batch)
+					break
 				}
-				if s.imageCacher != nil {
-					if _, ok := settleAtOnce(ctx, s.workerCount(), batch, func(lookup extraParentLookup) bool {
-						path := lookup.candidate.Path
-						return stillDirs.find(path).matches(stillSources[path])
-					}, func(lookup extraParentLookup) bool {
-						path := lookup.candidate.Path
-						s.syncExtraStill(ctx, existingByPath[path].ExtraID, path, stillSources[path], stillDirs)
-						return true
-					}); !ok {
-						return
-					}
-				}
-				stats.Unchanged += len(batch)
-				break
+				batch = unchanged
 			}
 		}
 	}
@@ -909,35 +921,16 @@ func linkedExtraFileUnchanged(ctx context.Context, path string, existing *scanSt
 	return err == nil && extraFileUnchanged(existing, existing.ExtraID, info.Size(), normalizeFileModifiedAt(info.ModTime()))
 }
 
-// unchangedExtras returns the still source of each extra in batch, by path,
-// whose stored entity is the one a scan would store now.
-func (s *Scanner) unchangedExtras(ctx context.Context, batch []extraParentLookup, existingByPath map[string]*scanStateFile) (map[string]string, error) {
-	parents, err := resolveExtraParents(ctx, s.fileRepo.pool, batch)
-	if err != nil {
-		return nil, err
+// storedAsScanned reports whether stored holds the extra as a scan would store
+// it now, under parent.
+func storedAsScanned(candidate extraCandidate, parent extraParent, existing *scanStateFile, stored map[string]models.MediaExtra) bool {
+	if parent.id == "" || parent.ambiguous {
+		return false
 	}
-	ids := make([]string, 0, len(batch))
-	for _, lookup := range batch {
-		ids = append(ids, existingByPath[lookup.candidate.Path].ExtraID)
-	}
-	stored, err := s.extraRepo.GetByIDs(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	stillSources := make(map[string]string, len(batch))
-	for _, lookup := range batch {
-		path := lookup.candidate.Path
-		existing, parent := existingByPath[path], parents[path]
-		if parent.id == "" || parent.ambiguous {
-			continue
-		}
-		want := newMediaExtra(lookup.candidate, parent.id, existing)
-		want.StillSource = stored[existing.ExtraID].StillSource
-		if stored[existing.ExtraID] == want {
-			stillSources[path] = want.StillSource
-		}
-	}
-	return stillSources, nil
+	want := newMediaExtra(candidate, parent.id, existing)
+	got, ok := stored[want.ContentID]
+	want.StillSource = got.StillSource
+	return ok && got == want
 }
 
 func (s *Scanner) probeExtraFile(ctx context.Context, mf *models.MediaFile, existing *scanStateFile) {

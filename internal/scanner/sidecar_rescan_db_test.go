@@ -7,9 +7,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -387,5 +390,144 @@ func TestExtrasKeepTheirOwnPicturesDB(t *testing.T) {
 		if !slices.Equal(got, want) || len(images.reads) != step.reads {
 			t.Errorf("%s: pictures = %q, read %d; want %q, read %d", step.name, got, len(images.reads), want, step.reads)
 		}
+	}
+}
+
+// A rematch while a scan checks extras whose files did not change must take
+// them along: the clean-up at the end of the scan deletes what still belongs
+// to the old item.
+func TestRematchWhileCheckingUnchangedExtrasDB(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		query string // the rematch happens before this query, or else while the first picture is stored
+	}{
+		{"while a new picture is stored", ""},
+		{"before the stored extras are read", "FROM media_extras WHERE content_id = ANY"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pool := newScannerTestPool(t)
+			lib := newBatchedScanLibrary(t, pool, "movies", []string{"Film (2020)/Film (2020).mkv", "Film (2020)/One-trailer.mkv", "Film (2020)/Two-trailer.mkv"}, 500)
+			probe := writeNoVideoTestProbe(t).path
+			lib.scanner.ffprobePath = probe
+			match := func(item string) {
+				t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, item) })
+				for _, statement := range []string{
+					`INSERT INTO media_items (content_id, type, title, status) SELECT $2, 'movie', 'Film', 'matched' WHERE $1 > 0`,
+					`UPDATE media_files SET content_id = $2 WHERE media_folder_id = $1 AND extra_id IS NULL`,
+				} {
+					if _, err := pool.Exec(context.Background(), statement, lib.folder.ID, item); err != nil {
+						t.Error(err)
+					}
+				}
+			}
+			lib.scan("first scan")
+			match(fmt.Sprintf("extras-%d-old", lib.folder.ID))
+			lib.scan("attach extras")
+
+			rematched := fmt.Sprintf("extras-%d-new", lib.folder.ID)
+			rematch := sync.OnceFunc(func() { match(rematched) })
+			images := &extraImageCache{}
+			if tc.query == "" {
+				images.during = rematch
+				for _, name := range []string{"One", "Two"} {
+					writeTestFile(t, filepath.Join(lib.root, "Film (2020)", name+"-trailer.jpg"), name)
+				}
+			}
+			scan := lib.scanner
+			if tc.query != "" {
+				scan = newHookedScanner(t, probe, tc.query, rematch)
+			}
+			scan.imageCacher = images
+			if _, err := scan.ScanFolder(t.Context(), lib.folder); err != nil {
+				t.Fatal(err)
+			}
+			got := lib.lines("owners", `SELECT e.parent_id FROM media_extras e JOIN media_files f ON f.extra_id = e.content_id WHERE f.media_folder_id = $1`)
+			if !slices.Equal(got, []string{rematched, rematched}) {
+				t.Errorf("owners = %v, want %s for both extras", got, rematched)
+			}
+		})
+	}
+}
+
+// hangingPictures answers for the pictures under root as a share that stopped
+// responding: a look at one ends only with its context or once release is closed.
+type hangingPictures struct {
+	fspath.RelayedSources
+	root    string
+	looks   chan struct{}
+	release chan struct{}
+}
+
+func (h hangingPictures) Owns(name string) bool {
+	return h.root != "" && strings.HasPrefix(name, h.root) && strings.HasSuffix(name, ".jpg")
+}
+
+func (h hangingPictures) Stat(ctx context.Context, _ string) (os.FileInfo, error) {
+	h.looks <- struct{}{}
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-h.release:
+		return nil, os.ErrNotExist
+	}
+}
+
+func (hangingPictures) GuardArgs(_ bool, args []string) []string { return args }
+func (hangingPictures) Redact(s string) string                   { return s }
+
+// A scan looks at several pictures at once. Canceling it must not wait for
+// each of them on a share that hangs.
+func TestCanceledScanLeavesHangingPicturesDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	lib := newBatchedScanLibrary(t, pool, "movies", []string{"Film (2020)/Film (2020).mkv", "Film (2020)/One-trailer.mkv", "Film (2020)/Two-trailer.mkv"}, 500)
+	lib.scanner.ffprobePath = writeNoVideoTestProbe(t).path
+	lib.scanner.imageCacher = &extraImageCache{}
+	for _, name := range []string{"One", "Two"} {
+		writeTestFile(t, filepath.Join(lib.root, "Film (2020)", name+"-trailer.jpg"), name)
+	}
+	lib.scan("first scan")
+	item := fmt.Sprintf("extras-%d-hanging", lib.folder.ID)
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, item) })
+	for _, statement := range []string{
+		`INSERT INTO media_items (content_id, type, title, status) SELECT $2, 'movie', 'Film', 'matched' WHERE $1 > 0`,
+		`UPDATE media_files SET content_id = $2 WHERE media_folder_id = $1 AND extra_id IS NULL`,
+	} {
+		if _, err := pool.Exec(t.Context(), statement, lib.folder.ID, item); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lib.scan("attach extras")
+
+	share := hangingPictures{root: lib.root, looks: make(chan struct{}, 10), release: make(chan struct{})}
+	release := sync.OnceFunc(func() { close(share.release) })
+	fspath.RegisterRelayedSources(share)
+	t.Cleanup(func() {
+		release()
+		fspath.RegisterRelayedSources(hangingPictures{})
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	scanned := make(chan error, 1)
+	go func() {
+		_, err := lib.scanner.ScanFolder(ctx, lib.folder)
+		scanned <- err
+	}()
+	for range 2 {
+		select {
+		case <-share.looks:
+		case <-time.After(30 * time.Second):
+			t.Fatal("the scan did not look at both pictures at once")
+		}
+	}
+	cancel()
+	select {
+	case err := <-scanned:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("canceled scan returned %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the canceled scan waits for the pictures")
+		release()
+		<-scanned
 	}
 }

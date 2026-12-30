@@ -110,7 +110,7 @@ func (e extraStill) matches(source string) bool {
 
 // find returns the sidecar image for the extra at videoPath, ignoring case
 // and preferring an exact spelling.
-func (d *extraStillDirs) find(videoPath string) extraStill {
+func (d *extraStillDirs) find(ctx context.Context, videoPath string) extraStill {
 	dir := filepath.Dir(videoPath)
 	names, ok := d.imageNames(dir)
 	if !ok {
@@ -122,7 +122,7 @@ func (d *extraStillDirs) find(videoPath string) extraStill {
 			exact := base + suffix + ext
 			for _, name := range exactFirst(names[strings.ToLower(exact)], exact) {
 				candidate := filepath.Join(dir, name)
-				info, checked := usableExtraStill(candidate)
+				info, checked := usableExtraStill(ctx, candidate)
 				if !checked {
 					return extraStill{}
 				}
@@ -148,8 +148,8 @@ func exactFirst(spellings []string, exact string) []string {
 // image, or nil when it cannot: symlinks, empty files and files over
 // maxExtraStillBytes are skipped, as for other sidecar artwork. checked is
 // false when path could not be inspected.
-func usableExtraStill(path string) (info fs.FileInfo, checked bool) {
-	info, err := fspath.Lstat(path)
+func usableExtraStill(ctx context.Context, path string) (info fs.FileInfo, checked bool) {
+	info, err := fspath.LstatContext(ctx, path)
 	if err != nil {
 		return nil, errors.Is(err, fs.ErrNotExist)
 	}
@@ -178,7 +178,7 @@ func (s *Scanner) syncExtraStill(ctx context.Context, extraID, videoPath, curren
 	if s.imageCacher == nil {
 		return
 	}
-	still := dirs.find(videoPath)
+	still := dirs.find(ctx, videoPath)
 	if !still.known {
 		slog.WarnContext(ctx, "scanner: reading extra image folder failed", "component", "scanner", "path", videoPath)
 		return

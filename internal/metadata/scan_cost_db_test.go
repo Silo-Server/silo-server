@@ -534,7 +534,7 @@ func (provider *scanCostProvider) Search(_ context.Context, query metadata.Searc
 			Name: title.title, Year: title.year, ProviderIDs: title.ids(), Provider: "tmdb",
 		}}
 	}
-	if len(query.ProviderIDs) > 0 {
+	if len(query.ProviderIDs) > 0 { // the file's path and hash included, as some plugins do
 		if title, ok := provider.find(query.ContentType, query.ProviderIDs); ok {
 			return result(title), nil
 		}
@@ -1069,9 +1069,6 @@ func scanCostLibraryBudget(kind string) scanCostBudget {
 			writes: map[string]scanCostTuples{
 				// legitimate: 1 last-scanned update.
 				"media_folders": {upd: 1},
-				// legitimate: one-time cleanup; the next sync deletes the rows of the four untagged titles, whose queued match failed
-				// and which the post-scan retry then matched without deleting the row.
-				"movie_match_queue": {del: 4},
 				// legitimate: sighting writes; last_seen_at is a shown sighting time the admin Skipped Roots list sorts on.
 				"skipped_media_roots": {upd: 4},
 			},
@@ -1087,9 +1084,6 @@ func scanCostLibraryBudget(kind string) scanCostBudget {
 		writes: map[string]scanCostTuples{
 			// legitimate: 1 last-scanned update.
 			"media_folders": {upd: 1},
-			// legitimate: one-time cleanup; the next sync deletes the row of the untagged show, whose queued match failed
-			// and which the post-scan retry then matched without deleting the row.
-			"series_root_match_queue": {del: 1},
 			// legitimate: sighting writes; last_seen_at is a shown sighting time the admin Skipped Roots list sorts on.
 			"skipped_media_roots": {upd: 1},
 		},
