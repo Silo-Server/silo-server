@@ -171,8 +171,118 @@ func TestEpisodeAnchorMoveConcurrentSpanPostgres(t *testing.T) {
 	}
 }
 
+// An admin removes a library path while another corrects the episode number
+// of its shared file. Episode 2 sorts before the anchor by ID, so the edit
+// can refresh it with the uncommitted deletion still invisible.
+func TestEpisodeEditDuringLibraryFileRemovalDB(t *testing.T) {
+	f := newEpisodeCatalogRaceFixture(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+	defer cancel()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := f.pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	covered, other := "a-"+f.series, "z-"+f.series
+	exec("INSERT INTO media_item_libraries(content_id, media_folder_id) VALUES ($1,$2)", f.series, f.folder)
+	exec("UPDATE episodes SET episode_number = 21 WHERE content_id = $1", f.episode)
+	exec(`INSERT INTO episodes(content_id, series_id, season_number, episode_number, title)
+		VALUES ($1,$3,1,2,'Two'), ($2,$3,1,8,'Eight')`, covered, other, f.series)
+	exec("INSERT INTO episode_libraries(episode_id, media_folder_id) VALUES ($1,$3), ($2,$3)", covered, other, f.folder)
+	exec(`INSERT INTO media_files(content_id, episode_id, media_folder_id, file_path, bitrate)
+		VALUES ($1,$2,$4,$1||'/2.mkv',800), ($1,$3,$4,$1||'/8.mkv',1000)`, f.series, covered, other, f.folder)
+	path := "/" + f.series + "-removed/S01E01-E02.mkv"
+	var fileID int
+	if err := f.pool.QueryRow(ctx, `INSERT INTO media_files(content_id, episode_id, media_folder_id,
+		file_path, bitrate, multi_episode_start, multi_episode_end) VALUES ($1,$2,$3,$4,2000,1,2) RETURNING id`,
+		f.series, f.episode, f.folder, path).Scan(&fileID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Queue both production writers on the same entry, removal first.
+	gate, _ := f.begin(t)
+	if _, err := gate.Exec(ctx, "SELECT 1 FROM episode_catalog_entries WHERE episode_id = $1 FOR UPDATE", f.episode); err != nil {
+		t.Fatal(err)
+	}
+	removed, edited := make(chan error, 1), make(chan error, 1)
+	go func() {
+		n, err := RemoveLibraryFiles(ctx, f.pool, f.folder, []int{fileID}, " AND file_path = $2", path)
+		if err == nil && n != 1 {
+			err = fmt.Errorf("removed %d files, want 1", n)
+		}
+		removed <- err
+	}()
+	remover := waitForLockWaiter(t, f.pool, gate.Conn().PgConn().PID())
+	go func() {
+		one := 1
+		edited <- NewEpisodeRepository(f.pool).UpdateMetadata(ctx, f.episode, &MetadataUpdate{EpisodeNumber: &one})
+	}()
+	waitForLockWaiter(t, f.pool, remover)
+	if err := gate.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if removeErr, editErr := <-removed, <-edited; removeErr != nil || editErr != nil {
+		t.Fatalf("remove = %v, edit = %v", removeErr, editErr)
+	}
+	ex := &QueryExecutor{Pool: f.pool, Scope: "episode"}
+	def := QueryDefinition{MediaScope: "episode", LibraryIDs: []int{f.folder}, Sort: QuerySort{Field: "bitrate", Order: "desc"}}
+	for i := range 2 {
+		items, total, more, err := ex.PreviewPage(ctx, def, AccessFilter{AllowedLibraryIDs: []int{f.folder}}, 2, 0, true)
+		if err != nil || total != 3 || !more || len(items) != 2 || items[0].ContentID != other || items[1].ContentID != covered {
+			t.Errorf("preview %d: want Eight then Two, total %d, more %t, err %v", i, total, more, err)
+		}
+		var cached, live int
+		if err := f.pool.QueryRow(ctx, `SELECT max_bitrate, (SELECT max(bitrate) FROM episode_serving_files($1,$2))
+			FROM episode_catalog_entries WHERE episode_id=$1 AND media_folder_id=$2`, covered, f.folder).Scan(&cached, &live); err != nil || cached != 800 || live != cached {
+			t.Errorf("preview %d: cached %d, live %d, err %v, want 800", i, cached, live, err)
+		}
+	}
+}
+
+// The file writer cannot see the newly covered episode until creation
+// commits. A preview in between can consume the file writer's only marker.
+func TestEpisodeCreationDuringSpanRestorePostgres(t *testing.T) {
+	f := newEpisodeCatalogRaceFixture(t)
+	ctx := t.Context()
+	if _, err := f.pool.Exec(ctx, `INSERT INTO media_files(content_id, episode_id, media_folder_id,
+		file_path, bitrate, multi_episode_start, multi_episode_end, missing_since)
+		VALUES ($1,$2,$3,$1,2000,1,2,now())`, f.series, f.episode, f.folder); err != nil {
+		t.Fatal(err)
+	}
+	ex := &QueryExecutor{Pool: f.pool}
+	if err := ex.reconcileEpisodeCatalogSpans(ctx, f.folder); err != nil {
+		t.Fatal(err)
+	}
+	tx, _ := f.begin(t)
+	target := f.series + "-new"
+	if _, err := tx.Exec(ctx, `INSERT INTO episodes(content_id, series_id, season_number, episode_number, title)
+		VALUES ($1,$2,1,2,'Two')`, target, f.series); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, "INSERT INTO episode_libraries(episode_id, media_folder_id) VALUES ($1,$2)", target, f.folder); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, "UPDATE media_files SET missing_since = NULL WHERE file_path = $1", f.series); err != nil {
+		t.Fatal(err)
+	}
+	if err := ex.reconcileEpisodeCatalogSpans(ctx, f.folder); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := ex.reconcileEpisodeCatalogSpans(ctx, f.folder); err != nil {
+		t.Fatal(err)
+	}
+	var got int
+	if err := f.pool.QueryRow(ctx, "SELECT COALESCE(max_bitrate,0) FROM episode_catalog_entries WHERE episode_id=$1", target).Scan(&got); err != nil || got != 2000 {
+		t.Fatalf("new episode bitrate = %d, err = %v, want 2000", got, err)
+	}
+}
+
 func TestEpisodeListingConcurrentSpanPostgres(t *testing.T) {
-	for _, change := range []string{"relist", "delete", "insert during parking", "delete during parking"} {
+	for _, change := range []string{"relist", "delete", "insert during parking", "delete during parking", "insert during move", "delete during move"} {
 		t.Run(change, func(t *testing.T) {
 			f := newEpisodeCatalogRaceFixture(t)
 			ctx := t.Context()
@@ -200,7 +310,8 @@ func TestEpisodeListingConcurrentSpanPostgres(t *testing.T) {
 				bitrate, multi_episode_start, multi_episode_end) VALUES($1, $2, $3, $1, 2000, 1, 2)`
 			target, rival := series+"-m", series+"-z"
 			want := 2000
-			add(target, 2, change == "relist" || change == "delete")
+			moving := change == "insert during move" || change == "delete during move"
+			add(target, 2, moving || change == "relist" || change == "delete")
 			switch change {
 			case "relist":
 				drain()
@@ -237,14 +348,18 @@ func TestEpisodeListingConcurrentSpanPostgres(t *testing.T) {
 				if err := <-done; err != nil || deleteErr != nil {
 					t.Fatalf("insert span = %v, delete rival = %v", err, deleteErr)
 				}
-			case "insert during parking", "delete during parking":
+			case "insert during parking", "delete during parking", "insert during move", "delete during move":
+				if moving {
+					exec("UPDATE episodes SET file_episode_number = 22 WHERE content_id = $1", target)
+				}
 				exec(span, series, f.episode, folder)
-				if change == "delete during parking" {
+				insert := change == "insert during parking" || change == "insert during move"
+				if !insert {
 					add(rival, 3, false)
 				}
 				drain()
 				tx, _ := f.begin(t)
-				if change == "insert during parking" {
+				if insert {
 					want = 0
 					if _, err := tx.Exec(ctx, `INSERT INTO episodes(content_id, series_id, season_number,
 						episode_number, file_episode_number) VALUES($1, $2, 1, 3, 2)`, rival, series); err != nil {
@@ -253,9 +368,13 @@ func TestEpisodeListingConcurrentSpanPostgres(t *testing.T) {
 				} else if _, err := tx.Exec(ctx, "DELETE FROM episodes WHERE content_id = $1", rival); err != nil {
 					t.Fatal(err)
 				}
-				// At the time of the insert/delete the target was listed.
-				// Its parking marker can be consumed before the rival commits.
-				exec("UPDATE episodes SET unlisted = true WHERE content_id = $1", target)
+				// The target was listed or parked elsewhere when the rival
+				// changed. Consume the target's marker before the rival commits.
+				if moving {
+					exec("UPDATE episodes SET file_episode_number = 2 WHERE content_id = $1", target)
+				} else {
+					exec("UPDATE episodes SET unlisted = true WHERE content_id = $1", target)
+				}
 				drain()
 				if err := tx.Commit(ctx); err != nil {
 					t.Fatal(err)
