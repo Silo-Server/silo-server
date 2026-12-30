@@ -518,8 +518,7 @@ func (f *mkvProbeFile) audioStream(t mkvProbeTrack) (Stream, bool) {
 	case "A_AAC":
 		s, ok = aacStream(f.r, t.first, t.entry.CodecPrivate)
 	case "A_AC3":
-		s, ok = ac3Sample(f.r, t.first)
-		ok = ok && !t.ac3Changes
+		s, ok = t.ac3, !t.ac3Changes
 	case "A_EAC3":
 		s, ok = eac3Sample(f.r, t.first)
 	case "A_OPUS":

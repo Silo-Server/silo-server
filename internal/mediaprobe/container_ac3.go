@@ -61,10 +61,13 @@ func ac3Sample(r io.ReaderAt, sample byteSpan) (Stream, bool) {
 // quarter of a second, and one near the end, in case FFprobe reads further.
 const ac3OpeningBlocks = 8
 
-func sameAC3(r io.ReaderAt, first, next byteSpan) bool {
-	a, ok := ac3Sample(r, first)
-	b, okNext := ac3Sample(r, next)
-	return ok && okNext && a.ChannelLayout == b.ChannelLayout && a.BitRate == b.BitRate && a.SampleRate == b.SampleRate
+// checkAC3 compares a block with the track's first one.
+func (t *mkvProbeTrack) checkAC3(r io.ReaderAt, block byteSpan) {
+	s, ok := ac3Sample(r, block)
+	if t.ac3Blocks++; t.ac3Blocks == 1 {
+		t.ac3 = s
+	}
+	t.ac3Changes = t.ac3Changes || !ok || s.ChannelLayout != t.ac3.ChannelLayout || s.BitRate != t.ac3.BitRate || s.SampleRate != t.ac3.SampleRate
 }
 
 // eac3Sample parses a standard independent 6-block E-AC-3 syncframe header
@@ -212,10 +215,6 @@ func matchesEAC3Box(data []byte, stream Stream) bool {
 	bitrate, independent := b.bits(13), b.bits(3)
 	freq, id, service := b.bits(2), b.bits(5), b.bits(5)
 	mode, lfe := b.bits(3), b.bits(1) != 0
-	// For these LFE layouts FFprobe reports a list of channels.
-	if lfe && (mode == 1 || mode == 4 || mode == 6) {
-		return false
-	}
 	return independent == 0 && id == 16 && service == 0 && b.bits(8) == 0 && bitrate >= 32 &&
 		freq < uint64(len(ac3Rates)) && stream.SampleRate == strconv.Itoa(ac3Rates[freq]) &&
 		stream.BitRate == strconv.FormatUint(bitrate*1000, 10) && stream.ChannelLayout == ac3Layout(mode, lfe)

@@ -68,7 +68,7 @@ func (f *mkvProbeFile) readCluster(ctx context.Context, body byteSpan, cues []mk
 func (f *mkvProbeFile) allMediaTracksHaveFirst() bool {
 	for _, t := range f.tracks {
 		if t.entry.Type != matroska.TrackTypeSubtitle && t.first.end == 0 ||
-			t.entry.CodecID == "A_AC3" && t.ac3Blocks < ac3OpeningBlocks {
+			t.entry.CodecID == "A_AC3" && !t.ac3Changes && t.ac3Blocks < ac3OpeningBlocks {
 			return false
 		}
 	}
@@ -178,8 +178,7 @@ func (f *mkvProbeFile) readBlock(ctx context.Context, group mkvBlockGroup, clock
 		}
 		if t.entry.CodecID == "A_AC3" && t.first.end != 0 &&
 			(needFirst && t.ac3Blocks < ac3OpeningBlocks || tailBuf != nil && !t.hasTail) {
-			t.ac3Blocks++
-			t.ac3Changes = t.ac3Changes || !sameAC3(f.r, t.first, firstSpan)
+			t.checkAC3(f.r, firstSpan)
 		}
 		if tailBuf != nil {
 			if !payload.readInto(ctx, f.r, tailBuf) {
