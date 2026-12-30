@@ -157,6 +157,8 @@ async function ready() {
   return view;
 }
 
+type Hook = ReturnType<typeof useProfileHomeRows>;
+const row = (hook: Hook, id: string) => hook.sections.find((s) => s.id === id)!;
 const hiddenIds = (overrides: SectionOverride[]) =>
   overrides.filter((o) => o.hidden).map((o) => o.section_id ?? o.id);
 const shownTitles = (sections: SettingsSectionEntry[]) =>
@@ -242,6 +244,42 @@ describe("useProfileHomeRows", () => {
     const featured = Object.fromEntries(puts[0]!.overrides.map((o) => [o.section_id, o.featured]));
     expect(featured.b).toBe(true);
     expect(featured.a).toBeUndefined();
+  });
+
+  // The server's hero went to b before the page was read again, so it still
+  // reads as switched off when b gives the banner up.
+  it.each([
+    ["unset", (hook: Hook) => hook.saveSection({ ...row(hook, "b"), featured: false })],
+    ["hidden", (hook: Hook) => hook.setHidden("b", true)],
+    ["removed", (hook: Hook) => hook.remove("b")],
+  ])("stores no choice for the server's hero when its replacement is %s", async (_, giveUp) => {
+    pages.home!.rows[0] = entry("a", { featured: true });
+    const { result } = await ready();
+    hold("PUT /api/v2/profile/sections");
+
+    act(() => result.current.saveSection({ ...row(result.current, "b"), featured: true }));
+    act(() => giveUp(result.current));
+    await settle("PUT /api/v2/profile/sections");
+    await settle("PUT /api/v2/profile/sections");
+    await waitFor(() => expect(result.current.pending).toBe(false));
+
+    expect(puts).toHaveLength(2);
+    expect(puts[1]!.overrides.find((o) => o.section_id === "a")?.featured).toBeUndefined();
+  });
+
+  it("stores false for the server's hero once the profile takes it back and turns it off", async () => {
+    pages.home!.rows[0] = entry("a", { featured: true });
+    const { result } = await ready();
+    hold("PUT /api/v2/profile/sections");
+
+    act(() => result.current.saveSection({ ...row(result.current, "b"), featured: true }));
+    act(() => result.current.saveSection({ ...row(result.current, "a"), featured: true }));
+    act(() => result.current.saveSection({ ...row(result.current, "a"), featured: false }));
+    await settle("PUT /api/v2/profile/sections");
+    await settle("PUT /api/v2/profile/sections");
+    await waitFor(() => expect(result.current.pending).toBe(false));
+
+    expect(puts[1]!.overrides.find((o) => o.section_id === "a")?.featured).toBe(false);
   });
 
   it("drops a saved hero pin that another row outranks", async () => {

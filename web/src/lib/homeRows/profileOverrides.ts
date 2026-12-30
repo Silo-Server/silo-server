@@ -41,6 +41,8 @@ export interface SectionOverrideIds {
   listed?: ReadonlySet<string>;
   /** The locked row this save unlocks: it stores nothing but its place. */
   unlocked?: string;
+  /** The rows that lost the hero banner to another row since `baseline` was read. */
+  displacedHeroes?: readonly string[];
 }
 
 type ServerRowFields = Pick<SectionOverride, "title" | "featured" | "item_limit" | "config">;
@@ -57,7 +59,7 @@ function serverRowFields(
   s: SettingsSectionEntry,
   base: SettingsSectionEntry | undefined,
   saved: SectionOverride | undefined,
-  heroElsewhere: boolean,
+  displaced: boolean,
 ): ServerRowFields {
   const fields: ServerRowFields = {};
   if (!base || s.title !== base.title) {
@@ -65,7 +67,7 @@ function serverRowFields(
   } else if (saved?.title) {
     fields.title = saved.title;
   }
-  const featured = lostHero(s, base, saved?.featured, heroElsewhere)
+  const featured = lostHero(s, base, saved?.featured, displaced)
     ? undefined
     : storedHero(s, base, saved?.featured);
   if (featured !== undefined) fields.featured = featured;
@@ -142,17 +144,18 @@ function storedHero(
 
 /**
  * Whether a server row stopped being the hero only because another row on the
- * page took it. That is no choice about this row, so nothing is stored and it
- * is the hero again once the other row isn't. A row the profile turned off
- * itself in an earlier save stays off.
+ * page took it, also if that row has given it up since (`displaced`). That is
+ * no choice about this row, so nothing is stored and it is the hero again once
+ * the other row isn't. A row the profile turned off itself in an earlier save
+ * stays off.
  */
 function lostHero(
   s: SettingsSectionEntry,
   base: SettingsSectionEntry | undefined,
   saved: boolean | undefined,
-  heroElsewhere: boolean,
+  displaced: boolean,
 ): boolean {
-  if (s.featured || !heroElsewhere || saved === false) return false;
+  if (s.featured || !displaced || saved === false) return false;
   return saved === true ? !s.hidden && !base?.hidden : base?.featured === true;
 }
 
@@ -200,6 +203,7 @@ export function buildSectionOverrides(
     baseline,
     listed,
     unlocked,
+    displacedHeroes = [],
   }: SectionOverrideIds = {},
 ): SectionOverride[] {
   // The server resolves the last saved override for a section. One saved
@@ -260,7 +264,7 @@ export function buildSectionOverrides(
       s,
       baseById.get(s.id),
       savedOverride,
-      hero !== undefined && hero !== s,
+      (hero !== undefined && hero !== s) || displacedHeroes.includes(s.id),
     );
     if (!ordered && !savedOverride && !s.hidden && Object.keys(fields).length === 0) continue;
     overrides.push({

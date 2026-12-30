@@ -43,6 +43,8 @@ import { bumpHomeRefreshSignal, invalidateHomeRowCatalogQueries } from "@/pages/
 interface PageState {
   sections: SettingsSectionEntry[];
   removed: RemovedSystemOverride[];
+  /** The rows that lost the hero banner to another row in this draft. */
+  displacedHeroes?: readonly string[];
 }
 
 /** `profile` is the household profile that made the change; only it is written. */
@@ -286,6 +288,7 @@ export function useProfileHomeRows(): ProfileHomeRows {
         newId: newOverrideId.current,
         listed,
         unlocked: entry.unlocked,
+        displacedHeroes: entry.state.displacedHeroes,
       });
       await replaceProfileSectionOverrides({
         scope,
@@ -547,8 +550,16 @@ export function useProfileHomeRows(): ProfileHomeRows {
         const others = section.featured
           ? state.sections.map((s) => (s.featured ? { ...s, featured: false } : s))
           : state.sections;
+        const lost = section.featured
+          ? state.sections.filter((s) => s.featured && s.id !== section.id).map((s) => s.id)
+          : [];
         return {
           ...state,
+          // A row made the hero again has the profile's own choice from here on.
+          displacedHeroes: [
+            ...(state.displacedHeroes ?? []).filter((id) => id !== section.id || !section.featured),
+            ...lost,
+          ],
           sections: others.some((s) => s.id === section.id)
             ? others.map((s) => (s.id === section.id ? section : s))
             : [
@@ -571,7 +582,7 @@ export function useProfileHomeRows(): ProfileHomeRows {
       change(ids, (state) =>
         idList(ids).reduce<PageState>((current, id) => {
           const next = applySectionDeletion(current.sections, current.removed, id);
-          return { sections: next.sections, removed: next.removedSystemSections };
+          return { ...current, sections: next.sections, removed: next.removedSystemSections };
         }, state),
       );
     },
