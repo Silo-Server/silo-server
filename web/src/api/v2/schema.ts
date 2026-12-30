@@ -44068,6 +44068,10 @@ export interface components {
       available: boolean;
       /** Format: int64 */
       digest_hour: number;
+      /** @description Discord only: whether beginNotificationDiscordLink can start a link. When absent, use available */
+      link_available?: boolean;
+      /** @description Discord only: whether a linked account can still change its mode or unlink, also while available is false because credentials are missing. modes and digest_hour are filled whenever this is true. When absent, use available */
+      manage_available?: boolean;
       modes: string[];
     };
     NotificationCapabilities: {

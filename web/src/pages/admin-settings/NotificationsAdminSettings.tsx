@@ -137,6 +137,8 @@ const KEYS = [
   ...SERVER_CHANNELS_ADVANCED_KEYS,
   ...MAIL_STATUS_KEYS,
   ...DISCORD_APP_KEYS,
+  // Read, not edited: linking a Discord account needs it.
+  "server.public_url",
 ];
 
 const DEFAULT_PUSH_RELAY_URL = "https://push.siloserver.org";
@@ -921,10 +923,17 @@ export default function NotificationsAdminSettings() {
   // next to the delivery settings it gates. "Configured" mirrors the server's
   // own rule (DiscordConfigured): client id, client secret, AND bot token —
   // a partial save (say, only the bot token) must not read as connected.
-  const discordAppConfigured =
+  const discordOAuthConfigured =
     form.getValue("discord.client_id").trim() !== "" &&
-    form.sensitiveConfigured.includes("discord.client_secret") &&
-    form.sensitiveConfigured.includes("discord.bot_token");
+    form.sensitiveConfigured.includes("discord.client_secret");
+  const discordBotConfigured = form.sensitiveConfigured.includes("discord.bot_token");
+  const discordAppConfigured = discordOAuthConfigured && discordBotConfigured;
+  // The bot token alone keeps messages going to accounts already linked.
+  // Linking another one also needs the OAuth credentials and the public URL
+  // Discord redirects back to (DiscordLinkHandler.linkOrigin).
+  const discordPublicUrlSet = form.getValue("server.public_url").trim() !== "";
+  const discordLinkingBlocked =
+    discordBotConfigured && !(discordOAuthConfigured && discordPublicUrlSet);
 
   const failingServerChannels = (serverChannels ?? []).filter(
     (channel) =>
@@ -1119,7 +1128,11 @@ export default function NotificationsAdminSettings() {
             enabled={discordOn}
             onEnabledChange={setToggle("notifications.discord_enabled")}
             chips={
-              discordAppConfigured ? (
+              discordLinkingBlocked ? (
+                <Chip tone={discordOn ? "warning" : "neutral"}>
+                  {t("web.admin.settings.notifications.discord.linkingUnavailable")}
+                </Chip>
+              ) : discordAppConfigured ? (
                 <Chip tone="positive">
                   {t("web.admin.settings.notifications.discord.appConnected")}
                 </Chip>
@@ -1130,6 +1143,26 @@ export default function NotificationsAdminSettings() {
               )
             }
           >
+            {discordLinkingBlocked && (
+              <div className="py-3.5">
+                <SettingFieldStatus tone={discordOn ? "warn" : "muted"}>
+                  <span>
+                    {!discordOAuthConfigured
+                      ? t("web.admin.settings.notifications.discord.linkingNeedsOAuth")
+                      : t("web.admin.settings.notifications.discord.linkingNeedsPublicUrl", {
+                          link: (chunks) => (
+                            <Link
+                              to="/admin/settings/general"
+                              className="text-foreground font-medium underline underline-offset-2"
+                            >
+                              {chunks}
+                            </Link>
+                          ),
+                        })}
+                  </span>
+                </SettingFieldStatus>
+              </div>
+            )}
             <DiscordAppCredentials
               key={notificationScope(captureProfileRequestContext())}
               savedClientId={form.getValue("discord.client_id")}

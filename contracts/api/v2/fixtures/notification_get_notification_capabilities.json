@@ -1,5 +1,5 @@
 {
-  "revision": "bede6e530885ec6a66678b630e15686a9ccebfa6a8bedda8cfefec92afb203e0",
+  "revision": "1b2fcc4d08f199a84f446c9b2d774a4cdf73e6c2798b5322f733a62127cdee15",
   "state": "available",
   "allowed": true,
   "in_app": {
@@ -35,7 +35,9 @@
   "discord": {
     "available": false,
     "modes": [],
-    "digest_hour": 0
+    "digest_hour": 0,
+    "link_available": false,
+    "manage_available": false
   },
   "series": {
     "available": true,

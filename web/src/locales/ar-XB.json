@@ -81582,6 +81582,38 @@
       "value": "\u200F\u202ECouldn’t copy the invite link. Use “Invite bot to server” to open it directly.\u202C"
     }
   ],
+  "web.admin.settings.notifications.discord.linkingNeedsOAuth": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPeople can’t link Discord until you add the client ID and client secret. Accounts already linked aren’t affected.\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.discord.linkingNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPeople can’t link Discord until you set your server’s public URL in \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202EGeneral settings\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Accounts already linked aren’t affected.\u202C"
+    }
+  ],
+  "web.admin.settings.notifications.discord.linkingUnavailable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELinking unavailable\u202C"
+    }
+  ],
   "web.admin.settings.notifications.discord.mustBeInServer": [
     {
       "type": 0,
@@ -182394,6 +182426,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ESwitch to the primary profile to manage Discord notifications for this account.\u202C"
+    }
+  ],
+  "web.settings.notifications.discord.relinkUnavailable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIf you unlink, you can’t link again until an admin finishes setting up Discord.\u202C"
     }
   ],
   "web.settings.notifications.discord.title": [

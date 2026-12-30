@@ -84198,6 +84198,38 @@
       "value": "⟦Çöûļđñ’ţ çöþý ţĥé îñṽîţé ļîñķ. Ûšé “Îñṽîţé ƀöţ ţö šéŕṽéŕ” ţö öþéñ îţ đîŕéçţļý.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.notifications.discord.linkingNeedsOAuth": [
+    {
+      "type": 0,
+      "value": "⟦Þéöþļé çåñ’ţ ļîñķ Đîšçöŕđ ûñţîļ ýöû åđđ ţĥé çļîéñţ ÎĐ åñđ çļîéñţ šéçŕéţ. Åççöûñţš åļŕéåđý ļîñķéđ åŕéñ’ţ åƒƒéçţéđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.discord.linkingNeedsPublicUrl": [
+    {
+      "type": 0,
+      "value": "⟦Þéöþļé çåñ’ţ ļîñķ Đîšçöŕđ ûñţîļ ýöû šéţ ýöûŕ šéŕṽéŕ’š þûƀļîç ÛŔĻ îñ "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Ĝéñéŕåļ šéţţîñĝš"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ". Åççöûñţš åļŕéåđý ļîñķéđ åŕéñ’ţ åƒƒéçţéđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.settings.notifications.discord.linkingUnavailable": [
+    {
+      "type": 0,
+      "value": "⟦Ļîñķîñĝ ûñåṽåîļåƀļé~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.notifications.discord.mustBeInServer": [
     {
       "type": 0,
@@ -188726,6 +188758,12 @@
     {
       "type": 0,
       "value": "⟦Šŵîţçĥ ţö ţĥé þŕîɱåŕý þŕöƒîļé ţö ɱåñåĝé Đîšçöŕđ ñöţîƒîçåţîöñš ƒöŕ ţĥîš åççöûñţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.notifications.discord.relinkUnavailable": [
+    {
+      "type": 0,
+      "value": "⟦Îƒ ýöû ûñļîñķ, ýöû çåñ’ţ ļîñķ åĝåîñ ûñţîļ åñ åđɱîñ ƒîñîšĥéš šéţţîñĝ ûþ Đîšçöŕđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.settings.notifications.discord.title": [

@@ -357,6 +357,20 @@ wiring fails closed. Refusals are `403 permission_denied` or
 `profile_verification_required`; storage errors remain `500`. The web shows
 Discord settings as read-only unless the selected profile is primary.
 
+The `discord` object of `GET /capabilities` separates linking from delivery:
+
+| Field | True when |
+| --- | --- |
+| `available` | Discord is on and the client ID, client secret and bot token are all stored |
+| `link_available` | `available`, and the server's public URL is set. Link initiation uses the same rule and otherwise answers `409` |
+| `manage_available` | Discord is on. `modes` and `digest_hour` are filled |
+
+Delivery to accounts already linked needs only the switch and the bot token, so
+it continues without the client ID, client secret or public URL. Clients keep the
+mode and unlink controls for a linked account while `manage_available` is true,
+and offer linking only while `link_available` is true. An older server sends
+neither field; use `available` for both. The `email` object never has them.
+
 Delivery remains account-wide. The public callback and the existing consent-state
 lifetime are unchanged; this admission rule does not cancel previously issued state.
 

@@ -60,6 +60,9 @@ type capabilityAccountChannel struct {
 	// allowance); DigestHour tells the UI when daily digests go out.
 	Modes      []string `json:"modes"`
 	DigestHour int      `json:"digest_hour"`
+	// ManageAvailable is set only for Discord: a linked account may still
+	// change or end delivery while Available is false.
+	ManageAvailable bool `json:"manage_available,omitempty"`
 }
 
 type capabilityWebPush struct {
@@ -120,7 +123,7 @@ func (h *NotificationsHandler) NotificationCapabilities(ctx context.Context) Not
 		}
 	}
 	discordCap := capabilityAccountChannel{Modes: []string{}}
-	if h.system.DiscordAvailable(ctx) {
+	if h.system.DiscordManageable(ctx) {
 		modes := []string{notifications.ChannelModeDailyDigest}
 		if h.system.Settings.DiscordAllowPerEpisode(ctx) {
 			modes = append(modes,
@@ -128,9 +131,10 @@ func (h *NotificationsHandler) NotificationCapabilities(ctx context.Context) Not
 				notifications.ChannelModePerEpisodeAndDigest)
 		}
 		discordCap = capabilityAccountChannel{
-			Available:  true,
-			Modes:      modes,
-			DigestHour: h.system.Settings.DiscordDigestHour(ctx),
+			Available:       h.system.DiscordAvailable(ctx),
+			Modes:           modes,
+			DigestHour:      h.system.Settings.DiscordDigestHour(ctx),
+			ManageAvailable: true,
 		}
 	}
 	applePush := capabilityPush{Available: false, Provider: "off", SupportedModes: []string{"in_app_only"}}

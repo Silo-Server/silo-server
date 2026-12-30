@@ -422,7 +422,11 @@ function DiscordSection() {
   const capability = useNotificationCapability();
   const discordCap = capability.data?.discord;
   const available = discordCap?.available ?? false;
-  const { data: prefs, isLoading } = useDiscordNotificationPreferences(available);
+  // An older server sends neither field; `available` then decides both.
+  const canLink = discordCap?.link_available ?? available;
+  const canKeepManaging = discordCap?.manage_available ?? available;
+  const { data: prefs, isLoading } = useDiscordNotificationPreferences(canLink || canKeepManaging);
+  const linked = prefs?.linked ?? false;
   const updatePrefs = useUpdateDiscordNotificationPreferences();
   const linkInit = useDiscordLinkInit();
   const unlink = useUnlinkDiscord();
@@ -449,7 +453,9 @@ function DiscordSection() {
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams, queryClient, t]);
 
-  if (!available) {
+  // Without a way to link, only an account that is already linked has anything
+  // to do here: change how it gets messages, or unlink.
+  if (!canLink && !(canKeepManaging && linked)) {
     return null;
   }
 
@@ -461,7 +467,6 @@ function DiscordSection() {
     );
   }
 
-  const linked = prefs?.linked ?? false;
   const mode = prefs?.mode ?? "off";
   const enabled = mode !== "off";
   const allowPerEpisode = discordCap?.modes.includes("per_episode") ?? false;
@@ -554,6 +559,11 @@ function DiscordSection() {
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>{prefs.link_failure}</span>
             </div>
+          )}
+          {canManage && !canLink && (
+            <p className="text-muted-foreground text-xs">
+              {t("web.settings.notifications.discord.relinkUnavailable")}
+            </p>
           )}
         </>
       )}

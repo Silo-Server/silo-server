@@ -223,6 +223,9 @@ func registerNotificationInbox(reg *Registry) {
 		}
 		body := notificationCapabilitiesOf(svc.NotificationCapabilities(ctx))
 		body.BatchRead = true
+		if links := reg.deps.NotificationDiscordLinks; links != nil {
+			body.Discord.LinkAvailable = new(links.NotificationDiscordLinkAvailable(ctx))
+		}
 		body.Series.Available = reg.deps.PersonalLists != nil
 		body.Series.Mute = body.Series.Available
 		body.Series.BulkMute = body.Series.Available
@@ -539,6 +542,10 @@ type NotificationAccountChannelCapability struct {
 	Available  bool     `json:"available"`
 	Modes      []string `json:"modes"`
 	DigestHour int      `json:"digest_hour"`
+	// Pointers keep false on the wire: a client reads a missing field as an
+	// older server and falls back to Available.
+	LinkAvailable   *bool `json:"link_available,omitempty" doc:"Discord only: whether beginNotificationDiscordLink can start a link. When absent, use available"`
+	ManageAvailable *bool `json:"manage_available,omitempty" doc:"Discord only: whether a linked account can still change its mode or unlink, also while available is false because credentials are missing. modes and digest_hour are filled whenever this is true. When absent, use available"`
 }
 
 func notificationCapabilitiesOf(v handlers.NotificationCapabilitiesView) NotificationCapabilities {
@@ -549,7 +556,7 @@ func notificationCapabilitiesOf(v handlers.NotificationCapabilitiesView) Notific
 		WebPush:     NotificationWebPushCapability{Available: v.WebPush.Available, PublicKey: v.WebPush.PublicKey},
 		Webhooks:    NotificationWebhookCapability{Available: v.Webhooks.Available, MaxPerProfile: v.Webhooks.MaxPerProfile, SupportedTypes: NonNil(v.Webhooks.SupportedTypes)},
 		Email:       NotificationAccountChannelCapability{Available: v.Email.Available, Modes: NonNil(v.Email.Modes), DigestHour: v.Email.DigestHour},
-		Discord:     NotificationAccountChannelCapability{Available: v.Discord.Available, Modes: NonNil(v.Discord.Modes), DigestHour: v.Discord.DigestHour},
+		Discord:     NotificationAccountChannelCapability{Available: v.Discord.Available, Modes: NonNil(v.Discord.Modes), DigestHour: v.Discord.DigestHour, LinkAvailable: new(false), ManageAvailable: new(v.Discord.ManageAvailable)},
 	}
 }
 func (c NotificationCapabilities) capabilityState() string {
