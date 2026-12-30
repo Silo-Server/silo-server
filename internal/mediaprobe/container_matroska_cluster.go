@@ -8,8 +8,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/matroska"
 )
 
-// A nil tailBuf limits the opening pass to the packets FFprobe describes the
-// tracks from.
+// A nil tailBuf limits the opening pass to finding the first samples.
 // The indexed pass checks block framing and reads each payload it encounters.
 func (f *mkvProbeFile) readCluster(ctx context.Context, body byteSpan, cues []mkvCue, needFirst bool, tailBuf []byte) bool {
 	var clock int64 = -1
@@ -50,7 +49,7 @@ func (f *mkvProbeFile) readCluster(ctx context.Context, body byteSpan, cues []mk
 				}
 				cues = cues[1:]
 			}
-			if tailBuf == nil && f.openingRead() {
+			if tailBuf == nil && f.allMediaTracksHaveFirst() {
 				return true
 			}
 		case matroska.IDCRC32:
@@ -64,6 +63,15 @@ func (f *mkvProbeFile) readCluster(ctx context.Context, body byteSpan, cues []mk
 		at = element.end
 	}
 	return len(cues) == 0 && clock >= 0
+}
+
+func (f *mkvProbeFile) allMediaTracksHaveFirst() bool {
+	for _, t := range f.tracks {
+		if t.entry.Type != matroska.TrackTypeSubtitle && t.first.end == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 type mkvBlockGroup struct {
@@ -160,8 +168,9 @@ func (f *mkvProbeFile) readBlock(ctx context.Context, group mkvBlockGroup, clock
 		// FFmpeg subtracts CodecDelay rounded to the stream's time base.
 		delay := int64(math.Round(float64(t.entry.CodecDelay) / (f.tickSeconds * 1e9)))
 		ts := float64(pts-delay) * f.tickSeconds
-		if needFirst {
-			f.readOpening(t, firstSpan, payload, ts, float64(group.duration)*f.tickSeconds)
+		if needFirst && t.first.end == 0 {
+			t.first = firstSpan
+			t.start = ts
 		}
 		if tailBuf != nil {
 			if !payload.readInto(ctx, f.r, tailBuf) {

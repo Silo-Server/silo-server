@@ -75,9 +75,8 @@ func hevcSPS(data []byte, profile, level uint64) (videoConfig, bool) {
 	}
 	b.bits(1)                // sub_layer_ordering_info_present_flag, only layer zero exists
 	bufferMinusOne := b.ue() // sps_max_dec_pic_buffering_minus1
-	reorder := b.ue()        // sps_max_num_reorder_pics
-	for range 7 {
-		b.ue() // latency and coding/transform block sizes
+	for range 8 {
+		b.ue() // remaining layer ordering and coding/transform block sizes
 	}
 	scalingList := b.bits(1) == 1
 	if scalingList && b.bits(1) == 1 {
@@ -109,7 +108,7 @@ func hevcSPS(data []byte, profile, level uint64) (videoConfig, bool) {
 	if depth == 2 {
 		s.PixFmt, s.BitsPerRawSample = "yuv420p10le", "10"
 	}
-	v := videoConfig{width: w, height: h, stream: s, reorder: int(min(reorder, 16))}
+	v := videoConfig{width: w, height: h, stream: s}
 	if b.bits(1) == 1 && !readHEVCVideoSignal(&b, &v) {
 		return videoConfig{}, false
 	}

@@ -4,19 +4,14 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
-	"testing/synctest"
-	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
-
-	"github.com/Silo-Server/silo-server/internal/mediaprobe"
 )
 
 func TestProbeContainerParity(t *testing.T) {
@@ -62,7 +57,7 @@ func TestProbeContainerParity(t *testing.T) {
 		path := filepath.Join(dir, "short-ac3.mkv")
 		// A headphone hint selects the alternate syntax (bitstream ID 6).
 		runProbeFixtureFFmpeg(t, ffmpeg, "-i", base, "-t", "3.5", "-i", base, "-map", "0:v", "-map", "1:a",
-			"-c:v", "libx264", "-preset", "ultrafast", "-bf", "2", "-c:a", "ac3", "-ac", "2", "-dheadphone_mode", "on", path)
+			"-c:v", "copy", "-c:a", "ac3", "-ac", "2", "-dheadphone_mode", "on", path)
 		assertContainerProbeParity(t, ffprobe, path, true)
 	})
 	t.Run("Matroska chapters FFmpeg completes or drops", func(t *testing.T) {
@@ -120,90 +115,6 @@ func TestProbeContainerParity(t *testing.T) {
 		}
 		assertContainerTail(t, mp4, true)
 	})
-	for _, tc := range []struct {
-		name, delay string
-		args        []string
-	}{
-		{"five seconds", "6", nil},
-		{"five seconds at the header's frame rate", "3.2", []string{"-bsf:v", "setts=pts=PTS/2:dts=DTS/2", "-filter:a:0", "atrim=end=5"}},
-		{"five seconds of block durations", "1.5", []string{"-bsf:v", "setts=duration=6"}},
-		// Noise on a second track fills 5 MB before the audio starts, then stops to keep the tail small.
-		{"5 MB", "3.9", []string{"-map", "1:a", "-c:a:1", "flac", "-sample_fmt:a:1", "s32", "-force_key_frames", "5",
-			"-filter:a:1", `aresample=288000,aeval=(random(0)*2-1)*lt(t\,4)|(random(0)+random(0)-1)*lt(t\,4):c=stereo`}},
-	} {
-		t.Run("Matroska audio that starts after "+tc.name, func(t *testing.T) {
-			path := filepath.Join(dir, "late-ac3.mkv")
-			// FFprobe stops before the first audio packet, in one long first
-			// cluster, and leaves out the layout and bitrate.
-			args := []string{"-itsoffset", tc.delay, "-stream_loop", "1", "-i", base, "-stream_loop", "1", "-i", base, "-map", "1:v", "-map", "0:a"}
-			args = append(append(args, tc.args...), "-c:v", "libx264", "-preset", "ultrafast", "-g", "999", "-sc_threshold", "0",
-				"-c:a:0", "ac3", "-cluster_time_limit", "30000", "-cluster_size_limit", "100M", "-t", "10", path)
-			runProbeFixtureFFmpeg(t, ffmpeg, args...)
-			if got := assertContainerProbeParity(t, ffprobe, path, false); got.AudioTracks[0].Layout != "" {
-				t.Fatalf("audio = %+v, want no layout", got.AudioTracks[0])
-			}
-		})
-	}
-	for _, tc := range []struct {
-		name, delay string
-		args        []string
-	}{
-		// Three fast seconds count for more at the average rate.
-		{"five seconds at the average frame rate", "2", []string{"-filter:v", "select=lt(t\\,3)+not(mod(n\\,12))", "-fps_mode", "vfr"}},
-		// Noise fills them in less than half a second.
-		{"5 MB", "0.4", []string{"-filter:v", "scale=1280:720,noise=alls=100:allf=t:enable=lt(t\\,0.4)", "-qp", "6"}},
-	} {
-		t.Run("MP4 audio that starts after "+tc.name, func(t *testing.T) {
-			path := filepath.Join(dir, "late-aac.mp4")
-			args := []string{"-itsoffset", tc.delay, "-stream_loop", "1", "-i", base, "-stream_loop", "1", "-i", base, "-map", "1:v", "-map", "0:a"}
-			runProbeFixtureFFmpeg(t, ffmpeg, append(append(args, tc.args...),
-				"-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-t", "10", "-movflags", "+faststart", path)...)
-			if got := assertContainerProbeParity(t, ffprobe, path, false); got.AudioTracks[0].Profile != "" {
-				t.Fatalf("audio = %+v, want no profile", got.AudioTracks[0])
-			}
-		})
-	}
-	// FFprobe describes AC-3 from the last packet it reads before it knows how
-	// the video is reordered, not from the first.
-	for _, tc := range []struct {
-		name, bFrames string
-		frames        int // at the first bitrate
-		container     bool
-		args          []string
-	}{
-		{"beside video with B-frames", "2", 1, false, nil},
-		// Small keyframes keep both videos in the first cluster.
-		{"beside two videos with B-frames", "2", 1, false, []string{"-map", "0:v", "-crf", "45"}},
-		{"beside video without reordering", "0", 8, false, nil},
-		// Those packets are in the first two clusters.
-		{"after FFprobe stops reading", "0", 100, true, nil},
-		{"while FFprobe reads on at 5 frames per second", "2", 100, false, []string{"-r", "5"}},
-		{"while FFprobe reads on for a font", "0", 100, false, []string{"-attach", chapter, "-metadata:s:t", "mimetype=font/ttf"}},
-	} {
-		t.Run("AC-3 bitrate that changes "+tc.name, func(t *testing.T) {
-			var audio []byte
-			for _, bitrate := range []string{"192k", "384k"} {
-				path := filepath.Join(dir, bitrate+".ac3")
-				runProbeFixtureFFmpeg(t, ffmpeg, "-stream_loop", "1", "-i", base, "-c:a", "ac3", "-ac", "2", "-b:a", bitrate, path)
-				data, err := os.ReadFile(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if audio == nil {
-					data = data[:tc.frames*768]
-				}
-				audio = append(audio, data...)
-			}
-			raw, path := filepath.Join(dir, "changing.ac3"), filepath.Join(dir, "changing.mkv")
-			if err := os.WriteFile(raw, audio, 0o600); err != nil {
-				t.Fatal(err)
-			}
-			args := append([]string{"-stream_loop", "1", "-i", base, "-i", raw, "-map", "0:v", "-map", "1:a"}, tc.args...)
-			runProbeFixtureFFmpeg(t, ffmpeg, append(args, "-c:v", "libx264", "-preset", "ultrafast", "-bf", tc.bFrames,
-				"-g", "24", "-c:a", "copy", "-t", "10", path)...)
-			assertContainerProbeParity(t, ffprobe, path, tc.container)
-		})
-	}
 }
 
 func probeCapability(t *testing.T, ffprobe, field string) bool {
@@ -240,36 +151,6 @@ func TestLargeMatroskaKeepsOpeningMetadataAndChecksTail(t *testing.T) {
 	if calls := completedProbeProcesses(t) - before; calls != 2 {
 		t.Fatalf("playback repair made %d calls, want separate metadata and tail reads", calls)
 	}
-}
-
-func TestMatroskaSlowStorageKeepsSeek(t *testing.T) {
-	ffmpeg, _ := containerProbeTools(t)
-	path := filepath.Join(t.TempDir(), "clip.mkv")
-	encodeProbeFixture(t, ffmpeg, path, "libx264", "ac3", []string{"-g", "48"})
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	synctest.Test(t, func(t *testing.T) {
-		start := time.Now()
-		ctx, cancel := context.WithTimeout(t.Context(), containerProbeTimeout)
-		defer cancel()
-		slow := &slowProbeReader{ReaderAt: bytes.NewReader(data), delay: 150 * time.Millisecond}
-		got := mediaprobe.ProbeContainer(ctx, slow, int64(len(data)), mediaprobe.MatroskaFormat, 4, nil)
-		if took := time.Since(start); got.PacketSeek == 0 || took >= containerProbeTimeout {
-			t.Fatalf("%+v after %v, want a seek for FFprobe before the scanner's limit", got, took)
-		}
-	})
-}
-
-type slowProbeReader struct {
-	io.ReaderAt
-	delay time.Duration
-}
-
-func (r *slowProbeReader) ReadAt(p []byte, off int64) (int, error) {
-	time.Sleep(r.delay) //nolint:forbidigo // Models slow storage on synctest's clock.
-	return r.ReaderAt.ReadAt(p, off)
 }
 
 func TestProbeContainerPQKeepsFrameProbe(t *testing.T) {

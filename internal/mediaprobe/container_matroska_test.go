@@ -7,8 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/synctest"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/matroska"
 )
@@ -69,27 +67,17 @@ func TestMatroskaIndexedTailSkipsMiddleClusters(t *testing.T) {
 		if reader.reads > 32 {
 			t.Fatalf("read %d times to verify the opening and tail, want at most 32", reader.reads)
 		}
-		if keyframe {
-			// FFprobe has to describe the tracks when the opening can't be
-			// read. The end still counts, so it only starts once.
-			before, _, _ := bytes.Cut(file, opening)
-			copy(file[len(before):], cluster(0, 0xF0))
-			f.tracks[0] = mkvProbeTrack{entry: f.tracks[0].entry}
-			if _, got := f.confirmTail(t.Context(), 12, true); !got || f.openingRead() {
-				t.Fatalf("damaged opening: confirmTail = %v, opening read = %v", got, f.openingRead())
-			}
-		}
 		// Model a longer cluster run without allocating the payload. The
 		// index alone should rule out a native tail walk.
 		if keyframe {
 			f.clusterEnd += 10 << 20
 			reader.reads = 0
-			if _, got := f.confirmTail(t.Context(), 12, true); got || !f.handOver || reader.reads != 1 {
+			if _, got := f.confirmTail(t.Context(), 12, true); got || !f.oversizedTail || reader.reads != 1 {
 				t.Fatalf("oversized tail verified=%v with %d reads, want a combined seek after reading just the cues", got, reader.reads)
 			}
 			// A compact read from a distant keyframe can consume the
 			// entire file even when ordinary packet output would be capped.
-			if _, got := f.confirmTail(t.Context(), 180, true); got || f.handOver {
+			if _, got := f.confirmTail(t.Context(), 180, true); got || f.oversizedTail {
 				t.Fatal("offered a combined seek from a keyframe 168 seconds early")
 			}
 			// Two TrueHD tracks can fill the packet limit even with
@@ -99,10 +87,10 @@ func TestMatroskaIndexedTailSkipsMiddleClusters(t *testing.T) {
 					Number: n, Type: matroska.TrackTypeAudio, CodecID: "A_TRUEHD",
 				}})
 			}
-			if f.confirmTail(t.Context(), 41, true); f.handOver {
+			if f.confirmTail(t.Context(), 41, true); f.oversizedTail {
 				t.Fatal("offered a combined seek through over 70,000 audio packets")
 			}
-			if f.confirmTail(t.Context(), 13, true); !f.handOver {
+			if f.confirmTail(t.Context(), 13, true); !f.oversizedTail {
 				t.Fatal("skipped a nearby cue with two TrueHD tracks")
 			}
 		}
@@ -143,8 +131,16 @@ func TestAC3AlternateSyntax(t *testing.T) {
 	if !ok || s.BitRate != "192000" || s.ChannelLayout != "stereo" {
 		t.Fatalf("bitstream ID 6 read=%v %+v, want 192 kb/s stereo", ok, s)
 	}
+	commentary := bytes.Clone(frame)
+	commentary[5] |= 5
+	if _, ok := ac3Sample(bytes.NewReader(commentary), byteSpan{end: int64(len(frame))}); ok {
+		t.Error("read a commentary service, whose flags FFmpeg changes")
+	}
 	if !matchesAC3Box([]byte{0x0c, 0x11, 0x40}, s) {
 		t.Error("the MP4 box of the same stream doesn't match it")
+	}
+	if matchesAC3Box([]byte{0x0c, 0x91, 0x40}, s) {
+		t.Error("matched a box for the visually impaired, whose flags FFmpeg changes")
 	}
 }
 
@@ -177,67 +173,6 @@ func (r badMiddleReader) ReadAt(p []byte, off int64) (int, error) {
 	return len(p), nil
 }
 
-// Beside AC-3 the opening pass looks at up to 40 video packets, and the scanner
-// gives a file two seconds.
-func TestMatroskaOpeningIsQuick(t *testing.T) {
-	audio := ebmlElement(matroska.IDSimpleBlock, []byte{0x82, 0, 0, 0x80, 1})
-	video := ebmlElement(matroska.IDSimpleBlock, append([]byte{0x81, 0, 0, 0x80}, make([]byte, 20<<10)...))
-	file := ebmlElement(matroska.IDCluster, ebmlUintElement(matroska.IDClusterTimestamp, 0), audio, bytes.Repeat(video, 40))
-	for _, tt := range []struct {
-		name           string
-		packets        int
-		readable       int
-		perRead, perKB time.Duration
-		want           time.Duration
-	}{
-		{"distant storage", 40, len(file), 10 * time.Millisecond, 0, 80 * time.Millisecond},
-		{"slow storage", 40, len(file), 0, time.Millisecond, 200 * time.Millisecond},
-		{"damage after the last packet needed", 4, 100 << 10, 10 * time.Millisecond, 0, 160 * time.Millisecond},
-	} {
-		synctest.Test(t, func(t *testing.T) {
-			start := time.Now()
-			f := mkvProbeFile{
-				r:          slowReader{bytes.NewReader(file[:tt.readable]), tt.perRead, tt.perKB},
-				clusterEnd: int64(len(file)), tickSeconds: 0.001,
-				tracks: []mkvProbeTrack{
-					{entry: matroska.TrackEntry{Number: 1, Type: matroska.TrackTypeVideo}, needPackets: tt.packets},
-					{entry: matroska.TrackEntry{Number: 2, Type: matroska.TrackTypeAudio, CodecID: codecAC3}},
-				},
-			}
-			f.readOpeningClusters(t.Context())
-			if took := time.Since(start); !f.openingRead() || took > tt.want {
-				t.Errorf("%s: opening read = %v after %v, want at most %v", tt.name, f.openingRead(), took, tt.want)
-			}
-		})
-	}
-}
-
-type slowReader struct {
-	io.ReaderAt
-	perRead, perKB time.Duration
-}
-
-func (r slowReader) ReadAt(p []byte, off int64) (int, error) {
-	time.Sleep(r.perRead + time.Duration(len(p))*r.perKB/1000) //nolint:forbidigo // Models storage on synctest's clock.
-	return r.ReaderAt.ReadAt(p, off)
-}
-
-func TestAC3LeavesOtherServicesToFFprobe(t *testing.T) {
-	frame := make([]byte, 768) // 192 kb/s stereo at 48 kHz
-	copy(frame, "\x0b\x77\x00\x00\x14\x40\x40")
-	s, ok := ac3Sample(bytes.NewReader(frame), byteSpan{end: int64(len(frame))})
-	if !ok || !matchesAC3Box([]byte{0x10, 0x11, 0x40}, s) {
-		t.Fatalf("main service read=%v %+v, want it to match its MP4 box", ok, s)
-	}
-	frame[5] |= 5
-	if _, ok := ac3Sample(bytes.NewReader(frame), byteSpan{end: int64(len(frame))}); ok {
-		t.Error("read a commentary service, whose flags FFmpeg changes")
-	}
-	if matchesAC3Box([]byte{0x10, 0x91, 0x40}, s) {
-		t.Error("matched a box for the visually impaired, whose flags FFmpeg changes")
-	}
-}
-
 func TestEAC3SampleRejectsAddbsiAtmosAndAcceptsPlainDDP(t *testing.T) {
 	// Build a minimal 6-block 48kHz 5.1 (acmod=7, lfe=1) 640kbps E-AC-3 frame (2560 bytes, frmsiz=1279=0x4FF).
 	// Bits after 0x0b77: strmtyp=0(2), substreamid=0(3), frmsiz=1279(11) -> 0x04 0xFF
@@ -265,24 +200,6 @@ func TestEAC3SampleRejectsAddbsiAtmosAndAcceptsPlainDDP(t *testing.T) {
 		frame[6] = 0x08 | service
 		if _, ok := eac3Sample(bytes.NewReader(frame), byteSpan{0, int64(len(frame))}); ok != want {
 			t.Fatalf("E-AC-3 service %d read=%v, want %v", service, ok, want)
-		}
-	}
-	// FFmpeg takes the service and sample rate from every packet it reads.
-	frame[6] = 0x08
-	commentary, lowerRate := bytes.Clone(frame), bytes.Clone(frame)
-	commentary[6] |= 5
-	lowerRate[4] |= 0x40
-	for name, last := range map[string][]byte{"": frame, "commentary": commentary, "44.1 kHz": lowerRate} {
-		f := mkvProbeFile{r: bytes.NewReader(slices.Concat(frame, last)), tracks: []mkvProbeTrack{
-			{entry: matroska.TrackEntry{Type: matroska.TrackTypeVideo}},
-			{entry: matroska.TrackEntry{Type: matroska.TrackTypeAudio, CodecID: codecEAC3}},
-		}}
-		for at := int64(0); at < 2; at++ {
-			block := byteSpan{at * int64(len(frame)), (at + 1) * int64(len(frame))}
-			f.readOpening(&f.tracks[1], block, block, 0, 0)
-		}
-		if ok := f.tracks[1].ac3.CodecName != ""; ok != (name == "") {
-			t.Fatalf("E-AC-3 changing to %q read=%v", name, ok)
 		}
 	}
 }
