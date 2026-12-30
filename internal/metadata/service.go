@@ -643,6 +643,7 @@ type MetadataService struct {
 
 	dedupLocks         keyedDedupLocks
 	onDemandRefresh    keyedRefreshSet
+	lastMatchStart     atomic.Int64 // Unix nanoseconds; see Matching
 	seriesWorkMu       sync.Mutex
 	seriesWork         map[string]*seriesEpisodeWork
 	providerRPCSemOnce sync.Once
@@ -886,6 +887,20 @@ func (s *MetadataService) InvalidateChainCache() {
 	s.chainCacheMu.Unlock()
 }
 
+// matchingWindow is how long after the start of a match Matching still counts
+// the server as matching. It covers the gaps between titles and most slow
+// ones, and it lets go of a match that hangs, such as on a dead network share.
+const matchingWindow = time.Minute
+
+// Matching reports whether this server is working through its match queues: an
+// initial match, or a rerun of one, started within matchingWindow. The
+// plugins' request limits are per server, so background work that would take
+// requests from its own matching can wait. Refreshes don't count, and neither
+// does a scan's retry of titles that stayed unmatched.
+func (s *MetadataService) Matching() bool {
+	return time.Since(time.Unix(0, s.lastMatchStart.Load())) < matchingWindow
+}
+
 // Process runs the unified metadata pipeline with per-level chain resolution.
 //
 // When a pass fails after the item was written, Process returns a partial
@@ -896,6 +911,9 @@ func (s *MetadataService) InvalidateChainCache() {
 func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*ProcessResult, error) {
 	if s != nil && s.hooks.process != nil {
 		return s.hooks.process(ctx, req)
+	}
+	if req.Mode == ModeInitialMatch {
+		s.lastMatchStart.Store(time.Now().UnixNano())
 	}
 	// The passes below share one catalog search provider lookup.
 	ctx = catalog.WithSearchIndexProviderMemo(ctx)
