@@ -2495,13 +2495,14 @@ func sameSubtitleIndexV3(source, target *models.MediaFile, index int) int {
 		return -1
 	}
 	want := from[index]
-	switch lang.PrimaryLanguage(want.language) {
-	case "", "mis", "mul", "zxx":
+	if singleLanguageV3(want.language) == "" {
 		return -1
 	}
+	// Rows scanned before tags were normalized can still hold "eng" for "en".
+	language := lang.CompatibleTag(want.language)
 	alike := func(tracks []subtitleTraitV3) (variant, titled []int) {
 		for i, got := range tracks {
-			if !strings.EqualFold(got.language, want.language) || got.forced != want.forced || got.hearingImpaired != want.hearingImpaired {
+			if lang.CompatibleTag(got.language) != language || got.forced != want.forced || got.hearingImpaired != want.hearingImpaired {
 				continue
 			}
 			variant = append(variant, i)
@@ -2673,12 +2674,24 @@ func (p planningV3) cannotReplaceConversion(file *models.MediaFile, position *fl
 	return p.sameTracksAs != nil && position != nil && *position > 0 && *position >= float64(file.Duration)
 }
 
+// singleLanguageV3 is the primary language of tag, or "" when tag doesn't name
+// one language, so two tracks with it can differ: an unknown or uncoded
+// language, several languages, or none.
+func singleLanguageV3(tag string) string {
+	switch base := lang.PrimaryLanguage(tag); base {
+	case "mis", "mul", "zxx":
+		return ""
+	default:
+		return base
+	}
+}
+
 // languageTagsAgreeV3 matches a bare tag to any region of its language, but not
-// one region to another: en is en-US, es-419 isn't es-ES. An unknown language
-// matches nothing.
+// one region to another: en is en-US, es-419 isn't es-ES. A tag that doesn't
+// name one language matches nothing.
 func languageTagsAgreeV3(a, b string) bool {
 	a, b = lang.CompatibleTag(a), lang.CompatibleTag(b)
-	base := lang.PrimaryLanguage(a)
+	base := singleLanguageV3(a)
 	return base != "" && base == lang.PrimaryLanguage(b) && (a == b || a == base || b == base)
 }
 
@@ -3118,15 +3131,17 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 			return withNativeDeliveryFeaturesV3(headerAuthenticatedMediaV3(p.req.ClientFeatures), p.req)
 		},
 		func(p startPassV3) bool { return p.storeErr })
+	// A pass that failed to read the store planned nothing, so it can't rule
+	// out the direct version.
+	if pass.storeErr {
+		return playback.DecisionResponseV3{}, dependencyUnavailableErrorV3("Playback state is temporarily unavailable")
+	}
 	if replacedConversion != nil && pass.replacedConversion == nil {
 		if err := r.Context().Err(); err != nil {
 			return playback.DecisionResponseV3{}, err
 		}
 		retry.replacedConversion = replacedConversion
 		return playback.DecisionResponseV3{}, errPreferredDirectVersionUnavailableV3
-	}
-	if pass.storeErr {
-		return playback.DecisionResponseV3{}, dependencyUnavailableErrorV3("Playback state is temporarily unavailable")
 	}
 	req, effectiveFile, audioIndex, planning := pass.req, pass.file, pass.audioIndex, pass.planning
 	// The retry pins only this start. Preserve the viewer's choice for later replans.

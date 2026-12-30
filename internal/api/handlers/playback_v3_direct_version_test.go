@@ -109,6 +109,12 @@ func TestPlanStartV3PrefersDirectVersionKeepingTracks(t *testing.T) {
 		{name: "audio languages unknown", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.source.AudioTracks[0].Language, v.sibling.AudioTracks[0].Language = "", ""
 		}},
+		{name: "audio in multiple languages", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
+			v.source.AudioTracks[0].Language, v.sibling.AudioTracks[0].Language = "mul", "mul"
+		}},
+		{name: "selected subtitle's language stored as an older code", change: func(_ *playback.StartRequestV3, v versionPairV3) {
+			v.sibling.ExternalSubtitles[0].Language = "en"
+		}},
 		{name: "only audio description on the sibling", want: playback.PlayTranscode, change: func(_ *playback.StartRequestV3, v versionPairV3) {
 			v.sibling.AudioTracks[0].Title = "English Audio Description"
 		}},

@@ -9,15 +9,20 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/nodepool/nodepooltest"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
@@ -64,6 +69,83 @@ func TestStartPlaybackV2StopEndsStartWhoseRouteIsRefused(t *testing.T) {
 	}
 	if live := sessions.GetUserSessions(1); len(live) != 0 {
 		t.Fatalf("%d sessions live after the stop", len(live))
+	}
+}
+
+// A requested file within the budget can still need its video converted. When
+// that conversion is refused too, a lower version that plays is tried.
+func TestStartPlaybackV2TriesLowerVersionWhenRequestedFileFitsBudget(t *testing.T) {
+	source, direct := videoConversionVersionsV3(t)
+	source.Bitrate, source.VideoTracks[0].Bitrate, source.VideoTracks[0].Level = 7_000, 7_000, 51
+	lower := lowerAlternateFileV3(direct)
+	lower.ID, lower.Bitrate, lower.VideoTracks[0].Bitrate = 85, 5_000, 5_000
+	lower.Resolution, lower.VideoTracks[0].Width, lower.VideoTracks[0].Height = "720p", 1280, 720
+	lower.FilePath = writePlaybackTestMediaFile(t, "lower.mp4")
+	_, req := videoConversionStartV3(t, source)
+	req.ClientFeatures = append(req.ClientFeatures, playback.FeatureHeaderAuthenticatedMediaV3, playback.FeatureAuthorizedMediaOriginsV3)
+	req.BandwidthCapKbps = new(10_000)
+	grants := &failingGrantStoreV3{paths: []string{direct.FilePath}}
+	handler := proxyGrantVersionHandlerV3(t, grants, source, direct, lower)
+	sessions := handler.sessionMgr.(*playback.SessionManager)
+	sessions.SetLimitProvider(func(context.Context, int) (playback.SessionLimits, error) {
+		return playback.SessionLimits{MaxStreams: 2, MaxTranscodes: 1}, nil
+	})
+	if _, err := sessions.StartSession(1, "profile-1", 999, playback.PlayTranscode, false); err != nil {
+		t.Fatal(err)
+	}
+	started, err := handler.StartPlaybackV2(newAuthorizedPlaybackContext(), PlaybackCaller{UserID: 1, ProfileID: "profile-1", InstallationID: serviceInstallation}, req)
+	dropStartedSessionV3(t, handler, started)
+	if grants.fails != 1 {
+		t.Fatalf("%d grants failed, want one for file %d", grants.fails, direct.ID)
+	}
+	if err != nil || started.PlaybackPlan == nil {
+		t.Fatalf("start failed: %v, terminal %+v", err, started.Terminal)
+	}
+	if plan := started.PlaybackPlan; plan.EffectiveMediaFileID != lower.ID || plan.Delivery != playback.DeliveryOriginalHTTPV3 {
+		t.Fatalf("played file %d by %s, want file %d by %s", plan.EffectiveMediaFileID, plan.Delivery, lower.ID, playback.DeliveryOriginalHTTPV3)
+	}
+}
+
+// failProxyReadingV3 fails the first read of a connection other than the
+// client's direct one, which is the proxy's.
+type failProxyReadingV3 struct{ failed atomic.Bool }
+
+func (f *failProxyReadingV3) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	if !strings.Contains(data.SQL, "SELECT connection_key, probe_kbps") || slices.Contains(data.Args, any(versionDirectConnectionKeyV3)) ||
+		!f.failed.CompareAndSwap(false, true) {
+		return ctx
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	return canceled
+}
+
+func (*failProxyReadingV3) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+// A failed read of the proxy's connection says nothing about the direct
+// version, so the start reports it instead of converting the requested file.
+func TestStartPlaybackV2ReportsFailedProxyReadingDB(t *testing.T) {
+	source, sibling := videoConversionVersionsV3(t)
+	_, req := videoConversionStartV3(t, source)
+	handler := proxyGrantVersionHandlerV3(t, &recordingRecipeCardStoreV3{}, source, sibling)
+	ctx, caller := prepareVersionProxyStartV3(t, handler, &req)
+	poolConfig := connectionTestPool(t).Config()
+	reading := &failProxyReadingV3{}
+	poolConfig.ConnConfig.Tracer = reading
+	pool, err := pgxpool.NewWithConfig(t.Context(), poolConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	handler.Connections = &connectionstore.Store{Pool: pool}
+	started, err := handler.StartPlaybackV2(ctx, caller, req)
+	dropStartedSessionV3(t, handler, started)
+	if !reading.failed.Load() {
+		t.Fatal("the start never read the proxy's connection")
+	}
+	var refused *PlaybackOperationError
+	if !errors.As(err, &refused) || refused.Status != http.StatusServiceUnavailable {
+		t.Fatalf("got plan %+v, terminal %+v, error %v; want status %d", started.PlaybackPlan, started.Terminal, err, http.StatusServiceUnavailable)
 	}
 }
 

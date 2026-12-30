@@ -335,7 +335,9 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 	}
 	source := playback.SourceDescriptorFromFileV3(base, audio)
 	unknownVideoRate := source.BitrateKbps <= 0 && source.VideoCodec != ""
-	if !unknownVideoRate && source.BitrateKbps <= budget {
+	// Once the conversion of base was refused, fitting the budget no longer
+	// makes base playable.
+	if !p.lastResort && !unknownVideoRate && source.BitrateKbps <= budget {
 		return base, req, audio
 	}
 	filter := requestAccessFilter(r)

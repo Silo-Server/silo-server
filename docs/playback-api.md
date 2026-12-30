@@ -844,18 +844,20 @@ the conversion. It must fit the bandwidth budget, keep the selected audio track
 and subtitle, and offer every audio language the requested version does. It must
 also have subtitles in the selected audio's language, forced ones included, where
 the requested version does; subtitles in other languages can be missing. The
-selected subtitle needs a single known language. The match uses its language,
-flags and descriptive title, including descriptors in sidecar names. If that
-leaves any doubt or the sibling's transport is unavailable, the server tries
-the requested version's conversion with its selected tracks. A separate proxy
+selected subtitle and each of the requested version's audio tracks need a single
+known language. The subtitle match uses its language, flags and descriptive
+title, including descriptors in sidecar names. If that leaves any doubt or the
+sibling's transport is unavailable, the server tries the requested version's
+conversion with its selected tracks. A separate proxy
 connection budget can pick another sibling that meets the same checks and fits
 the proxy's capacity. If none does and the conversion needs that proxy, a lower
 version within the budget that keeps the same tracks is used before converting.
-If the conversion is refused too, a lower version within the budget can still
-play, by a route that hasn't failed. It keeps the selected subtitle, and any
-audio track the viewer picked or saved. Another audio language is used only when
-the server chose the track and nothing else plays. The response identifies the
-chosen version in `effective_media_file_id`.
+If the conversion is refused too, another version within the budget can still
+play, by a route that hasn't failed, even when the requested version fits the
+budget. It keeps the selected subtitle, and any audio track the viewer picked or
+saved. Another audio language is used only when the server chose the track and
+nothing else plays. The response identifies the chosen version in
+`effective_media_file_id`.
 
 The optional start field `origin` says what the play came from: `library`, or
 `tv` for a play a client started from a TV channel after `POST

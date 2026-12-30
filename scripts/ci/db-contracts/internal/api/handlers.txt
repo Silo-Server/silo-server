@@ -8,6 +8,7 @@
 ./internal/api/handlers TestStartPlaybackV2KeepsTracksWhenConversionUsesProxyDB
 ./internal/api/handlers TestStartPlaybackV2OrdersVersionsAfterFailuresDB
 ./internal/api/handlers TestStartPlaybackV2RechecksDirectVersionOnProxyDB
+./internal/api/handlers TestStartPlaybackV2ReportsFailedProxyReadingDB
 
 # A removed title must not come back in progress because History kept it.
 ./internal/api/handlers TestProgressListOmitsRemovedTitlesDB
