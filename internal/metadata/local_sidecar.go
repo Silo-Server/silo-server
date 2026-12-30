@@ -828,6 +828,13 @@ func (s *MetadataService) checkLocalItemSidecarsWithSources(
 		// baseline replaces it under the item's lock, so concurrent checks
 		// store one, and the scheduled check stores it too.
 		return s.reapplyChangedLocalItem(ctx, item, sources, record)
+	case record.Fingerprint == emptySidecarFingerprint && previous.FolderDigest == matchedBeforeDigest:
+		// Most films of a library that comes back have no files of their own.
+		// They need no lock, only the certainty that none is still out of view.
+		if saved, err := s.localSidecars.FoldersSaved(ctx, folderID, item.ContentID); err != nil || !saved {
+			return record, localReapplyNone, cmp.Or(err, errLocalSidecarBusy)
+		}
+		return record, localReapplyNone, nil
 	case previous.Fingerprint == record.Fingerprint && previous.FolderDigest != matchedBeforeDigest:
 		record.ProviderIDs = previous.ProviderIDs
 		return record, localReapplyNone, nil
@@ -949,7 +956,9 @@ func (s *MetadataService) reapplyChangedLocalItem(
 
 // recheckJoinedMovie makes the next check look at a matched movie's local files,
 // because a version joined it in a library without leaving a record of a match
-// there. wrote tells whether the version's match changed the movie.
+// there. wrote tells whether the version's match changed the movie. In a library
+// in another language than the movie's, the mark only keeps an NFO that comes
+// into view from passing for an edit: its text is not the movie's.
 func (s *MetadataService) recheckJoinedMovie(ctx context.Context, folderID int, contentID string, wrote bool) error {
 	if s.localSidecars == nil {
 		return nil
@@ -957,7 +966,18 @@ func (s *MetadataService) recheckJoinedMovie(ctx context.Context, folderID int, 
 	if ok, err := s.libraryHasLocalSidecarProviders(ctx, folderID); err != nil || !ok {
 		return err
 	}
-	return s.localSidecars.RecheckJoinedMovie(ctx, folderID, contentID, wrote)
+	item, err := s.itemRepo.GetByID(ctx, contentID)
+	if err != nil {
+		return err
+	}
+	library, err := s.localItemLanguage(ctx, &models.MediaItem{}, folderID)
+	if err != nil {
+		return err
+	}
+	if language := strings.TrimSpace(item.DefaultMetadataLanguage); language != "" && !strings.EqualFold(language, library) {
+		return s.localSidecars.RecheckJoinedMovie(ctx, folderID, contentID, false, false)
+	}
+	return s.localSidecars.RecheckJoinedMovie(ctx, folderID, contentID, wrote, true)
 }
 
 // textFromElsewhere reports whether a matched item's text can come from

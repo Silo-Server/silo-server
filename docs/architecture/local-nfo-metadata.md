@@ -995,7 +995,8 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   or an admin chose it with Identify, the NFO fills only empty fields while
   local artwork still applies; after that check the mark is gone and a later
   edit counts as an edit again. A film found by its folder's ID tag instead of a
-  match gets the same marked record. An already matched series gets none, since a
+  match gets the same marked record, unless the library's metadata language is
+  another than the film's. An already matched series gets none, since a
   show record without records for its seasons and episodes would make the
   check apply their files as well. If
   the initial file check or the lookup of declared IDs fails, the match

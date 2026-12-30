@@ -64,7 +64,7 @@ type localSidecarStore interface {
 	Get(ctx context.Context, folderID int, targetType string, contentIDs []string) (map[string]localSidecarRecord, error)
 	Upsert(ctx context.Context, records []localSidecarRecord) error
 	AdvanceFolderDigest(ctx context.Context, folderID int, contentID, fingerprint, digest string) error
-	RecheckJoinedMovie(ctx context.Context, folderID int, contentID string, wrote bool) error
+	RecheckJoinedMovie(ctx context.Context, folderID int, contentID string, wrote, addRecord bool) error
 	FoldersSaved(ctx context.Context, folderID int, contentID string) (bool, error)
 	SeriesChildren(ctx context.Context, seriesID string) (map[int]string, map[episodeResultKey]string, error)
 	LockItem(ctx context.Context, contentID string) (unlock func(), locked bool, err error)
@@ -394,10 +394,11 @@ func recheckJoinedMovie(ctx context.Context, db interface {
 }
 
 // RecheckJoinedMovie is recheckJoinedMovie for a version whose match, if it had
-// one, stored no record. A movie the library has no record of, such as one that
-// came back with it and was found by its folder's tag, gets a marked one.
-func (r *LocalSidecarRepository) RecheckJoinedMovie(ctx context.Context, folderID int, contentID string, wrote bool) error {
-	if err := recheckJoinedMovie(ctx, r.pool, folderID, contentID, wrote); err != nil {
+// one, stored no record. With addRecord, a movie the library has no record of,
+// such as one that came back with it and was found by its folder's tag, gets a
+// marked one.
+func (r *LocalSidecarRepository) RecheckJoinedMovie(ctx context.Context, folderID int, contentID string, wrote, addRecord bool) error {
+	if err := recheckJoinedMovie(ctx, r.pool, folderID, contentID, wrote); err != nil || !addRecord {
 		return err
 	}
 	return r.Upsert(ctx, []localSidecarRecord{{

@@ -176,7 +176,7 @@ func (f *fakeLocalSidecarStore) FoldersSaved(context.Context, int, string) (bool
 	return true, nil
 }
 
-func (f *fakeLocalSidecarStore) RecheckJoinedMovie(_ context.Context, folderID int, contentID string, _ bool) error {
+func (f *fakeLocalSidecarStore) RecheckJoinedMovie(_ context.Context, folderID int, contentID string, _, _ bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	key := localSidecarRecordKey(folderID, RefreshTargetItem, contentID)
