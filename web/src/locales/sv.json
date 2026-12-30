@@ -181012,6 +181012,44 @@
       "value": "AI-funktioner"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Körs kl. 04:00 i serverns tidszon, sparar 7 kopior och säkerhetskopierar före uppgraderingar."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo säkerhetskopierar databasen och uppladdade bilder, avatarer och undertexter, men inte dina mediefiler. Ändra schemat senare under Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att läsa in serverns inställningar för säkerhetskopiering."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Använder bucketen "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Håll din server säkerhetskopierad"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -181064,6 +181102,12 @@
       "value": "Det gick inte att läsa in serverns inställningar."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Ange en fullständig adress, till exempel http://192.168.1.20:8080, utan sökväg."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -181091,7 +181135,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "För att nå iOS- och Android-apparna skickar Silo en förfrågan via Silo-projektets push-relä och sedan via Apple eller Google. Reläet tar aldrig emot titlar, meddelandetext eller namn. Appen hämtar innehållet från din egen server."
+      "value": "Använder tjänsten Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -181103,7 +181147,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Vill du tillåta aviseringar på telefon och surfplatta?"
+      "value": "Aktivera pushaviseringar"
     }
   ],
   "web.setup.choices.reload": [
@@ -181554,10 +181598,40 @@
       "value": "Dina bibliotek"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Titlar och bilder"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Vilka leverantörer Silo frågar, i vilken ordning och om filer som sparats bredvid dina media ska läsas."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Nytt bibliotek"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Kan inte bevaka ändringar"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Förhandsvisningar och identifiering av delar att hoppa över"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Kapitelminiatyrer, förhandsvisningar vid spolning och identifiering av delar att hoppa över. Detta körs på processorn i bakgrunden."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -181624,6 +181698,12 @@
     {
       "type": 0,
       "value": "Lägg till dina medier"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Bevakar ändringar"
     }
   ],
   "web.setup.media.addFailed": [
@@ -181730,6 +181810,18 @@
     {
       "type": 0,
       "value": "Ingen mediemapp hittades"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Andra språk"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Reservspråk när en titel saknas och extra språk att spara vid den första genomsökningen."
     }
   ],
   "web.setup.media.overlaps": [
@@ -182284,6 +182376,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Säkerhetskopior"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -182476,6 +182574,24 @@
     {
       "type": 0,
       "value": "Letar efter dina titlar…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Konfigurera Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Låt Sonarr, Radarr och andra appar meddela Silo när nya filer kommer in"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Bekräfta din nyckel för säkerhetskopiering"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -183296,6 +183412,168 @@
     {
       "type": 0,
       "value": "Lämna tomt för att behålla det sparade användarnamnet."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Kontrollerar om Silo kan bevaka de här mapparna…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo uppdaterar biblioteket inom några sekunder när filer läggs till, döps om eller tas bort."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo kan inte bevaka "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Den nattliga genomsökningen hittar ändå nya filer. Om du vill att de ska hittas snabbare kan du konfigurera Autoscan efter installationen, så att Sonarr, Radarr och andra appar meddelar Silo när filer kommer in."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Servern har nått sin gräns för bevakade mappar, så Silo kan inte bevaka "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ligger på en nätverksenhet ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ") som inte meddelar Silo om ändringar, så Silo kan inte bevaka den."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Det har gått en minut och Silo har inte sett någon ändring i "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Bara den nattliga genomsökningen, Autoscan eller ”Genomsök nu” hittar nya filer."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Den här servern låter Silo bevaka de här mapparna. Testa för att vara säker på att ändringarna kommer fram."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Bevaka ändringar"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Testa bevakning"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Testa igen"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Alla ändringar direkt i den mappen räknas. Silo väntar i en minut och uppdaterar här så snart en ändring syns."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo kunde inte köra testet."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Skapa en ny mapp i "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ligger på en poolad eller delad enhet ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Ändringar som görs utanför den här monteringen kanske inte når Silo, så testa för att vara säker."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo såg ändringen i "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", så bevakningen fungerar. Om du skapade en testmapp kan du radera den nu."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

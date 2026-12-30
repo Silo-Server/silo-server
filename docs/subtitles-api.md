@@ -17,7 +17,7 @@ authentication replay because the provider may already have processed the search
 Both operations require the acting administrator. The POST test is declared
 demo-restricted, but demo mode refuses only non-admin accounts, so it never
 blocks an administrator.
-The web settings and setup wizard use these typed inspection operations and save
+The web settings use these typed inspection operations and save
 through the guarded `PUT` described under
 [Guarded provider configuration transport](#guarded-provider-configuration-transport);
 a save applies only on the server that handled it. No native provider-administration

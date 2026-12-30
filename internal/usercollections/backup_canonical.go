@@ -14,7 +14,8 @@ import (
 // An imported collection's sort and sync source are decoded into their
 // types and stored as the editors encode them, never as the document's
 // bytes: a field either type lacks is refused, and so is a list URL its
-// editor would not store.
+// editor would not store. A sort that names no field selects none, so it is
+// stored as {} whatever else it holds.
 
 // maxSourceText bounds each text field of an imported sync source, as the
 // collection's source URL is bounded.
@@ -52,6 +53,17 @@ func canonicalSort(raw json.RawMessage) (json.RawMessage, error) {
 	if emptyJSON(raw) {
 		return json.RawMessage("{}"), nil
 	}
+	// The editor keeps a configuration that names no field as it was sent,
+	// so only one with a field is held to the members this type has.
+	var own struct {
+		Field string `json:"field"`
+	}
+	if err := json.Unmarshal(raw, &own); err != nil {
+		return nil, fmt.Errorf("its sort is %w", errDefinition)
+	}
+	if strings.TrimSpace(own.Field) == "" {
+		return json.RawMessage("{}"), nil
+	}
 	var cfg struct {
 		Field string `json:"field"`
 		Order string `json:"order"`
@@ -59,9 +71,6 @@ func canonicalSort(raw json.RawMessage) (json.RawMessage, error) {
 	}
 	if err := decodeStrictly(raw, &cfg); err != nil {
 		return nil, fmt.Errorf("its sort is %w", errDefinition)
-	}
-	if strings.TrimSpace(cfg.Field) == "" {
-		return json.RawMessage("{}"), nil
 	}
 	qs, ok := catalog.NormalizeCollectionSort(cfg.Field, cfg.Order, true)
 	encoded, err := catalog.EncodeCollectionDefaultSort(qs, ok)
