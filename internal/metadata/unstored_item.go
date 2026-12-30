@@ -1,11 +1,13 @@
 package metadata
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
+	"path/filepath"
 	"slices"
 	"sync"
 	"time"
@@ -78,7 +80,11 @@ func (w *MatchWorker) withNewMovieIDs(ctx context.Context, jobs []models.MovieMa
 	}
 	var files []*models.MediaFile
 	for _, job := range jobs {
-		if job.File != nil && job.File.ContentID == "" && w.matchFolderConfig(ctx, job.File.MediaFolderID, folders).movies {
+		if job.File == nil || job.File.ContentID != "" {
+			continue
+		}
+		folder := w.matchFolderConfig(ctx, job.File.MediaFolderID, folders)
+		if folder.movies && !taggedMovieFile(job.File, folder.paths) {
 			files = append(files, job.File)
 		}
 	}
@@ -97,6 +103,13 @@ func (w *MatchWorker) withNewMovieIDs(ctx context.Context, jobs []models.MovieMa
 		return ctx
 	}
 	return context.WithValue(ctx, newMovieIDsKey{}, unused)
+}
+
+// taggedMovieFile reports whether the file or its folder names a provider ID.
+// Its movie is stored under that ID, so there is nothing to check.
+func taggedMovieFile(file *models.MediaFile, libraryRoots []string) bool {
+	folder := cmp.Or(file.ObservedRootPath, filepath.Dir(file.FilePath))
+	return trustedStructuredIDsForSkeleton(file.FilePath, folder, file.CanonicalRootPath, nil, libraryRoots...) != nil
 }
 
 type newMovieChecksKey struct{}
