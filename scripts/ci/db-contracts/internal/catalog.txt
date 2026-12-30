@@ -1,5 +1,7 @@
 # A question about the story reads every episode shown before the playing one, from every season, with specials and unlisted rows included and no episode that no library holds.
 ./internal/catalog TestEarlierSeriesEpisodes
+# A person's filter lists and author search must count only titles the viewer can see.
+./internal/catalog TestCatalogPeopleFacetsDB
 # Removing the last file or library must leave playback history with a title.
 ./internal/catalog TestCleanupKeepsPlaybackTitlesDB
 # Restoring an episode can deadlock a file edit or leave the episode in the wrong sort order.

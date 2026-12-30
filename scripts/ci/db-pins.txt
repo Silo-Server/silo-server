@@ -67,6 +67,7 @@
 # PostgreSQL search: stored documents preserve ranking and cursor tuples;
 # sparse first pages reuse one FTS probe, and trigger work stays bounded.
 ./internal/catalog TestSearchUsesCustomPlansPostgres
+./internal/catalog TestMixedSearchFirstPageDB
 ./internal/catalog TestSearchCursorPostgres
 ./internal/catalog TestEpisodeSearchPostgresAndDocumentSource
 
@@ -85,6 +86,9 @@
 # A page of series reads the profile's progress by each series' key range and
 # matches the per-episode rollup, unanchored episode IDs included.
 ./internal/userstore/pgstore TestSeriesWatchCountsReadsProgressByKeyRangeDB
+
+# A short page should not read a profile's entire progress list.
+./internal/userstore/pgstore TestProgressPageReadBudgetDB
 
 # Home Recently Added TV: a window groups the arrivals near its cutoff, not each
 # active show's whole history, and still matches the full query.
