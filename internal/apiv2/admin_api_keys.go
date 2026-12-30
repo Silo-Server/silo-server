@@ -111,6 +111,9 @@ func adminAPIKeyTag(ctx context.Context, id, revision int64) EntityTag {
 	return RenderETag("admin-api-keys/"+strconv.Itoa(claimsFrom(ctx).UserID)+"/"+profileFrom(ctx), strconv.FormatInt(id, 10), revision)
 }
 func adminAPIKeyProblem(ctx context.Context, err error) *Problem {
+	if p := freshStepProblem(err); p != nil {
+		return p
+	}
 	if conflict, ok := errors.AsType[*auth.APIKeyRevisionConflict](err); ok && conflict.Current != nil {
 		return NewProblem(TypePreconditionFailed, "The API key changed; reload before saving.").WithHeader("ETag", adminAPIKeyTag(ctx, conflict.Current.ID, conflict.Current.Revision).String())
 	}

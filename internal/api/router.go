@@ -3072,6 +3072,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 				ServerID:        identity.ServerID,
 				RevokeSession:   authService.Logout,
 				Users:           userRepo,
+				CheckLinking:    authService.CheckIdentityLinking,
 				ProviderLogout:  authService.ProviderLogoutURL,
 				KnownOrigins:    deps.overlayOrigins(),
 			})
@@ -3288,6 +3289,11 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if secondFactors != nil {
 			authHandler.SetSecondFactors(secondFactors)
 			v2deps.SecondFactors = secondFactors
+			resets := &handlers.SecondFactorResetHandler{Factors: secondFactors, Users: userRepo, Brand: deps.EmailBrand}
+			if settingsRepo != nil {
+				resets.Mail, resets.Settings = mail.NewSMTPSender(settingsRepo), settingsRepo
+			}
+			v2deps.SecondFactorResets = resets
 		}
 		v2deps.PluginLaunch = authHandler
 	}

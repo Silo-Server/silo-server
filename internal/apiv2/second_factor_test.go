@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/auth"
 )
 
@@ -20,7 +21,8 @@ type fakeSecondFactors struct {
 	err        error
 	calls      []string
 	change     auth.SecondFactorChange
-	confirmed  [2]string
+	confirmed  auth.TOTPConfirmation
+	verified   auth.SecondFactorAnswer
 	codes      []string
 }
 
@@ -39,9 +41,14 @@ func (f *fakeSecondFactors) BeginTOTP(_ context.Context, in auth.SecondFactorCha
 	return auth.TOTPEnrollment{ID: "setup", Secret: "KEY", URI: "otpauth://totp/x", ExpiresAt: fixtureSecondFactorAt}, f.err
 }
 
-func (f *fakeSecondFactors) ConfirmTOTP(_ context.Context, claims *auth.Claims, acting auth.ActingProfile, id, code string) ([]string, error) {
-	f.calls, f.change, f.confirmed = append(f.calls, "confirm"), auth.SecondFactorChange{Claims: claims, Acting: acting}, [2]string{id, code}
-	return f.codes, f.err
+func (f *fakeSecondFactors) ConfirmTOTP(_ context.Context, claims *auth.Claims, acting auth.ActingProfile, in auth.TOTPConfirmation) (auth.ConfirmedTOTP, error) {
+	f.calls, f.change, f.confirmed = append(f.calls, "confirm"), auth.SecondFactorChange{Claims: claims, Acting: acting}, in
+	return auth.ConfirmedTOTP{RecoveryCodes: f.codes, SignInsEnded: len(f.codes) > 0}, f.err
+}
+
+func (f *fakeSecondFactors) Verify(_ context.Context, claims *auth.Claims, answer auth.SecondFactorAnswer) (auth.SecondFactorVerification, error) {
+	f.calls, f.change, f.verified = append(f.calls, "verify"), auth.SecondFactorChange{Claims: claims}, answer
+	return auth.SecondFactorVerification{At: fixtureSecondFactorAt, FreshUntil: fixtureSecondFactorAt.Add(auth.SecondFactorFreshness)}, f.err
 }
 
 func (f *fakeSecondFactors) RemoveTOTP(_ context.Context, in auth.SecondFactorChange) error {
@@ -127,6 +134,7 @@ func TestAccountSecondFactorProblems(t *testing.T) {
 	deps.SecondFactors = factors
 	h := newTestHandler(t, deps)
 	begin, confirm, remove := secondFactorRoutes[1], secondFactorRoutes[2], secondFactorRoutes[3]
+	const verify = secondFactorPath + "/verify"
 	for _, tc := range []struct {
 		name     string
 		path     string
@@ -145,6 +153,9 @@ func TestAccountSecondFactorProblems(t *testing.T) {
 		{"too many codes", remove.path, remove.body, &auth.SecondFactorThrottledError{RetryAfter: time.Minute}, TypeRateLimited, ""},
 		{"too many passwords", remove.path, remove.body, &auth.SignInThrottledError{RetryAfter: time.Minute}, TypeRateLimited, ""},
 		{"profile changed", remove.path, remove.body, auth.ErrActingProfileChanged, TypeProfileVerificationRequired, ""},
+		{"an API key that is not the account's", confirm.path, confirm.body, auth.ErrAPIKeyNotFound, TypeValidationFailed, "body.revoke_api_keys"},
+		{"wrong code again", verify, `{"method":"totp","code":"1"}`, auth.ErrSecondFactorCodeInvalid, TypeValidationFailed, "body.code"},
+		{"nothing to verify", verify, `{"method":"totp","code":"1"}`, auth.ErrSecondFactorNotEnrolled, TypeConflict, ""},
 		{"session ended", remove.path, remove.body, auth.ErrSessionRevoked, TypeSessionExpired, ""},
 		{"unexpected", remove.path, remove.body, errors.New("boom: secret"), TypeInternalError, ""},
 	} {
@@ -182,6 +193,16 @@ func TestAccountSecondFactorProblems(t *testing.T) {
 		{remove.path, `{"current_password":"pw","second_factor":{"method":"totp"}}`},
 		{remove.path, `{"current_password":"pw","second_factor":{"method":"totp","code":"` + strings.Repeat("1", 65) + `"}}`},
 		{confirm.path, `{"enrollment_id":"","code":"1"}`},
+		{confirm.path, `{"enrollment_id":"setup","code":"1","revoke_api_keys":null}`},
+		{confirm.path, `{"enrollment_id":"setup","code":"1","revoke_api_keys":[12]}`},
+		{confirm.path, `{"enrollment_id":"setup","code":"1","revoke_api_keys":["-3"]}`},
+		{confirm.path, `{"enrollment_id":"setup","code":"1","revoke_api_keys":["99999999999999999999"]}`},
+		{verify, `{`},
+		{verify, `null`},
+		{verify, `{"method":"sms","code":"1"}`},
+		{verify, `{"method":"totp"}`},
+		{verify, `{"method":"totp","code":null}`},
+		{verify, `{"method":"totp","code":"` + strings.Repeat("1", 65) + `"}`},
 	} {
 		if rec := do(t, h, http.MethodPost, tc.path, tc.body, mainProfile(memberToken)); rec.Code/100 != 4 {
 			t.Errorf("%s %s: %d", tc.path, tc.body, rec.Code)
@@ -196,6 +217,100 @@ func TestAccountSecondFactorProblems(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"recovery_codes":[]`) {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
+}
+
+// TestVerifySecondFactor pins who may prove the second step again (any
+// profile, unlike changing it) and its answer.
+func TestVerifySecondFactor(t *testing.T) {
+	keys, factors := &fakeAppKeys{enabled: true}, &fakeSecondFactors{}
+	deps := appKeyDeps(keys)
+	deps.SecondFactors = factors
+	h := newTestHandler(t, deps)
+	const path, body = secondFactorPath + "/verify", `{"method":"totp","code":"123456"}`
+	for name, headers := range map[string]map[string]string{
+		"another profile": with(bearer(householdToken), "X-Profile-Id", "p-kid"), "no profile": bearer(memberToken),
+	} {
+		*factors = fakeSecondFactors{}
+		rec := do(t, h, http.MethodPost, path, body, headers)
+		if rec.Code != http.StatusOK || factors.verified.Code != "123456" ||
+			!strings.Contains(rec.Body.String(), `"second_factor_at":"2026-03-01T12:00:00.000Z"`) || !strings.Contains(rec.Body.String(), `"fresh_until":"2026-03-01T12:10:00.000Z"`) {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body.String())
+		}
+	}
+	*factors = fakeSecondFactors{}
+	requireProblem(t, do(t, h, http.MethodPost, path, body, nil), TypeAuthenticationRequired)
+	requireProblem(t, do(t, h, http.MethodPost, path, body, bearer(apiKeyToken)), TypePermissionDenied)
+	requireProblem(t, do(t, h, http.MethodPost, path, body, bearer(impersonatedToken)), TypePermissionDenied)
+	if len(factors.calls) != 0 {
+		t.Fatalf("the service ran for a refused caller: %v", factors.calls)
+	}
+}
+
+// TestFreshStepProblem pins that every mapping a guarded operation answers
+// with asks for the second step, also when a shared handler wrapped it.
+func TestFreshStepProblem(t *testing.T) {
+	stale := &auth.FreshSecondFactorRequiredError{Methods: []auth.SecondFactorMethod{auth.SecondFactorTOTP, auth.SecondFactorRecoveryCode}}
+	mappers := map[string]func(error) error{
+		"service":        func(err error) error { return serviceProblem(err) },
+		"device":         func(err error) error { return deviceProblem(err) },
+		"account":        func(err error) error { return adminAccountError(err) },
+		"app key":        appKeyProblem,
+		"app code":       appCodeIssueProblem,
+		"admin API key":  func(err error) error { return adminAPIKeyProblem(t.Context(), err) },
+		"personal key":   func(err error) error { return personalAPIKeyProblem(t.Context(), err) },
+		"password reset": func(err error) error { return passwordResetProblem(err) },
+		"sign-in link":   signInLinkProblem,
+		"directory link": credentialsLinkProblem,
+		"network link":   networkLinkProblem,
+		"OAuth link":     linkCompletionProblem,
+	}
+	for name, mapper := range mappers {
+		for _, err := range []error{stale, (&handlers.APIError{Status: 500, Code: "internal_error"}).WithCause(stale)} {
+			p, ok := errors.AsType[*Problem](mapper(err))
+			if !ok || p.Status != http.StatusForbidden || !strings.HasSuffix(p.Type, "/"+TypeRecentSecondFactorRequired.ID) ||
+				p.SecondFactor == nil || !slices.Equal(p.SecondFactor.Methods, []string{"totp", "recovery_code"}) {
+				t.Errorf("%s: %+v", name, p)
+			}
+		}
+		if p, ok := errors.AsType[*Problem](mapper(auth.ErrSecondFactorSessionRequired)); !ok || !strings.HasSuffix(p.Type, "/"+TypePermissionDenied.ID) || p.SecondFactor != nil {
+			t.Errorf("%s, no session to prove it in: %+v", name, p)
+		}
+	}
+}
+
+type fakeSecondFactorResets struct {
+	reset []int
+	err   error
+}
+
+func (f *fakeSecondFactorResets) ResetAccountSecondFactor(_ context.Context, id int) error {
+	f.reset = append(f.reset, id)
+	return f.err
+}
+
+// TestResetAdminUserSecondFactor pins who reaches the reset, malformed
+// account ids and its answers.
+func TestResetAdminUserSecondFactor(t *testing.T) {
+	resets := &fakeSecondFactorResets{}
+	deps := pilotDeps(nil, nil)
+	deps.SecondFactorResets = resets
+	h := newTestHandler(t, deps)
+	path := func(id string) string { return "/api/v2/admin/users/" + id + "/second-factor/reset" }
+	requireProblem(t, do(t, h, http.MethodPost, path("2"), "", nil), TypeAuthenticationRequired)
+	requireProblem(t, do(t, h, http.MethodPost, path("2"), "", bearer(memberToken)), TypePermissionDenied)
+	for _, id := range []string{"0", "-1", "x", "1.5", "99999999999999999999", "%00"} {
+		if rec := do(t, h, http.MethodPost, path(id), "", bearer(adminToken)); rec.Code/100 != 4 {
+			t.Errorf("%s: %d", id, rec.Code)
+		}
+	}
+	if len(resets.reset) != 0 {
+		t.Fatalf("a refused request reset %v", resets.reset)
+	}
+	if rec := do(t, h, http.MethodPost, path("2"), "", bearer(adminToken)); rec.Code != http.StatusNoContent || !slices.Equal(resets.reset, []int{2}) {
+		t.Fatalf("%d %s, reset %v", rec.Code, rec.Body.String(), resets.reset)
+	}
+	resets.err = auth.ErrNotFound
+	requireProblem(t, do(t, h, http.MethodPost, path("2"), "", bearer(adminToken)), TypeNotFound)
 }
 
 // TestLoginSecondFactor pins both steps of a login on the wire: what tells

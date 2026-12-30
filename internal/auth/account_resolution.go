@@ -279,6 +279,14 @@ func (r *AccountResolver) resolve(ctx context.Context, tx pgx.Tx, in ResolveInpu
 				return ErrDemoRestricted
 			}
 		}
+		// A browser flow comes back from the provider with no session. It
+		// was started with a fresh second step (OAuthHandler.IssueLinkTicket),
+		// and turning two-step sign-in on ends the flows started before.
+		if requestClaims(ctx) != nil {
+			if err := requireFreshSecondFactor(ctx, tx, user.ID); err != nil {
+				return err
+			}
+		}
 		linked, err := linkIdentityTx(ctx, tx, user, in.InstallationID, identity, true, true)
 		if err != nil {
 			return err
@@ -291,8 +299,8 @@ func (r *AccountResolver) resolve(ctx context.Context, tx pgx.Tx, in ResolveInpu
 
 	// 3. Email auto-match (admin opt-in, verified email only). Only ordinary
 	// accounts match: an email the provider asserts must never hand it the
-	// Owner, an admin or a break-glass account, which an administrator
-	// links explicitly. Any other holder of the email falls through to
+	// Owner, an admin, a break-glass account or one with two-step sign-in,
+	// which an administrator links explicitly. Any other holder of the email falls through to
 	// creation, which refuses with email_in_use.
 	//
 	// Silo never verified the account's email (registration and profile
@@ -427,9 +435,11 @@ func (r *AccountResolver) syncAccessGroup(ctx context.Context, tx pgx.Tx, in Res
 
 // emailMatchCandidateSQL is the SQL test that the users row named by alias
 // is an account email auto-match may link: an ordinary account, never the
-// Owner, an admin or a break-glass account.
+// Owner, an admin, a break-glass account, or one with two-step sign-in, which
+// a matching email must not open.
 func emailMatchCandidateSQL(alias string) string {
-	return alias + `.role = 'user' AND NOT ` + alias + `.is_owner AND NOT ` + alias + `.break_glass`
+	return alias + `.role = 'user' AND NOT ` + alias + `.is_owner AND NOT ` + alias + `.break_glass
+		AND NOT EXISTS (SELECT 1 FROM auth_second_factor_accounts sf WHERE sf.user_id = ` + alias + `.id AND sf.enrolled)`
 }
 
 func lockUser(ctx context.Context, tx rowQuerier, id int) (*models.User, error) {

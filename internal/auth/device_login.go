@@ -776,6 +776,9 @@ func (s *DeviceLoginService) approvingProviderChain(ctx context.Context, tx pgx.
 	if err != nil {
 		return sessionProviderChain{}, err
 	}
+	if err := requireFreshSecondFactor(ctx, tx, approverUserID); err != nil {
+		return sessionProviderChain{}, err
+	}
 	chain, err := sessionProviderChainOf(ctx, tx, claims.SessionID, approverUserID)
 	if err != nil {
 		return sessionProviderChain{}, err

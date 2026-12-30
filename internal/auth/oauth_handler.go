@@ -95,6 +95,9 @@ type OAuthHandlerDeps struct {
 	RevokeSession func(ctx context.Context, sessionID string) error
 	// Users loads the account a link ticket is issued to.
 	Users OAuthUserReader
+	// CheckLinking refuses a linking flow the account's session may not
+	// start or finish now (Service.CheckIdentityLinking); nil checks nothing.
+	CheckLinking func(ctx context.Context, userID int) error
 	// LinkTicketTTL is how long a link ticket may wait for its flow start.
 	LinkTicketTTL time.Duration
 	// ProviderLogout answers the provider end-session URL of an account's
@@ -1087,6 +1090,13 @@ func (h *OAuthHandler) LinkingAvailable() bool {
 	return h != nil && h.deps.LinkTickets != nil && h.deps.PendingLinks != nil && h.deps.Users != nil
 }
 
+func (h *OAuthHandler) checkLinking(ctx context.Context, userID int) error {
+	if h.deps.CheckLinking == nil {
+		return nil
+	}
+	return h.deps.CheckLinking(ctx, userID)
+}
+
 // IssueLinkTicket gives a signed-in account a single-use ticket that starts
 // a linking flow for installationID, after it re-enters its local password.
 // The account must have local password sign-in (a linked or provider-created
@@ -1095,6 +1105,9 @@ func (h *OAuthHandler) LinkingAvailable() bool {
 func (h *OAuthHandler) IssueLinkTicket(ctx context.Context, userID, installationID int, password string) (OAuthLinkTicket, error) {
 	if !h.LinkingAvailable() {
 		return OAuthLinkTicket{}, ErrLinkTicketUnavailable
+	}
+	if err := h.checkLinking(ctx, userID); err != nil {
+		return OAuthLinkTicket{}, err
 	}
 	if _, _, _, err := h.deps.ResolveClient(ctx, installationID); err != nil {
 		if errors.Is(err, ErrUnknownAuthInstallation) {
@@ -1143,6 +1156,9 @@ func (h *OAuthHandler) StartLink(ctx context.Context, userID int, prefix, ticket
 	if !OAuthSignInServed(h.currentHostBaseURL()) {
 		return OAuthStartResult{}, ErrOAuthPublicOriginRequired
 	}
+	if err := h.checkLinking(ctx, userID); err != nil {
+		return OAuthStartResult{}, err
+	}
 	ticket, err := h.consumeLinkTicket(ctx, ticketValue, 0)
 	if err != nil {
 		return OAuthStartResult{}, err
@@ -1182,6 +1198,10 @@ func (h *OAuthHandler) CompleteLink(ctx context.Context, userID int, code, verif
 	code = strings.TrimSpace(code)
 	if code == "" {
 		return ErrOAuthCodeRequired
+	}
+	// Before the code is spent, so it can be sent again after the step.
+	if err := h.checkLinking(ctx, userID); err != nil {
+		return err
 	}
 	link, err := h.deps.PendingLinks.RedeemPendingLink(ctx, code, strings.TrimSpace(verifier), userID)
 	switch {

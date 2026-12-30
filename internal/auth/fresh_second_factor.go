@@ -1,0 +1,188 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/auditmutation"
+)
+
+// SecondFactorFreshness is how long a session's proved second step lets an
+// enrolled account hand out access: API keys, linked sign-ins, device
+// approvals, app codes, and other accounts' credentials.
+const SecondFactorFreshness = 10 * time.Minute
+
+// FreshSecondFactorRequiredError refuses an action of an account with
+// two-step sign-in whose session has not proved the second step within
+// SecondFactorFreshness. SecondFactors.Verify proves it.
+type FreshSecondFactorRequiredError struct{ Methods []SecondFactorMethod }
+
+func (*FreshSecondFactorRequiredError) Error() string {
+	return "this action needs a recent second sign-in step"
+}
+
+// ErrSecondFactorSessionRequired is ErrSessionNotAllowed for a caller that
+// acts for an account with two-step sign-in and can never prove the second
+// step: an API key, an Audiobookshelf sign-in, or an administrator acting as
+// an account.
+var ErrSecondFactorSessionRequired = fmt.Errorf("%w: the account uses two-step sign-in", ErrSessionNotAllowed)
+
+// NeedsSecondFactor reports that RequireFreshSecondFactor refused, for a
+// surface that cannot offer the step and only says so.
+func NeedsSecondFactor(err error) bool {
+	_, stale := errors.AsType[*FreshSecondFactorRequiredError](err)
+	return stale || errors.Is(err, ErrSecondFactorSessionRequired)
+}
+
+type requestClaimsKey struct{}
+
+// WithRequestClaims records who authenticated the request, for
+// RequireFreshSecondFactor. Unlike WithClaims, which a caller passes to one
+// operation on purpose, the authentication middleware sets it on every
+// request.
+func WithRequestClaims(ctx context.Context, claims *Claims) context.Context {
+	return context.WithValue(ctx, requestClaimsKey{}, claims)
+}
+
+func requestClaims(ctx context.Context) *Claims {
+	if claims := ClaimsFromContext(ctx); claims != nil {
+		return claims
+	}
+	claims, _ := ctx.Value(requestClaimsKey{}).(*Claims)
+	return claims
+}
+
+// RequireFreshSecondFactor is the one rule for actions that hand out or
+// change access. An account without two-step sign-in passes. One with it
+// passes only from its own login session, within SecondFactorFreshness of
+// proving the second step there: *FreshSecondFactorRequiredError otherwise,
+// or ErrSecondFactorSessionRequired for a caller that has no such session.
+//
+// The accounts judged are actorID (0: none given), the request's account and,
+// while an administrator acts as an account, that administrator. A request
+// whose claims are not in ctx is judged by actorID and the request's audit
+// record, and has no session to prove the step in, so a path that forgets
+// the claims refuses instead of passing.
+//
+// db is the transaction that makes the change, holding the actor's account
+// row where the path locks it, so turning two-step sign-in on is wholly
+// before or after the check.
+func RequireFreshSecondFactor(ctx context.Context, db pgx.Tx, actorID int) error {
+	return requireFreshSecondFactor(ctx, db, actorID)
+}
+
+func requireFreshSecondFactor(ctx context.Context, db rowQuerier, actorID int) error {
+	claims := requestClaims(ctx)
+	accounts := auditmutation.ActorIDs(ctx)
+	if actorID > 0 {
+		accounts = append(accounts, actorID)
+	}
+	if claims != nil {
+		accounts = append(accounts, claims.UserID)
+		if claims.ImpersonatorUserID != nil {
+			accounts = append(accounts, *claims.ImpersonatorUserID)
+		}
+	}
+	if len(accounts) == 0 {
+		return nil
+	}
+	var enrolled bool
+	if err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM auth_second_factor_accounts WHERE user_id = ANY($1) AND enrolled)`,
+		accounts).Scan(&enrolled); err != nil {
+		return fmt.Errorf("reading whether the account uses two-step sign-in: %w", err)
+	}
+	if !enrolled {
+		return nil
+	}
+	if !claims.IsOwnLoginSession() || (actorID > 0 && claims.UserID != actorID) {
+		return ErrSecondFactorSessionRequired
+	}
+	var fresh bool
+	err := db.QueryRow(ctx, `SELECT COALESCE(second_factor_at > clock_timestamp() - make_interval(secs => $3), false)
+		FROM auth_sessions WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL`,
+		claims.SessionID, claims.UserID, SecondFactorFreshness.Seconds()).Scan(&fresh)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrSessionRevoked
+	}
+	if err != nil {
+		return fmt.Errorf("reading the session's second step: %w", err)
+	}
+	if fresh {
+		return nil
+	}
+	state, err := readSecondFactorState(ctx, db, claims.UserID)
+	if err != nil {
+		return err
+	}
+	return &FreshSecondFactorRequiredError{Methods: state.methods()}
+}
+
+// CheckIdentityLinking refuses starting or finishing a linking flow for the
+// account without a fresh second step (RequireFreshSecondFactor).
+func (s *Service) CheckIdentityLinking(ctx context.Context, userID int) error {
+	return requireFreshSecondFactor(ctx, s.sessions.pool, userID)
+}
+
+// SecondFactorVerification is a second step proved in a session.
+type SecondFactorVerification struct {
+	At         time.Time
+	FreshUntil time.Time
+}
+
+// Verify proves the account's second step in the caller's own login session,
+// for the actions RequireFreshSecondFactor guards. A wrong answer is counted
+// against the account, as at sign-in.
+func (f *SecondFactors) Verify(ctx context.Context, claims *Claims, answer SecondFactorAnswer) (SecondFactorVerification, error) {
+	var out SecondFactorVerification
+	if !claims.IsOwnLoginSession() {
+		return out, NotOwnSessionError(claims)
+	}
+	normalized, shaped := answer.normalize()
+	var (
+		audit   *auditmutation.Entry
+		refusal error
+	)
+	err := pgx.BeginFunc(ctx, f.service.sessions.pool, func(tx pgx.Tx) error {
+		user, err := lockEnabledUser(ctx, tx, claims.UserID)
+		if err != nil {
+			return err
+		}
+		if err := SessionAllows(ctx, tx, claims, ActionApproveDeviceSignIn); err != nil {
+			return err
+		}
+		state, err := readSecondFactorState(ctx, tx, user.ID)
+		if err != nil {
+			return err
+		}
+		if !state.enrolled {
+			return ErrSecondFactorNotEnrolled
+		}
+		if !shaped {
+			return ErrSecondFactorCodeInvalid
+		}
+		accepted, entry, err := f.judge(ctx, tx, user.ID, normalized)
+		if err != nil {
+			return err
+		}
+		if !accepted {
+			refusal = ErrSecondFactorCodeInvalid
+			return nil
+		}
+		audit = entry
+		out.At, err = markSessionStepped(ctx, tx, claims.SessionID)
+		return err
+	})
+	if err != nil {
+		return SecondFactorVerification{}, err
+	}
+	if refusal != nil {
+		return SecondFactorVerification{}, refusal
+	}
+	auditmutation.CommitMutation(ctx, audit)
+	out.FreshUntil = out.At.Add(SecondFactorFreshness)
+	return out, nil
+}

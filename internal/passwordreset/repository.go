@@ -146,6 +146,10 @@ func (r *Repository) Issue(ctx context.Context, userID int, expectedEmail, token
 		return ErrScopedKeyAdmin
 	}
 
+	if err := auth.RequireFreshSecondFactor(ctx, tx, issuer.ID); err != nil {
+		return err
+	}
+
 	var issuedBy *int
 	if issuer.ID > 0 {
 		issuedBy = new(issuer.ID)

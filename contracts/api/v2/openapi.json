@@ -40572,6 +40572,13 @@
             ],
             "type": "string"
           },
+          "second_factor_enrolled": {
+            "description": "Whether the account uses two-step sign-in: a password sign-in asks for a second step. resetAdminUserSecondFactor turns it off",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
           "transcode_allowed": {
             "description": "Override; null inherits",
             "examples": [
@@ -40626,6 +40633,7 @@
           "password_change_required",
           "is_owner",
           "local_password_allowed",
+          "second_factor_enrolled",
           "break_glass",
           "effective_policy",
           "created_at",
@@ -49315,6 +49323,24 @@
             "maxLength": 64,
             "minLength": 1,
             "type": "string"
+          },
+          "revoke_api_keys": {
+            "description": "The caller's own API keys to delete in the same step. API keys keep working after two-step sign-in is turned on, so offer the list",
+            "examples": [
+              [
+                "12"
+              ]
+            ],
+            "items": {
+              "description": "Opaque identifier",
+              "examples": [
+                "1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
           }
         },
         "required": [
@@ -68273,7 +68299,7 @@
           },
           "second_factor": {
             "$ref": "#/components/schemas/SecondFactorChallenge",
-            "description": "What completes the request, on second_factor_required only"
+            "description": "What completes the request, on second_factor_required and recent_second_factor_required only"
           },
           "status": {
             "description": "HTTP status code, equal to the response status",
@@ -73540,7 +73566,7 @@
         "additionalProperties": false,
         "properties": {
           "challenge": {
-            "description": "What completeLoginSecondFactor answers for: secret, single use and valid until expires_at. Absent on the account's own two-step sign-in operations, which are sent again with second_factor",
+            "description": "What completeLoginSecondFactor answers for: secret, single use and valid until expires_at. Absent on the account's own two-step sign-in operations, which are sent again with second_factor, and on recent_second_factor_required, which verifySecondFactor answers",
             "examples": [
               "Zm9yIGRvY3VtZW50YXRpb24gb25seSwgbm90IGEga2V5"
             ],
@@ -73591,6 +73617,30 @@
         },
         "required": [
           "current_password"
+        ],
+        "type": "object"
+      },
+      "SecondFactorVerified": {
+        "additionalProperties": false,
+        "properties": {
+          "fresh_until": {
+            "description": "Until when actions that need a recent second step are allowed in this session",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          },
+          "second_factor_at": {
+            "description": "When this session proved the second step",
+            "format": "date-time",
+            "pattern": "^(?:[1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[2-9])-",
+            "patternDescription": "a non-zero RFC 3339 instant",
+            "type": "string"
+          }
+        },
+        "required": [
+          "second_factor_at",
+          "fresh_until"
         ],
         "type": "object"
       },
@@ -75340,7 +75390,7 @@
         "additionalProperties": false,
         "properties": {
           "code": {
-            "description": "An app code for the account, for the Silo app to redeem (redeemAppCode). A session code: it signs the Silo app in to an existing account, so it is never put in a link. Absent when enrollment or app key sign-in is disabled, in demo mode or for an administrator (see no_code_reason)",
+            "description": "An app code for the account, for the Silo app to redeem (redeemAppCode). A session code: it signs the Silo app in to an existing account, so it is never put in a link. Absent when enrollment or app key sign-in is disabled, in demo mode, for an administrator or for an account with two-step sign-in (see no_code_reason)",
             "examples": [
               "8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA"
             ],
@@ -75362,10 +75412,11 @@
             "type": "boolean"
           },
           "no_code_reason": {
-            "description": "Present when code is absent. Administrators always get administrator. Other accounts get app_keys_off when enrollment or app key sign-in is disabled or the server is in demo mode. Treat an unknown value as no code.",
+            "description": "Present when code is absent. Administrators always get administrator, and an account with two-step sign-in second_factor: it sets a password and signs in with both steps. Other accounts get app_keys_off when enrollment or app key sign-in is disabled or the server is in demo mode. Treat an unknown value as no code.",
             "enum": [
               "app_keys_off",
-              "administrator"
+              "administrator",
+              "second_factor"
             ],
             "examples": [
               "administrator"
@@ -77756,6 +77807,35 @@
         "required": [
           "preset",
           "media_type"
+        ],
+        "type": "object"
+      },
+      "TOTPConfirmed": {
+        "additionalProperties": false,
+        "properties": {
+          "recovery_codes": {
+            "description": "The codes, answered only here. Each signs in once in place of the authenticator app",
+            "examples": [
+              [
+                "J4QK-7M2P-XA9D-3TBN"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sign_ins_ended": {
+            "description": "Whether every other way into the account ended: true for the account's first app, false when it replaced one",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sign_ins_ended",
+          "recovery_codes"
         ],
         "type": "object"
       },
@@ -88877,7 +88957,7 @@
     },
     "/api/v2/account/second-factor/recovery-codes": {
       "post": {
-        "description": "Makes a new set, answered here and never again; the old codes stop working. An account without two-step sign-in is 409 conflict. Audited as user.recovery_codes_regenerated. Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the password_change rate-limit budget. Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.",
+        "description": "Makes a new set, answered here and never again; the old codes stop working. An account without two-step sign-in is 409 conflict. Audited as user.recovery_codes_regenerated. Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget. Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.",
         "operationId": "regenerateRecoveryCodes",
         "parameters": [
           {
@@ -89078,7 +89158,7 @@
     },
     "/api/v2/account/second-factor/totp": {
       "post": {
-        "description": "Proves the password, and the second step when the account already has two-step sign-in, and answers a new key for the authenticator app. Nothing changes until confirmTOTPEnrollment gets a code from it. The setup lasts 10 minutes, belongs to this session, replaces an earlier unconfirmed one, and ends when the password or two-step sign-in changes. While getSecondFactorCapability answers enrollment false this is 409 capability_disabled. Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the password_change rate-limit budget. Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.",
+        "description": "Proves the password, and the second step when the account already has two-step sign-in, and answers a new key for the authenticator app. Nothing changes until confirmTOTPEnrollment gets a code from it. The setup lasts 10 minutes, belongs to this session, replaces an earlier unconfirmed one, and ends when the password or two-step sign-in changes. While getSecondFactorCapability answers enrollment false this is 409 capability_disabled. Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget. Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.",
         "operationId": "beginTOTPEnrollment",
         "parameters": [
           {
@@ -89279,7 +89359,7 @@
     },
     "/api/v2/account/second-factor/totp/confirm": {
       "post": {
-        "description": "Turns the app on once a code from it matches; from then on a password sign-in to the account asks for a second step. The first app also makes the account's recovery codes, answered here and never again. Replacing an app ends the old one, keeps the recovery codes and answers an empty list. It takes no password: beginTOTPEnrollment proved it for this session. A setup that is unknown, expired, another session's or overtaken by a change is 404 not_found, and a wrong code 422 at body.code. Audited as user.second_factor_added. Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the password_change rate-limit budget. Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.",
+        "description": "Turns the app on once a code from it matches; from then on a password sign-in to the account asks for a second step. The first app also makes the account's recovery codes, answered here and never again. Replacing an app ends the old one, keeps the recovery codes and answers an empty list. The first app also ends, in the same step, every other way into the account: login sessions, Jellyfin and Audiobookshelf sign-ins, device sign-ins not collected yet and approvals made in advance, sign-in links, password reset links, app codes and app keys. This session stays signed in, sign_ins_ended is true, and its second step counts as just proved. API keys keep working except those in revoke_api_keys, which are deleted with it; one that is not the caller's is 422 at body.revoke_api_keys and nothing changes. It takes no password: beginTOTPEnrollment proved it for this session. A setup that is unknown, expired, another session's or overtaken by a change is 404 not_found, and a wrong code 422 at body.code. Audited as user.second_factor_added. Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget. Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.",
         "operationId": "confirmTOTPEnrollment",
         "parameters": [
           {
@@ -89320,7 +89400,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RecoveryCodes"
+                  "$ref": "#/components/schemas/TOTPConfirmed"
                 }
               }
             },
@@ -89480,7 +89560,7 @@
     },
     "/api/v2/account/second-factor/totp/remove": {
       "post": {
-        "description": "Deletes the app and the recovery codes; the password alone signs in again. An account without two-step sign-in is 409 conflict. Audited as user.second_factor_removed. Answers 204. Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the password_change rate-limit budget. Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.",
+        "description": "Deletes the app and the recovery codes; the password alone signs in again. An account without two-step sign-in is 409 conflict. Audited as user.second_factor_removed. Answers 204. Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget. Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.",
         "operationId": "removeTOTP",
         "parameters": [
           {
@@ -89669,6 +89749,173 @@
           }
         },
         "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/account/second-factor/verify": {
+      "post": {
+        "description": "An account with two-step sign-in needs a second step proved in the last 10 minutes to create an API key, link or unlink a sign-in, approve a device sign-in, a Quick Connect code or a waiting app device, make an app code, transfer ownership, act as another account, or set or reset another account's credentials. Without one those operations are 403 recent_second_factor_required, whose second_factor member lists the methods: call this and send the request again. A two-step sign-in counts as proved when it completes. Any profile of the account may call it, from the account's own login session only: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. An account without two-step sign-in is 409 conflict and needs no such step. A wrong or already used code is 422 at body.code, and too many are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget. A recovery code used here is spent.",
+        "operationId": "verifySecondFactor",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecondFactorAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecondFactorVerified"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Prove the second step again in this session, for actions that need a recent one.",
+        "tags": [
+          "account"
+        ],
+        "x-silo-class": "authenticated",
+        "x-silo-demo-restricted": true,
+        "x-silo-origin-decisions": {
+          "granted_app": {
+            "verdict": "refused",
+            "reason": "changes how the account signs in, or reads or hands out its other credentials"
+          }
+        },
+        "x-silo-retry-safety": "non_retryable",
         "x-silo-service-backed": true
       }
     },
@@ -216838,9 +217085,171 @@
         "x-silo-service-backed": true
       }
     },
+    "/api/v2/admin/users/{user_id}/second-factor/reset": {
+      "post": {
+        "description": "Removes the account's authenticator app, recovery codes and wrong-code counts, and signs it out everywhere: login sessions, Jellyfin and Audiobookshelf sign-ins, device sign-ins, app keys, app codes, sign-in links and password reset links end with it. The password alone signs in again. Any administrator may reset an ordinary account; only the server Owner may reset another administrator, nobody resets the Owner here, and nobody their own account (403 permission_denied): the server's command line can (silo auth second-factor reset). An administrator with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor). An account without two-step sign-in is 409 conflict. The person is told by email when the server sends mail and the account has an address. Audited as user.second_factor_reset. Answers 204.",
+        "operationId": "resetAdminUserSecondFactor",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "description": "The account",
+              "examples": [
+                "2"
+              ],
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Turn an account's two-step sign-in off, for a person who lost their authenticator app and recovery codes.",
+        "tags": [
+          "admin-users"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-demo-restricted": true,
+        "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      }
+    },
     "/api/v2/admin/users/{user_id}/sign-in-links": {
       "post": {
-        "description": "Answers the link to give the person, and emails it to the account's address with send_email. The link is built on the server's public URL (server.public_url), as a password reset link is; a server without one answers 409 capability_not_configured and makes no link. An email goes only to the address the account has when the link is stored: one changed since is 409 conflict. A new link, a password set by any route, a change of the account's email address, signing the account out everywhere or out of every other session, disabling the account and promoting it each end the link, the code its redeem left and its set-password token. The link's page trades it once (redeemSignInLink) for a token that sets a password and, when enrollment and app key sign-in are enabled outside demo mode for a non-administrator, an app code the Silo app redeems. A new link replaces the account's earlier links. A scoped API key can never make one (403 permission_denied from the scope check: no scope names this operation, and a link is at least as strong as setting a password). Otherwise who may make one follows the rule for setting that account's password as an administrator (updateAdminUser with password): any administrator for an ordinary account, only the server Owner for another administrator or the Owner, and only the Owner for an account of their own whose password sign-in is off (403 permission_denied). An account a sign-in provider manages, with its own password sign-in off, can have a link as it can have its password set: setting a password with the link turns its local sign-in on. A disabled account is 409 conflict. With send_email, an account with no email address is 409 conflict and a server without mail 409 capability_not_configured, before any link is made. A link is made only for an account allowed to sign in with a local password on this server, by password sign-in's server-and-account-state rule (the admin account view's local_password_allowed): a break-glass account always; any other while the server-wide auth.local_password_login switch is on and no network identity provider refuses the account. The rule leaves out the account's own password sign-in flag, since setting a password with the link turns it on. An account that fails that rule is refused in one of two ways: 409 provider_sign_in_required while the switch is off (the person signs in with the provider on the server's site and uses createAppCode if available), and 403 not_permitted while a network sign-in provider refuses the account. For an administrator's account the link gives the password route only: its redeem hands out no app code. Audited as user.sign_in_link_created with the link's sign_in_link_id, the delivery and the expiry, never the token. The response is no-store.",
+        "description": "Answers the link to give the person, and emails it to the account's address with send_email. The link is built on the server's public URL (server.public_url), as a password reset link is; a server without one answers 409 capability_not_configured and makes no link. An email goes only to the address the account has when the link is stored: one changed since is 409 conflict. A new link, a password set by any route, a change of the account's email address, signing the account out everywhere or out of every other session, disabling the account and promoting it each end the link, the code its redeem left and its set-password token. The link's page trades it once (redeemSignInLink) for a token that sets a password and, when enrollment and app key sign-in are enabled outside demo mode for a non-administrator, an app code the Silo app redeems. A new link replaces the account's earlier links. A scoped API key can never make one (403 permission_denied from the scope check: no scope names this operation, and a link is at least as strong as setting a password). Otherwise who may make one follows the rule for setting that account's password as an administrator (updateAdminUser with password): any administrator for an ordinary account, only the server Owner for another administrator or the Owner, and only the Owner for an account of their own whose password sign-in is off (403 permission_denied). An account a sign-in provider manages, with its own password sign-in off, can have a link as it can have its password set: setting a password with the link turns its local sign-in on. A disabled account is 409 conflict. With send_email, an account with no email address is 409 conflict and a server without mail 409 capability_not_configured, before any link is made. A link is made only for an account allowed to sign in with a local password on this server, by password sign-in's server-and-account-state rule (the admin account view's local_password_allowed): a break-glass account always; any other while the server-wide auth.local_password_login switch is on and no network identity provider refuses the account. The rule leaves out the account's own password sign-in flag, since setting a password with the link turns it on. An account that fails that rule is refused in one of two ways: 409 provider_sign_in_required while the switch is off (the person signs in with the provider on the server's site and uses createAppCode if available), and 403 not_permitted while a network sign-in provider refuses the account. For an administrator's account, and for one with two-step sign-in, the link gives the password route only: its redeem hands out no app code. Audited as user.sign_in_link_created with the link's sign_in_link_id, the delivery and the expiry, never the token. The response is no-store.",
         "operationId": "createAdminUserSignInLink",
         "parameters": [
           {
@@ -226413,7 +226822,7 @@
     },
     "/api/v2/auth/sign-in-links/redeem": {
       "post": {
-        "description": "The sign-in link page calls this when the person presses Continue, never on load: the link works once. The answer has one of two shapes: code, expires_in, server_address and link_allowed (false) together, with set_password_token when the account may set a password; or set_password_token and no_code_reason alone. The server sends no other shape. In one transaction the link is spent and, on the app-code path (when enrollment is enabled, app keys are on, demo mode is off and the account has no administrator rights), an app code of its own kind is made for the account; of two redemptions exactly one succeeds. The code enrolls a person key and a device key at redeemAppCode: a new or replacing person key and its device start unbound to any sign-in provider, while the account's own person key sent again keeps its provider binding and its device takes it; the person key replaces a different one the account holds (person_key replaced in the sealed answer), which is revoked with the devices it introduced that wait for approval, while devices already enrolled keep their keys. For an account that is an administrator's at the moment of redeeming (judged under the account lock in the transaction that spends the link, so an account demoted since the link was made gets a code when the app-code path is available) the answer has only set_password_token and no_code_reason administrator, and no key is enrolled: the person sets a password, signs in on this server's site, and can use createAppCode if available. While enrollment or auth.app_key_sign_in is off, or the server is in demo mode, the answer for an account that is not an administrator's has only set_password_token and no_code_reason app_keys_off; when both apply, no_code_reason is administrator. An unknown, used or expired link, and one whose account is disabled, is 404 not_found. For an account that may not sign in with a local password on this server (it is not break-glass, and local password sign-in is off or a network sign-in provider refuses it) it is 409 provider_sign_in_required (the switch off) or 403 not_permitted (a network identity provider refuses it), and the link stays unspent. Spends the per-address password_reset rate-limit budget. Audited as user.sign_in_link_redeemed. The response is no-store.",
+        "description": "The sign-in link page calls this when the person presses Continue, never on load: the link works once. The answer has one of two shapes: code, expires_in, server_address and link_allowed (false) together, with set_password_token when the account may set a password; or set_password_token and no_code_reason alone. The server sends no other shape. In one transaction the link is spent and, on the app-code path (when enrollment is enabled, app keys are on, demo mode is off and the account has no administrator rights), an app code of its own kind is made for the account; of two redemptions exactly one succeeds. The code enrolls a person key and a device key at redeemAppCode: a new or replacing person key and its device start unbound to any sign-in provider, while the account's own person key sent again keeps its provider binding and its device takes it; the person key replaces a different one the account holds (person_key replaced in the sealed answer), which is revoked with the devices it introduced that wait for approval, while devices already enrolled keep their keys. For an account that is an administrator's at the moment of redeeming (judged under the account lock in the transaction that spends the link, so an account demoted since the link was made gets a code when the app-code path is available) the answer has only set_password_token and no_code_reason administrator, and no key is enrolled: the person sets a password, signs in on this server's site, and can use createAppCode if available. An account with two-step sign-in gets the same answer with no_code_reason second_factor. While enrollment or auth.app_key_sign_in is off, or the server is in demo mode, the answer for any other account has only set_password_token and no_code_reason app_keys_off; administrator goes before second_factor, and either before app_keys_off. An unknown, used or expired link, and one whose account is disabled, is 404 not_found. For an account that may not sign in with a local password on this server (it is not break-glass, and local password sign-in is off or a network sign-in provider refuses it) it is 409 provider_sign_in_required (the switch off) or 403 not_permitted (a network identity provider refuses it), and the link stays unspent. Spends the per-address password_reset rate-limit budget. Audited as user.sign_in_link_redeemed. The response is no-store.",
         "operationId": "redeemSignInLink",
         "requestBody": {
           "content": {
@@ -226584,7 +226993,7 @@
     },
     "/api/v2/auth/sign-in-links/set-password": {
       "post": {
-        "description": "The password passes the rules a password reset's completion checks (422 at body.new_password, and the token is not spent). It sets the password, turns the account's local password sign-in on, and signs the account out everywhere as a password reset does; its app keys stay, and devices signed in with them sign back in. It signs nobody in: sign in with the new password next. An unknown, used or expired token is 404 not_found; for an account that may not sign in with a local password on this server (it is not break-glass, and local password sign-in is off or a network sign-in provider refuses it), 409 provider_sign_in_required or 403 not_permitted respectively, and the token stays unspent. Spends the per-address password_reset rate-limit budget. Audited as user.sign_in_link_password_set. Answers 204.",
+        "description": "The password passes the rules a password reset's completion checks (422 at body.new_password, and the token is not spent). It sets the password, turns the account's local password sign-in on, and signs the account out everywhere as a password reset does; its app keys stay, and devices signed in with them sign back in. It signs nobody in: sign in with the new password next, and with the second step when the account uses two-step sign-in. An unknown, used or expired token is 404 not_found; for an account that may not sign in with a local password on this server (it is not break-glass, and local password sign-in is off or a network sign-in provider refuses it), 409 provider_sign_in_required or 403 not_permitted respectively, and the token stays unspent. Spends the per-address password_reset rate-limit budget. Audited as user.sign_in_link_password_set. Answers 204.",
         "operationId": "setSignInLinkPassword",
         "requestBody": {
           "content": {

@@ -189,6 +189,9 @@ func invitationOf(inv *models.Invitation) AdminInvitation {
 	return out
 }
 func invitationProblem(err error, public bool) *Problem {
+	if p := freshStepProblem(err); p != nil {
+		return p
+	}
 	if p, ok := passwordRuleProblem(err, "password"); ok && public {
 		return p
 	}

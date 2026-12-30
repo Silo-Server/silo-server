@@ -106,9 +106,14 @@ func DefaultConfig() Config {
 			"signup":          {RequestsPerMinute: 10, Burst: 6},
 			"setup":           {RequestsPerMinute: 10, Burst: 6},
 			"password_change": {RequestsPerMinute: 10, Burst: 5},
-			"device_start":    {RequestsPerMinute: 20, Burst: 10},
-			"device_lookup":   {RequestsPerMinute: 60, Burst: 20},
-			"device_poll":     {RequestsPerMinute: 120, Burst: 30},
+			// An account's own two-step sign-in: setting it up, proving it
+			// again and turning it off. Setting it up alone takes two
+			// requests, so a mistyped code must not lock the person out. The
+			// per-account count of wrong codes is the guard.
+			"second_factor": {RequestsPerMinute: 20, Burst: 10},
+			"device_start":  {RequestsPerMinute: 20, Burst: 10},
+			"device_lookup": {RequestsPerMinute: 60, Burst: 20},
+			"device_poll":   {RequestsPerMinute: 120, Burst: 30},
 			// The three OAuth sign-in starts. Each costs a plugin call and a
 			// stored flow, and one sign-in can spend two: a form post bounces
 			// to the GET start, and a native start off the public origin

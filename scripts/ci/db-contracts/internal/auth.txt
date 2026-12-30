@@ -8,3 +8,12 @@
 ./internal/auth TestSecondFactorLeavesOtherSignInsAloneDB
 ./internal/auth TestSecondFactorLostMaterialStaysClosedDB
 ./internal/auth TestSecondFactorTriggerDB
+# Turning it on ends every other way in at once, and an enrolled account hands
+# out no access without a second step from the last ten minutes.
+./internal/auth TestConcurrentEnrollmentDB
+./internal/auth TestEnrollmentEndsOtherSignInsDB
+./internal/auth TestEnrollmentIsOneTransactionDB
+./internal/auth TestFreshSecondFactorGuardsActionsDB
+./internal/auth TestResetSecondFactorDB
+./internal/auth TestSecondFactorClosesSideDoorsDB
+./internal/auth TestVerifySecondFactorDB

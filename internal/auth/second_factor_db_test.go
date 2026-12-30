@@ -140,9 +140,10 @@ func (e *secondFactorEnv) enroll(t *testing.T, user *models.User, password strin
 		t.Fatalf("begin: %v", err)
 	}
 	app := authenticator{env: e, secret: setup.Secret}
-	codes, err := e.factors.ConfirmTOTP(t.Context(), claims, ActingProfile{}, setup.ID, app.code(t, 0))
-	if err != nil || len(codes) != recoveryCodeCount {
-		t.Fatalf("confirm = %d codes, %v", len(codes), err)
+	confirmed, err := e.factors.ConfirmTOTP(t.Context(), claims, ActingProfile{}, TOTPConfirmation{EnrollmentID: setup.ID, Code: app.code(t, 0)})
+	codes := confirmed.RecoveryCodes
+	if err != nil || len(codes) != recoveryCodeCount || !confirmed.SignInsEnded {
+		t.Fatalf("confirm = %d codes, sign-ins ended %v, %v", len(codes), confirmed.SignInsEnded, err)
 	}
 	return claims, app, codes
 }
@@ -498,13 +499,14 @@ func TestSecondFactorAccountChangesDB(t *testing.T) {
 	if _, err := env.login(t, user.Username, localTestPassword); err != nil {
 		t.Fatalf("sign-in during setup: %v", err)
 	}
-	_, err = env.factors.ConfirmTOTP(ctx, env.session(t, user), ActingProfile{}, setup.ID, app.code(t, 0))
+	_, err = env.factors.ConfirmTOTP(ctx, env.session(t, user), ActingProfile{}, TOTPConfirmation{EnrollmentID: setup.ID, Code: app.code(t, 0)})
 	wantErr(t, err, ErrSecondFactorEnrollmentGone)
-	_, err = env.factors.ConfirmTOTP(ctx, claims, ActingProfile{}, setup.ID, app.wrong(t))
+	_, err = env.factors.ConfirmTOTP(ctx, claims, ActingProfile{}, TOTPConfirmation{EnrollmentID: setup.ID, Code: app.wrong(t)})
 	wantErr(t, err, ErrSecondFactorCodeInvalid)
-	_, err = env.factors.ConfirmTOTP(ctx, claims, ActingProfile{}, "not-an-id", app.code(t, 0))
+	_, err = env.factors.ConfirmTOTP(ctx, claims, ActingProfile{}, TOTPConfirmation{EnrollmentID: "not-an-id", Code: app.code(t, 0)})
 	wantErr(t, err, ErrSecondFactorEnrollmentGone)
-	first, err := env.factors.ConfirmTOTP(ctx, claims, ActingProfile{}, setup.ID, app.code(t, 0))
+	confirmed, err := env.factors.ConfirmTOTP(ctx, claims, ActingProfile{}, TOTPConfirmation{EnrollmentID: setup.ID, Code: app.code(t, 0)})
+	first := confirmed.RecoveryCodes
 	if err != nil || len(first) != recoveryCodeCount {
 		t.Fatalf("confirm = %d codes, %v", len(first), err)
 	}
@@ -528,8 +530,8 @@ func TestSecondFactorAccountChangesDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	replacement := authenticator{env: env, secret: setup.Secret}
-	if codes, err := env.factors.ConfirmTOTP(ctx, claims, ActingProfile{}, setup.ID, replacement.code(t, 0)); err != nil || len(codes) != 0 {
-		t.Fatalf("replace = %d codes, %v", len(codes), err)
+	if got, err := env.factors.ConfirmTOTP(ctx, claims, ActingProfile{}, TOTPConfirmation{EnrollmentID: setup.ID, Code: replacement.code(t, 0)}); err != nil || len(got.RecoveryCodes) != 0 || got.SignInsEnded {
+		t.Fatalf("replace = %+v, %v", got, err)
 	}
 	_, err = env.complete(ctx, env.challenge(t, user.Username, localTestPassword), SecondFactorTOTP, app.next(t))
 	wantErr(t, err, ErrSecondFactorCodeInvalid)

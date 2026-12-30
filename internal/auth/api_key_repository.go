@@ -90,6 +90,9 @@ func (r *APIKeyRepository) Create(ctx context.Context, userID int, label string,
 		defer cancel()
 		_ = tx.Rollback(cleanupCtx)
 	}()
+	if err := requireFreshSecondFactor(ctx, tx, userID); err != nil {
+		return nil, err
+	}
 	return insertAPIKey(ctx, tx, userID, "", label, scopes)
 }
 
@@ -139,6 +142,9 @@ func (r *APIKeyRepository) CreateAsActor(ctx context.Context, actorID, userID in
 		return nil, err
 	}
 	if err := requestCredentialLive(ctx, tx); err != nil {
+		return nil, err
+	}
+	if err := requireFreshSecondFactor(ctx, tx, actorID); err != nil {
 		return nil, err
 	}
 	return insertAPIKey(ctx, tx, userID, "", label, scopes)
@@ -336,6 +342,9 @@ func (r *APIKeyRepository) CreatePersonal(ctx context.Context, userID int, actin
 		return nil, fmt.Errorf("locking api key account: %w", err)
 	}
 	if err := requestCredentialLive(ctx, tx); err != nil {
+		return nil, err
+	}
+	if err := requireFreshSecondFactor(ctx, tx, userID); err != nil {
 		return nil, err
 	}
 	if acting.ID != "" {

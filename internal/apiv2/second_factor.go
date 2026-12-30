@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/clientip"
@@ -17,10 +18,14 @@ import (
 // secondFactorDomain names two-step sign-in in its problems.
 const secondFactorDomain = "two-step sign-in"
 
+// bucketSecondFactor is the rate-limit budget of an account's changes to and
+// proofs of its two-step sign-in (ratelimit.auth.second_factor.*).
+const bucketSecondFactor = "second_factor"
+
 // SecondFactorChallenge is the second_factor member of a
 // second_factor_required problem.
 type SecondFactorChallenge struct {
-	Challenge string   `json:"challenge,omitempty" doc:"What completeLoginSecondFactor answers for: secret, single use and valid until expires_at. Absent on the account's own two-step sign-in operations, which are sent again with second_factor" example:"Zm9yIGRvY3VtZW50YXRpb24gb25seSwgbm90IGEga2V5"`
+	Challenge string   `json:"challenge,omitempty" doc:"What completeLoginSecondFactor answers for: secret, single use and valid until expires_at. Absent on the account's own two-step sign-in operations, which are sent again with second_factor, and on recent_second_factor_required, which verifySecondFactor answers" example:"Zm9yIGRvY3VtZW50YXRpb24gb25seSwgbm90IGEga2V5"`
 	Methods   []string `json:"methods" nullable:"false" doc:"The methods the account can answer with now: totp, recovery_code. More values may be added; ignore an unknown one" example:"[\"totp\",\"recovery_code\"]"`
 	ExpiresAt *Instant `json:"expires_at,omitempty" doc:"When the challenge ends; absent without one"`
 }
@@ -112,7 +117,42 @@ type ConfirmTOTPEnrollmentInput struct {
 	Body    struct {
 		EnrollmentID string `json:"enrollment_id" minLength:"1" maxLength:"64" doc:"The setup beginTOTPEnrollment answered" example:"7f1c7f0e-5d0a-4c55-9a27-0a3a8f0a4b11"`
 		Code         string `json:"code" minLength:"1" maxLength:"64" doc:"The code the app shows now" example:"492039"`
+		// RevokeAPIKeys is optional: absent and empty delete nothing.
+		RevokeAPIKeys []ID `json:"revoke_api_keys,omitempty" maxItems:"200" doc:"The caller's own API keys to delete in the same step. API keys keep working after two-step sign-in is turned on, so offer the list" example:"[\"12\"]"`
 	}
+}
+
+// TOTPConfirmed is what turning an authenticator app on did.
+type TOTPConfirmed struct {
+	RecoveryCodes
+	SignInsEnded bool `json:"sign_ins_ended" doc:"Whether every other way into the account ended: true for the account's first app, false when it replaced one" example:"true"`
+}
+
+// TOTPConfirmedOutput answers confirmTOTPEnrollment.
+type TOTPConfirmedOutput struct {
+	Body TOTPConfirmed
+}
+
+// VerifySecondFactorInput proves the second step in the caller's session.
+type VerifySecondFactorInput struct {
+	RawBody []byte
+	Body    SecondFactorAnswer
+}
+
+// SecondFactorVerified is a second step proved in the caller's session.
+type SecondFactorVerified struct {
+	SecondFactorAt Instant `json:"second_factor_at" doc:"When this session proved the second step"`
+	FreshUntil     Instant `json:"fresh_until" doc:"Until when actions that need a recent second step are allowed in this session"`
+}
+
+// SecondFactorVerifiedOutput answers verifySecondFactor.
+type SecondFactorVerifiedOutput struct {
+	Body SecondFactorVerified
+}
+
+// ResetAdminUserSecondFactorInput names the account to reset.
+type ResetAdminUserSecondFactorInput struct {
+	UserID ID `path:"user_id" doc:"The account" example:"2"`
 }
 
 // SecondFactorChangeInput proves the account's password and second step.
@@ -137,7 +177,7 @@ type RecoveryCodesOutput struct {
 const (
 	completeSecondFactorDescription = "Send login with second_factor true; for an account with two-step sign-in it answers 403 second_factor_required, whose second_factor member carries the challenge and the methods. This operation answers that challenge with a code from the authenticator app or a recovery code, and opens the login session. The account is checked again first. A wrong or already used code is 422 at body.code and can be tried again. A challenge that is unknown, used, older than 5 minutes, answered wrongly 5 times, or overtaken by a change to the account's password or two-step sign-in is 401 challenge_invalid: start over at login. " +
 		"The account's wrong codes are also counted across challenges, recovery codes separately from authenticator codes, and a right password never resets the count; past the limit the answer is 429 rate_limited with Retry-After. The other refusals are login's. Spends the login rate-limit budget. A recovery code that signs in is audited as user.recovery_code_used."
-	secondFactorChangeRule  = " Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the password_change rate-limit budget." + secondFactorProfileRule
+	secondFactorChangeRule  = " Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget." + secondFactorProfileRule
 	secondFactorProfileRule = " Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword."
 )
 
@@ -173,7 +213,7 @@ func registerSecondFactor(reg *Registry) {
 			Operation:       op,
 			RetrySafety:     retry,
 			ServiceBacked:   true,
-			RateLimitBucket: bucketPasswordChange,
+			RateLimitBucket: bucketSecondFactor,
 			Audited:         true,
 			// Demo visitors share one account: a second step locks the
 			// others out.
@@ -184,10 +224,27 @@ func registerSecondFactor(reg *Registry) {
 		"Proves the password, and the second step when the account already has two-step sign-in, and answers a new key for the authenticator app. Nothing changes until confirmTOTPEnrollment gets a code from it. The setup lasts 10 minutes, belongs to this session, replaces an earlier unconfirmed one, and ends when the password or two-step sign-in changes. While getSecondFactorCapability answers enrollment false this is 409 capability_disabled.",
 		RetrySafetyNonRetryable), reg.beginTOTPEnrollment)
 	confirm := change("totp/confirm", "confirmTOTPEnrollment", "Finish setting up an authenticator app.",
-		"Turns the app on once a code from it matches; from then on a password sign-in to the account asks for a second step. The first app also makes the account's recovery codes, answered here and never again. Replacing an app ends the old one, keeps the recovery codes and answers an empty list. It takes no password: beginTOTPEnrollment proved it for this session. A setup that is unknown, expired, another session's or overtaken by a change is 404 not_found, and a wrong code 422 at body.code. Audited as user.second_factor_added.",
+		"Turns the app on once a code from it matches; from then on a password sign-in to the account asks for a second step. The first app also makes the account's recovery codes, answered here and never again. Replacing an app ends the old one, keeps the recovery codes and answers an empty list. The first app also ends, in the same step, every other way into the account: login sessions, Jellyfin and Audiobookshelf sign-ins, device sign-ins not collected yet and approvals made in advance, sign-in links, password reset links, app codes and app keys. This session stays signed in, sign_ins_ended is true, and its second step counts as just proved. API keys keep working except those in revoke_api_keys, which are deleted with it; one that is not the caller's is 422 at body.revoke_api_keys and nothing changes. It takes no password: beginTOTPEnrollment proved it for this session. A setup that is unknown, expired, another session's or overtaken by a change is 404 not_found, and a wrong code 422 at body.code. Audited as user.second_factor_added.",
 		RetrySafetyNonRetryable)
 	confirm.Errors = append(confirm.Errors, http.StatusNotFound)
 	Register(reg, confirm, reg.confirmTOTPEnrollment)
+	verify := humaOp(http.MethodPost, Prefix+"/account/second-factor/verify", "verifySecondFactor", "account",
+		"Prove the second step again in this session, for actions that need a recent one.")
+	verify.Description = "An account with two-step sign-in needs a second step proved in the last 10 minutes to create an API key, link or unlink a sign-in, approve a device sign-in, a Quick Connect code or a waiting app device, make an app code, transfer ownership, act as another account, or set or reset another account's credentials. Without one those operations are 403 recent_second_factor_required, whose second_factor member lists the methods: call this and send the request again. A two-step sign-in counts as proved when it completes. Any profile of the account may call it, from the account's own login session only: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. An account without two-step sign-in is 409 conflict and needs no such step. A wrong or already used code is 422 at body.code, and too many are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget. A recovery code used here is spent."
+	verify.Errors = []int{http.StatusForbidden, http.StatusConflict}
+	Register(reg, withOrigins(Operation{
+		Operation: verify, Class: ClassAuthenticated, RetrySafety: RetrySafetyNonRetryable, ServiceBacked: true,
+		RateLimitBucket: bucketSecondFactor, Audited: true, DemoRestricted: true,
+	}, grantedRefusedSignIn), reg.verifySecondFactor)
+
+	reset := adminAccountOperation(http.MethodPost, "/{user_id}/second-factor/reset", "resetAdminUserSecondFactor", false)
+	reset.Summary = "Turn an account's two-step sign-in off, for a person who lost their authenticator app and recovery codes."
+	reset.Description = "Removes the account's authenticator app, recovery codes and wrong-code counts, and signs it out everywhere: login sessions, Jellyfin and Audiobookshelf sign-ins, device sign-ins, app keys, app codes, sign-in links and password reset links end with it. The password alone signs in again. Any administrator may reset an ordinary account; only the server Owner may reset another administrator, nobody resets the Owner here, and nobody their own account (403 permission_denied): the server's command line can (silo auth second-factor reset). An administrator with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor). An account without two-step sign-in is 409 conflict. The person is told by email when the server sends mail and the account has an address. Audited as user.second_factor_reset. Answers 204."
+	reset.DefaultStatus = http.StatusNoContent
+	// A repeat after a lost 204 answers 409 and changes nothing.
+	reset.RetrySafety = RetrySafetyNaturalIdempotent
+	reset.Errors = []int{http.StatusForbidden, http.StatusNotFound, http.StatusConflict}
+	Register(reg, reset, reg.resetAdminUserSecondFactor)
 	remove := change("totp/remove", "removeTOTP", "Remove the authenticator app and turn two-step sign-in off.",
 		"Deletes the app and the recovery codes; the password alone signs in again. An account without two-step sign-in is 409 conflict. Audited as user.second_factor_removed. Answers 204.",
 		// A repeat after a lost 204 answers 409 and changes nothing.
@@ -237,25 +294,34 @@ func (reg *Registry) completeLoginSecondFactor(ctx context.Context, in *Complete
 	return &LoginOutput{Body: tokenPairFromView(view)}, nil
 }
 
-// secondFactorCaller is the caller every operation on the account's own
-// two-step sign-in requires, addAccountPassword's: the account's own login
-// session, not one another app or demo sign-in opened, acting as the verified
-// main profile. The service checks the session and profile again under the
-// account lock.
-func (reg *Registry) secondFactorCaller(ctx context.Context) (*auth.Claims, auth.ActingProfile, error) {
-	none := auth.ActingProfile{}
+// secondFactorSession is the caller of every operation on the account's own
+// two-step sign-in: the account's own login session, not one another app or
+// demo sign-in opened. The service checks the session again under the account
+// lock.
+func (reg *Registry) secondFactorSession(ctx context.Context) (*auth.Claims, error) {
 	claims := claimsFrom(ctx)
 	if claims == nil {
-		return nil, none, NewProblem(TypeAuthenticationRequired, "Authentication is required.")
+		return nil, NewProblem(TypeAuthenticationRequired, "Authentication is required.")
 	}
 	if !claims.IsOwnLoginSession() {
-		return nil, none, appKeyProblem(auth.NotOwnSessionError(claims))
+		return nil, appKeyProblem(auth.NotOwnSessionError(claims))
 	}
 	if p := reg.credentialSessionProblem(ctx, claims); p != nil {
-		return nil, none, p
+		return nil, p
 	}
 	if reg.deps.SecondFactors == nil || reg.deps.AppKeys == nil {
-		return nil, none, unavailable(secondFactorDomain)
+		return nil, unavailable(secondFactorDomain)
+	}
+	return claims, nil
+}
+
+// secondFactorCaller is secondFactorSession acting as the verified main
+// profile, for reading and changing two-step sign-in (addAccountPassword's
+// rule). The service checks the profile again under the account lock.
+func (reg *Registry) secondFactorCaller(ctx context.Context) (*auth.Claims, auth.ActingProfile, error) {
+	claims, err := reg.secondFactorSession(ctx)
+	if err != nil {
+		return nil, auth.ActingProfile{}, err
 	}
 	acting, err := verifiedMainProfile(ctx, reg.deps.AppKeys)
 	return claims, acting, err
@@ -304,7 +370,7 @@ func (reg *Registry) beginTOTPEnrollment(ctx context.Context, in *BeginTOTPEnrol
 	}}, nil
 }
 
-func (reg *Registry) confirmTOTPEnrollment(ctx context.Context, in *ConfirmTOTPEnrollmentInput) (*RecoveryCodesOutput, error) {
+func (reg *Registry) confirmTOTPEnrollment(ctx context.Context, in *ConfirmTOTPEnrollmentInput) (*TOTPConfirmedOutput, error) {
 	if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
 		return nil, p
 	}
@@ -312,11 +378,59 @@ func (reg *Registry) confirmTOTPEnrollment(ctx context.Context, in *ConfirmTOTPE
 	if err != nil {
 		return nil, err
 	}
-	codes, err := reg.deps.SecondFactors.ConfirmTOTP(ctx, claims, acting, in.Body.EnrollmentID, in.Body.Code)
+	confirmation := auth.TOTPConfirmation{EnrollmentID: in.Body.EnrollmentID, Code: in.Body.Code}
+	for _, id := range in.Body.RevokeAPIKeys {
+		n, err := strconv.ParseInt(string(id), 10, 64)
+		if err != nil || n <= 0 {
+			return nil, unknownAPIKeysProblem()
+		}
+		confirmation.RevokeAPIKeys = append(confirmation.RevokeAPIKeys, n)
+	}
+	confirmed, err := reg.deps.SecondFactors.ConfirmTOTP(ctx, claims, acting, confirmation)
+	if errors.Is(err, auth.ErrAPIKeyNotFound) {
+		return nil, unknownAPIKeysProblem()
+	}
 	if err != nil {
 		return nil, secondFactorChangeProblem(err, "code")
 	}
-	return recoveryCodesOutput(codes), nil
+	return &TOTPConfirmedOutput{Body: TOTPConfirmed{
+		RecoveryCodes: recoveryCodesOutput(confirmed.RecoveryCodes).Body, SignInsEnded: confirmed.SignInsEnded,
+	}}, nil
+}
+
+func unknownAPIKeysProblem() *Problem {
+	return validationProblem(locationBody+".revoke_api_keys", codeInvalid, "One of these is not an API key of this account.")
+}
+
+func (reg *Registry) verifySecondFactor(ctx context.Context, in *VerifySecondFactorInput) (*SecondFactorVerifiedOutput, error) {
+	if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
+		return nil, p
+	}
+	claims, err := reg.secondFactorSession(ctx)
+	if err != nil {
+		return nil, err
+	}
+	verified, err := reg.deps.SecondFactors.Verify(ctx, claims, *in.Body.domain())
+	if err != nil {
+		return nil, secondFactorChangeProblem(err, "code")
+	}
+	return &SecondFactorVerifiedOutput{Body: SecondFactorVerified{
+		SecondFactorAt: NewInstant(verified.At), FreshUntil: NewInstant(verified.FreshUntil),
+	}}, nil
+}
+
+func (reg *Registry) resetAdminUserSecondFactor(ctx context.Context, in *ResetAdminUserSecondFactorInput) (*struct{}, error) {
+	id, p := adminAccountID(in.UserID)
+	if p != nil {
+		return nil, p
+	}
+	if reg.deps.SecondFactorResets == nil {
+		return nil, unavailable(secondFactorDomain)
+	}
+	if err := reg.deps.SecondFactorResets.ResetAccountSecondFactor(ctx, id); err != nil {
+		return nil, adminAccountError(err)
+	}
+	return nil, nil
 }
 
 func (reg *Registry) removeTOTP(ctx context.Context, in *SecondFactorChangeInput) (*struct{}, error) {
@@ -350,15 +464,35 @@ func recoveryCodesOutput(codes []string) *RecoveryCodesOutput {
 // the challenge when a login waits for it.
 func secondFactorRequiredProblem(required *auth.SecondFactorRequiredError) *Problem {
 	p := NewProblem(TypeSecondFactorRequired, "This account uses two-step sign-in; a code is needed too.")
-	p.SecondFactor = &SecondFactorChallenge{Challenge: required.Challenge, Methods: make([]string, 0, len(required.Methods))}
-	for _, m := range required.Methods {
-		p.SecondFactor.Methods = append(p.SecondFactor.Methods, string(m))
-	}
+	p.SecondFactor = &SecondFactorChallenge{Challenge: required.Challenge, Methods: methodNames(required.Methods)}
 	if required.Challenge != "" {
 		expires := NewInstant(required.ExpiresAt)
 		p.SecondFactor.ExpiresAt = &expires
 	}
 	return p
+}
+
+func methodNames(methods []auth.SecondFactorMethod) []string {
+	names := make([]string, 0, len(methods))
+	for _, m := range methods {
+		names = append(names, string(m))
+	}
+	return names
+}
+
+// freshStepProblem renders the refusals of auth.RequireFreshSecondFactor,
+// also inside a shared handler's error; nil for any other error. Every
+// mapping an operation guarded by it uses asks here first.
+func freshStepProblem(err error) *Problem {
+	if stale, ok := errors.AsType[*auth.FreshSecondFactorRequiredError](err); ok {
+		p := NewProblem(TypeRecentSecondFactorRequired, "This account uses two-step sign-in; enter a code again to do this.")
+		p.SecondFactor = &SecondFactorChallenge{Methods: methodNames(stale.Methods)}
+		return p
+	}
+	if errors.Is(err, auth.ErrSecondFactorSessionRequired) {
+		return NewProblem(TypePermissionDenied, "This account uses two-step sign-in, so only its own signed-in session can do this.")
+	}
+	return nil
 }
 
 // secondFactorProblem renders the refusals of a second-step answer, with a

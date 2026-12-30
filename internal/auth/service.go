@@ -496,7 +496,8 @@ type PasswordSignIn struct {
 // PasswordSignInFor answers PasswordSignIn for userID from the decisions a
 // sign-in makes (routePasswordLogin, then LocalProvider.Authenticate's
 // policy), without a password. The directory's own answer, such as its group
-// rules, is not known until it is asked.
+// rules, is not known until it is asked. An account with two-step sign-in has
+// no compatibility password: those apps cannot ask for the second step.
 func (s *Service) PasswordSignInFor(ctx context.Context, userID int) (PasswordSignIn, error) {
 	if s.users == nil {
 		return PasswordSignIn{}, errors.New("auth service has no user repository")
@@ -508,6 +509,13 @@ func (s *Service) PasswordSignInFor(ctx context.Context, userID int) (PasswordSi
 	// Compatibility sign-ins refuse a temporary password's holder whichever
 	// provider answers (loginWithProvider, OpenIdentitySession).
 	if !user.Enabled || user.PasswordChangeRequired {
+		return PasswordSignIn{}, nil
+	}
+	state, err := readSecondFactorState(ctx, s.users.pool, user.ID)
+	if err != nil {
+		return PasswordSignIn{}, err
+	}
+	if state.enrolled {
 		return PasswordSignIn{}, nil
 	}
 	directory, hasDirectory := s.directoryProvider()
@@ -1409,6 +1417,9 @@ func (s *Service) StartImpersonation(ctx context.Context, adminUserID, targetUse
 	// nobody may act as the Owner.
 	if !target.Enabled || target.IsOwner || (target.Role == "admin" && !admin.IsOwner) {
 		return nil, nil, nil, ErrImpersonationNotAllowed
+	}
+	if err := requireFreshSecondFactor(ctx, tx, admin.ID); err != nil {
+		return nil, nil, nil, err
 	}
 
 	sessionID := uuid.New().String()

@@ -90,6 +90,11 @@ func (r *UserRepository) MutateAdminAccountIn(ctx context.Context, session pgloc
 	if err != nil {
 		return current, err
 	}
+	if input != nil && (input.Password != nil || (input.BreakGlass != nil && *input.BreakGlass != before.BreakGlass)) {
+		if err = requireFreshSecondFactor(ctx, tx, 0); err != nil {
+			return current, err
+		}
+	}
 	// App keys go before sessions, the order every sweep takes. Deleting
 	// the account deletes them outright, ending the sessions they opened by
 	// cascade; a promotion revokes them (revokeCredentialsIssuedToNonAdmin).

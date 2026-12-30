@@ -298,6 +298,9 @@ type Dependencies struct {
 	Sessions                      SessionService
 	// SecondFactors is nil on a server that cannot offer two-step sign-in.
 	SecondFactors SecondFactorService
+	// SecondFactorResets turns another account's two-step sign-in off; nil
+	// with SecondFactors.
+	SecondFactorResets SecondFactorResetService
 	// PluginLaunch mints the plugin access cookie token (*handlers.AuthHandler).
 	PluginLaunch    PluginLaunchService
 	OAuth           OAuthService
@@ -1408,6 +1411,9 @@ func unavailable(what string) *Problem {
 // v1 decision (status and message); anything else is an internal error with
 // no detail leaked.
 func serviceProblem(err error) *Problem {
+	if p := freshStepProblem(err); p != nil {
+		return p
+	}
 	var problem *Problem
 	if errors.As(err, &problem) {
 		return problem
@@ -1520,15 +1526,23 @@ type SessionService interface {
 	DemoLogin(ctx context.Context, in handlers.DemoLoginInput) (handlers.TokenPairView, error)
 }
 
+// SecondFactorResetService is an administrator's reset of an account's
+// two-step sign-in, implemented by *handlers.SecondFactorResetHandler.
+type SecondFactorResetService interface {
+	ResetAccountSecondFactor(ctx context.Context, userID int) error
+}
+
 // SecondFactorService is the slice of *auth.SecondFactors the account's
 // two-step sign-in operations use.
 type SecondFactorService interface {
 	EnrollmentEnabled() bool
 	Status(ctx context.Context, userID int) (auth.SecondFactorStatus, error)
 	BeginTOTP(ctx context.Context, in auth.SecondFactorChange) (auth.TOTPEnrollment, error)
-	ConfirmTOTP(ctx context.Context, claims *auth.Claims, acting auth.ActingProfile, enrollmentID, code string) ([]string, error)
+	ConfirmTOTP(ctx context.Context, claims *auth.Claims, acting auth.ActingProfile, in auth.TOTPConfirmation) (auth.ConfirmedTOTP, error)
 	RemoveTOTP(ctx context.Context, in auth.SecondFactorChange) error
 	RegenerateRecoveryCodes(ctx context.Context, in auth.SecondFactorChange) ([]string, error)
+	// Verify proves the second step in the caller's own session.
+	Verify(ctx context.Context, claims *auth.Claims, answer auth.SecondFactorAnswer) (auth.SecondFactorVerification, error)
 }
 
 // DeviceLoginService is the slice of *handlers.AuthHandler the device-pairing

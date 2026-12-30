@@ -97,6 +97,7 @@ POST /api/v2/account/second-factor/recovery-codes	non-media
 POST /api/v2/account/second-factor/totp	non-media
 POST /api/v2/account/second-factor/totp/confirm	non-media
 POST /api/v2/account/second-factor/totp/remove	non-media
+POST /api/v2/account/second-factor/verify	non-media
 GET /api/v2/admin/access-groups	non-media
 POST /api/v2/admin/access-groups	non-media
 DELETE /api/v2/admin/access-groups/{id}	non-media
@@ -754,6 +755,7 @@ DELETE /api/v2/admin/users/{user_id}/keys/person	non-media
 DELETE /api/v2/admin/users/{user_id}/login-sessions	non-media
 GET /api/v2/admin/users/{user_id}/login-sessions	non-media
 DELETE /api/v2/admin/users/{user_id}/login-sessions/{session_id}	non-media
+POST /api/v2/admin/users/{user_id}/second-factor/reset	non-media
 POST /api/v2/admin/users/{user_id}/sign-in-links	non-media
 GET /api/v2/api-keys	non-media
 POST /api/v2/api-keys	non-media
@@ -1512,6 +1514,7 @@ POST /api/v2/account/second-factor/recovery-codes	non-media
 POST /api/v2/account/second-factor/totp	non-media
 POST /api/v2/account/second-factor/totp/confirm	non-media
 POST /api/v2/account/second-factor/totp/remove	non-media
+POST /api/v2/account/second-factor/verify	non-media
 GET /api/v2/admin/access-groups	non-media
 POST /api/v2/admin/access-groups	non-media
 DELETE /api/v2/admin/access-groups/{id}	non-media
@@ -2169,6 +2172,7 @@ DELETE /api/v2/admin/users/{user_id}/keys/person	non-media
 DELETE /api/v2/admin/users/{user_id}/login-sessions	non-media
 GET /api/v2/admin/users/{user_id}/login-sessions	non-media
 DELETE /api/v2/admin/users/{user_id}/login-sessions/{session_id}	non-media
+POST /api/v2/admin/users/{user_id}/second-factor/reset	non-media
 POST /api/v2/admin/users/{user_id}/sign-in-links	non-media
 GET /api/v2/api-keys	non-media
 POST /api/v2/api-keys	non-media

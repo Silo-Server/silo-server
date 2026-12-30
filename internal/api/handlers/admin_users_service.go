@@ -63,7 +63,7 @@ func (h *AdminHandler) GetAdminAccount(ctx context.Context, id int) (AdminAccoun
 	}
 	view := toAdminUserResponse(snapshot.User, group)
 	views := []AdminUserView{view}
-	if err := h.localPasswordAllowed(ctx, []*models.User{snapshot.User}, views); err != nil {
+	if err := h.passwordSignInState(ctx, []*models.User{snapshot.User}, views); err != nil {
 		return AdminAccountView{}, err
 	}
 	view = views[0]

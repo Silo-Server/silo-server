@@ -238,7 +238,7 @@ func (am *AuthMiddleware) RequireAuth(next http.Handler) http.Handler {
 			return
 		}
 
-		ctx := context.WithValue(r.Context(), claimsKey, claims)
+		ctx := SetClaims(r.Context(), claims)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
@@ -267,7 +267,7 @@ func (am *AuthMiddleware) AttachSession(next http.Handler) http.Handler {
 				lc.ImpersonatorUserID = claims.ImpersonatorUserID
 				lc.SessionID = claims.SessionID
 			}
-			r = r.WithContext(context.WithValue(r.Context(), claimsKey, claims))
+			r = r.WithContext(SetClaims(r.Context(), claims))
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -425,11 +425,11 @@ func declaredProfileID(r *http.Request) string {
 	return r.Header.Get("X-Profile-Id")
 }
 
-// SetClaims stores JWT claims in the context. This is useful for testing
-// handlers that depend on authentication without going through the full
-// middleware chain.
+// SetClaims stores the request's claims in the context, for the handlers
+// (GetClaims) and for the services that check who acts
+// (auth.RequireFreshSecondFactor). Tests use it to skip the middleware chain.
 func SetClaims(ctx context.Context, claims *auth.Claims) context.Context {
-	return context.WithValue(ctx, claimsKey, claims)
+	return context.WithValue(auth.WithRequestClaims(ctx, claims), claimsKey, claims)
 }
 
 // IsScopedAPIKey reports whether a scoped API key authenticated the request.

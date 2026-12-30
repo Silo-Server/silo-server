@@ -129,25 +129,49 @@ func (f *SecondFactors) serverName(ctx context.Context) (string, error) {
 	return name, nil
 }
 
+// TOTPConfirmation finishes a started authenticator setup.
+type TOTPConfirmation struct {
+	EnrollmentID string
+	Code         string
+	// RevokeAPIKeys are the account's API keys to delete with it.
+	RevokeAPIKeys []int64
+}
+
+// ConfirmedTOTP is what turning an authenticator app on did.
+type ConfirmedTOTP struct {
+	// RecoveryCodes are the account's new codes; none when the app replaced
+	// another one.
+	RecoveryCodes []string
+	// SignInsEnded reports that every other way into the account ended.
+	SignInsEnded bool
+}
+
 // ConfirmTOTP turns the authenticator app of a started setup on once a code
 // from it matches. It takes no password: the setup belongs to the session,
 // password and factors that BeginTOTP proved, and a change to any of them
-// ends it. It returns the recovery codes when this is the account's first
-// factor, and none when it replaced another app.
-func (f *SecondFactors) ConfirmTOTP(ctx context.Context, claims *Claims, acting ActingProfile, enrollmentID, code string) ([]string, error) {
+// ends it.
+//
+// The account's first factor also ends, in the same transaction, every other
+// way in that was opened before it (endSignInsTx); the session that confirms
+// stays signed in. in.RevokeAPIKeys are deleted there too: a key the account
+// does not have is ErrAPIKeyNotFound, and nothing changes.
+func (f *SecondFactors) ConfirmTOTP(ctx context.Context, claims *Claims, acting ActingProfile, in TOTPConfirmation) (ConfirmedTOTP, error) {
 	if !f.enrollment {
-		return nil, ErrSecondFactorEnrollmentOff
+		return ConfirmedTOTP{}, ErrSecondFactorEnrollmentOff
 	}
-	id, err := uuid.Parse(enrollmentID)
+	id, err := uuid.Parse(in.EnrollmentID)
 	if err != nil {
-		return nil, ErrSecondFactorEnrollmentGone
+		return ConfirmedTOTP{}, ErrSecondFactorEnrollmentGone
 	}
-	answer, ok := SecondFactorAnswer{Method: SecondFactorTOTP, Code: code}.normalize()
+	answer, ok := SecondFactorAnswer{Method: SecondFactorTOTP, Code: in.Code}.normalize()
 	if !ok {
-		return nil, ErrSecondFactorCodeInvalid
+		return ConfirmedTOTP{}, ErrSecondFactorCodeInvalid
 	}
-	var codes []string
-	var audit *auditmutation.Entry
+	var (
+		out    ConfirmedTOTP
+		ended  []string
+		audits []*auditmutation.Entry
+	)
 	err = pgx.BeginFunc(ctx, f.service.sessions.pool, func(tx pgx.Tx) error {
 		user, err := f.lockChange(ctx, tx, claims, acting, 0)
 		if err != nil {
@@ -186,25 +210,38 @@ func (f *SecondFactors) ConfirmTOTP(ctx context.Context, claims *Claims, acting 
 			WHERE id = $1`, id, step); err != nil {
 			return fmt.Errorf("turning the authenticator on: %w", err)
 		}
+		if audits, err = deleteOwnAPIKeysTx(ctx, tx, user.ID, in.RevokeAPIKeys); err != nil {
+			return err
+		}
 		if !state.enrolled {
-			if codes, err = replaceRecoveryCodes(ctx, tx, user.ID); err != nil {
+			if ended, err = endSignInsTx(ctx, tx, user.ID, claims.SessionID); err != nil {
+				return err
+			}
+			out.SignInsEnded = true
+			if out.RecoveryCodes, err = replaceRecoveryCodes(ctx, tx, user.ID); err != nil {
 				return err
 			}
 		}
-		if err := bumpSecondFactors(ctx, tx, user.ID, true, len(codes) > 0); err != nil {
+		if err := bumpSecondFactors(ctx, tx, user.ID, true, len(out.RecoveryCodes) > 0); err != nil {
 			return err
 		}
-		if err := markSessionStepped(ctx, tx, claims.SessionID); err != nil {
+		if _, err := markSessionStepped(ctx, tx, claims.SessionID); err != nil {
 			return err
 		}
-		audit, err = recordSecondFactorChange(ctx, tx, user.ID, auditmutation.ActionSecondFactorAdded, http.StatusOK, auditFieldTOTP)
+		entry, err := recordSecondFactorChange(ctx, tx, user.ID, auditmutation.ActionSecondFactorAdded, http.StatusOK, auditFieldTOTP)
+		audits = append(audits, entry)
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return ConfirmedTOTP{}, err
 	}
-	auditmutation.CommitMutation(ctx, audit)
-	return codes, nil
+	for _, entry := range audits {
+		auditmutation.CommitMutation(ctx, entry)
+	}
+	if out.SignInsEnded {
+		f.dropEndedSignIns(ctx, claims.UserID, claims.SessionID, ended)
+	}
+	return out, nil
 }
 
 // RemoveTOTP takes the authenticator app off the account. It is the only
@@ -290,7 +327,7 @@ func (f *SecondFactors) change(ctx context.Context, in SecondFactorChange, enrol
 				return nil
 			}
 			audits = append(audits, entry)
-			if err := markSessionStepped(ctx, tx, in.Claims.SessionID); err != nil {
+			if _, err := markSessionStepped(ctx, tx, in.Claims.SessionID); err != nil {
 				return err
 			}
 		}
@@ -328,6 +365,11 @@ func (f *SecondFactors) lockChange(ctx context.Context, tx pgx.Tx, claims *Claim
 		}
 	}
 	if err := recheckActingProfile(ctx, tx, user.ID, acting); err != nil {
+		return nil, err
+	}
+	// Ending the account's sign-ins locks identities, which come before any
+	// session row.
+	if err := lockIdentitiesBeforeSessions(ctx, tx, user.ID, false); err != nil {
 		return nil, err
 	}
 	if _, err := sessionProviderChainOf(ctx, tx, claims.SessionID, user.ID); err != nil {
@@ -430,12 +472,19 @@ func clearSecondFactors(ctx context.Context, tx pgx.Tx, userID int) error {
 }
 
 // markSessionStepped records that the person behind a session proved a
-// second factor just now.
-func markSessionStepped(ctx context.Context, tx pgx.Tx, sessionID string) error {
-	if _, err := tx.Exec(ctx, `UPDATE auth_sessions SET second_factor_at = clock_timestamp() WHERE id = $1`, sessionID); err != nil {
-		return fmt.Errorf("recording the session's second step: %w", err)
+// second factor just now, and answers when. A session that has ended is
+// ErrSessionRevoked.
+func markSessionStepped(ctx context.Context, tx pgx.Tx, sessionID string) (time.Time, error) {
+	var at time.Time
+	err := tx.QueryRow(ctx, `UPDATE auth_sessions SET second_factor_at = clock_timestamp()
+		WHERE id = $1 AND revoked_at IS NULL RETURNING second_factor_at`, sessionID).Scan(&at)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return at, ErrSessionRevoked
 	}
-	return nil
+	if err != nil {
+		return at, fmt.Errorf("recording the session's second step: %w", err)
+	}
+	return at, nil
 }
 
 func recordSecondFactorChange(ctx context.Context, tx pgx.Tx, userID int, action string, status int, field string) (*auditmutation.Entry, error) {
