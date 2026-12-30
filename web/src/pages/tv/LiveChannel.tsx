@@ -251,6 +251,7 @@ export function LiveChannel({
       skipSeconds={skipSeconds}
       captions={(session.inventory?.captions?.length ?? 0) > 0}
       hevc={isHevc(session)}
+      quick={session.quick_start}
       left={left}
       reconnecting={session.state === "reconnecting"}
       header={

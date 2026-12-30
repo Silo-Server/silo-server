@@ -121,18 +121,21 @@ func TestArtworkRevisionGCSerializesDeletionWithRetracking(t *testing.T) {
 	}
 
 	var storedKeys []string
-	var nextAttempt time.Time
+	var notBefore time.Time
+	var parked bool
 	if err := pool.QueryRow(ctx, `
-		SELECT published_keys, next_attempt_at
+		SELECT published_keys, not_before, next_attempt_at IS NULL
 		FROM artwork_revision_gc_candidates
-		WHERE original_path = $1`, originalPath).Scan(&storedKeys, &nextAttempt); err != nil {
+		WHERE original_path = $1`, originalPath).Scan(&storedKeys, &notBefore, &parked); err != nil {
 		t.Fatalf("load retracked revision: %v", err)
 	}
 	if !slices.Equal(storedKeys, newKeys) {
 		t.Fatalf("stored manifest = %v, want %v", storedKeys, newKeys)
 	}
-	if !nextAttempt.After(time.Now().Add(23 * time.Hour)) {
-		t.Fatalf("next attempt = %v, want refreshed publication grace", nextAttempt)
+	// Were it never published, the dormant sweep would arm it no earlier than
+	// not_before.
+	if !parked || !notBefore.After(time.Now().Add(23*time.Hour)) {
+		t.Fatalf("parked = %v, not before %v; want it parked with a refreshed publication grace", parked, notBefore)
 	}
 }
 
@@ -361,6 +364,32 @@ func TestArtworkRevisionGCDormantSweep(t *testing.T) {
 	}
 	if got := dormantCandidateVersion(t, pool, referencedPath); got != referencedVersion {
 		t.Fatalf("referenced dormant row was rewritten: row version %s, want %s", got, referencedVersion)
+	}
+
+	// A second upload between selection and requeue keeps the revision
+	// parked. The sweep must not count it as requeued.
+	if _, err := pool.Exec(ctx, `UPDATE artwork_revision_gc_candidates
+		SET next_attempt_at = NULL, updated_at = NOW() - interval '2 days'
+		WHERE original_path = $1`, orphanPath); err != nil {
+		t.Fatal(err)
+	}
+	placeDormantCursor(t, pool, dormantCandidateID(t, pool, orphanPath)-1)
+	retracked := false
+	sweepPool := smallPool(t, 1, queryHook(func(_ string, args []any) {
+		if len(args) != 1 {
+			return
+		}
+		if paths, ok := args[0].([]string); ok && slices.Contains(paths, orphanPath) {
+			retracked = true
+			tracker := catalog.NewArtworkRevisionTracker(pool)
+			if err := tracker.TrackArtworkRevision(ctx, orphanPath, "poster", []string{orphanPath}); err != nil {
+				t.Error(err)
+			}
+		}
+	}))
+	checked, requeued, err = NewArtworkRevisionGarbageCollector(sweepPool, deleter).sweepDormant(ctx, 1)
+	if err != nil || !retracked || checked != 1 || requeued != 0 {
+		t.Fatalf("sweep during upload: retracked %t, checked %d, requeued %d, err %v; want true, 1, 0, nil", retracked, checked, requeued, err)
 	}
 }
 
