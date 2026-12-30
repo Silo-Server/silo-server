@@ -100,7 +100,12 @@ afterEach(() => {
 });
 
 function mount(entry = "/settings/account", beside: ReactNode = null) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // The app's own defaults (lib/query-client): nothing is read again without a reason.
+  const client = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, staleTime: 120_000, refetchOnWindowFocus: false },
+    },
+  });
   const router = createMemoryRouter(
     [
       {
