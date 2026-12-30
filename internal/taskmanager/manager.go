@@ -250,6 +250,9 @@ func (m *TaskManager) Start(ctx context.Context) {
 		go m.triggerLoop(ctx, w)
 		w.notify()
 	}
+	if store, ok := m.triggerRepo.(scheduleRevisionStore); ok {
+		go m.syncSchedulesLoop(ctx, store)
+	}
 	m.logger.InfoContext(ctx, "task manager started", "tasks", len(workers))
 }
 
@@ -340,7 +343,7 @@ func (m *TaskManager) savedSchedule(ctx context.Context, w *taskWorker) ([]Trigg
 // ReloadSchedule applies schedule edits and plugin default changes after Start.
 // A first default interval counts from registration. A saved interval replacing
 // a default interval counts from the save time, even if the length is unchanged.
-// A failed reload keeps the old schedule until the registry retries.
+// A failed reload keeps the old schedule until the caller's next sync.
 // Only tasks that do not follow defaults can seed a saved schedule.
 func (m *TaskManager) ReloadSchedule(ctx context.Context, key string, presentationChanged bool) error {
 	w, err := m.getWorker(key)
@@ -385,7 +388,11 @@ func (m *TaskManager) ReloadSchedule(ctx context.Context, key string, presentati
 	}
 	installed := scheduleChanged && err == nil
 	if installed {
-		w.setTriggers(configs, m.triggerFactory, base, unsaved, true)
+		factory := m.triggerFactory
+		if !unsaved {
+			factory = m.reloadFactory(w)
+		}
+		w.setTriggers(configs, factory, base, unsaved, true)
 	}
 	w.scheduleMu.Unlock()
 	if installed || presentationChanged {
@@ -952,8 +959,9 @@ func (m *TaskManager) GetSchedule(ctx context.Context, key string) (Schedule, er
 }
 
 // UpdateSchedule persists under the original revision and installs that schedule
-// on this process. Other running processes reload it only through
-// ReloadSchedule, which the plugin task registry calls for plugin tasks.
+// on this process. Other running processes pick it up through ReloadSchedule,
+// which syncSchedules calls for built-in tasks and the plugin task registry
+// for plugin tasks.
 func (m *TaskManager) UpdateSchedule(ctx context.Context, key string, expected int64, configs []TriggerConfig) (Schedule, error) {
 	w, err := m.getWorker(key)
 	if err != nil {

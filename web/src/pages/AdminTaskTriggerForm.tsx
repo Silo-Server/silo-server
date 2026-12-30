@@ -9,6 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { TriggerLocalTime } from "@/components/admin/TaskScheduleZone";
 import type { TriggerConfig, TriggerType } from "@/api/types";
 import { useT, type MessageKey } from "@/i18n";
 
@@ -31,6 +32,9 @@ const DAYS_OF_WEEK: MessageKey[] = [
   "calendar.weekday.5",
   "calendar.weekday.6",
 ];
+
+// The shortest default of a built-in task is 15 seconds.
+const SHORT_INTERVAL_MS = 15_000;
 
 interface TriggerFormRowProps {
   trigger: TriggerConfig;
@@ -189,6 +193,11 @@ export function TriggerFormRow({ trigger, onChange, onRemove }: TriggerFormRowPr
                 </SelectItem>
               </SelectContent>
             </Select>
+            {trigger.interval_ms != null && trigger.interval_ms < SHORT_INTERVAL_MS && (
+              <p role="status" className="text-warning w-full text-sm wrap-anywhere">
+                {t("web.admin.tasks.detail.shortInterval")}
+              </p>
+            )}
           </div>
         )}
 
@@ -225,6 +234,10 @@ export function TriggerFormRow({ trigger, onChange, onRemove }: TriggerFormRowPr
               onChange={(e) => onChange({ ...trigger, time_of_day: e.target.value })}
             />
           </div>
+        )}
+
+        {(trigger.type === "daily" || trigger.type === "weekly") && (
+          <TriggerLocalTime trigger={trigger} />
         )}
 
         {/* At large text sizes the label wraps above the box instead of widening the

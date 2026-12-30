@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/page/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { TaskStatusBadge } from "@/components/admin/TaskStatusBadge";
+import { TaskScheduleZone } from "@/components/admin/TaskScheduleZone";
 import {
   useTasks,
   useRunTask,
@@ -189,6 +190,7 @@ function TaskRow({
 
   const isRunning = task.state === "running" || task.state === "cancelling";
   const isShowingRunFeedback = isRunning || isRunFeedbackVisible;
+  const schedule = task.state === "idle" ? describeSchedule(task.triggers) : null;
 
   const handleRunTask = async () => {
     runFeedbackStartedAtRef.current = Date.now();
@@ -222,8 +224,12 @@ function TaskRow({
         <div className="text-muted-foreground mt-0.5 text-xs">
           {task.state === "idle" && (
             <>
-              {describeSchedule(task.triggers) && <span>{describeSchedule(task.triggers)}</span>}
-              {!describeSchedule(task.triggers) && (
+              {schedule ? (
+                <span>
+                  {schedule}
+                  <TaskScheduleZone triggers={task.triggers} inline />
+                </span>
+              ) : (
                 <span>
                   {task.manual_only
                     ? t("web.admin.tasks.row.manualOnly")
@@ -242,7 +248,7 @@ function TaskRow({
                       })}
                 </span>
               )}
-              {!task.last_execution && !describeSchedule(task.triggers) && (
+              {!task.last_execution && !schedule && (
                 <span> {t("web.admin.tasks.row.neverRun")}</span>
               )}
               {task.next_run_at &&

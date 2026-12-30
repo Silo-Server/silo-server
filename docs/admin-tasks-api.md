@@ -89,13 +89,16 @@ plugin task can still hold a schedule an earlier release saved from a binding
 trigger, which `GET` reports with its nonzero revision
 ([plugin-scheduled-tasks.md](architecture/plugin-scheduled-tasks.md)).
 
-Successful edits apply to the responding process. If the task is running, its
-replacement timers arm after the current execution finishes. Other processes
-load the persisted configuration when they restart, except for plugin tasks: every
-API server installs a plugin task's saved schedule at its next successful plugin
-task sync. A task-page edit announces nothing, so other servers pick it up at
-the periodic sync, which runs every minute
-([plugin-scheduled-tasks.md](architecture/plugin-scheduled-tasks.md)). Runtime state and persisted
+Successful edits apply to the responding process at once. Every other API server
+reads the saved revisions from the database once a minute and installs a changed
+schedule, with or without Redis; plugin tasks do this in their own sync
+([plugin-scheduled-tasks.md](architecture/plugin-scheduled-tasks.md)). On every
+server, a run in progress continues and the new timers arm when it finishes.
+Other servers count a new interval from when they install it, and a
+`startup` trigger runs there only at the next start. Until a server syncs it
+keeps the old schedule, so an edit made within a minute of a due time can still
+run at the old time there, or miss a new time that passes first until the next
+one. A server older than this sync loads the schedule when it restarts. Runtime state and persisted
 schedule state are separate reads. The web editor captures the persisted schedule
 when editing begins, keeps the draft and original validator after conflicts, and
 requires explicit review and revision adoption before another submission. It

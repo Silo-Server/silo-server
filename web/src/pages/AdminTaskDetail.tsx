@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/page/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Table } from "@/components/ui/table";
 import { TaskStatusBadge } from "@/components/admin/TaskStatusBadge";
+import { TaskScheduleZone } from "@/components/admin/TaskScheduleZone";
 import {
   useTask,
   useTaskHistory,
@@ -370,6 +371,7 @@ function TaskSchedulePanel({
         <p className="text-muted-foreground text-sm">{t("web.admin.tasks.detail.manualOnly")}</p>
       ) : !snapshot ? (
         <div className="surface-panel rounded-2xl p-4">
+          <TaskScheduleZone triggers={triggers} />
           {triggers.length === 0
             ? t("web.admin.tasks.detail.noTriggers")
             : triggers.map((trigger, i) => (
@@ -380,6 +382,7 @@ function TaskSchedulePanel({
         </div>
       ) : (
         <div className="surface-panel space-y-3 rounded-2xl p-4">
+          <TaskScheduleZone triggers={draft} />
           <fieldset disabled={update.isPending || busy} className="min-w-0 space-y-3">
             {draft.map((trigger, i) => (
               <TriggerFormRow
@@ -420,6 +423,7 @@ function TaskSchedulePanel({
               {candidate && (
                 <div className="space-y-2">
                   <p>{t("web.admin.tasks.detail.currentSavedSchedule")}</p>
+                  <TaskScheduleZone triggers={candidate.triggers} />
                   {candidate.triggers.length === 0 ? (
                     <p>{t("web.admin.tasks.detail.noTriggers")}</p>
                   ) : (
