@@ -240,7 +240,11 @@ func TestJoinedVersionWaitsForItsFolderDB(t *testing.T) {
 			if _, err := f.service.CheckLocalSidecarTarget(t.Context(), metadata.RefreshTargetItem, f.id(f.film)); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := f.service.CheckLocalSidecars(t.Context(), f.folder.ID, first, nil); err != nil {
+			result, err := f.scan.ScanSubtree(t.Context(), f.folder, first)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.service.CheckLocalSidecars(t.Context(), f.folder.ID, first, result.Sidecars); err != nil {
 				t.Fatal(err)
 			}
 			for range 2 {
