@@ -1,5 +1,11 @@
 import { useCallback, useState } from "react";
-import { useMutation, useQuery, useQueries, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueries,
+  useQueryClient,
+} from "@tanstack/react-query";
 import type { ItemDetail } from "@/api/types";
 import { StaleApiRequestContextError, type ProfileRequestContextSnapshot } from "@/api/client";
 import { catalogItemFromV2, type CatalogCardItem } from "@/api/v2/catalog";
@@ -130,9 +136,19 @@ export function useContinueWatching(
     queryKey: [...catalogKeys.onDeck, ids],
     queryFn: ({ signal }) => fetchOnDeckCards(ids, signal),
     enabled: loadBatch,
-    staleTime: 2 * 60 * 1000,
+    // A refusal (null) holds for this post-roll only. The next one asks again.
+    staleTime: ({ state }) => (state.data === null ? 0 : 2 * 60 * 1000),
+    // The list changes as titles finish. Its other cards stay on screen
+    // while the new batch loads.
+    placeholderData: keepPreviousData,
   });
-  if (loadBatch && cards.isSuccess && !cards.isFetching && cards.data === null) {
+  if (
+    loadBatch &&
+    cards.isSuccess &&
+    !cards.isPlaceholderData &&
+    !cards.isFetching &&
+    cards.data === null
+  ) {
     setOlderReplica(true);
   }
 

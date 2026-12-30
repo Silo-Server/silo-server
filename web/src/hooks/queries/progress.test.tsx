@@ -165,6 +165,40 @@ it.each(["batch", "older server", "search unavailable"] as const)(
   },
 );
 
+it("keeps the other cards on screen while a changed list loads", async () => {
+  const entry = (id: string) => ({ ...progress.items[0]!, media_item_id: id });
+  client.setQueryData(progressKeys.list("in_progress"), { items: [entry("ended"), entry("kept")] });
+  client.setQueryData(personKeys.searchCapabilities(), capabilities);
+  const card = (id: string) => ({ ...detail, content_id: id });
+  let finishSecond!: (response: Response) => void;
+  const batches: string[][] = [];
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (!String(input).includes("/catalog/items/batch")) {
+      return jsonResponse({ items: [entry("kept"), entry("next")] });
+    }
+    batches.push(JSON.parse(String(init?.body)).ids);
+    if (batches.length > 1) return new Promise<Response>((resolve) => (finishSecond = resolve));
+    return jsonResponse({ items: [card("ended"), card("kept")], missing_ids: [] });
+  });
+  const { result, rerender } = mountDeck();
+  const shown = () => result.current.items.flatMap(({ detail }) => detail?.content_id ?? []);
+  rerender(true);
+  await waitFor(() => expect(shown()).toEqual(["ended", "kept"]));
+  // The end of playback refreshes the list, and the finished title leaves it.
+  await act(() => client.invalidateQueries({ queryKey: progressKeys.all }));
+  await waitFor(() =>
+    expect(batches).toEqual([
+      ["ended", "kept"],
+      ["kept", "next"],
+    ]),
+  );
+  expect(shown()).toEqual(["kept"]);
+  await act(async () => {
+    finishSecond(jsonResponse({ items: [card("kept"), card("next")], missing_ids: [] }));
+  });
+  await waitFor(() => expect(shown()).toEqual(["kept", "next"]));
+});
+
 it("stays on individual reads until the next post-roll after an older replica rejects a batch", async () => {
   client.setQueryData(progressKeys.list("in_progress"), progress);
   client.setQueryData(personKeys.searchCapabilities(), capabilities);
@@ -183,6 +217,14 @@ it("stays on individual reads until the next post-roll after an older replica re
   vi.stubGlobal("fetch", fetch);
   const { result, rerender } = mountDeck();
   rerender(true);
+  await waitFor(() => expect(result.current.items[0]?.detail).toBeDefined());
+  // The refusal is not remembered into the next post-roll. The title's detail
+  // is, so asking for the batch again is the only request.
+  rerender(false);
+  fetch.mockClear();
+  rerender(true);
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+  expect(String(fetch.mock.calls[0]![0])).toContain("/catalog/items/batch");
   await waitFor(() => expect(result.current.items[0]?.detail).toBeDefined());
   fetch.mockClear();
   await act(() => client.invalidateQueries({ queryKey: catalogKeys.all }));
