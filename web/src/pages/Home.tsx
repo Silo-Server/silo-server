@@ -291,7 +291,12 @@ export default function Home({
   const initialRowsSettled =
     data !== undefined && !isFetching && rowsSettled && !onNowPending && onNowItems.length === 0;
   const startupOver = useCriticalContentLoaded("rows-settled");
-  const canPrefetch = startupOver && !isFetching && rowsSettled && layout.length > 0 && !isError;
+  const canPrefetch =
+    startupOver &&
+    !isFetching &&
+    rowsSettled &&
+    (layout.length > 0 || onNowItems.length > 0) &&
+    !isError;
   useEffect(() => {
     if (!canPrefetch || !routesToPrefetch) return;
     // A lazy destination can keep Home mounted after the URL has changed.

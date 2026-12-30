@@ -25,16 +25,25 @@ func NewImportedStateNotifier(hub *Hub, next SignalsNotifier) *ImportedStateNoti
 }
 
 func (n *ImportedStateNotifier) NotifySignalsChanged(ctx context.Context, userID int, profileID string) {
-	if userID > 0 && profileID != "" {
-		// Names no title, so it stays away from plugins and Jellyfin sockets.
-		if err := n.hub.PublishJSON(ctx, ChannelUserState, "user_state.changed", map[string]string{
-			"profile_id": profileID,
-			"change":     "progress",
-		}, PublishOptions{UserID: userID, ProfileID: profileID, V2Only: true}); err != nil {
-			slog.WarnContext(ctx, "failed to publish imported watch state", "component", "events", "user_id", userID, "profile_id", profileID, "error", err)
-		}
-	}
+	PublishProfileState(ctx, n.hub, userID, profileID)
 	if n.next != nil {
 		n.next.NotifySignalsChanged(ctx, userID, profileID)
+	}
+}
+
+// PublishProfileState announces that a profile's watch state changed without
+// naming a title, so it stays away from plugins and Jellyfin sockets. Not for
+// the position reports of a running play: every open Home reloads on it.
+func PublishProfileState(ctx context.Context, hub interface {
+	PublishJSON(ctx context.Context, channel EventChannel, event string, data any, opts PublishOptions) error
+}, userID int, profileID string) {
+	if userID <= 0 || profileID == "" {
+		return
+	}
+	if err := hub.PublishJSON(ctx, ChannelUserState, "user_state.changed", map[string]string{
+		"profile_id": profileID,
+		"change":     "progress",
+	}, PublishOptions{UserID: userID, ProfileID: profileID, V2Only: true}); err != nil {
+		slog.WarnContext(ctx, "failed to publish watch state", "component", "events", "user_id", userID, "profile_id", profileID, "error", err)
 	}
 }
