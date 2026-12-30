@@ -49,6 +49,9 @@ func TestScanSkipsWaitingTitlesDB(t *testing.T) {
 	if dsn == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
 	}
+	if os.Geteuid() == 0 {
+		t.Skip("root can read files whatever their mode")
+	}
 	for _, tc := range []struct{ kind, file, table, nfo string }{
 		{"movies", "Waiting Title (2020).mkv", "movie_match_queue", "movie"},
 		{"series", "Season 01/Waiting Title (2020) - S01E01.mkv", "series_root_match_queue", "tvshow"},
