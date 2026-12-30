@@ -369,7 +369,9 @@ func readIgnoreFile(dir, name string) (content string, ok bool, err error) {
 // ignoreFileText returns ignore-file content in fspath encoding, the form the
 // names it is matched against take, so a pattern holding the raw bytes of a
 // non-UTF-8 name still matches that name.
-func ignoreFileText(content []byte) string { return fspath.Encode(string(content)) }
+func ignoreFileText(content []byte) string {
+	return fspath.Encode(strings.TrimPrefix(string(content), "\ufeff"))
+}
 
 // parseIgnorePatterns converts .siloignore file content into match patterns.
 // Blank lines and `#` comments are dropped, the rest is kept verbatim.
