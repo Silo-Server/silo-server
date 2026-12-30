@@ -117,8 +117,27 @@ func TestReturningShowsGoesBySeasonArrivalPostgres(t *testing.T) {
 		if _, err := NewFetcher(traced).FetchOne(ctx, section, nil, nil, userID, profile, catalog.AccessFilter{AllowedLibraryIDs: []int{library}}); err != nil {
 			t.Fatal(err)
 		}
+		// EXPLAIN alone plans for the values. The row uses a generic plan.
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		for _, sql := range []string{"SET LOCAL plan_cache_mode = force_generic_plan", "SET LOCAL jit = off", "PREPARE returning_shows AS " + sent.sql} {
+			if _, err := tx.Exec(ctx, sql); err != nil {
+				t.Fatal(err)
+			}
+		}
+		params := make([]string, len(sent.args))
+		for i := range params {
+			params[i] = fmt.Sprintf("$%d", i+1)
+		}
 		var plan []byte
-		if err := pool.QueryRow(ctx, "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) "+sent.sql, sent.args...).Scan(&plan); err != nil {
+		if err := tx.QueryRow(ctx, "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) EXECUTE returning_shows("+strings.Join(params, ", ")+")",
+			append([]any{pgx.QueryExecModeSimpleProtocol}, sent.args...)...).Scan(&plan); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, "DEALLOCATE returning_shows"); err != nil {
 			t.Fatal(err)
 		}
 		if err := pool.QueryRow(ctx, `SELECT COALESCE(SUM(GREATEST(loops, searches)), 0), COALESCE(SUM(loops * read), 0) FROM (

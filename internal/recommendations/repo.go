@@ -2861,11 +2861,12 @@ func (r *Repo) cachedRowExclusions(ctx context.Context, userID int, profileID st
 			SELECT media_item_id FROM user_ratings
 			WHERE $4 AND user_id = $1 AND profile_id = $2
 		), probe AS MATERIALIZED (
-			-- Any order would do. This one keeps the read on the primary key:
-			-- a scan of the table can pass everyone else's rows first.
+			-- Any order would do. This one keeps the reads on the primary keys:
+			-- a scan of a table can pass everyone else's rows first.
 			(SELECT media_item_id FROM user_watch_progress WHERE user_id = $1 AND profile_id = $2
 			ORDER BY media_item_id LIMIT $5::int + 1)
-			UNION ALL SELECT media_item_id FROM marked
+			UNION ALL
+			(SELECT media_item_id FROM marked ORDER BY media_item_id LIMIT $5::int + 1)
 			LIMIT $5::int + 1
 		), leaves AS MATERIALIZED (
 			SELECT unnest($3::text[]) AS id
