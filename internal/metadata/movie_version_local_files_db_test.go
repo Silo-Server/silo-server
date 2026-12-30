@@ -339,6 +339,25 @@ func TestMovieUsesLocalFilesOfEveryVersionDB(t *testing.T) {
 		m.expect(t, "with another version", "Other library", "local B provider", "https:")
 	})
 
+	t.Run("another library without local files", func(t *testing.T) {
+		m := newMovieVersions(t, dsn)
+		folder, err := m.folders.Create(t.Context(), catalog.CreateFolderInput{Name: "More " + m.provider.id, Type: "movies", Paths: []string{t.TempDir()}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _, _ = m.pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder.ID) })
+		other := *m
+		other.folder = folder
+		m.write(t, m.path("B", ".nfo"), nfoFor("B"))
+		for _, library := range []*movieVersions{m, &other} {
+			library.write(t, library.path("B", ".mkv"), "")
+			library.scanThen(t, func() { library.match(t, library.folder.Paths[0]) })
+		}
+		m.write(t, m.path("A", ".mkv"), "")
+		m.scanThen(t, func() { m.match(t, m.folder.Paths[0]) })
+		m.expect(t, "with another version", "NFO of B", "local B", "https:")
+	})
+
 	t.Run("a movie an admin identified", func(t *testing.T) {
 		m := newMovieVersions(t, dsn)
 		m.write(t, m.path("A", ".mkv"), "")

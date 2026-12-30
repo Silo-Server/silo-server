@@ -57,3 +57,8 @@
 # A movie takes its NFO and artwork from any of its versions, whichever one a
 # scan, a retry or another server matches first.
 ./internal/metadata TestMovieUsesLocalFilesOfEveryVersionDB
+# A new version of a film brings an NFO that names another film, or an older NFO
+# is read again: the files stay with their film, and newer text stays.
+./internal/metadata TestNewVersionKeepsItsFilmDB
+./internal/metadata TestOlderNFOKeepsNewerTextDB
+./internal/metadata TestReaddedFilmWaitsForItsScanDB

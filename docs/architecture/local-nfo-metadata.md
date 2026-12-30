@@ -994,7 +994,8 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   another film applies nothing), and when another library also holds the film
   or an admin chose it with Identify, the NFO fills only empty fields while
   local artwork still applies; after that check the mark is gone and a later
-  edit counts as an edit again. An already matched series gets none, since a
+  edit counts as an edit again. Only a scan that read all of the film's folders
+  uses up the mark. The scheduled check and a scan of one folder leave it. An already matched series gets none, since a
   show record without records for its seasons and episodes would make the
   check apply their files as well. If
   the initial file check or the lookup of declared IDs fails, the match
@@ -1018,7 +1019,12 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   are the same ones: the match did not read the other versions' files, and can
   have added the providers' lists to those of an NFO or replaced local artwork.
   For a movie an admin identified, or one that another library has local files
-  for, only changed files apply. The mark is part of the stored fingerprint, so
+  for, only changed files apply. That check asks for this when it uses the mark,
+  so text chosen since the match stays. An ID that an NFO declares doesn't
+  change the movie in such a check, because a file that came into view with a
+  version is no edit. A correction made in the same scan that adds a version
+  therefore waits for the next edit of the NFO, a manual refresh or Identify.
+  The mark is part of the stored fingerprint, so
   a check that read the record before the version joined does not write over it.
   A scan of an item without a record, including one matched before upgrade,
   records the files without applying them. It covers all seasons and

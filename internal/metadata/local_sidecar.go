@@ -323,8 +323,8 @@ func (s *MetadataService) CheckLocalSidecarTarget(ctx context.Context, targetTyp
 			return currentID, err
 		}
 		previous, ok := stored[contentID]
-		// A film matched before its folder was saved waits for the scan's
-		// check: until then its files are incomplete and prove no edit.
+		// A film matched before its folder was saved waits for a scan that
+		// read all its folders: until then its files are incomplete.
 		if !ok || previous.FolderDigest == matchedBeforeDigest || !localMediaReachable(content) {
 			continue
 		}
@@ -500,6 +500,9 @@ func (c *localSidecarCheck) processOne(ctx context.Context, content localSidecar
 	// scan later reads as new.
 	inScope := func(string) bool { return true }
 	switch {
+	case !covered && c.listing != nil && checked == matchedBeforeDigest:
+		// As for the scheduled check (CheckLocalSidecarTarget).
+		return nil
 	case covered:
 		if prefix != "" {
 			digest = prefix + digest
@@ -801,11 +804,6 @@ func (s *MetadataService) checkLocalItemSidecarsWithSources(
 		Fingerprint:  emptySidecarFingerprint,
 		FolderDigest: folderDigest,
 	}
-	if folderDigest == matchedBeforeDigest {
-		// A check that did not list the whole folder keeps the stored digest,
-		// but the mark goes with the first check: a later change is an edit.
-		record.FolderDigest = ""
-	}
 	if len(sources) == 0 {
 		// Only the seasons or episodes take local metadata; the record keeps
 		// the folder digest, and no fingerprint or identity baseline, so a
@@ -890,16 +888,17 @@ func (s *MetadataService) reapplyChangedLocalItem(
 		return record, localReapplyRecorded, s.storeLockedItemRecord(ctx, item, record, previous, localReapplyRecorded)
 	}
 	matchedBefore := previous.FolderDigest == matchedBeforeDigest
-	joined := strings.Contains(previous.Fingerprint, sidecarRecheckMark)
+	joined := !matchedBefore && !contentid.IsLocal(item.ContentID) &&
+		strings.Contains(previous.Fingerprint, sidecarRecheckMark) && !strings.HasSuffix(previous.Fingerprint, sidecarReapplyMark)
+	reapply := strings.Contains(previous.Fingerprint, sidecarReapplyMark) && record.Fingerprint != emptySidecarFingerprint
 	unchanged := previous.appliedFingerprint() == record.Fingerprint
 	elsewhere := false
-	if matchedBefore || joined {
-		if elsewhere, err = s.textFromElsewhere(ctx, item.ContentID, record.FolderID); err != nil {
+	if matchedBefore || reapply {
+		if elsewhere, err = s.textFromElsewhere(ctx, item.ContentID, record.FolderID, matchedBefore); err != nil {
 			return record, localReapplyNone, err
 		}
 	}
-	reapply := strings.Contains(previous.Fingerprint, sidecarReapplyMark) && record.Fingerprint != emptySidecarFingerprint && !elsewhere
-	if unchanged && !reapply {
+	if unchanged && (!reapply || elsewhere) {
 		record.ProviderIDs = previous.ProviderIDs
 		if !matchedBefore {
 			return record, localReapplyNone, nil
@@ -909,7 +908,7 @@ func (s *MetadataService) reapplyChangedLocalItem(
 	// Files that came into view because a version joined are no edit, so an ID
 	// they declare does not make the film another one.
 	previousIDs, fillEmpty := previous.ProviderIDs, matchedBefore && elsewhere
-	if matchedBefore || (joined && !contentid.IsLocal(item.ContentID)) {
+	if matchedBefore || joined {
 		if previousIDs, err = s.localDeclaredProviderIDs(ctx, sources, req); err != nil {
 			return record, localReapplyNone, err
 		}
@@ -919,6 +918,11 @@ func (s *MetadataService) reapplyChangedLocalItem(
 		return record, localReapplyNone, err
 	}
 	record.ProviderIDs = declared
+	if joined && outcome == localReapplyNone {
+		// The files name another film. If that is a correction made along with
+		// the new version, the next edit of the NFO still counts as one.
+		record.ProviderIDs = previous.ProviderIDs
+	}
 	if outcome == localReapplyRefreshed {
 		exists, err := s.itemExists(ctx, item.ContentID)
 		if err != nil {
@@ -941,14 +945,24 @@ func (s *MetadataService) reapplyChangedLocalItem(
 }
 
 // textFromElsewhere reports whether a matched item's text can come from
-// another library's files or from an admin's Identify choice.
-func (s *MetadataService) textFromElsewhere(ctx context.Context, contentID string, folderID int) (bool, error) {
+// another library's files or from an admin's Identify choice. With anyLibrary,
+// another library that holds the item counts even without local files.
+func (s *MetadataService) textFromElsewhere(ctx context.Context, contentID string, folderID int, anyLibrary bool) (bool, error) {
 	libraries, _, err := s.localSidecars.ItemArtworkState(ctx, contentID)
 	if err != nil {
 		return false, err
 	}
-	if slices.ContainsFunc(libraries, func(id int) bool { return id != folderID }) {
-		return true, nil
+	for _, id := range libraries {
+		if id == folderID {
+			continue
+		}
+		stored, err := s.localSidecars.Get(ctx, id, RefreshTargetItem, []string{contentID})
+		if err != nil {
+			return false, err
+		}
+		if applied := stored[contentID].appliedFingerprint(); anyLibrary || (applied != "" && applied != emptySidecarFingerprint) {
+			return true, nil
+		}
 	}
 	return s.identityChosen(ctx, contentID)
 }

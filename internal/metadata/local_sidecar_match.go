@@ -44,7 +44,9 @@ const matchedBeforeDigest = "matched-before"
 const sidecarRecheckMark = "+"
 
 // sidecarReapplyMark is that mark when the version's match also wrote to the
-// movie, so the check applies the files even if they are the same ones.
+// movie, so the check applies the files even if they are the same ones. Nothing
+// follows it when no version joined and only a scheduled refresh matched the
+// movie, which leaves its files to that check too (matchSidecars.fillsEmpty).
 const sidecarReapplyMark = sidecarRecheckMark + "reapply:"
 
 // appliedFingerprint is the stored fingerprint without a mark.
@@ -264,8 +266,8 @@ func (m *matchSidecars) settle(ctx context.Context, unreadable localArtworkLevel
 	if unreadable&localArtworkItem == 0 && second.item == m.first.item {
 		m.itemFingerprint = m.first.item
 	}
-	if m.fillsEmpty && m.itemFingerprint != "" && m.itemFingerprint != emptySidecarFingerprint {
-		m.itemFingerprint = unsettledSidecarFingerprint
+	if m.fillsEmpty && m.itemFingerprint == m.first.item && m.itemFingerprint != "" && m.itemFingerprint != emptySidecarFingerprint {
+		m.itemFingerprint += sidecarReapplyMark
 	}
 	if unreadable&localArtworkSeason == 0 {
 		m.seasons = agreeingFingerprints(m.first.seasons, second.seasons)
