@@ -10,6 +10,7 @@ import { setProfileId } from "@/api/client";
 import { installPolicyStorageMocks, jsonResponse } from "@/pages/admin-policy/policyTestUtils";
 import { catalogKeys, personKeys, progressKeys } from "./keys";
 import { useApplyItemMatch } from "./items";
+import { invalidateMediaSurfaceQueries } from "./mediaSurfaceRefresh";
 import { useContinueWatching } from "./progress";
 
 let client: QueryClient;
@@ -198,11 +199,12 @@ it("stays on individual reads until the next post-roll after an older replica re
 });
 
 it.each([
-  { wait: "2", calls: 2 },
-  { wait: "60", calls: 1 },
+  { status: 429, wait: "2", calls: 2 },
+  { status: 429, wait: "60", calls: 1 },
+  { status: 403, wait: "2", calls: 1 },
 ])(
-  "asks once more, without title details, when discovery is throttled for $wait s",
-  async ({ wait, calls }) => {
+  "asks $calls time(s), without title details, when discovery answers $status for $wait s",
+  async ({ status, wait, calls }) => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       client.setQueryData(progressKeys.list("in_progress"), progress);
@@ -211,8 +213,8 @@ it.each([
         { ...capabilities, items_batch: undefined },
         { updatedAt: 1 },
       );
-      const fetch = vi.fn(async () => {
-        const response = jsonResponse({ status: 429, title: "Busy", type: "about:blank" }, 429);
+      const fetch = vi.fn<typeof globalThis.fetch>(async () => {
+        const response = jsonResponse({ status, title: "Busy", type: "about:blank" }, status);
         response.headers.set("Retry-After", wait);
         return response;
       });
@@ -225,6 +227,10 @@ it.each([
       expect(client.getQueryState(personKeys.searchCapabilities())?.status).toBe("error");
       expect(result.current.items[0]?.isLoading).toBe(false);
       expect(fetch).toHaveBeenCalledTimes(calls);
+      // A change to some title says nothing about what the server supports.
+      await act(() => invalidateMediaSurfaceQueries(client, { itemId: "another-title" }));
+      const discoveries = fetch.mock.calls.filter(([url]) => String(url).endsWith("/capabilities"));
+      expect(discoveries).toHaveLength(calls);
     } finally {
       vi.useRealTimers();
     }

@@ -6,7 +6,9 @@ import { catalogItemFromV2, type CatalogCardItem } from "@/api/v2/catalog";
 import {
   v2,
   V2ProblemError,
+  isTransientV2Error,
   v2RetryDelayMs,
+  V2TimeoutError,
   V2TransportError,
   type V2Result,
 } from "@/api/v2/request";
@@ -104,9 +106,12 @@ export function useContinueWatching(
     ...catalogSearchCapabilitiesQuery(),
     enabled,
     // A refusal for a moment must not leave the rail empty until the next
-    // post-roll. An answer the individual reads handle needs no second try.
+    // post-roll. A final answer, a timeout, and one the individual reads
+    // handle need no second try.
     retry: (failures, error) =>
       failures < 1 &&
+      isTransientV2Error(error) &&
+      !(error instanceof V2TimeoutError) &&
       !unsupportedRoute(error) &&
       !searchUnavailable(error) &&
       v2RetryDelayMs(error, DISCOVERY_RETRY_MS) <= DISCOVERY_RETRY_MAX_MS,
