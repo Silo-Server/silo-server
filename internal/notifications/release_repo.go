@@ -35,52 +35,93 @@ func (r *ReleaseRepository) MarkLibrarySeeded(ctx context.Context, libraryID int
 }
 
 // firstScanEndedSQL is when the first full scan of library $1 ended for a kind,
-// or NULL for a library first scanned by an older build.
+// or NULL for a library first scanned by an older build. The share lock keeps the
+// end from being lowered until what is recorded against it has been committed.
 func firstScanEndedSQL(kind string) string {
-	return `(SELECT ended_at FROM notification_first_scans WHERE library_id = $1 AND kind = ` + kind + `)`
+	return `(SELECT ended_at FROM notification_first_scans WHERE library_id = $1 AND kind = ` + kind + ` FOR SHARE)`
 }
 
 // MarkFirstScanEnded stores now, by the database's clock that also dates the
 // files, as the end of the library's first full scan for the kinds that have no
 // earlier end yet. Libraries an older build scanned first are left out: when
-// that scan ended is not known. It sets ended once the clock is read, and a call
-// that gets a time in ended uses that one, so a retry keeps the first end.
+// that scan ended is not known. Unless every kind has an end, it sets ended once
+// the clock is read. A call that gets a time in ended is a retry and keeps it.
 //
 // Two servers can finish full scans of one library at once: a run whose
 // heartbeat stops is given to another server while the first may still be
 // scanning. The lock makes the second wait from the first one's clock reading
 // to its commit, so ends are stored in order. Only a retry can find a later end
-// stored, which it lowers; on a first try that means the clock was set back.
+// stored, which it lowers.
 func (r *ReleaseRepository) MarkFirstScanEnded(ctx context.Context, libraryID int, kinds []string, ended *time.Time) error {
 	retry := !ended.IsZero()
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		// PostgreSQL ends the transaction itself when this server drops off the
 		// network, or its lock would fail the other servers' scans.
-		if _, err := tx.Exec(ctx, `SELECT set_config('idle_in_transaction_session_timeout', '5s', true)`); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT set_config('idle_in_transaction_session_timeout', '5s', true), set_config('statement_timeout', '20s', true)`); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('notification_first_scan:' || $1::integer, 0))`, libraryID); err != nil {
 			return err
 		}
-		if ended.IsZero() {
-			if err := tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(ended); err != nil {
+		if !retry {
+			var now time.Time
+			var stored int
+			if err := tx.QueryRow(ctx, `SELECT clock_timestamp(), (SELECT count(*) FROM notification_first_scans WHERE library_id = $1 AND kind = ANY($2))`,
+				libraryID, kinds).Scan(&now, &stored); err != nil || stored == len(kinds) {
 				return err
 			}
+			*ended = now
 		}
 		_, err := tx.Exec(ctx, `
 			INSERT INTO notification_first_scans (library_id, kind, ended_at)
 			SELECT $1, k.kind, $3
 			FROM unnest($2::text[]) k(kind)
-			LEFT JOIN notification_first_scans stored ON stored.library_id = $1 AND stored.kind = k.kind
-			WHERE ($4 AND stored.ended_at > $3)
-			   OR (stored.ended_at IS NULL
-				AND (EXISTS (SELECT 1 FROM notification_first_scans WHERE library_id = $1)
-					OR NOT EXISTS (SELECT 1 FROM media_folders WHERE id = $1 AND last_scanned_at IS NOT NULL))
-				AND NOT EXISTS (SELECT 1 FROM notification_library_seed_state WHERE library_id = $1 AND k.kind = '`+EventKindEpisode+`')
-				AND NOT EXISTS (SELECT 1 FROM notification_content_seed_state WHERE library_id = $1 AND kind = k.kind))
-			ON CONFLICT (library_id, kind) DO UPDATE SET ended_at = EXCLUDED.ended_at`, libraryID, kinds, *ended, retry)
-		return err
+			WHERE (EXISTS (SELECT 1 FROM notification_first_scans WHERE library_id = $1)
+				OR NOT EXISTS (SELECT 1 FROM media_folders WHERE id = $1 AND last_scanned_at IS NOT NULL))
+			  AND NOT EXISTS (SELECT 1 FROM notification_library_seed_state WHERE library_id = $1 AND k.kind = '`+EventKindEpisode+`')
+			  AND NOT EXISTS (SELECT 1 FROM notification_content_seed_state WHERE library_id = $1 AND kind = k.kind)
+			ON CONFLICT (library_id, kind) DO NOTHING`, libraryID, kinds, *ended)
+		if err != nil || !retry {
+			return err
+		}
+		return lowerFirstScanEnd(ctx, tx, libraryID, kinds, *ended)
 	})
+}
+
+// lowerFirstScanEnd replaces later ends with ended, and forgets the titles added
+// since that were recorded silently against them. The scan's own detection, or
+// the next full scan, records them again as releases. The UPDATE waits for
+// detections that have read the later end (firstScanEndedSQL).
+func lowerFirstScanEnd(ctx context.Context, tx pgx.Tx, libraryID int, kinds []string, ended time.Time) error {
+	for _, kind := range kinds {
+		tag, err := tx.Exec(ctx, `
+			UPDATE notification_first_scans SET ended_at = $3
+			WHERE library_id = $1 AND kind = $2 AND ended_at > $3`, libraryID, kind, ended)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			continue
+		}
+		if k, ok := flatKindByString(kind); ok {
+			_, err = tx.Exec(ctx, `
+				DELETE FROM `+k.AvailabilityTable+` a USING media_items mi
+				WHERE a.library_id = $1 AND mi.content_id = a.item_id AND mi.type = $2
+				  AND NOT EXISTS (SELECT 1 FROM release_events e WHERE e.library_id = $1 AND e.kind = $3 AND e.item_id = a.item_id)
+				  AND a.item_id IN (SELECT content_id FROM media_files
+					WHERE media_folder_id = $1 AND content_id IS NOT NULL AND episode_id IS NULL
+					GROUP BY content_id HAVING `+itemAddedSQL+` >= $4)`, libraryID, k.ItemType, kind, ended)
+		} else {
+			_, err = tx.Exec(ctx, `
+				DELETE FROM episode_availability a USING episode_libraries el
+				WHERE a.library_id = $1 AND a.released_at IS NULL
+				  AND el.media_folder_id = $1 AND el.episode_id = a.episode_id AND el.first_seen_at >= $2`, libraryID, ended)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // availabilityInsertColumns is shared by the library-wide and path-scoped
@@ -610,6 +651,9 @@ func episodesAddedBeforeWindow(ctx context.Context, tx pgx.Tx, libraryID int, ep
 		libraryID, episodeIDs, newReleaseWindow.Seconds())
 }
 
+// itemAddedSQL is when a flat item was added, over its files.
+const itemAddedSQL = `COALESCE(min(created_at) FILTER (WHERE missing_since IS NULL), min(created_at))`
+
 // itemsAddedBeforeWindow returns the flat items of a kind whose earliest file
 // in the library appeared before newReleaseWindow or before the library's first
 // full scan ended. Present files count first: a missing one only dates an item
@@ -622,7 +666,7 @@ func itemsAddedBeforeWindow(ctx context.Context, tx pgx.Tx, libraryID int, kind 
 		WHERE media_folder_id = $1 AND content_id = ANY($2)
 		  AND episode_id IS NULL
 		GROUP BY content_id
-		HAVING COALESCE(min(created_at) FILTER (WHERE missing_since IS NULL), min(created_at))
+		HAVING `+itemAddedSQL+`
 			< GREATEST(now() - ($3 * interval '1 second'), `+firstScanEndedSQL("$4")+`)`,
 		libraryID, itemIDs, newReleaseWindow.Seconds(), kind)
 }

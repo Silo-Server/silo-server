@@ -503,14 +503,63 @@ func TestOnlyTitlesAddedAfterTheFirstScanAreReleasesDB(t *testing.T) {
 			firstRecorded := l.startFullScan(newScanServer(t, schema, "first", 1))
 			l.waitUntil(`SELECT is_called FROM first_server_failures`)
 			l.addFile("a", 0)
-			l.scan(server, true)()
-			l.waitUntil(`SELECT EXISTS (SELECT 1 FROM `+kind.seedTable+` WHERE library_id = $1)`, l.folder.ID)
+			l.addFile("b", 0)
+			l.match("b")
+			// The second server's titles are held up before they are committed.
+			l.exec(`CREATE FUNCTION hold_second_server() RETURNS trigger LANGUAGE plpgsql AS $$
+				BEGIN
+					IF current_setting('application_name') = 'second' THEN PERFORM pg_advisory_xact_lock(7410, NEW.library_id); END IF;
+					RETURN NULL;
+				END $$`)
+			l.exec(`CREATE CONSTRAINT TRIGGER hold_second AFTER INSERT ON ` + kind.availability + ` DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION hold_second_server()`)
+			held, err := l.pool.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				ctx := context.WithoutCancel(t.Context())
+				_ = held.Rollback(ctx)
+				if _, err := l.pool.Exec(ctx, `DROP FUNCTION IF EXISTS hold_second_server CASCADE`); err != nil {
+					t.Error(err)
+				}
+			})
+			var holder int
+			if err := held.QueryRow(t.Context(), `SELECT pg_backend_pid() FROM pg_advisory_xact_lock(7410, $1)`, l.folder.ID).Scan(&holder); err != nil {
+				t.Fatal(err)
+			}
+			secondRecorded := l.scan(server, true)
+			second := l.waitForBlocked(holder)
 			l.exec(`DROP TABLE first_server_recovered`)
+			// The first server has to wait for those titles before it goes on.
+			l.waitForBlocked(second)
+			if err := held.Commit(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			secondRecorded()
 			l.waitFor(firstRecorded)()
 			l.match("a")
 			l.match("waiting")
 			l.scan(server, true)()
-			l.expect("a first scan that stored its end on a retry", "a")
+			l.expect("a first scan that stored its end on a retry", "a", "b")
+		})
+
+		// The second server is done, old seed mark included, before the first
+		// lowers the end. The first then stops before it records anything.
+		t.Run(kind.library+"/end lowered before a restart", func(t *testing.T) {
+			l := newLibrary(t)
+			ended := time.Now().Add(-time.Minute)
+			l.addFile("a", 0)
+			l.match("a")
+			l.scan(server, true)()
+			l.waitUntil(`SELECT EXISTS (SELECT 1 FROM `+kind.seedTable+` WHERE library_id = $1)`, l.folder.ID)
+			l.exec(`UPDATE media_files SET created_at = now() - interval '1 hour' WHERE file_path = $1`, l.folder.Paths[0]+"/waiting")
+			if err := notifications.NewReleaseRepository(server.pool).MarkFirstScanEnded(t.Context(), l.folder.ID, []string{kind.itemType}, &ended); err != nil {
+				t.Fatal(err)
+			}
+			l.match("waiting")
+			l.scan(server, true)()
+			l.scan(server, true)()
+			l.expect("a restart after the end was lowered", "a")
 		})
 
 		t.Run(kind.library+"/clock set back", func(t *testing.T) {
@@ -518,6 +567,13 @@ func TestOnlyTitlesAddedAfterTheFirstScanAreReleasesDB(t *testing.T) {
 			l.scan(server, true)()
 			l.exec(`UPDATE notification_first_scans SET ended_at = now() + interval '1 hour' WHERE library_id = $1`, l.folder.ID)
 			l.scan(server, true)()
+			var ended time.Time
+			if err := notifications.NewReleaseRepository(server.pool).MarkFirstScanEnded(t.Context(), l.folder.ID, []string{kind.itemType}, &ended); err != nil {
+				t.Fatal(err)
+			}
+			if !ended.IsZero() {
+				t.Error("a retry of a later scan could lower the end")
+			}
 			l.match("waiting")
 			l.addFile("a", 0)
 			l.match("a")
