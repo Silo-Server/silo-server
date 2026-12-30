@@ -11436,6 +11436,7 @@ func (s *MetadataService) repairMatchedDuplicateProviderOwnersByFolderAndPathPre
 		if err := s.rebindItemToExistingItem(ctx, pair.source, pair.target); err != nil {
 			return repaired, fmt.Errorf("repairing duplicate matched item %s -> %s: %w", pair.source, pair.target, err)
 		}
+		recordContentMove(ctx, pair.source, pair.target)
 		repaired++
 	}
 

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -562,6 +561,14 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 	ctx, moves := metadata.WithContentMoves(ctx)
 	refreshContentID := req.RefreshContentID
 	detailContentID := req.RequestedContentID
+	// A step that fails after the scan merged the item returns before the
+	// announcement below, and a retry finds only the item that is left.
+	announced := false
+	defer func() {
+		if moved := movedContentIDs(moves, refreshContentID, req.RequestedSeriesID); !announced && len(moved) > 0 {
+			e.announceItemChanged(context.WithoutCancel(ctx), req, refreshContentID, moved, nil, 0)
+		}
+	}()
 	audiobook := req.RequestedType == itemTypeAudiobook
 	// A job queued before complete refreshes of audiobooks and ebooks became
 	// resets still names complete.
@@ -735,47 +742,8 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 	// pre-refresh titles/posters and serve them for the whole cache TTL.
 	e.publish(cache.EventScanComplete, strconv.Itoa(req.ScanFolderID))
 	e.publish(cache.EventMetadataUpdated, refreshContentID)
-	// scan_complete only rotates Recently Added. Every other cached home rail
-	// that lists the item would keep its pre-refresh values, for example the
-	// manual edits a Reset to Provider just replaced. Evict this node's rails
-	// directly as well: without Redis the bus is a no-op, and a failed publish
-	// must not leave the node that ran the refresh serving stale rails.
-	// A rail can list only the item this one was merged into, so a moved item
-	// (or the moved series of a season or episode) is announced under both IDs.
-	var moved []string
-	for _, contentID := range []string{refreshContentID, req.RequestedSeriesID} {
-		if current := moves.Current(contentID); current != contentID {
-			moved = append(moved, contentID, current)
-		}
-	}
-	changed := distinctIDs(append([]string{refreshContentID, req.RequestedContentID}, moved...))
-	if e.evictRails != nil {
-		e.evictRails(changed...)
-	}
-	for _, contentID := range changed {
-		e.publish(cache.EventCatalogItemChanged, contentID)
-	}
-	if e.realtimeHub != nil {
-		if scanResult != nil && (scanResult.New > 0 || scanResult.Updated > 0 || scanResult.Missing > 0 || matched > 0) {
-			_ = e.realtimeHub.PublishCatalogLibraryChanged(ctx, notifications.LibraryChangeEvent{
-				LibraryID:    req.ScanFolderID,
-				Reason:       "item_refresh",
-				New:          scanResult.New,
-				Updated:      scanResult.Updated,
-				Missing:      scanResult.Missing,
-				MatchedFiles: matched,
-			})
-		}
-		// This event names the refreshed item, not the season or episode that
-		// the refresh was requested for.
-		for _, contentID := range distinctIDs(append([]string{refreshContentID}, moved...)) {
-			_ = e.realtimeHub.PublishCatalogItemChanged(ctx, notifications.MetadataUpdateEvent{
-				LibraryID: req.ScanFolderID,
-				ContentID: contentID,
-				Change:    metadataUpdatedChange,
-			})
-		}
-	}
+	announced = true
+	e.announceItemChanged(ctx, req, refreshContentID, movedContentIDs(moves, refreshContentID, req.RequestedSeriesID), scanResult, matched)
 
 	if err := cmp.Or(refreshErr, audiobookErr); err != nil {
 		return nil, fmt.Errorf("refresh metadata: %w", err)
@@ -789,17 +757,6 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 		MatchedFiles:        matched,
 		ArtworkCacheWarning: artworkWarning,
 	}, nil
-}
-
-// distinctIDs returns the non-empty IDs in order, each once.
-func distinctIDs(ids []string) []string {
-	var out []string
-	for _, id := range ids {
-		if id != "" && !slices.Contains(out, id) {
-			out = append(out, id)
-		}
-	}
-	return out
 }
 
 // media_items.type of an audiobook and an ebook.

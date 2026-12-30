@@ -21,6 +21,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/metadata/nfo"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/notifications"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/scanqueue"
 )
@@ -113,12 +114,21 @@ type seriesRefreshHarness struct {
 	refresh   *adminjob.ItemRefreshExecutor
 	refreshed *recordedRefresh
 	events    *recordedEvents
+	changes   <-chan notifications.Envelope
 }
 
 // recordedEvents is the event bus of the item refreshes.
-type recordedEvents struct{ published []cache.Event }
+type recordedEvents struct {
+	published []cache.Event
+	// failNext fails the next publish, as a lost Redis connection does.
+	failNext bool
+}
 
 func (b *recordedEvents) Publish(_ context.Context, _ string, event cache.Event) error {
+	if b.failNext {
+		b.failNext = false
+		return errors.New("event bus unavailable")
+	}
 	b.published = append(b.published, event)
 	return nil
 }
@@ -157,11 +167,14 @@ func newSeriesRefreshHarness(t *testing.T, dsn string, providers ...metadata.Pro
 	scan.SetMetadataQueueProducer(metadata.NewMatchQueueCoordinator(movieQueue, seriesQueue))
 	scan.SetMovieQueueSyncer(movieQueue)
 	scan.SetSeriesQueueSyncer(seriesQueue)
-	ingest := libraryingest.NewExecutor(scan, worker, folders, skipped, nil, nil)
-
 	refreshed, events := &recordedRefresh{}, &recordedEvents{}
+	ingest := libraryingest.NewExecutor(scan, worker, folders, skipped, events, nil)
+
+	hub := notifications.NewHub("test", nil)
+	changes, unsubscribe := hub.Subscribe()
+	t.Cleanup(unsubscribe)
 	refresh := adminjob.NewItemRefreshExecutor(folders, files, rootClaims, catalog.NewGroupClaimRepository(pool), skipped,
-		seasons, episodes, ingest, scanqueue.NewRepository(pool), refreshed, events, nil)
+		seasons, episodes, ingest, scanqueue.NewRepository(pool), refreshed, events, hub)
 	refresh.SetItemStatusReader(items)
 	refresh.SetSeriesRootWaker(seriesQueue)
 	return &seriesRefreshHarness{
@@ -170,6 +183,7 @@ func newSeriesRefreshHarness(t *testing.T, dsn string, providers ...metadata.Pro
 		refresh:   refresh,
 		refreshed: refreshed,
 		events:    events,
+		changes:   changes,
 	}
 }
 
@@ -507,7 +521,7 @@ func TestCompleteRefreshKeepsHandMatchedFolderVisibleDB(t *testing.T) {
 }
 
 // wantAnnounced checks the titles whose cached Home rows the item refresh
-// dropped on every server.
+// dropped on every server, and that open apps were told about the same ones.
 func (h *seriesRefreshHarness) wantAnnounced(t *testing.T, want ...string) {
 	t.Helper()
 	var announced []string
@@ -518,6 +532,20 @@ func (h *seriesRefreshHarness) wantAnnounced(t *testing.T, want ...string) {
 	}
 	if !slices.Equal(announced, want) {
 		t.Errorf("announced %v, want %v", announced, want)
+	}
+	var told []string
+	for len(told) < len(want) {
+		select {
+		case change := <-h.changes:
+			if change.Type == notifications.TypeCatalogItemChanged {
+				told = append(told, change.ContentID)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("open apps were told about %v, want %v", told, want)
+		}
+	}
+	if !slices.Equal(told, want) {
+		t.Errorf("open apps were told about %v, want %v", told, want)
 	}
 }
 
@@ -601,13 +629,29 @@ func TestItemRefreshAnnouncesMergeDestinationDB(t *testing.T) {
 }
 
 // TestItemRefreshAnnouncesMergeDuringScanDB is the case of #6052 where the
-// scan that starts the refresh does the merge: an admin corrects a movie's NFO
-// to the ID of a movie in another library, then refreshes it.
+// scan that starts the refresh merges a movie into one of another library.
 func TestItemRefreshAnnouncesMergeDuringScanDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
 	}
+	for _, tc := range []struct {
+		name string
+		// repair leaves the merge to the scan's duplicate repair. Otherwise an
+		// admin corrects the movie's NFO to the ID of the other one.
+		repair bool
+		// scanFails fails the scan step after it merged the movie.
+		scanFails bool
+	}{
+		{name: "corrected NFO"},
+		{name: "corrected NFO, then the scan fails", scanFails: true},
+		{name: "duplicate repair", repair: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) { testMergeDuringScan(t, dsn, tc.repair, tc.scanFails) })
+	}
+}
+
+func testMergeDuringScan(t *testing.T, dsn string, repair, scanFails bool) {
 	ctx := t.Context()
 	h := newSeriesRefreshHarness(t, dsn)
 	metadata.ResolveProvidersForTest(h.service, nfo.NewProvider())
@@ -654,13 +698,28 @@ func TestItemRefreshAnnouncesMergeDuringScanDB(t *testing.T) {
 	addLibrary(destination)
 	folderID, root := addLibrary(source)
 
-	writeNFO(root, destination)
+	if repair {
+		// A movie from before provider IDs had a table of their own.
+		if _, err := h.pool.Exec(ctx, `UPDATE media_items SET tmdb_id = $2 WHERE content_id = $1`,
+			source, strings.TrimPrefix(destination, "movie-tmdb-")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.pool.Exec(ctx, `DELETE FROM media_item_provider_ids WHERE content_id = $1`, source); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		writeNFO(root, destination)
+	}
 	req, err := h.resolver.ResolveForLibrary(ctx, source, folderID)
 	if err != nil {
 		t.Fatal(err)
 	}
+	h.events.failNext = scanFails
 	// The metadata step finds the source gone, so the job may report a failure.
 	_, err = h.refresh.Execute(ctx, *req, nil)
+	if scanFails && (err == nil || !strings.HasPrefix(err.Error(), "scan scope: ")) {
+		t.Fatalf("refresh error = %v, want the scan's", err)
+	}
 	if got := h.links(t, folderID)[file][0]; got != destination {
 		t.Fatalf("file linked to %q after the refresh (error %v), want %q", got, err, destination)
 	}
