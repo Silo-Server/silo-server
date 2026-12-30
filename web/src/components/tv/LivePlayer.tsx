@@ -22,6 +22,7 @@ import {
   MIN_WINDOW_SECONDS,
   SNAP_TO_LIVE_SECONDS,
   followOf,
+  isLost,
   liveFollow,
   livePosition,
   liveTimelineView,
@@ -771,7 +772,8 @@ export function LivePlayer({
       if (isFollowing && !refill.active) {
         const behindEnd = now.end - now.at;
         const band = followOf(readList.current);
-        if (behindEnd > band.lost) {
+        const { ahead } = loadedFrom(video);
+        if (isLost(band, behindEnd, ahead)) {
           // Only a picture that has something loaded is moved.
           if (video.readyState > 0) {
             video.currentTime = now.live;
@@ -782,8 +784,7 @@ export function LivePlayer({
           if (behindEnd >= band.slowUntil) nudge.current = "none";
         } else if (nudge.current === "fast") {
           if (behindEnd <= band.fastUntil) nudge.current = "none";
-        } else if (behindEnd < band.slowBelow && loadedFrom(video).ahead < band.slowFloor)
-          nudge.current = "slow";
+        } else if (behindEnd < band.slowBelow && ahead < band.slowFloor) nudge.current = "slow";
         // Nor does it stay on parts, close to the end as it may be: they take many
         // requests, and nothing that was played is dropped meanwhile.
         else if (behindEnd < band.fastUntil && player?.lowLatencyMode) nudge.current = "slow";
