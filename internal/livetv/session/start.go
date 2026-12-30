@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -24,6 +25,8 @@ type tune struct {
 	// cancel gives the start up. Its session's end is recorded first
 	// (Service.giveUp), so what the start then fails with is no refusal.
 	cancel context.CancelFunc
+	// waiting are the reads of the session that wait for it (Service.Settled).
+	waiting atomic.Int32
 }
 
 // AbandonedExpiry is how long a session lives after its start completed for
@@ -634,8 +637,11 @@ func (s *Service) attach(ctx context.Context, hub livetv.Hub, req livetv.StartRe
 	}
 	// 5. The hub.
 	wasAttached := replace != "" && hub.IsAttached(replace)
+	capabilities := req.Capabilities
+	// Who wants more in hand, or is to have it, does not begin on less.
+	capabilities.QuickStart = capabilities.QuickStart && reserved.Delay == livetv.StartDelay{}
 	attached, err := hub.Join(ctx, livetv.JoinRequest{SessionID: id, ChannelID: req.ChannelID, SourceID: reserved.SourceID,
-		Capabilities: req.Capabilities, UserID: userID, ReplaceSessionID: replace, Attached: place.letGo,
+		Capabilities: capabilities, UserID: userID, ReplaceSessionID: replace, Attached: place.letGo,
 		Player: req.Viewer.Scope.ProfileID + "/" + req.Viewer.PlayerInstanceID, Since: place.since, Sweep: s.sweep,
 		MayTranscode: func(ctx context.Context) error { return s.mayTranscode(ctx, userID, replace) }})
 	if err != nil {
@@ -672,6 +678,8 @@ func (s *Service) attach(ctx context.Context, hub livetv.Hub, req livetv.StartRe
 		session.State, session.ReadyAt = sessionState(attached.State), s.cfg.Now()
 		session.Watch.Ready(session.ReadyAt)
 		session.IngestID, session.Direct = attached.IngestID, attached.Direct
+		// A direct player has the source's own stream, and no parts of anything.
+		session.Quick, session.InParts = capabilities.QuickStart && !attached.Direct, attached.InParts
 		session.ReleasedFirst, session.Replaces = attached.ReleasedFirst, replace
 		// Or already, when the one who was to pay left meanwhile.
 		session.ChargedTranscode = session.ChargedTranscode || charged
