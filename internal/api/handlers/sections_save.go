@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/sections"
@@ -21,7 +22,7 @@ type sectionSave struct {
 	// Read before the store's transaction.
 	libraryID   *int
 	live        sections.SelectedPage
-	pageFilter  catalog.AccessFilter
+	editor      catalog.AccessFilter // see pageAccessFunc
 	collections *sectionCollectionAccess
 
 	// keptRefused maps an id to a profile-built row refuseNewProfileRow refuses
@@ -114,7 +115,7 @@ func (s *sectionSave) apply(ctx context.Context, saved userstore.SectionPage) ([
 		return nil, err
 	}
 	if s.listed != nil {
-		if err := refuseListedIDCollision(page, s.pageFilter, s.listed, saved.Overrides, s.writes); err != nil {
+		if err := refuseListedIDCollision(page, allowedLibrariesFilter(ctx, s.editor), s.listed, saved.Overrides, s.writes); err != nil {
 			return nil, err
 		}
 	}
@@ -141,6 +142,7 @@ func (s *sectionSave) apply(ctx context.Context, saved userstore.SectionPage) ([
 	}
 
 	written := s.storedWrites()
+	s.dropShownHeroes(page, saved.Overrides, written)
 	next, err := userstore.MergeSectionOverrides(saved.Overrides, s.listed, written)
 	if err != nil {
 		return nil, err
@@ -184,6 +186,28 @@ func (s *sectionSave) storedWrites() []userstore.SectionOverride {
 		}
 	}
 	return overrides
+}
+
+// dropShownHeroes clears featured false from a whole row sent back (one always
+// has its item limit) that the page already showed without the banner because
+// another row had it. The other row may give it up in this very save. A row the
+// profile turned off itself in an earlier save stays off.
+func (s *sectionSave) dropShownHeroes(page sections.SelectedPage, saved, written []userstore.SectionOverride) {
+	_, savedByRow := indexOverrides(saved)
+	turnedOff := func(o userstore.SectionOverride) bool { return o.Featured != nil && !*o.Featured }
+	var shown []sections.ResolvedSection
+	for i := range written {
+		o := &written[i]
+		if o.SectionID == "" || !turnedOff(*o) || o.ItemLimit == nil || turnedOff(savedByRow[o.SectionID]) {
+			continue
+		}
+		if shown == nil {
+			shown = newProfilePage(page, saved).withRevokedLocks(s.editor).settingsRows(s.editor)
+		}
+		if slices.ContainsFunc(shown, func(row sections.ResolvedSection) bool { return row.ID == o.SectionID && !row.Featured }) {
+			o.Featured = nil
+		}
+	}
 }
 
 // collectRefreshes notes the trending and seasonal lists the saved rows show,

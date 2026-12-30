@@ -837,13 +837,13 @@ func (h *SectionHandler) SaveProfileOverrides(ctx context.Context, q SectionOver
 	if err != nil {
 		return apiError(http.StatusInternalServerError, "internal_error", "Failed to verify active profile")
 	}
-	return h.saveProfileOverrides(ctx, q, listed, writes, actingAdmin, h.profilePageAccess, nil)
+	return h.saveProfileOverrides(ctx, q, listed, writes, actingAdmin, h.sectionBaselineAccessFilter, nil)
 }
 
 // saveProfileOverrides is SaveProfileOverrides after the library check, with
 // the role the recipe gate checks passed in (the caller's for the profile's
 // own routes, the owning account's for an administrator's write), the access
-// that decides which admin sections a scoped save counts, and the profile's
+// of the editor that sends the save, and the profile's
 // access to the collections its rows name, nil to leave them unchecked.
 //
 // Everything that depends on what the profile has saved, its freeze included,
@@ -867,10 +867,8 @@ func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOver
 	if save.live, err = h.livePage(ctx, q.Scope, save.libraryID); err != nil {
 		return err
 	}
-	if listed != nil {
-		if save.pageFilter, err = pageAccess(ctx, q.UserID); err != nil {
-			return apiError(http.StatusInternalServerError, "internal_error", "Failed to resolve section access")
-		}
+	if save.editor, err = pageAccess(ctx, q.UserID); err != nil {
+		return apiError(http.StatusInternalServerError, "internal_error", "Failed to resolve section access")
 	}
 	if err := collections.load(ctx, writes); err != nil {
 		return err

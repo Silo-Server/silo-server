@@ -35,11 +35,11 @@ func TestRefuseListedIDCollision(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			filter, err := h.profilePageAccess(ctx, 1)
+			filter, err := h.sectionBaselineAccessFilter(ctx, 1)
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = refuseListedIDCollision(live, filter, tc.listed, tc.existing, tc.writes)
+			err = refuseListedIDCollision(live, allowedLibrariesFilter(ctx, filter), tc.listed, tc.existing, tc.writes)
 			if !tc.refused {
 				if err != nil {
 					t.Fatalf("refuseListedIDCollision = %v, want nil", err)

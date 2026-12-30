@@ -1030,6 +1030,63 @@ func TestClassifyUsesThePagesFromBeforeAnEditDB(t *testing.T) {
 	}
 }
 
+// A client may send back every value it was shown. A row that another row kept
+// from the banner was shown as no hero, and sending that back does not lock it,
+// also when the other row gives the banner up in the same save. Turning off the
+// hero the profile sees does, whatever row out of its reach comes first.
+func TestSendingBackALostHeroLocksNothingDB(t *testing.T) {
+	f := newSectionUpdatesFixture(t)
+	first, second := f.admin(t, "First", 1, 0), f.admin(t, "Second", 2, 0)
+	// Making a row the hero takes the banner from the page's other server rows.
+	makeHero := func(r *sections.PageSection) { r.Featured = true }
+	f.edit(t, first, makeHero)
+	whole := func(row *sections.PageSection) SectionOverrideWrite {
+		shown := f.settings(t, 0)[row.ID]
+		return SectionOverrideWrite{SectionID: row.ID, Position: new(shown.Position), Title: shown.Title, ItemLimit: new(shown.ItemLimit), Featured: new(shown.Featured), Config: shown.Config}
+	}
+	off := func(row *sections.PageSection) SectionOverrideWrite {
+		write := whole(row)
+		if !*write.Featured {
+			t.Errorf("%s is not shown as the hero", f.rows[row.ID])
+		}
+		write.Featured = new(false)
+		return write
+	}
+	check := func(what string, wantLocked, wantHero *sections.PageSection) {
+		t.Helper()
+		rows := f.settings(t, 0)
+		for _, row := range []*sections.PageSection{first, second} {
+			if got := rows[row.ID]; got.Locked != (row == wantLocked) || got.Featured != (row == wantHero) {
+				t.Errorf("%s: %s locked %v, hero %v", what, f.rows[row.ID], got.Locked, got.Featured)
+			}
+		}
+	}
+	f.save(t, 0, nil, SectionOverrideWrite{SectionID: second.ID, Featured: new(true)})
+	check("second picked", second, second)
+	f.save(t, 0, nil, whole(first), off(second))
+	check("second gives the banner up", nil, first)
+
+	// First stays the hero by its own copy once the administrator picks second.
+	f.save(t, 0, nil, SectionOverrideWrite{SectionID: first.ID, Title: "Mine"})
+	first.Featured = false
+	f.edit(t, second, makeHero)
+	f.save(t, 0, []string{second.ID}, whole(second))
+	check("first is the hero by its copy", first, first)
+
+	// Second is locked as the hero. First, which is now the server's, is out of
+	// the profile's reach.
+	f.save(t, 0, nil, SectionOverrideWrite{SectionID: second.ID, Title: "Mine"})
+	second.Featured = false
+	f.edit(t, first, func(r *sections.PageSection) {
+		r.Featured, r.Config = true, json.RawMessage(fmt.Sprintf(`{"filter_library_ids":[%d]}`, f.b))
+	})
+	f.allowed = []int{f.a}
+	f.save(t, 0, []string{second.ID}, off(second))
+	if got := f.settings(t, 0)[second.ID]; !got.Locked || got.Featured {
+		t.Errorf("turned off by a restricted profile: locked %v, hero %v", got.Locked, got.Featured)
+	}
+}
+
 func equalOverrides(a, b []userstore.SectionOverride) bool {
 	left, _ := json.Marshal(a)
 	right, _ := json.Marshal(b)
