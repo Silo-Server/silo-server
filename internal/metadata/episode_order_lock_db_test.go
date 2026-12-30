@@ -19,7 +19,7 @@ import (
 // A scan restoring a missing link reserves the episode before it can
 // refresh the series. Numbering must let the scan finish with both locks.
 func TestEpisodeMembershipRestoreDuringFileNumberingDB(t *testing.T) {
-	for _, operation := range []string{"target", "covered", "merge", "move", "listing"} {
+	for _, operation := range []string{"target", "covered", "merge", "move", "listing", "air date move"} {
 		t.Run(operation, func(t *testing.T) { testRestoreDuringNumbering(t, operation) })
 	}
 }
@@ -33,7 +33,7 @@ func testRestoreDuringNumbering(t *testing.T, operation string) {
 	folder := addToLibrary(t, pool, series, "", 1, true)
 	root := t.TempDir()
 	direct := 1
-	if operation == "covered" {
+	if operation == "covered" || operation == "air date move" {
 		direct = 2
 	}
 	fileNumber := direct
@@ -66,7 +66,7 @@ func testRestoreDuringNumbering(t *testing.T, operation string) {
 	switch operation {
 	case "target":
 		wantNumber = 7
-	case "covered":
+	case "covered", "air date move":
 		// Moving E01 also refreshes E02 through the old span.
 		anchor := series + "-anchor"
 		exec(`INSERT INTO episodes(content_id,series_id,season_number,episode_number,title) VALUES($1,$2,1,1,'Anchor')`, anchor, series)
@@ -105,6 +105,12 @@ func testRestoreDuringNumbering(t *testing.T, operation string) {
 		t.Fatal(ctx.Err())
 	}
 	writeDuringScan(t, ctx, pool, func() { close(resume) }, done, func(writer *pgxpool.Pool) error {
+		if operation == "air date move" {
+			date, number := "2001-01-02", 4
+			return catalog.NewEpisodeRepository(writer).UpdateMetadata(ctx, series+"-anchor", &catalog.MetadataUpdate{
+				AirDate: &date, EpisodeNumber: &number,
+			})
+		}
 		s := &MetadataService{dbPool: writer}
 		if operation == "target" || operation == "covered" {
 			target.FileNumbered, target.FileSeasonNumber, target.FileEpisodeNumber = true, 1, 7
@@ -194,7 +200,71 @@ func testLateFileDuringMerge(t *testing.T) {
 }
 
 func TestEpisodeLinkDuringAirDateEditDB(t *testing.T) {
-	testEpisodeLinkDuringWrite(t, "air date")
+	for _, phase := range []string{"air date", "move out", "move in", "change season", "clear and move"} {
+		t.Run(phase, func(t *testing.T) { testEpisodeLinkDuringWrite(t, phase) })
+	}
+	for _, entry := range []string{"old span", "new span", "parked"} {
+		t.Run(entry, func(t *testing.T) { testAirDateMoveDuringCatalogRefresh(t, entry) })
+	}
+}
+
+// A catalog refresh can hold an entry without a foreign key lock on the
+// episode. Exercise that dependency separately from UpdateEpisodeLink.
+func testAirDateMoveDuringCatalogRefresh(t *testing.T, entry string) {
+	t.Helper()
+	pool := chainBuiltinTestPool(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	series, _, _ := insertRenumberTestSeries(t, pool, 685_400_000, "Move")
+	folder := addToLibrary(t, pool, series, "", 1, true)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	anchor := series + "-anchor"
+	exec(`INSERT INTO episodes(content_id,series_id,season_number,episode_number,title,file_season_number,file_episode_number,unlisted)
+		VALUES($1,$2,1,1,'Anchor',NULL,NULL,false),
+			($2||'-old span',$2,1,2,'Old',NULL,NULL,false),
+			($2||'-new span',$2,1,5,'New',NULL,NULL,false),
+			($2||'-parked',$2,1,104,'Parked',1,4,true)`, anchor, series)
+	exec(`INSERT INTO episode_libraries(episode_id,media_folder_id) SELECT content_id,$2 FROM episodes WHERE series_id=$1`, series, folder)
+	exec(`INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,bitrate,multi_episode_start,multi_episode_end)
+		VALUES($1,$2,$3,$1||'/span',2000,1,5)`, series, anchor, folder)
+	switch entry {
+	case "new span":
+		exec(`UPDATE episodes SET episode_number=7 WHERE content_id=$1`, anchor)
+	case "parked":
+		exec(`UPDATE media_files SET multi_episode_end=2 WHERE episode_id=$1`, anchor)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	tag, err := tx.Exec(ctx, `SELECT 1 FROM episode_catalog_entries WHERE episode_id=$1 FOR NO KEY UPDATE`, series+"-"+entry)
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("lock %s entry: %v, err %v", entry, tag, err)
+	}
+	done := make(chan error, 1)
+	writeDuringScan(t, ctx, pool, func() {
+		go func() {
+			if err := catalog.RefreshSeriesAirDates(ctx, tx, []string{series}); err != nil {
+				_ = tx.Rollback(context.Background())
+				done <- err
+				return
+			}
+			done <- tx.Commit(ctx)
+		}()
+	}, done, func(writer *pgxpool.Pool) error {
+		date, number := "2001-01-02", 4
+		return catalog.NewEpisodeRepository(writer).UpdateMetadata(ctx, anchor, &catalog.MetadataUpdate{AirDate: &date, EpisodeNumber: &number})
+	})
+	var number int
+	if err := pool.QueryRow(ctx, `SELECT episode_number FROM episodes WHERE content_id=$1`, anchor).Scan(&number); err != nil || number != 4 {
+		t.Fatalf("anchor number %d, want 4, err %v", number, err)
+	}
 }
 
 func testEpisodeLinkDuringWrite(t *testing.T, phase string) {
@@ -226,14 +296,15 @@ func testEpisodeLinkDuringWrite(t *testing.T, phase string) {
 		return EpisodeResult{SeasonNumber: 1, EpisodeNumber: shown, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: file}
 	}
 	wantBitrate := 800
-	if phase == "covered" {
+	linkCovered := phase == "covered" || phase == "move out" || phase == "move in" || phase == "change season" || phase == "clear and move"
+	if linkCovered {
 		exec(`UPDATE media_files SET multi_episode_start=1,multi_episode_end=2,bitrate=2000 WHERE episode_id=$1`, anchor)
 		wantBitrate = 900
 	}
 	linked := make(chan error, 1)
 	link := func() {
 		var fileID int
-		if phase == "covered" {
+		if linkCovered {
 			path := "/" + series + "/S01E02.mkv"
 			if err := pool.QueryRow(ctx, `INSERT INTO media_files(content_id,media_folder_id,file_path,bitrate,season_number,episode_number)
 				VALUES($1,$2,$3,900,1,2) RETURNING id`, series, folder, path).Scan(&fileID); err != nil {
@@ -251,6 +322,33 @@ func testEpisodeLinkDuringWrite(t *testing.T, phase string) {
 	}
 	wantSecond := other
 	switch phase {
+	case "move out", "move in", "change season", "clear and move":
+		// Moving the anchor refreshes E02 via the old or new span. The
+		// scanner owns E02's catalog entry and needs the series next.
+		date, season, number := "2001-01-02", 1, 4
+		edit := catalog.MetadataUpdate{AirDate: &date, EpisodeNumber: &number}
+		switch phase {
+		case "move in":
+			exec(`UPDATE episodes SET episode_number=4 WHERE content_id=$1`, anchor)
+			number = 1
+			wantSecond, wantBitrate = covered, 2000
+		case "change season":
+			season, number = 2, 1
+			edit.SeasonNumber, edit.EpisodeNumber = &season, nil
+		case "clear and move":
+			exec(`UPDATE episodes SET air_date=$2 WHERE content_id=$1`, anchor, date)
+			edit.AirDate, edit.Clear = nil, []string{"air_date"}
+		}
+		writeDuringScan(t, ctx, pool, link, linked, func(writer *pgxpool.Pool) error {
+			return catalog.NewEpisodeRepository(writer).UpdateMetadata(ctx, anchor, &edit)
+		})
+		var matches bool
+		if err := pool.QueryRow(ctx, `SELECT e.season_number=$2 AND e.episode_number=$3
+			AND e.air_date IS NOT DISTINCT FROM $4::date AND m.last_air_date_at IS NOT DISTINCT FROM e.air_date
+			FROM episodes e JOIN media_items m ON m.content_id=e.series_id WHERE e.content_id=$1`,
+			anchor, season, number, edit.AirDate).Scan(&matches); err != nil || !matches {
+			t.Fatalf("wrong placement or air date after %s, err %v", phase, err)
+		}
 	case "air date":
 		// The link locks the anchor and both catalog entries. The air-date
 		// edit owns the series but has not touched the covered episode yet.

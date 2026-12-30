@@ -1684,7 +1684,7 @@ func (r *EpisodeRepository) UpdateMetadata(ctx context.Context, contentID string
 	for {
 		err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 			if airDate {
-				if err := lockEpisodeAirDateEdit(ctx, tx, contentID); err != nil {
+				if err := lockEpisodeAirDateEdit(ctx, tx, contentID, upd); err != nil {
 					return err
 				}
 			}
@@ -1702,73 +1702,122 @@ func (r *EpisodeRepository) UpdateMetadata(ctx context.Context, contentID string
 			}
 			return nil
 		})
-		// A spanning link can own this episode's catalog entry without
-		// locking the episode. Wait for just that entry after rollback.
-		if folder, ok := errors.AsType[busyAirDateEntry](err); ok {
-			if _, err := r.pool.Exec(ctx, `SELECT 1 FROM episode_catalog_entries
-				WHERE episode_id = $1 AND media_folder_id = $2 FOR NO KEY UPDATE`, contentID, int(folder)); err != nil {
-				return fmt.Errorf("waiting for episode catalog entry: %w", err)
-			}
-			continue
-		}
-		if !errors.Is(err, errEpisodeEditBusy) {
+		busy, ok := errors.AsType[busyAirDateRow](err)
+		if !ok {
 			return err
 		}
-		// An import can hold the episode and still need the series. Wait
-		// for it without holding either lock, then look up the parent again.
-		if _, err := r.pool.Exec(ctx, `SELECT 1 FROM episodes WHERE content_id = $1 FOR NO KEY UPDATE`, contentID); err != nil {
+		// A scan may hold a sibling or just its catalog entry and still
+		// need the series. Wait for that row alone after rollback.
+		if busy.folder != nil {
+			_, err = r.pool.Exec(ctx, `SELECT 1 FROM episode_catalog_entries
+				WHERE episode_id = $1 AND media_folder_id = $2 FOR NO KEY UPDATE`, busy.episode, *busy.folder)
+		} else {
+			_, err = r.pool.Exec(ctx, `SELECT 1 FROM episodes WHERE content_id = $1 FOR UPDATE`, busy.episode)
+		}
+		if err != nil {
 			return fmt.Errorf("waiting for episode edit: %w", err)
 		}
 	}
 }
 
-var errEpisodeEditBusy = errors.New("episode busy or moved during air-date edit")
+type busyAirDateRow struct {
+	episode string
+	folder  *int
+}
 
-type busyAirDateEntry int
+func (row busyAirDateRow) Error() string { return "episode busy during air-date edit: " + row.episode }
 
-func (folder busyAirDateEntry) Error() string {
-	return fmt.Sprintf("episode catalog entry busy in folder %d", int(folder))
+// ReserveSeriesEpisodes stabilizes the series' file positions before a move.
+// The caller holds the parent FOR UPDATE to exclude new episodes. If a row
+// was skipped, return its ID so the caller can roll back before waiting.
+func ReserveSeriesEpisodes(ctx context.Context, tx pgx.Tx, seriesID string) (*string, error) {
+	var busy string
+	err := tx.QueryRow(ctx, `
+		WITH locked AS (
+			SELECT content_id FROM episodes WHERE series_id = $1 FOR UPDATE SKIP LOCKED
+		)
+		SELECT content_id FROM episodes WHERE series_id = $1
+		EXCEPT SELECT content_id FROM locked
+		LIMIT 1`, seriesID).Scan(&busy)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &busy, nil
 }
 
 // File numbering locks the series before the episode. Use the same order
 // and recheck the parent in case the episode moved while we waited.
-func lockEpisodeAirDateEdit(ctx context.Context, tx pgx.Tx, contentID string) error {
+func lockEpisodeAirDateEdit(ctx context.Context, tx pgx.Tx, contentID string, upd *MetadataUpdate) error {
+	lock := " FOR NO KEY UPDATE"
+	if upd.SeasonNumber != nil || upd.EpisodeNumber != nil {
+		lock = " FOR UPDATE"
+	}
 	var parent string
 	err := tx.QueryRow(ctx, `SELECT content_id FROM media_items
-		WHERE content_id = (SELECT series_id FROM episodes WHERE content_id = $1)
-		FOR NO KEY UPDATE`, contentID).Scan(&parent)
+		WHERE content_id = (SELECT series_id FROM episodes WHERE content_id = $1)`+lock, contentID).Scan(&parent)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrEpisodeNotFound
 	}
 	if err != nil {
 		return fmt.Errorf("locking series for air-date edit: %w", err)
 	}
-	tag, err := tx.Exec(ctx, `SELECT 1 FROM episodes WHERE content_id = $1 AND series_id = $2
-		FOR NO KEY UPDATE SKIP LOCKED`, contentID, parent)
+	var moving bool
+	err = tx.QueryRow(ctx, `SELECT season_number <> COALESCE($3, season_number)
+			OR episode_number <> COALESCE($4, episode_number)
+		FROM episodes WHERE content_id = $1 AND series_id = $2
+		FOR NO KEY UPDATE SKIP LOCKED`, contentID, parent, upd.SeasonNumber, upd.EpisodeNumber).Scan(&moving)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return busyAirDateRow{episode: contentID}
+	}
 	if err != nil {
 		return fmt.Errorf("locking episode for air-date edit: %w", err)
 	}
-	if tag.RowsAffected() == 0 {
-		return errEpisodeEditBusy
+	if moving {
+		busy, err := ReserveSeriesEpisodes(ctx, tx, parent)
+		if err != nil {
+			return fmt.Errorf("locking siblings for episode move: %w", err)
+		}
+		if busy != nil {
+			return busyAirDateRow{episode: *busy}
+		}
 	}
-	// The air-date trigger refreshes only this episode's entries. A scanner
-	// may already own one and still need the series for its date recompute.
+	// A move can refresh parked siblings at either file position and up
+	// to ten covered episodes after each position. Include the full range
+	// even if a spanning file is still arriving. A date alone touches only
+	// the edited episode's entries.
+	var episode string
 	var folder int
 	err = tx.QueryRow(ctx, `
-		WITH locked AS (
-			SELECT media_folder_id FROM episode_catalog_entries
-			WHERE episode_id = $1 FOR NO KEY UPDATE SKIP LOCKED
+		WITH affected AS (
+			SELECT $1::text AS id
+			UNION
+			SELECT sibling.content_id
+			FROM episodes e
+			CROSS JOIN LATERAL (VALUES
+				(COALESCE(e.file_season_number, e.season_number), COALESCE(e.file_episode_number, e.episode_number)),
+				(COALESCE(e.file_season_number, $3, e.season_number), COALESCE(e.file_episode_number, $4, e.episode_number))
+			) AS p(season, number)
+			JOIN episodes sibling ON sibling.series_id = e.series_id
+				AND COALESCE(sibling.file_season_number, sibling.season_number) = p.season
+				AND COALESCE(sibling.file_episode_number, sibling.episode_number) BETWEEN p.number AND p.number::bigint + 10
+			WHERE $2 AND e.content_id = $1
+		), locked AS (
+			SELECT episode_id, media_folder_id FROM episode_catalog_entries
+			WHERE episode_id IN (SELECT id FROM affected) FOR NO KEY UPDATE SKIP LOCKED
 		)
-		SELECT media_folder_id FROM episode_catalog_entries WHERE episode_id = $1
-		EXCEPT SELECT media_folder_id FROM locked
-		LIMIT 1`, contentID).Scan(&folder)
+		SELECT episode_id, media_folder_id FROM episode_catalog_entries WHERE episode_id IN (SELECT id FROM affected)
+		EXCEPT SELECT episode_id, media_folder_id FROM locked
+		LIMIT 1`, contentID, moving, upd.SeasonNumber, upd.EpisodeNumber).Scan(&episode, &folder)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("locking episode catalog entries for air-date edit: %w", err)
 	}
-	return busyAirDateEntry(folder)
+	return busyAirDateRow{episode: episode, folder: &folder}
 }
 
 func (r *EpisodeRepository) UpdateStillIfSourceMatches(ctx context.Context, contentID, sourcePath, cachedPath, thumbhash string) (bool, error) {

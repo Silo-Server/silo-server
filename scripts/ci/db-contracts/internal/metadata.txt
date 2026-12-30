@@ -5,7 +5,7 @@
 ./internal/metadata TestEpisodePlacementConcurrentCatalogRefreshDB
 # A scanner can link a new file to an anchor or an unchanged covered episode.
 ./internal/metadata TestEpisodeLinkDuringFileNumberingDB
-# A spanning link can hold a covered episode's catalog entry during a date edit.
+# A scanner can own a sibling touched by an air-date edit and anchor move.
 ./internal/metadata TestEpisodeLinkDuringAirDateEditDB
 # Restore missing membership during merges, moves, listing and span changes.
 ./internal/metadata TestEpisodeMembershipRestoreDuringFileNumberingDB

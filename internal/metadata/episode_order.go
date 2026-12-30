@@ -495,21 +495,14 @@ func lockSeriesForNumbering(ctx context.Context, tx pgx.Tx, seriesID string) err
 	// already hold an episode and need the parent. FOR UPDATE also catches
 	// KEY SHARE from a newly linked file. Compare both sets in one snapshot
 	// and let retryBusyNumbering release everything before waiting.
-	var busy string
-	err := tx.QueryRow(ctx, `
-		WITH locked AS (
-			SELECT content_id FROM episodes WHERE series_id = $1 FOR UPDATE SKIP LOCKED
-		)
-		SELECT content_id FROM episodes WHERE series_id = $1
-		EXCEPT SELECT content_id FROM locked
-		LIMIT 1`, seriesID).Scan(&busy)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	}
+	busy, err := catalog.ReserveSeriesEpisodes(ctx, tx, seriesID)
 	if err != nil {
 		return fmt.Errorf("renumber: lock episodes of %s: %w", seriesID, err)
 	}
-	return busyNumberingEpisode(busy)
+	if busy != nil {
+		return busyNumberingEpisode(*busy)
+	}
+	return nil
 }
 
 // orderMovesByContentID returns a copy of moves sorted by ascending ContentID
