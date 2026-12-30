@@ -2,8 +2,10 @@
 # it, for new requests and admin retries, so nobody spends another quota slot or
 # sends a second download for it. A failed notification does not extend that, and
 # a title stays covered when TMDB replaces its ID meanwhile. Search and detail
-# report what creation answers for such a title.
+# report what creation answers for such a title, and its next request takes over
+# the follows of the failed ones.
 ./internal/requests TestDelayedAddAfterIDReplacementDatabase
+./internal/requests TestFollowsMoveAcrossTMDBIDsDatabase
 ./internal/requests TestLibraryConfirmationSurvivesNotificationFailureDatabase
 ./internal/requests TestRequestDuringLibraryScanDatabase
 ./internal/requests TestRequestStateReadsStoredAliasesDatabase

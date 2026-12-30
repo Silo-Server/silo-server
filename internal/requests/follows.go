@@ -222,31 +222,36 @@ func forgetTitleFollows(ctx context.Context, exec requestExecutor, closed *Reque
 	return nil
 }
 
-// adoptTitleFollows gives a new request the follows of the title's failed
-// requests, so a follow survives its request failing. The caller creates the
-// request in the same transaction, before deleting any failed request it
-// replaces.
+// adoptTitleFollows gives a new or reopened request the follows of the title's
+// failed requests, so a follow survives its request failing. titleIDs are the
+// title's TMDB IDs, which the caller has locked: a failed request can have
+// another of them than req. The caller creates the request in the same
+// transaction, before deleting any failed request it replaces.
 //
 // The follows move in place: an UnfollowTitle that waited on a moved row
 // re-checks the moved row, still on the title and the profile, and deletes it,
-// where a delete and re-insert would leave it a row it cannot see.
-func adoptTitleFollows(ctx context.Context, exec requestExecutor, req *Request) error {
+// where a delete and re-insert would leave it a row it cannot see. A moved
+// follow takes its new request's TMDB ID, so it can be unfollowed under that ID
+// even after the title's aliases are gone.
+func adoptTitleFollows(ctx context.Context, exec requestExecutor, req *Request, titleIDs []int) error {
 	const failed = `SELECT id FROM media_requests
-		WHERE media_type = $1 AND provider = 'tmdb' AND tmdb_id = $2 AND outcome = 'failed'`
-	// A profile that followed two failed requests keeps its earliest follow.
+		WHERE media_type = $1 AND provider = 'tmdb' AND tmdb_id = ANY($2) AND outcome = 'failed'`
+	// A profile that followed several of these requests keeps its earliest
+	// follow. A reopened request can have follows of its own.
+	const merged = failed + ` UNION ALL SELECT $3::text`
 	if _, err := exec.Exec(ctx, `
 		DELETE FROM media_request_follows f
 		USING media_request_follows keep
-		WHERE f.request_id IN (`+failed+`) AND keep.request_id IN (`+failed+`)
+		WHERE f.request_id IN (`+merged+`) AND keep.request_id IN (`+merged+`)
 		  AND keep.user_id = f.user_id AND keep.profile_id = f.profile_id
 		  AND (keep.created_at, keep.request_id) < (f.created_at, f.request_id)
-	`, req.MediaType, req.TMDBID); err != nil {
+	`, req.MediaType, titleIDs, req.ID); err != nil {
 		return fmt.Errorf("adopt title follows: %w", err)
 	}
 	if _, err := exec.Exec(ctx, `
-		UPDATE media_request_follows SET request_id = $3
+		UPDATE media_request_follows SET request_id = $3, tmdb_id = $4
 		WHERE request_id IN (`+failed+`)
-	`, req.MediaType, req.TMDBID, req.ID); err != nil {
+	`, req.MediaType, titleIDs, req.ID, req.TMDBID); err != nil {
 		return fmt.Errorf("adopt title follows: %w", err)
 	}
 	return nil

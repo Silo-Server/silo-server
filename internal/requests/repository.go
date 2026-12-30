@@ -509,7 +509,7 @@ func (r *Repository) CreateRequest(ctx context.Context, input CreateRequestRecor
 		}
 		return nil, err
 	}
-	if err := adoptTitleFollows(ctx, tx, req); err != nil {
+	if err := adoptTitleFollows(ctx, tx, req, titleIDs); err != nil {
 		return nil, err
 	}
 	// Failed requests do not count against the quota, so the ones this
@@ -1119,7 +1119,7 @@ func (r *Repository) ReopenFailed(ctx context.Context, id string, actor Viewer, 
 	}
 	// A request for the title created after this one failed may have taken
 	// its follows and failed too; they come back with the retry.
-	if err := adoptTitleFollows(ctx, tx, req); err != nil {
+	if err := adoptTitleFollows(ctx, tx, req, titleIDs); err != nil {
 		return nil, err
 	}
 	if err := r.recordEvent(ctx, tx, id, "retried", actor, ""); err != nil {

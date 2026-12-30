@@ -484,6 +484,145 @@ func TestRequestStateReadsStoredAliasesDatabase(t *testing.T) {
 	}
 }
 
+// A title's next request can be made under another of its TMDB IDs than the
+// failed ones the follows wait for. The follows have to move to it all the
+// same, or their profiles are not told when it is fulfilled.
+func TestFollowsMoveAcrossTMDBIDsDatabase(t *testing.T) {
+	const formerID, currentID, otherID = 600, 601, 700
+	follower, both := testViewer(2), testViewer(4)
+	link := func(t *testing.T, pool *pgxpool.Pool) {
+		t.Helper()
+		if _, err := pool.Exec(t.Context(), `INSERT INTO watchlist_title_aliases (title_id, media_type, provider, provider_id)
+			VALUES (1, 'movie', 'tmdb', $1::int::text), (1, 'movie', 'tmdb', $2::int::text)`, formerID, currentID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	follow := func(t *testing.T, svc *Service, viewer Viewer, tmdbID int) {
+		t.Helper()
+		if _, err := svc.Follow(t.Context(), viewer, FollowTarget{MediaType: MediaTypeMovie, TMDBID: tmdbID}); err != nil {
+			t.Fatalf("follow %d: %v", tmdbID, err)
+		}
+	}
+	fail := func(t *testing.T, pool *pgxpool.Pool, ids ...string) {
+		t.Helper()
+		if _, err := pool.Exec(t.Context(), `UPDATE media_requests SET outcome = 'failed' WHERE id = ANY($1)`, ids); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// wantFollowers compares a request's follows, in the order they were made.
+	wantFollowers := func(t *testing.T, repo *Repository, id string, viewers ...Viewer) {
+		t.Helper()
+		got, err := repo.ListRequestFollowers(t.Context(), Request{ID: id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var want []Follower
+		for _, v := range viewers {
+			want = append(want, Follower{UserID: v.UserID, ProfileID: v.ProfileID})
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("followers of %s = %+v, want %+v", id, got, want)
+		}
+	}
+
+	t.Run("create", func(t *testing.T) {
+		repo, pool, svc, _ := completedDownloadService(t)
+		ctx := t.Context()
+		// Before the IDs are known to be one title, each can have its own
+		// request, and a profile can follow both.
+		insertLifecycleRequest(t, repo, "current-failed", 5, currentID, StatusApproved)
+		follow(t, svc, both, currentID)
+		fail(t, pool, "current-failed")
+		insertLifecycleRequest(t, repo, "former-failed", 5, formerID, StatusApproved)
+		follow(t, svc, both, formerID)
+		link(t, pool)
+		// The request is open under the former ID and followed under the
+		// current one.
+		follow(t, svc, follower, currentID)
+		fail(t, pool, "former-failed")
+		// The series with the same number and another movie are other titles.
+		insertLifecycleRequest(t, repo, "other-movie", 5, otherID, StatusApproved)
+		follow(t, svc, follower, otherID)
+		fail(t, pool, "other-movie")
+		if _, err := pool.Exec(ctx, `INSERT INTO media_requests (id, media_type, tmdb_id, title, status, outcome, requested_by_user_id)
+			VALUES ('same-id-series', 'series', $1, 'Series', 'approved', 'failed', 5)`, formerID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO media_request_follows (media_type, tmdb_id, user_id, profile_id, request_id)
+			VALUES ('series', $1, $2, $3, 'same-id-series')`, formerID, follower.UserID, follower.ProfileID); err != nil {
+			t.Fatal(err)
+		}
+
+		client := svc.tmdb.(*fakeTMDBClient)
+		client.detail = &tmdb.MediaDetail{ID: currentID, MediaType: "movie", Title: "Moved"}
+		following := func(viewer Viewer) bool {
+			t.Helper()
+			detail, err := svc.GetDetail(ctx, viewer, MediaTypeMovie, currentID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return detail.Request.Following
+		}
+		replacement, err := svc.CreateRequest(ctx, testViewer(3), CreateRequestInput{MediaType: MediaTypeMovie, TMDBID: currentID, Title: "Moved"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !following(follower) || !following(both) {
+			t.Error("a follow did not survive the replacement under the current id")
+		}
+		wantFollowers(t, repo, replacement.ID, both, follower)
+		wantFollowers(t, repo, "current-failed")
+		wantFollowers(t, repo, "former-failed")
+		wantFollowers(t, repo, "other-movie", follower)
+		wantFollowers(t, repo, "same-id-series", follower)
+
+		// The aliases go when the last watchlist drops the title. The follow
+		// must still be found under its new request's ID.
+		if _, err := pool.Exec(ctx, `DELETE FROM watchlist_title_aliases`); err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.Unfollow(ctx, follower, FollowTarget{MediaType: MediaTypeMovie, TMDBID: currentID}); err != nil {
+			t.Fatal(err)
+		}
+		if following(follower) {
+			t.Error("still following after unfollowing under the replacement's id")
+		}
+
+		if _, err := pool.Exec(ctx, `UPDATE media_requests SET status = 'completed', completed_at = now() WHERE id = $1`, replacement.ID); err != nil {
+			t.Fatal(err)
+		}
+		svc.presence = presentMovie(currentID)
+		notifier := &fakeNotifier{}
+		svc.SetFulfillmentNotifier(notifier)
+		svc.notifyFulfilledPending(ctx)
+		if !slices.Equal(notifier.requestIDs, []string{replacement.ID}) ||
+			!slices.Equal(notifier.followers[0], []Follower{{UserID: both.UserID, ProfileID: both.ProfileID}}) {
+			t.Errorf("notified requests %v with followers %+v, want the replacement and its remaining follower once", notifier.requestIDs, notifier.followers)
+		}
+	})
+
+	// The retried request can have a follow of its own from a profile that
+	// also followed the other failed one.
+	t.Run("retry", func(t *testing.T) {
+		repo, pool, svc, _ := completedDownloadService(t)
+		insertLifecycleRequest(t, repo, "former", 5, formerID, StatusApproved)
+		insertLifecycleRequest(t, repo, "current", 5, currentID, StatusApproved)
+		follow(t, svc, both, currentID)
+		follow(t, svc, both, formerID)
+		follow(t, svc, follower, currentID)
+		fail(t, pool, "former", "current")
+		link(t, pool)
+
+		admin := testViewer(3)
+		admin.IsAdmin = true
+		if _, err := svc.Retry(t.Context(), admin, "former"); err != nil {
+			t.Fatalf("retry: %v", err)
+		}
+		wantFollowers(t, repo, "former", both, follower)
+		wantFollowers(t, repo, "current")
+	})
+}
+
 // duringConcurrentCompletion runs attempt while the original request completes
 // under its title lock, and returns the attempt's error once it got the lock.
 func duringConcurrentCompletion(t *testing.T, pool *pgxpool.Pool, input CreateRequestInput, attempt func(context.Context) error) error {

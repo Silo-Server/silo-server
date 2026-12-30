@@ -730,8 +730,10 @@ Detail, search, Discover and season cards read the same stored aliases, one
 query per media type and page, so they don't offer a request that creation would
 refuse. Each result keeps the TMDB ID it was shown under. Following or
 unfollowing a title under that ID acts on the request that covers it, whichever
-of the title's IDs that request has. A title no watchlist holds has no stored
-aliases, so only the ID given is checked.
+of the title's IDs that request has. A new or retried request takes over the
+follows of the title's failed requests under any of the locked IDs, one per
+profile. A title no watchlist holds has no stored aliases, so only the ID given
+is checked.
 
 Library presence is read before the transaction, and scans don't take the title
 locks, so an import or removal can commit between that read and the check. A
