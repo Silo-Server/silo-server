@@ -333,10 +333,12 @@ func TestMovieUsesLocalFilesOfEveryVersionDB(t *testing.T) {
 			library.write(t, library.path("B", ".nfo"), nfoFor("B"))
 			library.scanThen(t, func() { library.match(t, library.folder.Paths[0]) })
 		}
+		m.write(t, m.path("B", "-fanart.jpg"), "")
+		m.scanThen(t, func() {})
 		m.exec(t, `UPDATE media_items SET title = 'Other library' WHERE content_id = $1`, m.contentID)
 		m.write(t, m.path("A", ".mkv"), "")
 		m.scanThen(t, func() { m.match(t, m.folder.Paths[0]) })
-		m.expect(t, "with another version", "Other library", "local B provider", "https:")
+		m.expect(t, "with another version", "Other library", "local B provider", "/B/")
 	})
 
 	t.Run("another library without local files", func(t *testing.T) {
@@ -356,6 +358,26 @@ func TestMovieUsesLocalFilesOfEveryVersionDB(t *testing.T) {
 		m.write(t, m.path("A", ".mkv"), "")
 		m.scanThen(t, func() { m.match(t, m.folder.Paths[0]) })
 		m.expect(t, "with another version", "NFO of B", "local B", "https:")
+	})
+
+	t.Run("a library added again with a tagged folder", func(t *testing.T) {
+		m := newMovieVersions(t, dsn)
+		dir := filepath.Join(m.folder.Paths[0], "Two Versions (2001) {tmdb-"+m.provider.id+"}")
+		matchAll := func() { m.match(t, m.folder.Paths[0]) }
+		m.write(t, filepath.Join(dir, "Two Versions (2001).mkv"), "")
+		m.scanThen(t, matchAll)
+		m.expect(t, "at first", "Two Versions", "provider", "https:")
+		m.exec(t, `DELETE FROM media_folders WHERE id = $1`, m.folder.ID)
+		m.write(t, filepath.Join(dir, "movie.nfo"), nfoFor("A"))
+		m.write(t, filepath.Join(dir, "fanart.jpg"), "")
+		folder, err := m.folders.Create(t.Context(), catalog.CreateFolderInput{Name: "Again " + m.provider.id, Type: "movies", Paths: m.folder.Paths})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _, _ = m.pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder.ID) })
+		m.folder = folder
+		m.scanThen(t, matchAll)
+		m.expect(t, "added again", "NFO of A", "local A", "fanart.jpg")
 	})
 
 	t.Run("a movie an admin identified", func(t *testing.T) {

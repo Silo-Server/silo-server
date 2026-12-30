@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -323,9 +324,7 @@ func (s *MetadataService) CheckLocalSidecarTarget(ctx context.Context, targetTyp
 			return currentID, err
 		}
 		previous, ok := stored[contentID]
-		// A film matched before its folder was saved waits for a scan that
-		// read all its folders: until then its files are incomplete.
-		if !ok || previous.FolderDigest == matchedBeforeDigest || !localMediaReachable(content) {
+		if !ok || !localMediaReachable(content) {
 			continue
 		}
 		item, err := s.itemRepo.GetByID(ctx, contentID)
@@ -500,9 +499,6 @@ func (c *localSidecarCheck) processOne(ctx context.Context, content localSidecar
 	// scan later reads as new.
 	inScope := func(string) bool { return true }
 	switch {
-	case !covered && c.listing != nil && checked == matchedBeforeDigest:
-		// As for the scheduled check (CheckLocalSidecarTarget).
-		return nil
 	case covered:
 		if prefix != "" {
 			digest = prefix + digest
@@ -804,6 +800,11 @@ func (s *MetadataService) checkLocalItemSidecarsWithSources(
 		Fingerprint:  emptySidecarFingerprint,
 		FolderDigest: folderDigest,
 	}
+	if folderDigest == matchedBeforeDigest {
+		// A check that did not list the film's folders passes the stored digest
+		// on, but the mark goes with the check that uses it.
+		record.FolderDigest = ""
+	}
 	if len(sources) == 0 {
 		// Only the seasons or episodes take local metadata; the record keeps
 		// the folder digest, and no fingerprint or identity baseline, so a
@@ -827,7 +828,7 @@ func (s *MetadataService) checkLocalItemSidecarsWithSources(
 		// baseline replaces it under the item's lock, so concurrent checks
 		// store one, and the scheduled check stores it too.
 		return s.reapplyChangedLocalItem(ctx, item, sources, record)
-	case previous.appliedFingerprint() == record.Fingerprint && previous.FolderDigest != matchedBeforeDigest && !strings.Contains(previous.Fingerprint, sidecarReapplyMark):
+	case previous.Fingerprint == record.Fingerprint && previous.FolderDigest != matchedBeforeDigest:
 		record.ProviderIDs = previous.ProviderIDs
 		return record, localReapplyNone, nil
 	}
@@ -888,8 +889,15 @@ func (s *MetadataService) reapplyChangedLocalItem(
 		return record, localReapplyRecorded, s.storeLockedItemRecord(ctx, item, record, previous, localReapplyRecorded)
 	}
 	matchedBefore := previous.FolderDigest == matchedBeforeDigest
-	joined := !matchedBefore && !contentid.IsLocal(item.ContentID) &&
-		strings.Contains(previous.Fingerprint, sidecarRecheckMark) && !strings.HasSuffix(previous.Fingerprint, sidecarReapplyMark)
+	marked := matchedBefore || strings.Contains(previous.Fingerprint, sidecarRecheckMark)
+	if marked {
+		// Files of a folder that no scan has saved yet would come into view
+		// later and look like an edit, so the mark waits for them.
+		if saved, err := s.localSidecars.FoldersSaved(ctx, record.FolderID, item.ContentID); err != nil || !saved {
+			return record, localReapplyNone, cmp.Or(err, errLocalSidecarBusy)
+		}
+	}
+	joined := marked && !matchedBefore && !contentid.IsLocal(item.ContentID) && !strings.HasSuffix(previous.Fingerprint, sidecarReapplyMark)
 	reapply := strings.Contains(previous.Fingerprint, sidecarReapplyMark) && record.Fingerprint != emptySidecarFingerprint
 	unchanged := previous.appliedFingerprint() == record.Fingerprint
 	elsewhere := false
@@ -898,16 +906,16 @@ func (s *MetadataService) reapplyChangedLocalItem(
 			return record, localReapplyNone, err
 		}
 	}
-	if unchanged && (!reapply || elsewhere) {
+	if unchanged && !reapply {
 		record.ProviderIDs = previous.ProviderIDs
-		if !matchedBefore {
+		if !marked {
 			return record, localReapplyNone, nil
 		}
 		return record, localReapplyRecorded, s.storeLockedItemRecord(ctx, item, record, previous, localReapplyRecorded)
 	}
 	// Files that came into view because a version joined are no edit, so an ID
 	// they declare does not make the film another one.
-	previousIDs, fillEmpty := previous.ProviderIDs, matchedBefore && elsewhere
+	previousIDs, fillEmpty := previous.ProviderIDs, elsewhere && (matchedBefore || unchanged)
 	if matchedBefore || joined {
 		if previousIDs, err = s.localDeclaredProviderIDs(ctx, sources, req); err != nil {
 			return record, localReapplyNone, err
@@ -918,11 +926,6 @@ func (s *MetadataService) reapplyChangedLocalItem(
 		return record, localReapplyNone, err
 	}
 	record.ProviderIDs = declared
-	if joined && outcome == localReapplyNone {
-		// The files name another film. If that is a correction made along with
-		// the new version, the next edit of the NFO still counts as one.
-		record.ProviderIDs = previous.ProviderIDs
-	}
 	if outcome == localReapplyRefreshed {
 		exists, err := s.itemExists(ctx, item.ContentID)
 		if err != nil {
@@ -942,6 +945,19 @@ func (s *MetadataService) reapplyChangedLocalItem(
 		}
 	}
 	return record, outcome, s.storeLockedItemRecord(ctx, item, record, previous, outcome)
+}
+
+// recheckJoinedMovie makes the next check look at a matched movie's local files,
+// because a version joined it in a library without leaving a record of a match
+// there. wrote tells whether the version's match changed the movie.
+func (s *MetadataService) recheckJoinedMovie(ctx context.Context, folderID int, contentID string, wrote bool) error {
+	if s.localSidecars == nil {
+		return nil
+	}
+	if ok, err := s.libraryHasLocalSidecarProviders(ctx, folderID); err != nil || !ok {
+		return err
+	}
+	return s.localSidecars.RecheckJoinedMovie(ctx, folderID, contentID, wrote)
 }
 
 // textFromElsewhere reports whether a matched item's text can come from

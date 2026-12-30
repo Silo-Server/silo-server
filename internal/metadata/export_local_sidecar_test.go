@@ -172,7 +172,11 @@ func (f *fakeLocalSidecarStore) AdvanceFolderDigest(ctx context.Context, folderI
 	return nil
 }
 
-func (f *fakeLocalSidecarStore) RecheckJoinedMovie(_ context.Context, folderID int, contentID string) error {
+func (f *fakeLocalSidecarStore) FoldersSaved(context.Context, int, string) (bool, error) {
+	return true, nil
+}
+
+func (f *fakeLocalSidecarStore) RecheckJoinedMovie(_ context.Context, folderID int, contentID string, _ bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	key := localSidecarRecordKey(folderID, RefreshTargetItem, contentID)

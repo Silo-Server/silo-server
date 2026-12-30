@@ -62,3 +62,4 @@
 ./internal/metadata TestNewVersionKeepsItsFilmDB
 ./internal/metadata TestOlderNFOKeepsNewerTextDB
 ./internal/metadata TestReaddedFilmWaitsForItsScanDB
+./internal/metadata TestJoinedVersionWaitsForItsFolderDB

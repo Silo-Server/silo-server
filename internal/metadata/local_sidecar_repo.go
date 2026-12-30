@@ -64,7 +64,8 @@ type localSidecarStore interface {
 	Get(ctx context.Context, folderID int, targetType string, contentIDs []string) (map[string]localSidecarRecord, error)
 	Upsert(ctx context.Context, records []localSidecarRecord) error
 	AdvanceFolderDigest(ctx context.Context, folderID int, contentID, fingerprint, digest string) error
-	RecheckJoinedMovie(ctx context.Context, folderID int, contentID string) error
+	RecheckJoinedMovie(ctx context.Context, folderID int, contentID string, wrote bool) error
+	FoldersSaved(ctx context.Context, folderID int, contentID string) (bool, error)
 	SeriesChildren(ctx context.Context, seriesID string) (map[int]string, map[episodeResultKey]string, error)
 	LockItem(ctx context.Context, contentID string) (unlock func(), locked bool, err error)
 	TryLockItem(ctx context.Context, contentID string) (unlock func(), locked bool, err error)
@@ -392,10 +393,34 @@ func recheckJoinedMovie(ctx context.Context, db interface {
 	return nil
 }
 
-// RecheckJoinedMovie is recheckJoinedMovie for a version that was linked to the
-// movie without a match of its own.
-func (r *LocalSidecarRepository) RecheckJoinedMovie(ctx context.Context, folderID int, contentID string) error {
-	return recheckJoinedMovie(ctx, r.pool, folderID, contentID, false)
+// RecheckJoinedMovie is recheckJoinedMovie for a version whose match, if it had
+// one, stored no record. A movie the library has no record of, such as one that
+// came back with it and was found by its folder's tag, gets a marked one.
+func (r *LocalSidecarRepository) RecheckJoinedMovie(ctx context.Context, folderID int, contentID string, wrote bool) error {
+	if err := recheckJoinedMovie(ctx, r.pool, folderID, contentID, wrote); err != nil {
+		return err
+	}
+	return r.Upsert(ctx, []localSidecarRecord{{
+		FolderID: folderID, TargetType: RefreshTargetItem, ContentID: contentID, ItemID: contentID,
+		Fingerprint: unsettledSidecarFingerprint, FolderDigest: matchedBeforeDigest, Baseline: true,
+	}})
+}
+
+// FoldersSaved reports whether scans have saved the folder of every file an item
+// has in a library. A match can link a file before its scan does that, and until
+// then the folder's own NFO and artwork do not count as the item's.
+func (r *LocalSidecarRepository) FoldersSaved(ctx context.Context, folderID int, contentID string) (bool, error) {
+	var saved bool
+	err := r.pool.QueryRow(ctx, `SELECT NOT EXISTS (
+		SELECT 1 FROM media_files mf
+		WHERE mf.content_id = $2 AND mf.media_folder_id = $1 AND mf.missing_since IS NULL AND mf.extra_id IS NULL
+		  AND mf.observed_root_path <> '' AND NOT EXISTS (
+			SELECT 1 FROM observed_media_locations l
+			WHERE l.media_folder_id = mf.media_folder_id AND l.observed_root_path = mf.observed_root_path))`, folderID, contentID).Scan(&saved)
+	if err != nil {
+		return false, fmt.Errorf("checking the saved folders of %s: %w", contentID, err)
+	}
+	return saved, nil
 }
 
 // storeRecords inserts records, resolving a conflict with onConflict.

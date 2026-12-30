@@ -4026,6 +4026,14 @@ func (s *MetadataService) mergeAndPersist(
 		}
 		ctx = withEpisodeStructure(ctx, structure)
 	}
+	if m := req.sidecarMatch; m != nil && !m.isSeries && (persistedContentID != contentID ||
+		(sidecarRecord == nil && existingItem != nil && isConfirmedOwnershipStatus(existingItem.Status))) {
+		// The version joined a matched movie, but the write above left no mark.
+		if err := s.recheckJoinedMovie(ctx, m.folderID, persistedContentID, true); err != nil {
+			slog.WarnContext(ctx, "metadata: local files of a movie's new version wait for their next change", "component", "metadata",
+				"content_id", persistedContentID, "error", err)
+		}
+	}
 	contentID = persistedContentID
 	item.ContentID = contentID
 	unlockProviderDedup()

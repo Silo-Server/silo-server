@@ -95,7 +95,8 @@ func (f *twoFilms) title(t *testing.T) string {
 
 // An NFO that names another film comes into view because its video joined a
 // film by the folder's tag. Nobody corrected the film, so none of its versions
-// and their watch history may move. An edit of that NFO afterwards still counts.
+// and their watch history may move, not even when another file in the folder
+// changes later. An ID somebody writes into that NFO afterwards still counts.
 func TestNewVersionKeepsItsFilmDB(t *testing.T) {
 	for _, before := range []bool{true, false} {
 		t.Run(fmt.Sprintf("NFO there before its video %t", before), func(t *testing.T) {
@@ -124,9 +125,14 @@ func TestNewVersionKeepsItsFilmDB(t *testing.T) {
 			expect("with the version", f.film)
 			scan()
 			expect("after another scan", f.film)
-			f.nfo(t, dir, name+".nfo", "Winter Parade, edited", &f.other)
+			writeMovieFile(t, dir, "poster.jpg")
 			scan()
-			expect("after an edit of the NFO", f.other)
+			expect("after a poster was added", f.film)
+			f.nfo(t, dir, name+".nfo", "Winter Parade", nil)
+			scan()
+			f.nfo(t, dir, name+".nfo", "Winter Parade", &f.other)
+			scan()
+			expect("after somebody wrote the ID", f.other)
 		})
 	}
 }
@@ -194,6 +200,59 @@ func TestOlderNFOKeepsNewerTextDB(t *testing.T) {
 			t.Errorf("title is %q, want the chosen %q", got, f.film.title)
 		}
 	})
+}
+
+// A version can join before its scan has saved its folder. Until then the NFO in
+// it is out of view, so no check in between may use up the version's mark. The
+// match of a library in another language leaves the mark another way.
+func TestJoinedVersionWaitsForItsFolderDB(t *testing.T) {
+	const name = "Harbor Lights (1990)"
+	for _, language := range []string{"en", "fr"} {
+		t.Run(language, func(t *testing.T) {
+			f := newTwoFilms(t)
+			if language != "en" {
+				writeMovieFile(t, filepath.Join(f.folder.Paths[0], name), name+".mkv")
+				f.scanThen(t, f.folder, func() {})
+				f.folder = f.library(t, t.TempDir())
+				if _, err := f.pool.Exec(t.Context(), `UPDATE media_folders SET metadata_language = $2 WHERE id = $1`, f.folder.ID, language); err != nil {
+					t.Fatal(err)
+				}
+			}
+			root := f.folder.Paths[0]
+			first, second := filepath.Join(root, "A", name), filepath.Join(root, "B", name)
+			writeMovieFile(t, first, name+".mkv")
+			f.scanThen(t, f.folder, func() {})
+			writeMovieFile(t, first, name+"-fanart.jpg")
+			writeMovieFile(t, second, name+".mp4")
+			f.nfo(t, second, "movie.nfo", "Winter Parade", &f.other)
+			if _, err := f.scan.ScanFolder(t.Context(), f.folder); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.pool.Exec(t.Context(), `DELETE FROM observed_media_locations WHERE media_folder_id = $1 AND observed_root_path = $2`, f.folder.ID, second); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.worker.ProcessAllByFolderAndPathPrefix(t.Context(), f.folder.ID, root, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			if got := f.links(t, f.folder.ID)[name+".mp4"][0]; got != f.id(f.film) {
+				t.Fatalf("the version is on %q, want %s", got, f.id(f.film))
+			}
+			if _, err := f.service.CheckLocalSidecarTarget(t.Context(), metadata.RefreshTargetItem, f.id(f.film)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.service.CheckLocalSidecars(t.Context(), f.folder.ID, first, nil); err != nil {
+				t.Fatal(err)
+			}
+			for range 2 {
+				f.scanThen(t, f.folder, func() {})
+			}
+			for path, link := range f.links(t, f.folder.ID) {
+				if link[0] != f.id(f.film) {
+					t.Errorf("%s is on %s, want %s", path, link[0], f.id(f.film))
+				}
+			}
+		})
+	}
 }
 
 // A film of a library that was added again is matched before the scan saved its
