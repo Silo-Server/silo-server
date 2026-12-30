@@ -1,4 +1,8 @@
 -- +goose Up
+-- Index builds can wait for writers using the old triggers. Take a fresh
+-- snapshot for the repair so it sees the moves those writers committed.
+SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+
 -- Keep episode_serving_files and refresh_spanned_episode_catalog_entries in
 -- step with internal/catalog/multi_episode_files.go: multi-episode ranges are
 -- named in file order (COALESCE(file_season_number, season_number) /

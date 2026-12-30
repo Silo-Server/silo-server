@@ -330,7 +330,8 @@ func TestEpisodeSpanUpgradeDB(t *testing.T) {
 	if _, err := p.UpTo(ctx, 20261228181333); err != nil {
 		t.Fatal(err)
 	}
-	seedEpisodeSpanMoves(t, pool)
+	seedEpisodeSpans(t, pool)
+	execSQL(t, pool, moveEpisodeAnchors)
 	before := checkEpisodeSpanMoves(t, pool, 2000, 800)
 	if _, err := p.UpTo(ctx, 20261229060507); err != nil {
 		t.Fatal(err)
@@ -345,10 +346,79 @@ func TestEpisodeSpanUpgradeDB(t *testing.T) {
 	}
 }
 
-func seedEpisodeSpanMoves(t *testing.T, pool *pgxpool.Pool) {
+// The migration's index build waits for an episode writer. Even when the
+// server defaults to repeatable read, the repair must see that writer's
+// commit. Its moves ran under the old triggers and left no repair markers.
+func TestEpisodeSpanUpgradeDuringMoveDB(t *testing.T) {
+	for _, isolation := range []string{"read committed", "repeatable read"} {
+		t.Run(isolation, func(t *testing.T) {
+			pool := startupTestDatabase(t)
+			p, err := newMigrationProvider(pool, migrations.FS, "sql")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = p.Close() }()
+			if _, err := p.UpTo(t.Context(), 20261228181333); err != nil {
+				t.Fatal(err)
+			}
+			seedEpisodeSpans(t, pool)
+			cfg := pool.Config()
+			cfg.ConnConfig.RuntimeParams["default_transaction_isolation"] = isolation
+			migrator, err := pgxpool.NewWithConfig(t.Context(), cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer migrator.Close()
+			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+			defer cancel()
+			writer, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = writer.Rollback(context.Background()) }()
+			if _, err := writer.Exec(ctx, moveEpisodeAnchors); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() {
+				done <- MigrateAtStartup(ctx, migrator, migrations.FS, "sql", StartupOptions{RequireAll: true})
+			}()
+			for {
+				var blocked bool
+				if err := writer.QueryRow(ctx, `SELECT EXISTS (
+					SELECT FROM pg_locks WHERE relation='episodes'::regclass
+					AND NOT granted AND pg_backend_pid()=ANY(pg_blocking_pids(pid)))`).Scan(&blocked); err != nil {
+					t.Fatal(err)
+				}
+				if blocked {
+					break
+				}
+				select {
+				case err := <-done:
+					t.Fatalf("migration ended before waiting for the move: %v", err)
+				case <-time.After(10 * time.Millisecond):
+				}
+			}
+			if err := writer.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := awaitStartup(t, done, "episode span upgrade"); err != nil {
+				t.Fatal(err)
+			}
+			checkEpisodeSpanMoves(t, pool, 800, 2000)
+			var pending int
+			if err := pool.QueryRow(ctx, "SELECT count(*) FROM episode_catalog_span_reconcile").Scan(&pending); err != nil || pending != 0 {
+				t.Fatalf("expected no pending repairs after upgrade, got %d, err %v", pending, err)
+			}
+		})
+	}
+}
+
+const moveEpisodeAnchors = `UPDATE episodes SET episode_number=5-episode_number WHERE content_id IN ('anchor1','anchor2')`
+
+func seedEpisodeSpans(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	ctx := t.Context()
-	if _, err := pool.Exec(ctx, `
+	execSQL(t, pool, `
 		INSERT INTO media_folders(id,type,name,enabled) VALUES(1,'series','Shows',true);
 		INSERT INTO media_items(content_id,type,title,status) VALUES('show','series','Show','matched');
 		INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES('show',1);
@@ -359,10 +429,7 @@ func seedEpisodeSpanMoves(t *testing.T, pool *pgxpool.Pool) {
 		INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,bitrate)
 		SELECT 'show','second'||s,1,'/second'||s,800 FROM generate_series(1,3) s;
 		INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,bitrate,multi_episode_start,multi_episode_end)
-		SELECT 'show','anchor'||s,1,'/anchor'||s,2000,1,2 FROM generate_series(1,3) s;
-		UPDATE episodes SET episode_number=5-episode_number WHERE content_id IN ('anchor1','anchor2')`); err != nil {
-		t.Fatal(err)
-	}
+		SELECT 'show','anchor'||s,1,'/anchor'||s,2000,1,2 FROM generate_series(1,3) s`)
 }
 
 func checkEpisodeSpanMoves(t *testing.T, pool *pgxpool.Pool, lost, gained int) string {
@@ -422,7 +489,8 @@ func TestBusyEpisodeSortStartupDB(t *testing.T) {
 	// An entry writer defers the optional direct sort keys while allowing
 	// the required migrations on media_files and media_items to finish.
 	// Then exercise the file writer with only the sort pending.
-	seedEpisodeSpanMoves(t, pool)
+	seedEpisodeSpans(t, pool)
+	execSQL(t, pool, moveEpisodeAnchors)
 	checkEpisodeSpanMoves(t, pool, 2000, 800)
 	boot("LOCK episode_catalog_entries IN ROW EXCLUSIVE MODE", 0, StartupOptions{})
 	checkEpisodeSpanMoves(t, pool, 800, 2000)
