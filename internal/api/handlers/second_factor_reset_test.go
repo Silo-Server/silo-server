@@ -51,11 +51,12 @@ func TestResetAccountSecondFactorTellsThePerson(t *testing.T) {
 		mailErr error
 		email   string
 		sent    int
+		answer  string
 	}{
-		{name: "told", mailOn: true, email: "a@example.test", sent: 1},
-		{name: "mail fails", mailOn: true, mailErr: errors.New("smtp down"), email: "a@example.test", sent: 1},
-		{name: "no mail", email: "a@example.test"},
-		{name: "no address", mailOn: true},
+		{name: "told", mailOn: true, email: "a@example.test", sent: 1, answer: "sent"},
+		{name: "mail fails", mailOn: true, mailErr: errors.New("smtp down"), email: "a@example.test", sent: 1, answer: "failed_or_unknown"},
+		{name: "no mail", email: "a@example.test", answer: "not_configured"},
+		{name: "no address", mailOn: true, answer: "no_address"},
 		{name: "own account", err: auth.ErrSecondFactorResetSelf, status: http.StatusForbidden, mailOn: true, email: "a@example.test"},
 		{name: "the Owner", err: auth.ErrOwnerProtected, status: http.StatusForbidden, mailOn: true, email: "a@example.test"},
 		{name: "scoped key", err: auth.ErrScopedKeyAdminCredentials, status: http.StatusForbidden, mailOn: true, email: "a@example.test"},
@@ -64,10 +65,13 @@ func TestResetAccountSecondFactorTellsThePerson(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			factors, sender := &resetFactors{err: tc.err}, &resetMail{enabled: tc.mailOn, err: tc.mailErr}
 			h := &SecondFactorResetHandler{Factors: factors, Mail: sender, Users: resetUsers{&models.User{ID: 2, Username: "<b>alice", Email: tc.email}}}
-			err := h.ResetAccountSecondFactor(ctx, 2)
+			delivery, err := h.ResetAccountSecondFactor(ctx, 2)
 			apiErr, _ := errors.AsType[*APIError](err)
 			if (tc.status == 0 && err != nil) || (tc.status != 0 && (apiErr == nil || apiErr.Status != tc.status)) {
 				t.Fatalf("err = %v, want status %d", err, tc.status)
+			}
+			if delivery != tc.answer {
+				t.Fatalf("answered %q, want %q", delivery, tc.answer)
 			}
 			if factors.got != (auth.SecondFactorReset{ActorID: 1, UserID: 2}) || len(sender.sent) != tc.sent {
 				t.Fatalf("reset %+v, %d emails", factors.got, len(sender.sent))

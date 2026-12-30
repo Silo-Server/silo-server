@@ -46,9 +46,12 @@ func (a *SecondFactorAnswer) domain() *auth.SecondFactorAnswer {
 // SecondFactorCapability is what this server supports of two-step sign-in.
 type SecondFactorCapability struct {
 	Capability
-	SignIn     bool     `json:"sign_in" doc:"Whether login accepts second_factor and completeLoginSecondFactor completes it" example:"true"`
-	Enrollment bool     `json:"enrollment" doc:"Whether an account can set up an authenticator app now (beginTOTPEnrollment, confirmTOTPEnrollment). While it is false an account that already has one still signs in with it, removes it and replaces its recovery codes" example:"false"`
-	Methods    []string `json:"methods" nullable:"false" doc:"The methods this server knows: totp, recovery_code. More values may be added; ignore an unknown one" example:"[\"totp\",\"recovery_code\"]"`
+	SignIn     bool `json:"sign_in" doc:"Whether login accepts second_factor and completeLoginSecondFactor completes it" example:"true"`
+	Enrollment bool `json:"enrollment" doc:"Whether an account can set up an authenticator app now (beginTOTPEnrollment, confirmTOTPEnrollment). While it is false an account that already has one still signs in with it, removes it and replaces its recovery codes" example:"false"`
+	// AppBrowserSignIn does not depend on anyone being enrolled, unlike the
+	// provider entry itself.
+	AppBrowserSignIn bool     `json:"app_browser_sign_in" doc:"Whether apps that cannot ask for the second step can sign in on this server's own page in the browser: the server has a public URL and takes passwords. The listAuthProviders entry for it appears once an account has two-step sign-in. While this is false, say before a setup that such apps will not be able to sign in with the password" example:"true"`
+	Methods          []string `json:"methods" nullable:"false" doc:"The methods this server knows: totp, recovery_code. More values may be added; ignore an unknown one" example:"[\"totp\",\"recovery_code\"]"`
 }
 
 // SecondFactorCapabilityOutput answers getSecondFactorCapability.
@@ -71,8 +74,10 @@ type CompleteLoginSecondFactorInput struct {
 
 // AccountSecondFactor is the caller's own two-step sign-in.
 type AccountSecondFactor struct {
-	Enrolled bool `json:"enrolled" doc:"Whether a password sign-in to this account asks for a second step" example:"true"`
-	CanSetUp bool `json:"can_set_up" doc:"Whether this account can set an authenticator app up: it signs in with a password beginTOTPEnrollment can check, its Silo password or its directory password, and demo mode does not refuse the caller. Whether the server offers setups at all is enrollment in getSecondFactorCapability. The answer can be stale; the operation decides again" example:"true"`
+	Enrolled       bool     `json:"enrolled" doc:"Whether a password sign-in to this account asks for a second step" example:"true"`
+	CanSetUp       bool     `json:"can_set_up" doc:"Whether this account can set an authenticator app up: it signs in with a password beginTOTPEnrollment can check, its Silo password or its directory password, and demo mode does not refuse the caller. Whether the server offers setups at all is enrollment in getSecondFactorCapability. The answer can be stale; the operation decides again" example:"true"`
+	PasswordSignIn bool     `json:"password_sign_in" doc:"Whether this account can sign in with a password now, which is what two-step sign-in protects. False for an account that signs in only through a provider: removeTOTP then takes no current_password. can_set_up says whether there is a password beginTOTPEnrollment and regenerateRecoveryCodes can check; without one they are 409 conflict" example:"true"`
+	FreshUntil     *Instant `json:"fresh_until,omitempty" doc:"Until when this session's proved second step counts: until then second_factor may be left out of the account's two-step operations, and actions that need a recent second step are allowed. Absent without one"`
 	// TOTP is the authenticator app in use.
 	TOTP                   *AccountTOTP `json:"totp,omitempty" doc:"The authenticator app in use; absent when there is none"`
 	RecoveryCodesRemaining int          `json:"recovery_codes_remaining" doc:"Recovery codes not used yet" example:"9"`
@@ -95,7 +100,7 @@ type BeginTOTPEnrollmentInput struct {
 	RawBody []byte
 	Body    struct {
 		CurrentPassword string              `json:"current_password" minLength:"1" maxLength:"1024" doc:"The password the account signs in with" example:"correct horse battery staple"`
-		SecondFactor    *SecondFactorAnswer `json:"second_factor,omitempty" doc:"Required when the account already has two-step sign-in"`
+		SecondFactor    *SecondFactorAnswer `json:"second_factor,omitempty" doc:"Needed when the account already has two-step sign-in, unless this session proved a second step in the last 10 minutes (fresh_until in getAccountSecondFactor)"`
 	}
 }
 
@@ -156,12 +161,32 @@ type ResetAdminUserSecondFactorInput struct {
 	UserID ID `path:"user_id" doc:"The account" example:"2"`
 }
 
+// SecondFactorReset is what a reset did beside turning two-step sign-in off.
+type SecondFactorReset struct {
+	DeliveryStatus string `json:"delivery_status" enum:"sent,not_configured,no_address,failed_or_unknown" doc:"What became of the email that tells the person. sent: the mail server took it. not_configured: this server sends no mail. no_address: the account has no email address. failed_or_unknown: it could not be sent, or that is uncertain. The reset stands either way; unless it is sent, tell the person yourself" example:"sent"`
+}
+
+// SecondFactorResetOutput answers resetAdminUserSecondFactor.
+type SecondFactorResetOutput struct {
+	Body SecondFactorReset
+}
+
+// RemoveTOTPInput proves the account's password, when it signs in with one,
+// and second step.
+type RemoveTOTPInput struct {
+	RawBody []byte
+	Body    struct {
+		CurrentPassword string              `json:"current_password,omitempty" maxLength:"1024" doc:"The password the account signs in with. Required, except for an account that cannot sign in with a password (password_sign_in false in getAccountSecondFactor), where it is ignored" example:"correct horse battery staple"`
+		SecondFactor    *SecondFactorAnswer `json:"second_factor,omitempty" doc:"A code from the authenticator app or a recovery code. It may be left out while this session proved a second step in the last 10 minutes; otherwise the answer is 403 second_factor_required with the methods the account has"`
+	}
+}
+
 // SecondFactorChangeInput proves the account's password and second step.
 type SecondFactorChangeInput struct {
 	RawBody []byte
 	Body    struct {
 		CurrentPassword string              `json:"current_password" minLength:"1" maxLength:"1024" doc:"The password the account signs in with" example:"correct horse battery staple"`
-		SecondFactor    *SecondFactorAnswer `json:"second_factor,omitempty" doc:"A code from the authenticator app or a recovery code. Left out, the answer is 403 second_factor_required with the methods the account has"`
+		SecondFactor    *SecondFactorAnswer `json:"second_factor,omitempty" doc:"A code from the authenticator app or a recovery code. It may be left out while this session proved a second step in the last 10 minutes; otherwise the answer is 403 second_factor_required with the methods the account has"`
 	}
 }
 
@@ -177,8 +202,8 @@ type RecoveryCodesOutput struct {
 
 const (
 	completeSecondFactorDescription = "Send login with second_factor true; for an account with two-step sign-in it answers 403 second_factor_required, whose second_factor member carries the challenge and the methods. This operation answers that challenge with a code from the authenticator app or a recovery code, and opens the login session. The account is checked again first. A wrong or already used code is 422 at body.code and can be tried again. A challenge that is unknown, used, older than 5 minutes, answered wrongly 5 times, or overtaken by a change to the account's password or two-step sign-in is 401 challenge_invalid: start over at login. " +
-		"The account's wrong codes are also counted across challenges, recovery codes separately from authenticator codes, and a right password never resets the count; past the limit the answer is 429 rate_limited with Retry-After. The other refusals are login's. Spends the login rate-limit budget. A recovery code that signs in is audited as user.recovery_code_used."
-	secondFactorChangeRule  = " Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget." + secondFactorProfileRule
+		"The account's wrong codes are also counted across challenges: 10 authenticator codes and 5 recovery codes an hour, once for sign-ins from addresses where a second step of the account succeeded in the last 30 days, once for sign-ins from anywhere else, and once more for sessions that are already signed in. Neither a right nor a changed password resets a count. Past it the answer is 429 rate_limited, with Retry-After until codes of that kind are taken again; a code of the other kind may still work. The other refusals are login's. Spends the login rate-limit budget. A recovery code that signs in is audited as user.recovery_code_used."
+	secondFactorChangeRule  = " Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict, except where the operation says otherwise. While two-step sign-in is on, second_factor may be left out if this session proved a second step in the last 10 minutes; otherwise leaving it out is 403 second_factor_required. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget." + secondFactorProfileRule
 	secondFactorProfileRule = " Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword."
 )
 
@@ -231,7 +256,7 @@ func registerSecondFactor(reg *Registry) {
 	Register(reg, confirm, reg.confirmTOTPEnrollment)
 	verify := humaOp(http.MethodPost, Prefix+"/account/second-factor/verify", "verifySecondFactor", "account",
 		"Prove the second step again in this session, for actions that need a recent one.")
-	verify.Description = "An account with two-step sign-in needs a second step proved in the last 10 minutes to create an API key, link or unlink a sign-in, approve a device sign-in, a Quick Connect code or a waiting app device, enroll app keys, replace the person key, bind a passkey that approves app devices, make an app code, transfer ownership, act as another account, set or reset another account's credentials, or change another account's email address. Without one those operations are 403 recent_second_factor_required, whose second_factor member lists the methods: call this and send the request again, enrollAppKeys with a fresh challenge. A two-step sign-in counts as proved when it completes. Any profile of the account may call it, from the account's own login session only: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. An account without two-step sign-in is 409 conflict and needs no such step. A wrong or already used code is 422 at body.code, and too many are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget. A recovery code used here is spent."
+	verify.Description = "An account with two-step sign-in needs a second step proved in the last 10 minutes to create an API key, create an administrator or make an account one, create or resend an invitation for an administrator, link or unlink a sign-in, approve a device sign-in, a Quick Connect code or a waiting app device, enroll app keys, replace the person key, bind a passkey that approves app devices, make an app code, transfer ownership, act as another account, set or reset another account's credentials, or change another account's email address. Without one those operations are 403 recent_second_factor_required, whose second_factor member lists the methods: call this and send the request again, enrollAppKeys with a fresh challenge. A two-step sign-in counts as proved when it completes. Any profile of the account may call it, from the account's own login session only: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. An account without two-step sign-in is 409 conflict and needs no such step. A wrong or already used code is 422 at body.code, and too many are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget. A recovery code used here is spent."
 	verify.Errors = []int{http.StatusForbidden, http.StatusConflict}
 	Register(reg, withOrigins(Operation{
 		Operation: verify, Class: ClassAuthenticated, RetrySafety: RetrySafetyNonRetryable, ServiceBacked: true,
@@ -240,14 +265,13 @@ func registerSecondFactor(reg *Registry) {
 
 	reset := adminAccountOperation(http.MethodPost, "/{user_id}/second-factor/reset", "resetAdminUserSecondFactor", false)
 	reset.Summary = "Turn an account's two-step sign-in off, for a person who lost their authenticator app and recovery codes."
-	reset.Description = "Removes the account's authenticator app, recovery codes and wrong-code counts, and signs it out everywhere: login sessions, Jellyfin and Audiobookshelf sign-ins, device sign-ins, app keys, app codes, sign-in links and password reset links end with it. The password alone signs in again. Any administrator may reset an ordinary account; only the server Owner may reset another administrator, nobody resets the Owner here, and nobody their own account (403 permission_denied): the server's command line can (silo auth second-factor reset). An administrator with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor). An account without two-step sign-in is 409 conflict. The person is told by email when the server sends mail and the account has an address. Audited as user.second_factor_reset. Answers 204."
-	reset.DefaultStatus = http.StatusNoContent
-	// A repeat after a lost 204 answers 409 and changes nothing.
+	reset.Description = "Removes the account's authenticator app, recovery codes and wrong-code counts, and signs it out everywhere: login sessions, Jellyfin and Audiobookshelf sign-ins, device sign-ins, app keys, app codes, sign-in links and password reset links end with it. The password alone signs in again. Any administrator may reset an ordinary account; only the server Owner may reset another administrator, nobody resets the Owner here, and nobody their own account (403 permission_denied): the server's command line can (silo auth second-factor reset). An administrator with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor). An account without two-step sign-in is 409 conflict. The person is told by email when the server sends mail and the account has an address; the email is best effort, and delivery_status says what became of it. Audited as user.second_factor_reset."
+	// A repeat after a lost answer is 409 and changes nothing.
 	reset.RetrySafety = RetrySafetyNaturalIdempotent
 	reset.Errors = []int{http.StatusForbidden, http.StatusNotFound, http.StatusConflict}
 	Register(reg, reset, reg.resetAdminUserSecondFactor)
 	remove := change("totp/remove", "removeTOTP", "Remove the authenticator app and turn two-step sign-in off.",
-		"Deletes the app and the recovery codes; the password alone signs in again. An account without two-step sign-in is 409 conflict. Audited as user.second_factor_removed. Answers 204.",
+		"Deletes the app and the recovery codes; the password alone signs in again. An account that cannot sign in with a password leaves current_password out. An account without two-step sign-in is 409 conflict. Audited as user.second_factor_removed. Answers 204.",
 		// A repeat after a lost 204 answers 409 and changes nothing.
 		RetrySafetyNaturalIdempotent)
 	remove.DefaultStatus = http.StatusNoContent
@@ -257,7 +281,7 @@ func registerSecondFactor(reg *Registry) {
 		RetrySafetyNonRetryable), reg.regenerateRecoveryCodes)
 }
 
-func (reg *Registry) getSecondFactorCapability(context.Context, *CapabilityInput) (*SecondFactorCapabilityOutput, error) {
+func (reg *Registry) getSecondFactorCapability(ctx context.Context, _ *CapabilityInput) (*SecondFactorCapabilityOutput, error) {
 	body := SecondFactorCapability{Capability: Capability{State: StateNotConfigured}, Methods: []string{}}
 	if f := reg.deps.SecondFactors; f != nil {
 		body = SecondFactorCapability{
@@ -265,6 +289,13 @@ func (reg *Registry) getSecondFactorCapability(context.Context, *CapabilityInput
 			SignIn:     true,
 			Enrollment: f.EnrollmentEnabled(),
 			Methods:    []string{string(auth.SecondFactorTOTP), string(auth.SecondFactorRecoveryCode)},
+		}
+		if pages := reg.deps.AppSignIns; pages != nil {
+			available, err := pages.Available(ctx)
+			if err != nil {
+				return nil, serviceProblem(err)
+			}
+			body.AppBrowserSignIn = available
 		}
 	}
 	return &SecondFactorCapabilityOutput{CacheControl: cachePrivateNoCache, Body: body}, nil
@@ -342,13 +373,15 @@ func (reg *Registry) getAccountSecondFactor(ctx context.Context, _ *struct{}) (*
 	if err != nil {
 		return nil, err
 	}
-	status, err := reg.deps.SecondFactors.Status(ctx, claims.UserID)
+	status, err := reg.deps.SecondFactors.Status(ctx, claims)
 	if err != nil {
 		return nil, serviceProblem(err)
 	}
 	body := AccountSecondFactor{
 		Enrolled:               status.Enrolled,
 		CanSetUp:               status.HasPassword && demoAllows(ctx, reg.deps.DemoSettings),
+		PasswordSignIn:         status.PasswordSignIn,
+		FreshUntil:             instantPtr(status.FreshUntil),
 		RecoveryCodesRemaining: status.RecoveryCodesRemaining,
 		RecoveryCodesCreatedAt: instantPtr(status.RecoveryCodesCreatedAt),
 	}
@@ -421,7 +454,7 @@ func (reg *Registry) verifySecondFactor(ctx context.Context, in *VerifySecondFac
 	}}, nil
 }
 
-func (reg *Registry) resetAdminUserSecondFactor(ctx context.Context, in *ResetAdminUserSecondFactorInput) (*struct{}, error) {
+func (reg *Registry) resetAdminUserSecondFactor(ctx context.Context, in *ResetAdminUserSecondFactorInput) (*SecondFactorResetOutput, error) {
 	id, p := adminAccountID(in.UserID)
 	if p != nil {
 		return nil, p
@@ -429,13 +462,14 @@ func (reg *Registry) resetAdminUserSecondFactor(ctx context.Context, in *ResetAd
 	if reg.deps.SecondFactorResets == nil {
 		return nil, unavailable(secondFactorDomain)
 	}
-	if err := reg.deps.SecondFactorResets.ResetAccountSecondFactor(ctx, id); err != nil {
+	delivery, err := reg.deps.SecondFactorResets.ResetAccountSecondFactor(ctx, id)
+	if err != nil {
 		return nil, adminAccountError(err)
 	}
-	return nil, nil
+	return &SecondFactorResetOutput{Body: SecondFactorReset{DeliveryStatus: delivery}}, nil
 }
 
-func (reg *Registry) removeTOTP(ctx context.Context, in *SecondFactorChangeInput) (*struct{}, error) {
+func (reg *Registry) removeTOTP(ctx context.Context, in *RemoveTOTPInput) (*struct{}, error) {
 	change, err := reg.secondFactorChange(ctx, in.RawBody, in.Body.CurrentPassword, in.Body.SecondFactor)
 	if err != nil {
 		return nil, err

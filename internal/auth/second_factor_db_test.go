@@ -200,7 +200,7 @@ func TestSecondFactorGatesPasswordSignInsDB(t *testing.T) {
 			if got, stepped := env.evidence(t, pair.SessionID); got != string(tc.plain) || stepped {
 				t.Fatalf("evidence = %s, stepped %v", got, stepped)
 			}
-			if status, err := env.factors.Status(ctx, user.ID); err != nil || !status.HasPassword {
+			if status, err := env.factors.Status(ctx, &Claims{UserID: user.ID}); err != nil || !status.HasPassword {
 				t.Fatalf("status = %+v, %v, want a password to set up with", status, err)
 			}
 			_, app, _ := env.enroll(t, user, tc.password)
@@ -244,7 +244,7 @@ func TestSecondFactorStatusWithoutPasswordDB(t *testing.T) {
 	if _, err := env.pool.Exec(t.Context(), `UPDATE users SET local_password_login_enabled = false WHERE id = $1`, user.ID); err != nil {
 		t.Fatal(err)
 	}
-	if status, err := env.factors.Status(t.Context(), user.ID); err != nil || status.HasPassword {
+	if status, err := env.factors.Status(t.Context(), &Claims{UserID: user.ID}); err != nil || status.HasPassword {
 		t.Fatalf("status = %+v, %v", status, err)
 	}
 	_, err := env.factors.BeginTOTP(t.Context(), SecondFactorChange{Claims: env.session(t, user), Password: localTestPassword})
@@ -560,7 +560,7 @@ func TestSecondFactorAccountChangesDB(t *testing.T) {
 	}
 	_, err = env.complete(ctx, env.challenge(t, user.Username, localTestPassword), SecondFactorRecoveryCode, first[1])
 	wantErr(t, err, ErrSecondFactorCodeInvalid)
-	status, err := env.factors.Status(ctx, user.ID)
+	status, err := env.factors.Status(ctx, &Claims{UserID: user.ID})
 	if err != nil || !status.Enrolled || status.TOTPConfirmedAt == nil || status.RecoveryCodesRemaining != recoveryCodeCount || status.RecoveryCodesCreatedAt == nil {
 		t.Fatalf("status = %+v, %v", status, err)
 	}
@@ -612,5 +612,8 @@ func TestSecondFactorLostMaterialStaysClosedDB(t *testing.T) {
 		}
 	}
 	_, err := env.login(t, user.Username, localTestPassword)
-	wantErr(t, err, ErrSecondFactorUnsupported)
+	wantErr(t, err, ErrSecondFactorUnavailable)
+	// An app from before two-step sign-in gets the refusal it knows.
+	_, _, err = env.svc.LoginWithProvider(t.Context(), "", user.Username, localTestPassword, "app", "")
+	wantErr(t, err, ErrLocalLoginDisabled)
 }

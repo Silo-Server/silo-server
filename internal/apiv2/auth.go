@@ -26,7 +26,7 @@ type LoginInput struct {
 		Username     string `json:"username" minLength:"1" maxLength:"254" doc:"Login name or, for providers that accept it, email" example:"alice"`
 		Password     string `json:"password" minLength:"1" maxLength:"1024" doc:"Account password" example:"correct horse battery staple"`
 		Provider     string `json:"provider,omitempty" doc:"Authentication provider id exactly as listAuthProviders advertises it; unbounded because plugin ids are composite. Empty routes by account: a name that may use its local password signs in locally, any other name goes to the enabled directory (LDAP) provider" example:""`
-		SecondFactor bool   `json:"second_factor,omitempty" doc:"Whether this client can complete a sign-in with a second step. For an account with two-step sign-in, true gets 403 second_factor_required with the challenge that completeLoginSecondFactor answers; false or omitted gets 403 local_login_disabled. Any other account signs in the same either way. A server without getSecondFactorCapability refuses the member with 422, so send it only when that operation answers sign_in true" example:"false"`
+		SecondFactor bool   `json:"second_factor,omitempty" doc:"Whether this client can complete a sign-in with a second step. For an account with two-step sign-in, true gets 403 second_factor_required with the challenge that completeLoginSecondFactor answers; or 403 second_factor_unavailable when no authenticator app or recovery code of the account works any more; false or omitted gets 403 local_login_disabled. Any other account signs in the same either way. A server without getSecondFactorCapability refuses the member with 422, so send it only when that operation answers sign_in true" example:"false"`
 	}
 }
 
@@ -130,8 +130,9 @@ func registerAuth(reg *Registry) {
 	// with no account while account creation is off (account_required); an
 	// account a directory sign-in cannot create or link is 409 (email_in_use,
 	// identity_linked_elsewhere). An account with two-step sign-in is 403
-	// second_factor_required, or local_login_disabled for a client that did
-	// not say it can complete it. A name that has used its sign-in attempt
+	// second_factor_required, or second_factor_unavailable when nothing can
+	// answer it; both are local_login_disabled for a client that did not say
+	// it can complete it. A name that has used its sign-in attempt
 	// budget, or a client over the login rate limit, is 429 rate_limited.
 	login.Errors = []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict, http.StatusTooManyRequests}
 	Register(reg, Operation{
@@ -343,6 +344,9 @@ func (reg *Registry) completeOAuthLogin(ctx context.Context, in *CompleteOAuthLo
 func loginProblem(err error) *Problem {
 	if required, ok := errors.AsType[*auth.SecondFactorRequiredError](err); ok {
 		return secondFactorRequiredProblem(required)
+	}
+	if errors.Is(err, auth.ErrSecondFactorUnavailable) {
+		return NewProblem(TypeSecondFactorUnavailable, "This account uses two-step sign-in, and no authenticator app or recovery code of it works any more. An administrator can reset its two-step sign-in.")
 	}
 	apiErr, ok := err.(*handlers.APIError) //nolint:errorlint // Login returns the value directly
 	if ok && apiErr.Status == http.StatusUnauthorized {

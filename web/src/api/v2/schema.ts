@@ -241,7 +241,7 @@ export interface paths {
     put?: never;
     /**
      * Replace the account's recovery codes.
-     * @description Makes a new set, answered here and never again; the old codes stop working. An account without two-step sign-in is 409 conflict. Audited as user.recovery_codes_regenerated. Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget. Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.
+     * @description Makes a new set, answered here and never again; the old codes stop working. An account without two-step sign-in is 409 conflict. Audited as user.recovery_codes_regenerated. Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict, except where the operation says otherwise. While two-step sign-in is on, second_factor may be left out if this session proved a second step in the last 10 minutes; otherwise leaving it out is 403 second_factor_required. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget. Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.
      */
     post: operations["regenerateRecoveryCodes"];
     delete?: never;
@@ -261,7 +261,7 @@ export interface paths {
     put?: never;
     /**
      * Start setting up an authenticator app.
-     * @description Proves the password, and the second step when the account already has two-step sign-in, and answers a new key for the authenticator app. Nothing changes until confirmTOTPEnrollment gets a code from it. The setup lasts 10 minutes, belongs to this session, replaces an earlier unconfirmed one, and ends when the password or two-step sign-in changes. While getSecondFactorCapability answers enrollment false this is 409 capability_disabled. Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget. Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.
+     * @description Proves the password, and the second step when the account already has two-step sign-in, and answers a new key for the authenticator app. Nothing changes until confirmTOTPEnrollment gets a code from it. The setup lasts 10 minutes, belongs to this session, replaces an earlier unconfirmed one, and ends when the password or two-step sign-in changes. While getSecondFactorCapability answers enrollment false this is 409 capability_disabled. Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict, except where the operation says otherwise. While two-step sign-in is on, second_factor may be left out if this session proved a second step in the last 10 minutes; otherwise leaving it out is 403 second_factor_required. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget. Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.
      */
     post: operations["beginTOTPEnrollment"];
     delete?: never;
@@ -281,7 +281,7 @@ export interface paths {
     put?: never;
     /**
      * Finish setting up an authenticator app.
-     * @description Turns the app on once a code from it matches; from then on a password sign-in to the account asks for a second step. The first app also makes the account's recovery codes, answered here and never again. Replacing an app ends the old one, keeps the recovery codes and answers an empty list. The first app also ends, in the same step, every other way into the account: login sessions, Jellyfin and Audiobookshelf sign-ins, device sign-ins not collected yet and approvals made in advance, sign-in links, password reset links, app codes and app keys. This session stays signed in, sign_ins_ended is true, and its second step counts as just proved. API keys keep working except those in revoke_api_keys, which are deleted with it; one that is not the caller's is 422 at body.revoke_api_keys and nothing changes. It takes no password: beginTOTPEnrollment proved it for this session. A setup that is unknown, expired, another session's or overtaken by a change is 404 not_found, and a wrong code 422 at body.code. Audited as user.second_factor_added. Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget. Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.
+     * @description Turns the app on once a code from it matches; from then on a password sign-in to the account asks for a second step. The first app also makes the account's recovery codes, answered here and never again. Replacing an app ends the old one, keeps the recovery codes and answers an empty list. The first app also ends, in the same step, every other way into the account: login sessions, Jellyfin and Audiobookshelf sign-ins, device sign-ins not collected yet and approvals made in advance, sign-in links, password reset links, app codes and app keys. This session stays signed in, sign_ins_ended is true, and its second step counts as just proved. API keys keep working except those in revoke_api_keys, which are deleted with it; one that is not the caller's is 422 at body.revoke_api_keys and nothing changes. It takes no password: beginTOTPEnrollment proved it for this session. A setup that is unknown, expired, another session's or overtaken by a change is 404 not_found, and a wrong code 422 at body.code. Audited as user.second_factor_added. Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict, except where the operation says otherwise. While two-step sign-in is on, second_factor may be left out if this session proved a second step in the last 10 minutes; otherwise leaving it out is 403 second_factor_required. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget. Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.
      */
     post: operations["confirmTOTPEnrollment"];
     delete?: never;
@@ -301,7 +301,7 @@ export interface paths {
     put?: never;
     /**
      * Remove the authenticator app and turn two-step sign-in off.
-     * @description Deletes the app and the recovery codes; the password alone signs in again. An account without two-step sign-in is 409 conflict. Audited as user.second_factor_removed. Answers 204. Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget. Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.
+     * @description Deletes the app and the recovery codes; the password alone signs in again. An account that cannot sign in with a password leaves current_password out. An account without two-step sign-in is 409 conflict. Audited as user.second_factor_removed. Answers 204. Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict, except where the operation says otherwise. While two-step sign-in is on, second_factor may be left out if this session proved a second step in the last 10 minutes; otherwise leaving it out is 403 second_factor_required. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget. Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.
      */
     post: operations["removeTOTP"];
     delete?: never;
@@ -321,7 +321,7 @@ export interface paths {
     put?: never;
     /**
      * Prove the second step again in this session, for actions that need a recent one.
-     * @description An account with two-step sign-in needs a second step proved in the last 10 minutes to create an API key, link or unlink a sign-in, approve a device sign-in, a Quick Connect code or a waiting app device, enroll app keys, replace the person key, bind a passkey that approves app devices, make an app code, transfer ownership, act as another account, set or reset another account's credentials, or change another account's email address. Without one those operations are 403 recent_second_factor_required, whose second_factor member lists the methods: call this and send the request again, enrollAppKeys with a fresh challenge. A two-step sign-in counts as proved when it completes. Any profile of the account may call it, from the account's own login session only: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. An account without two-step sign-in is 409 conflict and needs no such step. A wrong or already used code is 422 at body.code, and too many are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget. A recovery code used here is spent.
+     * @description An account with two-step sign-in needs a second step proved in the last 10 minutes to create an API key, create an administrator or make an account one, create or resend an invitation for an administrator, link or unlink a sign-in, approve a device sign-in, a Quick Connect code or a waiting app device, enroll app keys, replace the person key, bind a passkey that approves app devices, make an app code, transfer ownership, act as another account, set or reset another account's credentials, or change another account's email address. Without one those operations are 403 recent_second_factor_required, whose second_factor member lists the methods: call this and send the request again, enrollAppKeys with a fresh challenge. A two-step sign-in counts as proved when it completes. Any profile of the account may call it, from the account's own login session only: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. An account without two-step sign-in is 409 conflict and needs no such step. A wrong or already used code is 422 at body.code, and too many are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget. A recovery code used here is spent.
      */
     post: operations["verifySecondFactor"];
     delete?: never;
@@ -9479,7 +9479,7 @@ export interface paths {
     put?: never;
     /**
      * Turn an account's two-step sign-in off, for a person who lost their authenticator app and recovery codes.
-     * @description Removes the account's authenticator app, recovery codes and wrong-code counts, and signs it out everywhere: login sessions, Jellyfin and Audiobookshelf sign-ins, device sign-ins, app keys, app codes, sign-in links and password reset links end with it. The password alone signs in again. Any administrator may reset an ordinary account; only the server Owner may reset another administrator, nobody resets the Owner here, and nobody their own account (403 permission_denied): the server's command line can (silo auth second-factor reset). An administrator with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor). An account without two-step sign-in is 409 conflict. The person is told by email when the server sends mail and the account has an address. Audited as user.second_factor_reset. Answers 204.
+     * @description Removes the account's authenticator app, recovery codes and wrong-code counts, and signs it out everywhere: login sessions, Jellyfin and Audiobookshelf sign-ins, device sign-ins, app keys, app codes, sign-in links and password reset links end with it. The password alone signs in again. Any administrator may reset an ordinary account; only the server Owner may reset another administrator, nobody resets the Owner here, and nobody their own account (403 permission_denied): the server's command line can (silo auth second-factor reset). An administrator with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor). An account without two-step sign-in is 409 conflict. The person is told by email when the server sends mail and the account has an address; the email is best effort, and delivery_status says what became of it. Audited as user.second_factor_reset.
      */
     post: operations["resetAdminUserSecondFactor"];
     delete?: never;
@@ -9751,7 +9751,7 @@ export interface paths {
     put?: never;
     /**
      * Sign an app in with a password on the server's page.
-     * @description Checks a Silo or directory password by login's rules and with its refusals and budgets. An account with two-step sign-in is 403 second_factor_required with a challenge for completeAppSignInSecondFactor; that challenge does not work with completeLoginSecondFactor. The page works only in the browser that opened it: an unknown, used or expired flow, or one without its cookie, is 404 not_found, and the person starts again in the app. Cross-site requests are refused. No session is opened and no token is answered here: the app's session opens when it redeems the code with completeOAuthLogin, which checks the account again.
+     * @description Checks a Silo or directory password by login's rules and with its refusals and budgets. An account with two-step sign-in is 403 second_factor_required with a challenge for completeAppSignInSecondFactor, or 403 second_factor_unavailable when nothing can answer it; that challenge does not work with completeLoginSecondFactor. The page works only in the browser that opened it: an unknown, used or expired flow, or one without its cookie, is 404 not_found, and the person starts again in the app. Cross-site requests are refused. No session is opened and no token is answered here: the app's session opens when it redeems the code with completeOAuthLogin, which checks the account again.
      */
     post: operations["signInAppWithPassword"];
     delete?: never;
@@ -10370,7 +10370,7 @@ export interface paths {
     put?: never;
     /**
      * Complete a password login with its second step and open a login session.
-     * @description Send login with second_factor true; for an account with two-step sign-in it answers 403 second_factor_required, whose second_factor member carries the challenge and the methods. This operation answers that challenge with a code from the authenticator app or a recovery code, and opens the login session. The account is checked again first. A wrong or already used code is 422 at body.code and can be tried again. A challenge that is unknown, used, older than 5 minutes, answered wrongly 5 times, or overtaken by a change to the account's password or two-step sign-in is 401 challenge_invalid: start over at login. The account's wrong codes are also counted across challenges, recovery codes separately from authenticator codes, and a right password never resets the count; past the limit the answer is 429 rate_limited with Retry-After. The other refusals are login's. Spends the login rate-limit budget. A recovery code that signs in is audited as user.recovery_code_used.
+     * @description Send login with second_factor true; for an account with two-step sign-in it answers 403 second_factor_required, whose second_factor member carries the challenge and the methods. This operation answers that challenge with a code from the authenticator app or a recovery code, and opens the login session. The account is checked again first. A wrong or already used code is 422 at body.code and can be tried again. A challenge that is unknown, used, older than 5 minutes, answered wrongly 5 times, or overtaken by a change to the account's password or two-step sign-in is 401 challenge_invalid: start over at login. The account's wrong codes are also counted across challenges: 10 authenticator codes and 5 recovery codes an hour, once for sign-ins from addresses where a second step of the account succeeded in the last 30 days, once for sign-ins from anywhere else, and once more for sessions that are already signed in. Neither a right nor a changed password resets a count. Past it the answer is 429 rate_limited, with Retry-After until codes of that kind are taken again; a code of the other kind may still work. The other refusals are login's. Spends the login rate-limit budget. A recovery code that signs in is audited as user.recovery_code_used.
      */
     post: operations["completeLoginSecondFactor"];
     delete?: never;
@@ -19121,6 +19121,16 @@ export interface components {
        * @example true
        */
       enrolled: boolean;
+      /**
+       * Format: date-time
+       * @description Until when this session's proved second step counts: until then second_factor may be left out of the account's two-step operations, and actions that need a recent second step are allowed. Absent without one
+       */
+      fresh_until?: string;
+      /**
+       * @description Whether this account can sign in with a password now, which is what two-step sign-in protects. False for an account that signs in only through a provider: removeTOTP then takes no current_password. can_set_up says whether there is a password beginTOTPEnrollment and regenerateRecoveryCodes can check; without one they are 409 conflict
+       * @example true
+       */
+      password_sign_in: boolean;
       /**
        * Format: date-time
        * @description When the current set of recovery codes was made; absent when there is none
@@ -36845,7 +36855,7 @@ export interface components {
        * @example correct horse battery staple
        */
       current_password: string;
-      /** @description Required when the account already has two-step sign-in */
+      /** @description Needed when the account already has two-step sign-in, unless this session proved a second step in the last 10 minutes (fresh_until in getAccountSecondFactor) */
       second_factor?: components["schemas"]["SecondFactorAnswer"];
     };
     BrandingCapabilitiesOutputBody: {
@@ -43526,7 +43536,7 @@ export interface components {
        */
       provider?: string;
       /**
-       * @description Whether this client can complete a sign-in with a second step. For an account with two-step sign-in, true gets 403 second_factor_required with the challenge that completeLoginSecondFactor answers; false or omitted gets 403 local_login_disabled. Any other account signs in the same either way. A server without getSecondFactorCapability refuses the member with 422, so send it only when that operation answers sign_in true
+       * @description Whether this client can complete a sign-in with a second step. For an account with two-step sign-in, true gets 403 second_factor_required with the challenge that completeLoginSecondFactor answers; or 403 second_factor_unavailable when no authenticator app or recovery code of the account works any more; false or omitted gets 403 local_login_disabled. Any other account signs in the same either way. A server without getSecondFactorCapability refuses the member with 422, so send it only when that operation answers sign_in true
        * @example false
        */
       second_factor?: boolean;
@@ -48951,6 +48961,15 @@ export interface components {
       /** Format: int64 */
       wait_ms?: number;
     };
+    RemoveTOTPInputBody: {
+      /**
+       * @description The password the account signs in with. Required, except for an account that cannot sign in with a password (password_sign_in false in getAccountSecondFactor), where it is ignored
+       * @example correct horse battery staple
+       */
+      current_password?: string;
+      /** @description A code from the authenticator app or a recovery code. It may be left out while this session proved a second step in the last 10 minutes; otherwise the answer is 403 second_factor_required with the methods the account has */
+      second_factor?: components["schemas"]["SecondFactorAnswer"];
+    };
     RenderDeviceInfo: {
       description: string;
       gpu_uuid?: string;
@@ -49568,6 +49587,11 @@ export interface components {
       /** @description Whether the current principal may use the capability */
       allowed?: boolean;
       /**
+       * @description Whether apps that cannot ask for the second step can sign in on this server's own page in the browser: the server has a public URL and takes passwords. The listAuthProviders entry for it appears once an account has two-step sign-in. While this is false, say before a setup that such apps will not be able to sign in with the password
+       * @example true
+       */
+      app_browser_sign_in: boolean;
+      /**
        * @description Whether an account can set up an authenticator app now (beginTOTPEnrollment, confirmTOTPEnrollment). While it is false an account that already has one still signs in with it, removes it and replaces its recovery codes
        * @example false
        */
@@ -49619,8 +49643,16 @@ export interface components {
        * @example correct horse battery staple
        */
       current_password: string;
-      /** @description A code from the authenticator app or a recovery code. Left out, the answer is 403 second_factor_required with the methods the account has */
+      /** @description A code from the authenticator app or a recovery code. It may be left out while this session proved a second step in the last 10 minutes; otherwise the answer is 403 second_factor_required with the methods the account has */
       second_factor?: components["schemas"]["SecondFactorAnswer"];
+    };
+    SecondFactorReset: {
+      /**
+       * @description What became of the email that tells the person. sent: the mail server took it. not_configured: this server sends no mail. no_address: the account has no email address. failed_or_unknown: it could not be sent, or that is uncertain. The reset stands either way; unless it is sent, tell the person yourself
+       * @example sent
+       * @enum {string}
+       */
+      delivery_status: "sent" | "not_configured" | "no_address" | "failed_or_unknown";
     };
     SecondFactorVerified: {
       /**
@@ -57494,7 +57526,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["SecondFactorChangeInputBody"];
+        "application/json": components["schemas"]["RemoveTOTPInputBody"];
       };
     };
     responses: {
@@ -142031,12 +142063,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description No Content */
-      204: {
+      /** @description OK */
+      200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          "application/json": components["schemas"]["SecondFactorReset"];
+        };
       };
       /** @description Bad Request */
       400: {

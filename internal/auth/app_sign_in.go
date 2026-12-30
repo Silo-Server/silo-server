@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -106,6 +107,20 @@ func NewAppSignIns(service *Service, factors *SecondFactors, oauth *OAuthHandler
 	a := &AppSignIns{service: service, factors: factors, oauth: oauth}
 	oauth.deps.AppSignIns = a
 	return a
+}
+
+// Available reports whether the page can work, whether or not anyone needs it:
+// apps come back to the server's public URL, and the page asks for a password.
+func (a *AppSignIns) Available(ctx context.Context) (bool, error) {
+	if !a.oauth.NativeSignInAvailable() {
+		return false, nil
+	}
+	if providers, _ := a.service.registeredProviders(); slices.ContainsFunc(providers, func(p RegisteredProvider) bool {
+		return p.Info.Mode == ProviderModeCredentials && p.Info.ID != LocalProviderID
+	}) {
+		return true, nil
+	}
+	return a.service.users.LocalPasswordLoginAllowed(ctx)
 }
 
 // Offered reports whether provider discovery lists the page: the server has a

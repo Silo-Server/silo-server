@@ -518,13 +518,19 @@ func (s *Service) PasswordSignInFor(ctx context.Context, userID int) (PasswordSi
 	if state.enrolled {
 		return PasswordSignIn{}, nil
 	}
+	return s.passwordSignInOf(ctx, user)
+}
+
+// passwordSignInOf is PasswordSignInFor without what the account's own state
+// adds: how a password signs user in to this server at all.
+func (s *Service) passwordSignInOf(ctx context.Context, user *models.User) (PasswordSignIn, error) {
 	directory, hasDirectory := s.directoryProvider()
 	directoryID := ""
 	if hasDirectory {
 		directoryID = directory.Info.ID
 	}
 	if passwordRoute(user, directoryID) == LocalProviderID && user.HasLocalPassword() {
-		err = localPasswordPolicy(ctx, s.users.pool, user)
+		err := localPasswordPolicy(ctx, s.users.pool, user)
 		if err == nil {
 			return PasswordSignIn{Local: true}, nil
 		}

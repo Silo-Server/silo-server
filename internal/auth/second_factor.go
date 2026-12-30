@@ -75,11 +75,14 @@ var (
 	// ErrSecondFactorUnsupported both match it.
 	ErrSecondFactorRequired = errors.New("a second sign-in step is required")
 	// ErrSecondFactorUnsupported is ErrSecondFactorRequired for a sign-in that
-	// cannot ask for the step: a client that did not say it can, the
-	// Jellyfin and Audiobookshelf surfaces, or an account whose factors are
-	// lost. It also matches ErrLocalLoginDisabled, whose refusal every
+	// cannot ask for the step: a client that did not say it can, or the
+	// Jellyfin and Audiobookshelf surfaces. It also matches ErrLocalLoginDisabled, whose refusal every
 	// client already shows.
 	ErrSecondFactorUnsupported error = secondFactorUnsupportedError{}
+	// ErrSecondFactorUnavailable is ErrSecondFactorRequired for an account
+	// that has nothing left to answer the step with. Only a client that said
+	// it can ask for the step gets it.
+	ErrSecondFactorUnavailable error = secondFactorUnavailableError{}
 	// ErrSecondFactorChallengeInvalid: the challenge is unknown, used,
 	// expired or answered wrongly too often, or the account changed since.
 	// The person starts again with the password.
@@ -105,6 +108,14 @@ func (secondFactorUnsupportedError) Error() string {
 func (secondFactorUnsupportedError) Is(target error) bool {
 	return target == ErrSecondFactorRequired || target == ErrLocalLoginDisabled
 }
+
+type secondFactorUnavailableError struct{}
+
+func (secondFactorUnavailableError) Error() string {
+	return "this account uses two-step sign-in, and nothing is left to complete it with"
+}
+
+func (secondFactorUnavailableError) Is(target error) bool { return target == ErrSecondFactorRequired }
 
 // SecondFactorRequiredError is a password sign-in that waits for its second
 // step, answered with SecondFactors.CompleteSignIn. An account operation
@@ -236,9 +247,12 @@ func (s *Service) gatePasswordSignIn(ctx context.Context, db OAuthSessionDB, use
 	if !state.enrolled {
 		return proofOf(in.evidence), nil, nil
 	}
-	methods := state.methods()
-	if !in.canAnswer || s.secondFactors == nil || len(methods) == 0 {
+	if !in.canAnswer || s.secondFactors == nil {
 		return SignInProof{}, nil, ErrSecondFactorUnsupported
+	}
+	methods := state.methods()
+	if len(methods) == 0 {
+		return SignInProof{}, nil, ErrSecondFactorUnavailable
 	}
 	token, tokenHash, err := NewLinkToken()
 	if err != nil {

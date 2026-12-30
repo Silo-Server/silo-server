@@ -37,7 +37,7 @@ func PasswordSignInFailure(ctx context.Context, err error) error {
 	if required, ok := errors.AsType[*auth.SecondFactorRequiredError](err); ok {
 		return required
 	}
-	if _, ok := errors.AsType[*auth.SecondFactorThrottledError](err); ok ||
+	if _, ok := errors.AsType[*auth.SecondFactorThrottledError](err); ok || errors.Is(err, auth.ErrSecondFactorUnavailable) ||
 		errors.Is(err, auth.ErrSecondFactorChallengeInvalid) || errors.Is(err, auth.ErrSecondFactorCodeInvalid) {
 		return err
 	}

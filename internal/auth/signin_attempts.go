@@ -450,7 +450,9 @@ func signInRefusalReason(err error) (reason string, user *models.User, unexpecte
 	case errors.Is(err, ErrPasswordChangeRequired):
 		return "temporary password must be replaced first", nil, false
 	case errors.Is(err, ErrSecondFactorUnsupported):
-		return "two-step sign-in the app does not support, or whose factors are lost", nil, false
+		return "two-step sign-in the app does not support", nil, false
+	case errors.Is(err, ErrSecondFactorUnavailable):
+		return "two-step sign-in with no working authenticator app or recovery code", nil, false
 	case errors.Is(err, ErrLocalLoginDisabled):
 		return "local password sign-in turned off", nil, false
 	case errors.Is(err, ErrAccountRequired):

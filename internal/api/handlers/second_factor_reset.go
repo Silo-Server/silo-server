@@ -14,6 +14,14 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
+// What became of the email that tells a person about a reset.
+const (
+	ResetMailSent            = "sent"
+	ResetMailNotConfigured   = "not_configured"
+	ResetMailNoAddress       = "no_address"
+	ResetMailFailedOrUnknown = "failed_or_unknown"
+)
+
 // SecondFactorResetHandler turns another account's two-step sign-in off for
 // an administrator and tells the person by email.
 type SecondFactorResetHandler struct {
@@ -30,41 +38,42 @@ type SecondFactorResetHandler struct {
 
 // ResetAccountSecondFactor resets account id for the acting administrator.
 // The email goes out after the reset is stored: one that cannot be sent is
-// logged and does not fail the reset.
-func (h *SecondFactorResetHandler) ResetAccountSecondFactor(ctx context.Context, id int) error {
+// logged and does not fail the reset, and the answer says what became of it.
+func (h *SecondFactorResetHandler) ResetAccountSecondFactor(ctx context.Context, id int) (string, error) {
 	claims := apimw.GetClaims(ctx)
 	if claims == nil {
-		return apiError(http.StatusUnauthorized, "unauthorized", "Authentication is required")
+		return "", apiError(http.StatusUnauthorized, "unauthorized", "Authentication is required")
 	}
 	err := h.Factors.Reset(ctx, auth.SecondFactorReset{ActorID: claims.UserID, UserID: id, ScopedKey: apimw.IsScopedAPIKey(ctx)})
 	switch {
 	case errors.Is(err, auth.ErrSecondFactorResetSelf):
-		return apiError(http.StatusForbidden, "forbidden", "You cannot reset your own two-step sign-in; turn it off in your account settings").WithCause(err)
+		return "", apiError(http.StatusForbidden, "forbidden", "You cannot reset your own two-step sign-in; turn it off in your account settings").WithCause(err)
 	case errors.Is(err, auth.ErrScopedKeyAdminCredentials):
-		return apiError(http.StatusForbidden, "insufficient_scope", "A scoped API key may not reset an admin account's two-step sign-in").WithCause(err)
+		return "", apiError(http.StatusForbidden, "insufficient_scope", "A scoped API key may not reset an admin account's two-step sign-in").WithCause(err)
 	case errors.Is(err, auth.ErrSecondFactorNotEnrolled):
-		return apiError(http.StatusConflict, "conflict", "The account does not use two-step sign-in").WithCause(err)
+		return "", apiError(http.StatusConflict, "conflict", "The account does not use two-step sign-in").WithCause(err)
 	case err != nil:
-		return ownerError(err)
+		return "", ownerError(err)
 	}
-	h.notify(context.WithoutCancel(ctx), id)
-	return nil
+	return h.notify(context.WithoutCancel(ctx), id), nil
 }
 
-func (h *SecondFactorResetHandler) notify(ctx context.Context, id int) {
+func (h *SecondFactorResetHandler) notify(ctx context.Context, id int) string {
 	if h.Mail == nil || !h.Mail.Enabled(ctx) {
-		return
+		return ResetMailNotConfigured
 	}
 	user, err := h.Users.GetByID(ctx, id)
 	if err == nil && user.Email == "" {
-		return
+		return ResetMailNoAddress
 	}
 	if err == nil {
 		err = h.Mail.Send(ctx, secondFactorResetEmail(h.Brand.Load(ctx), mail.ServerName(ctx, h.Settings), user))
 	}
 	if err != nil {
 		slog.WarnContext(ctx, "two-step sign-in reset email was not sent", "component", "api", "user_id", id, "error", err)
+		return ResetMailFailedOrUnknown
 	}
+	return ResetMailSent
 }
 
 func secondFactorResetEmail(brand mail.Brand, server string, user *models.User) mail.Message {

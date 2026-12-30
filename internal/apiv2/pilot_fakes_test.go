@@ -1184,7 +1184,9 @@ func (f *fakeSessionService) Login(ctx context.Context, in handlers.LoginInput) 
 	case in.Username == "twostep" && in.SecondFactor:
 		return handlers.TokenPairView{}, &auth.SecondFactorRequiredError{Challenge: "fixture-challenge",
 			Methods: []auth.SecondFactorMethod{auth.SecondFactorTOTP, auth.SecondFactorRecoveryCode}, ExpiresAt: fixtureSecondFactorAt}
-	case in.Username == "twostep":
+	case in.Username == "lostfactors" && in.SecondFactor:
+		return handlers.TokenPairView{}, auth.ErrSecondFactorUnavailable
+	case in.Username == "twostep", in.Username == "lostfactors":
 		return handlers.TokenPairView{}, &handlers.APIError{Status: 403, Code: "local_login_disabled", Message: "This account uses two-step sign-in; sign in with an app or browser that supports it"}
 	case in.Username == "off":
 		return handlers.TokenPairView{}, &handlers.APIError{Status: 403, Code: "user_disabled", Message: "User account is disabled"}

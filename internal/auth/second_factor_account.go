@@ -31,6 +31,11 @@ type SecondFactorStatus struct {
 	Enrolled bool
 	// HasPassword: the account signs in with a password BeginTOTP can check.
 	HasPassword bool
+	// PasswordSignIn: a password signs the account in to this server now.
+	PasswordSignIn bool
+	// FreshUntil is until when the asking session's second step is recent
+	// (RequireFreshSecondFactor); nil when it is not.
+	FreshUntil *time.Time
 	// TOTPConfirmedAt is when the authenticator app was set up; nil without
 	// one.
 	TOTPConfirmedAt        *time.Time
@@ -39,19 +44,32 @@ type SecondFactorStatus struct {
 	RecoveryCodesCreatedAt *time.Time
 }
 
-// Status reads an account's second-step state.
-func (f *SecondFactors) Status(ctx context.Context, userID int) (SecondFactorStatus, error) {
+// Status reads the second-step state of the account claims signed in to.
+func (f *SecondFactors) Status(ctx context.Context, claims *Claims) (SecondFactorStatus, error) {
 	var out SecondFactorStatus
-	err := f.service.sessions.pool.QueryRow(ctx, `SELECT a.enrolled, a.recovery_codes_created_at, f.confirmed_at, f.last_used_at,
+	userID := claims.UserID
+	err := f.service.sessions.pool.QueryRow(ctx, `SELECT a.enrolled,
+			(SELECT s.second_factor_at + make_interval(secs => $3) FROM auth_sessions s WHERE s.id = $2 AND s.user_id = a.user_id
+				AND a.enrolled AND s.second_factor_at > clock_timestamp() - make_interval(secs => $3)),
+			 a.recovery_codes_created_at, f.confirmed_at, f.last_used_at,
 			(SELECT count(*) FROM auth_recovery_codes r WHERE r.user_id = a.user_id AND r.used_at IS NULL)
 		FROM auth_second_factor_accounts a
 		LEFT JOIN auth_second_factors f ON f.user_id = a.user_id AND f.kind = 'totp' AND f.confirmed_at IS NOT NULL
-		WHERE a.user_id = $1`, userID).
-		Scan(&out.Enrolled, &out.RecoveryCodesCreatedAt, &out.TOTPConfirmedAt, &out.TOTPLastUsedAt, &out.RecoveryCodesRemaining)
+		WHERE a.user_id = $1`, userID, claims.SessionID, SecondFactorFreshness.Seconds()).
+		Scan(&out.Enrolled, &out.FreshUntil, &out.RecoveryCodesCreatedAt, &out.TOTPConfirmedAt, &out.TOTPLastUsedAt, &out.RecoveryCodesRemaining)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return SecondFactorStatus{}, fmt.Errorf("reading the account's second factors: %w", err)
 	}
-	switch _, err := f.passwordToConfirm(ctx, userID); {
+	user, err := f.service.users.GetByID(ctx, userID)
+	if err != nil {
+		return SecondFactorStatus{}, err
+	}
+	signIn, err := f.service.passwordSignInOf(ctx, user)
+	if err != nil {
+		return SecondFactorStatus{}, err
+	}
+	out.PasswordSignIn = signIn.Local || signIn.Directory
+	switch _, err := f.passwordToConfirm(ctx, user); {
 	case err == nil:
 		out.HasPassword = true
 	case !errors.Is(err, ErrPasswordLoginDisabled):
@@ -398,12 +416,8 @@ type confirmablePassword struct {
 // passwordToConfirm says which password confirmPassword checks.
 // ErrPasswordLoginDisabled is an account that signs in with no password: a
 // second step would never be asked for.
-func (f *SecondFactors) passwordToConfirm(ctx context.Context, userID int) (confirmablePassword, error) {
+func (f *SecondFactors) passwordToConfirm(ctx context.Context, user *models.User) (confirmablePassword, error) {
 	s := f.service
-	user, err := s.users.GetByID(ctx, userID)
-	if err != nil {
-		return confirmablePassword{}, err
-	}
 	if user.HasLocalPassword() {
 		return confirmablePassword{user: user}, nil
 	}
@@ -415,7 +429,7 @@ func (f *SecondFactors) passwordToConfirm(ctx context.Context, userID int) (conf
 	if !ok {
 		return confirmablePassword{}, ErrPasswordLoginDisabled
 	}
-	signIn, err := s.directorySignIn(ctx, userID, directory)
+	signIn, err := s.directorySignIn(ctx, user.ID, directory)
 	if err != nil {
 		return confirmablePassword{}, err
 	}
@@ -429,7 +443,11 @@ func (f *SecondFactors) passwordToConfirm(ctx context.Context, userID int) (conf
 // (passwordToConfirm). It returns the mark the account must still have when
 // the change is made, and the directory identity that answered.
 func (f *SecondFactors) confirmPassword(ctx context.Context, userID int, password string) ([]byte, int64, error) {
-	found, err := f.passwordToConfirm(ctx, userID)
+	user, err := f.service.users.GetByID(ctx, userID)
+	if err != nil {
+		return nil, 0, err
+	}
+	found, err := f.passwordToConfirm(ctx, user)
 	if err != nil {
 		return nil, 0, err
 	}

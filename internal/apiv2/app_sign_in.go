@@ -18,6 +18,9 @@ const appSignInDomain = "app sign-in"
 
 // AppSignInService is the slice of *auth.AppSignIns the page's operations use.
 type AppSignInService interface {
+	// Available reports whether the page can work at all; Offered whether
+	// provider discovery lists it.
+	Available(ctx context.Context) (bool, error)
 	Offered(ctx context.Context) (bool, error)
 	Page(ctx context.Context, flow auth.AppSignInFlow) (auth.AppSignInPage, error)
 	Password(ctx context.Context, flow auth.AppSignInFlow, username, password, deviceName, ip string) (string, error)
@@ -113,7 +116,7 @@ func registerAppSignIn(reg *Registry) {
 		return Operation{Operation: op, RetrySafety: RetrySafetyNonRetryable, Class: ClassPublic, ServiceBacked: true, SameOrigin: true, RateLimitBucket: loginDomain}
 	}
 	password := step("password", "signInAppWithPassword", "Sign an app in with a password on the server's page.",
-		"Checks a Silo or directory password by login's rules and with its refusals and budgets. An account with two-step sign-in is 403 second_factor_required with a challenge for completeAppSignInSecondFactor; that challenge does not work with completeLoginSecondFactor.")
+		"Checks a Silo or directory password by login's rules and with its refusals and budgets. An account with two-step sign-in is 403 second_factor_required with a challenge for completeAppSignInSecondFactor, or 403 second_factor_unavailable when nothing can answer it; that challenge does not work with completeLoginSecondFactor.")
 	password.Errors = append(password.Errors, http.StatusUnauthorized, http.StatusConflict, http.StatusTooManyRequests)
 	Register(reg, password, reg.signInAppWithPassword)
 

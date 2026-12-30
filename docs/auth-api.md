@@ -1034,6 +1034,7 @@ server supports:
 | `sign_in` | `login` accepts `second_factor`, and `completeLoginSecondFactor` exists. Send `second_factor` only when this is true; a server without the operation refuses the member with 422. |
 | `enrollment` | An account can set up an authenticator app now. While it is false, an account that already has one keeps signing in with it, and can remove it and replace its recovery codes. |
 | `methods` | `totp` and `recovery_code`. More values may be added. |
+| `app_browser_sign_in` | Apps that cannot ask for the second step can sign in on the server's own page in the browser: the server has a public URL and takes passwords. It does not depend on anyone being enrolled. While it is false, say before a setup that such apps will not sign in with the password. |
 
 ### Signing in
 
@@ -1048,7 +1049,10 @@ server supports:
 A client that leaves `second_factor` out gets 403 `local_login_disabled` for such an
 account, which apps from before two-step sign-in already handle. Jellyfin and Audiobookshelf
 apps cannot send a code, so their password sign-in is refused with a message that names
-two-step sign-in; Jellyfin apps can use Quick Connect. That refusal is not counted as a wrong
+two-step sign-in; Jellyfin apps can use Quick Connect.
+A client that sent `second_factor: true` gets 403 `second_factor_unavailable` when no
+authenticator app or recovery code of the account works any more, for example after a restore
+without the encryption key. That refusal is not counted as a wrong
 password. The connection details Silo shows for those apps offer such an account no password.
 
 | Answer to step 3 | Meaning |
@@ -1070,7 +1074,7 @@ opened are 403 `permission_denied`.
 
 | Operation | Body | Answer |
 | --- | --- | --- |
-| `GET /account/second-factor` (`getAccountSecondFactor`) | none | `enrolled`, the app's `totp.confirmed_at` and `totp.last_used_at`, `recovery_codes_remaining`, `recovery_codes_created_at`, and `can_set_up`: whether the account signs in with a password that `beginTOTPEnrollment` can check (Silo or directory) and demo mode does not refuse the caller. Whether the server offers setups at all is the capability's `enrollment` |
+| `GET /account/second-factor` (`getAccountSecondFactor`) | none | `enrolled`, the app's `totp.confirmed_at` and `totp.last_used_at`, `recovery_codes_remaining`, `recovery_codes_created_at`, and `can_set_up`: whether the account signs in with a password that `beginTOTPEnrollment` can check (Silo or directory) and demo mode does not refuse the caller. Whether the server offers setups at all is the capability's `enrollment`. `password_sign_in` says whether the account can sign in with a password now, and `fresh_until` until when this session's proved second step counts |
 | `POST /account/second-factor/totp` (`beginTOTPEnrollment`) | `current_password`, `second_factor` when the account already has two-step sign-in | `enrollment_id`, `secret`, `otpauth_uri`, `expires_at` (10 minutes) |
 | `POST /account/second-factor/totp/confirm` (`confirmTOTPEnrollment`) | `enrollment_id`, `code`, optional `revoke_api_keys` | `recovery_codes`, empty when the new app replaced another; `sign_ins_ended` |
 | `POST /account/second-factor/totp/remove` (`removeTOTP`) | `current_password`, `second_factor` | 204; the recovery codes go too |
@@ -1079,11 +1083,13 @@ opened are 403 `permission_denied`.
 Together with `verifySecondFactor` below, the changes spend the `second_factor` rate-limit
 budget (`ratelimit.auth.second_factor.*`, 20 requests a minute with a burst of 10 per address).
 
-`second_factor` is `{"method": "totp" or "recovery_code", "code": "..."}`. Left out where it
-is needed, the answer is 403 `second_factor_required` with `methods` and no `challenge`; send
-the same request again with it. `current_password` is the password the account signs in with,
+`second_factor` is `{"method": "totp" or "recovery_code", "code": "..."}`. It may be left out
+while the session proved a second step in the last 10 minutes (`fresh_until`), so a person who
+signed in with their last recovery code can still set up a new app. Otherwise leaving it out is
+403 `second_factor_required` with `methods` and no `challenge`; send the same request again
+with it. `current_password` is the password the account signs in with,
 so a directory account sends its directory password. An account that signs in with no password
-is 409 `conflict`.
+is 409 `conflict`, except for `removeTOTP`, which then needs no `current_password`.
 
 Setting up changes nothing until a code confirms it. The setup belongs to the session that
 started it, and ends when the password or two-step sign-in changes; it is then 404

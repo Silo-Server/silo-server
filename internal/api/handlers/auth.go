@@ -176,6 +176,9 @@ func (h *AuthHandler) Login(ctx context.Context, in LoginInput) (TokenPairView, 
 		if required, ok := errors.AsType[*auth.SecondFactorRequiredError](err); ok {
 			return TokenPairView{}, required
 		}
+		if errors.Is(err, auth.ErrSecondFactorUnavailable) {
+			return TokenPairView{}, err
+		}
 		return TokenPairView{}, passwordSignInError(err)
 	}
 	return h.tokenPairView(ctx, pair, user), nil

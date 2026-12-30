@@ -23,10 +23,10 @@ const (
 // fakeAppSignIns serves one open page, in the browser with its cookie, and
 // answers with err or the app's address.
 type fakeAppSignIns struct {
-	hidden bool
-	err    error
-	calls  []string
-	answer *auth.SecondFactorAnswer
+	hidden, unavailable bool
+	err                 error
+	calls               []string
+	answer              *auth.SecondFactorAnswer
 }
 
 func (f *fakeAppSignIns) step(call string, flow auth.AppSignInFlow) (string, error) {
@@ -37,7 +37,8 @@ func (f *fakeAppSignIns) step(call string, flow auth.AppSignInFlow) (string, err
 	return appSignInReturn, f.err
 }
 
-func (f *fakeAppSignIns) Offered(context.Context) (bool, error) { return !f.hidden, nil }
+func (f *fakeAppSignIns) Available(context.Context) (bool, error) { return !f.unavailable, nil }
+func (f *fakeAppSignIns) Offered(context.Context) (bool, error)   { return !f.hidden, nil }
 
 func (f *fakeAppSignIns) Page(_ context.Context, flow auth.AppSignInFlow) (auth.AppSignInPage, error) {
 	_, err := f.step("page", flow)

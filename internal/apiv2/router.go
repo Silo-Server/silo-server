@@ -1535,14 +1535,16 @@ type SessionService interface {
 // SecondFactorResetService is an administrator's reset of an account's
 // two-step sign-in, implemented by *handlers.SecondFactorResetHandler.
 type SecondFactorResetService interface {
-	ResetAccountSecondFactor(ctx context.Context, userID int) error
+	// ResetAccountSecondFactor answers what became of the email to the
+	// person: a handlers.ResetMail value.
+	ResetAccountSecondFactor(ctx context.Context, userID int) (delivery string, err error)
 }
 
 // SecondFactorService is the slice of *auth.SecondFactors the account's
 // two-step sign-in operations use.
 type SecondFactorService interface {
 	EnrollmentEnabled() bool
-	Status(ctx context.Context, userID int) (auth.SecondFactorStatus, error)
+	Status(ctx context.Context, claims *auth.Claims) (auth.SecondFactorStatus, error)
 	BeginTOTP(ctx context.Context, in auth.SecondFactorChange) (auth.TOTPEnrollment, error)
 	ConfirmTOTP(ctx context.Context, claims *auth.Claims, acting auth.ActingProfile, in auth.TOTPConfirmation) (auth.ConfirmedTOTP, error)
 	RemoveTOTP(ctx context.Context, in auth.SecondFactorChange) error

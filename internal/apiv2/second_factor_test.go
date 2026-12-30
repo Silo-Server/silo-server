@@ -31,10 +31,10 @@ var fixtureSecondFactorAt = time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 
 func (f *fakeSecondFactors) EnrollmentEnabled() bool { return f.enrollment }
 
-func (f *fakeSecondFactors) Status(context.Context, int) (auth.SecondFactorStatus, error) {
+func (f *fakeSecondFactors) Status(context.Context, *auth.Claims) (auth.SecondFactorStatus, error) {
 	f.calls = append(f.calls, "status")
 	at := fixtureSecondFactorAt
-	return auth.SecondFactorStatus{Enrolled: true, HasPassword: !f.noPassword, TOTPConfirmedAt: &at, RecoveryCodesRemaining: 9, RecoveryCodesCreatedAt: &at}, f.err
+	return auth.SecondFactorStatus{Enrolled: true, HasPassword: !f.noPassword, PasswordSignIn: !f.noPassword, FreshUntil: &at, TOTPConfirmedAt: &at, RecoveryCodesRemaining: 9, RecoveryCodesCreatedAt: &at}, f.err
 }
 
 func (f *fakeSecondFactors) BeginTOTP(_ context.Context, in auth.SecondFactorChange) (auth.TOTPEnrollment, error) {
@@ -147,10 +147,15 @@ func TestAccountSecondFactorCanSetUp(t *testing.T) {
 			factors.noPassword, settings.demo = tc.noPassword, tc.demo
 			rec := do(t, h, http.MethodGet, secondFactorPath, "", mainProfile(memberToken))
 			var body struct {
-				CanSetUp *bool `json:"can_set_up"`
+				CanSetUp       *bool   `json:"can_set_up"`
+				PasswordSignIn *bool   `json:"password_sign_in"`
+				FreshUntil     *string `json:"fresh_until"`
 			}
 			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.CanSetUp == nil || *body.CanSetUp != tc.want {
 				t.Fatalf("%d %s, want can_set_up %v (%v)", rec.Code, rec.Body.String(), tc.want, err)
+			}
+			if body.PasswordSignIn == nil || *body.PasswordSignIn == tc.noPassword || body.FreshUntil == nil {
+				t.Fatalf("%s, want password_sign_in %v and fresh_until", rec.Body.String(), !tc.noPassword)
 			}
 		})
 	}
@@ -309,19 +314,20 @@ func TestFreshStepProblem(t *testing.T) {
 }
 
 type fakeSecondFactorResets struct {
-	reset []int
-	err   error
+	reset    []int
+	delivery string
+	err      error
 }
 
-func (f *fakeSecondFactorResets) ResetAccountSecondFactor(_ context.Context, id int) error {
+func (f *fakeSecondFactorResets) ResetAccountSecondFactor(_ context.Context, id int) (string, error) {
 	f.reset = append(f.reset, id)
-	return f.err
+	return f.delivery, f.err
 }
 
 // TestResetAdminUserSecondFactor pins who reaches the reset, malformed
 // account ids and its answers.
 func TestResetAdminUserSecondFactor(t *testing.T) {
-	resets := &fakeSecondFactorResets{}
+	resets := &fakeSecondFactorResets{delivery: "failed_or_unknown"}
 	deps := pilotDeps(nil, nil)
 	deps.SecondFactorResets = resets
 	h := newTestHandler(t, deps)
@@ -336,7 +342,8 @@ func TestResetAdminUserSecondFactor(t *testing.T) {
 	if len(resets.reset) != 0 {
 		t.Fatalf("a refused request reset %v", resets.reset)
 	}
-	if rec := do(t, h, http.MethodPost, path("2"), "", bearer(adminToken)); rec.Code != http.StatusNoContent || !slices.Equal(resets.reset, []int{2}) {
+	if rec := do(t, h, http.MethodPost, path("2"), "", bearer(adminToken)); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"delivery_status":"failed_or_unknown"`) || !slices.Equal(resets.reset, []int{2}) {
 		t.Fatalf("%d %s, reset %v", rec.Code, rec.Body.String(), resets.reset)
 	}
 	resets.err = auth.ErrNotFound
@@ -422,21 +429,22 @@ func TestSecondFactorCapability(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		factors SecondFactorService
+		pages   AppSignInService
 		want    SecondFactorCapability
 	}{
-		{"not wired", nil, SecondFactorCapability{Capability: Capability{State: StateNotConfigured}, Methods: []string{}}},
-		{"setup off", &fakeSecondFactors{}, SecondFactorCapability{Capability: Capability{State: StateAvailable}, SignIn: true, Methods: []string{"totp", "recovery_code"}}},
-		{"setup on", &fakeSecondFactors{enrollment: true}, SecondFactorCapability{Capability: Capability{State: StateAvailable}, SignIn: true, Enrollment: true, Methods: []string{"totp", "recovery_code"}}},
+		{"not wired", nil, &fakeAppSignIns{}, SecondFactorCapability{Capability: Capability{State: StateNotConfigured}, Methods: []string{}}},
+		{"setup off, no page for apps", &fakeSecondFactors{}, &fakeAppSignIns{unavailable: true}, SecondFactorCapability{Capability: Capability{State: StateAvailable}, SignIn: true, Methods: []string{"totp", "recovery_code"}}},
+		{"setup on, nobody enrolled yet", &fakeSecondFactors{enrollment: true}, &fakeAppSignIns{hidden: true}, SecondFactorCapability{Capability: Capability{State: StateAvailable}, SignIn: true, Enrollment: true, AppBrowserSignIn: true, Methods: []string{"totp", "recovery_code"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			deps := pilotDeps(nil, nil)
-			deps.SecondFactors = tc.factors
+			deps.SecondFactors, deps.AppSignIns = tc.factors, tc.pages
 			rec := do(t, newTestHandler(t, deps), http.MethodGet, "/api/v2/auth/second-factor/capability", "", nil)
 			var got SecondFactorCapability
 			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK {
 				t.Fatalf("%d %s", rec.Code, rec.Body.String())
 			}
-			if got.State != tc.want.State || got.SignIn != tc.want.SignIn || got.Enrollment != tc.want.Enrollment || !slices.Equal(got.Methods, tc.want.Methods) {
+			if got.State != tc.want.State || got.SignIn != tc.want.SignIn || got.Enrollment != tc.want.Enrollment || got.AppBrowserSignIn != tc.want.AppBrowserSignIn || !slices.Equal(got.Methods, tc.want.Methods) {
 				t.Fatalf("got %+v, want %+v", got, tc.want)
 			}
 		})
@@ -449,6 +457,10 @@ func secondFactorFixtureCases() []fixtureCase {
 		{name: "login_second_factor_required", operationID: "login",
 			scenario: "The right password of an account with two-step sign-in, from a client that can complete it: the challenge and methods, and no session.",
 			method:   http.MethodPost, path: "/api/v2/auth/login", body: `{"username":"twostep","password":"pw","second_factor":true}`,
+			status: http.StatusForbidden, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
+		{name: "login_second_factor_unavailable", operationID: "login",
+			scenario: "The right password from such a client, for an account with no authenticator app or recovery code left that works.",
+			method:   http.MethodPost, path: "/api/v2/auth/login", body: `{"username":"lostfactors","password":"pw","second_factor":true}`,
 			status: http.StatusForbidden, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
 		{name: "login_second_factor_unsupported", operationID: "login",
 			scenario: "The same account from a client that did not send second_factor: the refusal apps from before two-step sign-in handle.",

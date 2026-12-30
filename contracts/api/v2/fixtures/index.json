@@ -15375,6 +15375,24 @@
       "body_file": "login_second_factor_required.json"
     },
     {
+      "name": "login_second_factor_unavailable",
+      "operation_id": "login",
+      "scenario": "The right password from such a client, for an account with no authenticator app or recovery code left that works.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/login",
+        "body": "{\"username\":\"lostfactors\",\"password\":\"pw\",\"second_factor\":true}"
+      },
+      "expected_status": 403,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "login_second_factor_unavailable.json"
+    },
+    {
       "name": "login_second_factor_unsupported",
       "operation_id": "login",
       "scenario": "The same account from a client that did not send second_factor: the refusal apps from before two-step sign-in handle.",
