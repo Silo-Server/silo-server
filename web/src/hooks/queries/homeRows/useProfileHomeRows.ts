@@ -339,7 +339,14 @@ export function useProfileHomeRows(): ProfileHomeRows {
     for (const rowId of [...lockToasts.current]) dismissLockToast(rowId);
   }, [dismissLockToast]);
   // A message outlasts the page; its Undo must not.
-  useEffect(() => dismissLockToasts, [dismissLockToasts]);
+  const onPage = useRef(false);
+  useEffect(() => {
+    onPage.current = true;
+    return () => {
+      onPage.current = false;
+      dismissLockToasts();
+    };
+  }, [dismissLockToasts]);
 
   // Undo on a lock message, as the latest render does it.
   const undoLock = useRef<(landed: SettingsSectionEntry, was: TouchedRow) => boolean>(() => false);
@@ -368,8 +375,13 @@ export function useProfileHomeRows(): ProfileHomeRows {
         );
         continue;
       }
+      const locked = t("web.home.rowLock.lockedToast", { row });
+      if (!onPage.current) {
+        toast.success(locked);
+        continue;
+      }
       lockToasts.current.add(id);
-      toast.success(t("web.home.rowLock.lockedToast", { row }), {
+      toast.success(locked, {
         id: lockToastId(id),
         action: {
           label: t("web.home.rowLock.undo"),

@@ -170,7 +170,7 @@ afterEach(() => {
   setAccessToken(null);
 });
 
-async function open() {
+function renderPage() {
   const user = userEvent.setup();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const app = (page: ReactNode) => (
@@ -179,9 +179,14 @@ async function open() {
     </MemoryRouter>
   );
   const view = render(app(<HomeScreenSettings />));
+  return { user, view, show: (page: ReactNode) => view.rerender(app(page)) };
+}
+
+async function open() {
+  const page = renderPage();
   await screen.findByRole("button", { name: "More for Alpha" });
   await waitFor(() => expect(rowSwitch("Alpha")).toBeEnabled());
-  return { user, view, show: (page: ReactNode) => view.rerender(app(page)) };
+  return page;
 }
 
 const updatesSwitch = () => screen.findByRole("switch", { name: "Get updates from the server" });
@@ -378,6 +383,28 @@ it("turns updates on without asking when nothing waits", async () => {
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
+// A server that can't read the kept pages fails every read of them and says
+// only that updates are off.
+it("turns updates on when the server can't read the pages it kept", async () => {
+  updates = { enabled: false };
+  fail.set("GET /api/v2/profile/sections/settings", v2Problem(500, "internal", "unreadable"));
+  fail.set("GET /api/v2/profile/sections", v2Problem(500, "internal", "unreadable"));
+  const { user } = renderPage();
+  const control = await updatesSwitch();
+  await waitFor(() => expect(control).toHaveAttribute("aria-checked", "false"));
+  expect(screen.queryByRole("button", { name: "More for Alpha" })).toBeNull();
+  const turnedOn = gate(UPDATES_PUT);
+  await user.click(control);
+  await waitFor(() =>
+    expect(puts(UPDATES_PUT).map((call) => call.body)).toEqual([{ enabled: true }]),
+  );
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fail.clear();
+  await turnedOn();
+  expect(await screen.findByRole("button", { name: "More for Alpha" })).toBeInTheDocument();
+  expect(await updatesSwitch()).toBeChecked();
+});
+
 it("stays off when what waits can't be loaded", async () => {
   updates = { enabled: false, pending: PENDING };
   const { user } = await open();
@@ -448,6 +475,22 @@ it("undoes nothing after a newer change, for another profile or once the page is
   view.unmount();
   await act(async () => lastUndo()());
   expect(puts()).toHaveLength(count);
+});
+
+it("offers no Undo for a row that locked after the page was left", async () => {
+  const { user, view } = await open();
+  const reads = puts("GET /api/v2/profile/sections/settings").length;
+  const release = gate("GET /api/v2/profile/sections/settings");
+  await user.click(rowSwitch("Beta"));
+  await waitFor(() =>
+    expect(puts("GET /api/v2/profile/sections/settings").length).toBeGreaterThan(reads),
+  );
+  view.unmount();
+  await release();
+  await waitFor(() =>
+    expect(toastTexts()).toEqual(["“Beta” is locked. Server updates won’t change it."]),
+  );
+  expect(mocks.success.mock.calls[0]![1]).toBeUndefined();
 });
 
 it("drops the switch and says nothing for a profile left mid-save", async () => {
