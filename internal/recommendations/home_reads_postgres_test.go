@@ -149,13 +149,30 @@ func TestHomeRecommendationRowsShareTheirReadsPostgres(t *testing.T) {
 	// A Discover request checks the live rows and then its upcoming
 	// premieres. Unrelated completions must not change either result or
 	// make the second read return the profile's entire watched set.
+	exec(`UPDATE media_items SET rating_tmdb = 8 WHERE starts_with(content_id, $1)`, prefix)
 	filter := catalog.AccessFilter{UserID: userID, ProfileID: profile, AllowedLibraryIDs: []int{library}}
+	defaults := func(long bool) []ForYouRow {
+		t.Helper()
+		read := reader.newRowRead(userID, profile, filter)
+		rows, err := read.defaultRows(ctx, CacheCandidateLimit)
+		if err != nil || len(rows) != len(defaultRowKinds) {
+			t.Fatalf("default rows = %v, %v", rows, err)
+		}
+		if whole := read.excluded != nil; whole == long {
+			t.Fatalf("long history %v, but read the whole exclusion set: %v", long, whole)
+		}
+		return rows
+	}
+	wantDefaults := defaults(false)
 	before, err := reader.GetDiscoverRows(ctx, userID, profile, 20, filter)
 	if err != nil || len(before) == 0 {
 		t.Fatalf("discover before unrelated activity = %v, %v", before, err)
 	}
 	exec(`INSERT INTO user_watch_progress (user_id,profile_id,media_item_id,completed)
  SELECT $1,$2,'old-'||n,true FROM generate_series(1,30000)n`, userID, profile)
+	if got := defaults(true); !reflect.DeepEqual(got, wantDefaults) {
+		t.Fatalf("default rows of a long history = %v, want %v", got, wantDefaults)
+	}
 	discover := WithSignalMemo(ctx)
 	rows, err := reader.GetDiscoverRows(discover, userID, profile, 20, filter)
 	if err != nil || !reflect.DeepEqual(before, rows) {
@@ -257,11 +274,12 @@ func TestCachedRowExclusionsSkipLongShowEpisodesPostgres(t *testing.T) {
 		}
 	}
 	exec(`INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'Viewer')`, profile, userID)
+	library := newTestLibrary(t, pool, prefix)
 	const episodes = 2000
 	seen, legacy, unseen, liked, rated := prefix+"1", prefix+"2", prefix+"3", prefix+"4", prefix+"5"
 	ids := []string{seen, legacy, unseen, liked, rated}
 	for i, id := range ids {
-		seedRecoMediaItem(t, pool, id, "series", "matched")
+		seedTitle(t, pool, id, "series", library, "")
 		exec(`INSERT INTO episodes (content_id, series_id, season_number, episode_number, title)
 			SELECT 'episode-tvdb-' || $1::text || '-1-' || n, $2, 1, n, 'Daily' FROM generate_series(1, $3::int) n`,
 			key+itoa(i+1), id, episodes)
@@ -323,8 +341,22 @@ func TestCachedRowExclusionsSkipLongShowEpisodesPostgres(t *testing.T) {
 	if err != nil || !slices.Equal(watched, []string{seen, legacy}) {
 		t.Fatalf("watched %v, %v, want the two shows with a watched episode", watched, err)
 	}
+	// Its live rows check the same shows as they are read.
+	log.on.Store(true)
+	added, err := NewRepo(counted).listDefaultRowItems(ctx, catalog.AccessFilter{AllowedLibraryIDs: []int{library}}, RecTypeRecentlyAdded, nil, &rowViewer{userID, profile}, 60)
+	log.on.Store(false)
+	if err != nil || !slices.Equal(itemIDs(added), []string{unseen}) {
+		t.Fatalf("recently added %v, %v, want only the unseen show", itemIDs(added), err)
+	}
 	read := 0.0
-	for _, sent := range log.sent {
+	for i, sent := range log.sent {
+		if i == len(log.sent)-1 {
+			// These five shows are the whole table, so to find one episode of a
+			// show the planner expects a scan to end at once.
+			if _, err := counted.Exec(ctx, "SET enable_seqscan=off"); err != nil {
+				t.Fatal(err)
+			}
+		}
 		var plan []byte
 		if err := counted.QueryRow(ctx, "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) "+sent.sql, sent.args...).Scan(&plan); err != nil {
 			t.Fatal(err)

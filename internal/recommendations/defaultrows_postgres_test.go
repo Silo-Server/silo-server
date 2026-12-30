@@ -158,11 +158,17 @@ func TestDefaultRowQueriesWalkTypeIndexesPostgres(t *testing.T) {
 	}
 	filter := catalog.AccessFilter{AllowedLibraryIDs: []int{1, 2}, MaturityLimits: access.MaturityLimits{MaxContentRating: "PG-13"}}
 	exclude := []string{"watched-1", "watched-2"}
-	for kind, index := range map[string]string{
-		RecTypeRecentlyAdded: "idx_media_items_type_added_at",
-		RecTypeTopRated:      "idx_media_items_type_catalog_rank",
+	for _, row := range []struct {
+		kind, index string
+		viewer      *rowViewer
+	}{
+		{RecTypeRecentlyAdded, "idx_media_items_type_added_at", nil},
+		{RecTypeTopRated, "idx_media_items_type_catalog_rank", nil},
+		{RecTypeRecentlyAdded, "idx_media_items_type_added_at", &rowViewer{1, "viewer"}},
+		{RecTypeTopRated, "idx_media_items_type_catalog_rank", &rowViewer{1, "viewer"}},
 	} {
-		query, args := defaultRowQuery(filter, kind, exclude, []int64{9, 3}, 60)
+		kind, index := row.kind, row.index
+		query, args := defaultRowQuery(filter, kind, exclude, row.viewer, []int64{9, 3}, 60)
 		var plan []byte
 		if err := tx.QueryRow(ctx, "EXPLAIN (FORMAT JSON) "+query, args...).Scan(&plan); err != nil {
 			t.Fatalf("%s: %v", kind, err)

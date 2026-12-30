@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -667,82 +666,28 @@ func (rr *rowRead) candidateRepo() *Repo {
 	return repo
 }
 
-// prefixDefaults asks the same ranking query twice, first for candidates,
-// then with the candidates' exclusions applied before ranking. A second
-// read can see a changed catalog or weights. If any title that could place
-// was not checked, fall back to the profile's complete exclusions.
-func (rr *rowRead) prefixDefaults(ctx context.Context, repo *Repo, limit int) ([]ForYouRow, bool, error) {
-	long, err := repo.hasLongWatchHistory(ctx, rr.userID, rr.profileID)
-	if err != nil || !long {
-		return nil, false, err
-	}
-	var ids []string
-	for _, kind := range defaultRowKinds {
-		items, err := rr.reader.repo.ListDefaultRowItems(ctx, rr.access, kind, nil, 2*limit)
-		if err != nil {
-			return nil, false, err
-		}
-		for _, item := range items {
-			ids = append(ids, item.MediaItemID)
-		}
-	}
-	if len(ids) == 0 {
-		return []ForYouRow{}, true, nil
-	}
-	// Live defaults always exclude ratings, even without a ratings reader.
-	excluded, err := repo.cachedRowExclusions(ctx, rr.userID, rr.profileID, ids, true)
-	if err != nil {
-		return nil, false, err
-	}
-	return rr.rerankDefaults(ctx, limit, ids, excluded)
-}
-
-// rerankDefaults reports whether the checked candidates suffice to prove
-// the same result as filtering the whole profile before ranking.
-func (rr *rowRead) rerankDefaults(ctx context.Context, limit int, ids []string, excluded map[string]struct{}) ([]ForYouRow, bool, error) {
-	checked := scoredItemIDSet(ids)
-	for id := range excluded {
-		delete(checked, id)
-	}
-	exclude := slices.Collect(maps.Keys(excluded))
-	rows := make([]ForYouRow, 0, len(defaultRowKinds))
-	for _, kind := range defaultRowKinds {
-		depth := limit
-		if kind == RecTypeTopRated {
-			// A removal can put a better-rated title in a tied slot. A type's
-			// weighted ranks strictly increase, so at most one title per type
-			// can tie at the cutoff. Check the entire tie before trimming.
-			depth += len(recommendableMediaTypes) - 1
-		}
-		row, err := rr.queryDefaultRow(ctx, kind, exclude, depth)
-		if err != nil {
-			return nil, false, err
-		}
-		for _, item := range row.Items {
-			if _, ok := checked[item.MediaItemID]; !ok {
-				return nil, false, nil
-			}
-		}
-		if len(row.Items) > 0 {
-			rows = append(rows, row)
-		}
-	}
-	rr.eligibleDefaults = checked
-	return trimRows(rows, limit), true, nil
-}
-
 // defaultRows reads the live default rows of up to limit items each,
 // dropping empty ones. Like the cached rows, they are not yet filtered.
 func (rr *rowRead) defaultRows(ctx context.Context, limit int) ([]ForYouRow, error) {
+	read := rr.defaultRow
+	// A long history is checked title by title in the query instead of being
+	// read and sent back whole. Both leave out the same titles.
 	if repo := rr.candidateRepo(); repo != nil {
-		if rows, ok, err := rr.prefixDefaults(ctx, repo, limit); ok || err != nil {
-			return rows, err
+		long, err := repo.hasLongWatchHistory(ctx, rr.userID, rr.profileID)
+		if err != nil {
+			return nil, err
+		}
+		if long {
+			read = func(ctx context.Context, kind string, limit int) (ForYouRow, error) {
+				items, err := repo.listDefaultRowItems(ctx, rr.access, kind, nil, &rowViewer{rr.userID, rr.profileID}, limit)
+				return defaultRowOf(kind, items), err
+			}
 		}
 	}
 
 	rows := make([]ForYouRow, 0, len(defaultRowKinds))
 	for _, kind := range defaultRowKinds {
-		row, err := rr.defaultRow(ctx, kind, limit)
+		row, err := read(ctx, kind, limit)
 		if err != nil {
 			return nil, err
 		}
@@ -778,19 +723,19 @@ func (rr *rowRead) defaultRow(ctx context.Context, kind string, limit int) (ForY
 			}
 		}
 	}
-	return rr.queryDefaultRow(ctx, kind, rr.excludedIDs, limit)
-}
-
-func (rr *rowRead) queryDefaultRow(ctx context.Context, kind string, exclude []string, limit int) (ForYouRow, error) {
-	items, err := rr.reader.repo.ListDefaultRowItems(ctx, rr.access, kind, exclude, limit)
+	items, err := rr.reader.repo.ListDefaultRowItems(ctx, rr.access, kind, rr.excludedIDs, limit)
 	if err != nil {
 		return ForYouRow{}, err
 	}
+	return defaultRowOf(kind, items), nil
+}
+
+func defaultRowOf(kind string, items []ScoredItem) ForYouRow {
 	label := recentlyAddedLabel
 	if kind == RecTypeTopRated {
 		label = highlyRatedLabel
 	}
-	return ForYouRow{Type: kind, Label: label, Items: items}, nil
+	return ForYouRow{Type: kind, Label: label, Items: items}
 }
 
 // cachedPersonalRows reads the profile's clusters and, by rec type, its cached
@@ -1009,10 +954,6 @@ type rowRead struct {
 	// excludedIDs is what a live row leaves out as a list, built when one
 	// needs it.
 	excludedIDs []string
-	// The live candidates already passed a stronger signal check including
-	// ratings. Reuse that result only for this read, as with exclusionSet.
-	// Every title still passes the final access check.
-	eligibleDefaults map[string]struct{}
 }
 
 func (r *Reader) newRowRead(userID int, profileID string, access catalog.AccessFilter) *rowRead {
@@ -1077,18 +1018,7 @@ func (rr *rowRead) filter(ctx context.Context, rows []ForYouRow) ([]ForYouRow, e
 	var excluded, rated map[string]struct{}
 	var err error
 	if repo := rr.candidateRepo(); repo != nil {
-		unchecked := itemIDs
-		if len(rr.eligibleDefaults) > 0 {
-			unchecked = make([]string, 0, len(itemIDs))
-			for _, id := range itemIDs {
-				if _, ok := rr.eligibleDefaults[id]; !ok {
-					unchecked = append(unchecked, id)
-				}
-			}
-		}
-		if len(unchecked) > 0 {
-			excluded, err = repo.cachedRowExclusions(ctx, rr.userID, rr.profileID, unchecked, r.ratingsRepo != nil)
-		}
+		excluded, err = repo.cachedRowExclusions(ctx, rr.userID, rr.profileID, itemIDs, r.ratingsRepo != nil)
 	} else {
 		excluded, err = rr.exclusionSet(ctx)
 		if err == nil && r.ratingsRepo != nil {

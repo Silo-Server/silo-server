@@ -2388,6 +2388,18 @@ func (r *Repo) ListRatedItemIDs(ctx context.Context, userID int, profileID strin
 // each read is planned for its own exclusions and access, so the cost does
 // not grow with the catalog.
 func (r *Repo) ListDefaultRowItems(ctx context.Context, filter catalog.AccessFilter, kind string, exclude []string, limit int) ([]ScoredItem, error) {
+	return r.listDefaultRowItems(ctx, filter, kind, exclude, nil, limit)
+}
+
+// rowViewer is the profile whose signals a default row leaves out.
+type rowViewer struct {
+	userID    int
+	profileID string
+}
+
+// listDefaultRowItems is ListDefaultRowItems. With a viewer, it also leaves
+// out what unseenByViewerSQL does, title by title as the row is read.
+func (r *Repo) listDefaultRowItems(ctx context.Context, filter catalog.AccessFilter, kind string, exclude []string, viewer *rowViewer, limit int) ([]ScoredItem, error) {
 	if kind != RecTypeTopRated && kind != RecTypeRecentlyAdded {
 		return nil, fmt.Errorf("list default row items: unknown kind %q", kind)
 	}
@@ -2400,7 +2412,7 @@ func (r *Repo) ListDefaultRowItems(ctx context.Context, filter catalog.AccessFil
 	if kind == RecTypeTopRated {
 		titles = r.titleCounts.get(ctx, filter, r.countTitlesByType)
 	}
-	query, args := defaultRowQuery(filter, kind, exclude, titles, limit)
+	query, args := defaultRowQuery(filter, kind, exclude, viewer, titles, limit)
 	// An unnamed statement plans each read for its own exclusion list, which a
 	// generic plan would scan linearly for every title it reads.
 	items, err := r.scoredItems(ctx, query, append([]any{pgx.QueryExecModeCacheDescribe}, args...), kind, limit)
@@ -2410,10 +2422,63 @@ func (r *Repo) ListDefaultRowItems(ctx context.Context, filter catalog.AccessFil
 	return items, nil
 }
 
-// defaultRowQuery builds the query of ListDefaultRowItems. titles holds, for
+// unseenByViewerSQL admits a title (media_items aliased mi) unless the profile
+// bound at the two arguments watched, favorited or rated it or one of its
+// episodes, or marked it Not interested: the same titles as the exclusion set
+// and rated set together. It needs watchedActivityCTE.
+//
+// It reads only the marks in a series' episode ID range and the few episodes
+// outside it (idx_episodes_series_unanchored), as cachedRowExclusions does. An
+// episode counts for the series it belongs to now, whatever its ID says.
+//
+// A mark's series is settled before the mark is checked, and one by one: a
+// plain join lists every episode of a daily show. Checking first makes the
+// planner price a title so high on a long history that the other joins no
+// longer matter to it, and it rescans whole tables for them. Each OFFSET 0
+// keeps a lookup a lookup: without it, the planner may hash every play of the
+// profile, which is the read this query replaces.
+const unseenByViewerSQL = `NOT EXISTS (
+			SELECT 1 FROM user_not_interested
+			WHERE user_id = $%[1]d AND profile_id = $%[2]d AND media_item_id = mi.content_id
+		) AND NOT EXISTS (
+			SELECT 1
+			FROM (
+				SELECT mi.content_id AS id
+				UNION ALL
+				SELECT mark.id
+				FROM (
+					SELECT ('episode-' || substr(mi.content_id, 8) || '-') COLLATE "C" AS lo,
+					       ('episode-' || substr(mi.content_id, 8) || '.') COLLATE "C" AS hi
+				) k
+				CROSS JOIN LATERAL (
+					SELECT media_item_id AS id FROM user_watch_progress
+					WHERE user_id = $%[1]d AND profile_id = $%[2]d AND media_item_id >= k.lo AND media_item_id < k.hi
+					UNION ALL
+					SELECT media_item_id FROM user_favorites
+					WHERE user_id = $%[1]d AND profile_id = $%[2]d AND media_item_id >= k.lo AND media_item_id < k.hi
+					UNION ALL
+					SELECT media_item_id FROM user_ratings
+					WHERE user_id = $%[1]d AND profile_id = $%[2]d AND media_item_id >= k.lo AND media_item_id < k.hi
+				) mark
+				CROSS JOIN LATERAL (
+					SELECT 1 FROM episodes e WHERE e.content_id = mark.id AND e.series_id = mi.content_id OFFSET 0
+				) current
+				WHERE mi.type = 'series'
+				UNION ALL
+				(SELECT e.content_id FROM episodes e
+				WHERE mi.type = 'series' AND e.series_id = mi.content_id
+				  AND NOT starts_with(e.content_id, 'episode-' || substr(e.series_id, 8) || '-')
+				OFFSET 0)
+			) leaf
+			WHERE EXISTS (SELECT 1 FROM watched_activity WHERE user_id = $%[1]d AND profile_id = $%[2]d AND leaf_item_id = leaf.id OFFSET 0)
+			   OR EXISTS (SELECT 1 FROM user_favorites WHERE user_id = $%[1]d AND profile_id = $%[2]d AND media_item_id = leaf.id OFFSET 0)
+			   OR EXISTS (SELECT 1 FROM user_ratings WHERE user_id = $%[1]d AND profile_id = $%[2]d AND media_item_id = leaf.id OFFSET 0)
+		)`
+
+// defaultRowQuery builds the query of listDefaultRowItems. titles holds, for
 // Highly Rated, how many titles of each recommendableMediaTypes entry filter
 // admits, in that order.
-func defaultRowQuery(filter catalog.AccessFilter, kind string, exclude []string, titles []int64, limit int) (string, []any) {
+func defaultRowQuery(filter catalog.AccessFilter, kind string, exclude []string, viewer *rowViewer, titles []int64, limit int) (string, []any) {
 	if exclude == nil {
 		exclude = []string{}
 	}
@@ -2422,15 +2487,22 @@ func defaultRowQuery(filter catalog.AccessFilter, kind string, exclude []string,
 	args := []any{recommendableMediaTypes, exclude}
 	argIdx := 3
 	appendAccessConditions(filter, &conditions, &args, &argIdx)
+	with := ""
+	if viewer != nil {
+		with = "WITH " + watchedActivityCTE
+		conditions = append(conditions, fmt.Sprintf(unseenByViewerSQL, argIdx, argIdx+1))
+		args = append(args, viewer.userID, viewer.profileID)
+		argIdx += 2
+	}
 
 	if kind == RecTypeRecentlyAdded {
 		args = append(args, limit)
-		return recentlyAddedQuery(conditions, argIdx), args
+		return with + recentlyAddedQuery(conditions, argIdx), args
 	}
 	args = append(args, titles, limit)
 	// The row shows at most limit titles of a type, so each type is ranked
 	// only that deep.
-	return fmt.Sprintf(`
+	return with + fmt.Sprintf(`
 		SELECT c.content_id, c.rating::float8
 		FROM   unnest($1::text[], $%[4]d::bigint[]) AS tc(type, titles)
 		CROSS  JOIN LATERAL (
@@ -2875,12 +2947,13 @@ func (r *Repo) GetWatchedItemIDSet(ctx context.Context, userID int, profileID st
 	return scoredItemIDSet(ids), nil
 }
 
-// A single exclusion read is cheaper than probing both live rows until a
-// profile has tens of thousands of plays: when most of the top titles are
-// already watched, the probes run and the full read follows anyway. Use the
-// progress key to bound this check even for a viewer with years of activity.
+// hasLongWatchHistory reports whether the profile has so much progress that
+// checking each title of the live rows (unseenByViewerSQL) beats reading its
+// whole exclusion set. The full read grows with every play. The check costs a
+// few milliseconds of planning, and then grows with the watched titles the
+// rows skip. The progress key bounds this probe.
 func (r *Repo) hasLongWatchHistory(ctx context.Context, userID int, profileID string) (bool, error) {
-	const probeLimit = 30_000
+	const probeLimit = 15_000
 	var long bool
 	err := r.pool.QueryRow(ctx, `
 		SELECT EXISTS (

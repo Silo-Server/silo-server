@@ -248,22 +248,3 @@ func TestDisabledRecommendationsServeNoPersonalRows(t *testing.T) {
 		t.Fatalf("watch tonight = %+v, %v; want the cold-start rows only", tonight, err)
 	}
 }
-
-// With twice as many movies as series, movie two ties series one. An
-// unchecked series that loses on rating could be watched. Dropping it
-// could bring a higher-rated series into the same slot and displace movie two.
-func TestDiscoverChecksTheWholeTypeRankTie(t *testing.T) {
-	repo := &fakeReaderRepo{defaults: map[string][]ScoredItem{
-		RecTypeTopRated: {
-			{MediaItemID: "movie-1", Score: 8.5},
-			{MediaItemID: "movie-2", Score: 8},
-			{MediaItemID: "series-1", Score: 7.1},
-			{MediaItemID: "series-2", Score: 9.1},
-		},
-	}}
-	read := (&Reader{repo: repo}).newRowRead(7, "p1", catalog.AccessFilter{})
-	_, complete, err := read.rerankDefaults(t.Context(), 2, []string{"movie-1", "movie-2"}, nil)
-	if err != nil || complete {
-		t.Fatalf("accepted an unchecked tie at the cutoff: complete=%v, err=%v", complete, err)
-	}
-}
