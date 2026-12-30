@@ -71,6 +71,9 @@
 ./internal/catalog TestSearchCursorPostgres
 ./internal/catalog TestEpisodeSearchPostgresAndDocumentSource
 
+# Short box-set searches stop checking memberships once the page is settled.
+./internal/catalog TestBoxSetShortSearchDB
+
 # List totals: counting a type's titles reads the index, not the wide rows.
 ./internal/catalog TestListTotalReadsOnlyTheIndexDB
 
