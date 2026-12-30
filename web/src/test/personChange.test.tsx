@@ -58,6 +58,7 @@ vi.mock("@/pages/Calendar", () => ({ default: () => <Page name="Calendar" /> }))
 vi.mock("@/pages/tv/LiveTV", () => ({ default: () => <Page name="Guide" /> }));
 vi.mock("@/pages/tv/TVWatch", () => ({ default: () => <Page name="Player" /> }));
 vi.mock("@/lib/routeChunkPrefetch", () => ({
+  prefetchRoutes: () => () => {},
   scheduleWhenIdle: () => () => {},
 }));
 vi.mock("@/player/hooks/useCodecDetection", async () => {

@@ -89,7 +89,7 @@ import {
   showPage,
 } from "@/lib/pageOwner";
 import { toast } from "sonner";
-import { scheduleWhenIdle, type RouteChunkImport } from "@/lib/routeChunkPrefetch";
+import { prefetchRoutes, scheduleWhenIdle, type RouteChunkImport } from "@/lib/routeChunkPrefetch";
 import { LIVE_PATH, LIVE_WATCH_PATH } from "@/lib/tv/paths";
 import { loadImageCapabilities } from "@/lib/artworkWidths";
 import { useCriticalContentLoaded } from "@/lib/startupPriority";
@@ -251,8 +251,9 @@ const LiveTV = lazyWithExtraMessages(() => import("@/pages/tv/LiveTV"));
 const TVWatch = lazyWithExtraMessages(() => import("@/pages/tv/TVWatch"));
 
 /**
- * Chunks Home warms after its rows finish loading, except under Save-Data or
- * on 2G. Home links straight into item details, mostly
+ * Chunks Home warms after its rows finish loading and every other page warms
+ * once idle, except under Save-Data or on 2G. Home links straight into item
+ * details, mostly
  * movies and series, which also need the lazy-route text; item pages lead into
  * people and recommendations. Other routes warm on hover, focus, or search
  * intent instead.
@@ -1140,6 +1141,26 @@ function ArtworkCapabilityReader() {
 }
 
 /**
+ * Warms the hot route chunks on every page but Home, which warms them itself
+ * once its rows have loaded.
+ */
+export function RouteChunkPrewarmer({
+  imports = HOT_ROUTE_CHUNKS,
+}: {
+  imports?: readonly RouteChunkImport[];
+}) {
+  const { user, profile } = useAuth();
+  const queryClient = useQueryClient();
+  // The profile picker leads to Home, so nothing is warmed before a choice.
+  const wanted = useLocation().pathname !== "/" && Boolean(user && profile);
+  useEffect(() => {
+    if (!wanted) return;
+    return prefetchRoutes(imports, queryClient, () => window.location.pathname !== "/");
+  }, [imports, queryClient, wanted]);
+  return null;
+}
+
+/**
  * Everything that used to sit directly inside `<BrowserRouter>`: providers,
  * app-wide chrome, and the routed page tree behind one Suspense boundary.
  *
@@ -1165,6 +1186,7 @@ function AppShell() {
                     <AudiobookPlaybackProvider>
                       <RealtimeEventsProvider>
                         <PlaybackCapabilityPrewarmer />
+                        <RouteChunkPrewarmer />
                         <BandwidthProbePrewarmer />
                         <ArtworkCapabilityReader />
                         <WebPushSubscriptionSync />

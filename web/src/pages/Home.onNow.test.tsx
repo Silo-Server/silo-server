@@ -121,41 +121,40 @@ describe("On Now rows on Home", () => {
     expect(screen.queryByText(/customize/i)).toBeNull();
   });
 
-  it("keeps route downloads behind On Now even before the lazy row starts reading", async () => {
+  it("holds route downloads until the deadline and behind reads when On Now has rows", async () => {
     vi.useFakeTimers();
     try {
+      beginHomeLoad();
       const client = new QueryClient();
       const section = { id: "recent", title: "Recent", section_type: "recently_added" };
       state.sections = [section];
       client.setQueryData(sectionKeys.homeItems(section.id), {
         section: { ...section, items: [] },
       });
+      // A lazy On Now row that reads its cards as the deadline passes.
+      let finishRow = () => {};
+      const readRow = () =>
+        void client.fetchQuery({
+          queryKey: ["on-now-row"],
+          queryFn: () => new Promise((resolve) => (finishRow = () => resolve(null))),
+        });
       const preload = vi.fn(async () => {});
       const routes = [preload];
-      const page = () => (
-        <QueryClientProvider client={client}>
-          <Home routesToPrefetch={routes} />
-        </QueryClientProvider>
-      );
-      const idle = () =>
-        act(async () => void (await vi.advanceTimersByTimeAsync(ROUTE_CHUNK_IDLE_TIMEOUT_MS)));
-
-      state.pending = true;
-      const view = render(page());
-      await idle();
-      expect(preload).not.toHaveBeenCalled();
-
-      state.pending = false;
       state.rows = [
         { id: "live", title: "Live", source: "favorites", item_limit: 10, after: null },
       ];
-      view.rerender(page());
-      await idle();
+      render(
+        <QueryClientProvider client={client}>
+          <Home routesToPrefetch={routes} />
+        </QueryClientProvider>,
+      );
+      await act(() => vi.advanceTimersByTimeAsync(1400));
+      readRow();
+      await act(() => vi.advanceTimersByTimeAsync(100 + 2 * ROUTE_CHUNK_IDLE_TIMEOUT_MS));
       expect(preload).not.toHaveBeenCalled();
 
-      state.rows = [];
-      view.rerender(page());
-      await idle();
+      finishRow();
+      await act(() => vi.advanceTimersByTimeAsync(ROUTE_CHUNK_IDLE_TIMEOUT_MS));
       expect(preload).toHaveBeenCalledOnce();
     } finally {
       vi.useRealTimers();

@@ -37,8 +37,8 @@ import { sectionRowHeight, sectionRowShape } from "@/lib/sectionRowShape";
 import { isFirefoxEngine, isWebKitEngine } from "@/hooks/useImmediateSidebarCollapse";
 import { prefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { SIDEBAR_DETAILS_REVEAL_DEADLINE_MS } from "@/components/sidebarItemNavigation";
-import { prefetchHomeRoutes, type RouteChunkImport } from "@/lib/routeChunkPrefetch";
-import { markCriticalContentLoaded } from "@/lib/startupPriority";
+import { prefetchRoutes, type RouteChunkImport } from "@/lib/routeChunkPrefetch";
+import { markCriticalContentLoaded, useCriticalContentLoaded } from "@/lib/startupPriority";
 import { HomeOnNowPlace } from "@/components/tv/HomeOnNowPlace";
 import { useHomeOnNowRows } from "@/hooks/useHomeOnNowRows";
 import { withOnNowRows } from "@/lib/homeRows/onNowRows";
@@ -285,13 +285,17 @@ export default function Home({
 
   // An idle callback can run while the browser is waiting for rows. A single
   // route import can then fill every HTTP/1.1 connection with its dependencies.
-  // On Now rows read as they approach the viewport. Leave admin downloads to
-  // the startup deadline and route prefetching to the links the viewer uses.
+  // On Now rows read as they approach the viewport, so a Home with some leaves
+  // the admin downloads and the route chunks to the startup deadline. Each
+  // chunk still waits for the reads in flight.
   const initialRowsSettled =
     data !== undefined && !isFetching && rowsSettled && !onNowPending && onNowItems.length === 0;
-  const canPrefetch = initialRowsSettled && layout.length > 0 && !isError;
+  const startupOver = useCriticalContentLoaded("rows-settled");
+  const canPrefetch = startupOver && !isFetching && rowsSettled && layout.length > 0 && !isError;
   useEffect(() => {
-    if (canPrefetch && routesToPrefetch) return prefetchHomeRoutes(routesToPrefetch, queryClient);
+    if (!canPrefetch || !routesToPrefetch) return;
+    // A lazy destination can keep Home mounted after the URL has changed.
+    return prefetchRoutes(routesToPrefetch, queryClient, () => window.location.pathname === "/");
   }, [canPrefetch, queryClient, routesToPrefetch]);
 
   const visibleSections = useDedupedSections(layout, loadedSections, shownCounts);

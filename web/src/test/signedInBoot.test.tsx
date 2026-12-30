@@ -73,6 +73,7 @@ function HomeLayoutProbe() {
 
 vi.mock("@/pages/Home", () => ({ default: HomeLayoutProbe }));
 vi.mock("@/lib/routeChunkPrefetch", () => ({
+  prefetchRoutes: () => () => {},
   scheduleWhenIdle: () => () => {},
 }));
 vi.mock("@/player/hooks/useCodecDetection", async () => {
