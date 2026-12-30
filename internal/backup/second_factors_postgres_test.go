@@ -385,6 +385,9 @@ func TestRestoreKeepsTwoStepOnOlderBackupDB(t *testing.T) {
 		dbExec(t, pool, `DROP FUNCTION auth_sessions_require_second_factor()`)
 		dbExec(t, pool, `ALTER TABLE auth_sessions DROP COLUMN second_factor_at, DROP COLUMN sign_in_evidence`)
 		dbExec(t, pool, `DROP TABLE auth_second_factor_attempts, auth_sign_in_challenges, auth_recovery_codes, auth_second_factors, auth_second_factor_accounts`)
+		dbExec(t, pool, `DROP TABLE auth_app_sign_ins`)
+		dbExec(t, pool, `ALTER TABLE oauth_completions DROP CONSTRAINT oauth_completions_proof_check, DROP COLUMN source_session_id,
+			DROP COLUMN second_factor_at, DROP COLUMN second_factor_generation, DROP COLUMN password_mark, DROP COLUMN sign_in_evidence`)
 		dbExec(t, pool, `DELETE FROM goose_db_version WHERE version_id = $1`, int64(20261230180138))
 	})
 	src := server.backup(t)

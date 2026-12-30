@@ -25,7 +25,7 @@ const bucketSecondFactor = "second_factor"
 // SecondFactorChallenge is the second_factor member of a
 // second_factor_required problem.
 type SecondFactorChallenge struct {
-	Challenge string   `json:"challenge,omitempty" doc:"What completeLoginSecondFactor answers for: secret, single use and valid until expires_at. Absent on the account's own two-step sign-in operations, which are sent again with second_factor, and on recent_second_factor_required, which verifySecondFactor answers" example:"Zm9yIGRvY3VtZW50YXRpb24gb25seSwgbm90IGEga2V5"`
+	Challenge string   `json:"challenge,omitempty" doc:"What completeLoginSecondFactor, or completeAppSignInSecondFactor for signInAppWithPassword, answers for: secret, single use and valid until expires_at. Absent on continueAppSignIn and the account's own two-step sign-in operations, which are sent again with second_factor, and on recent_second_factor_required, which verifySecondFactor answers" example:"Zm9yIGRvY3VtZW50YXRpb24gb25seSwgbm90IGEga2V5"`
 	Methods   []string `json:"methods" nullable:"false" doc:"The methods the account can answer with now: totp, recovery_code. More values may be added; ignore an unknown one" example:"[\"totp\",\"recovery_code\"]"`
 	ExpiresAt *Instant `json:"expires_at,omitempty" doc:"When the challenge ends; absent without one"`
 }

@@ -3300,6 +3300,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 	v2deps.SubtitleFonts = subtitlefont.NewCJK(subtitlefont.DefaultCJKPath)
 	if oauthHandler != nil {
 		v2deps.OAuth = oauthHandler
+		if secondFactors != nil {
+			v2deps.AppSignIns = auth.NewAppSignIns(authService, secondFactors, oauthHandler)
+		}
 	}
 	if adminSubtitleHandler != nil {
 		v2deps.AdminSubtitleInspection = adminSubtitleHandler

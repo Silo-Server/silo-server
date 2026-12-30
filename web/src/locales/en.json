@@ -89948,6 +89948,12 @@
       "value": "Couldn't sign in at all"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.secondFactor": [
+    {
+      "type": 0,
+      "value": "Two-step sign-in is on"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
     {
       "type": 0,
@@ -120654,6 +120660,136 @@
     {
       "type": 0,
       "value": "Open with the siloserver.org link instead"
+    }
+  ],
+  "web.auth.appSignIn.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel and return to the app"
+    }
+  ],
+  "web.auth.appSignIn.canceled": [
+    {
+      "type": 0,
+      "value": "The app was not signed in. If it didn’t open, use the button below. You can then close this page."
+    }
+  ],
+  "web.auth.appSignIn.continueAs": [
+    {
+      "type": 0,
+      "value": "Continue as "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.auth.appSignIn.description": [
+    {
+      "type": 0,
+      "value": "The Silo app is asking to sign in on this server. Only go on if you started this in the app yourself."
+    }
+  ],
+  "web.auth.appSignIn.differentAccount": [
+    {
+      "type": 0,
+      "value": "Use a different account"
+    }
+  ],
+  "web.auth.appSignIn.documentTitle": [
+    {
+      "type": 0,
+      "value": "Sign in to the app"
+    }
+  ],
+  "web.auth.appSignIn.done": [
+    {
+      "type": 0,
+      "value": "The app is finishing the sign-in. If it didn’t open, use the button below. You can then close this page."
+    }
+  ],
+  "web.auth.appSignIn.doneTitle": [
+    {
+      "type": 0,
+      "value": "Return to the app"
+    }
+  ],
+  "web.auth.appSignIn.ended": [
+    {
+      "type": 0,
+      "value": "This sign-in has expired or was already used. Go back to the Silo app and start the sign-in there again."
+    }
+  ],
+  "web.auth.appSignIn.endedTitle": [
+    {
+      "type": 0,
+      "value": "Start again in the app"
+    }
+  ],
+  "web.auth.appSignIn.enterPassword": [
+    {
+      "type": 0,
+      "value": "This browser’s sign-in can’t be used for the app. Enter your username and password."
+    }
+  ],
+  "web.auth.appSignIn.failed": [
+    {
+      "type": 0,
+      "value": "Silo couldn’t sign you in. Check your connection and try again."
+    }
+  ],
+  "web.auth.appSignIn.loadFailed": [
+    {
+      "type": 0,
+      "value": "Silo couldn’t open this sign-in. Check your connection and try again."
+    }
+  ],
+  "web.auth.appSignIn.loading": [
+    {
+      "type": 0,
+      "value": "Opening the sign-in page"
+    }
+  ],
+  "web.auth.appSignIn.openApp": [
+    {
+      "type": 0,
+      "value": "Open the app"
+    }
+  ],
+  "web.auth.appSignIn.signedInAs": [
+    {
+      "type": 0,
+      "value": "This browser is signed in as "
+    },
+    {
+      "type": 8,
+      "value": "name",
+      "children": [
+        {
+          "type": 1,
+          "value": "username"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ". Use this account in the app?"
+    }
+  ],
+  "web.auth.appSignIn.stepTitle": [
+    {
+      "type": 0,
+      "value": "Enter your code"
+    }
+  ],
+  "web.auth.appSignIn.title": [
+    {
+      "type": 0,
+      "value": "Sign in to "
+    },
+    {
+      "type": 1,
+      "value": "server"
     }
   ],
   "web.auth.card.rememberedIt": [

@@ -117,6 +117,7 @@ const AdminDownloadPreparationsRefresh = lazy(
 const SettingsLayout = lazyWithExtraMessages(() => import("@/pages/SettingsLayout"));
 const SignedInSessions = lazyWithExtraMessages(() => import("@/pages/settings/SignedInSessions"));
 const Login = lazy(() => import("@/pages/Login"));
+const AppSignIn = lazy(() => import("@/pages/AppSignIn"));
 const OAuthComplete = lazy(() => import("@/pages/OAuthComplete"));
 const ActivateDevice = lazy(() => import("@/pages/ActivateDevice"));
 const SetupWizard = lazyWithExtraMessages(() => import("@/pages/SetupWizard"));
@@ -659,6 +660,7 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/login/app" element={<AppSignIn />} />
       <Route path="/login/oauth-complete" element={<OAuthComplete />} />
       <Route path="/activate" element={<ActivateDevice />} />
       <Route path="/setup" element={<SetupWizard />} />

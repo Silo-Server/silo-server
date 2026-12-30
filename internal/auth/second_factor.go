@@ -211,6 +211,17 @@ type passwordSignIn struct {
 	identityID int64
 	// canAnswer: the client said it can ask for the second step.
 	canAnswer bool
+	// app: the sign-in is an app's, on the server's own page.
+	app *appSignInTarget
+}
+
+// challengePurpose keeps the challenges of the server's own app sign-in page
+// apart from those of login.
+func challengePurpose(app *appSignInTarget) string {
+	if app != nil {
+		return secondFactorPurposeAppSignIn
+	}
+	return secondFactorPurposeSignIn
 }
 
 // gatePasswordSignIn is the one decision between opening a session on a
@@ -245,7 +256,7 @@ func (s *Service) gatePasswordSignIn(ctx context.Context, db OAuthSessionDB, use
 	if err := db.QueryRow(ctx, `INSERT INTO auth_sign_in_challenges
 			(id, token_hash, user_id, purpose, evidence, password_mark, identity_id, generation, expires_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, clock_timestamp() + make_interval(secs => $9)) RETURNING expires_at`,
-		uuid.New(), tokenHash, user.ID, secondFactorPurposeSignIn, string(in.evidence), passwordMark(user), identityRef(in.identityID),
+		uuid.New(), tokenHash, user.ID, challengePurpose(in.app), string(in.evidence), passwordMark(user), identityRef(in.identityID),
 		state.generation, SecondFactorChallengeLifetime.Seconds()).Scan(&required.ExpiresAt); err != nil {
 		return SignInProof{}, nil, fmt.Errorf("issuing the sign-in challenge: %w", err)
 	}
@@ -285,13 +296,19 @@ type signInChallenge struct {
 // transaction that opens the session. A wrong answer is counted against the
 // challenge and the account, and that count is committed.
 func (f *SecondFactors) CompleteSignIn(ctx context.Context, in SecondFactorSignIn) (*TokenPair, *models.User, error) {
+	return f.completeSignIn(ctx, in, nil)
+}
+
+// completeSignIn is CompleteSignIn, or with app the end of a sign-in on the
+// server's own page.
+func (f *SecondFactors) completeSignIn(ctx context.Context, in SecondFactorSignIn, app *appSignInTarget) (*TokenPair, *models.User, error) {
 	answer, ok := in.Answer.normalize()
 	if !ok {
 		return nil, nil, ErrSecondFactorCodeInvalid
 	}
 	tokenHash := HashLinkToken(in.Challenge)
 	pool := f.service.sessions.pool
-	seen, err := readSignInChallenge(ctx, pool, tokenHash, false)
+	seen, err := readSignInChallenge(ctx, pool, tokenHash, challengePurpose(app), false)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -315,7 +332,7 @@ func (f *SecondFactors) CompleteSignIn(ctx context.Context, in SecondFactorSignI
 		}
 		// Identities, then challenges: removing an identity deletes its
 		// challenges in that order.
-		challenge, err := readSignInChallenge(ctx, tx, tokenHash, true)
+		challenge, err := readSignInChallenge(ctx, tx, tokenHash, challengePurpose(app), true)
 		if err != nil {
 			return err
 		}
@@ -331,7 +348,7 @@ func (f *SecondFactors) CompleteSignIn(ctx context.Context, in SecondFactorSignI
 		if _, err := tx.Exec(ctx, `DELETE FROM auth_sign_in_challenges WHERE id = $1`, challenge.id); err != nil {
 			return fmt.Errorf("spending the sign-in challenge: %w", err)
 		}
-		pair, err = f.service.openAccountSession(ctx, tx, user,
+		pair, err = f.service.finishPasswordSignIn(ctx, tx, app, user,
 			SignInProof{Evidence: challenge.evidence.withSecondFactor(), SecondFactorAt: time.Now()},
 			models.AuthSession{DeviceName: in.DeviceName, IPAddress: in.IP, IdentityID: identityRef(challenge.identityID), OpenedVia: evidenceOrigins[challenge.evidence]})
 		return err
@@ -348,14 +365,14 @@ func (f *SecondFactors) CompleteSignIn(ctx context.Context, in SecondFactorSignI
 }
 
 // readSignInChallenge reads an open challenge, locking it with lock.
-func readSignInChallenge(ctx context.Context, db rowQuerier, tokenHash string, lock bool) (signInChallenge, error) {
+func readSignInChallenge(ctx context.Context, db rowQuerier, tokenHash, purpose string, lock bool) (signInChallenge, error) {
 	query := `SELECT id, user_id, evidence, password_mark, COALESCE(identity_id, 0), generation FROM auth_sign_in_challenges
 		WHERE token_hash = $1 AND purpose = $2 AND expires_at > clock_timestamp() AND wrong_answers < $3`
 	if lock {
 		query += ` FOR UPDATE`
 	}
 	var c signInChallenge
-	err := db.QueryRow(ctx, query, tokenHash, secondFactorPurposeSignIn, secondFactorChallengeAnswers).
+	err := db.QueryRow(ctx, query, tokenHash, purpose, secondFactorChallengeAnswers).
 		Scan(&c.id, &c.userID, &c.evidence, &c.mark, &c.identityID, &c.generation)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, ErrSecondFactorChallengeInvalid

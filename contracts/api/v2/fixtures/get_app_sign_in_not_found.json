@@ -1,0 +1,7 @@
+{
+  "type": "https://siloserver.org/docs/api/v2/problems/not_found",
+  "title": "Not found",
+  "status": 404,
+  "detail": "This sign-in has expired or was already used; start it again in the app.",
+  "instance": "urn:silo:request:00000000000000000000040d"
+}

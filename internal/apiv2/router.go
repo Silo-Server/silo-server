@@ -301,6 +301,9 @@ type Dependencies struct {
 	// SecondFactorResets turns another account's two-step sign-in off; nil
 	// with SecondFactors.
 	SecondFactorResets SecondFactorResetService
+	// AppSignIns is the server's own sign-in page for apps; nil when the
+	// server cannot offer two-step sign-in or OAuth handshakes.
+	AppSignIns AppSignInService
 	// PluginLaunch mints the plugin access cookie token (*handlers.AuthHandler).
 	PluginLaunch    PluginLaunchService
 	OAuth           OAuthService

@@ -97684,6 +97684,12 @@
       "value": "⟦Çöûļđñ'ţ šîĝñ îñ åţ åļļ~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.settings.signIn.passwordsOff.reason.secondFactor": [
+    {
+      "type": 0,
+      "value": "⟦Ţŵö-šţéþ šîĝñ-îñ îš öñ~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.settings.signIn.passwordsOff.sessions": [
     {
       "type": 0,
@@ -130910,6 +130916,144 @@
     {
       "type": 0,
       "value": "⟦Öþéñ ŵîţĥ ţĥé šîļöšéŕṽéŕ.öŕĝ ļîñķ îñšţéåđ~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.cancel": [
+    {
+      "type": 0,
+      "value": "⟦Çåñçéļ åñđ ŕéţûŕñ ţö ţĥé åþþ~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.canceled": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé åþþ ŵåš ñöţ šîĝñéđ îñ. Îƒ îţ đîđñ’ţ öþéñ, ûšé ţĥé ƀûţţöñ ƀéļöŵ. Ýöû çåñ ţĥéñ çļöšé ţĥîš þåĝé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.continueAs": [
+    {
+      "type": 0,
+      "value": "⟦Çöñţîñûé åš "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.description": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé Šîļö åþþ îš åšķîñĝ ţö šîĝñ îñ öñ ţĥîš šéŕṽéŕ. Öñļý ĝö öñ îƒ ýöû šţåŕţéđ ţĥîš îñ ţĥé åþþ ýöûŕšéļƒ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.differentAccount": [
+    {
+      "type": 0,
+      "value": "⟦Ûšé å đîƒƒéŕéñţ åççöûñţ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.documentTitle": [
+    {
+      "type": 0,
+      "value": "⟦Šîĝñ îñ ţö ţĥé åþþ~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.done": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé åþþ îš ƒîñîšĥîñĝ ţĥé šîĝñ-îñ. Îƒ îţ đîđñ’ţ öþéñ, ûšé ţĥé ƀûţţöñ ƀéļöŵ. Ýöû çåñ ţĥéñ çļöšé ţĥîš þåĝé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.doneTitle": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéţûŕñ ţö ţĥé åþþ~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.ended": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš šîĝñ-îñ ĥåš éẋþîŕéđ öŕ ŵåš åļŕéåđý ûšéđ. Ĝö ƀåçķ ţö ţĥé Šîļö åþþ åñđ šţåŕţ ţĥé šîĝñ-îñ ţĥéŕé åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.endedTitle": [
+    {
+      "type": 0,
+      "value": "⟦Šţåŕţ åĝåîñ îñ ţĥé åþþ~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.enterPassword": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ƀŕöŵšéŕ’š šîĝñ-îñ çåñ’ţ ƀé ûšéđ ƒöŕ ţĥé åþþ. Éñţéŕ ýöûŕ ûšéŕñåɱé åñđ þåššŵöŕđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.failed": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö çöûļđñ’ţ šîĝñ ýöû îñ. Çĥéçķ ýöûŕ çöññéçţîöñ åñđ ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.loadFailed": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö çöûļđñ’ţ öþéñ ţĥîš šîĝñ-îñ. Çĥéçķ ýöûŕ çöññéçţîöñ åñđ ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.loading": [
+    {
+      "type": 0,
+      "value": "⟦Öþéñîñĝ ţĥé šîĝñ-îñ þåĝé~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.openApp": [
+    {
+      "type": 0,
+      "value": "⟦Öþéñ ţĥé åþþ~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.signedInAs": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ƀŕöŵšéŕ îš šîĝñéđ îñ åš "
+    },
+    {
+      "type": 8,
+      "value": "name",
+      "children": [
+        {
+          "type": 1,
+          "value": "username"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ". Ûšé ţĥîš åççöûñţ îñ ţĥé åþþ?~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.stepTitle": [
+    {
+      "type": 0,
+      "value": "⟦Éñţéŕ ýöûŕ çöđé~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.title": [
+    {
+      "type": 0,
+      "value": "⟦Šîĝñ îñ ţö "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~⟧"
     }
   ],
   "web.auth.card.rememberedIt": [

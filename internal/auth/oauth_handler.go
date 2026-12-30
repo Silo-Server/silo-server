@@ -107,6 +107,9 @@ type OAuthHandlerDeps struct {
 	// answers on (the connected network access providers); read per native
 	// start. Nil lists none.
 	KnownOrigins func() []string
+	// AppSignIns is the server's own sign-in page for apps (NewAppSignIns);
+	// nil when it is not served.
+	AppSignIns *AppSignIns
 }
 
 // OAuthHandler serves the OAuth sign-in flows of auth plugins: the web and
@@ -309,6 +312,10 @@ type OAuthStartRequest struct {
 	// the other fields but InstallID and Prefix are ignored.
 	Flow string
 
+	// AppSignIn starts the server's own sign-in page for apps (AppSignIns)
+	// instead of a provider. InstallID is 0 then.
+	AppSignIn bool
+
 	// startOrigin is the origin where a native flow first arrived, which
 	// every app redirect of the flow names as iss. Only the server sets it.
 	startOrigin string
@@ -374,6 +381,10 @@ func (h *OAuthHandler) ServeStart(w http.ResponseWriter, r *http.Request, req OA
 // openFlow opens a checked flow: it sets the binding cookie and sends the
 // browser to the provider.
 func (h *OAuthHandler) openFlow(w http.ResponseWriter, r *http.Request, req OAuthStartRequest, linkingUserID int) {
+	if req.AppSignIn {
+		h.openAppSignIn(w, r, req)
+		return
+	}
 	result, err := h.startFlow(r.Context(), req, linkingUserID)
 	if err != nil {
 		h.writeStartFailure(w, r, req, err)
@@ -418,7 +429,11 @@ func (h *OAuthHandler) parkNativeStart(w http.ResponseWriter, r *http.Request, r
 		return
 	}
 	query := url.Values{OAuthNativeFlowParameter: {id}}
-	http.Redirect(w, r, h.PublicURL(NativeStartPath(req.Prefix, req.InstallID), query), http.StatusFound)
+	path := NativeStartPath(req.Prefix, req.InstallID)
+	if req.AppSignIn {
+		path = AppSignInStartPath(req.Prefix)
+	}
+	http.Redirect(w, r, h.PublicURL(path, query), http.StatusFound)
 }
 
 // resumeNativeStart opens the flow of a parked native start, keeping the
@@ -450,6 +465,7 @@ func (h *OAuthHandler) resumeNativeStart(w http.ResponseWriter, r *http.Request,
 		InstallID:     start.InstallationID,
 		Prefix:        req.Prefix,
 		Native:        true,
+		AppSignIn:     req.AppSignIn,
 		CodeChallenge: start.CodeChallenge,
 		AppState:      start.AppState,
 		Prompt:        start.Prompt,
@@ -531,6 +547,15 @@ func (h *OAuthHandler) checkStart(ctx context.Context, req OAuthStartRequest) er
 		if !ValidAppState(req.AppState) {
 			return &OAuthHandshakeError{Status: http.StatusBadRequest, Message: "app_state must be 1 to 512 unreserved characters"}
 		}
+	}
+	if req.AppSignIn {
+		if req.LinkTicket != "" {
+			return &OAuthHandshakeError{Status: http.StatusBadRequest, Message: "link_ticket needs a sign-in provider"}
+		}
+		if h.deps.AppSignIns == nil {
+			return &OAuthHandshakeError{Status: http.StatusBadGateway, Message: "app sign-in unavailable"}
+		}
+		return nil
 	}
 	if _, _, _, err := h.deps.ResolveClient(ctx, req.InstallID); err != nil {
 		return &OAuthHandshakeError{Status: http.StatusBadGateway, Message: "auth plugin unavailable"}

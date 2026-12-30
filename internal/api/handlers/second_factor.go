@@ -25,15 +25,25 @@ func (h *AuthHandler) CompleteSecondFactor(ctx context.Context, in auth.SecondFa
 	}
 	pair, user, err := h.secondFactors.CompleteSignIn(ctx, in)
 	if err != nil {
-		if _, ok := errors.AsType[*auth.SecondFactorThrottledError](err); ok ||
-			errors.Is(err, auth.ErrSecondFactorChallengeInvalid) || errors.Is(err, auth.ErrSecondFactorCodeInvalid) {
-			return TokenPairView{}, err
-		}
-		refused := passwordSignInError(err)
-		if refused.Status == http.StatusInternalServerError {
-			slog.ErrorContext(ctx, "completing a two-step sign-in failed", "component", "auth", "error", err)
-		}
-		return TokenPairView{}, refused
+		return TokenPairView{}, PasswordSignInFailure(ctx, err)
 	}
 	return h.tokenPairView(ctx, pair, user), nil
+}
+
+// PasswordSignInFailure renders a failed password sign-in, at either step:
+// the second step's own answers stay as they are, everything else is an
+// *APIError.
+func PasswordSignInFailure(ctx context.Context, err error) error {
+	if required, ok := errors.AsType[*auth.SecondFactorRequiredError](err); ok {
+		return required
+	}
+	if _, ok := errors.AsType[*auth.SecondFactorThrottledError](err); ok ||
+		errors.Is(err, auth.ErrSecondFactorChallengeInvalid) || errors.Is(err, auth.ErrSecondFactorCodeInvalid) {
+		return err
+	}
+	refused := passwordSignInError(err)
+	if refused.Status == http.StatusInternalServerError {
+		slog.ErrorContext(ctx, "password sign-in failed", "component", "auth", "error", err)
+	}
+	return refused
 }

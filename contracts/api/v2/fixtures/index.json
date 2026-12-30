@@ -6317,6 +6317,26 @@
       "body_file": "cancel_admin_download_preparations_invalid_id.json"
     },
     {
+      "name": "cancel_app_sign_in_ok",
+      "operation_id": "cancelAppSignIn",
+      "scenario": "The person stopped: the browser goes back to the app with error=canceled.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/app-sign-in/fixture-flow/cancel",
+        "headers": {
+          "Cookie": "silo_oauth_38d604ba6ef0c073=browser-binding"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AppSignInRedirect",
+      "body_file": "cancel_app_sign_in_ok.json"
+    },
+    {
       "name": "cancel_device_login_not_found",
       "operation_id": "cancelDeviceLogin",
       "scenario": "Canceling with an unknown device code.",
@@ -9111,6 +9131,43 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AppKeySessionAccess",
       "body_file": "get_app_key_session_access_ok.json"
+    },
+    {
+      "name": "get_app_sign_in_not_found",
+      "operation_id": "getAppSignIn",
+      "scenario": "The same address in a browser without the flow's cookie: not found, as for an expired or used flow.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/auth/app-sign-in/fixture-flow"
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "get_app_sign_in_not_found.json"
+    },
+    {
+      "name": "get_app_sign_in_ok",
+      "operation_id": "getAppSignIn",
+      "scenario": "The open sign-in page of an app, in the browser it opened in.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/auth/app-sign-in/fixture-flow",
+        "headers": {
+          "Cookie": "silo_oauth_38d604ba6ef0c073=browser-binding"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AppSignIn",
+      "body_file": "get_app_sign_in_ok.json"
     },
     {
       "name": "get_audio_preference_not_found",
@@ -12791,7 +12848,7 @@
     {
       "name": "list_auth_providers_ok",
       "operation_id": "listAuthProviders",
-      "scenario": "The sign-in providers a client may offer before login: the built-in one and a plugin-backed OAuth provider.",
+      "scenario": "The sign-in providers a client may offer before login: the built-in one, a plugin-backed OAuth provider and the server's own sign-in page for apps.",
       "request": {
         "method": "GET",
         "path": "/api/v2/auth/providers"
@@ -18388,6 +18445,48 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/TokenPair",
       "body_file": "setup_server_ok.json"
+    },
+    {
+      "name": "sign_in_app_with_password_ok",
+      "operation_id": "signInAppWithPassword",
+      "scenario": "The password of an account without two-step sign-in: the browser goes back to the app with a one-time code.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/app-sign-in/fixture-flow/password",
+        "headers": {
+          "Cookie": "silo_oauth_38d604ba6ef0c073=browser-binding"
+        },
+        "body": "{\"username\":\"alice\",\"password\":\"pw\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AppSignInRedirect",
+      "body_file": "sign_in_app_with_password_ok.json"
+    },
+    {
+      "name": "sign_in_app_with_password_second_factor_required",
+      "operation_id": "signInAppWithPassword",
+      "scenario": "The right password of an account with two-step sign-in: the challenge for completeAppSignInSecondFactor.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/app-sign-in/fixture-flow/password",
+        "headers": {
+          "Cookie": "silo_oauth_38d604ba6ef0c073=browser-binding"
+        },
+        "body": "{\"username\":\"twostep\",\"password\":\"pw\"}"
+      },
+      "expected_status": 403,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "sign_in_app_with_password_second_factor_required.json"
     },
     {
       "name": "sign_in_with_app_key_signature_invalid",

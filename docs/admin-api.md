@@ -4543,7 +4543,7 @@ identifies the acting administrator. Actor filters use
 | `user.second_factor_removed` | `removeTOTP` | `totp` (field name only) |
 | `user.second_factor_reset` | `resetAdminUserSecondFactor`; `silo auth second-factor reset`, with the method `CLI` and no acting account | `totp` (field name only) |
 | `user.recovery_codes_regenerated` | `regenerateRecoveryCodes` | `recovery_codes` (field name only) |
-| `user.recovery_code_used` | `completeLoginSecondFactor`, `verifySecondFactor`, `beginTOTPEnrollment`, `removeTOTP`, `regenerateRecoveryCodes` | `recovery_codes` (field name only) |
+| `user.recovery_code_used` | `completeLoginSecondFactor`, `completeAppSignInSecondFactor`, `continueAppSignIn`, `verifySecondFactor`, `beginTOTPEnrollment`, `removeTOTP`, `regenerateRecoveryCodes` | `recovery_codes` (field name only) |
 | `user.login_session_revoked` | `deleteSession`, `deleteAdminUserLoginSession` | `login_session_id` (before) |
 | `user.passkey_approval_changed` | `putPasskeyApproval` | `approval_enabled` (after). No credential tag or key material. |
 | `user.device_key_approved`, `user.device_key_denied` | `approvePendingAppKey`, `signInWithAppKey` with a passkey approval, `denyPendingAppKey`, `denyAdminUserPendingKey` | `device_key_id` (after), plus `approval_method` of `passkey` when a passkey approved the device |

@@ -1,5 +1,11 @@
 # Two-step sign-in. An enrolled account opens no session with a password alone,
 # on any path; codes and challenges work once; guessing is limited per account.
+./internal/auth TestAppSignInCannotBeTakenOverDB
+./internal/auth TestAppSignInChecksTheAccountAgainDB
+./internal/auth TestAppSignInContinuesTheBrowsersAccountDB
+./internal/auth TestAppSignInOfferedDB
+./internal/auth TestAppSignInOpensTheAppsSessionDB
+./internal/auth TestAppSignInStartAndEndDB
 ./internal/auth TestSecondFactorAccountChangesDB
 ./internal/auth TestSecondFactorAttemptBudgetsDB
 ./internal/auth TestSecondFactorChallengeEndsWithTheAccountsStateDB

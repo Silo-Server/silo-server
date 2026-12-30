@@ -9680,6 +9680,106 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/auth/app-sign-in/{flow}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Describe the open sign-in page of an app.
+     * @description startAppSignIn sends the system browser to /login/app?flow=, and that page calls this. The page works only in the browser that opened it: an unknown, used or expired flow, or one without its cookie, is 404 not_found, and the person starts again in the app. Cross-site requests are refused. No session is opened and no token is answered here: the app's session opens when it redeems the code with completeOAuthLogin, which checks the account again.
+     */
+    get: operations["getAppSignIn"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/app-sign-in/{flow}/cancel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Stop an app's sign-in and return to the app.
+     * @description The redirect carries error=canceled. Spends no sign-in budget. The page works only in the browser that opened it: an unknown, used or expired flow, or one without its cookie, is 404 not_found, and the person starts again in the app. Cross-site requests are refused. No session is opened and no token is answered here: the app's session opens when it redeems the code with completeOAuthLogin, which checks the account again.
+     */
+    post: operations["cancelAppSignIn"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/app-sign-in/{flow}/continue": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Sign an app in to the account this browser is signed in to.
+     * @description The person confirms the account on the page. An account with two-step sign-in needs a new code each time, whatever the browser's session proved. A session that was not opened with a password or through a sign-in provider, one from before this record was kept, an API key and an administrator acting as the account are 403 permission_denied: the page then asks for the password. The page works only in the browser that opened it: an unknown, used or expired flow, or one without its cookie, is 404 not_found, and the person starts again in the app. Cross-site requests are refused. No session is opened and no token is answered here: the app's session opens when it redeems the code with completeOAuthLogin, which checks the account again.
+     */
+    post: operations["continueAppSignIn"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/app-sign-in/{flow}/password": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Sign an app in with a password on the server's page.
+     * @description Checks a Silo or directory password by login's rules and with its refusals and budgets. An account with two-step sign-in is 403 second_factor_required with a challenge for completeAppSignInSecondFactor; that challenge does not work with completeLoginSecondFactor. The page works only in the browser that opened it: an unknown, used or expired flow, or one without its cookie, is 404 not_found, and the person starts again in the app. Cross-site requests are refused. No session is opened and no token is answered here: the app's session opens when it redeems the code with completeOAuthLogin, which checks the account again.
+     */
+    post: operations["signInAppWithPassword"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/app-sign-in/{flow}/second-factor": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Finish an app's password sign-in with its second step.
+     * @description Answers signInAppWithPassword's challenge by the rules of completeLoginSecondFactor: a wrong code is 422 at body.code, a challenge that no longer works 401 challenge_invalid (enter the password again), too many wrong codes 429 rate_limited. The page works only in the browser that opened it: an unknown, used or expired flow, or one without its cookie, is 404 not_found, and the person starts again in the app. Cross-site requests are refused. No session is opened and no token is answered here: the app's session opens when it redeems the code with completeOAuthLogin, which checks the account again.
+     */
+    post: operations["completeAppSignInSecondFactor"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/auth/demo": {
     parameters: {
       query?: never;
@@ -10447,6 +10547,26 @@ export interface paths {
      * @description A code is valid for 60 seconds and redeems once. The login session opens at redemption, so a code that is never redeemed leaves no session. Redeeming a used code again revokes the session its redemption opened. A native code needs the code_verifier of its S256 challenge. A web code takes none and redeems only in the browser the callback answered, which holds the silo_oauth_complete cookie, so a code passed to another browser cannot sign that browser in.
      */
     post: operations["completeOAuthLogin"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/oauth/silo/native/start": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Start signing an app in on this server's own page in the system browser.
+     * @description For an app that cannot ask for the second step of two-step sign-in itself. listAuthProviders lists it as silo-browser, an oauth provider with no installation_id, while the server has a public URL, takes passwords and has an account with two-step sign-in; it signs in every account that has a Silo or directory password. The app handles it exactly like another provider's startNativeOAuthLogin: same parameters, start-origin rules, app redirect and completeOAuthLogin. Instead of going to a provider the browser goes to /login/app?flow= on the public origin, with a cookie that ties the flow to this browser for ten minutes. The app redirect's error is canceled when the person stopped there. prompt=select_account makes the page ask for an account instead of offering the one the browser is signed in with. link_ticket is refused with 400. The three starts share the per-address oauth_start rate-limit budget; one over it answers 429 with a Problem document and Retry-After instead of a redirect.
+     */
+    get: operations["startAppSignIn"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -18992,6 +19112,11 @@ export interface components {
     };
     AccountSecondFactor: {
       /**
+       * @description Whether this account can set an authenticator app up: it signs in with a password beginTOTPEnrollment can check, its Silo password or its directory password, and demo mode does not refuse the caller. Whether the server offers setups at all is enrollment in getSecondFactorCapability. The answer can be stale; the operation decides again
+       * @example true
+       */
+      can_set_up: boolean;
+      /**
        * @description Whether a password sign-in to this account asks for a second step
        * @example true
        */
@@ -26957,7 +27082,7 @@ export interface components {
        */
       is_owner: boolean;
       /**
-       * @description What decides the account's outcome. email_match: an ordinary account with an email, and email auto-match is on, so the provider's first sign-in for that verified email links it. email_match_off: the same, with email auto-match off. administrator: an admin or the Owner, which email auto-match never links. no_email: an ordinary account without an email. In the blocking group, keys_only: a Silo app key keeps signing it in (one bound to a sign-in provider account, or a break-glass account's) and would be its only way in; no_way_in: it has no password that signs in and its keys need local passwords, so it would have no way in
+       * @description What decides the account's outcome. email_match: an ordinary account with an email, and email auto-match is on, so the provider's first sign-in for that verified email links it. email_match_off: the same, with email auto-match off. administrator: an admin or the Owner, which email auto-match never links. no_email: an ordinary account without an email. second_factor: an ordinary account with two-step sign-in, which email auto-match never links. In the blocking group, keys_only: a Silo app key keeps signing it in (one bound to a sign-in provider account, or a break-glass account's) and would be its only way in; no_way_in: it has no password that signs in and its keys need local passwords, so it would have no way in
        * @example email_match
        * @enum {string}
        */
@@ -26966,6 +27091,7 @@ export interface components {
         | "email_match_off"
         | "administrator"
         | "no_email"
+        | "second_factor"
         | "keys_only"
         | "no_way_in";
       /**
@@ -36295,6 +36421,61 @@ export interface components {
        */
       kid: string;
     };
+    AppSignIn: {
+      /**
+       * @description The app asked for another account (prompt=select_account): do not offer the account this browser is signed in with first
+       * @example false
+       */
+      choose_account: boolean;
+      /**
+       * Format: date-time
+       * @description When the page stops working
+       */
+      expires_at: string;
+      /**
+       * @description This server's name, for the page to show
+       * @example Silo
+       */
+      server_name: string;
+    };
+    AppSignInPasswordInputBody: {
+      /**
+       * @description Silo or directory password
+       * @example correct horse battery staple
+       */
+      password: string;
+      /**
+       * @description Username or email address
+       * @example alice
+       */
+      username: string;
+    };
+    AppSignInRedirect: {
+      /**
+       * Format: uri
+       * @description The app's redirect address (see startNativeOAuthLogin); navigate the same browser there at once. A code in it is valid for 60 seconds
+       * @example org.siloserver.silo:/auth/callback?code=3f2b47eb7b36dd2d&iss=https%3A%2F%2Fsilo.example.test&server=5f6b&state=Zm9v
+       */
+      redirect_url: string;
+    };
+    AppSignInSecondFactorInputBody: {
+      /**
+       * @description The challenge of signInAppWithPassword's second_factor_required problem
+       * @example Zm9yIGRvY3VtZW50YXRpb24gb25seSwgbm90IGEga2V5
+       */
+      challenge: string;
+      /**
+       * @description The code; spaces, dashes and letter case do not matter
+       * @example 492039
+       */
+      code: string;
+      /**
+       * @description totp: a code from the authenticator app. recovery_code: one of the account's recovery codes, which it uses up
+       * @example totp
+       * @enum {string}
+       */
+      method: "totp" | "recovery_code";
+    };
     AudiobookDetailExtension: {
       authors: components["schemas"]["AudiobookPerson"][];
       narrators: components["schemas"]["AudiobookPerson"][];
@@ -36563,7 +36744,7 @@ export interface components {
        */
       id: string;
       /**
-       * @description Plugin installation backing the provider; absent for the built-in provider
+       * @description Plugin installation backing the provider; absent for the built-in provider and for the server's own sign-in page for apps (silo-browser)
        * @example 3
        */
       installation_id?: string;
@@ -36573,7 +36754,7 @@ export interface components {
        */
       mode: string;
       /**
-       * @description Path of startNativeOAuthLogin below the server base, for an oauth provider while OAuth sign-in is served (a public URL is configured); absent for credentials providers. An app appends it to its saved server base URL, which keeps a reverse proxy's path prefix, adds the PKCE and state parameters, and opens the result in the system browser. An oauth provider without it offers no native sign-in
+       * @description Path of startNativeOAuthLogin, or of startAppSignIn for the server's own sign-in page (silo-browser), below the server base, for an oauth provider while OAuth sign-in is served (a public URL is configured); absent for credentials providers. An app appends it to its saved server base URL, which keeps a reverse proxy's path prefix, adds the PKCE and state parameters, and opens the result in the system browser. An oauth provider without it offers no native sign-in
        * @example /api/v2/auth/oauth/3/native/start
        */
       native_start_path?: string;
@@ -39062,6 +39243,10 @@ export interface components {
       sync_favorite_removals_enabled?: boolean;
       sync_watchlist_order_enabled?: boolean;
       sync_watchlist_removals_enabled?: boolean;
+    };
+    ContinueAppSignInInputBody: {
+      /** @description A code from the authenticator app or a recovery code. Left out for an account with two-step sign-in, the answer is 403 second_factor_required with the methods it has */
+      second_factor?: components["schemas"]["SecondFactorAnswer"];
     };
     CreateShuffleRequest: {
       scope: components["schemas"]["ShuffleScopeRequest"];
@@ -49410,7 +49595,7 @@ export interface components {
     };
     SecondFactorChallenge: {
       /**
-       * @description What completeLoginSecondFactor answers for: secret, single use and valid until expires_at. Absent on the account's own two-step sign-in operations, which are sent again with second_factor, and on recent_second_factor_required, which verifySecondFactor answers
+       * @description What completeLoginSecondFactor, or completeAppSignInSecondFactor for signInAppWithPassword, answers for: secret, single use and valid until expires_at. Absent on continueAppSignIn and the account's own two-step sign-in operations, which are sent again with second_factor, and on recent_second_factor_required, which verifySecondFactor answers
        * @example Zm9yIGRvY3VtZW50YXRpb24gb25seSwgbm90IGEga2V5
        */
       challenge?: string;
@@ -143558,6 +143743,610 @@ export interface operations {
       };
     };
   };
+  getAppSignIn: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The flow of the page's address. It works only in the browser that holds the flow's cookie, which the start set */
+        flow: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AppSignIn"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  cancelAppSignIn: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The flow of the page's address. It works only in the browser that holds the flow's cookie, which the start set */
+        flow: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AppSignInRedirect"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  continueAppSignIn: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The flow of the page's address. It works only in the browser that holds the flow's cookie, which the start set */
+        flow: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ContinueAppSignInInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AppSignInRedirect"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  signInAppWithPassword: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The flow of the page's address. It works only in the browser that holds the flow's cookie, which the start set */
+        flow: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AppSignInPasswordInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AppSignInRedirect"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  completeAppSignInSecondFactor: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The flow of the page's address. It works only in the browser that holds the flow's cookie, which the start set */
+        flow: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AppSignInSecondFactorInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AppSignInRedirect"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   demoLogin: {
     parameters: {
       query?: never;
@@ -148070,6 +148859,63 @@ export interface operations {
       };
       /** @description Internal Server Error */
       500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  startAppSignIn: {
+    parameters: {
+      query?: {
+        /** @description Required from the app. Opaque value of 1 to 512 unreserved characters (A-Z a-z 0-9 - . _ ~); echoed as state on the app redirect. */
+        app_state?: string;
+        /** @description Required from the app. PKCE S256 challenge: unpadded base64url of SHA-256 of the app's code verifier (RFC 7636). */
+        code_challenge?: string;
+        /** @description Required from the app. Always S256. */
+        code_challenge_method?: "S256";
+        /** @description Set by the server when it moves a start that arrived on another origin to its public origin: the random ID of the start it keeps, single use, valid two minutes. A start with flow takes no other parameters; apps omit it. */
+        flow?: string;
+        /** @description select_account asks the provider to let the person choose which provider account to sign in with, for a Switch account sign-in; omit it otherwise. Any other value is 400. A linking flow always asks for a fresh sign-in instead. */
+        prompt?: "select_account";
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect: to the provider, to the same start on the public origin, or to the flow's completion or failure location. */
+      302: {
+        headers: {
+          Location?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Plain-text handshake failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/plain": string;
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
         headers: {
           [name: string]: unknown;
         };

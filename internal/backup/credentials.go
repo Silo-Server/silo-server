@@ -235,6 +235,7 @@ var secretTables = []secretTable{
 	{name: "oauth_sessions", handling: secretLeftOut, why: "OIDC sign-ins in progress"},
 	{name: "oauth_completions", handling: secretLeftOut, why: "OIDC sign-ins waiting to be redeemed"},
 	{name: "oauth_native_starts", handling: secretLeftOut, why: "native-app OIDC sign-ins in progress"},
+	{name: "auth_app_sign_ins", handling: secretLeftOut, why: "app sign-ins open in a browser, which live ten minutes"},
 	{name: "oauth_link_tickets", handling: secretLeftOut, why: "account-link tickets"},
 	{name: "oauth_pending_links", handling: secretLeftOut, why: "account links waiting to be confirmed"},
 	{name: "password_reset_tokens", handling: secretLeftOut, why: "a token used after the backup would work again"},
