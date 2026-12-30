@@ -605,3 +605,78 @@ func TestTaggedMovieInShowFolderKeepsItsItemDB(t *testing.T) {
 		t.Errorf("the item the movie's file was on: %v", err)
 	}
 }
+
+// TestTaggedMovieLeavesFolderToItsMovieDB covers a movie tagged as another one
+// than its folder's. It must not take over the folder, whose own files would
+// then join it, and it stays where an admin's merge put an untagged copy of it.
+func TestTaggedMovieLeavesFolderToItsMovieDB(t *testing.T) {
+	setup := func(t *testing.T) (*ingestHarness, *models.MediaFolder, func(dir, name string, want catalogMovie) string) {
+		h := newIngestHarness(t, &stubTMDB{movies: []catalogMovie{batman, bataan, monk}})
+		movies := h.movieLibrary(t, filepath.Join(t.TempDir(), "Movies"))
+		return h, movies, func(dir, name string, want catalogMovie) string {
+			t.Helper()
+			path := writeMovieFile(t, filepath.Join(movies.Paths[0], dir), name)
+			// A scan recognizes a renamed file only from this size on.
+			if err := os.Truncate(path, 1<<17); err != nil {
+				t.Fatal(err)
+			}
+			h.ingest(t, movies)
+			h.expectMatched(t, path, want)
+			return path
+		}
+	}
+
+	t.Run("already in the catalog", func(t *testing.T) {
+		h, _, add := setup(t)
+		add("Bataan (1943)", taggedName(bataan)+".mkv", bataan)
+		first := add("Batman (1943)", "Batman (1943) - 720p.mkv", batman)
+		add("Batman (1943)", taggedName(bataan)+" - 2160p.mkv", bataan)
+		add("Batman (1943)", "Batman (1943) - 1080p.mkv", batman)
+		h.expectMatched(t, first, batman)
+	})
+
+	t.Run("complete refresh", func(t *testing.T) {
+		h, movies, add := setup(t)
+		add("Monk (1968)", taggedName(batman)+".mkv", batman)
+		add("Monk (1968)", taggedName(bataan)+".mkv", bataan)
+		tagged := add("Monk (1968)", taggedName(monk)+".mkv", monk)
+		untagged := add("Monk (1968)", "Monk (1968) - 1080p.mkv", monk)
+		files, items := scanner.NewFileRepository(h.pool), catalog.NewItemRepository(h.pool)
+		seasons, episodes := catalog.NewSeasonRepository(h.pool), catalog.NewEpisodeRepository(h.pool)
+		req, err := adminjob.NewItemRefreshResolver(items, seasons, episodes, h.folders, files).ResolveScope(t.Context(), "movie-tmdb-"+monk.tmdb, movies.ID, adminjob.ItemRefreshModeComplete)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := adminjob.NewItemRefreshExecutor(h.folders, files, catalog.NewRootClaimRepository(h.pool), catalog.NewGroupClaimRepository(h.pool),
+			metadata.NewSkippedRootRepository(h.pool), seasons, episodes, h.executor, scanqueue.NewRepository(h.pool), &recordedRefresh{}, nil, nil).Execute(t.Context(), *req, nil); err != nil {
+			t.Fatalf("complete refresh: %v", err)
+		}
+		h.expectMatched(t, tagged, monk)
+		h.expectMatched(t, untagged, monk)
+	})
+
+	t.Run("merged without a tag", func(t *testing.T) {
+		h, _, add := setup(t)
+		add("Batman (1943)", taggedName(batman)+".mkv", batman)
+		add("Batman (1943)", taggedName(batman)+" - 2160p.mkv", batman)
+		add("Bataan (1943)", "Bataan (1943).mkv", bataan)
+		if err := h.service.MergeItems(t.Context(), "movie-tmdb-"+bataan.tmdb, "movie-tmdb-"+batman.tmdb); err != nil {
+			t.Fatal(err)
+		}
+		add("Batman (1943)", taggedName(bataan)+".mkv", batman)
+	})
+
+	t.Run("renamed", func(t *testing.T) {
+		h, movies, add := setup(t)
+		add("Batman (1943)", taggedName(batman)+".mkv", batman)
+		add("Batman (1943)", taggedName(batman)+" - 2160p.mkv", batman)
+		old := add("Batman (1943)", "Batman (1943) - bonus.mkv", batman)
+		renamed := filepath.Join(filepath.Dir(old), taggedName(bataan)+".mkv")
+		if err := os.Rename(old, renamed); err != nil {
+			t.Fatal(err)
+		}
+		h.ingest(t, movies)
+		h.expectMatched(t, renamed, bataan)
+		add("Batman (1943)", taggedName(monk)+".mkv", monk)
+	})
+}

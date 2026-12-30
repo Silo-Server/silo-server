@@ -741,7 +741,11 @@ func (s *Scanner) matchKeepsLinkedTitle(ctx context.Context, moved *scanStateFil
 	if override, err := s.groupOverrideRepo.Get(ctx, next.MediaFolderID, next.GroupKeyVersion, next.ContentGroupKey); err != nil || override != nil {
 		return false, err
 	}
-	resolved, err := s.fileRepo.ClaimedContentID(ctx, next.MediaFolderID, next.GroupKeyVersion, next.ContentGroupKey, next.CanonicalRootPath)
+	rootPath := next.CanonicalRootPath
+	if naming.TaggedAsAnotherMovie(next.FilePath, group.EvidenceJSON) {
+		rootPath = "" // The folder's claim is another movie's.
+	}
+	resolved, err := s.fileRepo.ClaimedContentID(ctx, next.MediaFolderID, next.GroupKeyVersion, next.ContentGroupKey, rootPath)
 	if err != nil || resolved != "" {
 		return resolved == moved.ContentID, err
 	}

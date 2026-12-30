@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
@@ -449,4 +450,22 @@ func variantSuffixOnly(shorter, longer []string) bool {
 		}
 	}
 	return true
+}
+
+// TaggedAsAnotherMovie reports whether a movie file's own name has a provider
+// tag and another title or year than its folder's, as InferGroupIdentity
+// recorded them in evidence. Not if an admin has corrected its identity.
+func TaggedAsAnotherMovie(filePath string, evidence []byte) bool {
+	if ParseStructuredFolderIDs(strings.TrimSuffix(filepath.Base(filePath), filepath.Ext(filePath))) == nil {
+		return false
+	}
+	var names struct {
+		movieEvidence
+		Override any `json:"identity_override"`
+	}
+	if json.Unmarshal(evidence, &names) != nil || names.Override != nil {
+		return false
+	}
+	otherYear := names.StemYear != 0 && names.ParentYear != 0 && names.StemYear != names.ParentYear
+	return otherYear || slices.Contains(names.Reasons, "unrelated_title_resolved_by_provider_ids")
 }

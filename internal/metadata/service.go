@@ -10266,6 +10266,13 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 		movieFileID = file.ID
 	}
 
+	// A movie file that names another movie than its folder claims only its group.
+	// With the folder's claim it would take the folder's own files along.
+	claimRootPath := contentRootPath
+	if res.Type == matchContentTypeMovie && groupOverride == nil && taggedAsAnotherMovie(file) {
+		claimRootPath = ""
+	}
+
 	// Dedup 1: confirmed content-group ownership always wins, including for
 	// movies. Provisional claims are intentionally ignored.
 	if contentGroupKey != "" && s.groupClaimRepo != nil && !splitPinned {
@@ -10275,7 +10282,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 		}
 		if claimedGroup != nil {
 			if existing, ok := s.confirmedOwnershipItem(ctx, claimedGroup.ContentID); ok {
-				if linkErr := s.claimGroupAndRelink(ctx, file, folderID, groupKeyVersion, contentGroupKey, contentRootPath, existing.ContentID); linkErr != nil {
+				if linkErr := s.claimGroupAndRelink(ctx, file, folderID, groupKeyVersion, contentGroupKey, claimRootPath, existing.ContentID); linkErr != nil {
 					return nil, fmt.Errorf("claiming confirmed content group: %w", linkErr)
 				}
 				res.ContentID = existing.ContentID
@@ -10295,8 +10302,8 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 		}
 		if claimedRoot != nil {
 			existing, ok := s.confirmedOwnershipItem(ctx, claimedRoot.ContentID)
-			if ok && res.Type == matchContentTypeMovie && existing.Type == matchContentTypeMovie && groupOverride == nil && taggedAsAnotherMovie(file) {
-				ok, err = s.arrangedByAdmin(ctx, existing)
+			if ok && res.Type == matchContentTypeMovie && existing.Type == matchContentTypeMovie && claimRootPath == "" {
+				ok, err = s.arrangedByAdmin(ctx, existing, file)
 				if err != nil {
 					return nil, err
 				}
@@ -10388,12 +10395,12 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 		}
 		if existing != nil {
 			if isConfirmedOwnershipStatus(existing.Status) && s.groupClaimRepo != nil && contentGroupKey != "" {
-				if linkErr := s.claimGroupAndRelink(ctx, file, folderID, groupKeyVersion, contentGroupKey, contentRootPath, existing.ContentID); linkErr != nil {
+				if linkErr := s.claimGroupAndRelink(ctx, file, folderID, groupKeyVersion, contentGroupKey, claimRootPath, existing.ContentID); linkErr != nil {
 					return nil, fmt.Errorf("claiming existing group: %w", linkErr)
 				}
 			} else {
-				if isConfirmedOwnershipStatus(existing.Status) && contentRootPath != "" {
-					s.claimRoot(ctx, folderID, contentRootPath, existing.ContentID)
+				if isConfirmedOwnershipStatus(existing.Status) && claimRootPath != "" {
+					s.claimRoot(ctx, folderID, claimRootPath, existing.ContentID)
 				}
 				if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, existing.ContentID); linkErr != nil {
 					return nil, fmt.Errorf("linking file to existing item: %w", linkErr)

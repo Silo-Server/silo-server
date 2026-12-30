@@ -40,6 +40,7 @@
 ./internal/metadata TestScanKeepsTaggedMovieOutOfAnotherMoviesFolderDB
 # A tagged movie in a show's folder gets an item, and the next episode deletes it.
 ./internal/metadata TestTaggedMovieInShowFolderKeepsItsItemDB
+./internal/metadata TestTaggedMovieLeavesFolderToItsMovieDB
 # Every scan searches the providers again for each title they don't know, or a
 # corrected title is not tried again until a week later.
 ./internal/metadata TestScanSkipsWaitingTitlesDB

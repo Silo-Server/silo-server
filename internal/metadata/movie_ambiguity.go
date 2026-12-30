@@ -3,11 +3,14 @@ package metadata
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/naming"
@@ -185,38 +188,31 @@ func movieGroupTitleHypotheses(files []*models.MediaFile, group *models.ScannedM
 // tag and another title or year than its folder's, as the scanner recorded
 // them when it grouped the file. Not if an admin has corrected its identity.
 func taggedAsAnotherMovie(file *models.MediaFile) bool {
-	if fileNameTags(file.FilePath) == nil {
-		return false
-	}
-	var evidence struct {
-		ParentYear int      `json:"parent_year"`
-		StemYear   int      `json:"stem_year"`
-		Reasons    []string `json:"reasons"`
-		Override   any      `json:"identity_override"`
-	}
-	if json.Unmarshal(file.IdentityJSON, &evidence) != nil || evidence.Override != nil {
-		return false
-	}
-	otherYear := evidence.StemYear != 0 && evidence.ParentYear != 0 && evidence.StemYear != evidence.ParentYear
-	return otherYear || slices.Contains(evidence.Reasons, "unrelated_title_resolved_by_provider_ids")
+	return naming.TaggedAsAnotherMovie(file.FilePath, file.IdentityJSON)
 }
 
 // arrangedByAdmin reports whether an admin has decided what a movie is or which
 // files belong to it, so that its folder's claim says more than a file's tags.
 // Identify records that. A merge or an ID correction shows in files that are
-// tagged as another movie.
-func (s *MetadataService) arrangedByAdmin(ctx context.Context, movie *models.MediaItem) (bool, error) {
+// tagged as another movie, or that have the title and year of file.
+func (s *MetadataService) arrangedByAdmin(ctx context.Context, movie *models.MediaItem, file *models.MediaFile) (bool, error) {
 	if s.dbPool == nil {
 		return false, nil
 	}
-	var chosen bool
+	var chosen, sameName bool
 	var paths []string
 	if err := s.dbPool.QueryRow(ctx, `
-		SELECT identity_chosen_at IS NOT NULL, ARRAY(SELECT file_path FROM media_files WHERE content_id = $1)
-		FROM media_items WHERE content_id = $1`, movie.ContentID).Scan(&chosen, &paths); err != nil {
+		SELECT identity_chosen_at IS NOT NULL, ARRAY(SELECT file_path FROM media_files WHERE content_id = $1),
+			EXISTS (SELECT 1 FROM media_files mf JOIN media_files new ON new.id = $2
+				WHERE mf.content_id = $1 AND mf.id <> new.id AND new.identity_json->>'stem_title' <> ''
+				  AND lower(mf.identity_json->>'stem_title') = lower(new.identity_json->>'stem_title')
+				  AND mf.identity_json->>'stem_year' = new.identity_json->>'stem_year')
+		FROM media_items WHERE content_id = $1`, movie.ContentID, file.ID).Scan(&chosen, &paths, &sameName); errors.Is(err, pgx.ErrNoRows) {
+		return false, nil // deleted meanwhile, so it holds no folder
+	} else if err != nil {
 		return false, fmt.Errorf("loading the files of movie %s: %w", movie.ContentID, err)
 	}
-	if chosen {
+	if chosen || sameName {
 		return true, nil
 	}
 	differ := func(tag, id string) bool { return tag != "" && id != "" && tag != id }
