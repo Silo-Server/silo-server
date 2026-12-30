@@ -1702,6 +1702,15 @@ func (r *EpisodeRepository) UpdateMetadata(ctx context.Context, contentID string
 			}
 			return nil
 		})
+		// A spanning link can own this episode's catalog entry without
+		// locking the episode. Wait for just that entry after rollback.
+		if folder, ok := errors.AsType[busyAirDateEntry](err); ok {
+			if _, err := r.pool.Exec(ctx, `SELECT 1 FROM episode_catalog_entries
+				WHERE episode_id = $1 AND media_folder_id = $2 FOR NO KEY UPDATE`, contentID, int(folder)); err != nil {
+				return fmt.Errorf("waiting for episode catalog entry: %w", err)
+			}
+			continue
+		}
 		if !errors.Is(err, errEpisodeEditBusy) {
 			return err
 		}
@@ -1714,6 +1723,12 @@ func (r *EpisodeRepository) UpdateMetadata(ctx context.Context, contentID string
 }
 
 var errEpisodeEditBusy = errors.New("episode busy or moved during air-date edit")
+
+type busyAirDateEntry int
+
+func (folder busyAirDateEntry) Error() string {
+	return fmt.Sprintf("episode catalog entry busy in folder %d", int(folder))
+}
 
 // File numbering locks the series before the episode. Use the same order
 // and recheck the parent in case the episode moved while we waited.
@@ -1736,7 +1751,24 @@ func lockEpisodeAirDateEdit(ctx context.Context, tx pgx.Tx, contentID string) er
 	if tag.RowsAffected() == 0 {
 		return errEpisodeEditBusy
 	}
-	return nil
+	// The air-date trigger refreshes only this episode's entries. A scanner
+	// may already own one and still need the series for its date recompute.
+	var folder int
+	err = tx.QueryRow(ctx, `
+		WITH locked AS (
+			SELECT media_folder_id FROM episode_catalog_entries
+			WHERE episode_id = $1 FOR NO KEY UPDATE SKIP LOCKED
+		)
+		SELECT media_folder_id FROM episode_catalog_entries WHERE episode_id = $1
+		EXCEPT SELECT media_folder_id FROM locked
+		LIMIT 1`, contentID).Scan(&folder)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("locking episode catalog entries for air-date edit: %w", err)
+	}
+	return busyAirDateEntry(folder)
 }
 
 func (r *EpisodeRepository) UpdateStillIfSourceMatches(ctx context.Context, contentID, sourcePath, cachedPath, thumbhash string) (bool, error) {

@@ -530,12 +530,19 @@ type busyNumberingEpisode string
 
 func (id busyNumberingEpisode) Error() string { return "episode busy during numbering: " + string(id) }
 
+var errNumberingFileBusy = errors.New("file arrived during numbering and is busy")
+
 // A scan can reserve an episode before locking the series to restore its
 // membership. Let the transaction release all file, series and episode locks
 // before waiting for that one episode. Rebuild the change set on retry.
 func retryBusyNumbering(ctx context.Context, pool *pgxpool.Pool, write func() error) error {
 	for {
 		err := write()
+		if errors.Is(err, errNumberingFileBusy) {
+			// The next attempt waits for the newly visible file in the
+			// initial ordered file pass, before taking the series lock.
+			continue
+		}
 		busy, ok := errors.AsType[busyNumberingEpisode](err)
 		if !ok {
 			return err

@@ -104,7 +104,8 @@ func testRestoreDuringNumbering(t *testing.T, operation string) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	numberDuringScan(t, ctx, pool, func() { close(resume) }, done, func(s *MetadataService) error {
+	writeDuringScan(t, ctx, pool, func() { close(resume) }, done, func(writer *pgxpool.Pool) error {
+		s := &MetadataService{dbPool: writer}
 		if operation == "target" || operation == "covered" {
 			target.FileNumbered, target.FileSeasonNumber, target.FileEpisodeNumber = true, 1, 7
 			return s.storeEpisodeFileNumbers(ctx, series, []EpisodeResult{target}, false)
@@ -120,11 +121,11 @@ func testRestoreDuringNumbering(t *testing.T, operation string) {
 	}
 }
 
-func numberDuringScan(t *testing.T, ctx context.Context, pool *pgxpool.Pool, start func(), done <-chan error, number func(*MetadataService) error) {
+func writeDuringScan(t *testing.T, ctx context.Context, pool *pgxpool.Pool, start func(), done <-chan error, write func(*pgxpool.Pool) error) {
 	t.Helper()
 	var pid int
 	var parentLocked, started bool
-	numberPool := smallPool(t, 1, queryHook(func(sql string, _ []any) {
+	writer := smallPool(t, 1, queryHook(func(sql string, _ []any) {
 		// TraceQueryStart runs before the statement. On the next query the
 		// series lock is held. Only start the scanner on the first attempt.
 		if parentLocked && !started {
@@ -132,29 +133,71 @@ func numberDuringScan(t *testing.T, ctx context.Context, pool *pgxpool.Pool, sta
 			start()
 			waitAnyPIDBlockedBy(t, ctx, pool, pid, "scanner", done)
 		}
-		parentLocked = strings.Contains(sql, "FROM media_items WHERE content_id = $1 FOR UPDATE")
+		parentLocked = strings.Contains(sql, "FROM media_items") &&
+			(strings.Contains(sql, "FOR UPDATE") || strings.Contains(sql, "FOR NO KEY UPDATE"))
 	}))
-	if err := numberPool.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&pid); err != nil {
+	if err := writer.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&pid); err != nil {
 		t.Fatal(err)
 	}
-	err := number(&MetadataService{dbPool: numberPool})
+	err := write(writer)
 	if !started {
-		t.Fatalf("numbering ended before scanner gate: %v", err)
+		t.Fatalf("write ended before scanner gate: %v", err)
 	}
 	if scanErr := <-done; scanErr != nil || err != nil {
-		t.Fatalf("scan: %v, numbering: %v", scanErr, err)
+		t.Fatalf("scan: %v, write: %v", scanErr, err)
 	}
 }
 
 // A scanner links a file that arrived after the numbering pass locked the
 // series' files, before or during the update of the episodes.
 func TestEpisodeLinkDuringFileNumberingDB(t *testing.T) {
-	for _, phase := range []string{"before update", "during update", "covered"} {
-		t.Run(phase, func(t *testing.T) { testEpisodeLinkDuringNumbering(t, phase) })
+	t.Run("merge", testLateFileDuringMerge)
+	for _, phase := range []string{"before update", "during update", "covered", "relink"} {
+		t.Run(phase, func(t *testing.T) { testEpisodeLinkDuringWrite(t, phase) })
 	}
 }
 
-func testEpisodeLinkDuringNumbering(t *testing.T, phase string) {
+// A file linked after the first file pass can become a merge source.
+// Reconfirming its existing link needs the series but no new episode FK.
+func testLateFileDuringMerge(t *testing.T) {
+	t.Helper()
+	pool := chainBuiltinTestPool(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	series, _, _ := insertRenumberTestSeries(t, pool, 685_300_000, "Late merge")
+	folder := addToLibrary(t, pool, series, "", 1, true)
+	from, into := series+"-placeholder", series+"-provider"
+	if _, err := pool.Exec(ctx, `INSERT INTO episodes(content_id,series_id,season_number,episode_number,title,metadata_source,tvdb_id)
+		VALUES($1,$3,1,1,'Placeholder','scanner_fallback',''),($2,$3,1,2,'Keeper','provider',$2)`, from, into, series); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO episode_libraries(episode_id,media_folder_id) VALUES($1,$2)`, from, folder); err != nil {
+		t.Fatal(err)
+	}
+	path := "/" + series + "/S01E01.mkv"
+	var id int
+	done := make(chan error, 1)
+	writeDuringScan(t, ctx, pool, func() {
+		if err := pool.QueryRow(ctx, `INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,season_number,episode_number)
+			VALUES($1,$2,$3,$4,1,1) RETURNING id`, series, from, folder, path).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		go func() { done <- scanner.NewFileRepository(pool).UpdateEpisodeLink(ctx, id, path, from, 1, 1) }()
+	}, done, func(writer *pgxpool.Pool) error {
+		target := EpisodeResult{SeasonNumber: 1, EpisodeNumber: 1, ProviderIDs: map[string]string{"tvdb": into}}
+		return (&MetadataService{dbPool: writer}).renumberSeriesEpisodes(ctx, series, []SeasonResult{{SeasonNumber: 1}}, []EpisodeResult{target}, "tvdb")
+	})
+	var linked string
+	if err := pool.QueryRow(ctx, `SELECT episode_id FROM media_files WHERE id=$1`, id).Scan(&linked); err != nil || linked != into {
+		t.Fatalf("merged file links to %q, want %q, err %v", linked, into, err)
+	}
+}
+
+func TestEpisodeLinkDuringAirDateEditDB(t *testing.T) {
+	testEpisodeLinkDuringWrite(t, "air date")
+}
+
+func testEpisodeLinkDuringWrite(t *testing.T, phase string) {
 	t.Helper()
 	pool := chainBuiltinTestPool(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
@@ -206,13 +249,28 @@ func testEpisodeLinkDuringNumbering(t *testing.T, phase string) {
 		}
 		go func() { linked <- scanner.NewFileRepository(pool).UpdateEpisodeLink(ctx, fileID, path, anchor, 1, 1) }()
 	}
-	if phase != "during update" {
+	wantSecond := other
+	switch phase {
+	case "air date":
+		// The link locks the anchor and both catalog entries. The air-date
+		// edit owns the series but has not touched the covered episode yet.
+		date := "2001-01-02"
+		writeDuringScan(t, ctx, pool, link, linked, func(writer *pgxpool.Pool) error {
+			return catalog.NewEpisodeRepository(writer).UpdateMetadata(ctx, covered, &catalog.MetadataUpdate{AirDate: &date})
+		})
+		var matches bool
+		if err := pool.QueryRow(ctx, `SELECT e.air_date = $2::date AND m.last_air_date_at = e.air_date
+			FROM episodes e JOIN media_items m ON m.content_id=e.series_id WHERE e.content_id=$1`, covered, date).Scan(&matches); err != nil || !matches {
+			t.Fatalf("episode and series should have date %s, err %v", date, err)
+		}
+		wantSecond, wantBitrate = covered, 2000
+	case "before update", "covered":
 		// The link holds the episode's foreign key and catalog entry
 		// while waiting for the parent series.
-		numberDuringScan(t, ctx, pool, link, linked, func(s *MetadataService) error {
-			return s.storeEpisodeFileNumbers(ctx, series, []EpisodeResult{target(1, 7)}, false)
+		writeDuringScan(t, ctx, pool, link, linked, func(writer *pgxpool.Pool) error {
+			return (&MetadataService{dbPool: writer}).storeEpisodeFileNumbers(ctx, series, []EpisodeResult{target(1, 7)}, false)
 		})
-	} else {
+	case "during update", "relink":
 		gate, err := pool.Begin(ctx)
 		if err != nil {
 			t.Fatal(err)
@@ -221,10 +279,18 @@ func testEpisodeLinkDuringNumbering(t *testing.T, phase string) {
 		if _, err := gate.Exec(ctx, `SELECT 1 FROM episode_catalog_entries WHERE episode_id=$1 FOR UPDATE`, gateEp); err != nil {
 			t.Fatal(err)
 		}
+		anchorNumber := 21
+		relink := phase == "relink"
+		if relink {
+			// The arriving file matches the unchanged E01. Relinking will
+			// discover it while the scanner still owns the file row.
+			anchorNumber = 1
+			wantSecond, wantBitrate = covered, 2000
+		}
 		numbered := make(chan error, 1)
 		go func() {
 			numbered <- (&MetadataService{dbPool: pool}).storeEpisodeFileNumbers(ctx, series,
-				[]EpisodeResult{target(1, 21), target(2, 2), target(8, 8), target(9, 29)}, false)
+				[]EpisodeResult{target(1, anchorNumber), target(2, 2), target(8, 8), target(9, 29)}, relink)
 		}()
 		pid := waitAnyPIDBlockedBy(t, ctx, pool, int(gate.Conn().PgConn().PID()), "numbering", numbered)
 		link()
@@ -238,13 +304,17 @@ func testEpisodeLinkDuringNumbering(t *testing.T, phase string) {
 		if err := <-linked; err != nil {
 			t.Fatalf("link: %v", err)
 		}
+		var number int
+		if err := pool.QueryRow(ctx, `SELECT file_episode_number FROM episodes WHERE content_id=$1`, gateEp).Scan(&number); err != nil || number != 29 {
+			t.Fatalf("gate file number %d, want 29, err %v", number, err)
+		}
 	}
 	ex := &catalog.QueryExecutor{Pool: pool, Scope: "episode"}
 	def := catalog.QueryDefinition{MediaScope: "episode", LibraryIDs: []int{folder}, Sort: catalog.QuerySort{Field: "bitrate", Order: "desc"}}
 	for i := range 2 {
 		items, total, more, err := ex.PreviewPage(ctx, def, catalog.AccessFilter{AllowedLibraryIDs: []int{folder}}, 2, 0, true)
-		if err != nil || total != 4 || !more || len(items) != 2 || items[0].ContentID != anchor || items[1].ContentID != other {
-			t.Errorf("preview %d: want anchor and other first of four, total %d, more %t, err %v", i, total, more, err)
+		if err != nil || total != 4 || !more || len(items) != 2 || items[0].ContentID != anchor || items[1].ContentID != wantSecond {
+			t.Errorf("preview %d: want anchor and %s first of four, total %d, more %t, err %v", i, wantSecond, total, more, err)
 		}
 		var cached, live, pending int
 		if err := pool.QueryRow(ctx, `SELECT max_bitrate,

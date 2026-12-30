@@ -2,12 +2,14 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"regexp"
 	"sort"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
@@ -583,14 +585,16 @@ func prepareEpisodeHistory(ctx context.Context, tx pgx.Tx, seriesID string, merg
 			sources = append(sources, ep.ContentID)
 		}
 	}
+	// A merge source or history file can arrive after the initial file
+	// pass. Its scanner may already be waiting for the series or an episode.
 	if _, err := tx.Exec(ctx, `
 		SELECT 1 FROM media_files f
 		WHERE f.episode_id = ANY($1::text[]) OR (f.content_id = $2 AND f.id IN (
 			SELECT media_file_id FROM admin_playback_history
 			WHERE media_item_id = $2 AND NOT history_removed
 		))
-		ORDER BY f.id FOR NO KEY UPDATE`, sources, seriesID); err != nil {
-		return fmt.Errorf("renumber: lock episode files: %w", err)
+		ORDER BY f.id FOR NO KEY UPDATE NOWAIT`, sources, seriesID); err != nil {
+		return numberingFileError(err, true)
 	}
 	if _, err := tx.Exec(ctx, `
 		WITH locked AS (
@@ -800,18 +804,32 @@ func applyFileRelinks(ctx context.Context, tx pgx.Tx, seriesID string, relinks [
 	return catalog.RecomputeSeriesEpisodeMembershipDenorms(ctx, tx, []string{seriesID})
 }
 
-// loadSeriesFileLinks reads the series' present files inside tx with the
-// numbers their names give.
+// A scanner can own a newly arrived file and wait for an episode we
+// reserved. Translate only failures of the NOWAIT file checks into retries.
+func numberingFileError(err error, nowait bool) error {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); nowait && ok && pgErr.Code == "55P03" {
+		return errNumberingFileBusy
+	}
+	return fmt.Errorf("renumber: read files: %w", err)
+}
+
+// loadSeriesFileLinks reads the series' present files with the numbers their
+// names give. Relinking locks the rows in the same snapshot as the plan's
+// inputs. The read-only order preview does not need those locks.
 func (s *MetadataService) loadSeriesFileLinks(ctx context.Context, tx interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
-}, seriesID string) ([]seriesFileLink, error) {
-	rows, err := tx.Query(ctx, `
+}, seriesID string, relink bool) ([]seriesFileLink, error) {
+	query := `
 		SELECT id, file_path, media_folder_id, COALESCE(episode_id, '')
 		FROM media_files
 		WHERE content_id = $1 AND missing_since IS NULL AND extra_id IS NULL
-		ORDER BY id`, seriesID)
+		ORDER BY id`
+	if relink {
+		query += " FOR NO KEY UPDATE NOWAIT"
+	}
+	rows, err := tx.Query(ctx, query, seriesID)
 	if err != nil {
-		return nil, fmt.Errorf("relink: list files of %s: %w", seriesID, err)
+		return nil, numberingFileError(err, relink)
 	}
 	var files []*models.MediaFile
 	for rows.Next() {
@@ -824,7 +842,7 @@ func (s *MetadataService) loadSeriesFileLinks(ctx context.Context, tx interface 
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("relink: list files of %s: %w", seriesID, err)
+		return nil, numberingFileError(err, relink)
 	}
 	rootsByFolder, err := namingRootsOfFiles(ctx, tx, files)
 	if err != nil {
@@ -864,7 +882,7 @@ func seriesFileTitle(path string, libraryRoots ...string) string {
 // placeholder keeps its slot, since its file is what it stands in for, but a
 // real episode named by the same numbers takes the slot from it.
 func (s *MetadataService) relinkSeriesFiles(ctx context.Context, tx pgx.Tx, seriesID string, historyLocked bool) (int, int, error) {
-	files, err := s.loadSeriesFileLinks(ctx, tx, seriesID)
+	files, err := s.loadSeriesFileLinks(ctx, tx, seriesID, true)
 	if err != nil || len(files) == 0 {
 		return 0, 0, err
 	}
