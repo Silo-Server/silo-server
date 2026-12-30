@@ -237,6 +237,7 @@ var restoredFlagColumns = map[string]string{
 	"downloaded_subtitles.hearing_impaired":                   whyFacts,
 	"ebook_enrichment_state.requeue_requested":                whyQueue,
 	"embedded_subtitle_tracks.has_override_tags":              whyFacts,
+	"episode_catalog_entries.file_sort_override":              whyFacts,
 	"episode_catalog_entries.has_dolby_vision":                whyFacts,
 	"episode_catalog_entries.has_hdr":                         whyFacts,
 	"episode_catalog_entries.has_non_dolby_vision":            whyFacts,

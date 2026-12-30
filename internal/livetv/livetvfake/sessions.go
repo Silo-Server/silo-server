@@ -339,6 +339,11 @@ func (s *Sessions) Get(ctx context.Context, viewer livetv.Viewer, id string) (li
 	return s.owned(ctx, viewer, id)
 }
 
+// Settled answers at once: a start here has come to something when it returns.
+func (s *Sessions) Settled(ctx context.Context, viewer livetv.Viewer, id string, _ time.Duration) (livetv.Session, error) {
+	return s.Get(ctx, viewer, id)
+}
+
 func (s *Sessions) Heartbeat(ctx context.Context, viewer livetv.Viewer, id string, beat livetv.Beat) (livetv.Session, error) {
 	if _, err := s.owned(ctx, viewer, id); err != nil {
 		return livetv.Session{}, err

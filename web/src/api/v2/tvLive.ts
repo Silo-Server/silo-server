@@ -38,12 +38,18 @@ export function startTVLiveSession(
   });
 }
 
+/**
+ * A session as it is now. With `waitSeconds`, one that is starting is answered
+ * once it no longer is, or after that long; only for a server that takes it.
+ */
 export function readTVLiveSession(
   sessionId: string,
+  waitSeconds?: number,
   { profileContext, signal }: Call = {},
 ): Promise<TVLiveSession> {
   return v2("GET /api/v2/tv/sessions/{session_id}", {
     path: { session_id: sessionId },
+    query: waitSeconds ? { wait_seconds: waitSeconds } : undefined,
     profileContext,
     signal,
   });
