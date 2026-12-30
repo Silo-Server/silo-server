@@ -713,6 +713,10 @@ func (g *GuideStore) apply(source *livetv.GuideSource, edit livetv.GuideSourceEd
 	if edit.RefreshInterval != nil {
 		source.RefreshInterval = *edit.RefreshInterval
 	}
+	if edit.Scope != nil {
+		source.Scope = *edit.Scope
+		g.release(*source)
+	}
 	if edit.Config != nil {
 		g.configs[source.ID] = *edit.Config
 		source.ConfigPresent = true
@@ -724,6 +728,30 @@ func (g *GuideStore) apply(source *livetv.GuideSource, edit livetv.GuideSourceEd
 	source.UpdatedAt = g.Now()
 	if source.CreatedAt.IsZero() {
 		source.CreatedAt = source.UpdatedAt
+	}
+}
+
+// release sets the channels a guide source holds automatically outside its
+// scope back to none, as an edit of the scope does. The caller holds g.mu.
+func (g *GuideStore) release(source livetv.GuideSource) {
+	for i := range g.Channels {
+		c := &g.Channels[i]
+		if c.Current.GuideSourceID == source.ID && c.Current.Match != livetv.GuideMatchOverride && !source.Scope.Serves(c.SourceID) {
+			c.Current = livetv.GuideMapping{Match: livetv.GuideMatchNone, Placeholder: c.Current.Placeholder}
+		}
+	}
+}
+
+// forgetLiveSource takes a deleted live source out of every scope.
+func (g *GuideStore) forgetLiveSource(id string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for key, source := range g.sources {
+		if i := slices.Index(source.Scope.SourceIDs, id); i >= 0 {
+			source.Scope.SourceIDs = slices.Delete(slices.Clone(source.Scope.SourceIDs), i, i+1)
+			source.Revision++
+			g.sources[key] = source
+		}
 	}
 }
 
@@ -886,7 +914,17 @@ func (g *GuideStore) ListGuideChannels(ctx context.Context, id string, query liv
 func (g *GuideStore) Mappable(context.Context) ([]livetv.MappableChannel, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return slices.Clone(g.Channels), nil
+	scopes := livetv.GuideScopes{}
+	for id, source := range g.sources {
+		if source.Scope.Limited {
+			scopes[id] = livetv.LimitedGuide{Enabled: source.Enabled, SourceIDs: source.Scope.SourceIDs}
+		}
+	}
+	channels := slices.Clone(g.Channels)
+	for i := range channels {
+		channels[i].Scopes = scopes
+	}
+	return channels, nil
 }
 
 func (g *GuideStore) SetMappings(_ context.Context, mappings map[string]livetv.GuideMapping) error {
@@ -915,6 +953,11 @@ func (g *GuideStore) SetOverride(_ context.Context, channelID string, _ int64, m
 	}
 	for i := range g.Channels {
 		if g.Channels[i].ID == channelID {
+			current := g.Channels[i].Current
+			if mapping.Match == livetv.GuideMatchOverride && !g.sources[mapping.GuideSourceID].Scope.Serves(g.Channels[i].SourceID) &&
+				(current.Match != livetv.GuideMatchOverride || current.GuideSourceID != mapping.GuideSourceID) {
+				return tv.Channel{}, livetv.ScopeRefusesPick()
+			}
 			g.Channels[i].Current = mapping
 			return tv.Channel{ID: channelID, Name: g.Channels[i].Name}, nil
 		}

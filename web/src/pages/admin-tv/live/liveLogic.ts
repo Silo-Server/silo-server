@@ -189,9 +189,12 @@ export interface SourceDetails {
   inferKinds: boolean;
 }
 
+/** Each text once, in code point order. */
+const sortedOnce = (texts: readonly string[]) =>
+  [...new Set(texts)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+
 /** Groups as the server keeps them: each once, in code point order. */
-export const followedOf = (groups: readonly string[]) =>
-  [...new Set(groups)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+export const followedOf = sortedOnce;
 
 export const sourceDetailsOf = (source: AdminTvSource): SourceDetails => ({
   name: source.name,
@@ -307,15 +310,59 @@ export function sourcePatch(
   return patch;
 }
 
+/** The ids of the sources a guide is limited to, in one order: how they were ticked is no change. */
+export const scopeIdsOf = sortedOnce;
+
+/**
+ * The sources a guide serves: the ids it is limited to, or null for all of
+ * them. A server from before guides could be limited says neither.
+ */
+export const guideScopeOf = (
+  guide: Partial<Pick<AdminTvGuideSource, "scope" | "source_ids">>,
+): string[] | null => (guide.scope === "sources" ? scopeIdsOf(guide.source_ids ?? []) : null);
+
+/** Whether every source a guide was limited to is gone. */
+export const servesNoSource = (guide: AdminTvGuideSource) => guideScopeOf(guide)?.length === 0;
+
+/** Whether a guide serves a source. */
+export const servesSource = (guide: AdminTvGuideSource, sourceId: string) =>
+  guideScopeOf(guide)?.includes(sourceId) ?? true;
+
+/**
+ * The guides a channel can be given a guide channel of: those that are on and
+ * serve its source, and the one it was given by hand, wherever that serves.
+ */
+export const guidesForChannel = (
+  guides: readonly AdminTvGuideSource[],
+  sourceId: string,
+  channel: AdminTvSourceChannel,
+) =>
+  guides.filter(
+    (guide) => guide.enabled && (servesSource(guide, sourceId) || isOverrideGuide(channel, guide)),
+  );
+
+/** Whether an administrator mapped the channel to this guide by hand. */
+export const isOverrideGuide = (channel: AdminTvSourceChannel, guide: AdminTvGuideSource) =>
+  channel.guide.match === "override" && channel.guide.guide_source_id === guide.id;
+
 export interface GuideSourceDetails {
   name: string;
   refreshSeconds: number;
+  /** The ids of the sources it serves; null for all of them. */
+  scope: string[] | null;
 }
 
 export const guideSourceDetailsOf = (source: AdminTvGuideSource): GuideSourceDetails => ({
   name: source.name,
   refreshSeconds: source.refresh_interval_seconds,
+  scope: guideScopeOf(source),
 });
+
+/** What a guide's sources are sent as. */
+export const guideScopeBody = (
+  scope: readonly string[] | null,
+): Pick<AdminTvGuideSourceBody, "scope" | "source_ids"> =>
+  scope ? { scope: "sources", source_ids: scopeIdsOf(scope) } : { scope: "all" };
 
 export function guideSourcePatch(
   details: GuideSourceDetails,
@@ -327,6 +374,12 @@ export function guideSourcePatch(
   if (name !== stored.name) patch.name = name;
   if (details.refreshSeconds !== stored.refresh_interval_seconds)
     patch.refresh_interval_seconds = details.refreshSeconds;
+  // Left out unless it changed: a guide whose sources are all gone can still be renamed.
+  if (
+    JSON.stringify(details.scope && scopeIdsOf(details.scope)) !==
+    JSON.stringify(guideScopeOf(stored))
+  )
+    Object.assign(patch, guideScopeBody(details.scope));
   return { ...patch, ...addressBody(address) };
 }
 

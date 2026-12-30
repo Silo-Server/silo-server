@@ -39,12 +39,14 @@ import { focusHeading } from "../tvText";
 import { rebase, useGuardedEditor, useSingleFlight } from "../useGuardedEditor";
 import { AddressField } from "./AddressField";
 import { RefreshEveryField } from "./detailShared";
+import { GuideScopeField } from "./GuideScopeField";
 import { LiveOffNotice } from "./LiveNotices";
 import {
   addressProblem,
   emptyAddress,
   guideSourceDetailsOf,
   guideSourcePatch,
+  servesNoSource,
   type AddressProblem,
   type GuideSourceDetails,
 } from "./liveLogic";
@@ -53,7 +55,6 @@ import {
   adminTvLiveKeys,
   useAdminTvGuideChannels,
   useAdminTvGuideSources,
-  useInvalidateAdminTvLive,
   useRefreshJob,
   useRereadAfterRefresh,
 } from "./liveQueries";
@@ -62,6 +63,8 @@ import {
   addressRefusal,
   counted,
   guideHeld,
+  SCOPE_FIELD,
+  scopeRefusal,
   SOURCE_LOAD_TEXT,
   SOURCES_HREF,
 } from "./liveText";
@@ -72,6 +75,7 @@ import { RefreshPanel } from "./RefreshPanel";
 const DETAIL_LABEL: Record<keyof GuideSourceDetails, MessageKey> = {
   name: "web.admin.tv.live.field.name",
   refreshSeconds: "web.admin.tv.live.field.refreshEvery",
+  scope: "web.admin.tv.live.guide.scope.legend",
 };
 
 export default function AdminTvGuideSourceDetail() {
@@ -92,7 +96,6 @@ export default function AdminTvGuideSourceDetail() {
 function GuideSourceEditor({ initial }: { initial: Guarded<AdminTvGuideSource> }) {
   const t = useT();
   const navigate = useNavigate();
-  const invalidateLive = useInvalidateAdminTvLive();
   const invalidateTv = useInvalidateAdminTv();
   const {
     editor,
@@ -120,6 +123,7 @@ function GuideSourceEditor({ initial }: { initial: Guarded<AdminTvGuideSource> }
   const [address, setAddress] = useState(() => emptyAddress("keep"));
   const [problem, setProblem] = useState<AddressProblem | null>(null);
   const [nameError, setNameError] = useState(false);
+  const [scopeError, setScopeError] = useState(false);
   const [reloaded, setReloaded] = useState<ReloadOutcome | null>(null);
   // The form and its record as of the last render, for an answer that comes later.
   const held = useRef({ details, source, etag: editor.etag });
@@ -202,6 +206,7 @@ function GuideSourceEditor({ initial }: { initial: Guarded<AdminTvGuideSource> }
   const nameId = useId();
   const refreshId = useId();
   const addressId = useId();
+  const scopeId = useId();
   const statusHeading = useId();
   const detailsHeading = useId();
   const channelsHeading = useId();
@@ -211,8 +216,12 @@ function GuideSourceEditor({ initial }: { initial: Guarded<AdminTvGuideSource> }
     setProblem(wrong);
     const missingName = !details.name.trim();
     setNameError(missingName);
+    // Refused only as a change: the sources it had can all be gone.
+    const noSource = patch.source_ids?.length === 0;
+    setScopeError(noSource);
     if (missingName) return document.getElementById(nameId)?.focus();
     if (wrong) return document.getElementById(addressId)?.focus();
+    if (noSource) return document.getElementById(scopeId)?.focus();
     const saved = await runSave(async (current) => {
       const written = wrote(
         await updateAdminTvGuideSource(current, guideSourcePatch(details, current.value, address)),
@@ -221,7 +230,8 @@ function GuideSourceEditor({ initial }: { initial: Guarded<AdminTvGuideSource> }
       setAddress(emptyAddress("keep"));
       return written;
     });
-    void invalidateLive();
+    // Which sources it serves moves the mapped counts of the sources too.
+    void invalidateTv();
     if (saved) {
       setReloaded(null);
       toast.success(t("web.admin.tv.live.detail.saved"));
@@ -235,6 +245,7 @@ function GuideSourceEditor({ initial }: { initial: Guarded<AdminTvGuideSource> }
     setAddress(emptyAddress("keep"));
     setProblem(null);
     setNameError(false);
+    setScopeError(false);
     setReloaded(null);
     focusHeading(detailsHeading);
   }
@@ -249,7 +260,7 @@ function GuideSourceEditor({ initial }: { initial: Guarded<AdminTvGuideSource> }
       const landed = await run(async (current) =>
         wrote(await updateAdminTvGuideSource(current, { enabled })),
       );
-      void invalidateLive();
+      void invalidateTv();
       if (landed)
         toast.success(
           t(enabled ? "web.admin.tv.live.detail.turnedOn" : "web.admin.tv.live.detail.turnedOff", {
@@ -275,7 +286,7 @@ function GuideSourceEditor({ initial }: { initial: Guarded<AdminTvGuideSource> }
     });
 
   const changed = [
-    ...(Object.keys(patch).some((key) => key === "name" || key === "refresh_interval_seconds")
+    ...(["name", "refresh_interval_seconds", "scope"].some((key) => key in patch)
       ? [t("web.admin.tv.live.detail.details")]
       : []),
     ...(address.mode !== "keep" ? [t("web.admin.tv.live.address.label")] : []),
@@ -294,9 +305,11 @@ function GuideSourceEditor({ initial }: { initial: Guarded<AdminTvGuideSource> }
         title={<span dir="auto">{source.name}</span>}
         eyebrow={<Badge variant="secondary">{t("web.admin.tv.live.kind.guide")}</Badge>}
         subtitle={
-          source.enabled
-            ? t("web.admin.tv.live.guide.onHelp")
-            : t("web.admin.tv.live.guide.offHelp")
+          !source.enabled
+            ? t("web.admin.tv.live.guide.offHelp")
+            : servesNoSource(health)
+              ? t("web.admin.tv.live.guide.scope.noneShort")
+              : t("web.admin.tv.live.guide.onHelp")
         }
         actions={
           <>
@@ -329,16 +342,25 @@ function GuideSourceEditor({ initial }: { initial: Guarded<AdminTvGuideSource> }
       <TvWriteError
         error={error}
         fieldErrors={fieldErrors}
-        placed={["name", "url", "file", "headers", "allow_private"]}
+        placed={[
+          "name",
+          "url",
+          "file",
+          "headers",
+          "allow_private",
+          ...Object.keys(fieldErrors).filter((key) => SCOPE_FIELD.test(key)),
+        ]}
       />
 
       <RefreshPanel
         headingId={statusHeading}
         source={health}
         notice={
-          lostListings(health) > 0
-            ? t("web.admin.tv.live.guide.lost", counted(lostListings(health)))
-            : undefined
+          servesNoSource(health)
+            ? t("web.admin.tv.live.guide.scope.none")
+            : lostListings(health) > 0
+              ? t("web.admin.tv.live.guide.lost", counted(lostListings(health)))
+              : undefined
         }
         facts={[
           t("web.admin.tv.live.sources.guideChannels", counted(health.channel_count)),
@@ -391,6 +413,18 @@ function GuideSourceEditor({ initial }: { initial: Guarded<AdminTvGuideSource> }
             problem={problem}
             refusal={addressRefusal(t, fieldErrors, address.value, "guide")}
             inputId={addressId}
+          />
+          <GuideScopeField
+            value={details.scope}
+            onChange={(scope) => {
+              setScopeError(false);
+              clearFieldError(SCOPE_FIELD);
+              setDetails({ ...details, scope });
+            }}
+            error={
+              scopeError ? t("web.admin.tv.live.guide.scope.required") : scopeRefusal(fieldErrors)
+            }
+            inputId={scopeId}
           />
           <RefreshEveryField
             id={refreshId}

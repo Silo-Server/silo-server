@@ -16,6 +16,8 @@ import (
 type guideMisses struct {
 	count int
 	since time.Time
+	// last is when the latest of them was.
+	last time.Time
 }
 
 // missesJoin joins the misses a channel has with the guide source it is
@@ -24,8 +26,9 @@ type guideMisses struct {
 // again (livetv.MappableChannel.TakenFrom).
 const (
 	missesJoin = ` LEFT JOIN tv_channel_guide_misses gm ON gm.channel_id = tv_channels.id AND gm.epg_source_id = tv_channels.guide_source_id`
-	// COALESCE of since only avoids a NULL: misses is 0 beside it.
-	missesColumns = `COALESCE(gm.misses, 0), COALESCE(gm.since, 'epoch'::timestamptz)`
+	// COALESCE of since only avoids a NULL: misses is 0 beside it. A miss an
+	// older server counted has no last_missed_at, and is as old as the first.
+	missesColumns = `COALESCE(gm.misses, 0), COALESCE(gm.since, 'epoch'::timestamptz), COALESCE(gm.last_missed_at, gm.since, 'epoch'::timestamptz)`
 )
 
 // recordMisses counts one more applied refresh of the guide source for the
@@ -47,9 +50,9 @@ func (s *Store) recordMisses(ctx context.Context, tx pgx.Tx, guideSourceID strin
 		return err
 	}
 	_, err := tx.Exec(ctx, `
-		INSERT INTO tv_channel_guide_misses AS gm (channel_id, epg_source_id, misses, since)
-		SELECT id, $1, 1, $3 FROM tv_channels WHERE id = ANY($2) AND guide_source_id = $1 ORDER BY id
-		ON CONFLICT (channel_id) DO UPDATE SET epg_source_id = EXCLUDED.epg_source_id,
+		INSERT INTO tv_channel_guide_misses AS gm (channel_id, epg_source_id, misses, since, last_missed_at)
+		SELECT id, $1, 1, $3, $3 FROM tv_channels WHERE id = ANY($2) AND guide_source_id = $1 ORDER BY id
+		ON CONFLICT (channel_id) DO UPDATE SET epg_source_id = EXCLUDED.epg_source_id, last_missed_at = EXCLUDED.last_missed_at,
 			misses = CASE WHEN gm.epg_source_id = EXCLUDED.epg_source_id THEN gm.misses + 1 ELSE 1 END,
 			since = CASE WHEN gm.epg_source_id = EXCLUDED.epg_source_id THEN gm.since ELSE EXCLUDED.since END`,
 		guideSourceID, missing, s.now())

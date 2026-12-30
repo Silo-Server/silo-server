@@ -106229,6 +106229,146 @@
       "value": "How often to reload this XMLTV guide."
     }
   ],
+  "web.admin.tv.live.guide.scope.added": [
+    {
+      "type": 0,
+      "value": "Just added"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.all": [
+    {
+      "type": 0,
+      "value": "All sources"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.allHelp": [
+    {
+      "type": 0,
+      "value": "Matches channels from every tuner and playlist, including ones you add later."
+    }
+  ],
+  "web.admin.tv.live.guide.scope.chosen": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " selected"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " selected"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.count": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " source"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " sources"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.find": [
+    {
+      "type": 0,
+      "value": "Search sources"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.gone": [
+    {
+      "type": 0,
+      "value": "Deleted source"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.legend": [
+    {
+      "type": 0,
+      "value": "Sources this guide serves"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.noMatch": [
+    {
+      "type": 0,
+      "value": "No matching sources."
+    }
+  ],
+  "web.admin.tv.live.guide.scope.none": [
+    {
+      "type": 0,
+      "value": "This guide serves no source, so it matches no channels. The sources it was limited to were deleted. Select other sources or choose “All sources”."
+    }
+  ],
+  "web.admin.tv.live.guide.scope.noneShort": [
+    {
+      "type": 0,
+      "value": "Serves no source, so it matches no channels"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.required": [
+    {
+      "type": 0,
+      "value": "Select at least one source."
+    }
+  ],
+  "web.admin.tv.live.guide.scope.some": [
+    {
+      "type": 0,
+      "value": "Only these sources"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.someHelp": [
+    {
+      "type": 0,
+      "value": "Matches channels only from the sources you select. For those channels, this guide goes before guides that serve all sources."
+    }
+  ],
   "web.admin.tv.live.held.again": [
     {
       "type": 0,
@@ -106709,6 +106849,12 @@
     {
       "type": 0,
       "value": "Add a guide source first."
+    }
+  ],
+  "web.admin.tv.live.mapping.noServingGuide": [
+    {
+      "type": 0,
+      "value": "No enabled guide serves this source. Change which sources a guide serves, or add a guide."
     }
   ],
   "web.admin.tv.live.mapping.noneFound": [

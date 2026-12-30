@@ -582,6 +582,73 @@ func TestAdminTVGuideRoutes(t *testing.T) {
 	}
 }
 
+// TestAdminTVGuideSourceScope pins the scope of a guide source on the wire:
+// what an edit replaces, what is refused and at which member, and what the
+// deletion of a live source leaves.
+func TestAdminTVGuideSourceScope(t *testing.T) {
+	h, admin := adminTVLiveHandler(t)
+	send := func(method, path, body string, headers map[string]string) *httptest.ResponseRecorder {
+		return do(t, h, method, adminTV+path, body, headers)
+	}
+	var live [2]AdminTVSource
+	for i := range live {
+		rec := send(http.MethodPost, "/sources", fmt.Sprintf(`{"kind":"playlist","name":"List %d","playlist":{"file":"lists/%d.m3u"}}`, i, i), actingRequestAdmin)
+		decodeBody(t, rec.Body, &live[i])
+	}
+	first, second := string(live[0].ID), string(live[1].ID)
+	admin.Guide.Channels = []livetv.MappableChannel{{ID: "ch-1", SourceID: first, Name: "Comedy"}}
+
+	var guide AdminTVGuideSource
+	rec := send(http.MethodPost, "/guide-sources", `{"name":"Guide","enabled":true,"scope":"sources","source_ids":["`+second+`","`+first+`"]}`, actingRequestAdmin)
+	decodeBody(t, rec.Body, &guide)
+	if rec.Code != http.StatusCreated || guide.Scope != "sources" || !slices.Equal(guide.SourceIDs, []ID{live[0].ID, live[1].ID}) {
+		t.Fatalf("create = %d %s", rec.Code, rec.Body.String())
+	}
+	path, star := "/guide-sources/"+string(guide.ID), with(actingRequestAdmin, "If-Match", "*")
+	for _, refused := range []struct{ body, at string }{
+		{`{"source_ids":["` + first + `"]}`, "body.scope"},
+		{`{"scope":"sources"}`, "body.source_ids"},
+		{`{"scope":"sources","source_ids":[]}`, "body.source_ids"},
+		{`{"scope":"all","source_ids":["` + first + `"]}`, "body.source_ids"},
+		{`{"scope":"sources","source_ids":["` + first + `","` + first + `"]}`, "body.source_ids"},
+		{`{"scope":"sources","source_ids":["` + first + `","unknown"]}`, "body.source_ids"},
+		{`{"scope":"sources","source_ids":["` + tv.ScheduledSourceID + `"]}`, "body.source_ids"},
+		{`{"scope":"sources","source_ids":["` + strings.Repeat("x", 5000) + `"]}`, "body.source_ids"},
+		{`{"scope":"sources","source_ids":["a\u0000"]}`, "body.source_ids"},
+		{`{"scope":"sources","source_ids":[""]}`, "body.source_ids[0]"},
+		{`{"scope":"sources","source_ids":[null]}`, "body.source_ids[0]"},
+		{`{"scope":"sources","source_ids":null}`, "body.source_ids"},
+		{`{"scope":null}`, "body.scope"},
+		{`{"scope":"some"}`, "body.scope"},
+		{`{"scope":["all"]}`, "body.scope"},
+	} {
+		doc := requireProblem(t, send(http.MethodPatch, path, refused.body, star), TypeValidationFailed)
+		if !slices.ContainsFunc(doc.Errors, func(e ProblemError) bool { return e.Location == refused.at }) {
+			t.Errorf("%.80s was refused at %+v, want %s", refused.body, doc.Errors, refused.at)
+		}
+	}
+	rec = send(http.MethodPatch, path, `{"scope":"sources","source_ids":["`+second+`"]}`, star)
+	if decodeBody(t, rec.Body, &guide); rec.Code != http.StatusOK || !slices.Equal(guide.SourceIDs, []ID{live[1].ID}) {
+		t.Fatalf("narrowed = %d %s", rec.Code, rec.Body.String())
+	}
+	pick := `{"match":"override","guide_source_id":"` + string(guide.ID) + `","channel_key":"one.example"}`
+	requireProblemAt(t, requireProblem(t, send(http.MethodPut, "/channels/ch-1/guide", pick, star), TypeValidationFailed), "body.guide_source_id", "invalid")
+
+	// The guide's validator moves with the list its body shows.
+	etag := guide.ETag
+	if rec = send(http.MethodDelete, "/sources/"+second, "", star); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete = %d %s", rec.Code, rec.Body.String())
+	}
+	decodeBody(t, send(http.MethodGet, path, "", actingRequestAdmin).Body, &guide)
+	if guide.Scope != "sources" || guide.SourceIDs == nil || len(guide.SourceIDs) != 0 || guide.ETag == etag {
+		t.Errorf("after its last live source was deleted the guide is %+v", guide)
+	}
+	rec = send(http.MethodPatch, path, `{"scope":"all","source_ids":[]}`, star)
+	if decodeBody(t, rec.Body, &guide); rec.Code != http.StatusOK || guide.Scope != "all" || guide.SourceIDs == nil {
+		t.Errorf("back to every source = %d %+v", rec.Code, guide)
+	}
+}
+
 type adminTVSend func(method, path, body string, headers map[string]string) *httptest.ResponseRecorder
 
 // adminTVGuideAddressEdits pins what a guide source's edit does with its

@@ -566,6 +566,12 @@ func TestDeleteSourceTakesItsChannelsDB(t *testing.T) {
 	if err := f.pool.QueryRow(ctx, `SELECT revision FROM tv_collections WHERE id = $1`, f.prefix+"coll").Scan(&collectionRevision); err != nil {
 		t.Fatal(err)
 	}
+	linked, unlinked := f.prefix+"linked", f.prefix+"unlinked"
+	exec(`INSERT INTO tv_epg_sources (id, name, scope) VALUES ($1, $1, 'sources'), ($2, $2, 'sources')`, linked, unlinked)
+	t.Cleanup(func() {
+		_, _ = f.pool.Exec(context.Background(), `DELETE FROM tv_epg_sources WHERE id = ANY($1)`, []string{linked, unlinked})
+	})
+	exec(`INSERT INTO tv_epg_source_scope (epg_source_id, source_id) VALUES ($1, $2)`, linked, src.ID)
 	if _, err := f.store.DeleteSourceChannels(ctx, src.ID, src.Revision+1); !errors.Is(err, livetv.ErrStale) {
 		t.Errorf("a delete at another revision: %v", err)
 	}
@@ -582,6 +588,11 @@ func TestDeleteSourceTakesItsChannelsDB(t *testing.T) {
 	var after int64
 	if err := f.pool.QueryRow(ctx, `SELECT revision FROM tv_collections WHERE id = $1`, f.prefix+"coll").Scan(&after); err != nil || after != collectionRevision+1 {
 		t.Errorf("a collection that listed a deleted channel has revision %d, want %d: its channel list changed (%v)", after, collectionRevision+1, err)
+	}
+	var moved []string
+	if err := f.pool.QueryRow(ctx, `SELECT array_agg(id) FROM tv_epg_sources WHERE id = ANY($1) AND revision = 2 AND scope = 'sources'
+		AND NOT EXISTS (SELECT 1 FROM tv_epg_source_scope l WHERE l.epg_source_id = tv_epg_sources.id)`, []string{linked, unlinked}).Scan(&moved); err != nil || !slices.Equal(moved, []string{linked}) {
+		t.Errorf("guides limited to the deleted source with a new revision and one source less: %v, want %s (%v)", moved, linked, err)
 	}
 	var scheduled int
 	if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM tv_sources WHERE id = 'scheduled'`).Scan(&scheduled); err != nil || scheduled != 1 {

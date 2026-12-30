@@ -122,9 +122,10 @@ func (c *GuideNamesCache) maxBytes() int64 {
 
 // Suggest answers a live channel's suggestions (SuggestGuideChannels) over
 // the guide sources among sources that can publish to it: turned on, with
-// a channel list stored. A guide source whose names do not fit is answered
-// by its guide channel the guide id names (Partial); one deleted while it
-// is read is passed over. A request whose ctx ends stops waiting at once.
+// a channel list stored and a scope that serves its live source. A guide
+// source whose names do not fit is answered by its guide channel the guide id
+// names (Partial); one deleted while it is read is passed over. A request
+// whose ctx ends stops waiting at once.
 func (c *GuideNamesCache) Suggest(ctx context.Context, channel MappableChannel, sources []GuideSource, limit int,
 	read GuideChannelReader) (GuideSuggestions, error) {
 	var out GuideSuggestions
@@ -132,7 +133,7 @@ func (c *GuideNamesCache) Suggest(ctx context.Context, channel MappableChannel, 
 	var using []*guideNamesEntry
 	defer func() { c.release(using) }()
 	for _, source := range sources {
-		if !source.Enabled || source.ChannelsGeneration == 0 {
+		if !source.Enabled || source.ChannelsGeneration == 0 || !source.Scope.Serves(channel.SourceID) {
 			continue
 		}
 		entry, err := c.names(ctx, source, read)

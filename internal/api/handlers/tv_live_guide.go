@@ -90,15 +90,28 @@ func (g *TVLiveGuide) CreateGuideSource(ctx context.Context, edit livetv.GuideSo
 }
 
 func (g *TVLiveGuide) UpdateGuideSource(ctx context.Context, id string, revision int64, edit livetv.GuideSourceEdit) (livetv.GuideSource, error) {
-	source, err := g.Store.UpdateGuideSource(ctx, id, revision, edit)
-	if err == nil {
-		if !source.Enabled {
-			// Its names offer nothing while it is off.
-			g.names.Forget(id)
-		}
-		g.Events.SourceUpdated(ctx, tv.UpdatedGuideSource, source.ID, false)
+	source, change, err := g.Store.UpdateGuideSourceScope(ctx, id, revision, edit)
+	if err != nil {
+		return source, err
 	}
-	return source, err
+	if !source.Enabled {
+		// Its names offer nothing while it is off.
+		g.names.Forget(id)
+	}
+	g.Events.SourceUpdated(ctx, tv.UpdatedGuideSource, source.ID, false)
+	if len(change.Released) > 0 {
+		g.scheduleChanged(ctx, change.Released)
+	}
+	// A limited guide source goes before the others only while it is on, so one
+	// read while it was off has channels to take now, and one turned off
+	// leaves its own to them.
+	if change.Changed || len(change.Freed) > 0 || edit.Enabled != nil && *edit.Enabled && source.Scope.Limited {
+		if _, err := g.Requests.RequestServing(ctx, change.Freed, id); err != nil {
+			g.logger().WarnContext(ctx, "the guides were not asked to refresh after an edit of a guide source; one with no schedule needs a refresh by hand",
+				"component", "tv", "guide_source_id", id, "error", err)
+		}
+	}
+	return source, nil
 }
 
 func (g *TVLiveGuide) DeleteGuideSource(ctx context.Context, id string, revision int64) error {
@@ -236,7 +249,7 @@ func (g *TVLiveGuide) SetChannelGuide(ctx context.Context, channelID string, cha
 		g.Events.ChannelsChanged(ctx, channelID)
 	}
 	g.Events.ScheduleChanged(ctx, []string{channelID})
-	g.requestFor(ctx, mapping)
+	g.requestFor(ctx, channel.SourceID, mapping)
 	return channel, nil
 }
 
@@ -248,7 +261,9 @@ const sameNameReads = 25
 // are on listed when they were last read, by the rules of a refresh
 // (livetv.MatchGuide) over the whole lineup, so a guide id other channels
 // share is judged as it is there. The guide id wins over the name, whichever
-// guide source has it. It answers the channel as matched, or nil when
+// guide source has it, and either from a guide source limited to the
+// channel's live source over both from one that serves every live source, as
+// refreshes would settle it. It answers the channel as matched, or nil when
 // nothing matches it.
 func (g *TVLiveGuide) matchNow(ctx context.Context, channelID string) (*livetv.SourceChannel, error) {
 	lineup, err := g.Store.Mappable(ctx)
@@ -264,9 +279,15 @@ func (g *TVLiveGuide) matchNow(ctx context.Context, channelID string) (*livetv.S
 		return nil, err
 	}
 	rank := map[livetv.GuideMatch]int{livetv.GuideMatchSharedID: 1, livetv.GuideMatchName: 2, livetv.GuideMatchID: 3}
+	of := func(m livetv.GuideMapping) int {
+		if m.Match.Matched() && lineup[i].Scopes.First(m.GuideSourceID, lineup[i].SourceID) {
+			return rank[m.Match] + len(rank)
+		}
+		return rank[m.Match]
+	}
 	var best livetv.GuideMapping
 	for _, source := range sources {
-		if !source.Enabled || source.ChannelsGeneration == 0 {
+		if !source.Enabled || source.ChannelsGeneration == 0 || !source.Scope.Serves(lineup[i].SourceID) {
 			continue
 		}
 		// What its guide id and its name can reach, not the whole guide.
@@ -297,15 +318,14 @@ func (g *TVLiveGuide) matchNow(ctx context.Context, channelID string) (*livetv.S
 				}
 			}
 		}
-		if mapping := livetv.MatchGuide(source.ID, lineup, guide)[channelID]; rank[mapping.Match] > rank[best.Match] {
+		if mapping := livetv.MatchGuide(source.ID, lineup, guide)[channelID]; of(mapping) > of(best) {
 			best = mapping
 		}
 	}
-	if rank[best.Match] == 0 {
+	if of(best) == 0 {
 		return nil, nil
 	}
-	if err := g.Store.SetMappingsFrom(ctx, map[string]livetv.GuideMapping{channelID: lineup[i].Current},
-		map[string]livetv.GuideMapping{channelID: best}); err != nil {
+	if _, err := g.Store.SetMatched(ctx, lineup[i:i+1], map[string]livetv.GuideMapping{channelID: best}); err != nil {
 		return nil, err
 	}
 	channel, err := g.Store.SourceChannel(ctx, channelID)
@@ -338,16 +358,16 @@ func (g *TVLiveGuide) SuggestGuideChannels(ctx context.Context, channelID string
 // requestFor asks for the guide refresh a stored mapping needs, so the
 // channel gets its programs within livetv.GuideRequestFloor and not at the
 // guide source's next scheduled refresh: an override's own guide source,
-// and for a mapping set back to automatic every guide source, since any may
-// match it. Off needs none.
+// and for a mapping set back to automatic every one that serves the
+// channel's live source, since any may match it. Off needs none.
 // The mapping is stored either way, so a request that fails is logged.
-func (g *TVLiveGuide) requestFor(ctx context.Context, mapping livetv.GuideMapping) {
+func (g *TVLiveGuide) requestFor(ctx context.Context, liveSourceID string, mapping livetv.GuideMapping) {
 	var err error
 	switch mapping.Match {
 	case livetv.GuideMatchOverride:
 		_, err = g.Requests.Request(ctx, mapping.GuideSourceID)
 	case livetv.GuideMatchNone:
-		_, err = g.Requests.RequestAll(ctx)
+		_, err = g.Requests.RequestServing(ctx, []string{liveSourceID})
 	default:
 		// Off needs none; an administrator never sets guide_id, name or
 		// shared_id, which only a refresh decides.

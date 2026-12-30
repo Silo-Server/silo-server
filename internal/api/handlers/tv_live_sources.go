@@ -413,7 +413,7 @@ func (a *LiveSourceAdmin) refresh(ctx context.Context, source livetv.Source, for
 	if !applied.SourceOff && (result.Added > 0 || applied.Returned > 0) {
 		// Channels a guide may know: it is read again soon, at most once
 		// every few minutes a guide source.
-		if _, err := a.parts.GuideRequests.RequestAll(ctx); err != nil {
+		if _, err := a.parts.GuideRequests.RequestServing(ctx, []string{id}, applied.ReturnedGuides...); err != nil {
 			slog.WarnContext(ctx, "the guide was not asked to refresh after a live source's refresh", "component", "tv", "source_id", id,
 				"error", err)
 		}

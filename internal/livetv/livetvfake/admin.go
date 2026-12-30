@@ -99,11 +99,46 @@ func (a *Admin) GetGuideSource(ctx context.Context, id string) (livetv.GuideSour
 	return a.Guide.GetGuideSource(ctx, id)
 }
 
+// checkScope refuses a scope as the database store does: one that names
+// something other than a live source of the fake.
+func (a *Admin) checkScope(ctx context.Context, edit *livetv.GuideSourceEdit) error {
+	if edit.Scope == nil {
+		return nil
+	}
+	scope, err := edit.Scope.Checked()
+	if err != nil {
+		return err
+	}
+	for _, id := range scope.SourceIDs {
+		if _, err := a.GetSource(ctx, id); err != nil {
+			return livetv.UnknownScopeSource()
+		}
+	}
+	edit.Scope = &scope
+	return nil
+}
+
+// DeleteSource is SourceStore.DeleteSource, which also takes the source out
+// of the scopes that name it.
+func (a *Admin) DeleteSource(ctx context.Context, id string, revision int64) error {
+	if err := a.SourceStore.DeleteSource(ctx, id, revision); err != nil {
+		return err
+	}
+	a.Guide.forgetLiveSource(id)
+	return nil
+}
+
 func (a *Admin) CreateGuideSource(ctx context.Context, edit livetv.GuideSourceEdit) (livetv.GuideSource, error) {
+	if err := a.checkScope(ctx, &edit); err != nil {
+		return livetv.GuideSource{}, err
+	}
 	return a.Guide.CreateGuideSource(ctx, edit)
 }
 
 func (a *Admin) UpdateGuideSource(ctx context.Context, id string, revision int64, edit livetv.GuideSourceEdit) (livetv.GuideSource, error) {
+	if err := a.checkScope(ctx, &edit); err != nil {
+		return livetv.GuideSource{}, err
+	}
 	source, err := a.Guide.UpdateGuideSource(ctx, id, revision, edit)
 	if err == nil && !source.Enabled {
 		a.names.Forget(id)

@@ -17,6 +17,10 @@ func (s *Store) MappableChannel(ctx context.Context, id string) (livetv.Mappable
 		return livetv.MappableChannel{}, storeError(err)
 	}
 	channel, err := pgx.CollectExactlyOneRow(rows, s.scanMappable)
+	if err != nil {
+		return channel, storeError(err)
+	}
+	channel.Scopes, err = readScopes(ctx, s.pool)
 	return channel, storeError(err)
 }
 

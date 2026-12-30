@@ -142,7 +142,8 @@ to `media_files (id)`.
 - `tv_epg_programs` holds scheduled programs and XMLTV listings. Time that no
   listing covers has no row: the guide works it out when it is read.
   Scheduled programs reference a library file. `tv_epg_sources` and
-  `tv_epg_source_channels` describe the guide inputs and their stations.
+  `tv_epg_source_channels` describe the guide inputs and their stations,
+  `tv_epg_source_scope` the live sources a limited guide source serves.
 - A collection's own channels are in `tv_collection_channels`, the source
   groups it keeps in sync in `tv_collection_groups`, and the channels it
   leaves out of them in `tv_collection_left_out`. The
@@ -922,7 +923,9 @@ fetched through a Silo-operated service.
   `DOCTYPE` identifier.
 - **One guide source per channel.** Mapping tries the administrator's override,
   the channel's guide id, then a name that exactly one guide channel has
-  (`livetv.MatchGuide`).
+  (`livetv.MatchGuide`). A guide source may be limited to some live sources;
+  there it goes before one that serves every live source. See
+  [guide scope](tv-live-contract.md#guide-scope).
 - **Publication.** A channel holds at most 500 programs in a rolling day. The
   publisher locks the guide generation and channel rows, compares schedules
   and skips unchanged writes. It batches up to 50 channels or 2,000 input

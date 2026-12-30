@@ -40,9 +40,15 @@ const GuideRequestFloor = 5 * time.Minute
 //
 //   - the guide part, from GuideAdmin.SetChannelGuide after it stored the
 //     mapping: Request with the guide source the mapping names, and for a
-//     mapping set back to automatic, RequestAll;
+//     mapping set back to automatic, RequestServing with the channel's live
+//     source;
+//   - the guide part, from GuideAdmin.UpdateGuideSource: RequestServing with
+//     the live sources whose channels an edit of a scope, or turning a
+//     limited guide source off, left to others, and the guide source itself;
 //   - the source part, after a SourceStore.ApplyLineup that added a channel
-//     or brought one back: RequestAll, once per refresh, not per channel;
+//     or brought one back: RequestServing with that source, and the guide
+//     sources an administrator chose for those brought back, once per
+//     refresh, not per channel;
 //   - the guide part, from GuideAdmin.ChannelsTurnedOn: RequestSettled with
 //     the guide sources that could carry the channels turned on.
 type GuideRequests struct {
@@ -247,9 +253,11 @@ func (g *GuideRequests) settled() {
 	}
 }
 
-// RequestAll is Request for every guide source that is turned on. It
-// reports how many refreshes it queued, and the first error it met.
-func (g *GuideRequests) RequestAll(ctx context.Context) (int, error) {
+// RequestServing is Request for every guide source that is turned on and
+// serves one of the live sources (GuideScope.Serves), and for those of also,
+// each once. It reports how many refreshes it queued, and the first error it
+// met.
+func (g *GuideRequests) RequestServing(ctx context.Context, liveSourceIDs []string, also ...string) (int, error) {
 	if g == nil || g.Admin == nil {
 		return 0, nil
 	}
@@ -264,6 +272,9 @@ func (g *GuideRequests) RequestAll(ctx context.Context) (int, error) {
 	queued := 0
 	var first error
 	for _, source := range sources {
+		if !slices.Contains(also, source.ID) && !slices.ContainsFunc(liveSourceIDs, source.Scope.Serves) {
+			continue
+		}
 		ok, err := g.Request(ctx, source.ID)
 		if ok {
 			queued++

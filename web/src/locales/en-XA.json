@@ -115177,6 +115177,162 @@
       "value": "⟦Ĥöŵ öƒţéñ ţö ŕéļöåđ ţĥîš ẊṀĻŢṼ ĝûîđé.~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.tv.live.guide.scope.added": [
+    {
+      "type": 0,
+      "value": "⟦Ĵûšţ åđđéđ~~~~⟧"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.all": [
+    {
+      "type": 0,
+      "value": "⟦Åļļ šöûŕçéš~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.allHelp": [
+    {
+      "type": 0,
+      "value": "⟦Ṁåţçĥéš çĥåññéļš ƒŕöɱ éṽéŕý ţûñéŕ åñđ þļåýļîšţ, îñçļûđîñĝ öñéš ýöû åđđ ļåţéŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.chosen": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " šéļéçţéđ~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " šéļéçţéđ~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.count": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " šöûŕçé~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " šöûŕçéš~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.find": [
+    {
+      "type": 0,
+      "value": "⟦Šéåŕçĥ šöûŕçéš~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.gone": [
+    {
+      "type": 0,
+      "value": "⟦Đéļéţéđ šöûŕçé~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.legend": [
+    {
+      "type": 0,
+      "value": "⟦Šöûŕçéš ţĥîš ĝûîđé šéŕṽéš~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.noMatch": [
+    {
+      "type": 0,
+      "value": "⟦Ñö ɱåţçĥîñĝ šöûŕçéš.~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.none": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ĝûîđé šéŕṽéš ñö šöûŕçé, šö îţ ɱåţçĥéš ñö çĥåññéļš. Ţĥé šöûŕçéš îţ ŵåš ļîɱîţéđ ţö ŵéŕé đéļéţéđ. Šéļéçţ öţĥéŕ šöûŕçéš öŕ çĥööšé “Åļļ šöûŕçéš”.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.noneShort": [
+    {
+      "type": 0,
+      "value": "⟦Šéŕṽéš ñö šöûŕçé, šö îţ ɱåţçĥéš ñö çĥåññéļš~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.required": [
+    {
+      "type": 0,
+      "value": "⟦Šéļéçţ åţ ļéåšţ öñé šöûŕçé.~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.some": [
+    {
+      "type": 0,
+      "value": "⟦Öñļý ţĥéšé šöûŕçéš~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.someHelp": [
+    {
+      "type": 0,
+      "value": "⟦Ṁåţçĥéš çĥåññéļš öñļý ƒŕöɱ ţĥé šöûŕçéš ýöû šéļéçţ. Ƒöŕ ţĥöšé çĥåññéļš, ţĥîš ĝûîđé ĝöéš ƀéƒöŕé ĝûîđéš ţĥåţ šéŕṽé åļļ šöûŕçéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.tv.live.held.again": [
     {
       "type": 0,
@@ -115677,6 +115833,12 @@
     {
       "type": 0,
       "value": "⟦Åđđ å ĝûîđé šöûŕçé ƒîŕšţ.~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.live.mapping.noServingGuide": [
+    {
+      "type": 0,
+      "value": "⟦Ñö éñåƀļéđ ĝûîđé šéŕṽéš ţĥîš šöûŕçé. Çĥåñĝé ŵĥîçĥ šöûŕçéš å ĝûîđé šéŕṽéš, öŕ åđđ å ĝûîđé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.tv.live.mapping.noneFound": [

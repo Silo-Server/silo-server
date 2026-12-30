@@ -46,6 +46,7 @@ import { ChannelsOffConfirm } from "./LiveNotices";
 import {
   daysUntilRemoved,
   followJob,
+  servesSource,
   SOURCE_CHANNEL_STATES,
   sourceChannelQuery,
   switchEdits,
@@ -238,7 +239,10 @@ export function SourceChannelsPanel({
   };
 
   const withoutGuide = source.unmapped_count;
-  const refreshable = guideSources.filter((guide) => guide.enabled && guide.config_present);
+  // A guide limited to other sources has nothing for these channels.
+  const refreshable = guideSources.filter(
+    (guide) => guide.enabled && guide.config_present && servesSource(guide, sourceId),
+  );
   const guideRefresh = useSingleFlight();
   // Channels turned on, matched or added here wait for a guide read; once it
   // was read from here, none does.
@@ -249,7 +253,7 @@ export function SourceChannelsPanel({
   );
   const leaving = useRef<AbortController | null>(null);
   useEffect(() => () => leaving.current?.abort(), []);
-  /** Refreshes every guide source that is on, waits for the jobs, and reads the channels again. */
+  /** Refreshes every guide source that is on and serves this source, waits for the jobs, and reads the channels again. */
   const refreshGuide = () =>
     guideRefresh.run(async () => {
       const controller = new AbortController();
@@ -614,6 +618,7 @@ export function SourceChannelsPanel({
                   <SourceChannelRow
                     key={channel.channel_id}
                     channel={channel}
+                    sourceId={sourceId}
                     goneText={channel.present ? undefined : goneText(channel)}
                     guideSources={guideSources}
                     selected={isChosen(channel)}
@@ -642,6 +647,7 @@ export function SourceChannelsPanel({
       {editing ? (
         <ChannelEditDialog
           channel={editing}
+          sourceId={sourceId}
           guideSources={guideSources}
           numberMode={source.number_mode}
           onClose={() => {

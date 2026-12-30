@@ -3,7 +3,12 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { CircleAlert, CircleOff, RotateCcw, Search } from "lucide-react";
 import { toast } from "sonner";
 
-import { adminTvScope, captureAdminTvAuthority, isTvEditConflict } from "@/api/v2/adminTv";
+import {
+  adminTvScope,
+  captureAdminTvAuthority,
+  isTvEditConflict,
+  tvFieldErrors,
+} from "@/api/v2/adminTv";
 import {
   listAdminTvGuideChannels,
   putAdminTvChannelGuide,
@@ -32,7 +37,7 @@ import { cn } from "@/lib/utils";
 
 import { useSingleFlight } from "../useGuardedEditor";
 import { SUGGESTION_REASON, useGuideSuggestions, type GuideOffer } from "./guideSuggestions";
-import { hasGuide } from "./liveLogic";
+import { guidesForChannel, hasGuide } from "./liveLogic";
 
 const ALL_GUIDES = "\u0000all";
 /** Where the search looks, as last chosen: it stays for the next channel. */
@@ -50,12 +55,13 @@ const LIST =
  * the guide channels the server suggests for it, best first, each mapped in
  * one click; and above them a search of the guides for one it did not suggest.
  * A pick writes the channel's guide alone, under its validator; the
- * placeholder length stays as set. Only guide sources that are on are offered
- * or searched: one that is off is never refreshed. The cell's name is what it
- * shows, then what it does.
+ * placeholder length stays as set. Only guide sources that are on and serve the
+ * channel's source are offered or searched, and the one it was given by hand.
+ * The cell's name is what it shows, then what it does.
  */
 export function GuidePicker({
   channel,
+  sourceId,
   guideSources,
   onPicked,
   disabled = false,
@@ -63,6 +69,8 @@ export function GuidePicker({
   children,
 }: {
   channel: AdminTvSourceChannel;
+  /** The channel's source: guides that do not serve it are not offered. */
+  sourceId: string;
   guideSources: readonly AdminTvGuideSource[];
   /** After a pick, or after a pick found the channel changed: read the list again. */
   onPicked: (written?: AdminTvSourceChannel) => void;
@@ -79,7 +87,7 @@ export function GuidePicker({
   const [opening, setOpening] = useState(0);
   const openings = useRef(0);
   const titleId = useId();
-  const usable = guideSources.filter((source) => source.enabled);
+  const usable = guidesForChannel(guideSources, sourceId, channel);
   if (usable.length === 0) return <span className={className}>{children}</span>;
   return (
     <Popover
@@ -217,7 +225,10 @@ function PickerBody({
           onDone();
           return;
         }
-        setError(readableErrorText(err, t("web.admin.tv.common.actionFailed")));
+        setError(
+          tvFieldErrors(err).guide_source_id ??
+            readableErrorText(err, t("web.admin.tv.common.actionFailed")),
+        );
       }
     });
   const pick = (offer: GuideOffer) =>

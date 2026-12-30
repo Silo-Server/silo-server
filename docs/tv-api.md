@@ -2931,6 +2931,35 @@ regardless of file name or suffix, including an HTTP gzip response around a
 gzip file. It unpacks up to two gzip layers in all, with limits of 64 MiB per
 compressed layer and 512 MiB for the XML.
 
+**Guide scope.** A guide source has a `scope`. `all`, what a new one without
+it gets, matches the guide to the channels of every live source. `sources`
+matches it to those of `source_ids` alone, so two playlists that use the same
+guide ids can each have their own guide. A read answers both, `source_ids` in
+id order and empty with `all`. An edit sends them together and replaces the
+scope whole; `sources` needs at least one id, each once, and an id that is no
+live source (the scheduled channels' source is none) answers `422` on
+`source_ids`. For its live sources a limited guide that is on goes before a
+guide with scope `all`: it takes over the channels it has programs for, by
+guide id or name, whichever guide was read first, and the other one gets a
+channel only if the limited guide never listed it or has given it up, after
+three applied refreshes over a day without it. A limited guide whose refreshes
+fail keeps its channels, also once their listings have run out, until it is
+turned off or deleted, or its scope changes. Turning it off lets the other
+guides that serve its live sources take its channels, by guide id or name,
+where they have programs ahead; turned on, it goes before a guide with scope
+`all` again, but not before another limited one, which is its equal.
+Channels an edit leaves out that the guide held automatically lose it at once:
+the program on air ends and later ones go. A mapping chosen by hand stays.
+After an edit of the scope, or one that turns a limited guide on or off, the
+server asks the guides concerned for a refresh. That is best effort: if it
+does not come, a guide with a `refresh_interval_seconds` of 0 needs a manual
+refresh. Upgrade every server before limiting a guide, since an older one
+ignores the scope; what it matched wrongly by itself is put right at the
+guide's next applied refresh on an upgraded server. Deleting a live source
+takes it out of `source_ids` and gives the guide source a new `etag`; a guide
+whose last one was deleted keeps scope `sources` with an empty list and
+matches no channel.
+
 Replacing the configuration clears the last result and sets
 `status: "never_refreshed"`. An enabled channel source queues a fresh
 read even with a zero refresh interval. Reenabling a source with pending
@@ -2967,23 +2996,25 @@ also apply to reconnects.
 
 **Guide suggestions.** `GET /api/v2/admin/tv/channels/{channel_id}/guide-suggestions`
 (`limit` 1 to 25, default 8) offers a live channel the guide channels that
-could be its own, best first, from the guide sources that are on and have
-been read: the one its guide id names (`reason` `guide_id`), then those with
-its very name (`same_name`), then those whose names resemble its name by the
-rules automatic matching uses (`similar`), unless all they have in common is
-one letter or a word like "up". What matching refuses is not offered:
-numbers that disagree, a generic word and nothing else in common,
-another script, a stray declaration's name, a guide channel declared for
-unrelated channels. A guide id matching would not keep the channel on comes
+could be its own, best first, from the guide sources that are on, have
+been read and serve the channel's source: the one its guide id names
+(`reason` `guide_id`), then those with its very name (`same_name`), then those
+whose names resemble its name by the rules automatic matching uses
+(`similar`), unless all they have in common is one letter or a word like "up".
+What matching refuses is not offered: numbers that disagree, a generic word and
+nothing else in common, another script, a stray declaration's name, a guide
+channel declared for unrelated channels. A guide id matching would not keep the channel on comes
 last as `shared_guide_id`, shown and not offered. `partial` is true when a
 guide was too large for the server's memory bound: from it only the guide
 channel the guide id names is offered. Nothing is mapped until one is picked
 with `PUT /api/v2/admin/tv/channels/{channel_id}/guide`, which refuses
-(`422` on `guide_source_id`) a guide source that is turned off. A scheduled
-channel answers `404`. `match` `auto` forgets the choice and matches the
-channel at once, by its guide id and then by its name, from what the guide
-sources that are on listed when they were last read; the answer says how it
-was matched. Its programs come with the next guide refresh.
+(`422` on `guide_source_id`) a guide source that is turned off, or whose scope
+leaves the channel's source out unless the channel is an override to it
+already. A scheduled channel answers `404`. `match` `auto` forgets the choice
+and matches the channel at once, by its guide id and then by its name, from
+what the guide sources that are on and serve its source listed when they were
+last read, a limited one first; the answer says how it was matched. Its
+programs come with the next guide refresh.
 
 **Refresh health.** A source and a guide source say how their refreshes go.
 `last_refresh_at` is the last attempt, whatever came of it, and

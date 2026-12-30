@@ -5,10 +5,11 @@
 ./internal/backup TestBackupRestoreRoundTripDB
 
 # Live TV in a restore: tuner devices move between sources, removal counts start
-# again, a restored guide is read again soon, and a selective restore leaves the
+# again, a restored guide is read again soon and keeps to its live sources, and a selective restore leaves the
 # access mode as this server has it.
 ./internal/backup TestARestoreStartsLiveSourcesRemovalCountsAgainDB
 ./internal/backup TestARestoredGuideIsReadAgainSoonDB
+./internal/backup TestFullRestoreKeepsGuideScopesDB
 ./internal/backup TestScrubMovesTunerDevicesBetweenSourcesDB
 ./internal/backup TestSelectiveRestoreLeavesTheLiveTVAccessModeDB
 

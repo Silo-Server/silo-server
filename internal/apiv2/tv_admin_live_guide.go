@@ -51,7 +51,7 @@ func registerAdminTVGuideSources(reg *Registry) {
 		})
 
 	create := reg.adminTVLiveOperation(reg.hasGuide, http.MethodPost, "/guide-sources", "createAdminTVGuideSource",
-		"Add a guide source: an XMLTV document the server fetches from an address or reads from its TV import directory. It is created turned off; refresh it to read it. The address is stored encrypted and never returned. An eleventh answers 409.", http.StatusConflict)
+		"Add a guide source: an XMLTV document the server fetches from an address or reads from its TV import directory. It is created turned off; refresh it to read it. scope and source_ids limit it to the channels of the live sources they name; without them it is matched to every live source's. The address is stored encrypted and never returned. An eleventh answers 409.", http.StatusConflict)
 	create.DefaultStatus = http.StatusCreated
 	Register(reg, create, func(ctx context.Context, in *AdminTVGuideSourceCreateInput) (*AdminTVGuideSourceCreatedOutput, error) {
 		svc := reg.deps.AdminTVGuide
@@ -98,7 +98,7 @@ func registerAdminTVGuideSourceWrites(reg *Registry) {
 		}
 	}
 	Register(reg, reg.adminTVLiveGuarded(reg.hasGuide, http.MethodPatch, "/guide-sources/{guide_source_id}", "updateAdminTVGuideSource",
-		"Change a guide source; omitted members keep their values. url or file replaces the whole address, headers and allow_private with it, and takes effect at the next refresh; headers or allow_private without url or file answers 422, since the stored address cannot be read back to keep it.", http.StatusNotFound),
+		"Change a guide source; omitted members keep their values. url or file replaces the whole address, headers and allow_private with it, and takes effect at the next refresh; headers or allow_private without url or file answers 422, since the stored address cannot be read back to keep it. scope and source_ids are sent together and replace the scope whole. Channels matched to the guide automatically that the new scope leaves out lose it at once, with its programs from now on, and may be matched by another guide; a mapping chosen by hand stays. Turning a guide limited to some sources off lets the other guides that serve them match its channels. After either, the server asks for a refresh of the guide, when it is turned on, and of the guides that serve the channels left to them; that is best effort, and a guide with no refresh interval may need a refresh by hand.", http.StatusNotFound),
 		func(ctx context.Context, in *AdminTVGuideSourcePatchInput) (*AdminTVGuideSourceOutput, error) {
 			svc := reg.deps.AdminTVGuide
 			if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
@@ -192,7 +192,7 @@ func registerAdminTVGuideActions(reg *Registry) {
 	})
 
 	suggestions := reg.adminTVLiveOperation(reg.hasGuide, http.MethodGet, "/channels/{channel_id}/guide-suggestions", "listAdminTVGuideSuggestions",
-		"Offer a live channel the guide channels that could be its own, best first: the one its guide id names, then those with its very name, then those whose names resemble its name by the rules automatic matching uses, the closest first. Guide channels whose names only share a generic word with the channel's, carry another number, or are written in another script are not offered, nor any name of a guide channel the guide declared for unrelated channels. The guide channel the channel's guide id names comes last, as shared_guide_id, when automatic matching would not keep the channel on it. Only enabled guide sources that have been read are asked. The server keeps each guide's names in memory within one bound for all of them; a guide that does not fit is answered by its guide channel the guide id names alone, and partial says so. Nothing is mapped until one is picked with putAdminTVChannelGuide. A scheduled channel has no guide and answers 404.", http.StatusNotFound)
+		"Offer a live channel the guide channels that could be its own, best first: the one its guide id names, then those with its very name, then those whose names resemble its name by the rules automatic matching uses, the closest first. Guide channels whose names only share a generic word with the channel's, carry another number, or are written in another script are not offered, nor any name of a guide channel the guide declared for unrelated channels. The guide channel the channel's guide id names comes last, as shared_guide_id, when automatic matching would not keep the channel on it. Only enabled guide sources that have been read and whose scope holds the channel's source are asked. The server keeps each guide's names in memory within one bound for all of them; a guide that does not fit is answered by its guide channel the guide id names alone, and partial says so. Nothing is mapped until one is picked with putAdminTVChannelGuide. A scheduled channel has no guide and answers 404.", http.StatusNotFound)
 	Register(reg, suggestions, func(ctx context.Context, in *AdminTVGuideSuggestionsInput) (*AdminTVGuideSuggestionListOutput, error) {
 		svc := reg.deps.AdminTVGuide
 		suggested, err := svc.SuggestGuideChannels(ctx, in.ChannelID, min(max(in.Limit, 1), livetv.MaxGuideSuggestions))
@@ -208,7 +208,7 @@ func registerAdminTVGuideActions(reg *Registry) {
 	})
 
 	Register(reg, reg.adminTVLiveGuarded(reg.hasGuide, http.MethodPut, "/channels/{channel_id}/guide", "putAdminTVChannelGuide",
-		"Set a live channel's guide mapping: a guide channel chosen by hand, no guide at all, or back to automatic matching. If-Match takes the channel's validator. The change shows in the guide once the guide source has been read again: the server queues that refresh itself, at most once every five minutes a guide source, so it is usually a matter of minutes and never longer than the guide source's own schedule. A scheduled channel has no guide mapping and answers 422.", http.StatusNotFound),
+		"Set a live channel's guide mapping: a guide channel chosen by hand, no guide at all, or back to automatic matching. If-Match takes the channel's validator. The change shows in the guide once the guide source has been read again: the server queues that refresh itself, at most once every five minutes a guide source, so it is usually a matter of minutes and never longer than the guide source's own schedule. A scheduled channel has no guide mapping and answers 422, as does an override to a guide source whose scope leaves the channel's source out, unless the channel is an override to that guide source already.", http.StatusNotFound),
 		func(ctx context.Context, in *AdminTVChannelGuideInput) (*AdminTVSourceChannelOutput, error) {
 			svc := reg.deps.AdminTVGuide
 			lineup, p := reg.adminTV()

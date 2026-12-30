@@ -111577,6 +111577,162 @@
       "value": "\u200F\u202EHow often to reload this XMLTV guide.\u202C"
     }
   ],
+  "web.admin.tv.live.guide.scope.added": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EJust added\u202C"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.all": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAll sources\u202C"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.allHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMatches channels from every tuner and playlist, including ones you add later.\u202C"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.chosen": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E selected\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E selected\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.count": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E source\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E sources\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.find": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESearch sources\u202C"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.gone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDeleted source\u202C"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.legend": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESources this guide serves\u202C"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.noMatch": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo matching sources.\u202C"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.none": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis guide serves no source, so it matches no channels. The sources it was limited to were deleted. Select other sources or choose “All sources”.\u202C"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.noneShort": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EServes no source, so it matches no channels\u202C"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.required": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESelect at least one source.\u202C"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.some": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly these sources\u202C"
+    }
+  ],
+  "web.admin.tv.live.guide.scope.someHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMatches channels only from the sources you select. For those channels, this guide goes before guides that serve all sources.\u202C"
+    }
+  ],
   "web.admin.tv.live.held.again": [
     {
       "type": 0,
@@ -112077,6 +112233,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EAdd a guide source first.\u202C"
+    }
+  ],
+  "web.admin.tv.live.mapping.noServingGuide": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo enabled guide serves this source. Change which sources a guide serves, or add a guide.\u202C"
     }
   ],
   "web.admin.tv.live.mapping.noneFound": [

@@ -7024,7 +7024,7 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** Set a live channel's guide mapping: a guide channel chosen by hand, no guide at all, or back to automatic matching. If-Match takes the channel's validator. The change shows in the guide once the guide source has been read again: the server queues that refresh itself, at most once every five minutes a guide source, so it is usually a matter of minutes and never longer than the guide source's own schedule. A scheduled channel has no guide mapping and answers 422. */
+    /** Set a live channel's guide mapping: a guide channel chosen by hand, no guide at all, or back to automatic matching. If-Match takes the channel's validator. The change shows in the guide once the guide source has been read again: the server queues that refresh itself, at most once every five minutes a guide source, so it is usually a matter of minutes and never longer than the guide source's own schedule. A scheduled channel has no guide mapping and answers 422, as does an override to a guide source whose scope leaves the channel's source out, unless the channel is an override to that guide source already. */
     put: operations["putAdminTVChannelGuide"];
     post?: never;
     delete?: never;
@@ -7040,7 +7040,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Offer a live channel the guide channels that could be its own, best first: the one its guide id names, then those with its very name, then those whose names resemble its name by the rules automatic matching uses, the closest first. Guide channels whose names only share a generic word with the channel's, carry another number, or are written in another script are not offered, nor any name of a guide channel the guide declared for unrelated channels. The guide channel the channel's guide id names comes last, as shared_guide_id, when automatic matching would not keep the channel on it. Only enabled guide sources that have been read are asked. The server keeps each guide's names in memory within one bound for all of them; a guide that does not fit is answered by its guide channel the guide id names alone, and partial says so. Nothing is mapped until one is picked with putAdminTVChannelGuide. A scheduled channel has no guide and answers 404. */
+    /** Offer a live channel the guide channels that could be its own, best first: the one its guide id names, then those with its very name, then those whose names resemble its name by the rules automatic matching uses, the closest first. Guide channels whose names only share a generic word with the channel's, carry another number, or are written in another script are not offered, nor any name of a guide channel the guide declared for unrelated channels. The guide channel the channel's guide id names comes last, as shared_guide_id, when automatic matching would not keep the channel on it. Only enabled guide sources that have been read and whose scope holds the channel's source are asked. The server keeps each guide's names in memory within one bound for all of them; a guide that does not fit is answered by its guide channel the guide id names alone, and partial says so. Nothing is mapped until one is picked with putAdminTVChannelGuide. A scheduled channel has no guide and answers 404. */
     get: operations["listAdminTVGuideSuggestions"];
     put?: never;
     post?: never;
@@ -7304,7 +7304,7 @@ export interface paths {
     /** List the guide sources: guide documents an operator supplies for live channels. A server holds at most 10. */
     get: operations["listAdminTVGuideSources"];
     put?: never;
-    /** Add a guide source: an XMLTV document the server fetches from an address or reads from its TV import directory. It is created turned off; refresh it to read it. The address is stored encrypted and never returned. An eleventh answers 409. */
+    /** Add a guide source: an XMLTV document the server fetches from an address or reads from its TV import directory. It is created turned off; refresh it to read it. scope and source_ids limit it to the channels of the live sources they name; without them it is matched to every live source's. The address is stored encrypted and never returned. An eleventh answers 409. */
     post: operations["createAdminTVGuideSource"];
     delete?: never;
     options?: never;
@@ -7327,7 +7327,7 @@ export interface paths {
     delete: operations["deleteAdminTVGuideSource"];
     options?: never;
     head?: never;
-    /** Change a guide source; omitted members keep their values. url or file replaces the whole address, headers and allow_private with it, and takes effect at the next refresh; headers or allow_private without url or file answers 422, since the stored address cannot be read back to keep it. */
+    /** Change a guide source; omitted members keep their values. url or file replaces the whole address, headers and allow_private with it, and takes effect at the next refresh; headers or allow_private without url or file answers 422, since the stored address cannot be read back to keep it. scope and source_ids are sent together and replace the scope whole. Channels matched to the guide automatically that the new scope leaves out lose it at once, with its programs from now on, and may be matched by another guide; a mapping chosen by hand stays. Turning a guide limited to some sources off lets the other guides that serve them match its channels. After either, the server asks for a refresh of the guide, when it is turned on, and of the guides that serve the channels left to them; that is best effort, and a guide with no refresh interval may need a refresh by hand. */
     patch: operations["updateAdminTVGuideSource"];
     trace?: never;
   };
@@ -33478,6 +33478,13 @@ export interface components {
       /** Format: int64 */
       refresh_interval_seconds: number;
       /**
+       * @description all: the guide is matched to the channels of every live source. sources: to those of source_ids alone, and for them it goes before a guide whose scope is all. Servers that predate it omit this and source_ids; read an absent value as all
+       * @enum {string}
+       */
+      scope?: "all" | "sources";
+      /** @description The live sources the guide is limited to, in id order; empty, never null. Empty with scope all, and with scope sources once every one of them was deleted: the guide then matches no channel */
+      source_ids?: string[];
+      /**
        * @description A held refresh would remove most channels or programs, or replace future shows with an expired schedule. The held field gives the counts.
        * @enum {string}
        */
@@ -33516,6 +33523,13 @@ export interface components {
        * @description 0, or 900 to 604800; 43200 when a new source omits it
        */
       refresh_interval_seconds?: number;
+      /**
+       * @description The live sources whose channels the guide is matched to: every one (all, what a new guide source without it gets) or those of source_ids alone (sources)
+       * @enum {string}
+       */
+      scope?: "all" | "sources";
+      /** @description Sent with scope sources, and required there: at least one live source, each once. Replaces the list */
+      source_ids?: string[];
       /**
        * Format: uri
        * @description An http or https address the server fetches. Write-only: answers return only its scheme, host and port, as address_origin

@@ -193,6 +193,8 @@ type AdminTVGuideSource struct {
 	ETag                   string                  `json:"etag"`
 	Name                   string                  `json:"name"`
 	Enabled                bool                    `json:"enabled"`
+	Scope                  string                  `json:"scope" required:"false" enum:"all,sources" doc:"all: the guide is matched to the channels of every live source. sources: to those of source_ids alone, and for them it goes before a guide whose scope is all. Servers that predate it omit this and source_ids; read an absent value as all"`
+	SourceIDs              []ID                    `json:"source_ids" required:"false" doc:"The live sources the guide is limited to, in id order; empty, never null. Empty with scope all, and with scope sources once every one of them was deleted: the guide then matches no channel"`
 	ConfigPresent          bool                    `json:"config_present"`
 	AddressOrigin          string                  `json:"address_origin,omitempty" doc:"The scheme, host and port of the stored address, to tell which provider or device it is. The rest of the address, which can hold account details, is never returned. Absent for a file, and when no address is stored" example:"https://lists.example"`
 	AddressFile            string                  `json:"address_file,omitempty" doc:"The file the source is read from, by its path inside the server's TV import directory. Absent for a web address, and when no address is stored" example:"lists/home.m3u"`
@@ -228,6 +230,9 @@ type AdminTVGuideSourceBody struct {
 	Headers                map[string]string `json:"headers,omitempty" maxProperties:"16" doc:"Write-only"`
 	AllowPrivate           *bool             `json:"allow_private,omitempty"`
 	RefreshIntervalSeconds *int              `json:"refresh_interval_seconds,omitempty" minimum:"0" maximum:"604800" doc:"0, or 900 to 604800; 43200 when a new source omits it"`
+	// Scope and SourceIDs are one thing too: sent together, they replace it.
+	Scope     *string `json:"scope,omitempty" enum:"all,sources" doc:"The live sources whose channels the guide is matched to: every one (all, what a new guide source without it gets) or those of source_ids alone (sources)"`
+	SourceIDs *[]ID   `json:"source_ids,omitempty" maxItems:"1000" doc:"Sent with scope sources, and required there: at least one live source, each once. Replaces the list"`
 }
 
 // AdminTVGuideChannel is a channel as a guide document lists it.
@@ -508,10 +513,23 @@ func adminTVSourceOf(ctx context.Context, s livetv.Source) AdminTVSource {
 	}
 }
 
+// The values of a guide source's scope member.
+const (
+	adminTVGuideScopeAll     = "all"
+	adminTVGuideScopeSources = "sources"
+)
+
 func adminTVGuideSourceOf(ctx context.Context, s livetv.GuideSource) AdminTVGuideSource {
 	var held *AdminTVGuideSourceHeld
 	if h := s.Held; h != nil {
 		held = &AdminTVGuideSourceHeld{Channels: h.Channels, Programs: h.Programs, Since: NewInstant(h.Since)}
+	}
+	scope, sourceIDs := adminTVGuideScopeAll, make([]ID, 0, len(s.Scope.SourceIDs))
+	if s.Scope.Limited {
+		scope = adminTVGuideScopeSources
+	}
+	for _, id := range s.Scope.SourceIDs {
+		sourceIDs = append(sourceIDs, ID(id))
 	}
 	return AdminTVGuideSource{
 		Held: held,
@@ -520,7 +538,7 @@ func adminTVGuideSourceOf(ctx context.Context, s livetv.GuideSource) AdminTVGuid
 		LastRefreshAt: instantPtr(s.LastRefreshAt), ChannelCount: s.ChannelCount, ProgramCount: s.ProgramCount,
 		LastSuccessAt: instantPtr(s.LastSuccessAt), FailingSince: instantPtr(s.FailingSince), ConsecutiveFailures: s.Failures,
 		NextRetryAt: instantPtr(s.NextRetryAt(s.Status, s.Enabled && s.ConfigPresent, s.LastRefreshAt, s.RefreshInterval)), MissingFile: s.MissingFile,
-		ChannelsLost: s.ChannelsLost, ChannelsGained: s.ChannelsGained,
+		ChannelsLost: s.ChannelsLost, ChannelsGained: s.ChannelsGained, Scope: scope, SourceIDs: sourceIDs,
 		CreatedAt: NewInstant(s.CreatedAt), UpdatedAt: NewInstant(s.UpdatedAt),
 	}
 }
@@ -660,6 +678,14 @@ func (b AdminTVGuideSourceBody) edit() (livetv.GuideSourceEdit, *Problem) {
 	if b.URL != "" || b.File != "" {
 		edit.Config = &livetv.GuideSourceConfig{Location: b.location(), Headers: adminTVHeaders(b.Headers), AllowPrivate: b.AllowPrivate != nil && *b.AllowPrivate}
 	}
+	if b.Scope != nil {
+		edit.Scope = &livetv.GuideScope{Limited: *b.Scope == adminTVGuideScopeSources}
+		if b.SourceIDs != nil {
+			for _, id := range *b.SourceIDs {
+				edit.Scope.SourceIDs = append(edit.Scope.SourceIDs, string(id))
+			}
+		}
+	}
 	return edit, nil
 }
 
@@ -669,6 +695,12 @@ func (b AdminTVGuideSourceBody) problem(at string) *Problem {
 		return validationProblem(at+".file", codeInvalid, "send url or file, not both")
 	case b.URL == "" && b.File == "" && (len(b.Headers) > 0 || b.AllowPrivate != nil):
 		return validationProblem(at+".url", codeRequired, "headers and allow_private belong to an address: send them with url or file, which replaces the address whole")
+	case b.Scope == nil && b.SourceIDs != nil:
+		return validationProblem(at+".scope", codeRequired, "source_ids is sent with scope sources")
+	case b.Scope != nil && *b.Scope == adminTVGuideScopeSources && (b.SourceIDs == nil || len(*b.SourceIDs) == 0):
+		return validationProblem(at+".source_ids", codeRequired, "scope sources names at least one live source")
+	case b.Scope != nil && *b.Scope == adminTVGuideScopeAll && b.SourceIDs != nil && len(*b.SourceIDs) > 0:
+		return validationProblem(at+".source_ids", codeInvalid, "scope all takes no source_ids")
 	}
 	return nil
 }

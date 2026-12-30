@@ -54,6 +54,8 @@ export const guideSource = (over: Partial<AdminTvGuideSource> = {}): AdminTvGuid
   name: "Example guide",
   enabled: true,
   config_present: true,
+  scope: "all",
+  source_ids: [],
   refresh_interval_seconds: 43200,
   status: "ok",
   channel_count: 2,

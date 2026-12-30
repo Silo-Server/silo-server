@@ -111,7 +111,7 @@ func TestSourceWritesAreAuditedWithoutAnAddressDB(t *testing.T) {
 
 	allowed := map[string]bool{"kind": true, "name": true, "enabled": true, "stream_limit": true, "number_mode": true, "number_start": true,
 		"refresh_interval_seconds": true, "device_id": true, "enabled_channels": true, livetv.AuditFieldAddress: true,
-		"new_channels": true, "followed_groups": true, "remove_unlisted_after_days": true, "changes_heavily": true, "infer_program_kinds": true}
+		"new_channels": true, "followed_groups": true, "remove_unlisted_after_days": true, "changes_heavily": true, "scope": true, "source_ids": true, "infer_program_kinds": true}
 	for _, action := range []string{auditmutation.ActionTVSourceCreated, auditmutation.ActionTVSourceUpdated, auditmutation.ActionTVSourceDeleted,
 		auditmutation.ActionTVGuideSourceCreated, auditmutation.ActionTVGuideSourceUpdated, auditmutation.ActionTVGuideSourceDeleted} {
 		for _, target := range []struct{ kind, id string }{{auditmutation.TargetTVSource, sourceID}, {auditmutation.TargetTVGuideSource, guideID}} {

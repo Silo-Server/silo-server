@@ -1,6 +1,7 @@
 package epg
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -37,7 +38,8 @@ const (
 // secret.RowAAD of their table, column and row.
 //
 // Locks, in the one order every write takes them so no two writes wait on
-// each other in a circle: a guide source's row, then a channel's row.
+// each other in a circle: the live sources a scope names, a guide source's
+// row, then a channel's row.
 type Store struct {
 	pool   *pgxpool.Pool
 	cipher *secret.Cipher
@@ -67,7 +69,11 @@ const (
 const sourceColumns = `id, name, enabled, config_ciphertext <> '', config_generation, published_generation,
 	refresh_interval_seconds, status, status_code, last_refresh_at, channel_count, program_count, revision, created_at, updated_at,
 	held_channels, held_programs, held_since, channels_generation, last_success_at, failing_since, consecutive_failures,
-	early_refresh_at, listings_until, early_idle_at, channels_lost, channels_gained`
+	early_refresh_at, listings_until, early_idle_at, channels_lost, channels_gained, scope = 'sources', ` + scopeSourcesColumn
+
+// scopeSourcesColumn is GuideScope.SourceIDs of a row of tv_epg_sources, in
+// the order livetv.GuideScope.Checked gives them.
+const scopeSourcesColumn = `ARRAY(SELECT l.source_id FROM tv_epg_source_scope l WHERE l.epg_source_id = tv_epg_sources.id ORDER BY l.source_id COLLATE "C")`
 
 func scanSource(row pgx.CollectableRow) (livetv.GuideSource, error) {
 	var (
@@ -80,7 +86,8 @@ func scanSource(row pgx.CollectableRow) (livetv.GuideSource, error) {
 	err := row.Scan(&s.ID, &s.Name, &s.Enabled, &s.ConfigPresent, &s.ConfigGeneration, &s.PublishedGeneration,
 		&interval, &status, &s.StatusCode, &s.LastRefreshAt, &s.ChannelCount, &s.ProgramCount, &s.Revision, &s.CreatedAt, &s.UpdatedAt,
 		&held.Channels, &held.Programs, &heldSince, &s.ChannelsGeneration, &s.LastSuccessAt, &s.FailingSince, &s.Failures,
-		&s.EarlyRefreshAt, &s.ListingsUntil, &s.EarlyIdleAt, &s.ChannelsLost, &s.ChannelsGained)
+		&s.EarlyRefreshAt, &s.ListingsUntil, &s.EarlyIdleAt, &s.ChannelsLost, &s.ChannelsGained,
+		&s.Scope.Limited, &s.Scope.SourceIDs)
 	s.RefreshInterval, s.Status = time.Duration(interval)*time.Second, livetv.SourceStatus(status)
 	if s.Status == livetv.SourceHeld && heldSince != nil {
 		held.Since = *heldSince
@@ -145,7 +152,7 @@ func (s *Store) CreateGuideSource(ctx context.Context, edit livetv.GuideSourceEd
 	if edit.Name == nil {
 		return livetv.GuideSource{}, &livetv.FieldError{Field: fieldName, Detail: "a guide source needs a name"}
 	}
-	if err := validateEdit(edit); err != nil {
+	if err := validateEdit(&edit); err != nil {
 		return livetv.GuideSource{}, err
 	}
 	id, err := uuid.NewV7()
@@ -164,6 +171,9 @@ func (s *Store) CreateGuideSource(ctx context.Context, edit livetv.GuideSourceEd
 			return err
 		}
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('tv-guide-sources', 0))`); err != nil {
+			return err
+		}
+		if err := lockScope(ctx, tx, edit.Scope); err != nil {
 			return err
 		}
 		var count int
@@ -192,6 +202,12 @@ func (s *Store) CreateGuideSource(ctx context.Context, edit livetv.GuideSourceEd
 		if created, err = pgx.CollectExactlyOneRow(rows, scanSource); err != nil {
 			return err
 		}
+		if edit.Scope != nil {
+			if err := writeScope(ctx, tx, created.ID, *edit.Scope); err != nil {
+				return err
+			}
+			created.Scope = *edit.Scope
+		}
 		audit, err = livetv.RecordGuideSource(ctx, tx, nil, &created)
 		return err
 	})
@@ -212,15 +228,26 @@ func publishAudit(ctx context.Context, entry *auditmutation.Entry) {
 }
 
 func (s *Store) UpdateGuideSource(ctx context.Context, id string, revision int64, edit livetv.GuideSourceEdit) (livetv.GuideSource, error) {
-	if err := validateEdit(edit); err != nil {
-		return livetv.GuideSource{}, err
+	updated, _, err := s.UpdateGuideSourceScope(ctx, id, revision, edit)
+	return updated, err
+}
+
+// UpdateGuideSourceScope is UpdateGuideSource that also answers what the edit
+// changed for the channels and the other guide sources.
+func (s *Store) UpdateGuideSourceScope(ctx context.Context, id string, revision int64, edit livetv.GuideSourceEdit) (livetv.GuideSource, ScopeChange, error) {
+	if err := validateEdit(&edit); err != nil {
+		return livetv.GuideSource{}, ScopeChange{}, err
 	}
 	var (
 		updated livetv.GuideSource
+		change  ScopeChange
 		audit   *auditmutation.Entry
 	)
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := auditmutation.LockActors(ctx, tx); err != nil {
+			return err
+		}
+		if err := lockScope(ctx, tx, edit.Scope); err != nil {
 			return err
 		}
 		current, err := getSource(ctx, tx, id, "FOR UPDATE")
@@ -229,6 +256,15 @@ func (s *Store) UpdateGuideSource(ctx context.Context, id string, revision int64
 		}
 		if current.Revision != revision {
 			return livetv.ErrStale
+		}
+		if edit.Scope != nil {
+			if change, err = s.changeScope(ctx, tx, id, current.Scope, *edit.Scope); err != nil {
+				return err
+			}
+		}
+		if after := cmp.Or(edit.Scope, &current.Scope); current.Enabled && edit.Enabled != nil && !*edit.Enabled && after.Limited {
+			// Off, it goes first for none, and others may take what it has.
+			change.Freed = compact(slices.Concat(change.Freed, after.SourceIDs))
 		}
 		name, enabled, interval := current.Name, current.Enabled, current.RefreshInterval
 		if edit.Name != nil {
@@ -267,11 +303,11 @@ func (s *Store) UpdateGuideSource(ctx context.Context, id string, revision int64
 		return err
 	})
 	if err != nil {
-		return livetv.GuideSource{}, storeError(err)
+		return livetv.GuideSource{}, ScopeChange{}, storeError(err)
 	}
 	publishAudit(ctx, audit)
 	s.describeAddress(ctx, &updated)
-	return updated, nil
+	return updated, change, nil
 }
 
 // DeleteGuideSourceChannels deletes a guide source and its programs, and
@@ -528,21 +564,12 @@ func (s *Store) scanMappable(row pgx.CollectableRow) (livetv.MappableChannel, er
 		misses      guideMisses
 	)
 	err := row.Scan(&c.ID, &c.SourceID, &c.Absent, &c.GuideID, &c.Name, &c.Enabled, &c.Current.GuideSourceID, &c.Current.ChannelKey, &match, &placeholder,
-		&misses.count, &misses.since, &c.TakenFrom)
+		&misses.count, &misses.since, &misses.last, &c.TakenFrom)
 	c.Current.Match, c.Current.Placeholder = livetv.GuideMatch(match), time.Duration(placeholder)*time.Second
 	c.LastMiss = livetv.GuideMissesOver(misses.count+1, misses.since, s.now())
+	c.GivenUp = livetv.GuideMissesOver(misses.count, misses.since, misses.last)
 	c.Kept = misses.count > 0 && (c.Current.Match == livetv.GuideMatchID || c.Current.Match == livetv.GuideMatchName)
 	return c, err
-}
-
-func (s *Store) Mappable(ctx context.Context) ([]livetv.MappableChannel, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+mappingColumns+` FROM tv_channels`+missesJoin+` WHERE `+liveChannels+` ORDER BY id`,
-		s.now().Add(-livetv.SharedIDAbsentFor))
-	if err != nil {
-		return nil, storeError(err)
-	}
-	channels, err := pgx.CollectRows(rows, s.scanMappable)
-	return channels, storeError(err)
 }
 
 // GuideSourcesFor lists the enabled guide sources whose next refresh
@@ -551,21 +578,23 @@ func (s *Store) Mappable(ctx context.Context) ([]livetv.MappableChannel, error) 
 // a channel no guide maps, every one that has not published its current
 // address (never read, its refreshes failed, or the address changed since),
 // and, when the channel has a guide id, every one whose last document
-// listed that id (as MatchGuide reads it, in any case).
+// listed that id (as MatchGuide reads it, in any case). A limited guide source
+// counts for the channels of its live sources alone.
 //
 // When a whole source comes on, it may have imported new channels while
-// off, when imports ask for no guide refresh. Give all enabled guides a
-// chance to match those channels by name. An individual switch needs no
-// such pass, since guides also match channels that are off.
+// off, when imports ask for no guide refresh. Give every enabled guide that
+// serves it a chance to match those channels by name. An individual switch
+// needs no such pass, since guides also match channels that are off.
 func (s *Store) GuideSourcesFor(ctx context.Context, channelIDs []string, wholeSource bool) ([]string, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT DISTINCT COALESCE(guide_source_id, ''), guide_match = 'none',
+		SELECT DISTINCT source_id, COALESCE(guide_source_id, ''), guide_match = 'none',
 			CASE WHEN guide_match = 'none' AND NOT $2 THEN guide_id ELSE '' END
 		FROM tv_channels WHERE id = ANY($1) AND `+shownChannels+` AND guide_match NOT IN ('off', 'shared_id')`, channelIDs, wholeSource)
 	if err != nil {
 		return nil, storeError(err)
 	}
 	type turned struct {
+		Live      string
 		Source    string
 		Unmatched bool
 		GuideID   string
@@ -574,29 +603,37 @@ func (s *Store) GuideSourcesFor(ctx context.Context, channelIDs []string, wholeS
 	if err != nil {
 		return nil, storeError(err)
 	}
-	var mapped, keys, folded []string
-	unmatched := false
+	var mapped, unmatched, keys, folded, keyLive []string
 	for _, c := range found {
 		if c.Source != "" {
 			mapped = append(mapped, c.Source)
 		}
-		unmatched = unmatched || c.Unmatched
+		if c.Unmatched && !slices.Contains(unmatched, c.Live) {
+			unmatched = append(unmatched, c.Live)
+		}
 		if key := livetv.BoundKey(strings.TrimSpace(c.GuideID)); key != "" {
 			keys = append(keys, key)
 			folded = append(folded, strings.ToLower(key))
+			keyLive = append(keyLive, c.Live)
 		}
 	}
-	if len(mapped) == 0 && !unmatched {
+	if len(mapped) == 0 && len(unmatched) == 0 {
 		return nil, nil
 	}
 	rows, err = s.pool.Query(ctx, `
 		SELECT id FROM tv_epg_sources s
+		CROSS JOIN LATERAL (SELECT ARRAY(SELECT l.source_id FROM tv_epg_source_scope l WHERE l.epg_source_id = s.id) AS live OFFSET 0) scoped
+		CROSS JOIN LATERAL (SELECT
+			CASE WHEN s.scope = 'all' THEN $2::text[] ELSE ARRAY(SELECT k.key FROM unnest($2::text[], $6::text[]) k (key, live) WHERE k.live = ANY(scoped.live)) END AS keys,
+			CASE WHEN s.scope = 'all' THEN $3::text[] ELSE ARRAY(SELECT k.key FROM unnest($3::text[], $6::text[]) k (key, live) WHERE k.live = ANY(scoped.live)) END AS folded
+			OFFSET 0) asked
 		WHERE enabled AND (id = ANY($1)
-			OR ($4 AND ($5 OR published_generation = 0 OR published_generation < config_generation))
-			OR (cardinality($2::text[]) > 0 AND EXISTS (
+			OR (cardinality($4::text[]) > 0 AND (s.scope = 'all' OR scoped.live && $4)
+				AND ($5 OR published_generation = 0 OR published_generation < config_generation))
+			OR (cardinality(asked.keys) > 0 AND EXISTS (
 				SELECT 1 FROM tv_epg_source_channels c
-				WHERE c.epg_source_id = s.id AND (c.channel_key = ANY($2) OR lower(c.channel_key) = ANY($3)))))
-		ORDER BY id`, mapped, keys, folded, unmatched, wholeSource)
+				WHERE c.epg_source_id = s.id AND (c.channel_key = ANY(asked.keys) OR lower(c.channel_key) = ANY(asked.folded)))))
+		ORDER BY id`, mapped, keys, folded, unmatched, wholeSource, keyLive)
 	if err != nil {
 		return nil, storeError(err)
 	}
@@ -625,17 +662,19 @@ func (s *Store) LiveSourcesOf(ctx context.Context, channelIDs []string) ([]strin
 	return ids, storeError(err)
 }
 
-// SetMappings is SetMappingsFrom for a caller that did not read the mappings
-// it replaces: it takes no channel that another guide
-// source holds, and so cannot set a mapped channel back to none either,
-// since it cannot tell which source asks. A refresh uses SetMappingsFrom.
+// SetMappings stores mappings for a caller that did not read the ones it
+// replaces: it takes no channel that another guide source holds, and so cannot
+// set a mapped channel back to none either, since it cannot tell which source
+// asks. It read no scopes either: a limited guide source among those it maps to
+// is refused. A refresh uses SetMatched.
 func (s *Store) SetMappings(ctx context.Context, mappings map[string]livetv.GuideMapping) error {
-	return s.SetMappingsFrom(ctx, nil, mappings)
+	_, err := s.writeMappings(ctx, nil, nil, mappings)
+	return err
 }
 
-// SetMappingsFrom stores the mappings MatchGuide gave from the lineup a
-// refresh read (from, by channel id), under the rule that keeps one guide
-// source a channel:
+// writeMappings stores the mappings MatchGuide gave from the lineup a refresh
+// read (from, by channel id, and the scopes read with it), under the rule that
+// keeps one guide source a channel:
 //
 //   - an administrator's choice (override, off) is never written over;
 //   - a channel is written only if it still has the mapping the refresh
@@ -643,14 +682,18 @@ func (s *Store) SetMappings(ctx context.Context, mappings map[string]livetv.Guid
 //     was reading its document keeps that mapping, and this refresh
 //     publishes nothing to it;
 //   - with no from (SetMappings), a channel another source holds is not
-//     taken.
+//     taken;
+//   - nothing is written when a guide source it maps to or takes a channel
+//     from has another scope than the one read (livetv.ErrStale).
 //
 // It writes only a channel whose mapping differs, and refers to no guide
 // source that is gone. It writes mappingChunk channels a transaction, in id
 // order, so that the first refresh of a guide over a lineup of tens of
 // thousands of channels holds none of them for long; each channel is
-// decided by the rule above whichever transaction writes it.
-func (s *Store) SetMappingsFrom(ctx context.Context, from, mappings map[string]livetv.GuideMapping) error {
+// decided by the rules above whichever transaction writes it. It reports how
+// many channels were left as another writer had made them.
+func (s *Store) writeMappings(ctx context.Context, from map[string]livetv.GuideMapping, scopes livetv.GuideScopes,
+	mappings map[string]livetv.GuideMapping) (lost int, err error) {
 	ids := make([]string, 0, len(mappings))
 	for id := range mappings {
 		ids = append(ids, id)
@@ -661,18 +704,20 @@ func (s *Store) SetMappingsFrom(ctx context.Context, from, mappings map[string]l
 		for _, id := range chunk {
 			part[id] = mappings[id]
 		}
-		if err := s.setMappingsFrom(ctx, from, part); err != nil {
-			return err
+		left, err := s.writeMappingChunk(ctx, from, scopes, part)
+		if err != nil {
+			return lost, err
 		}
+		lost += left
 	}
-	return nil
+	return lost, nil
 }
 
-// mappingChunk is how many channels one transaction of SetMappingsFrom
-// writes.
+// mappingChunk is how many channels one transaction of writeMappings writes.
 const mappingChunk = 2000
 
-func (s *Store) setMappingsFrom(ctx context.Context, from, mappings map[string]livetv.GuideMapping) error {
+func (s *Store) writeMappingChunk(ctx context.Context, from map[string]livetv.GuideMapping, scopes livetv.GuideScopes,
+	mappings map[string]livetv.GuideMapping) (lost int, err error) {
 	var ids, sources, keys, matches, fromSources, fromKeys, fromMatches []string
 	var checked []bool
 	for id, m := range mappings {
@@ -697,14 +742,16 @@ func (s *Store) setMappingsFrom(ctx context.Context, from, mappings map[string]l
 		checked = append(checked, read)
 	}
 	if len(ids) == 0 {
-		return nil
+		return 0, nil
 	}
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// The guide sources first, as every write takes them: a source
-		// deleted meanwhile is found gone here and not referred to.
+		// deleted meanwhile is found gone here and not referred to. Those a
+		// channel is taken from too: whether it may be depends on the scopes
+		// of both, which an edit changes under the row's lock.
 		live := map[string]bool{}
 		rows, err := tx.Query(ctx, `
-			SELECT id FROM tv_epg_sources WHERE id = ANY($1) ORDER BY id FOR KEY SHARE`, compact(sources))
+			SELECT id FROM tv_epg_sources WHERE id = ANY($1) ORDER BY id FOR KEY SHARE`, compact(slices.Concat(sources, fromSources)))
 		if err != nil {
 			return err
 		}
@@ -714,6 +761,14 @@ func (s *Store) setMappingsFrom(ctx context.Context, from, mappings map[string]l
 		}
 		for _, id := range found {
 			live[id] = true
+		}
+		// Read once they are locked, so an edit waited for is seen.
+		now, err := readScopes(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if scopesMoved(scopes, now, found) {
+			return livetv.ErrStale
 		}
 		for i := range sources {
 			if sources[i] != "" && !live[sources[i]] {
@@ -727,7 +782,7 @@ func (s *Store) setMappingsFrom(ctx context.Context, from, mappings map[string]l
 		if _, err := tx.Exec(ctx, `SELECT 1 FROM tv_channels WHERE id = ANY($1) ORDER BY id FOR NO KEY UPDATE`, ids); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `
+		tag, err := tx.Exec(ctx, `
 			UPDATE tv_channels c SET guide_source_id = NULLIF(m.source, ''), guide_channel_key = m.key, guide_match = m.match,
 				revision = c.revision + 1, updated_at = now()
 			FROM (SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::bool[])
@@ -738,9 +793,10 @@ func (s *Store) setMappingsFrom(ctx context.Context, from, mappings map[string]l
 				THEN (COALESCE(c.guide_source_id, ''), c.guide_channel_key, c.guide_match) = (m.from_source, m.from_key, m.from_match)
 				ELSE c.guide_source_id IS NULL OR c.guide_source_id = NULLIF(m.source, '') END`,
 			ids, sources, keys, matches, fromSources, fromKeys, fromMatches, checked)
+		lost = len(ids) - int(tag.RowsAffected())
 		return err
 	})
-	return storeError(err)
+	return lost, storeError(err)
 }
 
 func compact(values []string) []string {
@@ -790,6 +846,17 @@ func (s *Store) SetChannelMapping(ctx context.Context, channelID string, channel
 			return &livetv.FieldError{Field: "match", Detail: "a scheduled channel has no guide mapping"}
 		case current.Revision != channelRevision:
 			return livetv.ErrStale
+		}
+		if g := current.Guide; mapping.Match == livetv.GuideMatchOverride && (g.Match != livetv.GuideMatchOverride || g.GuideSourceID != mapping.GuideSourceID) {
+			// A pick made before the scope left the channel out stays, and
+			// its guide channel can still be corrected.
+			serves, err := scopeServes(ctx, tx, mapping.GuideSourceID, current.SourceID)
+			if err != nil {
+				return err
+			}
+			if !serves {
+				return livetv.ScopeRefusesPick()
+			}
 		}
 		placeholder := current.Guide.Placeholder
 		if mapping.Placeholder >= 0 {
@@ -864,7 +931,15 @@ func (s *Store) sourceChannel(ctx context.Context, db querier, id, lock string) 
 	return pgx.CollectExactlyOneRow(rows, channelrow.Scan(s.Now()))
 }
 
-func validateEdit(edit livetv.GuideSourceEdit) error {
+// validateEdit checks an edit, and puts its scope as it is stored.
+func validateEdit(edit *livetv.GuideSourceEdit) error {
+	if edit.Scope != nil {
+		scope, err := edit.Scope.Checked()
+		if err != nil {
+			return err
+		}
+		edit.Scope = &scope
+	}
 	if edit.Name != nil {
 		name := strings.TrimSpace(*edit.Name)
 		if name == "" || utf8.RuneCountInString(name) > maxNameRunes || !utf8.ValidString(name) || strings.ContainsRune(name, 0) {

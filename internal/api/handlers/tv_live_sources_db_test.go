@@ -365,10 +365,11 @@ type guideStub struct {
 	livetv.GuideAdmin
 	mu        sync.Mutex
 	refreshes int
+	scope     livetv.GuideScope
 }
 
 func (g *guideStub) ListGuideSources(context.Context) ([]livetv.GuideSource, error) {
-	return []livetv.GuideSource{{ID: "guide-1", Enabled: true}}, nil
+	return []livetv.GuideSource{{ID: "guide-1", Enabled: true, Scope: g.scope}}, nil
 }
 
 func (g *guideStub) GetGuideSource(context.Context, string) (livetv.GuideSource, error) {
@@ -390,7 +391,8 @@ func (g *guideStub) count() int {
 
 // A refresh that added a channel, or brought an absent one back, asks the
 // guide to read its documents again; one that only
-// updated or found nothing new does not.
+// updated or found nothing new does not. A guide limited to other live sources
+// is asked only for a channel an administrator gave it.
 func TestARefreshThatAddsChannelsAsksForTheGuideDB(t *testing.T) {
 	f := newLiveSourcesFixture(t)
 	guide := &guideStub{}
@@ -413,13 +415,34 @@ func TestARefreshThatAddsChannelsAsksForTheGuideDB(t *testing.T) {
 		t.Errorf("a refresh that found nothing new asked a guide refresh")
 	}
 	one := f.adapter.Channels
-	f.adapter.Channels = one[1:]
-	f.refresh(src.ID)
-	now = now.Add(livetv.GuideRequestFloor + time.Minute)
-	f.adapter.Channels = one
-	f.refresh(src.ID)
+	leaveAndReturn := func() {
+		f.adapter.Channels = one[1:]
+		f.refresh(src.ID)
+		now = now.Add(livetv.GuideRequestFloor + time.Minute)
+		f.adapter.Channels = one
+		f.refresh(src.ID)
+	}
+	leaveAndReturn()
 	if guide.count() != 2 {
 		t.Errorf("a refresh that brought a channel back: %d guide refreshes, want 2", guide.count())
+	}
+	guide.scope = livetv.GuideScope{Limited: true, SourceIDs: []string{off.ID}}
+	leaveAndReturn()
+	if guide.count() != 2 {
+		t.Errorf("a channel that came back asked a guide limited to another source")
+	}
+	ctx := context.Background()
+	if _, err := f.pool.Exec(ctx, `INSERT INTO tv_epg_sources (id, name) VALUES ('guide-1', $1)`, f.prefix+"guide"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM tv_epg_sources WHERE id = 'guide-1'`) })
+	if _, err := f.pool.Exec(ctx, `UPDATE tv_channels SET enabled = true, guide_match = 'override', guide_source_id = 'guide-1', guide_channel_key = 'one'
+		WHERE source_id = $1 AND source_channel_id = 'id:1'`, src.ID); err != nil {
+		t.Fatal(err)
+	}
+	leaveAndReturn()
+	if guide.count() != 3 {
+		t.Errorf("a channel that came back with that guide chosen by hand: %d guide refreshes, want 3", guide.count())
 	}
 }
 
