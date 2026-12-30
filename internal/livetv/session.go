@@ -20,6 +20,9 @@ const (
 	// StartAnswer bounds how long a start request waits for its channel. A
 	// channel that takes longer is answered as starting, and goes on.
 	StartAnswer = 2500 * time.Millisecond
+	// MaxSettleWait bounds how long a read of a session that is starting waits
+	// for it (Sessions.Settled).
+	MaxSettleWait = 10 * time.Second
 	// PausedExpiry is how long a session with no rewind window may stay
 	// paused. One with a window may stay paused as long as the window.
 	PausedExpiry = 30 * time.Minute
@@ -293,6 +296,10 @@ type Session struct {
 	// Delay is where its player starts, kept for the session's life: a
 	// player's hold-back may not change.
 	Delay StartDelay
+	// Quick is a session whose player takes parts of segments, and was begun as
+	// soon as there was one (QuickRendition). InParts is one that was given them:
+	// a channel packaged elsewhere has none, nor has one passed on as H.265.
+	Quick, InParts bool
 	// Stalls is what its player last said of its picture; nil from one that
 	// does not count.
 	Stalls *Stalls
@@ -476,6 +483,10 @@ type AccountLimits interface {
 type Sessions interface {
 	Start(ctx context.Context, req StartRequest) (Session, error)
 	Get(ctx context.Context, viewer Viewer, id string) (Session, error)
+	// Settled is Get once the session's start has come to something, or after
+	// wait, MaxSettleWait at most: a player that was told its session is
+	// starting then learns of it at once, and need not ask again and again.
+	Settled(ctx context.Context, viewer Viewer, id string, wait time.Duration) (Session, error)
 	// Heartbeat extends the session and answers its current state. A
 	// session that ended answers ErrSessionEnded once, with its reason
 	// readable through Get until the record expires.

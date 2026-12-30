@@ -107,13 +107,12 @@ func TestRealFFmpegUnevenKeyframesKeepTheirEpoch(t *testing.T) {
 					done = true
 				case <-time.After(50 * time.Millisecond):
 				}
-				if epoch := r.Epoch(); epoch > 0 {
+				epoch := r.Epoch()
+				if target, ok := servedTarget(t, r, epoch); ok {
 					if firstSegment == 0 {
 						firstSegment = time.Since(began)
 					}
-					if target, ok := servedTarget(t, r, epoch); ok {
-						targets[epoch] = target
-					}
+					targets[epoch] = target
 				}
 			}
 			// What FFmpeg still holds of the stream's end is not waited for.
@@ -221,8 +220,7 @@ const holeMax = float64(pcrJumpMax) / pcrHz
 // rebases the clock itself (a transcode's jump back, or far ahead), a new
 // run where it would not, audio in every segment either way. A jump ahead under
 // a second is not one (the clock of some streams moves that far between
-// samples): FFmpeg plays it through. A copy starts a new run there all the same,
-// for the pictures that are missing.
+// samples): FFmpeg plays it through, and a copy goes on with its picture standing still.
 func TestRealFFmpegTranscodeRidesThroughASplice(t *testing.T) {
 	ffmpeg, ffprobe := requireFFmpeg(t)
 	for _, plan := range []struct {
@@ -275,6 +273,9 @@ func TestRealFFmpegTranscodeRidesThroughASplice(t *testing.T) {
 				run, segments := tc.run, map[int64]int{1: 10, 2: 4}[tc.run]
 				if plan.copy {
 					run, segments = 2, 1
+					if tc.name == "0.6 s ahead" {
+						run, segments = 1, 7 // the pictures that are missing are mended
+					}
 				}
 				waitSegments(t, r, run, segments)
 				// The stream kept its shape: its playlist goes on either way. A
