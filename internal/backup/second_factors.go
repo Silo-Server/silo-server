@@ -44,9 +44,9 @@ type SettledSecondFactors struct {
 	// Off names the accounts that use it in the backup and not on the live
 	// server, which keeps it off.
 	Off []string
-	// Unreadable names the accounts restored with it on and without a
-	// factor: this server's key does not open the backup's authenticator
-	// app, or the backup has none. They are refused until it is reset.
+	// Unreadable names the accounts restored with it on and without an
+	// authenticator app: this server's key does not open the backup's, or
+	// the backup has none. They need an unused recovery code or a reset.
 	Unreadable []string
 }
 
@@ -214,9 +214,9 @@ func carryLiveSecondFactors(ctx context.Context, tx pgx.Tx, live liveSecondFacto
 }
 
 // checkRestoredSecondFactors goes over the accounts that keep the backup's
-// state. One whose authenticator app cipher cannot open, or that has none,
-// stays enrolled and loses its factors, so its password opens nothing and no
-// code is asked for that could never be checked.
+// state. One whose authenticator app cipher cannot open loses the app, so no
+// code is asked for that could never be checked. It stays enrolled and keeps
+// its recovery codes, used ones as used, so its password alone opens nothing.
 func checkRestoredSecondFactors(ctx context.Context, tx pgx.Tx, cipher *secret.Cipher, out *SettledSecondFactors) error {
 	rows, err := tx.Query(ctx, `SELECT u.id, `+describeSecondFactorAccount+`, f.id, coalesce(f.totp_secret, '')
 		FROM auth_second_factor_accounts a JOIN users u ON u.id = a.user_id
@@ -243,10 +243,8 @@ func checkRestoredSecondFactors(ctx context.Context, tx pgx.Tx, cipher *secret.C
 		}
 		unreadable, out.Unreadable = append(unreadable, a.UserID), append(out.Unreadable, a.Name)
 	}
-	for _, table := range []string{tableSecondFactors, tableRecoveryCodes} {
-		if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE user_id = ANY($1)`, unreadable); err != nil {
-			return fmt.Errorf("%s: %w", table, err)
-		}
+	if _, err := tx.Exec(ctx, `DELETE FROM auth_second_factors WHERE user_id = ANY($1)`, unreadable); err != nil {
+		return fmt.Errorf("%s: %w", tableSecondFactors, err)
 	}
 	return nil
 }
@@ -269,7 +267,8 @@ func carrySecondFactors(ctx context.Context, loader DatabaseLoader, dbURL, liveU
 	}
 	if len(done.Unreadable) > 0 {
 		_, _ = fmt.Fprintf(out, "%s two-step sign-in, but the backup has no authenticator app for them that this SECRET_KEY can read. "+
-			"They cannot sign in with a password until an administrator resets their two-step sign-in, or you run `%s -user <name or email>`: %s.\n",
+			"They can sign in with their password and a recovery code they have not used, and then set up a new app. "+
+			"Without such a code, an administrator has to reset their two-step sign-in, or you run `%s -user <name or email>`: %s.\n",
 			counted(len(done.Unreadable), "account uses", "accounts use"), auth.SecondFactorResetCommand, strings.Join(done.Unreadable, ", "))
 	}
 	return nil

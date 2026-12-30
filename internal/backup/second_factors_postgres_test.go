@@ -22,8 +22,10 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/backup/backuptest"
+	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/secret"
 	"github.com/Silo-Server/silo-server/internal/serveridentity"
+	"github.com/Silo-Server/silo-server/migrations"
 )
 
 // personApp is a person's authenticator app and recovery codes.
@@ -134,11 +136,55 @@ func (s signInServer) wantWrong(t *testing.T, username string, method auth.Secon
 	}
 }
 
-// wantClosed: the account is enrolled and has no factor to answer with.
+// wantClosed: the account is enrolled and has no factor to answer with, and
+// the refusal says so.
 func (s signInServer) wantClosed(t *testing.T, username string) {
 	t.Helper()
-	if challenge, err := s.password(t, username); challenge != "" || !errors.Is(err, auth.ErrSecondFactorUnsupported) {
-		t.Errorf("%s: password sign-in = challenge %q, %v; want %v", username, challenge, err, auth.ErrSecondFactorUnsupported)
+	if challenge, err := s.password(t, username); challenge != "" || !errors.Is(err, auth.ErrSecondFactorUnavailable) {
+		t.Errorf("%s: password sign-in = challenge %q, %v; want %v", username, challenge, err, auth.ErrSecondFactorUnavailable)
+	}
+}
+
+// wantRecovery: the account came back without its authenticator app. Its
+// password asks for a recovery code, the used first one stays used, and the
+// second signs in and sets up a new app.
+func (s signInServer) wantRecovery(t *testing.T, username string, app personApp) {
+	t.Helper()
+	methods := func() []auth.SecondFactorMethod {
+		t.Helper()
+		_, _, err := s.svc.LoginWithSecondFactor(t.Context(), "", username, "password-"+username, "browser", "")
+		required, ok := errors.AsType[*auth.SecondFactorRequiredError](err)
+		if !ok {
+			t.Fatalf("%s: password sign-in = %v, want a challenge", username, err)
+		}
+		return required.Methods
+	}
+	if got := methods(); !slices.Equal(got, []auth.SecondFactorMethod{auth.SecondFactorRecoveryCode}) {
+		t.Errorf("%s: methods = %v, want recovery codes only", username, got)
+	}
+	s.wantWrong(t, username, auth.SecondFactorRecoveryCode, app.codes[0])
+	challenge, err := s.password(t, username)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pair, user, err := s.factors.CompleteSignIn(t.Context(), auth.SecondFactorSignIn{Challenge: challenge, Answer: auth.SecondFactorAnswer{Method: auth.SecondFactorRecoveryCode, Code: app.codes[1]}})
+	if err != nil {
+		t.Fatalf("%s: unused recovery code = %v, want signed in", username, err)
+	}
+	claims := &auth.Claims{UserID: user.ID, SessionID: pair.SessionID, TokenType: auth.TokenTypeAccess}
+	setup, err := s.factors.BeginTOTP(t.Context(), auth.SecondFactorChange{Claims: claims, Password: "password-" + username})
+	if err != nil {
+		t.Fatalf("%s: setting up a new app = %v", username, err)
+	}
+	key, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(setup.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.factors.ConfirmTOTP(t.Context(), claims, auth.ActingProfile{}, auth.TOTPConfirmation{EnrollmentID: setup.ID, Code: personApp{key: key}.code()}); err != nil {
+		t.Fatalf("%s: confirming the new app = %v", username, err)
+	}
+	if got := methods(); !slices.Equal(got, []auth.SecondFactorMethod{auth.SecondFactorTOTP}) {
+		t.Errorf("%s: methods after the new app = %v, want the app only", username, got)
 	}
 }
 
@@ -187,7 +233,7 @@ func TestRestoreKeepsLiveTwoStepDB(t *testing.T) {
 				if challenge, err := newSignInServer(pool, cipher).password(t, "used"); err != nil || challenge == "" {
 					t.Fatalf("open challenge = %q, %v", challenge, err)
 				}
-				dbExec(t, pool, `INSERT INTO auth_second_factor_attempts (user_id, lane, window_started_at, failures) VALUES ($1, 'code', now(), 10)`, ids["used"])
+				dbExec(t, pool, `INSERT INTO auth_second_factor_attempts (user_id, lane, origin, window_started_at, failures) VALUES ($1, 'code', 'other', now(), 10)`, ids["used"])
 			})
 			src := server.backup(t)
 			now := map[string]personApp{}
@@ -236,8 +282,9 @@ func TestRestoreKeepsLiveTwoStepDB(t *testing.T) {
 }
 
 // TestRestoreBringsBackTwoStepDB: an account the live server does not have
-// gets the backup's two-step sign-in. One whose app this server cannot read,
-// or that lost its factors, stays closed and is named. Another person who
+// gets the backup's two-step sign-in. One whose app this server cannot read
+// keeps its recovery codes, one that lost all its factors stays closed, and
+// both are named. Another person who
 // holds an account's id on the live server changes nothing for it.
 func TestRestoreBringsBackTwoStepDB(t *testing.T) {
 	t.Parallel()
@@ -246,7 +293,8 @@ func TestRestoreBringsBackTwoStepDB(t *testing.T) {
 		cipher *secret.Cipher
 		src    *Source
 		ids    map[string]int
-		app    personApp
+		// app and sealed have used their first recovery code.
+		app, sealed personApp
 	}
 	seed := func(t *testing.T) backedUp {
 		t.Helper()
@@ -257,7 +305,10 @@ func TestRestoreBringsBackTwoStepDB(t *testing.T) {
 				b.ids[name] = createAccount(t, pool, name)
 			}
 			b.app = setUpTwoStep(t, pool, b.cipher, b.ids["kept"])
-			setUpTwoStep(t, pool, testCipher(t, "another"), b.ids["sealed"])
+			b.sealed = setUpTwoStep(t, pool, testCipher(t, "another"), b.ids["sealed"])
+			signIn := newSignInServer(pool, b.cipher)
+			signIn.wantAccepted(t, "kept", auth.SecondFactorRecoveryCode, b.app.codes[0])
+			signIn.wantAccepted(t, "sealed", auth.SecondFactorRecoveryCode, b.sealed.codes[0])
 			setUpTwoStep(t, pool, b.cipher, b.ids["lost"])
 			dbExec(t, pool, `DELETE FROM auth_second_factors WHERE user_id = $1`, b.ids["lost"])
 			dbExec(t, pool, `DELETE FROM auth_recovery_codes WHERE user_id = $1`, b.ids["lost"])
@@ -265,19 +316,26 @@ func TestRestoreBringsBackTwoStepDB(t *testing.T) {
 		b.src = b.server.backup(t)
 		return b
 	}
-	check := func(t *testing.T, b backedUp, pool *pgxpool.Pool, cipher *secret.Cipher, out string, closed ...string) {
+	check := func(t *testing.T, b backedUp, pool *pgxpool.Pool, cipher *secret.Cipher, out string, keptReadable bool) {
 		t.Helper()
 		signIn := newSignInServer(pool, cipher)
-		if !slices.Contains(closed, "kept") {
-			signIn.wantAccepted(t, "kept", auth.SecondFactorTOTP, b.app.code())
-			signIn.wantAccepted(t, "kept", auth.SecondFactorRecoveryCode, b.app.codes[0])
-		}
 		var names []string
-		for _, name := range closed {
-			signIn.wantClosed(t, name)
-			names = append(names, fmt.Sprintf("%s (account %d)", name, b.ids[name]))
+		if keptReadable {
+			signIn.wantAccepted(t, "kept", auth.SecondFactorTOTP, b.app.code())
+			signIn.wantWrong(t, "kept", auth.SecondFactorRecoveryCode, b.app.codes[0])
+			signIn.wantAccepted(t, "kept", auth.SecondFactorRecoveryCode, b.app.codes[1])
+		} else {
+			signIn.wantRecovery(t, "kept", b.app)
+			names = append(names, "kept")
+		}
+		signIn.wantRecovery(t, "sealed", b.sealed)
+		signIn.wantClosed(t, "lost")
+		names = append(names, "sealed", "lost")
+		for i, name := range names {
+			names[i] = fmt.Sprintf("%s (account %d)", name, b.ids[name])
 		}
 		wantOutput(t, out, strings.Join(names, ", "))
+		wantOutput(t, out, "a recovery code they have not used")
 		for _, id := range b.ids {
 			wantTrigger(t, pool, id)
 		}
@@ -309,7 +367,7 @@ func TestRestoreBringsBackTwoStepDB(t *testing.T) {
 		})
 		out := b.server.restore(t, b.src)
 		b.server.with(t, func(pool *pgxpool.Pool) {
-			check(t, b, pool, b.cipher, out, "sealed", "lost")
+			check(t, b, pool, b.cipher, out, true)
 			newSignInServer(pool, b.cipher).wantWrong(t, "kept", auth.SecondFactorTOTP, other.code())
 		})
 	})
@@ -318,7 +376,7 @@ func TestRestoreBringsBackTwoStepDB(t *testing.T) {
 		b := seed(t)
 		server, validate := onto(t, b)
 		out := server.restoreWith(t, b.src, validate)
-		server.with(t, func(pool *pgxpool.Pool) { check(t, b, pool, b.cipher, out, "sealed", "lost") })
+		server.with(t, func(pool *pgxpool.Pool) { check(t, b, pool, b.cipher, out, true) })
 	})
 	t.Run("fresh server with another key", func(t *testing.T) {
 		t.Parallel()
@@ -326,7 +384,7 @@ func TestRestoreBringsBackTwoStepDB(t *testing.T) {
 		server, validate := onto(t, b)
 		server.cipher = testCipher(t, "new")
 		out := server.restoreWith(t, b.src, validate)
-		server.with(t, func(pool *pgxpool.Pool) { check(t, b, pool, server.cipher, out, "kept", "sealed", "lost") })
+		server.with(t, func(pool *pgxpool.Pool) { check(t, b, pool, server.cipher, out, false) })
 	})
 	t.Run("separate database", func(t *testing.T) {
 		t.Parallel()
@@ -343,7 +401,7 @@ func TestRestoreBringsBackTwoStepDB(t *testing.T) {
 		}); err != nil {
 			t.Fatalf("separate restore: %v\n%s", err, out.String())
 		}
-		check(t, b, openPool(t, into), b.cipher, out.String(), "sealed", "lost")
+		check(t, b, openPool(t, into), b.cipher, out.String(), true)
 	})
 }
 
@@ -368,6 +426,9 @@ func twoStepColumns(t *testing.T, pool *pgxpool.Pool) []string {
 	return out
 }
 
+// twoStepMigration is the add_second_factor_sign_in migration.
+const twoStepMigration int64 = 20261230180138
+
 // TestRestoreKeepsTwoStepOnOlderBackupDB: a backup taken before Silo had
 // two-step sign-in does not turn it off for an account that uses it now. The
 // restored database then migrates as any other, to the same tables.
@@ -381,14 +442,9 @@ func TestRestoreKeepsTwoStepOnOlderBackupDB(t *testing.T) {
 	server.with(t, func(pool *pgxpool.Pool) {
 		want = twoStepColumns(t, pool)
 		id = createAccount(t, pool, "person")
-		dbExec(t, pool, `DROP TRIGGER auth_sessions_require_second_factor ON auth_sessions`)
-		dbExec(t, pool, `DROP FUNCTION auth_sessions_require_second_factor()`)
-		dbExec(t, pool, `ALTER TABLE auth_sessions DROP COLUMN second_factor_at, DROP COLUMN sign_in_evidence`)
-		dbExec(t, pool, `DROP TABLE auth_second_factor_attempts, auth_sign_in_challenges, auth_recovery_codes, auth_second_factors, auth_second_factor_accounts`)
-		dbExec(t, pool, `DROP TABLE auth_app_sign_ins`)
-		dbExec(t, pool, `ALTER TABLE oauth_completions DROP CONSTRAINT oauth_completions_proof_check, DROP COLUMN source_session_id,
-			DROP COLUMN second_factor_at, DROP COLUMN second_factor_generation, DROP COLUMN password_mark, DROP COLUMN sign_in_evidence`)
-		dbExec(t, pool, `DELETE FROM goose_db_version WHERE version_id = $1`, int64(20261230180138))
+		if err := database.MigrateDownTo(t.Context(), pool, migrations.FS, "sql", twoStepMigration-1); err != nil {
+			t.Fatal(err)
+		}
 	})
 	src := server.backup(t)
 	server.migrate(t)
@@ -406,8 +462,9 @@ func TestRestoreKeepsTwoStepOnOlderBackupDB(t *testing.T) {
 }
 
 // TestUserRestoreTwoStepDB: an account a restore set brings back under a new
-// id keeps its authenticator app and its unused recovery codes; one whose app
-// this server cannot read stays closed, and its report item says so. An
+// id keeps its authenticator app and its recovery codes, used ones as used; one
+// whose app this server cannot read keeps the codes alone, and its report item
+// says so. An
 // account that is still here keeps its own two-step sign-in.
 func TestUserRestoreTwoStepDB(t *testing.T) {
 	t.Parallel()
@@ -421,9 +478,10 @@ func TestUserRestoreTwoStepDB(t *testing.T) {
 		testProfile(t, f.pool, ids[name], "p-"+name, name, true, "")
 	}
 	apps["gone"] = setUpTwoStep(t, f.pool, cipher, ids["gone"])
-	setUpTwoStep(t, f.pool, testCipher(t, "another"), ids["sealed"])
+	apps["sealed"] = setUpTwoStep(t, f.pool, testCipher(t, "another"), ids["sealed"])
 	signIn := newSignInServer(f.pool, cipher)
 	signIn.wantAccepted(t, "gone", auth.SecondFactorRecoveryCode, apps["gone"].codes[0])
+	signIn.wantAccepted(t, "sealed", auth.SecondFactorRecoveryCode, apps["sealed"].codes[0])
 	source, err := backupUnderLock(t, f.svc, KindManual)
 	if err != nil {
 		t.Fatal(err)
@@ -455,9 +513,9 @@ func TestUserRestoreTwoStepDB(t *testing.T) {
 	signIn.wantAccepted(t, "gone", auth.SecondFactorTOTP, apps["gone"].code())
 	signIn.wantWrong(t, "gone", auth.SecondFactorRecoveryCode, apps["gone"].codes[0])
 	signIn.wantAccepted(t, "gone", auth.SecondFactorRecoveryCode, apps["gone"].codes[1])
-	signIn.wantClosed(t, "sealed")
-	if notes := strings.Join(restored["sealed"].Notes, " "); !strings.Contains(notes, "two-step sign-in") {
-		t.Errorf("the report of the closed account does not say why: %q", notes)
+	signIn.wantRecovery(t, "sealed", apps["sealed"])
+	if notes := strings.Join(restored["sealed"].Notes, " "); !strings.Contains(notes, "a recovery code it has not used") {
+		t.Errorf("the report of the account without its app does not say how to sign in: %q", notes)
 	}
 	if len(restored["gone"].Notes) != 0 {
 		t.Errorf("notes of the account that signs in = %q, want none", restored["gone"].Notes)

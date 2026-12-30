@@ -188,12 +188,12 @@ func (a *applier) applyAccount(ctx context.Context, tx pgx.Tx, sel UserSelection
 			item.Notes = append(item.Notes, "A password or PIN in the backup used a format or cost this server does not accept; it was replaced, so set a new one.")
 		}
 		if factors := doc.Account.SecondFactor; factors != nil {
-			usable, err := auth.RestoreSecondFactorsInTx(ctx, tx, a.s.opts.Cipher, plan.localID, factors.restored())
+			appUsable, err := auth.RestoreSecondFactorsInTx(ctx, tx, a.s.opts.Cipher, plan.localID, factors.restored())
 			if err != nil {
 				return applied{}, err
 			}
-			if !usable {
-				item.Notes = append(item.Notes, "The account uses two-step sign-in, but the backup has no authenticator app for it that this server can read. It cannot sign in with its password until an administrator resets its two-step sign-in.")
+			if !appUsable {
+				item.Notes = append(item.Notes, "The account uses two-step sign-in, but the backup has no authenticator app for it that this server can read. It can sign in with its password and a recovery code it has not used, and then set up a new app. Without such a code, an administrator has to reset its two-step sign-in.")
 			}
 		}
 	}

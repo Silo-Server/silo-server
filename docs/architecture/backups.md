@@ -1574,8 +1574,9 @@ A new account that used two-step sign-in in the backup uses it here too
 (`second_factor`, `auth.RestoreSecondFactorsInTx`). Its authenticator app and
 recovery codes come back, used codes included, in rows of their own, so the
 app's secret is sealed again. If this server's key cannot read the app, or
-the backup has none, no factor is stored. The account stays enrolled and
-closed to passwords until an administrator resets its two-step sign-in, and
+the backup has none, only the recovery codes are stored. The account stays
+enrolled: its password works only with an unused recovery code, until the
+person sets up a new app or an administrator resets its two-step sign-in, and
 the report item says so. An account that is already here keeps its own.
 
 After an account's item or a profile import commits, the restore tells the
@@ -2535,9 +2536,11 @@ neither list.
   deleted since, a fresh server, a separate restore, and an account whose id
   another person holds on the live server. If this server's `SECRET_KEY`
   cannot open the authenticator app, or the backup has none, the account
-  stays enrolled and loses its factors and recovery codes. Its password then
-  opens nothing until an administrator or `silo auth second-factor reset`
-  resets it, and the command names each such account.
+  stays enrolled without an app and keeps its recovery codes, used ones as
+  used. Its password alone opens nothing: the person signs in with an unused
+  recovery code and sets up a new app. Without such a code an administrator or
+  `silo auth second-factor reset` has to reset it. The command names each such
+  account.
 
 Two rules differ from the credential carry. Authority plays no part: an
 account whose role changed since the backup keeps its live factors, because

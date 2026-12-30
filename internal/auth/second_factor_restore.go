@@ -59,33 +59,29 @@ func SecondFactorSecretReadable(cipher *secret.Cipher, factorID uuid.UUID, seale
 // RestoreSecondFactorsInTx turns two-step sign-in on for userID, an account
 // the caller's transaction created, with the backup's factors. They get rows
 // of their own, so the secret is sealed again. When cipher cannot open the
-// authenticator, or the backup has none, it stores no factor and returns
-// false: the account stays enrolled, so its password opens nothing until its
-// two-step sign-in is reset.
-func RestoreSecondFactorsInTx(ctx context.Context, tx pgx.Tx, cipher *secret.Cipher, userID int, in RestoredSecondFactors) (usable bool, err error) {
+// authenticator, or the backup has none, it stores no app and returns false:
+// the account stays enrolled, so its password also needs one of the recovery
+// codes it has not used, or a reset of its two-step sign-in.
+func RestoreSecondFactorsInTx(ctx context.Context, tx pgx.Tx, cipher *secret.Cipher, userID int, in RestoredSecondFactors) (appUsable bool, err error) {
 	var plain string
 	if in.App != nil {
-		plain, usable = openSecondFactorSecret(cipher, in.App.ID, in.App.Secret)
-	}
-	if !usable {
-		in.CodesCreatedAt = nil
+		plain, appUsable = openSecondFactorSecret(cipher, in.App.ID, in.App.Secret)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO auth_second_factor_accounts (user_id, enrolled, recovery_codes_created_at) VALUES ($1, true, $2)`,
 		userID, in.CodesCreatedAt); err != nil {
 		return false, fmt.Errorf("restoring two-step sign-in: %w", err)
 	}
-	if !usable {
-		return false, nil
-	}
-	id := uuid.New()
-	sealed, err := cipher.Encrypt(plain, totpSecretAAD(id))
-	if err != nil {
-		return false, fmt.Errorf("sealing the restored authenticator: %w", err)
-	}
-	if _, err := tx.Exec(ctx, `INSERT INTO auth_second_factors (id, user_id, kind, totp_secret, totp_last_step, created_at, confirmed_at, last_used_at)
-		VALUES ($1, $2, 'totp', $3, $4, $5, $6, $7)`,
-		id, userID, sealed, in.App.LastStep, in.App.CreatedAt, in.App.ConfirmedAt, in.App.LastUsedAt); err != nil {
-		return false, fmt.Errorf("restoring the authenticator: %w", err)
+	if appUsable {
+		id := uuid.New()
+		sealed, err := cipher.Encrypt(plain, totpSecretAAD(id))
+		if err != nil {
+			return false, fmt.Errorf("sealing the restored authenticator: %w", err)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO auth_second_factors (id, user_id, kind, totp_secret, totp_last_step, created_at, confirmed_at, last_used_at)
+			VALUES ($1, $2, 'totp', $3, $4, $5, $6, $7)`,
+			id, userID, sealed, in.App.LastStep, in.App.CreatedAt, in.App.ConfirmedAt, in.App.LastUsedAt); err != nil {
+			return false, fmt.Errorf("restoring the authenticator: %w", err)
+		}
 	}
 	for _, code := range in.RecoveryCodes {
 		if _, err := tx.Exec(ctx, `INSERT INTO auth_recovery_codes (id, user_id, code_hash, created_at, used_at) VALUES ($1, $2, $3, $4, $5)`,
@@ -93,5 +89,5 @@ func RestoreSecondFactorsInTx(ctx context.Context, tx pgx.Tx, cipher *secret.Cip
 			return false, fmt.Errorf("restoring recovery codes: %w", err)
 		}
 	}
-	return true, nil
+	return appUsable, nil
 }
