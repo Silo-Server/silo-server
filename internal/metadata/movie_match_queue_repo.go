@@ -430,9 +430,10 @@ func (r *MovieMatchQueueRepository) Release(ctx context.Context, jobs []models.M
 	if len(jobs) == 0 {
 		return nil
 	}
-	folderIDs, fileIDs := make([]int, len(jobs)), make([]string, len(jobs))
+	fileIDs := make([]int, len(jobs))
 	for i, job := range jobs {
-		folderIDs[i], fileIDs[i] = job.File.MediaFolderID, strconv.Itoa(job.File.ID)
+		fileIDs[i] = job.File.ID
 	}
-	return r.releaseRows(ctx, jobs[0].LeaseToken, folderIDs, fileIDs)
+	_, err := r.releaseRows(ctx, jobs[0].LeaseToken, `media_file_id = ANY($2)`, fileIDs)
+	return err
 }

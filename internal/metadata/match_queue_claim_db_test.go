@@ -98,6 +98,7 @@ func TestMatchClaimReadsOnlyWhatItLeasesDB(t *testing.T) {
 			}{{root, limit}, {fmt.Sprintf("%s/Title %d", root, backlog-1), 1}} {
 				before := rowsRead()
 				got, err := queue.claim(folderID, scope.path)
+				read := rowsRead() - before
 				if err != nil {
 					t.Fatalf("claim: %v", err)
 				}
@@ -105,14 +106,14 @@ func TestMatchClaimReadsOnlyWhatItLeasesDB(t *testing.T) {
 					t.Fatalf("claimed %d titles, want %d", got, scope.want)
 				}
 				var leased int
-				if err := shared.QueryRow(ctx, `SELECT count(*) FROM `+queue.table+` WHERE media_folder_id = $1 AND lease_token <> ''`, folderID).Scan(&leased); err != nil || leased != 0 {
+				if err := pool.QueryRow(ctx, `SELECT count(*) FROM `+queue.table+` WHERE media_folder_id = $1 AND lease_token <> ''`, folderID).Scan(&leased); err != nil || leased != 0 {
 					t.Fatalf("%d titles still leased after giving them up: %v", leased, err)
 				}
 				// One show's claim still checks each queued root against its scope.
 				if scope.want == 1 && queue.folderType == "series" {
 					continue
 				}
-				if read := rowsRead() - before; read > 20*limit {
+				if read > 20*limit {
 					t.Errorf("claiming and giving up %d of %d titles read %d rows", scope.want, backlog, read)
 				}
 			}

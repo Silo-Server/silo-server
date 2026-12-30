@@ -415,5 +415,6 @@ func (r *SeriesRootMatchQueueRepository) Release(ctx context.Context, jobs []mod
 	for i, job := range jobs {
 		folderIDs[i], roots[i] = job.MediaFolderID, job.ObservedRootPath
 	}
-	return r.releaseRows(ctx, jobs[0].LeaseToken, folderIDs, roots)
+	_, err := r.releaseRows(ctx, jobs[0].LeaseToken, `media_folder_id = ANY($2) AND observed_root_path = ANY($3)`, folderIDs, roots)
+	return err
 }
