@@ -15,8 +15,6 @@ const (
 	scanStatisticsMinRows  = 200
 	// The scan waits for its last refresh, so slow storage must not hold it up.
 	scanStatisticsTimeout = 30 * time.Second
-	// Reading a table's size waits for a session that has it locked exclusively.
-	scanStatisticsReadTimeout = 5 * time.Second
 )
 
 // importTables are the tables scanning and matching fill and then look up or
@@ -84,17 +82,20 @@ func (r *FileRepository) RefreshStatistics(ctx context.Context, folderID int, st
 //
 // The size includes rows that sessions have yet to report, so the last burst of
 // a pass counts. The rows cover space freed by updates, which an import can fill
-// without the table growing. A table another session is vacuuming or analyzing
-// is skipped.
+// without the table growing. A table another session is vacuuming, analyzing or
+// has locked exclusively is skipped.
 func (r *FileRepository) analyzeGrownTables(ctx context.Context) error {
-	readCtx, cancel := context.WithTimeout(ctx, scanStatisticsReadTimeout)
-	defer cancel()
 	var tables string
-	if err := r.pool.QueryRow(readCtx, `
+	if err := r.pool.QueryRow(ctx, `
 		SELECT coalesce(string_agg(name, ', ' ORDER BY size), '')
 		FROM unnest($1::text[]) name
 		JOIN pg_class ON oid = name::regclass
-		CROSS JOIN LATERAL pg_relation_size(oid) size
+		CROSS JOIN LATERAL (
+			-- Reading the size of a table waits for an exclusive lock on it.
+			SELECT CASE WHEN oid NOT IN (
+				SELECT relation FROM pg_locks WHERE mode = 'AccessExclusiveLock' AND relation IS NOT NULL
+			) THEN pg_relation_size(oid) END AS size
+		) AS unlocked
 		WHERE size >= $2
 			AND (size >= 2 * relpages::bigint * current_setting('block_size')::bigint
 				OR pg_stat_get_live_tuples(oid) >= greatest(2 * reltuples, $3))

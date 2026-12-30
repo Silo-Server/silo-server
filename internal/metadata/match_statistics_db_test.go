@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -89,6 +90,23 @@ func TestMatchingRefreshesStatisticsDB(t *testing.T) {
 	exec(`SELECT pg_stat_force_next_flush()`)
 	if counted := countedAfterMatching(); counted < 20500 {
 		t.Errorf("Postgres counts %.0f titles after refilling freed space, want 20500", counted)
+	}
+
+	// A table someone has locked exclusively doesn't hold up the others.
+	locker, err := pgx.ConnectConfig(ctx, config.ConnConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := locker.Exec(ctx, `BEGIN; LOCK TABLE seasons IN ACCESS EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	addTitles(41000)
+	exec(`SELECT pg_stat_force_next_flush()`)
+	if counted := countedAfterMatching(); counted < 40000 {
+		t.Errorf("Postgres counts %.0f titles while seasons is locked, want about 41000", counted)
+	}
+	if err := locker.Close(ctx); err != nil {
+		t.Fatal(err)
 	}
 
 	// A queue fills and drains all the time and stays small. Analyzing it for
