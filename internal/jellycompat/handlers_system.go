@@ -103,7 +103,7 @@ func (h *SystemHandler) HandleEndpoint(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, endpointInfoResponse{
 		IsLocal:     inNetwork,
 		IsInNetwork: inNetwork,
-		Address:     h.cfg().JellyfinCompat.PublicURL,
+		Address:     h.publicURL(),
 	})
 }
 
@@ -121,9 +121,13 @@ func (h *SystemHandler) HandlePing(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, compatProductName)
 }
 
+func (h *SystemHandler) publicURL() string {
+	return addressForApps(h.cfg().JellyfinCompat.PublicURL)
+}
+
 func (h *SystemHandler) systemInfo() publicSystemInfoResponse {
 	return publicSystemInfoResponse{
-		LocalAddress:           h.cfg().JellyfinCompat.PublicURL,
+		LocalAddress:           h.publicURL(),
 		ServerName:             h.cfg().JellyfinCompat.ServerName,
 		Version:                h.cfg().JellyfinCompat.EmulatedServerVersion,
 		ProductName:            compatProductName,

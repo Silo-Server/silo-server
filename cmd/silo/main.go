@@ -1174,6 +1174,10 @@ func main() {
 		}
 		runCredentialBackfills(ctx, pool, dataCipher, settingsRepo)
 		convertLegacyAIProviders(ctx, settingsRepo)
+		if err := keepPublicURL(ctx, settingsRepo); err != nil {
+			log.Fatalf("%v", err)
+		}
+
 	}
 	settings, err := settingsRepo.GetAll(ctx)
 	if err != nil {

@@ -15,3 +15,6 @@ func (f *fakeAdminSettingsInspection) InspectAdminSettings(_ context.Context, ef
 func (f *fakeAdminSettingsInspection) InspectAdminSensitiveSettings(context.Context) (handlers.AdminSensitiveSettingsStatus, error) {
 	panic("unused")
 }
+func (f *fakeAdminSettingsInspection) InspectAdminPublicURL(context.Context, *string) (handlers.AdminPublicURLStatus, error) {
+	panic("unused")
+}

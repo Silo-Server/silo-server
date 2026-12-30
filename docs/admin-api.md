@@ -3749,6 +3749,9 @@ The server validates the guard and applies the complete patch under the shared s
 transaction. Disabling compatibility forces `web_enabled` off. `web_dir` remains
 managed: an empty value resolves to the managed path under the supplied or stored
 installation root; arbitrary active directories are rejected before any write.
+`public_url` follows the rules for `jellyfin_compat.public_url` in
+[public URL](admin-settings-api.md#public-url): an address nobody can open is
+`422 validation_failed` and nothing in the patch is stored.
 
 After commit, settings notifications and restart markers retain their existing
 behavior. The response uses the existing desired/active compatibility status

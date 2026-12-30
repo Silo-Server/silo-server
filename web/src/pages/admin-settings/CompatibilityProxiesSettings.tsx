@@ -20,7 +20,12 @@ import {
   useRemoveJellyfinCompatWeb,
   useUpdateJellyfinCompatSettings,
 } from "@/hooks/queries/admin/settings";
-import { hasPinnedJellyfinWebInstalled } from "@/lib/jellyfinCompat";
+import {
+  hasPinnedJellyfinWebInstalled,
+  isInvalidAddress,
+  isServerOnlyAddress,
+  suggestJellyfinAddress,
+} from "@/lib/jellyfinCompat";
 import { useT, type MessageKey, type Translate } from "@/i18n";
 import { useRestartKeys } from "@/hooks/useRestartKeys";
 import { useSettingsForm } from "@/hooks/useSettingsForm";
@@ -105,29 +110,6 @@ function formatTimestamp(t: Translate, value?: string): string {
 function formatOperationPhase(t: Translate, value?: string): string {
   if (!value) return t("web.admin.settings.compatibilityProxies.operation.working");
   return statusLabel(value);
-}
-
-/**
- * Whether an address points back at the server itself (127.0.0.0/8,
- * localhost, ::1). Silo hands this address to Jellyfin apps, and from any
- * other device a loopback address is that device, not the server.
- */
-function isLoopbackAddress(raw: string): boolean {
-  const trimmed = raw.trim();
-  if (!trimmed) return false;
-  let hostname: string;
-  try {
-    hostname = new URL(trimmed.includes("://") ? trimmed : `http://${trimmed}`).hostname;
-  } catch {
-    return false;
-  }
-  hostname = hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  return (
-    hostname === "localhost" ||
-    hostname.endsWith(".localhost") ||
-    hostname === "::1" ||
-    /^127(\.\d{1,3}){3}$/.test(hostname)
-  );
 }
 
 /** Marks a feature that ships outside the 1.0 support promise. */
@@ -239,6 +221,15 @@ export default function CompatibilityProxiesSettings() {
   const installedWebAssetsPresent = Boolean(status?.installed_version);
   const pinnedJellyfinWebInstalled = hasPinnedJellyfinWebInstalled(status);
   const publicURL = form.getValue("jellyfin_compat.public_url");
+  // A half-typed address isn't one yet, and the server refuses to save an
+  // invalid one, so only a saved one is called invalid.
+  const addressInvalid = !isDirty("jellyfin_compat.public_url") && isInvalidAddress(publicURL);
+  const addressWarning =
+    jellyfinEnabledChecked && (addressInvalid || isServerOnlyAddress(publicURL));
+  const suggestedAddress =
+    addressWarning && !form.envVar("jellyfin_compat.public_url")
+      ? suggestJellyfinAddress(form.getPersistedValue("server.public_url"), status?.listen)
+      : undefined;
   const serverID = form.getValue("jellyfin_compat.server_id");
 
   const setJellyfinAPIEnabled = (value: string) => {
@@ -275,10 +266,28 @@ export default function CompatibilityProxiesSettings() {
             value={publicURL}
             onChange={(v) => form.setValue("jellyfin_compat.public_url", v)}
             status={
-              jellyfinEnabledChecked && isLoopbackAddress(publicURL) ? (
-                <SettingFieldStatus tone="warn">
-                  {t("web.admin.settings.compatibilityProxies.jellyfin.loopbackWarning")}
-                </SettingFieldStatus>
+              addressWarning ? (
+                <>
+                  <SettingFieldStatus tone="warn">
+                    {addressInvalid
+                      ? t("web.admin.tv.live.address.malformed")
+                      : t("web.admin.settings.compatibilityProxies.jellyfin.loopbackWarning")}
+                  </SettingFieldStatus>
+                  {suggestedAddress ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={form.isSaving}
+                      className="mt-2"
+                      onClick={() => form.setValue("jellyfin_compat.public_url", suggestedAddress)}
+                    >
+                      {t("web.admin.settings.compatibilityProxies.jellyfin.useAddress", {
+                        address: suggestedAddress,
+                      })}
+                    </Button>
+                  ) : null}
+                </>
               ) : undefined
             }
             restartRequired={restartKeys.has("jellyfin_compat.public_url")}

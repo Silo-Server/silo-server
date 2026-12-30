@@ -5,20 +5,42 @@ import (
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/branding"
+	"github.com/Silo-Server/silo-server/internal/publicurl"
 )
 
-// AccountLinkBase is the externally reachable origin that account emails
-// (invitations, password resets) build their links on: the server.public_url
-// setting, else fallback. Empty when neither is set; such links cannot be made.
-func AccountLinkBase(ctx context.Context, settings SettingReader, fallback string) string {
-	if settings != nil {
-		if base, err := settings.Get(ctx, "server.public_url"); err == nil {
-			if base = strings.TrimRight(strings.TrimSpace(base), "/"); base != "" {
-				return base
-			}
+// Settings that decide the address links use. internal/config names the same
+// keys, but importing it here would be a cycle.
+const (
+	keyPublicURL                 = "server.public_url"
+	keyPublicURLPrivateConfirmed = "server.public_url_private_confirmed"
+	keyPublicURLPrivateKept      = "server.public_url_private_kept"
+)
+
+// AccountLinkBase is the origin that emails and account links (invitations,
+// password resets, sign-in links) are built on: the server.public_url
+// setting as it is now. Empty, so no link can be made, when it is not set, when
+// only the server itself can open the address, and while a home network or VPN
+// address waits for an administrator to confirm it.
+func AccountLinkBase(ctx context.Context, settings SettingReader) string {
+	read := func(key string) string {
+		if settings == nil {
+			return ""
 		}
+		value, err := settings.Get(ctx, key)
+		if err != nil {
+			return ""
+		}
+		return publicurl.Canonical(value)
 	}
-	return strings.TrimRight(fallback, "/")
+	base := read(keyPublicURL)
+	var approval publicurl.Approval
+	if publicurl.Classify(base) == publicurl.ReachPrivate {
+		approval = publicurl.Approval{Confirmed: read(keyPublicURLPrivateConfirmed), Kept: read(keyPublicURLPrivateKept)}
+	}
+	if !approval.LinksAllowed(base) {
+		return ""
+	}
+	return base
 }
 
 // AccountLink is the address of the web screen at path that redeems a

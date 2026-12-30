@@ -55,7 +55,13 @@ func jellyfinCompatSettingUpdates(req AdminJellyfinCompatSettingsPatch, settings
 			updates["jellyfin_compat.enabled"] = "false"
 		}
 	}
-	setOptionalString(updates, "jellyfin_compat.public_url", req.PublicURL)
+	if req.PublicURL != nil {
+		normalized, err := config.NormalizeAdminSetting(config.JellyfinCompatPublicURLSettingKey, *req.PublicURL)
+		if err != nil {
+			return nil, (&APIError{Status: http.StatusBadRequest, Code: "bad_request", Message: err.Error(), Field: "public_url"}).WithCause(err)
+		}
+		updates[config.JellyfinCompatPublicURLSettingKey] = normalized
+	}
 	setOptionalString(updates, "jellyfin_compat.server_name", req.ServerName)
 	setOptionalString(updates, "jellyfin_compat.emulated_server_version", req.EmulatedServerVersion)
 	if req.WebEnabled != nil {

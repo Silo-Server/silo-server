@@ -489,7 +489,8 @@ default), an account holder can request a reset link from the sign-in page. Clie
 read `GET /capabilities/password-reset`, a public server-wide capability document,
 and offer the request only when `state` is `available`. The state is `disabled`
 while the setting is off, and `not_configured` while the server lacks a configured
-mail server or `server.public_url`.
+mail server or a `server.public_url` that
+[links can use](admin-settings-api.md#public-url).
 
 `POST /password-resets` with `{ "login": "..." }` names the account by username or
 email address, the same way sign-in does. Every accepted request returns `202` with

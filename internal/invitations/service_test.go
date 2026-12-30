@@ -3,6 +3,7 @@ package invitations
 import (
 	"context"
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -218,12 +219,13 @@ type fakeSettings map[string]string
 func (f fakeSettings) Get(_ context.Context, key string) (string, error) { return f[key], nil }
 
 func newTestService(repo *fakeRepo, users *fakeUsers, accounts *fakeAccounts, sessions *fakeSessions, sender *fakeMail, settings fakeSettings) *Service {
+	live := fakeSettings{"server.public_url": "https://silo.example.com"}
+	maps.Copy(live, settings)
 	return &Service{
 		repo: repo, users: users, accounts: accounts, sessions: sessions,
-		mail: sender, settings: settings,
-		publicURL: "https://silo.example.com",
-		ttl:       DefaultTTL,
-		now:       time.Now,
+		mail: sender, settings: live,
+		ttl: DefaultTTL,
+		now: time.Now,
 	}
 }
 

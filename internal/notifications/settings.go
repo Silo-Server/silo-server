@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/mail"
 )
 
 // SettingReader reads live server settings. Satisfied by
@@ -301,10 +303,17 @@ func (s *Settings) EmailDigestHour(ctx context.Context) int {
 	return s.intSetting(ctx, SettingEmailDigestHour, defaultDigestHour, 0, 23)
 }
 
-// EmailExternalURL is the canonical externally reachable base URL of this
-// server, used for deep links inside notification emails.
+// EmailExternalURL is the base URL for links inside notification emails, empty
+// while links can't be made (mail.AccountLinkBase).
 func (s *Settings) EmailExternalURL(ctx context.Context) string {
-	return strings.TrimRight(strings.TrimSpace(s.raw(ctx, "server.public_url")), "/")
+	return mail.AccountLinkBase(ctx, cachedSettingReader{s})
+}
+
+// cachedSettingReader reads through the Settings cache.
+type cachedSettingReader struct{ settings *Settings }
+
+func (r cachedSettingReader) Get(ctx context.Context, key string) (string, error) {
+	return r.settings.rawChecked(ctx, key)
 }
 
 // DiscordEnabled is the master switch for the Discord bot integration. Like

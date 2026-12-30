@@ -4,7 +4,18 @@ import (
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/publicurl"
 )
+
+// addressForApps is the configured address as clients are told it: empty, as
+// if none were set, when nobody can open it. Older servers stored such
+// addresses, and the admin settings keep showing them so they can be fixed.
+func addressForApps(configured string) string {
+	if publicurl.Classify(configured) == publicurl.ReachUnusable {
+		return ""
+	}
+	return configured
+}
 
 // ConnectInfo is the non-sensitive subset of the compat configuration a signed-in
 // user needs in order to point a Jellyfin-protocol client at this server.
@@ -39,7 +50,7 @@ func ConnectInfoForConfig(cfg *config.Config, settings map[string]string) Connec
 		info.ServerName = cfg.JellyfinCompat.ServerName
 	}
 	info.PendingRestart = configuredCompatEnabled(cfg, settings) != info.Enabled
-	info.PublicURL = stringSetting(settings, "jellyfin_compat.public_url", info.PublicURL)
+	info.PublicURL = addressForApps(stringSetting(settings, "jellyfin_compat.public_url", info.PublicURL))
 	info.ServerName = stringSetting(settings, "jellyfin_compat.server_name", info.ServerName)
 	return info
 }

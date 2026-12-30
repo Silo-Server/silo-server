@@ -32,6 +32,11 @@ func TestNormalizeAdminSettingRejectsInvalidValues(t *testing.T) {
 		{key: "playback.segment_retention_seconds", value: "119"},
 		{key: "opslog.capture_level", value: "chatty"},
 		{key: PlaybackRoutingRemuxEgressSettingKey, value: "worker"},
+		{key: ServerPublicURLSettingKey, value: "http://0.0.0.0:8080"},
+		{key: ServerPublicURLSettingKey, value: "https://user:secret@silo.example.com"},
+		{key: ServerPublicURLSettingKey, value: "https://silo.example.com/?a=b"},
+		{key: JellyfinCompatPublicURLSettingKey, value: "http://0.0.0.0:8096"},
+		{key: JellyfinCompatPublicURLSettingKey, value: "https://media.example.org:80960"},
 		{key: ServerLocalURLSettingKey, value: "http://192.168.1.20:8080/silo"},
 		{key: ServerLocalURLSettingKey, value: "http://user@192.168.1.20:8080"},
 		// An administrator default is validated against the value schema of the
@@ -137,6 +142,36 @@ func TestNormalizeUnderstoryModelTrimsSpaces(t *testing.T) {
 	for raw, want := range map[string]string{" gpt-6-luna ": "gpt-6-luna", "  ": ""} {
 		if got, err := NormalizeAdminSetting(UnderstoryChatModelSettingKey, raw); err != nil || got != want {
 			t.Errorf("normalize %q = %q, %v; want %q, so a blank model still means the shared one", raw, got, err, want)
+		}
+	}
+}
+
+func TestEndsKeptPublicURL(t *testing.T) {
+	const kept = "http://192.168.1.20:8080"
+	stored := map[string]string{ServerPublicURLSettingKey: kept, PublicURLPrivateKeptSettingKey: kept}
+	for _, tc := range []struct {
+		name    string
+		changes map[string]string
+		want    bool
+	}{
+		{"another address", map[string]string{ServerPublicURLSettingKey: "http://192.168.1.21:8080"}, true},
+		{"cleared address", map[string]string{ServerPublicURLSettingKey: ""}, true},
+		{"same address", map[string]string{ServerPublicURLSettingKey: kept + "/"}, false},
+		{"confirmation withdrawn", map[string]string{PublicURLPrivateConfirmedSettingKey: ""}, true},
+		{"another setting", map[string]string{"branding.server_name": "Test"}, false},
+	} {
+		if got := EndsKeptPublicURL(stored, tc.changes); got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// The default points at the server itself and most servers use a home network
+// address, so refusing unusable addresses must not refuse these.
+func TestNormalizeAdminSettingAcceptsLocalJellyfinAddresses(t *testing.T) {
+	for _, address := range []string{adminSettingDefaults[JellyfinCompatPublicURLSettingKey], "http://192.168.1.20:8096"} {
+		if got, err := NormalizeAdminSetting(JellyfinCompatPublicURLSettingKey, address); err != nil || got != address {
+			t.Errorf("NormalizeAdminSetting(%q) = %q, %v", address, got, err)
 		}
 	}
 }

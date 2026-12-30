@@ -221,9 +221,9 @@ is described in [password reset links](auth-api.md#password-reset-links).
 | Account without local password sign-in (`password_login` false), account disabled, or no email address for `email` | `409 conflict` |
 | Recovery email or account eligibility changed while issuing the link | `409 conflict`; reload the account before trying again |
 | Email not configured for `email` | `409 capability_not_configured` |
-| No server public URL (`server.public_url`) | `409 capability_not_configured` |
+| No server public URL, or one [links can't use](admin-settings-api.md#public-url) (`server.public_url`) | `409 capability_not_configured` |
 
-Account capabilities advertise `password_reset_link` (a public URL is configured)
+Account capabilities advertise `password_reset_link` (links can use the public URL)
 and `password_reset_email` (email is also configured). The operation is not
 retryable: each call replaces the previous link. The request log records each issue
 against the acting administrator and target account. Scoped `admin:users` keys do

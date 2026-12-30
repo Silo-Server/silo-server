@@ -169,7 +169,7 @@ func passwordResetProblem(err error) *Problem {
 	case errors.Is(err, mail.ErrNotConfigured):
 		return NewProblem(TypeCapabilityNotConfigured, "Email is not configured; share a reset link instead.")
 	case errors.Is(err, passwordreset.ErrNoLinkBase):
-		return NewProblem(TypeCapabilityNotConfigured, "Reset links need the server's public URL; set it in the server settings.")
+		return NewProblem(TypeCapabilityNotConfigured, "Reset links need a public URL that people can open; check it in the server settings.")
 	case errors.Is(err, passwordhash.ErrBusy):
 		return passwordHashBusyProblem()
 	}

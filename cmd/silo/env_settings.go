@@ -32,6 +32,19 @@ type deploymentAIProviders struct {
 	variable  string
 }
 
+// keepPublicURL records the private public URL an upgraded server already
+// makes links on, so they go on working (config.KeepPublicURL). It runs before
+// applyEnvSettings, so a new server's own variable is not taken for one.
+func keepPublicURL(ctx context.Context, repo *serversettings.EncryptedSettingsRepo) error {
+	err := repo.UpdateAtomic(ctx, func(stored map[string]string) (map[string]string, error) {
+		return config.KeepPublicURL(stored), nil
+	})
+	if err != nil {
+		return fmt.Errorf("recording the public URL in use: %w", err)
+	}
+	return nil
+}
+
 // applyEnvSettings checks the settings the environment sets the way an admin
 // save checks them, stores the cluster-wide ones that differ from stored in
 // one batch (through the encrypting repo, so secrets rest encrypted), and
@@ -79,6 +92,9 @@ func applyEnvSettings(ctx context.Context, repo *serversettings.EncryptedSetting
 			if current[key] != value {
 				changed[key] = value
 			}
+		}
+		if config.EndsKeptPublicURL(current, changed) {
+			changed[config.PublicURLPrivateKeptSettingKey] = config.KeptPublicURLNone
 		}
 		return changed, nil
 	})

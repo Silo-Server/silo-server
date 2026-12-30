@@ -849,6 +849,7 @@ var machineManagedSettingKeys = map[string]bool{
 	blobstore.IdentitySettingKey:                true,
 	blobstore.OperationalIdentitySettingKey:     true,
 	config.StorageTransitionTargetKey:           true,
+	config.PublicURLPrivateKeptSettingKey:       true,
 	// Written only by POST /api/v2/admin/backups/s3/acknowledge-key, which
 	// records this server's check value.
 	config.BackupS3KeyAcknowledgedSettingKey: true,
@@ -1955,6 +1956,9 @@ func (h *AdminHandler) applyAdminSettings(ctx context.Context, tx pgx.Tx, prepar
 					return nil, err
 				}
 			}
+			if config.EndsKeptPublicURL(stored, normalized) {
+				writes[config.PublicURLPrivateKeptSettingKey] = config.KeptPublicURLNone
+			}
 			if guard != nil {
 				committed := maps.Clone(stored)
 				maps.Copy(committed, writes)
@@ -2333,10 +2337,14 @@ func (h *AdminHandler) updateAdminSetting(ctx context.Context, tx pgx.Tx, key, v
 					return nil, err
 				}
 			}
+			writes := map[string]string{}
 			if shouldPersistAdminSetting(stored, key, row, effectiveChanged) {
-				return map[string]string{key: row}, nil
+				writes[key] = row
 			}
-			return nil, nil
+			if config.EndsKeptPublicURL(stored, change) {
+				writes[config.PublicURLPrivateKeptSettingKey] = config.KeptPublicURLNone
+			}
+			return writes, nil
 		})
 	if preconditionErr != nil {
 		return AdminSettingUpdateResult{}, nil, preconditionErr

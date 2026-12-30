@@ -88,7 +88,7 @@ func (s *Service) Capabilities(ctx context.Context) (Capabilities, error) {
 }
 
 func (s *Service) linkBase(ctx context.Context) string {
-	return mail.AccountLinkBase(ctx, s.settings, "")
+	return mail.AccountLinkBase(ctx, s.settings)
 }
 
 // IssueInput is an administrator's request for a sign-in link.
