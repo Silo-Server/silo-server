@@ -38,7 +38,7 @@ import {
 import { personId, returnPage } from "@/lib/pageOwner";
 import { formatDeviceCode, spokenDeviceCode } from "@/lib/deviceCode";
 import { buildDevicePayload } from "@/lib/deviceDescription";
-import { secondFactorChallenge, secondFactorUnavailableText } from "@/lib/secondFactor";
+import { secondFactorChallenge } from "@/lib/secondFactor";
 import {
   clearSignedOut,
   leaveForProvider,
@@ -46,6 +46,7 @@ import {
   networkSignInRefusalText,
   oauthFailureText,
   oauthStartHref,
+  passwordRefusalText,
   wasSignedOut,
   sessionEndReason,
 } from "@/lib/externalSignIn";
@@ -462,27 +463,9 @@ export default function Login() {
       )
     : "";
   function passwordLoginRefusal(problemType: string): string | null {
-    switch (problemType) {
-      case "local_login_disabled":
-        return oauthProviderNames
-          ? t("web.auth.login.passwordDisabledUseProvider", { providers: oauthProviderNames })
-          : t("web.auth.login.passwordDisabled");
-      case "second_factor_unavailable":
-        return secondFactorUnavailableText();
-      case "password_expired":
-        return t("web.auth.login.passwordExpired");
-      case "permission_denied":
-        // Sign-in has no caller yet, so the only denial is a disabled account.
-        return oauthFailureText("account_disabled");
-      case "not_permitted":
-      case "account_required":
-      case "email_in_use":
-      case "identity_linked_elsewhere":
-      case "provider_unavailable":
-        return oauthFailureText(problemType);
-      default:
-        return null;
-    }
+    return problemType === "local_login_disabled" && oauthProviderNames
+      ? t("web.auth.login.passwordDisabledUseProvider", { providers: oauthProviderNames })
+      : passwordRefusalText(problemType);
   }
   const forgotPasswordHref = username.trim()
     ? `/forgot-password?login=${encodeURIComponent(username.trim())}`
