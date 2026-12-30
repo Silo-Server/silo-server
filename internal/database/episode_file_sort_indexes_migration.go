@@ -119,18 +119,19 @@ func episodeIndexError(err error) error {
 	return err
 }
 
-// needsEpisodeSortKeys reports whether a migration can only run after the sort
-// keys migration. While the busy catalog keeps that one pending, they wait too.
-func needsEpisodeSortKeys(version int64) bool {
-	return version == episodeSortIndexesVersion || version == episodeFilesOnceVersion
-}
-
 // CanDeferMigrations reports whether a server can start and accept writes
 // without applying any of these pending versions. In that case the same
 // pending versions on the next start do not prove a failed upgrade.
 func CanDeferMigrations(pending []int64) bool {
 	for _, v := range pending {
-		if v != episodeSortKeysVersion && !needsEpisodeSortKeys(v) {
+		switch v {
+		case episodeSortKeysVersion, episodeSortIndexesVersion:
+		case episodeFilesOnceVersion:
+			// It waits for the sort keys only, never for a lock of its own.
+			if !slices.Contains(pending, episodeSortKeysVersion) {
+				return false
+			}
+		default:
 			return false
 		}
 	}

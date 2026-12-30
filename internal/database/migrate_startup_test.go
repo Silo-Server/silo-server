@@ -356,10 +356,50 @@ func TestBusyEpisodeSortStartupDB(t *testing.T) {
 	boot(writer, 0, StartupOptions{})
 	// On another busy boot, avoid a redundant pre-upgrade backup.
 	boot(writer, 0, StartupOptions{BeforeMigrate: noBackupExpected(t)})
+	// The function that names the new columns waits with them.
+	for _, sql := range []string{
+		`INSERT INTO media_folders (id, type, name, enabled) VALUES (9001, 'series', 'Shows', true)`,
+		`INSERT INTO media_items (content_id, type, title) VALUES ('show', 'series', 'Show')`,
+		`INSERT INTO seasons (content_id, series_id, season_number, title) VALUES ('season', 'show', 1, 'Season')`,
+		`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ('episode', 'show', 'season', 1, 1, 'Episode')`,
+		`INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ('episode', 9001)`,
+	} {
+		if _, err := pool.Exec(ctx, sql); err != nil {
+			t.Fatalf("while the sort keys are pending: %s: %v", sql, err)
+		}
+	}
 	boot("", 2, StartupOptions{})
+	var filesOnce bool
+	if err := pool.QueryRow(ctx, `SELECT prosrc LIKE '%serving AS MATERIALIZED%' FROM pg_proc WHERE oid = 'refresh_episode_catalog_entry'::regproc`).Scan(&filesOnce); err != nil {
+		t.Fatal(err)
+	}
+	if !filesOnce {
+		t.Error("the sort keys migration put back the function that a later migration replaces")
+	}
 	if _, err := p.ApplyVersion(ctx, 20261229182459, false); err != nil {
 		t.Fatal(err)
 	}
 	boot("LOCK episode_catalog_entries IN SHARE UPDATE EXCLUSIVE MODE", 1, StartupOptions{})
 	boot("", 2, StartupOptions{})
+}
+
+// A server may skip its pre-upgrade backup, or take another one, only for
+// versions a busy catalog can really leave pending.
+func TestCanDeferMigrations(t *testing.T) {
+	const keys, indexes, filesOnce = episodeSortKeysVersion, episodeSortIndexesVersion, episodeFilesOnceVersion
+	for _, test := range []struct {
+		pending []int64
+		want    bool
+	}{
+		{[]int64{keys, indexes, filesOnce}, true},
+		{[]int64{indexes}, true},
+		{[]int64{filesOnce}, false},
+		{[]int64{indexes, filesOnce}, false},
+		{[]int64{keys, indexes, filesOnce, filesOnce + 1}, false},
+		{nil, false},
+	} {
+		if got := CanDeferMigrations(test.pending); got != test.want {
+			t.Errorf("CanDeferMigrations(%v) = %t, want %t", test.pending, got, test.want)
+		}
+	}
 }
