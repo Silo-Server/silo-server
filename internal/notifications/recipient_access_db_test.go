@@ -548,3 +548,47 @@ func TestFanoutSkipsProfilesThatMutedTheSeries(t *testing.T) {
 		t.Fatalf("deliveries = %v, want only open", got)
 	}
 }
+
+// Overlapping scans record the same titles. All must insert them in one order,
+// whatever plans they get, or PostgreSQL ends one of them as a deadlock.
+func TestAvailabilityIsRecordedInIDOrderDB(t *testing.T) {
+	pool := inboxPageDB(t)
+	for _, scope := range []string{"library", "folder"} {
+		t.Run(scope, func(t *testing.T) {
+			ctx := t.Context()
+			suffix := fmt.Sprintf("-order-%d", time.Now().UnixNano())
+			var library int
+			if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name) VALUES ('movies', $1) RETURNING id`, suffix).Scan(&library); err != nil {
+				t.Fatalf("seed library: %v", err)
+			}
+			t.Cleanup(func() {
+				_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, library)
+				_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id LIKE '%' || $1`, suffix)
+			})
+			for _, id := range []string{"c", "a", "b"} {
+				if _, err := pool.Exec(ctx, `WITH item AS (INSERT INTO media_items (content_id, type, title) VALUES ($1, 'movie', $1)),
+					file AS (INSERT INTO media_files (content_id, media_folder_id, file_path, file_size) VALUES ($1, $2, '/order/' || $1 || '.mkv', 1))
+					INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, id+suffix, library); err != nil {
+					t.Fatalf("seed movie: %v", err)
+				}
+			}
+			releases := NewReleaseRepository(pool)
+			var err error
+			if scope == "library" {
+				_, _, err = releases.RecordItemAvailabilityForLibrary(ctx, flatItemKinds[0], library, true)
+			} else {
+				_, _, err = releases.RecordItemAvailabilityForPaths(ctx, flatItemKinds[0], library, []string{"/order"}, true)
+			}
+			if err != nil {
+				t.Fatalf("record availability: %v", err)
+			}
+			var got string
+			if err := pool.QueryRow(ctx, `SELECT string_agg(left(item_id, 1), '' ORDER BY id) FROM release_events WHERE library_id = $1`, library).Scan(&got); err != nil {
+				t.Fatalf("read release events: %v", err)
+			}
+			if got != "abc" {
+				t.Errorf("recorded in the order %q, want abc", got)
+			}
+		})
+	}
+}
