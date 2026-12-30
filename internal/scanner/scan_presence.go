@@ -327,7 +327,7 @@ func (s *Scanner) confirmUnchangedFilesAt(ctx context.Context, folderID int, pat
 // taken a while, so look at the files again: an older sighting would hide a
 // deletion.
 func (s *Scanner) confirmLeftAlone(ctx context.Context, folderID int, files []*scanStateFile) {
-	if scoped, _ := ctx.Value(scopedScanKey{}).(bool); !scoped || len(files) == 0 {
+	if scoped, _ := ctx.Value(scopedScanKey{}).(bool); !scoped || len(files) == 0 || ctx.Err() != nil {
 		return
 	}
 	// Take the time before checking for a full scan, so that one starting in
