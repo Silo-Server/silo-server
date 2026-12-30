@@ -125,13 +125,18 @@ func dedupeTrimmed(in []string) []string {
 	return out
 }
 
-// For removals, added contains the resolved additions in the same patch.
-// Check overlap before compacting unmatched references so errors name the input index.
+// resolveCollectionRefs resolves refs to content IDs. findContentIDs finds the
+// direct IDs a reference may name; nil accepts any, since a removal may name a
+// member that has left the library. External IDs always resolve in the
+// collection's libraries. For removals, added holds the same patch's
+// additions. Check overlap before compacting unmatched references so errors
+// name the input index.
 func resolveCollectionRefs(
 	ctx context.Context,
 	lookup catalog.ManualItemLookup,
 	refs []AdminCollectionItemRef,
 	locPrefix string,
+	findContentIDs func(context.Context, []string) (map[string]bool, error),
 	added map[string]bool,
 ) (orderedIDs []string, unmatched int, sample []AdminCollectionUnmatchedItem, err error) {
 	sample = []AdminCollectionUnmatchedItem{}
@@ -161,12 +166,9 @@ func resolveCollectionRefs(
 		}
 	}
 
-	// A direct removal may name a stored member that has since left the
-	// library, just as in RemoveAdminCollectionItem. External IDs always
-	// resolve in the collection's libraries.
 	var contentFound map[string]bool
-	if added == nil {
-		contentFound, err = lookup.AccessibleIDs(ctx, dedupeTrimmed(contentIDs))
+	if findContentIDs != nil {
+		contentFound, err = findContentIDs(ctx, dedupeTrimmed(contentIDs))
 		if err != nil {
 			return nil, 0, nil, err
 		}
@@ -277,7 +279,7 @@ func (h *LibraryCollectionHandler) ReplaceAdminCollectionItems(ctx context.Conte
 		// Resolve again on every serialization retry, including wildcard writes.
 		var ids []string
 		var err error
-		ids, unmatched, sample, err = resolveCollectionRefs(ctx, lookup, refs, "body.items", nil)
+		ids, unmatched, sample, err = resolveCollectionRefs(ctx, lookup, refs, "body.items", lookup.ReplaceableIDs, nil)
 		if err == nil && len(refs) > 0 && len(ids) == 0 {
 			return nil, noCollectionMatches()
 		}
@@ -324,7 +326,7 @@ func (h *LibraryCollectionHandler) PatchAdminCollectionItems(ctx context.Context
 	var addUnmatched, removeUnmatched int
 	var addSample, removeSample []AdminCollectionUnmatchedItem
 	res, err := h.repo.PatchManualItems(ctx, id, func(lookup catalog.ManualItemLookup) (addIDs, removeIDs []string, err error) {
-		addIDs, addUnmatched, addSample, err = resolveCollectionRefs(ctx, lookup, addRefs, "body.add", nil)
+		addIDs, addUnmatched, addSample, err = resolveCollectionRefs(ctx, lookup, addRefs, "body.add", lookup.AccessibleIDs, nil)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -332,7 +334,7 @@ func (h *LibraryCollectionHandler) PatchAdminCollectionItems(ctx context.Context
 		for _, cid := range addIDs {
 			addSet[cid] = true
 		}
-		removeIDs, removeUnmatched, removeSample, err = resolveCollectionRefs(ctx, lookup, removeRefs, "body.remove", addSet)
+		removeIDs, removeUnmatched, removeSample, err = resolveCollectionRefs(ctx, lookup, removeRefs, "body.remove", nil, addSet)
 		return addIDs, removeIDs, err
 	})
 	if err != nil {

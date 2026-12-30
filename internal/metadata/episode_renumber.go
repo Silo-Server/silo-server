@@ -545,7 +545,7 @@ func (s *MetadataService) renumberSeriesEpisodesOnce(ctx context.Context, series
 	if err != nil {
 		return err
 	}
-	pruned, err := pruneVacatedSeasons(ctx, tx, seriesID, listedSeasons)
+	pruned, err := pruneVacatedSeasons(ctx, tx, seriesID, listedSeasons, true)
 	if err != nil {
 		return err
 	}
@@ -926,10 +926,19 @@ func (s *MetadataService) relinkSeriesFiles(ctx context.Context, tx pgx.Tx, seri
 // them behind empty. Seasons cascade to their episodes, so a row that still
 // holds one stays. So does a season an admin customized (locked fields, an
 // uploaded poster, a description of their own): switching back to an order
-// that has it would not bring that work back.
-func pruneVacatedSeasons(ctx context.Context, tx pgx.Tx, seriesID string, keep []int32) (int64, error) {
-	tag, err := tx.Exec(ctx, `
-		DELETE FROM seasons s
+// that has it would not bring that work back. With keepPicked, so does a season
+// a manual collection holds, since the delete would drop it from there for
+// good; a synced collection gets it back at its next sync after an order has it
+// again, which takes a schedule or a manual sync and, where used, the MDBList
+// key. A season kept for a pick loses its air date until an order has it again:
+// with one, it reads as an aired season whose episodes failed to load
+// (catalog.ItemRepository.EpisodeMetadataIncomplete) and as a premiere on the
+// calendar.
+func pruneVacatedSeasons(ctx context.Context, tx pgx.Tx, seriesID string, keep []int32, keepPicked bool) (int64, error) {
+	// Lock the seasons before looking for picks: one being saved is then seen,
+	// and a later one finds no season.
+	rows, err := tx.Query(ctx, `
+		SELECT s.content_id FROM seasons s
 		WHERE s.series_id = $1
 		  AND NOT (s.season_number = ANY($2::int[]))
 		  AND cardinality(s.locked_fields) = 0
@@ -945,9 +954,35 @@ func pruneVacatedSeasons(ctx context.Context, tx pgx.Tx, seriesID string, keep [
 		  AND NOT EXISTS (
 			SELECT 1 FROM season_localizations sl
 			WHERE sl.season_content_id = s.content_id AND sl.overview_source = 'manual'
-		  )`, seriesID, keep)
+		  )
+		ORDER BY s.content_id FOR UPDATE OF s`, seriesID, keep)
+	if err != nil {
+		return 0, fmt.Errorf("renumber: lock vacated seasons of %s: %w", seriesID, err)
+	}
+	vacated, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return 0, fmt.Errorf("renumber: lock vacated seasons of %s: %w", seriesID, err)
+	}
+	if len(vacated) == 0 {
+		return 0, nil
+	}
+	tag, err := tx.Exec(ctx, `
+		DELETE FROM seasons s
+		WHERE s.content_id = ANY($1::text[])
+		  AND NOT ($2::boolean AND EXISTS (
+			SELECT 1 FROM library_collection_items i
+			JOIN library_collections c ON c.id = i.collection_id
+			WHERE i.season_id = s.content_id AND c.collection_type = 'manual'
+		  ))`, vacated, keepPicked)
 	if err != nil {
 		return 0, fmt.Errorf("renumber: prune vacated seasons of %s: %w", seriesID, err)
+	}
+	if tag.RowsAffected() < int64(len(vacated)) {
+		if _, err := tx.Exec(ctx, `
+			UPDATE seasons SET air_date = NULL, updated_at = now()
+			WHERE content_id = ANY($1::text[]) AND air_date IS NOT NULL`, vacated); err != nil {
+			return 0, fmt.Errorf("renumber: undate picked seasons of %s: %w", seriesID, err)
+		}
 	}
 	return tag.RowsAffected(), nil
 }
@@ -993,8 +1028,9 @@ func clearPreviousShowChildren(ctx context.Context, tx pgx.Tx, seriesID string) 
 	if err := catalog.ClearSeriesChildEditsTx(ctx, tx, seriesID); err != nil {
 		return err
 	}
-	// The locks are gone, so every season without an episode goes.
-	if _, err := pruneVacatedSeasons(ctx, tx, seriesID, []int32{}); err != nil {
+	// The locks are gone, so every season without an episode goes. So does a
+	// hand-picked one: the pick named the previous show.
+	if _, err := pruneVacatedSeasons(ctx, tx, seriesID, []int32{}, false); err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {

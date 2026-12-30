@@ -766,7 +766,7 @@ users/<account id>.json           version 2 and later
 blobs/<object key>
 ```
 
-`restore-set.json` has `format: "silo-restore-set"` and `version: 10`.
+`restore-set.json` has `format: "silo-restore-set"` and `version: 11`.
 Version 2 added the users section. Version 3 added home sections, template
 collections in `collections.json`, and `cause` and `error` for omitted items.
 Version 4 added `web_only` to home sections. From version 5, server smart
@@ -776,7 +776,8 @@ rules to the collection's libraries. Version 6 added `title_key` and
 1 to 10. Version 8 added `episode_order_provider` to libraries and records
 each episode's `season` and `episode` in its provider's default order.
 Version 9 adds `trickplay_generate` to libraries. Version 10 adds
-`live_tv_targets` to accounts.
+`live_tv_targets` to accounts. In version 11 a collection can include
+episode and season IDs, which older readers would drop as unknown titles.
 
 The index records the source server id and name, Silo version, creation
 time, and `SECRET_KEY` check value. Each section lists its item count,
@@ -786,6 +787,13 @@ reference. Silo computes plugin archive digests in the snapshot with
 blobs after the snapshot closes, so the index omits their digests. The
 manifest's checksum of the whole `restore-set.tar` is the restore set's
 digest, which a preview returns and a restore request must carry.
+
+During a rolling upgrade, upgrade every process that can write a restore
+set before allowing syncs to store episode or season members. The previous
+writer reads each collection member as a required title ID. A non-template
+collection with even one episode or season gives it a null title ID and
+fails the whole backup before it publishes the manifest. The format version
+can protect readers only after a writer finishes the backup.
 
 Sections are registered in one table in `internal/backup/restoreset.go`, in
 the order a restore applies them: libraries, plugins, settings, collections,
@@ -812,7 +820,7 @@ that has no key leaves the key the section already has when the title is the
 same text, because the two then show the same English, and a set written
 before version 6 cannot say whether its title was typed. The restore preview
 reports a section that differs only by its key as changed. This build reads
-versions 1 through 10 and writes version 10.
+versions 1 through 11 and writes version 11.
 
 | Section | Holds | Blob prefixes |
 |---|---|---|
@@ -1550,8 +1558,8 @@ default group. An account with a group joins the group of that name here, if
 there is one and it grants nothing more (`group_not_on_this_server`
 otherwise). A restore never creates access groups.
 
-**Live TV access.** Each account in version 10 must have a `live_tv_targets`
-array. A missing or null array invalidates the set. An empty array means
+**Live TV access.** Each account in version 10 and later must have a
+`live_tv_targets` array. A missing or null array invalidates the set. An empty array means
 no access. Earlier formats omit the field and each account had access to
 all channels. In everyone mode or for an administrator the array holds
 `["all"]`. In restricted mode it lists the account and group allowances.

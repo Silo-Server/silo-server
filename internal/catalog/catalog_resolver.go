@@ -901,6 +901,11 @@ func (r *CatalogResolver) libraryCollectionViewerItems(ctx context.Context, req 
 	}
 	contentIDs := make([]string, 0, len(collectionItems))
 	for _, item := range collectionItems {
+		if item.Kind != "" {
+			// A sync may have replaced the collection since ListItems.
+			// Read all visible members together, without the earlier count.
+			return allLibraryCollectionMembers(ctx, r.itemRepo.pool, collection.ID, display, access)
+		}
 		contentIDs = append(contentIDs, item.MediaItemID)
 	}
 	items, err := r.fetchAccessibleItemsByID(ctx, contentIDs, catalogBaseCollectionRequest(req), access)

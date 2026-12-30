@@ -15,8 +15,10 @@ interface EpisodeCardLabelItem {
 
 export interface EpisodeCardLabels {
   seriesTitle: string;
+  /** The episode's own title, or the season's on a season card. */
   episodeTitle?: string;
-  episodeCode: string;
+  /** "S01E02" or an air date; a season card has none. */
+  episodeCode?: string;
 }
 
 /** "S01E02", zero-padded like the Apple and Android episode cards. */
@@ -127,6 +129,10 @@ export function episodeSubtitle(
 }
 
 export function buildEpisodeCardLabels(item: EpisodeCardLabelItem): EpisodeCardLabels | null {
+  // A collection can hold seasons, which look alike without their show's name.
+  if (item.type === "season" && item.series_title && item.title) {
+    return { seriesTitle: item.series_title, episodeTitle: item.title };
+  }
   if (
     item.type !== "episode" ||
     item.season_number == null ||

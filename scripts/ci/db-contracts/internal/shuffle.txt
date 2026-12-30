@@ -1,0 +1,3 @@
+# Shuffle skips a collection's episodes, or plays ones from a hidden library.
+./internal/shuffle TestShuffleSeriesMemberBesideASeasonDB
+./internal/shuffle TestShuffleSpannedCollectionMembersDB

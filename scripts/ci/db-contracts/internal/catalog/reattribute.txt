@@ -1,3 +1,7 @@
 # A resume point saved while an episode's or title's state moves is replaced by
 # an older one.
 ./internal/catalog/reattribute TestMoveKeepsProgressSavedDuringItDB
+
+# Merging a series drops a collection's episodes and seasons.
+./internal/catalog/reattribute TestMovePairsCollectionEpisodeMembersDB
+./internal/catalog/reattribute TestWholeItemMovesCollectionSeasonsDB

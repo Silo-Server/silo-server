@@ -1513,8 +1513,26 @@ func (f *Fetcher) fetchCollection(ctx context.Context, s ResolvedSection, librar
 	}
 
 	contentIDs := make([]string, 0, len(collectionItems))
+	holdsEpisodes := false
 	for _, item := range collectionItems {
 		contentIDs = append(contentIDs, item.MediaItemID)
+		holdsEpisodes = holdsEpisodes || item.Kind != ""
+	}
+	if holdsEpisodes {
+		// Episodes and seasons are no media items, so the readers below
+		// would leave them out.
+		memberAccess := queryAccess
+		if display != "" {
+			memberAccess = viewerAccess
+		}
+		items, total, err := catalog.PreviewLibraryCollectionMembers(ctx, f.pool, collection.ID, catalog.QueryDefinition{Sort: membership.Sort}, display, memberAccess, s.ItemLimit, membership.Sort.Field != "")
+		if err != nil {
+			return nil, 0, err
+		}
+		if membership.Sort.Field == "" {
+			total = len(items)
+		}
+		return items, total, nil
 	}
 	if membership.Sort.Field != "" {
 		sortAccess := queryAccess

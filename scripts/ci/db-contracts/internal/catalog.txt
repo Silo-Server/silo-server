@@ -66,3 +66,22 @@
 # can't search for a title they see.
 ./internal/catalog TestUpsertDescriptionsForIdentityDB
 ./internal/catalog TestUpsertTitlesForIdentityDB
+
+# A collection loses, hides or miscounts its episodes and seasons, or an MDBList
+# sync matches the wrong ones.
+./internal/catalog TestCollectionCollageSkipsMembersWithoutPostersDB
+./internal/catalog TestCollectionMemberLibraryAddedAtDB
+./internal/catalog TestHideWatchedCollectionJudgesEpisodeAndSeasonMembersDB
+./internal/catalog TestLibraryCollectionCardIncludesEpisodeAndSeasonMembersDB
+./internal/catalog TestLibraryCollectionCatalogPagesEpisodeAndSeasonMembersDB
+./internal/catalog TestLibraryCollectionFileRulesJudgeEpisodeAndSeasonMembersDB
+./internal/catalog TestLibraryCollectionManualBatchRemovesEpisodesAndSeasonsDB
+./internal/catalog TestLibraryCollectionReplaceItemsStoresEpisodesAndSeasonsDB
+./internal/catalog TestLibraryCollectionWatchedFilterJudgesEpisodeAndSeasonMembersDB
+./internal/catalog TestListByProviderNumbersDB
+./internal/catalog TestLocalizeSectionItemsLocalizesSeasonCardsDB
+./internal/catalog TestPreviousReleaseCollectionWritesStillWorkDB
+./internal/catalog TestPreviousReleaseReplaceKeepsEpisodeAndSeasonMembersDB
+./internal/catalog TestSeasonMemberKeepsASpanLinkedFromAHiddenEpisodeDB
+./internal/catalog TestSyncMDBListCollectionStoresEpisodesAndSeasonsDB
+./internal/catalog TestSyncMDBListWithoutKeyKeepsEpisodeMembersDB

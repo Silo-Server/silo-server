@@ -63,7 +63,7 @@ export default memo(function SectionItemCard({
   const airTimeLabel = upcomingEvent ? formatUpcomingTime(upcomingEvent.air_time) : null;
   const episodeLabels = !upcomingEvent ? buildEpisodeCardLabels(item) : null;
   const headingHref =
-    item.type === "episode" && item.series_id
+    (item.type === "episode" || item.type === "season") && item.series_id
       ? buildItemHref({ contentId: item.series_id, libraryId })
       : itemHref;
   const headingType = headingHref === itemHref ? item.type : "series";
@@ -173,9 +173,11 @@ export default memo(function SectionItemCard({
                 {episodeLabels.episodeTitle}
               </div>
             ) : null}
-            <div className="text-muted-foreground mt-1 text-[0.6875rem] font-medium tracking-[0.14em] uppercase">
-              {episodeLabels.episodeCode}
-            </div>
+            {episodeLabels.episodeCode ? (
+              <div className="text-muted-foreground mt-1 text-[0.6875rem] font-medium tracking-[0.14em] uppercase">
+                {episodeLabels.episodeCode}
+              </div>
+            ) : null}
           </ViewTransitionLink>
         ) : item.item_source === "next_in_series" && item.series_title ? (
           <ViewTransitionLink

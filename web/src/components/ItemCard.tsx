@@ -182,7 +182,7 @@ function SortMeta({ item, sortField }: { item: BrowseItem; sortField?: string })
         <>{restingLabel}</>
       );
     case "title":
-      if (episodeLabels?.episodeTitle) {
+      if (episodeLabels?.episodeTitle && episodeLabels.episodeCode) {
         return <>{episodeLabels.episodeCode}</>;
       }
       return <>{restingLabel}</>;
@@ -233,7 +233,7 @@ function SortMeta({ item, sortField }: { item: BrowseItem; sortField?: string })
     case "series":
       return <>{item.sort_metrics?.series_name || restingLabel}</>;
     default:
-      if (episodeLabels?.episodeTitle) {
+      if (episodeLabels?.episodeTitle && episodeLabels.episodeCode) {
         return <>{episodeLabels.episodeCode}</>;
       }
       return <>{restingLabel}</>;
@@ -269,7 +269,7 @@ export default memo(function ItemCard({
   const selectTitle = episodeName(t, item.episode_number, item.title);
   const displayTitle = episodeLabels ? episodeLabels.seriesTitle : item.title;
   const headingHref =
-    item.type === "episode" && item.series_id
+    (item.type === "episode" || item.type === "season") && item.series_id
       ? buildItemHref({ contentId: item.series_id, libraryId })
       : itemHref;
   const headingType = headingHref === itemHref ? item.type : "series";

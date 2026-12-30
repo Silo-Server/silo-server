@@ -26,6 +26,8 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 // HistoryMode selects how user_watch_history rows without decisive per-file
@@ -149,9 +151,22 @@ func Run(ctx context.Context, tx pgx.Tx, opts Options) (*Report, error) {
 	report := &Report{}
 
 	if opts.WholeItem {
+		// Lock the source's seasons before reading which ones collections
+		// hold: a member being added is then seen, and a later add waits and
+		// finds no season once the caller deletes the source. Take them before
+		// the first collection write, whose trigger locks the collection's
+		// revision: an add locks its season first and that revision second.
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM seasons WHERE series_id = $1 ORDER BY content_id FOR UPDATE`, opts.FromContentID); err != nil {
+			return nil, fmt.Errorf("reattribute: locking seasons: %w", err)
+		}
 		if err := movePairs(ctx, tx, []IDPair{{From: opts.FromContentID, To: opts.ToContentID}}, report); err != nil {
 			return nil, err
 		}
+		moved, err := moveCollectionSeasons(ctx, tx, opts.FromContentID, opts.ToContentID)
+		if err != nil {
+			return nil, err
+		}
+		report.IntentMoved += moved
 	} else {
 		if err := moveFileSubset(ctx, tx, opts, report); err != nil {
 			return nil, err
@@ -173,6 +188,45 @@ func Run(ctx context.Context, tx pgx.Tx, opts Options) (*Report, error) {
 	}
 
 	return report, nil
+}
+
+// A whole-series rebind can delete the source series and its seasons.
+// Move selected seasons to existing counterparts before the cascade. A
+// file split or an individual episode move leaves the season in place.
+func moveCollectionSeasons(ctx context.Context, tx pgx.Tx, from, to string) (int, error) {
+	var fromIDs, toIDs []string
+	err := tx.QueryRow(ctx, `SELECT array_agg(src.content_id ORDER BY src.season_number),
+			array_agg(dest.content_id ORDER BY src.season_number)
+		FROM seasons src
+		JOIN seasons dest ON dest.series_id = $2 AND dest.season_number = src.season_number
+		WHERE src.series_id = $1 AND EXISTS (
+			SELECT 1 FROM library_collection_items i WHERE i.season_id = src.content_id
+		)`, from, to).Scan(&fromIDs, &toIDs)
+	if err != nil {
+		return 0, fmt.Errorf("reattribute: matching collection seasons: %w", err)
+	}
+	if len(fromIDs) == 0 {
+		return 0, nil
+	}
+	return moveIntentPairs(ctx, tx, collectionItemsTable, "season_id", []string{colCollectionID}, fromIDs, toIDs)
+}
+
+// MoveLateCollectionEpisodes moves the episode members that reached a
+// collection after Run moved the others. A caller that deletes the source
+// series calls it right before that: locking the episodes waits for a member
+// being added, which is then seen, and a later add waits and finds no episode.
+// The delete takes the same locks, so taking them this late holds up episode
+// writers no longer than it does.
+func MoveLateCollectionEpisodes(ctx context.Context, tx pgx.Tx, seriesID string, pairs []IDPair) error {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM episodes WHERE series_id = $1 ORDER BY content_id FOR UPDATE`, seriesID); err != nil {
+		return fmt.Errorf("reattribute: locking episodes: %w", err)
+	}
+	fromIDs, toIDs := make([]string, len(pairs)), make([]string, len(pairs))
+	for i, pair := range pairs {
+		fromIDs[i], toIDs[i] = pair.From, pair.To
+	}
+	_, err := moveIntentPairs(ctx, tx, collectionItemsTable, colEpisodeID, []string{colCollectionID}, fromIDs, toIDs)
+	return err
 }
 
 // pairsCTE is the shared FROM clause exposing (from_id, to_id) rows.
@@ -213,10 +267,13 @@ func MovePlaybackHistory(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string
 // series merge/split carries audio/subtitle/quality preferences with it
 // (mirrors the provider-merge remap in internal/metadata/provider_id_integrity.go).
 const (
-	colMediaItemID = "media_item_id"
-	colSeriesID    = "series_id"
-	colUserID      = "user_id"
-	colProfileID   = "profile_id"
+	collectionItemsTable = "library_collection_items"
+	colCollectionID      = "collection_id"
+	colMediaItemID       = "media_item_id"
+	colSeriesID          = "series_id"
+	colEpisodeID         = "episode_id"
+	colUserID            = "user_id"
+	colProfileID         = "profile_id"
 )
 
 var intentTables = []struct {
@@ -229,8 +286,11 @@ var intentTables = []struct {
 	{"user_ratings", colMediaItemID, []string{colUserID, colProfileID}},
 	{"user_not_interested", colMediaItemID, []string{colUserID, colProfileID}},
 	{"profile_title_allowances", "content_id", []string{colUserID, colProfileID}},
-	{"user_personal_collection_items", colMediaItemID, []string{colUserID, "collection_id", "sub_item_id"}},
-	{"library_collection_items", colMediaItemID, []string{"collection_id"}},
+	{"user_personal_collection_items", colMediaItemID, []string{colUserID, colCollectionID, "sub_item_id"}},
+	{collectionItemsTable, colMediaItemID, []string{colCollectionID}},
+	// An MDBList collection can hold episodes, so an episode merge moves
+	// them too.
+	{collectionItemsTable, colEpisodeID, []string{colCollectionID}},
 	{"custom_overlay_items", "content_id", []string{"overlay_id"}},
 	{"user_home_item_dismissals", colMediaItemID, []string{colUserID, colProfileID, "surface"}},
 	{historyCutoffTable, colMediaItemID, []string{colUserID, colProfileID}},
@@ -246,7 +306,7 @@ var itemStateColumns = [][2]string{
 	{"admin_playback_history", colMediaItemID},
 	{"user_downloads", colMediaItemID},
 	{"downloads", "content_id"},
-	{"downloads", "episode_id"},
+	{"downloads", colEpisodeID},
 	{"user_watch_history", colMediaItemID},
 	{"user_watch_progress", colMediaItemID},
 	{"watch_provider_rating_items", colMediaItemID},
@@ -260,7 +320,10 @@ var itemStateColumns = [][2]string{
 func HasUserStateSQL(idExpr string) string {
 	refs := slices.Clone(itemStateColumns)
 	for _, intent := range intentTables {
-		if intent.idColumn != colSeriesID {
+		// A library collection's members are foreign keys that cascade, so
+		// they hold no row in place. A synced list adds them again at its
+		// next sync; a manual collection loses them for good.
+		if intent.idColumn != colSeriesID && intent.table != collectionItemsTable {
 			refs = append(refs, [2]string{intent.table, intent.idColumn})
 		}
 	}
@@ -274,10 +337,19 @@ func HasUserStateSQL(idExpr string) string {
 // MovePairs moves all episode-level user state for each pair on the caller's
 // transaction, for episodes merged within one series (an episode order
 // change finding two rows for one episode). Run covers moves between items.
+// The caller then deletes the From episodes, so they are locked first: a member
+// being added to a collection is seen, and a later add waits and finds none.
 func MovePairs(ctx context.Context, tx pgx.Tx, pairs []IDPair) (*Report, error) {
 	report := &Report{}
 	if len(pairs) == 0 {
 		return report, nil
+	}
+	from := make([]string, len(pairs))
+	for i, pair := range pairs {
+		from[i] = pair.From
+	}
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM episodes WHERE content_id = ANY($1::text[]) ORDER BY content_id FOR UPDATE`, from); err != nil {
+		return nil, fmt.Errorf("reattribute: locking episodes: %w", err)
 	}
 	if err := movePairs(ctx, tx, pairs, report); err != nil {
 		return nil, err
@@ -593,9 +665,23 @@ func moveIntentPairs(ctx context.Context, tx pgx.Tx, table, idColumn string, key
 		// cutoff would also hide unrelated plays at the destination.
 		set += ", removed_before = '-infinity'"
 	}
+	if table == collectionItemsTable {
+		if err := catalog.AllowCollectionMemberDeletes(ctx, tx); err != nil {
+			return 0, err
+		}
+	}
 	join := ""
 	for _, col := range keyCols {
 		join += fmt.Sprintf(" AND dest.%s = src.%s", col, col)
+	}
+	// A collection's episode member references a real episode, so a pair
+	// onto an ID the target series has not created yet leaves the member
+	// where it is: it goes with the source episode. A synced list adds the
+	// target's episode at a sync once it exists; a manual collection loses
+	// the member for good.
+	existingTarget := ""
+	if table == collectionItemsTable && idColumn == colEpisodeID {
+		existingTarget = "\n\t\t  AND EXISTS (SELECT 1 FROM episodes e WHERE e.content_id = p.to_id)"
 	}
 	if _, err := tx.Exec(ctx, `
 		DELETE FROM `+table+` src
@@ -607,7 +693,7 @@ func moveIntentPairs(ctx context.Context, tx pgx.Tx, table, idColumn string, key
 	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE `+table+` t SET `+set+`
-		FROM `+pairsCTE+` WHERE t.`+idColumn+` = p.from_id
+		FROM `+pairsCTE+` WHERE t.`+idColumn+` = p.from_id`+existingTarget+`
 	`, fromIDs, toIDs)
 	if err != nil {
 		return 0, fmt.Errorf("reattribute: %s move: %w", table, err)

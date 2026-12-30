@@ -7,6 +7,8 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/ratingsources"
 )
@@ -120,6 +122,10 @@ func (r *LibraryCollectionRepository) countUnwatchedMembers(ctx context.Context,
 	var queries []collectionCountStatement
 	var failures []error
 	shared := stripCatalogUserScope(access)
+	mixed, err := r.holdingEpisodesOrSeasons(ctx, collections)
+	if err != nil {
+		return counts, err
+	}
 	for _, c := range collections {
 		display := LibraryCollectionDisplayFor(c, access)
 		var sql string
@@ -135,6 +141,8 @@ func (r *LibraryCollectionRepository) countUnwatchedMembers(ctx context.Context,
 			if err == nil {
 				sql, args, err = displayedMemberCountQuery("", nil, &membership.Query, display, shared, access)
 			}
+		} else if mixed[c.ID] {
+			sql, args, err = displayedCollectionMembersCountQuery(c.ID, display, access)
 		} else {
 			sql, args, err = displayedMemberCountQuery(libraryMembershipSourceWhere, []any{c.ID}, nil, display, shared, access)
 		}
@@ -147,6 +155,44 @@ func (r *LibraryCollectionRepository) countUnwatchedMembers(ctx context.Context,
 	batchCounts, batchFailures := runCollectionCountStatements(ctx, r.pool, queries)
 	maps.Copy(counts, batchCounts)
 	return counts, errors.Join(append(failures, batchFailures...)...)
+}
+
+// holdingEpisodesOrSeasons returns which stored collections hold an episode or
+// season member.
+func (r *LibraryCollectionRepository) holdingEpisodesOrSeasons(ctx context.Context, collections []*models.LibraryCollection) (map[string]bool, error) {
+	mixed := make(map[string]bool)
+	ids := make([]string, 0, len(collections))
+	for _, c := range collections {
+		if !collectionUsesLiveQuery(c) {
+			ids = append(ids, c.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return mixed, nil
+	}
+	rows, err := r.pool.Query(ctx, `SELECT DISTINCT collection_id FROM library_collection_items
+		WHERE collection_id = ANY($1::text[]) AND media_item_id IS NULL`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("finding collections with episode members: %w", err)
+	}
+	found, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("reading collections with episode members: %w", err)
+	}
+	for _, id := range found {
+		mixed[id] = true
+	}
+	return mixed, nil
+}
+
+// displayedCollectionMembersCountQuery is displayedMemberCountQuery for a
+// stored collection that holds episodes or seasons.
+func displayedCollectionMembersCountQuery(collectionID, display string, access AccessFilter) (string, []any, error) {
+	executor, def, access, err := displayedLibraryCollectionMembers(nil, collectionID, display, access)
+	if err != nil {
+		return "", nil, err
+	}
+	return executor.buildCountQuery(def, access)
 }
 
 // accessCollectionCounts is ViewerCollectionCounts for a viewer whose access
@@ -293,7 +339,8 @@ func buildCountVisibleStoredMembersSQL(collectionIDs []string, access AccessFilt
 	args := []any{collectionIDs}
 	argIdx := 2
 	var sql strings.Builder
-	sql.WriteString(`SELECT lci.collection_id, COUNT(*)
+	sql.WriteString(`SELECT collection_id, COUNT(*) FROM (
+            SELECT lci.collection_id
             FROM library_collection_items lci
             JOIN media_items mi ON mi.content_id = lci.media_item_id
             WHERE lci.collection_id = ANY($1)`)
@@ -302,6 +349,8 @@ func buildCountVisibleStoredMembersSQL(collectionIDs []string, access AccessFilt
 	}
 	// The catalog page a collection card opens never lists manga chapters.
 	sql.WriteString("\n            AND " + MangaChapterExclusionWhere("mi"))
-	sql.WriteString("\n            GROUP BY lci.collection_id")
+	// Episode and season members count as the page shows them.
+	sql.WriteString(CollectionEpisodeAndSeasonMembersSQL("lci.collection_id", "lci.collection_id = ANY($1)", access, &args, &argIdx))
+	sql.WriteString("\n            ) members GROUP BY collection_id")
 	return sql.String(), args
 }

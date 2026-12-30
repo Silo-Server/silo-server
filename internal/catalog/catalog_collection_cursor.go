@@ -395,19 +395,20 @@ func (r *CatalogResolver) resolveLibraryMembershipQueryCursor(ctx context.Contex
 	executor := r.queryExecutorForScope(req.Query.MediaScope, req.SnapshotAt)
 	executor.SourceArgs = []any{req.CollectionID}
 	if req.Query.Sort.Field == "" {
-		applyCollectionPositionOrder(executor, libraryMembershipOrderJoin)
+		applyCollectionPositionOrder(executor, libraryMembershipOrderJoin, "member_id")
 	} else {
 		executor.SourceWhere = libraryMembershipSourceWhere
 	}
+	def, access, err := readLibraryCollectionMembers(ctx, r.itemRepo.pool, executor, req.CollectionID, req.Query, access)
+	if err != nil {
+		return nil, err
+	}
+	// After the members' relation is set, so the filter judges the same rows.
 	if err := r.applyCollectionDisplayPredicate(ctx, executor, libraryMembershipSourceWhere, display, access); err != nil {
 		return nil, err
 	}
-	return resolveCollectionExecutorCursor(ctx, executor, req, req.Query, access)
+	return resolveCollectionExecutorCursor(ctx, executor, req, def, access)
 }
-
-// libraryMembershipSourceWhere admits a library collection's stored members;
-// $1 is the collection ID.
-const libraryMembershipSourceWhere = "EXISTS (SELECT 1 FROM library_collection_items cursor_membership WHERE cursor_membership.collection_id=$1 AND cursor_membership.media_item_id=mi.content_id)"
 
 func resolveCollectionExecutorCursor(ctx context.Context, executor *QueryExecutor, req CatalogRequest, def QueryDefinition, access AccessFilter) (*CatalogResult, error) {
 	executor.GroupByWork = req.GroupByWork
@@ -502,9 +503,19 @@ func (r *CatalogResolver) applyCollectionDisplayPredicate(ctx context.Context, e
 	if err := r.requireQueryStore(ctx, fragment, access); err != nil {
 		return err
 	}
+	return applyDisplayPredicate(executor, memberWhere, fragment, access)
+}
+
+// applyDisplayPredicate is applyCollectionDisplayPredicate for a parsed
+// filter. It reads the relation executor pages, so a collection's episode and
+// season members are judged as its titles are.
+func applyDisplayPredicate(executor *QueryExecutor, memberWhere string, fragment QueryDefinition, access AccessFilter) error {
 	fragment.MediaScope = executor.Scope
-	shown := r.queryExecutorForScope(fragment.MediaScope, nil)
-	shown.SourceWhere, shown.SourceArgs = memberWhere, executor.SourceArgs
+	shown := &QueryExecutor{
+		Scope: executor.Scope, BaseRelationSQL: executor.BaseRelationSQL, BaseRelationArgs: executor.BaseRelationArgs,
+		CollectionMembers: executor.CollectionMembers, MemberFileLibraryIDs: executor.MemberFileLibraryIDs, MemberDisabledLibraryIDs: executor.MemberDisabledLibraryIDs,
+		SourceWhere: memberWhere, SourceArgs: executor.SourceArgs,
+	}
 	predicate, args, err := collectionDefinitionPredicate(shown, fragment, access)
 	if err != nil {
 		return err
@@ -524,7 +535,7 @@ func (r *CatalogResolver) resolvePersonalMembershipQueryCursor(ctx context.Conte
 	executor := r.queryExecutorForScope(req.Query.MediaScope, req.SnapshotAt)
 	executor.SourceArgs = []any{access.UserID, req.CollectionID}
 	if req.Query.Sort.Field == "" {
-		applyCollectionPositionOrder(executor, personalMembershipOrderJoin)
+		applyCollectionPositionOrder(executor, personalMembershipOrderJoin, "media_item_id")
 	} else {
 		executor.SourceWhere = personalMembershipSourceWhere
 	}
@@ -538,28 +549,31 @@ func (r *CatalogResolver) resolvePersonalMembershipQueryCursor(ctx context.Conte
 // matching membership EXISTS: the collection ID for a library collection, and
 // the account ID and collection ID for a personal one.
 const (
-	libraryMembershipOrderJoin  = "JOIN library_collection_items cursor_membership ON cursor_membership.collection_id=$1 AND cursor_membership.media_item_id=mi.content_id"
-	personalMembershipOrderJoin = "JOIN user_personal_collection_items cursor_membership ON cursor_membership.user_id=$1 AND cursor_membership.collection_id=$2 AND cursor_membership.sub_item_id='' AND cursor_membership.media_item_id=mi.content_id"
+	// libraryMembershipSourceWhere is a stored library collection's
+	// membership test for a sort that isn't its curated order.
+	libraryMembershipSourceWhere = "EXISTS (SELECT 1 FROM library_collection_items cursor_membership WHERE cursor_membership.collection_id=$1 AND cursor_membership.member_id=mi.content_id)"
+	libraryMembershipOrderJoin   = "JOIN library_collection_items cursor_membership ON cursor_membership.collection_id=$1 AND cursor_membership.member_id=mi.content_id"
+	personalMembershipOrderJoin  = "JOIN user_personal_collection_items cursor_membership ON cursor_membership.user_id=$1 AND cursor_membership.collection_id=$2 AND cursor_membership.sub_item_id='' AND cursor_membership.media_item_id=mi.content_id"
 )
 
 // applyCollectionPositionOrder pages a membership source in curated order. It
 // joins each member's row, one per member by the table's primary key, instead
 // of testing membership with EXISTS, and orders by that row's
-// (COALESCE(position,0), media_item_id). That matches the table's continuation
-// index, so PostgreSQL reads a page in index order and stops, and a
-// continuation starts its index range at the cursor, which is why the position
-// binds as integer. Ordering by a correlated
+// (COALESCE(position,0), idColumn), idColumn being the member's ID column.
+// That matches the table's continuation index, so PostgreSQL reads a page in
+// index order and stops, and a continuation starts its index range at the
+// cursor, which is why the position binds as integer. Ordering by a correlated
 // position subquery evaluated and sorted every member for each page. The tie
 // breaker equals mi.content_id through the join, so the order and the cursor
 // keys are unchanged.
-func applyCollectionPositionOrder(executor *QueryExecutor, membershipJoin string) {
+func applyCollectionPositionOrder(executor *QueryExecutor, membershipJoin, idColumn string) {
 	// TRUE keeps the display filter and collection search able to AND onto the
 	// source predicate.
 	executor.SourceWhere = cursorTruePredicate
 	executor.SourceJoin = membershipJoin
 	executor.SourceOrder = []queryCursorTerm{
 		{expression: "COALESCE(cursor_membership.position,0)", kind: cursorKindNumber, nullsLast: true, notNull: true, sqlType: "integer"},
-		{expression: "cursor_membership.media_item_id", kind: cursorKindText, nullsLast: true, notNull: true},
+		{expression: "cursor_membership." + idColumn, kind: cursorKindText, nullsLast: true, notNull: true},
 	}
 }
 

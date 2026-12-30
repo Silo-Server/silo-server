@@ -26,6 +26,16 @@
 # A merge that loses a deadlock to an episode write is dropped, which leaves
 # the show in the library twice for good.
 ./internal/metadata TestRebindRetriesDeadlockWithEpisodeWriteDB
+# A season or episode added to a collection while its series merges into another,
+# or while a duplicate of the episode is merged, vanishes, or the add reports a
+# member the merge then deletes.
+./internal/metadata TestDuplicateMergeMovesEpisodePickedMeanwhileDB
+./internal/metadata TestPickOfAMemberBeingMergedAwayIsNotFoundDB
+./internal/metadata TestRebindMovesMemberPickedMeanwhileDB
+# Changing a show's episode order and back drops a season an admin picked for a
+# collection, or the season it empties hides the show's Complete badge.
+./internal/metadata TestReorderKeepsHandPickedSeasonDB
+./internal/metadata TestReorderKeepsSeasonPickedMeanwhileDB
 # A refresh in another language puts back a poster that was just replaced, or
 # replaces the kept item's artwork when two copies of a title merge.
 ./internal/metadata TestRefreshInAnotherLanguageKeepsStoredArtworkDB

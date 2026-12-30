@@ -69,6 +69,7 @@ import { TMDBChartField } from "../fields/TMDBChartField";
 import { TMDBListURLField } from "../TMDBListURLField";
 import { LockedSourceSummary } from "./LockedSourceSummary";
 import { SyncFailedCallout, SyncStatusBlock } from "./SyncStatusBlock";
+import { useMDBListLinkNeedsKey } from "@/hooks/queries/mdblistLinkCheck";
 import { useAppLanguage, useT } from "@/i18n";
 
 /** A link, not text: the same in every language. */
@@ -151,6 +152,10 @@ function NewListContents({
 
   const { synced } = draft;
   const list = synced.list;
+  const linkNeedsKey = useMDBListLinkNeedsKey(
+    synced.mdblistLink,
+    isServer && activeTab === "mdblist" && Boolean(capabilities?.mdblist_link_check),
+  );
   const kinds = eligibleLibraryKinds(list?.mediaKind);
   const offered = libraries.filter((library) => fits(library, kinds));
   const left = libraries.filter((library) => !fits(library, kinds)).map((library) => library.name);
@@ -235,6 +240,7 @@ function NewListContents({
               }
               link={synced.mdblistLink}
               onLinkChange={onMDBListLink}
+              linkNeedsKey={linkNeedsKey}
             />
             {list?.source === "mdblist" ? (
               <div className="mt-4">
@@ -696,7 +702,7 @@ function SavedListContents({
     });
   return (
     <>
-      {sync.status === "failed" && !syncing ? (
+      {(sync.status === "failed" || sync.reason) && !syncing ? (
         <SyncFailedCallout
           sync={sync}
           itemCount={view.itemCount}
@@ -751,6 +757,7 @@ interface PanelBase {
     mdblist_search: boolean;
     mdblist_account_lists?: boolean;
     mdblist_account_lists_connectable?: boolean;
+    mdblist_link_check?: boolean;
     schedule_time_zone?: { utc_offset: string; name?: string };
     sync_schedule_editable?: boolean;
   };

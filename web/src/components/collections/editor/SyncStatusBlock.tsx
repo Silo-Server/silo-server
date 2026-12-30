@@ -17,6 +17,7 @@ import {
   skippedExplanation,
   syncFailedLead,
   syncedAgo,
+  syncReasonKey,
   titlesSkipped,
 } from "@/lib/collections/copy";
 import type { CollectionView } from "@/lib/collections/scope";
@@ -154,8 +155,10 @@ export function SyncFailedCallout({
   const retry = sync.nextAt
     ? ` ${t("web.collections.syncStatus.triesAgain", { when: when(sync.nextAt) })}`
     : "";
-  // After the lead: the server's message, if any, what the list kept, and when it tries again.
-  const detail = [sync.message, keepsTitles(itemCount)].filter(Boolean).join(" ") + retry;
+  // After the lead: why, if the server said, what the list kept, and when it tries again.
+  const reasonKey = syncReasonKey(sync.reason);
+  const why = reasonKey ? t(reasonKey) : sync.message;
+  const detail = [why, keepsTitles(itemCount)].filter(Boolean).join(" ") + retry;
   return (
     <div
       role="alert"

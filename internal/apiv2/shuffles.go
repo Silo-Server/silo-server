@@ -37,7 +37,7 @@ type ShuffleCapabilityOutput struct {
 
 // ShuffleScope is what a shuffle draws from.
 type ShuffleScope struct {
-	Kind        string `json:"kind" enum:"library,series,season,library_collection,user_collection" doc:"library plays the movies and episodes of one library; series plays a series' episodes; season plays one season's episodes; library_collection and user_collection play a collection's movies and its series' episodes. Specials play like any other episode"`
+	Kind        string `json:"kind" enum:"library,series,season,library_collection,user_collection" doc:"library plays the movies and episodes of one library; series plays a series' episodes; season plays one season's episodes; library_collection and user_collection play a collection's movies, its episodes, and the episodes of its series and seasons. Specials play like any other episode"`
 	ID          string `json:"id" doc:"The library ID, series or season content ID, or collection ID" example:"series-tvdb-81189"`
 	Title       string `json:"title" doc:"The scope's name when the shuffle started" example:"Breaking Bad"`
 	ParentTitle string `json:"parent_title,omitempty" doc:"A season scope's series title; absent for other scopes" example:"Breaking Bad"`

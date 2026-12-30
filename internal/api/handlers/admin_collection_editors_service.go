@@ -201,7 +201,10 @@ func (h *LibraryCollectionHandler) AdminCollectionItemsPage(ctx context.Context,
 	if err != nil {
 		return page, err
 	}
-	page.Titles = make(map[string]string, len(items))
+	// A manual collection can hold episodes and seasons, which GetByIDs lacks.
+	if page.Titles, err = h.itemRepo.EpisodeAndSeasonNames(ctx, ids); err != nil {
+		return page, err
+	}
 	for _, item := range items {
 		page.Titles[item.ContentID] = item.Title
 	}
@@ -233,6 +236,17 @@ func (h *LibraryCollectionHandler) AdminCollectionItemsOrder(ctx context.Context
 
 func (h *LibraryCollectionHandler) AdminCollectionFeatures(context.Context) userstore.CollectionFeatures {
 	return userstore.CollectionFeatures{Groups: h.GroupRepo != nil, Imports: h.service != nil, Artwork: h.ArtworkStore != nil, ItemReorder: h.repo != nil}
+}
+
+var errCollectionImportsUnconfigured = errors.New("collection imports are not configured")
+
+// CheckAdminMDBListLink reports whether a server collection following link
+// syncs only with an MDBList API key the server lacks.
+func (h *LibraryCollectionHandler) CheckAdminMDBListLink(ctx context.Context, link string) (bool, error) {
+	if h.service == nil {
+		return false, errCollectionImportsUnconfigured
+	}
+	return h.service.MDBListLinkNeedsKey(ctx, link)
 }
 func (h *LibraryCollectionHandler) AdminCollectionTemplateCatalog(context.Context) templates.Catalog {
 	return h.templateRegistry().Catalog()

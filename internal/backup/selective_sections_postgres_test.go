@@ -100,6 +100,17 @@ func TestTemplateCollectionsAndHomeSectionsDB(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// A synced collection's episode and season come back with its titles.
+	series, season, episode := "bkpg-"+suffix+"-series", "bkpg-"+suffix+"-s1", "bkpg-"+suffix+"-s1e1"
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, series)
+	})
+	dbExec(t, pool, `INSERT INTO media_items (content_id, type, title) VALUES ($1, 'series', 'Show')`, series)
+	dbExec(t, pool, `INSERT INTO seasons (content_id, series_id, season_number) VALUES ($1, $2, 1)`, season, series)
+	dbExec(t, pool, `INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number, title) VALUES ($1, $2, $3, 1, 1, 'One')`, episode, series, season)
+	dbExec(t, pool, `INSERT INTO library_collection_items (collection_id, episode_id, position) VALUES ($1, $2, 10)`, managedCollection, episode)
+	dbExec(t, pool, `INSERT INTO library_collection_items (collection_id, season_id, position) VALUES ($1, $2, 11)`, managedCollection, season)
+	members := append(slices.Clone(items), episode, season)
 	featured := page("home", nil, "collection", "Featured ", `{"library_collection_id":"`+customized+`"}`)
 	managed := page("home", nil, "collection", "Managed ", `{"library_collection_id":"`+managedCollection+`"}`)
 	recent := page("library", &library, "recently_added", "Recent ", `{}`)
@@ -145,8 +156,8 @@ func TestTemplateCollectionsAndHomeSectionsDB(t *testing.T) {
 		shown(featured), TemplateManagementKey("core_defaults", "tmdb_popular_movies", library), "My popular "+suffix); n != 1 {
 		t.Fatalf("home section shows %q, want the recreated template collection with the admin's changes", shown(featured))
 	}
-	if n := countRows(t, pool, `SELECT count(*) FROM library_collection_items WHERE collection_id = $1`, shown(managed)); n != len(items) {
-		t.Fatalf("managed section's collection has %d items, want %d", n, len(items))
+	if n := countRows(t, pool, `SELECT count(*) FROM library_collection_items WHERE collection_id = $1 AND member_id = ANY($2)`, shown(managed), members); n != len(members) {
+		t.Fatalf("managed section's collection has %d of its members, want %d", n, len(members))
 	}
 	if n := countRows(t, pool, `SELECT count(*) FROM page_sections WHERE id = $1 AND title = $2 AND section_type = 'recently_added'`, recent, "Recent "+suffix); n != 1 {
 		t.Fatal("the changed library section was not replaced")

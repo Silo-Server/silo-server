@@ -195,3 +195,9 @@
 # A private recap must exclude removed, restricted and other profiles’ viewing.
 ./internal/api/handlers TestWrappedLateStopDB
 ./internal/api/handlers TestWrappedProfileHistoryDB
+
+# A collection's episode and season cards or manual edits drop members.
+./internal/api/handlers TestLibraryCollectionCreditsEpisodePlaysToSeasonMembersDB
+./internal/api/handlers TestLibraryCollectionPageShowsEpisodeAndSeasonMembersDB
+./internal/api/handlers TestManualCollectionEditsKeepEpisodeAndSeasonMembersDB
+./internal/api/handlers TestSectionSeasonCardNamesItsSeriesDB

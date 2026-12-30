@@ -80,7 +80,12 @@ export function sectionRowShape(
 
   const hasTallCaption =
     items.length > 0
-      ? items.some((item) => item.upcoming_event || buildEpisodeCardLabels(item)?.episodeTitle)
+      ? items.some((item) => {
+          if (item.upcoming_event) return true;
+          // A season card has a title line but no code under it.
+          const labels = buildEpisodeCardLabels(item);
+          return Boolean(labels?.episodeTitle && labels.episodeCode);
+        })
       : expectedType === "episode";
   const captionRem = isProgressRow
     ? progressCaptionRem

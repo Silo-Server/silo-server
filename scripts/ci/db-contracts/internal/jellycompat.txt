@@ -15,3 +15,7 @@
 ./internal/jellycompat TestPlayedPagesSkipOnlyVisibleTitlesDB
 # A Jellyfin viewer sees no movie to resume after watching an episode.
 ./internal/jellycompat TestResumeMovieAfterNewerEpisodeDB
+
+# A BoxSet leaves out episodes and seasons, or shows ones the viewer can't open.
+./internal/jellycompat TestBoxSetChildrenListsEpisodeAndSeasonMembersDB
+./internal/jellycompat TestCompatSeasonListItemsNeedAnEpisodeTheViewerCanOpenDB

@@ -249,5 +249,9 @@
 ./internal/catalog TestSplitCountsMatchTheWholeOrDB
 ./internal/catalog TestOnlyRareMatchesAreListedDB
 
+# Shuffling a collection that mixes series with seasons or episodes reads its
+# own episodes and files, not every one on the server.
+./internal/shuffle TestMixedCollectionShuffleReadsOnlyItsMembersDB
+
 # Joining an active scan does not read older attempts at the same scope.
 ./internal/scanqueue TestCoalesceReadsOnlyActiveScopeDB

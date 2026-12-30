@@ -10,6 +10,11 @@ import (
 // repeat a work through another edition on a later page.
 func (p previewPagePlan) groupedByWork() previewPagePlan {
 	columns := []string{"mi.*", `CASE WHEN mi.type IN ('ebook','audiobook') AND work_link.work_id IS NOT NULL THEN 'work:' || work_link.work_id ELSE 'item:' || mi.content_id END AS catalog_work_key`}
+	// The outer page can only read columns carried through the ranking.
+	if p.projectsAddedAt() {
+		columns = append(columns, p.libraryAddedAt+" AS catalog_work_added_at")
+		p.libraryAddedAt = "mi.catalog_work_added_at"
+	}
 	terms := append([]queryCursorTerm(nil), p.cursorTerms...)
 	innerOrder := make([]string, len(terms))
 	outerOrder := make([]string, len(terms))

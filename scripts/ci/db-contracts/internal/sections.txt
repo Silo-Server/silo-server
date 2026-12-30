@@ -4,3 +4,6 @@
 ./internal/sections TestHomeRankingsCountCompletedPlaysPostgres
 # Returning Shows leaves out a season that just arrived, or shows one that didn't.
 ./internal/sections TestReturningShowsGoesBySeasonArrivalPostgres
+
+# A Home row leaves out a collection's episodes and seasons.
+./internal/sections TestLibraryCollectionRailShowsEpisodeAndSeasonMembersDB

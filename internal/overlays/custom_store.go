@@ -30,7 +30,7 @@ const (
 	overlayItemCountExpr = `
 		       CASE
 		         WHEN o.source = 'collection' AND o.collection_id IS NOT NULL
-		           THEN (SELECT count(*)::int FROM library_collection_items ci WHERE ci.collection_id = o.collection_id)
+		           THEN (SELECT count(*)::int FROM library_collection_items ci WHERE ci.collection_id = o.collection_id AND ci.media_item_id IS NOT NULL)
 		         WHEN o.source = 'items'
 		           THEN (SELECT count(*)::int FROM custom_overlay_items coi WHERE coi.overlay_id = o.id)
 		         ELSE 0

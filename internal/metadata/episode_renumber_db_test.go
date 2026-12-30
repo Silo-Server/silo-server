@@ -164,6 +164,20 @@ func TestApplyEpisodeMergesDB(t *testing.T) {
 	}
 	fileID, otherFile := fileOn(duplicate), fileOn(placeholder)
 
+	// A synced collection holds both rows; the merge leaves it the kept one.
+	collectionID := fmt.Sprintf("merge-collection-%d", nonce)
+	if _, err := pool.Exec(ctx, `INSERT INTO library_collections (id, library_id, slug, title, collection_type)
+		VALUES ($1, $2, $1, 'Merged', 'mdblist')`, collectionID, folder); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM library_collections WHERE id = $1`, collectionID)
+	})
+	if _, err := pool.Exec(ctx, `INSERT INTO library_collection_items (collection_id, episode_id, position, source_rank)
+		VALUES ($1, $2, 0, 10), ($1, $3, 1, 20)`, collectionID, keep, duplicate); err != nil {
+		t.Fatal(err)
+	}
+
 	userID := insertRenumberTestProgress(t, pool, "merge", nonce, duplicate, 700, 1440)
 	// An admin's German description on the duplicate goes with it.
 	if _, err := pool.Exec(ctx, `INSERT INTO episode_localizations (episode_content_id, language, title, overview, overview_source)
@@ -278,6 +292,21 @@ func TestApplyEpisodeMergesDB(t *testing.T) {
 		WHERE episode_content_id = $1 AND language = 'de'`, keep).Scan(&overview, &source); err != nil ||
 		overview != "Meine Beschreibung" || source != "manual" {
 		t.Fatalf("German localization on %s = %q (%s, %v), want the admin's", keep, overview, source, err)
+	}
+	var members []string
+	rows, err := pool.Query(ctx, `SELECT episode_id FROM library_collection_items WHERE collection_id = $1`, collectionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		members = append(members, id)
+	}
+	if err := rows.Err(); err != nil || len(members) != 1 || members[0] != keep {
+		t.Fatalf("collection members = %v (%v), want only %s", members, err, keep)
 	}
 }
 
@@ -497,7 +526,7 @@ func TestPruneVacatedSeasonsDB(t *testing.T) {
 	var pruned int64
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		var err error
-		pruned, err = pruneVacatedSeasons(ctx, tx, series, []int32{0, 1})
+		pruned, err = pruneVacatedSeasons(ctx, tx, series, []int32{0, 1}, true)
 		return err
 	}); err != nil {
 		t.Fatalf("pruneVacatedSeasons = %v", err)

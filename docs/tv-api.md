@@ -2623,7 +2623,8 @@ is a body with neither `sources` nor `filter` (and no `selector`).
 - `library_collection_ids`: up to 20 library collections of any kind
   (manual, smart, or synced from a list such as MDBList). These are library
   collections, not TV collections. A manual or synced collection gives its
-  stored members. A smart collection gives what its own definition matches
+  stored movies and series, and leaves out any episodes and seasons it
+  holds. A smart collection gives what its own definition matches
   at each build, under its own limit and sort. A smart collection of
   anything but movies and series (episodes, audiobooks, books), and one with
   a rule or sort that is different for each viewer, is `422`; one edited

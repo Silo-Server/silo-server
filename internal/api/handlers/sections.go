@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"reflect"
 	"runtime/debug"
@@ -37,13 +38,16 @@ type SectionHandler struct {
 	sectionReader interface {
 		GetByID(context.Context, string) (*sections.PageSection, error)
 	}
-	sectionLister         sectionScopeLister
-	fetcher               *sections.Fetcher
-	previewFetcher        sectionPreviewFetcher // set to fetcher at construction; separate for test injection
-	episodeFetcher        sectionEpisodeFetcher
-	playableTargets       sectionPlayableTargetResolver // set to fetcher at construction; separate for test injection
-	FolderRepo            *catalog.FolderRepository
-	EpisodeRepo           *catalog.EpisodeRepository
+	sectionLister   sectionScopeLister
+	fetcher         *sections.Fetcher
+	previewFetcher  sectionPreviewFetcher // set to fetcher at construction; separate for test injection
+	episodeFetcher  sectionEpisodeFetcher
+	playableTargets sectionPlayableTargetResolver // set to fetcher at construction; separate for test injection
+	FolderRepo      *catalog.FolderRepository
+	EpisodeRepo     *catalog.EpisodeRepository
+	// SeasonRepo names the series and number on the season cards of a row
+	// showing a collection that holds seasons.
+	SeasonRepo            *catalog.SeasonRepository
 	StoreProvider         userstore.UserStoreProvider
 	UserRepo              *auth.UserRepository
 	AccessGroups          access.GroupPolicyProvider // optional; resolves inherited library access when no scope is in context
@@ -1277,7 +1281,10 @@ func (h *SectionHandler) buildSectionsWithUserStates(ctx context.Context, withIt
 		localizedItems, pendingTranslations = h.localizeSectionItems(ctx, allItems, localizationAccess)
 	})
 	goSectionLookup(ctx, &wg, sectionLookupImageURLs, timings, func() { imageURLs = h.resolveSectionItemImageURLs(ctx, withItems, art) })
-	goSectionLookup(ctx, &wg, sectionLookupEpisodeMeta, timings, func() { episodeMeta = h.listSectionEpisodeItemMeta(ctx, withItems, viewerAccess) })
+	goSectionLookup(ctx, &wg, sectionLookupEpisodeMeta, timings, func() {
+		episodeMeta = h.listSectionEpisodeItemMeta(ctx, withItems, viewerAccess)
+		maps.Copy(episodeMeta, h.listSectionSeasonItemMeta(ctx, allItems))
+	})
 	goSectionLookup(ctx, &wg, sectionLookupMangaChapterMeta, timings, func() { mangaChapterMeta = h.listSectionMangaChapterItemMeta(ctx, allItems) })
 	availability := h.startSectionAvailability(ctx, &wg, timings, includeAvailability, viewerAccess, allItems)
 
@@ -1522,6 +1529,17 @@ func (h *SectionHandler) listSectionMangaChapterItemMeta(ctx context.Context, it
 	if err != nil {
 		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "loading section manga chapter metadata", "component", "api", "error", err)
 		return map[string]sections.SectionItemMeta{}
+	}
+	return meta
+}
+
+// listSectionSeasonItemMeta names the series and number of the seasons
+// among the section items, which a row showing a collection can hold.
+func (h *SectionHandler) listSectionSeasonItemMeta(ctx context.Context, items []*models.MediaItem) map[string]sections.SectionItemMeta {
+	contexts := listSeasonCardContexts(ctx, h.SeasonRepo, items)
+	meta := make(map[string]sections.SectionItemMeta, len(contexts))
+	for id, season := range contexts {
+		meta[id] = sections.SectionItemMeta{SeriesID: new(season.SeriesID), SeriesTitle: season.SeriesTitle, SeasonNumber: new(season.SeasonNumber)}
 	}
 	return meta
 }

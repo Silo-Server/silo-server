@@ -283,11 +283,11 @@ func (h *LibraryCollectionHandler) LibraryCollectionItemsPage(ctx context.Contex
 	page, items, last, err := pageShownMembers(ctx, opts, func(o userstore.CollectionItemsPageOptions) (userstore.CollectionItemsPage, error) {
 		return h.repo.ListItemsPage(ctx, id, o)
 	}, func(ids []string) ([]*models.MediaItem, error) {
-		items, err := h.itemRepo.GetListedByIDsWithAccess(ctx, ids, access)
+		items, err := h.itemRepo.GetListedMembersByIDsWithAccess(ctx, ids, access)
 		if err != nil || display == "" || h.Executor == nil {
 			return items, err
 		}
-		return catalog.FilterCollectionItemsByDisplayQuery(ctx, h.Executor.Pool, items, display, access)
+		return catalog.FilterLibraryCollectionMembersByDisplayQuery(ctx, h.Executor.Pool, id, items, display, access)
 	})
 	if err != nil {
 		return out, collectionPageError(err)

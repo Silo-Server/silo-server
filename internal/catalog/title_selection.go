@@ -203,10 +203,12 @@ func selectionCollections(ctx context.Context, db RowQuerier, ids []string) (map
 	return out, nil
 }
 
-// CollectionItemOrder returns the members of a manual or synced library
-// collection in the collection's own order, at most limit of them.
+// CollectionItemOrder returns the titles of a manual or synced library
+// collection in the collection's own order, at most limit of them. Episode and
+// season members are no titles, so a selection leaves them out.
 func CollectionItemOrder(ctx context.Context, db RowQuerier, collectionID string, limit int) ([]string, error) {
-	rows, _ := db.Query(ctx, `SELECT media_item_id FROM library_collection_items WHERE collection_id = $1
+	rows, _ := db.Query(ctx, `SELECT media_item_id FROM library_collection_items
+		WHERE collection_id = $1 AND media_item_id IS NOT NULL
 		ORDER BY position, media_item_id LIMIT $2`, collectionID, limit)
 	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {

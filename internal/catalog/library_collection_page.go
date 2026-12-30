@@ -24,8 +24,10 @@ import (
 //
 // The total and the window read one repeatable-read snapshot, so a sync that
 // replaces the membership between them cannot shift the window against the
-// total. A sort on viewer state the selected user store does not hold answers
-// ErrCatalogStorageUnsupported, unwrapped, before any query.
+// total. The check for episode and season members, which picks how they are
+// read, uses the same snapshot. A sort on viewer state the selected user store
+// does not hold answers ErrCatalogStorageUnsupported, unwrapped, before any
+// query.
 func (r *CatalogResolver) LibraryCollectionPage(ctx context.Context, c *models.LibraryCollection, access AccessFilter, qs QuerySort, offset, limit int) ([]string, int, error) {
 	if r == nil || r.itemRepo == nil || r.itemRepo.pool == nil {
 		return nil, 0, errors.New("library collection page requires a database pool")
@@ -66,9 +68,6 @@ func (r *CatalogResolver) LibraryCollectionPage(ctx context.Context, c *models.L
 			return nil, 0, err
 		}
 		executor.SourceWhere, executor.SourceArgs = predicate, args
-	} else {
-		executor.SourceWhere = "EXISTS (SELECT 1 FROM library_collection_items cursor_membership WHERE cursor_membership.collection_id=$1 AND cursor_membership.media_item_id=mi.content_id)"
-		executor.SourceArgs = []any{c.ID}
 	}
 
 	tx, err := r.itemRepo.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
@@ -76,6 +75,15 @@ func (r *CatalogResolver) LibraryCollectionPage(ctx context.Context, c *models.L
 		return nil, 0, fmt.Errorf("beginning library collection page: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+
+	if !membership.Live {
+		executor.SourceWhere = libraryMembershipSourceWhere
+		executor.SourceArgs = []any{c.ID}
+		def, access, err = readLibraryCollectionMembers(ctx, tx, executor, c.ID, def, access)
+		if err != nil {
+			return nil, 0, err
+		}
+	}
 
 	countSQL, countArgs, err := executor.buildCountQuery(def, access)
 	if err != nil {

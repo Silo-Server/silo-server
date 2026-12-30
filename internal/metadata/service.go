@@ -10947,7 +10947,7 @@ func (s *MetadataService) rebindItemOnto(ctx context.Context, fromContentID, toC
 		return fmt.Errorf("rebind skeleton requires database pool")
 	}
 	// A pass still writing the source's episodes locks them before the source,
-	// the reverse of the delete's cascade. Giving up on that deadlock could
+	// the reverse of the order here. Giving up on that deadlock could
 	// leave two matched items, which later passes refuse to merge.
 	return retryOnDeadlock(ctx, func() error {
 		return s.rebindItemOntoOnce(ctx, fromContentID, toContentID, markIdentity)
@@ -11128,11 +11128,6 @@ func (s *MetadataService) rebindItemOntoOnce(ctx context.Context, fromContentID,
 			`,
 			args: []any{fromContentID, toContentID},
 		},
-		{
-			name: "delete source item",
-			sql:  `DELETE FROM media_items WHERE content_id = $1`,
-			args: []any{fromContentID},
-		},
 	}
 
 	// Move user state (progress, history, favorites, ...) onto the surviving
@@ -11158,6 +11153,12 @@ func (s *MetadataService) rebindItemOntoOnce(ctx context.Context, fromContentID,
 		if _, err := tx.Exec(ctx, step.sql, step.args...); err != nil {
 			return fmt.Errorf("%s: %w", step.name, err)
 		}
+	}
+	if err := reattribute.MoveLateCollectionEpisodes(ctx, tx, fromContentID, episodePairs); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM media_items WHERE content_id = $1`, fromContentID); err != nil {
+		return fmt.Errorf("delete source item: %w", err)
 	}
 	if markIdentity {
 		if err := catalog.MarkIdentityChosenTx(ctx, tx, toContentID); err != nil {

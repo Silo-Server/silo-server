@@ -29,3 +29,7 @@
 
 # Collection text survives profile transfer and unreadable data stops export.
 ./internal/backup TestProfileExportCollectionRoundTripDB
+
+# A backup or restore loses a collection's episodes and seasons, or fails on them.
+./internal/backup TestCollectionPlanFindsEpisodeAndSeasonMembersDB
+./internal/backup TestServerCollectionAuthorityReadsEpisodeMembersDB
