@@ -1490,7 +1490,21 @@ func (r *FileRepository) WithdrawScannerMarker(ctx context.Context, fileID int, 
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	state, err := loadMarkerMutationState(ctx, tx, fileID, segment == models.MarkerSegmentIntro && expected != nil)
+	wrote, err := WithdrawScannerMarkerTx(ctx, tx, fileID, segment, algorithm, expected)
+	if err != nil {
+		return false, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, fmt.Errorf("commit marker withdrawal transaction: %w", err)
+	}
+	return wrote, nil
+}
+
+// WithdrawScannerMarkerTx withdraws the marker inside the caller's transaction
+// so a detector can update its analysis state together with the withdrawal.
+func WithdrawScannerMarkerTx(ctx context.Context, tx pgx.Tx, fileID int, segment, algorithm string, expected *models.MediaFile) (bool, error) {
+	checkMovieChapters := segment == models.MarkerSegmentCredits && expected != nil && expected.EpisodeID == ""
+	state, err := loadMarkerMutationState(ctx, tx, fileID, checkMovieChapters || (segment == models.MarkerSegmentIntro && expected != nil))
 	if err != nil {
 		return false, err
 	}
@@ -1508,11 +1522,14 @@ func (r *FileRepository) WithdrawScannerMarker(ctx context.Context, fileID int, 
 		if expected != nil && !target.matchesIntro(expected) {
 			return false, nil
 		}
-		if expected != nil && !sameIntroChapters(state.file.Chapters, expected.Chapters) {
+		if expected != nil && !sameMarkerChapters(state.file.Chapters, expected.Chapters) {
 			return false, ErrStaleMarkerUpdate
 		}
 	case flags.credits:
 		target = &state.credits
+		if checkMovieChapters && !sameMarkerChapters(state.file.Chapters, expected.Chapters) {
+			return false, ErrStaleMarkerUpdate
+		}
 	default:
 		return false, fmt.Errorf("marker segment %q cannot be withdrawn", segment)
 	}
@@ -1524,19 +1541,9 @@ func (r *FileRepository) WithdrawScannerMarker(ctx context.Context, fileID int, 
 	}
 	if source == nil || strings.TrimSpace(*source) != models.MarkerSourceScanner ||
 		target.algorithm == nil || *target.algorithm != algorithm || !clearSegmentState(target) {
-		if err := tx.Commit(ctx); err != nil {
-			return false, fmt.Errorf("commit marker withdrawal transaction: %w", err)
-		}
 		return false, nil
 	}
-	wrote, err := writeMarkerMutationState(ctx, tx, fileID, state)
-	if err != nil {
-		return false, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return false, fmt.Errorf("commit marker withdrawal transaction: %w", err)
-	}
-	return wrote, nil
+	return writeMarkerMutationState(ctx, tx, fileID, state)
 }
 
 func (s segmentState) newerIntroCorrection(expected *models.MediaFile) bool {
@@ -1559,8 +1566,8 @@ func (s segmentState) matchesIntro(file *models.MediaFile) bool {
 }
 
 // A probe can revise the chapters without changing the file identity.
-// Compare the ordered inputs to intro detection, ignoring thumbnail updates.
-func sameIntroChapters(a, b []models.MediaChapter) bool {
+// Compare the ordered inputs to marker detection, ignoring thumbnail updates.
+func sameMarkerChapters(a, b []models.MediaChapter) bool {
 	return slices.EqualFunc(a, b, func(x, y models.MediaChapter) bool {
 		return x.Title == y.Title && x.StartSeconds == y.StartSeconds && x.EndSeconds == y.EndSeconds
 	})
@@ -1701,12 +1708,12 @@ type markerMutationState struct {
 
 func (s *markerMutationState) matchesScannerIntro(expected *models.MediaFile) bool {
 	return expected != nil && existingSegmentPayload(s.intro, s.existingSource).Source == models.MarkerSourceScanner &&
-		s.intro.matchesIntro(expected) && sameIntroChapters(s.file.Chapters, expected.Chapters)
+		s.intro.matchesIntro(expected) && sameMarkerChapters(s.file.Chapters, expected.Chapters)
 }
 
 func loadMarkerWriteState(ctx context.Context, tx pgx.Tx, fileID int, update *MarkerUpdate) (markerMutationState, error) {
 	if update == nil || update.IntroCopySource == nil {
-		return loadMarkerMutationState(ctx, tx, fileID, update != nil && update.ReplaceScannerIntro)
+		return loadMarkerMutationState(ctx, tx, fileID, update != nil && (update.ReplaceScannerIntro || update.CheckChapters))
 	}
 	// A season comparison can correct the source after a chapter pass
 	// selected it. Lock both versions in file ID order through the copy.
@@ -1728,7 +1735,7 @@ func loadMarkerWriteState(ctx context.Context, tx pgx.Tx, fileID int, update *Ma
 	}
 	if models.MarkerFileIdentity(&source.file) != models.MarkerFileIdentity(expected) ||
 		!source.matchesScannerIntro(expected) || !ptrFloatEqual(source.intro.start, update.IntroStart) ||
-		!ptrFloatEqual(source.intro.end, update.IntroEnd) || !sameIntroChapters(target.file.Chapters, update.ExpectedFile.Chapters) {
+		!ptrFloatEqual(source.intro.end, update.IntroEnd) || !sameMarkerChapters(target.file.Chapters, update.ExpectedFile.Chapters) {
 		return markerMutationState{}, ErrStaleMarkerUpdate
 	}
 	return target, nil
@@ -1758,6 +1765,10 @@ func (r *FileRepository) upsertAndClearMarkers(ctx context.Context, fileID int, 
 		return false, err
 	}
 	if update != nil && update.ExpectedFile != nil && models.MarkerFileIdentity(update.ExpectedFile) != models.MarkerFileIdentity(&state.file) {
+		return false, ErrStaleMarkerUpdate
+	}
+	if update != nil && update.CheckChapters &&
+		(update.ExpectedFile == nil || !sameMarkerChapters(state.file.Chapters, update.ExpectedFile.Chapters)) {
 		return false, ErrStaleMarkerUpdate
 	}
 	before := state

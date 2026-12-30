@@ -92,7 +92,9 @@ type introRepository interface {
 	ListCandidatesForEpisode(ctx context.Context, episodeID string) ([]Candidate, error)
 	ListCandidatesForGroup(ctx context.Context, mediaFolderID int, seasonID, analysisGroupKey string) ([]Candidate, error)
 	ListChapterSilenceBackfillCandidates(ctx context.Context, limit int, cfg Config, node string) ([]Candidate, error)
-	ListMovieCandidates(ctx context.Context, node string, after *movieCandidateCursor, limit int) ([]Candidate, *movieCandidateCursor, error)
+	LoadMovieCandidateCursor(ctx context.Context) (*movieCandidateCursor, error)
+	SaveMovieCandidateCursor(ctx context.Context, cursor *movieCandidateCursor) error
+	ListMovieCandidates(ctx context.Context, node string, after *movieCandidateCursor, limit int) (movieCandidatePage, error)
 	ListMovieCandidatesForItem(ctx context.Context, contentID string) ([]Candidate, error)
 	ListMovieCandidatesForFile(ctx context.Context, fileID int) ([]Candidate, error)
 	LoadSilenceRefinementAttempt(ctx context.Context, fileID int) (*SilenceRefinementAttempt, error)
@@ -419,13 +421,16 @@ func (a *Analyzer) episodeContext(ctx context.Context) (context.Context, context
 	return context.WithDeadlineCause(ctx, deadline.Add(-reserve), errEpisodeBudgetSpent)
 }
 
-// moviesPending reports whether the movie pass would list a movie, so a
-// server whose movies need no analysis, such as one with only TV libraries,
-// gives its episodes the whole run. A failed lookup counts as pending; the
-// movie pass then reports the error.
+// moviesPending bounds the work done before starting episodes. A saved
+// cursor or a full page leaves work for the movie pass to check. A failed
+// lookup also counts as pending so the movie pass can report the error.
 func (a *Analyzer) moviesPending(ctx context.Context) bool {
-	candidates, _, err := a.repo.ListMovieCandidates(ctx, a.nodeName(), nil, 1)
-	return err != nil || len(candidates) > 0
+	cursor, err := a.repo.LoadMovieCandidateCursor(ctx)
+	if err != nil || cursor != nil {
+		return true
+	}
+	page, err := a.repo.ListMovieCandidates(ctx, a.nodeName(), nil, movieCandidatePageSize)
+	return err != nil || len(page.candidates) > 0 || page.more
 }
 
 // runEpisodeShare runs the episodes under episodeCtx, from episodeContext,

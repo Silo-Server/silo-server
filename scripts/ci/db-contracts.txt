@@ -563,6 +563,12 @@
 
 # Identity changes that clear markers send local detection back to the file.
 ./internal/intromarkers TestMovieWithInvalidatedMarkersIsAnalyzedAgainPostgres
+./internal/intromarkers TestScheduledMovieChapterCreditsWithStoredTailPostgres
+./internal/intromarkers TestMovieCandidateCursorSupportsBigintPostgres
+./internal/intromarkers TestMovieCreditsChapterMutationRechecksChaptersPostgres
+./internal/intromarkers TestMovieChapterWithdrawalSupportsBigintPostgres
+./internal/intromarkers TestMovieCandidatePagesKeepRetryOrderPostgres
+./internal/intromarkers TestScheduledMovieCursorResumesCanceledPagePostgres
 
 # A bound device sign-in is collected only with its secret, on this release
 # and, through the schema, on an older one; one TV signs in to two accounts.
