@@ -42,9 +42,7 @@ func (t *SectionCollectionCleanupTask) DefaultTriggers() []taskmanager.TriggerCo
 
 func (t *SectionCollectionCleanupTask) Execute(ctx context.Context, progress taskmanager.ProgressReporter) error {
 	deleted, err := t.collections.CleanUpLeftovers(ctx)
-	if data, marshalErr := json.Marshal(map[string]int{"deleted": deleted}); marshalErr == nil {
-		progress.SetResultData(data)
-	}
+	progress.SetResultData(json.RawMessage(fmt.Sprintf(`{"deleted":%d}`, deleted)))
 	if err != nil {
 		return err
 	}
