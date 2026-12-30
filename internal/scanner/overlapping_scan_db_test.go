@@ -136,3 +136,22 @@ func TestOverlappingScanChecksLibraryAgainDB(t *testing.T) {
 		t.Fatalf("scan = %+v, %v; want the new film unchanged and the old one kept while the library is offline", result, err)
 	}
 }
+
+// The other scan can store a file just before its subtitle arrives. The second
+// scan then has something to add, and must not report that there was nothing.
+func TestOverlappingScanReportsMissedSubtitleDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	lib := newBatchedScanLibrary(t, pool, "movies", []string{"Film (2020)/Film (2020).mkv"}, 500)
+	film := filepath.Join(lib.root, "Film (2020)/Film (2020).mkv")
+	overlap(lib.scanner, func(ctx context.Context) {
+		if err := NewScanner(NewFileRepository(pool), "", nil, 1, false, time.Hour).ScanFile(ctx, film, lib.folder); err != nil {
+			t.Error(err)
+		}
+		if err := os.WriteFile(filepath.Join(lib.root, "Film (2020)/Film (2020).en.srt"), []byte("1\n00:00:01,000 --> 00:00:02,000\nHi\n"), 0o600); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := lib.scanner.ScanFile(t.Context(), film, lib.folder); !errors.Is(err, errScanIdentityChanged) {
+		t.Fatalf("scan = %v, want an error while the subtitle isn't stored", err)
+	}
+}
