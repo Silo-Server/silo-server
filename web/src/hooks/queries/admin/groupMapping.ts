@@ -38,14 +38,21 @@ async function readMapping(installationId: number): Promise<GroupMappingEditor> 
   return { mapping, etag };
 }
 
+/** The mapping read, always fresh, for a hook or a one-off fetch. */
+export function groupMappingQuery(installationId: number) {
+  return {
+    queryKey: groupMappingKeys.mapping(installationId),
+    queryFn: () => readMapping(installationId),
+    staleTime: 0,
+    retry: false,
+  };
+}
+
 /** One sign-in provider's group mapping; off while installationId is null. */
 export function useGroupMapping(installationId: number | null) {
   return useQuery({
-    queryKey: groupMappingKeys.mapping(installationId ?? 0),
-    queryFn: () => readMapping(installationId as number),
+    ...groupMappingQuery(installationId ?? 0),
     enabled: installationId !== null,
-    staleTime: 0,
-    retry: false,
   });
 }
 

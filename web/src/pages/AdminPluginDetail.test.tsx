@@ -1,8 +1,13 @@
-import { render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PluginInstallation } from "@/api/types";
+import { v2 } from "@/api/v2/request";
+import { groupMappingKeys } from "@/hooks/queries/admin/groupMapping";
+import { useT } from "@/i18n";
 
 import AdminPluginDetail from "./AdminPluginDetail";
 
@@ -18,7 +23,7 @@ function query<T>(data: T) {
 }
 
 vi.mock("@/hooks/queries/admin/plugins", () => ({
-  useAdminPluginInstallations: () => query([INSTALLATION]),
+  useAdminPluginInstallations: () => query([installation]),
   useAdminPluginCatalog: () => query([]),
   useAdminPluginProvisioningStatus: () => query([]),
   useUpdatePluginInstallation: () => ({ mutate: vi.fn(), isPending: false }),
@@ -30,6 +35,14 @@ vi.mock("@/hooks/queries/admin/plugins", () => ({
   useTestPluginConfig: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useSavePluginAuthBinding: () => ({ mutate: vi.fn(), isPending: false }),
   useSavePluginTaskBinding: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+
+vi.mock("@/api/v2/request", async (original) => ({
+  ...(await original<typeof import("@/api/v2/request")>()),
+  v2: vi.fn(),
+}));
+vi.mock("@/hooks/queries/admin/accessGroups", () => ({
+  useAccessGroups: () => ({ data: [{ id: 1, name: "Free" }], isLoading: false }),
 }));
 
 const PRESENTATION = {
@@ -80,13 +93,25 @@ const INSTALLATION: PluginInstallation = {
   created_at: "2026-09-14T10:00:00Z",
 };
 
-function renderPage() {
+const SIGN_IN_INSTALLATION = {
+  ...INSTALLATION,
+  capabilities: [{ type: "auth_provider.v1", id: "oidc", display_name: "authentik" }],
+} as PluginInstallation;
+
+let installation = INSTALLATION;
+beforeEach(() => {
+  installation = INSTALLATION;
+});
+
+function renderPage(client = new QueryClient()) {
   return render(
-    <MemoryRouter initialEntries={["/admin/plugins/silo.mdblist"]}>
-      <Routes>
-        <Route path="/admin/plugins/:pluginId" element={<AdminPluginDetail />} />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/admin/plugins/silo.mdblist"]}>
+        <Routes>
+          <Route path="/admin/plugins/:pluginId" element={<AdminPluginDetail />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 
@@ -96,5 +121,58 @@ describe("AdminPluginDetail", () => {
     expect(screen.getByText("free API key").tagName).toBe("STRONG");
     expect(container.querySelector("script")).toBeNull();
     expect(screen.getByText(/<script>alert\(1\)<\/script>/)).toBeInTheDocument();
+  });
+
+  describe("uninstalling a sign-in plugin", () => {
+    const mapping = { state: "on", fallback_access_group_id: "1", rules: [] };
+    // Read from the catalog, so a wording change there doesn't fail this test.
+    const keepLinks = () =>
+      renderHook(() => useT()).result.current("web.admin.plugins.detail.uninstallKeepLinks", {
+        name: "authentik",
+      });
+    const unknown = /couldn’t check how many accounts/;
+
+    async function openUninstall() {
+      const user = userEvent.setup();
+      installation = SIGN_IN_INSTALLATION;
+      const client = new QueryClient();
+      // What an earlier visit read.
+      client.setQueryData(groupMappingKeys.mapping(7), {
+        mapping: { ...mapping, linked_accounts: 9, release_accounts: 8 },
+        etag: "",
+      });
+      renderPage(client);
+      await user.click(screen.getByRole("button", { name: "More actions" }));
+      await user.click(await screen.findByRole("menuitem", { name: /Uninstall/ }));
+      const dialog = await screen.findByRole("alertdialog");
+      await waitFor(() =>
+        expect(within(dialog).getByRole("button", { name: "Uninstall plugin" })).toBeEnabled(),
+      );
+      return dialog;
+    }
+
+    it("says how many accounts lose their link and how to keep it", async () => {
+      vi.mocked(v2).mockResolvedValue({
+        ...mapping,
+        linked_accounts: 6,
+        release_accounts: 4,
+      } as never);
+      const dialog = await openUninstall();
+      expect(dialog).toHaveTextContent("6 accounts lose their link to authentik");
+      expect(dialog).toHaveTextContent("4 accounts move to Free now");
+      expect(dialog).toHaveTextContent(keepLinks());
+      expect(dialog).not.toHaveTextContent(unknown);
+    });
+
+    it.each([
+      ["an older server leaves the counts out", () => Promise.resolve(mapping)],
+      ["the read fails", () => Promise.reject(new Error("offline"))],
+    ])("says the counts are unknown when %s", async (_case, answer) => {
+      vi.mocked(v2).mockImplementation(answer as never);
+      const dialog = await openUninstall();
+      expect(dialog).toHaveTextContent(unknown);
+      expect(dialog).toHaveTextContent(keepLinks());
+      expect(dialog).not.toHaveTextContent(/lose their link|accounts move/);
+    });
   });
 });

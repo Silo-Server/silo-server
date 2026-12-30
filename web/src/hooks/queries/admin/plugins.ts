@@ -47,6 +47,9 @@ function invalidatePluginQueries(queryClient: ReturnType<typeof useQueryClient>)
     queryClient.invalidateQueries({ queryKey: adminKeys.pluginInstallations() }),
     queryClient.invalidateQueries({ queryKey: adminKeys.pluginProvisioningStatus() }),
     queryClient.invalidateQueries({ queryKey: adminKeys.pluginCatalogSettings() }),
+    // Turning a sign-in plugin off or removing it moves the accounts its
+    // group rules placed (groupMappingKeys live under this prefix).
+    queryClient.invalidateQueries({ queryKey: adminKeys.users() }),
   ]);
 }
 
@@ -739,9 +742,15 @@ export function useUpdatePluginInstallation() {
   });
   return {
     ...mutation,
-    mutate: ({ id, body }: { id: number; body: UpdatePluginInstallationRequest }) => {
+    mutate: (
+      { id, body }: { id: number; body: UpdatePluginInstallationRequest },
+      options?: { onSuccess?: () => void },
+    ) => {
       try {
-        mutation.mutate({ ...captureInstallation(id), body: { ...body } });
+        mutation.mutate(
+          { ...captureInstallation(id), body: { ...body } },
+          { onSuccess: () => options?.onSuccess?.() },
+        );
       } catch {
         toast.error(t("web.admin.plugins.hooks.plugins.installation.updateSelectProfile"));
       }
@@ -1027,9 +1036,14 @@ export function useSavePluginAuthBinding() {
   });
   return {
     ...mutation,
-    mutate: (input: { id: number; body: SavePluginAuthBindingRequest }) => {
+    mutate: (
+      input: { id: number; body: SavePluginAuthBindingRequest },
+      options?: { onSuccess?: () => void },
+    ) => {
       try {
-        mutation.mutate(captureInstallationIntent(input.id, input.body));
+        mutation.mutate(captureInstallationIntent(input.id, input.body), {
+          onSuccess: () => options?.onSuccess?.(),
+        });
       } catch {
         toast.error(t("web.admin.plugins.hooks.plugins.authBinding.selectProfile"));
       }

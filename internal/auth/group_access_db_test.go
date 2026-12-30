@@ -123,6 +123,80 @@ func TestExternalSignInGroupAccessDB(t *testing.T) {
 	}
 }
 
+// The counts an administrator confirms before turning a provider off or
+// uninstalling it match what the release does, and the saved rules place the
+// same accounts again once the provider is back on.
+func TestGroupMappingReleaseCountsAndResumeDB(t *testing.T) {
+	env := newGroupAccessEnv(t, newExternalSignInEnv(t))
+	ctx := t.Context()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := env.pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO plugin_capabilities (plugin_installation_id, capability_type, capability_id, metadata)
+		VALUES ($1, 'auth_provider.v1', 'oidc', '{"metadata": {"group_membership": true}}')`, env.installationID)
+	for label, group := range map[string]string{"ada": "gold", "bo": "none", "cy": "gold", "di": "gold"} {
+		env.signInWith(t, label, membershipOf(group))
+	}
+	userOf := func(label string) int { return env.identityRow(t, env.identity(label).Subject).UserID }
+	exec(`UPDATE users SET access_group_pinned = true WHERE id = $1`, userOf("cy"))
+	exec(`UPDATE users SET role = 'admin' WHERE id = $1`, userOf("di"))
+	read := func() GroupMapping {
+		t.Helper()
+		m, err := env.resolver.GroupMapping(ctx, env.installationID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+
+	// Ada moves; Bo is in the fallback group already, Cy is pinned, Di is an admin.
+	if m := read(); m.LinkedAccounts != 4 || m.ReleaseAccounts != 1 {
+		t.Fatalf("linked = %d, release = %d, want 4 and 1", m.LinkedAccounts, m.ReleaseAccounts)
+	}
+	exec(`UPDATE plugin_auth_bindings SET enabled = false WHERE plugin_installation_id = $1`, env.installationID)
+
+	// While the release is unfinished, an account that the provider switched
+	// to already places goes to that provider's rules, not to the fallback.
+	var other int
+	if err := env.pool.QueryRow(ctx, `INSERT INTO plugin_installations (plugin_id, version, install_path, enabled, update_policy, kind)
+		VALUES ($1, '0', '/nonexistent/other', true, 'manual', 'plugin') RETURNING id`, "other-"+env.suffix).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = env.pool.Exec(context.WithoutCancel(ctx), `DELETE FROM plugin_installations WHERE id = $1`, other)
+	})
+	exec(`INSERT INTO plugin_auth_bindings (plugin_installation_id, capability_id, enabled) VALUES ($1, 'ldap', true)`, other)
+	exec(`INSERT INTO plugin_auth_group_mappings (plugin_installation_id, state, fallback_access_group_id) VALUES ($1, 'on', $2)`, other, env.copper)
+	exec(`INSERT INTO plugin_auth_identities (plugin_installation_id, external_subject, user_id) VALUES ($1, 'ada', $2)`, other, userOf("ada"))
+	if m := read(); m.LinkedAccounts != 4 || m.ReleaseAccounts != 0 {
+		t.Fatalf("with another provider placing Ada: linked = %d, release = %d, want 4 and 0", m.LinkedAccounts, m.ReleaseAccounts)
+	}
+	exec(`DELETE FROM plugin_installations WHERE id = $1`, other)
+
+	if err := env.resolver.ReleaseGroupMapping(ctx, env.installationID); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := env.groupOf(t, userOf("ada")); got != env.fallback {
+		t.Fatalf("released group = %d, want fallback %d", got, env.fallback)
+	}
+
+	exec(`UPDATE plugin_auth_bindings SET enabled = true WHERE plugin_installation_id = $1`, env.installationID)
+	m := read()
+	if m.State != GroupMappingOff || len(m.Rules) != 2 || m.LinkedAccounts != 4 || m.ReleaseAccounts != 0 {
+		t.Fatalf("mapping after the provider is back on = %+v", m)
+	}
+	if _, err := env.resolver.SaveGroupMapping(ctx, env.installationID, GroupMappingInput{
+		Revision: m.Revision, Enabled: true, FallbackGroupID: m.FallbackGroupID, Source: m.Source, Rules: m.Rules}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := env.groupOf(t, userOf("ada")); got != env.gold {
+		t.Fatalf("resumed group = %d, want gold %d", got, env.gold)
+	}
+}
+
 func TestIdentityServiceUnlinkReleasesProviderAccessGroupDB(t *testing.T) {
 	env := newGroupAccessEnv(t, newExternalSignInEnv(t))
 	env.signInWith(t, "fay", membershipOf("gold"))

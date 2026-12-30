@@ -342,6 +342,10 @@ returns the error and the mapping stays `releasing`, and the sweep doesn't
 turn it off in that run. An unlink moves such an account to the fallback
 group instead, since nothing revisits the unlinked provider. Pinned accounts
 keep their group throughout.
+A release keeps the rules, the fallback group and the source, so turning the
+provider back on leaves the mapping `off` with its rules saved. Nothing turns
+them on by itself: the web admin offers it after a turn-on, as an ordinary
+mapping save.
 
 **Lifecycle.** Deleting an access group that a mapping uses as a rule target
 or fallback is refused, naming the plugin (409). A backup restore carries the

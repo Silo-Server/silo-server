@@ -39,7 +39,8 @@ const mapping = {
   current_source: "oidc:abc",
   rules: [{ provider_group_id: "patreon_gold", provider_group_name: "Gold", access_group_id: "2" }],
   seen_groups: [],
-  managed_accounts: 3,
+  managed_accounts: 5,
+  release_accounts: 3,
   pinned_accounts: 1,
 } as unknown as GroupMapping;
 
@@ -114,6 +115,22 @@ describe("ProviderGroupMappingSection", () => {
         }),
       ),
     );
+  });
+
+  it("gives no count when the fallback group changes in the same save", async () => {
+    // jsdom has none, and the open group list calls it.
+    HTMLElement.prototype.scrollIntoView = () => {};
+    const user = userEvent.setup();
+    renderSection();
+    await user.click(await screen.findByRole("switch"));
+    screen.getByRole("combobox", { name: "Fallback group" }).focus();
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("option", { name: "Gold" }));
+    await user.click(screen.getByRole("button", { name: /save/i }));
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("couldn’t check how many accounts this affects");
+    expect(dialog).not.toHaveTextContent(/accounts? moves? to/);
   });
 
   it("hands over only the accounts the administrator ticks", async () => {

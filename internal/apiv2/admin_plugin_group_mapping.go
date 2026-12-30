@@ -54,6 +54,8 @@ type AdminGroupMapping struct {
 	SeenGroups      []AdminSeenProviderGroup `json:"seen_groups" doc:"Groups reported for linked accounts under current_source, most common first, at most 500"`
 	ManagedAccounts int                      `json:"managed_accounts" doc:"Linked user accounts the rules place now"`
 	PinnedAccounts  int                      `json:"pinned_accounts" doc:"Linked user accounts whose access group an administrator keeps; adoptAdminPluginGroupMappingAccounts hands them to the rules"`
+	LinkedAccounts  *int                     `json:"linked_accounts,omitempty" doc:"Every account linked to the provider, admins included. Uninstalling the plugin deletes these links"`
+	ReleaseAccounts *int                     `json:"release_accounts,omitempty" doc:"Accounts that move to the fallback group when the mapping, the provider or the plugin is turned off; 0 while the mapping is off"`
 }
 
 type AdminGroupMappingOutput struct {
@@ -171,7 +173,8 @@ func adminGroupMappingOf(m auth.GroupMapping) AdminGroupMapping {
 	out := AdminGroupMapping{Supported: m.Supported, ProviderActive: m.ProviderActive, State: m.State,
 		FallbackGroupID: groupIDOrNil(&m.FallbackGroupID), Source: m.Source, CurrentSource: m.CurrentSource,
 		Rules: make([]AdminGroupMappingRule, 0, len(m.Rules)), SeenGroups: make([]AdminSeenProviderGroup, 0, len(m.SeenGroups)),
-		ManagedAccounts: m.ManagedAccounts, PinnedAccounts: m.PinnedAccounts}
+		ManagedAccounts: m.ManagedAccounts, PinnedAccounts: m.PinnedAccounts,
+		LinkedAccounts: &m.LinkedAccounts, ReleaseAccounts: &m.ReleaseAccounts}
 	for _, r := range m.Rules {
 		out.Rules = append(out.Rules, AdminGroupMappingRule{ProviderGroupID: r.ProviderGroupID, ProviderGroupName: r.ProviderGroupName, AccessGroupID: IDFromInt(r.AccessGroupID)})
 	}

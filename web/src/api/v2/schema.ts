@@ -23848,6 +23848,11 @@ export interface components {
       fallback_access_group_id: string | null;
       /**
        * Format: int64
+       * @description Every account linked to the provider, admins included. Uninstalling the plugin deletes these links
+       */
+      linked_accounts?: number;
+      /**
+       * Format: int64
        * @description Linked user accounts the rules place now
        */
       managed_accounts: number;
@@ -23858,6 +23863,11 @@ export interface components {
       pinned_accounts: number;
       /** @description Whether the plugin is enabled and its sign-in binding is the enabled sign-in provider. The mapping can be turned on only then */
       provider_active: boolean;
+      /**
+       * Format: int64
+       * @description Accounts that move to the fallback group when the mapping, the provider or the plugin is turned off; 0 while the mapping is off
+       */
+      release_accounts?: number;
       /** @description In order: the first rule whose provider group the person is in picks the access group */
       rules: components["schemas"]["AdminGroupMappingRule"][];
       /** @description Groups reported for linked accounts under current_source, most common first, at most 500 */

@@ -166,6 +166,10 @@ export function ProviderGroupMappingSection({
     draft.fallback === "" ||
     draft.rules.some((rule) => rule.provider_group_id.trim() === "" || rule.access_group_id === "");
   const turningOff = mapping.state === "on" && !draft.enabled;
+  // The server counts the accounts outside the saved fallback group. For another
+  // one, or on an older server that leaves the count out, it isn't known.
+  const movingAccounts =
+    draft.fallback === mapping.fallback_access_group_id ? mapping.release_accounts : undefined;
 
   async function submit() {
     if (!draft || !query.data) return;
@@ -444,10 +448,14 @@ export function ProviderGroupMappingSection({
             open={confirmOff}
             onOpenChange={setConfirmOff}
             title={t("web.admin.settings.signIn.groupMapping.offConfirmTitle")}
-            description={t("web.admin.settings.signIn.groupMapping.offConfirmDescription", {
-              count: mapping.managed_accounts,
-              group: groupName(draft.fallback, groups),
-            })}
+            description={
+              movingAccounts === undefined
+                ? t("web.admin.settings.signIn.provider.binding.impactUnknown")
+                : t("web.admin.settings.signIn.groupMapping.offConfirmDescription", {
+                    count: movingAccounts,
+                    group: groupName(draft.fallback, groups),
+                  })
+            }
             confirmLabel={t("web.admin.settings.signIn.groupMapping.offConfirmAction")}
             variant="destructive"
             isPending={save.isPending}
