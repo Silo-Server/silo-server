@@ -28,7 +28,9 @@ import {
 } from "@/hooks/queries/admin/issues";
 import { useReportUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useT } from "@/i18n";
+import { joinList } from "@/lib/appLocale";
 import { formatRelativeTime } from "@/lib/date";
+import { issueCategoryLabel } from "@/lib/issueText";
 
 import { FieldGroup } from "./FieldGroup";
 import { IssueTrackerConnectionEditor } from "./IssueTrackerConnectionEditor";
@@ -181,7 +183,9 @@ export default function IssuesSettings() {
           error={connectionsQuery.isError && !connectionsQuery.data}
           kinds={kindsQuery.data ?? []}
           kindsLoading={kindsQuery.isLoading}
-          activeId={general.base?.active_tracker_connection_id}
+          reportingEnabled={base?.enabled === true}
+          savedDestination={base?.destination}
+          stagedDestination={draft?.destination}
         />
       </div>
       <SaveBar
@@ -214,20 +218,75 @@ function TrackerKindLine({ kind, baseUrl }: { kind: string | null; baseUrl?: str
   );
 }
 
+/**
+ * Whether new issues go to a connection, as saved. A choice that isn't saved
+ * yet is named as such; nothing shows while the settings are unknown.
+ */
+function TrackerDestinationNote({
+  connection,
+  saved,
+  staged,
+}: {
+  connection: IssueTrackerConnection;
+  saved: string | undefined;
+  staged: string | undefined;
+}) {
+  const t = useT();
+  if (saved === undefined) return null;
+  const isSaved = connection.id === saved;
+  // The server refuses a disabled tracker as a new choice; only the saved one
+  // can stay chosen while it is off.
+  if (!isSaved && !connection.enabled) {
+    return (
+      <p className="text-muted-foreground text-xs">
+        {t("web.admin.issues.trackers.notDestinationOff")}
+      </p>
+    );
+  }
+  if (!isSaved && connection.id !== staged) {
+    return (
+      <p className="text-muted-foreground text-xs">
+        {t("web.admin.issues.trackers.notDestination")}
+      </p>
+    );
+  }
+  return (
+    <div className="text-muted-foreground space-y-0.5 text-xs">
+      {!isSaved ? <p>{t("web.admin.issues.trackers.destinationUnsaved")}</p> : null}
+      {connection.categories.length > 0 ? (
+        <p>
+          {t("web.admin.issues.trackers.editor.categoriesNote", {
+            categories: joinList(
+              connection.categories.map((category) => issueCategoryLabel(category)),
+            ),
+          })}
+        </p>
+      ) : null}
+      {!connection.enabled ? <p>{t("web.admin.issues.trackers.destinationOff")}</p> : null}
+    </div>
+  );
+}
+
 function TrackerConnectionsGroup({
   connections,
   loading,
   error,
   kinds,
   kindsLoading,
-  activeId,
+  reportingEnabled,
+  savedDestination,
+  stagedDestination,
 }: {
   connections: IssueTrackerConnection[];
   loading: boolean;
   error: boolean;
   kinds: IssueTrackerKind[];
   kindsLoading: boolean;
-  activeId: string | undefined;
+  reportingEnabled: boolean;
+  /** The connection new issues go to: "" for Silo only, undefined while unknown. */
+  savedDestination: string | undefined;
+  /** The picker's current choice, saved or not. */
+  stagedDestination: string | undefined;
 }) {
   const t = useT();
   const [editing, setEditing] = useState<"new" | string | null>(null);
@@ -295,7 +354,7 @@ function TrackerConnectionsGroup({
                     <span className="truncate text-sm font-medium" dir="auto">
                       {connection.name}
                     </span>
-                    {connection.id === activeId ? (
+                    {reportingEnabled && connection.id === savedDestination ? (
                       <Badge>{t("web.admin.issues.trackers.active")}</Badge>
                     ) : null}
                     {!connection.enabled ? (
@@ -303,6 +362,11 @@ function TrackerConnectionsGroup({
                     ) : null}
                   </div>
                   <TrackerKindLine kind={kindName(connection)} baseUrl={connection.base_url} />
+                  <TrackerDestinationNote
+                    connection={connection}
+                    saved={savedDestination}
+                    staged={stagedDestination}
+                  />
                   {connection.last_check_at ? (
                     <p
                       className={

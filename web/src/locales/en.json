@@ -54798,13 +54798,13 @@
   "web.admin.issues.settings.general.destination": [
     {
       "type": 0,
-      "value": "Send issues to"
+      "value": "Send new issues to"
     }
   ],
   "web.admin.issues.settings.general.destinationDescription": [
     {
       "type": 0,
-      "value": "Silo always keeps every issue. A connected tracker also gets a copy and syncs status changes."
+      "value": "Silo always keeps every issue. A connected tracker also gets a copy and syncs status changes. Changing this affects only new issues. Issues already linked to a tracker keep syncing until you disable that tracker."
     }
   ],
   "web.admin.issues.settings.general.enabled": [
@@ -54816,7 +54816,7 @@
   "web.admin.issues.settings.general.enabledDescription": [
     {
       "type": 0,
-      "value": "Let people report issues with movies, series, seasons, and episodes from a title's page or the player."
+      "value": "Let people report issues with movies, series, seasons, and episodes from a title's page or the player. While this is off, people can't open reports they already sent. Admins still can."
     }
   ],
   "web.admin.issues.settings.general.label": [
@@ -55580,7 +55580,7 @@
   "web.admin.issues.trackers.active": [
     {
       "type": 0,
-      "value": "Active"
+      "value": "Gets new issues"
     }
   ],
   "web.admin.issues.trackers.add": [
@@ -55647,6 +55647,18 @@
     {
       "type": 0,
       "value": "External issue trackers provided by plugins."
+    }
+  ],
+  "web.admin.issues.trackers.destinationOff": [
+    {
+      "type": 0,
+      "value": "While this tracker is disabled, new issues wait for it. To stop that, also choose Silo only and save."
+    }
+  ],
+  "web.admin.issues.trackers.destinationUnsaved": [
+    {
+      "type": 0,
+      "value": "Save your changes to send new issues here."
     }
   ],
   "web.admin.issues.trackers.edit": [
@@ -55720,7 +55732,7 @@
   "web.admin.issues.trackers.editor.enabledDescription": [
     {
       "type": 0,
-      "value": "Disabling this tracker pauses syncing its issues until you enable it again."
+      "value": "Disabling this tracker pauses syncing its issues until you enable it again. If new issues go to it, they wait too."
     }
   ],
   "web.admin.issues.trackers.editor.kind": [
@@ -55875,6 +55887,18 @@
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "web.admin.issues.trackers.notDestination": [
+    {
+      "type": 0,
+      "value": "New issues don't go here. To change that, choose this tracker under Send new issues to and save."
+    }
+  ],
+  "web.admin.issues.trackers.notDestinationOff": [
+    {
+      "type": 0,
+      "value": "New issues don't go here. Enable this tracker before you save it under Send new issues to."
     }
   ],
   "web.admin.issues.trackers.off": [

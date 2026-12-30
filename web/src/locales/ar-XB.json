@@ -57974,13 +57974,13 @@
   "web.admin.issues.settings.general.destination": [
     {
       "type": 0,
-      "value": "\u200F\u202ESend issues to\u202C"
+      "value": "\u200F\u202ESend new issues to\u202C"
     }
   ],
   "web.admin.issues.settings.general.destinationDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202ESilo always keeps every issue. A connected tracker also gets a copy and syncs status changes.\u202C"
+      "value": "\u200F\u202ESilo always keeps every issue. A connected tracker also gets a copy and syncs status changes. Changing this affects only new issues. Issues already linked to a tracker keep syncing until you disable that tracker.\u202C"
     }
   ],
   "web.admin.issues.settings.general.enabled": [
@@ -57992,7 +57992,7 @@
   "web.admin.issues.settings.general.enabledDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202ELet people report issues with movies, series, seasons, and episodes from a title's page or the player.\u202C"
+      "value": "\u200F\u202ELet people report issues with movies, series, seasons, and episodes from a title's page or the player. While this is off, people can't open reports they already sent. Admins still can.\u202C"
     }
   ],
   "web.admin.issues.settings.general.label": [
@@ -58776,7 +58776,7 @@
   "web.admin.issues.trackers.active": [
     {
       "type": 0,
-      "value": "\u200F\u202EActive\u202C"
+      "value": "\u200F\u202EGets new issues\u202C"
     }
   ],
   "web.admin.issues.trackers.add": [
@@ -58843,6 +58843,18 @@
     {
       "type": 0,
       "value": "\u200F\u202EExternal issue trackers provided by plugins.\u202C"
+    }
+  ],
+  "web.admin.issues.trackers.destinationOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWhile this tracker is disabled, new issues wait for it. To stop that, also choose Silo only and save.\u202C"
+    }
+  ],
+  "web.admin.issues.trackers.destinationUnsaved": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESave your changes to send new issues here.\u202C"
     }
   ],
   "web.admin.issues.trackers.edit": [
@@ -58916,7 +58928,7 @@
   "web.admin.issues.trackers.editor.enabledDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202EDisabling this tracker pauses syncing its issues until you enable it again.\u202C"
+      "value": "\u200F\u202EDisabling this tracker pauses syncing its issues until you enable it again. If new issues go to it, they wait too.\u202C"
     }
   ],
   "web.admin.issues.trackers.editor.kind": [
@@ -59071,6 +59083,18 @@
     {
       "type": 0,
       "value": "\u202E.\u202C"
+    }
+  ],
+  "web.admin.issues.trackers.notDestination": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENew issues don't go here. To change that, choose this tracker under Send new issues to and save.\u202C"
+    }
+  ],
+  "web.admin.issues.trackers.notDestinationOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENew issues don't go here. Enable this tracker before you save it under Send new issues to.\u202C"
     }
   ],
   "web.admin.issues.trackers.off": [
