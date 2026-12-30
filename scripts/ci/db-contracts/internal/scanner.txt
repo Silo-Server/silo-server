@@ -67,3 +67,6 @@
 # A failed scan leaves half of a large library's snapshots updated.
 ./internal/scanner TestSnapshotPartsCommitTogetherDB
 
+# A library root nested in another hangs with its mount, and the scan of the outer
+# one never finishes.
+./internal/scanner TestScanStaysOutOfOfflineNestedRootDB

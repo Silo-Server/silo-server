@@ -314,7 +314,7 @@ func (s *Scanner) ScanFolder(ctx context.Context, folder *models.MediaFolder) (*
 	watchCtx = context.WithValue(watchCtx, walkListingsKey{}, listings)
 	result, err := s.scanPaths(watchCtx, folder, folder.Paths, folder.Paths, true)
 	if err == nil && result != nil && !result.EmptyRootGuarded {
-		err = s.scanOptionalThemeSongs(watchCtx, folder, "", false, result.UnreachableRoots)
+		err = s.scanOptionalThemeSongs(watchCtx, folder, "", false, result.OfflineDirs())
 	}
 	return result, err
 }
@@ -392,7 +392,7 @@ func (s *Scanner) ScanSubtree(ctx context.Context, folder *models.MediaFolder, s
 	watchCtx = context.WithValue(watchCtx, walkListingsKey{}, listings)
 	result, err := s.scanPaths(watchCtx, folder, []string{cleanSubtree}, []string{cleanSubtree}, false)
 	if err == nil && result != nil && !result.EmptyRootGuarded {
-		err = s.scanOptionalThemeSongs(watchCtx, folder, cleanSubtree, false, nil)
+		err = s.scanOptionalThemeSongs(watchCtx, folder, cleanSubtree, false, result.OfflineDirs())
 	}
 	return result, err
 }
@@ -593,13 +593,16 @@ func walkLogicalTree(
 		rules:        ignoreRulesStack[:len(ignoreRulesStack):len(ignoreRulesStack)],
 	}
 	listings := scanWalkListings(ctx)
+	offline := pathscope.Offline(ctx)
 	walk := newLogicalTreeWalk(mode, visitedPhysicalDirs, sidecars != nil, readDir, listings, false)
+	walk.offline = offline
 	if err := walk.run(ctx, root); err != nil {
 		return err
 	}
 	if walk.orderDependent {
 		slog.DebugContext(ctx, "scanner: symlink alias claimed out of order; repeating walk in depth-first order", "component", "scanner", "path", logicalPath)
 		walk = newLogicalTreeWalk(mode, visitedPhysicalDirs, sidecars != nil, readDir, listings, true)
+		walk.offline = offline
 		worker := walkWorker{logicalTreeWalk: walk}
 		if err := worker.runTask(ctx, root); err != nil {
 			return err
@@ -650,6 +653,9 @@ type logicalTreeWalk struct {
 	// prior holds physical directories that earlier walk roots claimed. It is
 	// read-only while this walk runs.
 	prior map[string]struct{}
+	// offline holds directories the scan probed without an answer
+	// (pathscope.WithOffline). They become walk failures and are never read.
+	offline []string
 
 	mu             sync.Mutex        // protects the fields below
 	claims         map[string]string // physical directory -> logical path that claimed it
@@ -940,6 +946,12 @@ func (w *walkWorker) directory(ctx context.Context, logicalPath, physicalPath st
 		if ignoreRulesMatch(childRules, childLogical, entry.IsDir()) {
 			continue
 		}
+		// Checked before anything resolves or stats the entry, which would
+		// block on a hung mount.
+		if len(w.offline) > 0 && pathWithinAnyRoot(childLogical, w.offline) {
+			w.recordFailure(ctx, "enter directory", childLogical, filepath.Join(physicalPath, name), errWalkOffline)
+			continue
+		}
 		if recordsBookInfo && !entry.IsDir() && isBookInfoName(name) {
 			bookInfoNames = append(bookInfoNames, name)
 			continue
@@ -987,6 +999,8 @@ func (w *walkWorker) directory(ctx context.Context, logicalPath, physicalPath st
 	}
 	return nil
 }
+
+var errWalkOffline = errors.New("directory did not answer the scan's probe")
 
 func (w *walkWorker) listDirectory(ctx context.Context, logicalPath, physicalPath string) ([]os.DirEntry, error) {
 	if entries, ok := w.listings.getPhysical(logicalPath, physicalPath); ok {
@@ -1141,6 +1155,18 @@ func (s *Scanner) scanPaths(
 	if err != nil {
 		return nil, fmt.Errorf("loading item statuses for folder %d: %w", folder.ID, err)
 	}
+
+	// The scope can hold configured roots on mounts of their own. Probe them
+	// before the walk reaches them, as a full scan does.
+	var nestedRoots []string
+	for _, root := range cleanScanRoots(folder.Paths) {
+		if !slices.Contains(walkRoots, root) && pathWithinAnyRoot(root, walkRoots) {
+			nestedRoots = append(nestedRoots, root)
+		}
+	}
+	result.UnreachableRoots = probeUnreachableRoots(ctx, folder.ID, nestedRoots)
+	result.unreachableParents = unreachableParents(ctx, folder.ID, walkRoots, result.UnreachableRoots)
+	ctx = pathscope.WithOffline(ctx, result.OfflineDirs())
 
 	// Phase 1: Collect all media file paths.
 	reportProgress(ctx, ProgressUpdate{
@@ -1579,6 +1605,8 @@ func (s *Scanner) scanFolderByRoots(
 		return nil, err
 	}
 	result.UnreachableRoots = unreachableRoots
+	result.unreachableParents = unreachableParents(ctx, folder.ID, roots, unreachableRoots)
+	ctx = pathscope.WithOffline(ctx, result.OfflineDirs())
 	unreachableSet := make(map[string]bool, len(unreachableRoots))
 	for _, root := range unreachableRoots {
 		unreachableSet[root] = true
@@ -2056,6 +2084,23 @@ func probeUnreachableRoots(ctx context.Context, folderID int, roots []string) []
 		}
 	}
 	return unreachable
+}
+
+// unreachableParents returns the directories between a walked root and an
+// unreachable root nested in it that do not answer either. The nested root's
+// mount can start above it, and the walk would hang there before reaching the
+// root itself.
+func unreachableParents(ctx context.Context, folderID int, walkRoots, unreachableRoots []string) []string {
+	var parents []string
+	for _, root := range unreachableRoots {
+		if slices.Contains(walkRoots, root) {
+			continue
+		}
+		for dir := filepath.Dir(root); pathWithinAnyRoot(dir, walkRoots) && !slices.Contains(walkRoots, dir); dir = filepath.Dir(dir) {
+			parents = appendUniquePath(parents, dir)
+		}
+	}
+	return probeUnreachableRoots(ctx, folderID, parents)
 }
 
 func logUnreachableRoot(ctx context.Context, folderID int, root string, probe rootcheck.Result) {

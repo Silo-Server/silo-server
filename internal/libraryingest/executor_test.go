@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/pathscope"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
@@ -95,6 +96,7 @@ type retryRecordingMatcher struct {
 	retryCalls      atomic.Int64
 	// retriedScopes is written by the ingest's own goroutine only.
 	retriedScopes []string
+	offline       []string // what the last retry was told to leave out
 }
 
 func (m *retryRecordingMatcher) ProcessBatchByFolderAndPathPrefix(context.Context, int, string, time.Time) (int, error) {
@@ -106,8 +108,9 @@ func (m *retryRecordingMatcher) ProcessAllByFolderAndPathPrefix(context.Context,
 	return 0, nil
 }
 
-func (m *retryRecordingMatcher) RetryUnmatchedItemsByFolderAndPathPrefix(_ context.Context, _ int, scopePath string) (int, int, error) {
+func (m *retryRecordingMatcher) RetryUnmatchedItemsByFolderAndPathPrefix(ctx context.Context, _ int, scopePath string) (int, int, error) {
 	m.retryCalls.Add(1)
+	m.offline = pathscope.Offline(ctx)
 	m.retriedScopes = append(m.retriedScopes, scopePath)
 	return 0, 0, nil
 }
@@ -179,12 +182,14 @@ type sidecarRecordingChecker struct {
 	reapplied  []string
 	matched    *retryRecordingMatcher
 	afterMatch bool
+	offline    []string
 }
 
-func (c *sidecarRecordingChecker) CheckLocalSidecars(_ context.Context, _ int, scopePath string, listing scanner.SidecarListing) ([]string, error) {
+func (c *sidecarRecordingChecker) CheckLocalSidecars(ctx context.Context, _ int, scopePath string, listing scanner.SidecarListing) ([]string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.scopes = append(c.scopes, scopePath)
+	c.offline = pathscope.Offline(ctx)
 	c.listings = append(c.listings, listing)
 	if c.matched != nil {
 		c.afterMatch = c.matched.processAllCalls.Load() > 0
@@ -194,17 +199,18 @@ func (c *sidecarRecordingChecker) CheckLocalSidecars(_ context.Context, _ int, s
 
 // The steps after a library scan read files under each scope with no timeout,
 // so a root the scan found unreachable must not reach them: on a hung mount
-// the ingest would never finish.
+// the ingest would never finish. One nested in a scope that stays online is
+// passed along for the steps to leave out.
 func TestLibraryIngestSkipsUnreachableRootsAfterScan(t *testing.T) {
 	matcher := &retryRecordingMatcher{}
 	checker := &sidecarRecordingChecker{}
 	exec := &Executor{
-		scanner:       &settleStubScanner{result: &scanner.ScanResult{UnreachableRoots: []string{"/offline"}}},
+		scanner:       &settleStubScanner{result: &scanner.ScanResult{UnreachableRoots: []string{"/offline", "/online/nested"}}},
 		matcher:       matcher,
 		localSidecars: checker,
 		now:           time.Now,
 	}
-	folder := &models.MediaFolder{ID: 5, Type: "movies", Paths: []string{"/online", "/offline/", "/offline/nested", "/offline2"}}
+	folder := &models.MediaFolder{ID: 5, Type: "movies", Paths: []string{"/online", "/online/nested", "/offline/", "/offline/nested", "/offline2"}}
 
 	if _, err := exec.IngestFolder(t.Context(), folder); err != nil {
 		t.Fatalf("ingest: %v", err)
@@ -212,5 +218,9 @@ func TestLibraryIngestSkipsUnreachableRootsAfterScan(t *testing.T) {
 	want := []string{"/online", "/offline2"}
 	if !slices.Equal(matcher.retriedScopes, want) || !slices.Equal(checker.scopes, want) {
 		t.Fatalf("retried %v, checked sidecars in %v, want only %v", matcher.retriedScopes, checker.scopes, want)
+	}
+	offline := []string{"/offline", "/online/nested"}
+	if !slices.Equal(matcher.offline, offline) || !slices.Equal(checker.offline, offline) {
+		t.Fatalf("retry left out %v, sidecar check left out %v, want %v", matcher.offline, checker.offline, offline)
 	}
 }

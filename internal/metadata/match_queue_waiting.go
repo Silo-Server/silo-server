@@ -80,6 +80,7 @@ func (q matchQueue) waiting(ctx context.Context, folderID int, scope, pathPrefix
 		return nil, errors.New("path prefix is required")
 	}
 	pathPrefix = filepath.Clean(pathPrefix)
+	online, onlineArgs := pathscope.ExcludeOffline(ctx, "mf.file_path", 4)
 	rows, err := q.pool.Query(ctx, `
 		SELECT q.`+q.key+`::text, `+matchQueueOverdueSQL+`,
 		       COALESCE(q.failure_detail->>'local_digest', ''),
@@ -94,10 +95,10 @@ func (q matchQueue) waiting(ctx context.Context, folderID int, scope, pathPrefix
 			FROM media_item_provider_ids p
 			WHERE p.content_id = mf.content_id
 		) ids ON true
-		WHERE q.media_folder_id = $1 AND mf.media_folder_id = $1 AND `+scope+`
+		WHERE q.media_folder_id = $1 AND mf.media_folder_id = $1 AND `+scope+online+`
 		  AND `+matchQueueWaitingSQL+`
 		ORDER BY q.`+q.key+`, mf.file_path
-	`, folderID, pathPrefix, pathscope.PrefixLike(pathPrefix))
+	`, append([]any{folderID, pathPrefix, pathscope.PrefixLike(pathPrefix)}, onlineArgs...)...)
 	if err != nil {
 		return nil, fmt.Errorf("listing waiting titles in %s: %w", q.table, err)
 	}

@@ -17,6 +17,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/notifications"
+	"github.com/Silo-Server/silo-server/internal/pathscope"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
@@ -407,6 +408,9 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 		return nil, drainerErr
 	default:
 	}
+	// A scope that stays online can hold an unreachable root. These steps read
+	// the folders of the titles they pick, so they leave its titles out.
+	matchCtx := pathscope.WithOffline(scanCtx, scanResult.OfflineDirs())
 	if flushTV {
 		for _, scopePath := range matchScopes {
 			if err := flusher.FlushTVQuietWindow(scanCtx, folder.ID, scopePath); err != nil {
@@ -440,7 +444,7 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 	for _, scopePath := range matchScopes {
 		if !usesDedicatedEnrichment(folder.Type) {
 			matchStarted := time.Now()
-			matched, err := e.matcher.ProcessAllByFolderAndPathPrefix(scanCtx, folder.ID, scopePath, runStartedAt)
+			matched, err := e.matcher.ProcessAllByFolderAndPathPrefix(matchCtx, folder.ID, scopePath, runStartedAt)
 			result.MatchDuration += time.Since(matchStarted)
 			result.MatchedFiles += matched
 			reportProgress(scanCtx, ProgressUpdate{
@@ -454,7 +458,7 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 			}
 
 			retryStarted := time.Now()
-			retried, stillUnmatched, err := e.matcher.RetryUnmatchedItemsByFolderAndPathPrefix(scanCtx, folder.ID, scopePath)
+			retried, stillUnmatched, err := e.matcher.RetryUnmatchedItemsByFolderAndPathPrefix(matchCtx, folder.ID, scopePath)
 			result.RetryDuration += time.Since(retryStarted)
 			result.RetriedItems += retried
 			result.StillUnmatchedWarnings += stillUnmatched
@@ -482,7 +486,7 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 	if err := scanCtx.Err(); err != nil {
 		return result, err
 	}
-	e.checkLocalSidecars(scanCtx, folder, matchScopes, scanResult, result)
+	e.checkLocalSidecars(matchCtx, folder, matchScopes, scanResult, result)
 	e.checkTrickplaySidecars(scanCtx, folder, scanResult)
 
 	lk := librarykind.Of(folder.Type)

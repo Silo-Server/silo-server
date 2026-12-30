@@ -214,11 +214,12 @@ func (r *SeriesRootMatchQueueRepository) ClaimByFolderAndPathPrefix(
 		return nil, errors.New("path prefix is required")
 	}
 	pathPrefix = filepath.Clean(pathPrefix)
+	online, onlineArgs := pathscope.ExcludeOffline(ctx, "q.observed_root_path", 5)
 	return r.claim(ctx, limit, `
 			  AND q.media_folder_id = $1
 			  AND `+seriesRootInScopeSQL+`
-			  AND ($4::timestamptz IS NULL OR q.last_attempted_at IS NULL OR q.last_attempted_at < $4)`,
-		folderID, pathPrefix, pathscope.PrefixLike(pathPrefix), nullTime(attemptBefore))
+			  AND ($4::timestamptz IS NULL OR q.last_attempted_at IS NULL OR q.last_attempted_at < $4)`+online,
+		append([]any{folderID, pathPrefix, pathscope.PrefixLike(pathPrefix), nullTime(attemptBefore)}, onlineArgs...)...)
 }
 
 func (r *SeriesRootMatchQueueRepository) waitingInScope(ctx context.Context, folderID int, pathPrefix string) ([]waitingMatch, error) {

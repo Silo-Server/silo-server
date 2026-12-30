@@ -51,3 +51,6 @@
 
 # A live TV image missing from storage is fetched again.
 ./internal/metadata TestArtworkReconcileClearsAMissingTVImageDB
+
+# Matching after a scan reads titles on a hung mount and never finishes.
+./internal/metadata TestScopedMatchingLeavesOutOfflineTitlesDB
