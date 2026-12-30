@@ -108,7 +108,9 @@ func Acquire(ctx context.Context, pool *pgxpool.Pool, key int64, wait time.Durat
 // closed makes the pool drop it, and tells the pool's tracer that it is gone,
 // which Hijack does not.
 func discard(ctx context.Context, conn *pgxpool.Conn) {
-	_ = conn.Conn().Close(context.WithoutCancel(ctx))
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTimeout)
+	defer cancel()
+	_ = conn.Conn().Close(ctx)
 	conn.Release()
 }
 

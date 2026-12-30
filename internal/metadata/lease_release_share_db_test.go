@@ -72,6 +72,7 @@ func TestCanceledScanReleasesLeasesWithinItsShareDB(t *testing.T) {
 		"movies": func() { worker.releaseMovieLeases(scan, []models.MovieMatchJob{{LeaseToken: "lease"}}) },
 		"series": func() { worker.releaseSeriesLeases(scan, []models.SeriesRootMatchJob{{LeaseToken: "lease"}}) },
 	} {
+		queue.err = nil
 		if release(); !errors.Is(queue.err, context.DeadlineExceeded) {
 			t.Errorf("%s: a canceled scan took a connection beyond its share: %v", name, queue.err)
 		}
