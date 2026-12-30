@@ -11,6 +11,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/playback/connectionstore"
+	"github.com/Silo-Server/silo-server/internal/streamlocation"
 )
 
 type playbackConnectionService interface {
@@ -34,7 +35,8 @@ type PlaybackConnection struct {
 	Probe          *PlaybackProbe                       `json:"probe,omitempty"`
 	PlaybackSample *PlaybackSample                      `json:"playback_sample,omitempty" doc:"The best recent playback throughput on this connection, a lower bound on its speed. A Test speed result clears it."`
 	AutoBudgetKbps *int                                 `json:"auto_budget_kbps,omitempty"`
-	Connection     string                               `json:"connection"`
+	Connection     string                               `json:"connection" doc:"Which connection the readings and learned limit belong to: local, remote or provider:<name>. stream_location says which bitrate limit applies."`
+	StreamLocation string                               `json:"stream_location,omitempty" enum:"local,remote" doc:"Whether the server counts this request as local or remote when it picks the account's bitrate limit. Absent on servers that predate it."`
 	LearnedLimit   NullableObject[PlaybackLearnedLimit] `json:"learned_limit" doc:"The learned limit on this connection; null when there is none."`
 	RetestAfter    *Instant                             `json:"retest_after,omitempty" doc:"With connection_recovery_v1: when an automatic quick speed test may next try to clear a first-strike learned_limit. Absent when there is no limit, the limit has escalated past its first strike, or it expires first."`
 }
@@ -77,7 +79,7 @@ func registerPlaybackConnection(reg *Registry) {
 		if err != nil {
 			return nil, playbackProblem(err)
 		}
-		body := PlaybackConnection{Connection: state.Connection, Probe: playbackProbeOf(state.Probe), PlaybackSample: playbackSampleOf(state.PlaybackSample), AutoBudgetKbps: state.AutoBudgetKbps, LearnedLimit: NullableObject[PlaybackLearnedLimit]{playbackLimitOf(state.LearnedLimit)}, RetestAfter: instantPtr(state.RetestAfter)}
+		body := PlaybackConnection{Connection: state.Connection, StreamLocation: string(streamlocation.FromContext(ctx)), Probe: playbackProbeOf(state.Probe), PlaybackSample: playbackSampleOf(state.PlaybackSample), AutoBudgetKbps: state.AutoBudgetKbps, LearnedLimit: NullableObject[PlaybackLearnedLimit]{playbackLimitOf(state.LearnedLimit)}, RetestAfter: instantPtr(state.RetestAfter)}
 		return &PlaybackConnectionOutput{CacheControl: playbackCacheControl, Body: body}, nil
 	})
 	Register(reg, withOrigins(op(http.MethodDelete, "/learned-limit", "resetPlaybackLearnedLimit"), grantedRefusedDeviceState), func(ctx context.Context, in *PlaybackLearnedLimitResetInput) (*PlaybackConnectionResetOutput, error) {

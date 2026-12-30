@@ -31304,6 +31304,46 @@
       "value": "skipped"
     }
   ],
+  "web.admin.common.thisConnection.local": [
+    {
+      "type": 0,
+      "value": "This connection counts as local. To check another viewer, open "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "playback history"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.common.thisConnection.remote": [
+    {
+      "type": 0,
+      "value": "This connection counts as remote. To check another viewer, open "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "playback history"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,

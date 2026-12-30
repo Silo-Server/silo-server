@@ -34012,6 +34012,46 @@
       "value": "⟦šķîþþéđ~~~⟧"
     }
   ],
+  "web.admin.common.thisConnection.local": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš çöññéçţîöñ çöûñţš åš ļöçåļ. Ţö çĥéçķ åñöţĥéŕ ṽîéŵéŕ, öþéñ "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "þļåýƀåçķ ĥîšţöŕý"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.thisConnection.remote": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš çöññéçţîöñ çöûñţš åš ŕéɱöţé. Ţö çĥéçķ åñöţĥéŕ ṽîéŵéŕ, öþéñ "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "þļåýƀåçķ ĥîšţöŕý"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.common.title.header.accessGroups": [
     {
       "type": 0,

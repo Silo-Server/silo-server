@@ -13,6 +13,7 @@ import {
   LiveStreamCountInput,
   UNLIMITED_LIVE_STREAMS,
 } from "@/components/admin/LiveStreamCountInput";
+import { ThisConnectionNotice } from "@/components/admin/ThisConnectionNotice";
 import {
   DEFAULT_SOURCE_TEXT,
   defaultHint,
@@ -747,6 +748,7 @@ export function PolicyLimitFields({
             onInvalidLimitDraftChange("maxLocalStreamBitrate", draft)
           }
         />
+        <ThisConnectionNotice className="sm:col-span-2" />
       </div>
       <LimitPolicyField
         label={t("web.profiles.userPolicy.maxProfiles")}
