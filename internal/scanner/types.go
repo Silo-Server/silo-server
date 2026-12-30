@@ -50,8 +50,8 @@ type ScanResult struct {
 	// until the next successful scan.
 	UnreachableRoots []string
 	// offlinePaths lists what else the scan left unread around an unreachable
-	// nested root: directories above it that did not answer either, and links
-	// that lead to it.
+	// nested root: directories above it that did not answer either, the physical
+	// paths of both, and links that lead to them.
 	offlinePaths []string
 	// SuspectEmptyRoots lists roots that probed reachable but were literally
 	// empty directories while the library still holds cataloged files under

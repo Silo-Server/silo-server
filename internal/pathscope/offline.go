@@ -11,7 +11,7 @@ type offlineKey struct{}
 // A library root can hold another one on its own mount, so a step that covers
 // the outer root has to leave these out: reading below a hung mount blocks
 // until the mount answers. The walk and every query that picks titles by scope
-// for a step after the scan must honor it (see ExcludeOffline).
+// to read their files after the scan must honor it (see ExcludeOffline).
 func WithOffline(ctx context.Context, dirs []string) context.Context {
 	if len(dirs) == 0 {
 		return ctx

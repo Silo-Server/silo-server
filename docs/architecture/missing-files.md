@@ -125,7 +125,8 @@ folder no longer exists (`ENOENT`) walks as empty when its parent is still a
 directory, so its titles leave the library as they would on a full library scan
 (`scopeRootVanished`). A folder whose parent is gone too, or that sits below a
 dangling symlink, stays protected, and the library root's own probes still apply
-to that scan.
+to that scan. A folder that held another configured library root stays protected
+until a full library scan, because a lost mount looks the same.
 
 Playback marks a file too: a start, replan, or media request on the API server
 that finds the file gone hides it at once instead of waiting for a scan. It

@@ -219,6 +219,15 @@ func ReadDirBatched(name string, batch int, beforeMore func() error) ([]os.DirEn
 	return ReadDirBatchedAround(name, batch, beforeMore, nil)
 }
 
+// ReadDirAround is ReadDir for a directory with mount points that do not answer
+// (ReadDirBatchedAround).
+func ReadDirAround(name string, offline []string) ([]os.DirEntry, error) {
+	if len(offline) == 0 {
+		return ReadDir(name)
+	}
+	return ReadDirBatchedAround(name, 512, func() error { return nil }, offline)
+}
+
 // ReadDirBatchedAround is ReadDirBatched for a directory with mount points that
 // do not answer, named in offline. On Linux it lists those without a lookup,
 // which would block on a file system that lists entries without their type.

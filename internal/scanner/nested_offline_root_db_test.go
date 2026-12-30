@@ -20,6 +20,7 @@ func TestScanStaysOutOfOfflineNestedRootDB(t *testing.T) {
 		mount string // relative to the outer root; holds the nested root
 		scope string // subtree to scan; "" scans the library
 		link  string // a second way to the mount, as link -> target
+		other bool   // the link lies in a library root of its own
 		group string // name the scan catalogs the group directory by, "group" by default
 		back  string // phase that finds the mount back, "walking" by default
 	}{
@@ -29,6 +30,7 @@ func TestScanStaysOutOfOfflineNestedRootDB(t *testing.T) {
 		{name: "subtree is the mount", mount: "group", scope: "group"},
 		{name: "link to the root", mount: "group/inner", link: "zalias -> group/inner"},
 		{name: "link to the directory above", mount: "group/inner", link: "alias -> group", group: "alias"},
+		{name: "link from another root", mount: "group/inner", link: "alias -> group", other: true},
 		{name: "back after the walk of a subtree", mount: "group/inner", scope: "group", back: "processing"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -38,12 +40,16 @@ func TestScanStaysOutOfOfflineNestedRootDB(t *testing.T) {
 			healthy := snapshotReconcileMovie(t, filepath.Join(outer, tc.scope), "Healthy (2020)", 1)
 			lookalike := snapshotReconcileMovie(t, filepath.Join(outer, "group", "inner2"), "Lookalike (2021)", 3)
 			nested := snapshotReconcileMovie(t, inner, "Nested (2022)", 4)
+			other := outer
 			if name, target, ok := strings.Cut(tc.link, " -> "); ok {
-				if err := os.Symlink(target, filepath.Join(outer, name)); err != nil {
+				if tc.other {
+					other, target = t.TempDir(), filepath.Join(outer, target)
+				}
+				if err := os.Symlink(target, filepath.Join(other, name)); err != nil {
 					t.Fatal(err)
 				}
 			}
-			pool, folder, scan := snapshotReconcileLibrary(t, outer, inner)
+			pool, folder, scan := snapshotReconcileLibrary(t, slices.Compact([]string{inner, outer, other})...)
 			snapshotReconcileScan(t, scan, folder)
 
 			unmounted := filepath.Join(t.TempDir(), "unmounted")
@@ -53,7 +59,11 @@ func TestScanStaysOutOfOfflineNestedRootDB(t *testing.T) {
 			catalogedGroup := filepath.Join(outer, cmp.Or(tc.group, "group"))
 			lookalike = filepath.Join(catalogedGroup, "inner2", filepath.Base(lookalike))
 			nested = filepath.Join(catalogedGroup, "inner", filepath.Base(nested))
-			before := snapshotReconcileRead(t, pool, folder.ID, nested, 3)
+			rows := 3
+			if tc.other {
+				rows = 2 // the title's group is recorded at the link
+			}
+			before := snapshotReconcileRead(t, pool, folder.ID, nested, rows)
 
 			back := cmp.Or(tc.back, "walking")
 			remounted := false
@@ -80,7 +90,7 @@ func TestScanStaysOutOfOfflineNestedRootDB(t *testing.T) {
 				t.Fatalf("the scan never reported %s, so the mount stayed away", back)
 			}
 			for dir := range result.Sidecars {
-				if pathWithinAnyRoot(dir, []string{mount, filepath.Dir(nested)}) {
+				if pathWithinAnyRoot(dir, []string{mount, filepath.Dir(nested), filepath.Join(other, "alias", "inner")}) {
 					t.Errorf("scan entered the offline mount: read %s", dir)
 				}
 			}
@@ -101,7 +111,7 @@ func TestScanStaysOutOfOfflineNestedRootDB(t *testing.T) {
 			if result.Missing != 0 || result.FilesDeleted != 0 || result.MembershipsRemoved != 0 {
 				t.Errorf("missing %d, deleted %d, memberships removed %d, want none", result.Missing, result.FilesDeleted, result.MembershipsRemoved)
 			}
-			after := snapshotReconcileRead(t, pool, folder.ID, nested, 3)
+			after := snapshotReconcileRead(t, pool, folder.ID, nested, rows)
 			for table := range before {
 				snapshotReconcileCheckUnchanged(t, table, before, after)
 			}
