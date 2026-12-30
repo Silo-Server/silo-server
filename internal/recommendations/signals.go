@@ -146,12 +146,9 @@ type signalRead[T any] struct {
 }
 
 // WithSignalMemo returns ctx carrying a memo for the signals recommendation
-// rows are filtered by: under it, a profile's watched set, Not interested
-// marks, exclusion set and rated titles are each read once however many
-// SignalReaders ask, so one request that filters rows and then blends airings
-// reads them once. A ctx that already carries a memo is returned as it is, so
-// the rows of one Home render share the memo it installed. A value read
-// through the memo is shared and must not be modified.
+// reads need for a whole profile. Each full set is read once, however many
+// SignalReaders ask. Candidate-only queries for cached rows never populate
+// the memo. Callers must not modify its shared values.
 func WithSignalMemo(ctx context.Context) context.Context {
 	if _, ok := ctx.Value(signalMemoContextKey{}).(*signalMemo); ok {
 		return ctx
