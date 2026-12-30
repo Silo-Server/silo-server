@@ -26,11 +26,12 @@ import {
   type AccountSecondFactor,
   type TOTPEnrollment,
 } from "@/hooks/queries/secondFactor";
-import { useT } from "@/i18n";
+import { useT, type MessageKey } from "@/i18n";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { formatDate } from "@/lib/datetime";
 import { appCodesAvailable } from "@/components/appKeys/appCodeAvailability";
 import { useAppKeyCapability } from "@/hooks/queries/appKeySession";
+import { useAuthProviders } from "@/hooks/queries/authProviders";
 import { compactCode, isTotpCode, refusesMember, tooManyTriesText } from "@/lib/secondFactor";
 import { KeepCodesGuard } from "./KeepCodesGuard";
 import { PasswordAndCode } from "./PasswordAndCode";
@@ -140,13 +141,7 @@ export function SetUpDialog({
                 )}
               </DialogTitle>
               <DialogDescription>
-                {t(
-                  !replacing
-                    ? "web.settings.twoStep.setup.intro"
-                    : before.recovery_codes_remaining === 0
-                      ? "web.settings.twoStep.replaceDialog.descriptionNoCodes"
-                      : "web.settings.twoStep.replaceDialog.description",
-                )}
+                {t(replacing ? replaceText(before) : "web.settings.twoStep.setup.intro")}
               </DialogDescription>
             </DialogHeader>
             <PasswordAndCode
@@ -162,7 +157,9 @@ export function SetUpDialog({
               {replacing ? null : (
                 <>
                   <SetUpEffects appBrowserSignIn={appBrowserSignIn} />
-                  {appBrowserSignIn ? null : <PhoneAppsWarning />}
+                  {appBrowserSignIn ? null : (
+                    <PhoneAppsWarning passwordSignIn={before.password_sign_in} />
+                  )}
                   <KeysToRemove keys={keys} kept={kept} onKeptChange={setKept} />
                 </>
               )}
@@ -172,6 +169,19 @@ export function SetUpDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+/** An account that is on without an app has one the server can't check any more. */
+function replaceText(account: AccountSecondFactor): MessageKey {
+  const noCodes = account.recovery_codes_remaining === 0;
+  if (account.totp) {
+    return noCodes
+      ? "web.settings.twoStep.replaceDialog.descriptionNoCodes"
+      : "web.settings.twoStep.replaceDialog.description";
+  }
+  return noCodes
+    ? "web.settings.twoStep.replaceDialog.descriptionUnreadableNoCodes"
+    : "web.settings.twoStep.replaceDialog.descriptionUnreadable";
 }
 
 function SetUpEffects({ appBrowserSignIn }: { appBrowserSignIn: boolean }) {
@@ -192,10 +202,17 @@ function SetUpEffects({ appBrowserSignIn }: { appBrowserSignIn: boolean }) {
   );
 }
 
-/** Without a public address the phone app's password sign-in ends here, so say what works. */
-function PhoneAppsWarning() {
+/**
+ * The phone app can't sign in on the server's own page: the server has no public address, or it
+ * turned password sign-in off. A break-glass account still has its password here, not in the apps.
+ */
+function PhoneAppsWarning({ passwordSignIn }: { passwordSignIn: boolean }) {
   const t = useT();
   const codes = appCodesAvailable(useAppKeyCapability());
+  const providers = useAuthProviders().data;
+  if (!passwordSignIn || providers?.password_login === false) {
+    return <WarningNote>{t("web.settings.twoStep.setup.phoneAppsPasswordOff")}</WarningNote>;
+  }
   return (
     <WarningNote>
       {codes

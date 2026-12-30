@@ -117,7 +117,13 @@ export function TwoStepSignInSection() {
   } else if (status.data.can_set_up) {
     content = (
       <div className="space-y-4">
-        <p className="text-sm">{t("web.settings.twoStep.off")}</p>
+        <p className="text-sm">
+          {t(
+            status.data.password_sign_in
+              ? "web.settings.twoStep.off"
+              : "web.settings.twoStep.offNoPasswordSignIn",
+          )}
+        </p>
         <Button type="button" onClick={() => setDialog("app")}>
           {t("web.settings.twoStep.setUp")}
         </Button>

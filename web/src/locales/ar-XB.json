@@ -26496,7 +26496,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E who is asking. Resetting removes their authenticator app and recovery codes and signs them out everywhere. After that, their password alone signs them in until they set it up again. If this server can send email, they’re told about the reset.\u202C"
+      "value": "\u202E who is asking. Resetting removes their authenticator app and recovery codes and signs them out everywhere. If they sign in with a password, that password alone is enough until they set it up again. They get an email about the reset if this server can send email and their account has an address.\u202C"
     }
   ],
   "web.admin.common.adminUserSignIn.twoStep.resetDone": [
@@ -188204,6 +188204,12 @@
       "value": "\u200F\u202ETwo-step sign-in is off. Your password alone signs you in.\u202C"
     }
   ],
+  "web.settings.twoStep.offNoPasswordSignIn": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETwo-step sign-in is off. Signing in with a password is turned off on this server, so two-step sign-in does nothing until that is turned back on.\u202C"
+    }
+  ],
   "web.settings.twoStep.on": [
     {
       "type": 0,
@@ -188236,6 +188242,18 @@
     {
       "type": 0,
       "value": "\u200F\u202EYour current app keeps working until the new one is set up. After that, make new recovery codes: you have none left.\u202C"
+    }
+  ],
+  "web.settings.twoStep.replaceDialog.descriptionUnreadable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe codes from your current app no longer work, so set up a new one. Your recovery codes stay the same.\u202C"
+    }
+  ],
+  "web.settings.twoStep.replaceDialog.descriptionUnreadableNoCodes": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe codes from your current app no longer work, so set up a new one. After that, make new recovery codes: you have none left.\u202C"
     }
   ],
   "web.settings.twoStep.replaceDialog.title": [
@@ -188376,6 +188394,12 @@
     {
       "type": 0,
       "value": "\u202E” on this page instead.\u202C"
+    }
+  ],
+  "web.settings.twoStep.setup.phoneAppsPasswordOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe Silo app on your phone can’t sign in with your password, because signing in with a password is turned off on this server.\u202C"
     }
   ],
   "web.settings.twoStep.title": [

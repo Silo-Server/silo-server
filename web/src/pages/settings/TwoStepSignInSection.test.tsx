@@ -385,6 +385,24 @@ describe("changing it", () => {
   });
 });
 
+it.each([
+  ["some", 4, /Your recovery codes stay the same/],
+  ["no", 0, /After that, make new recovery codes/],
+])(
+  "doesn't call an app it can't check a working one, with %s codes left",
+  async (_, left, text) => {
+    answers["GET /api/v2/account/second-factor"] = () => ({
+      ...ON,
+      totp: undefined,
+      recovery_codes_remaining: left,
+    });
+    mount("/settings/account?two-step=app");
+    const dialog = await screen.findByRole("dialog", { name: "Use a different authenticator app" });
+    expect(dialog).toHaveTextContent(text);
+    expect(dialog).not.toHaveTextContent(/keeps working/);
+  },
+);
+
 const soon = () => new Date(Date.now() + 9 * 60_000).toISOString();
 
 describe("keeping it current", () => {
@@ -539,6 +557,14 @@ it("lets an account that no longer uses a password turn it off without one", asy
   expect(bodies(REMOVE)).toEqual([{}]);
 });
 
+it("says that it does nothing while the server takes no passwords", async () => {
+  answers["GET /api/v2/account/second-factor"] = () => ({ ...OFF, password_sign_in: false });
+  mount();
+  expect(await screen.findByRole("button", { name: "Set up two-step sign-in" })).toBeVisible();
+  expect(screen.queryByText(/Your password alone signs you in/)).toBeNull();
+  expect(screen.getByText(/two-step sign-in does nothing until/)).toBeInTheDocument();
+});
+
 describe("what the setup warns about", () => {
   const openSetUp = async () => {
     mount();
@@ -565,5 +591,24 @@ describe("what the setup warns about", () => {
     await openSetUp();
     expect(await screen.findByText(text)).toBeInTheDocument();
     expect(screen.queryByText(/have to sign in through the browser/)).toBeNull();
+  });
+
+  it.each([
+    ["an account that can't use its password", false],
+    ["a break-glass account", true],
+  ])("blames password sign-in being off, not the address, for %s", async (_, passwordSignIn) => {
+    answers["GET /api/v2/auth/second-factor/capability"] = () => ({
+      sign_in: true,
+      enrollment: true,
+      app_browser_sign_in: false,
+    });
+    answers["GET /api/v2/account/second-factor"] = () => ({
+      ...OFF,
+      password_sign_in: passwordSignIn,
+    });
+    answers["GET /api/v2/auth/providers"] = () => ({ items: [], password_login: false });
+    await openSetUp();
+    await waitFor(() => expect(screen.queryByText(/no public address/)).toBeNull());
+    expect(screen.getByText(/because signing in with a password is turned off/)).toBeVisible();
   });
 });
