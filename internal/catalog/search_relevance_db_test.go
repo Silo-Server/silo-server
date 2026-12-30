@@ -103,6 +103,17 @@ func TestSearchRelevancePostgres(t *testing.T) {
 			t.Fatalf("results = %v, want the three-word title before the four-word alias", got)
 		}
 	})
+	t.Run("a whole title word breaks a tie with an alias prefix", func(t *testing.T) {
+		// The sort title and the alias both match in the second of three
+		// words. Five hits keep even a one-row page on the FTS path.
+		want := ids("blue-river", "amber", "umber-riverstone", "verdant-riverboat", "winter-riverbed")
+		if got := search(t, "river"); !slices.Equal(got, want) {
+			t.Errorf("results = %v, want %v", got, want)
+		}
+		if got := searchPages(t, repo, "river", []string{"movie"}, filter); !slices.Equal(got, want) {
+			t.Errorf("one movie per page = %v, want %v", got, want)
+		}
+	})
 	t.Run("pages match one page", func(t *testing.T) {
 		// "The Godfather Part II" and the four-word alias tie at rank 1/5,
 		// which a real rank could not carry across a page boundary.
@@ -259,6 +270,11 @@ func seedSearchRelevanceFixture(t *testing.T, pool *pgxpool.Pool) (int, func(str
 		{"road-to-bts", "movie", "Road to BTS", ""},
 		{"btsx", "movie", "BTSX Files", ""},
 		{"btsx-alias", "movie", "BTSX", "Another Road to BTS"},
+		{"amber", "movie", "Amber Skies", "A Riverboat (2001)"},
+		{"blue-river", "movie", "The Blue River Story", ""},
+		{"umber-riverstone", "movie", "Umber Riverstone Road", ""},
+		{"verdant-riverboat", "movie", "Verdant Riverboat Dawn", ""},
+		{"winter-riverbed", "movie", "Winter Riverbed Song", ""},
 	} {
 		exec(`INSERT INTO media_items(content_id,type,title,year) VALUES($1,$2,$3,2000)`, id(item.name), item.kind, item.title)
 		exec(`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, id(item.name), library)
@@ -266,6 +282,7 @@ func seedSearchRelevanceFixture(t *testing.T, pool *pgxpool.Pool) (int, func(str
 			addAlias(item.name, item.alias)
 		}
 	}
+	exec(`UPDATE media_items SET sort_title = 'blue river story' WHERE content_id = $1`, id("blue-river"))
 	// By whole-query similarity to "lantrn harbor", these short aliases outrank
 	// the item's long alias, the only one with both words.
 	for _, alias := range []string{"Harbor", "The Harbor", "Old Harbor", "Harbor Days"} {
