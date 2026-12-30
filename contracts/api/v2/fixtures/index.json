@@ -19065,7 +19065,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"d754da69fcbd084ef642a5406282942bff1f8a4ab4481d24677f286b566d6661\""
+        "ETag": "W/\"6d4700d08c0734eab421739a45bc35e70243d9acf3e0a16de77915acb6c352c3\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/TVCapabilities",
@@ -19087,7 +19087,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"a1b52ada2d10aac79aa446eb81d0b5802168c56128b42209506f98e119fb6086\""
+        "ETag": "W/\"f7c2050be44b9238a92cf90d208964c1b9500794907a99361be6f0d212804319\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/TVCapabilities",
