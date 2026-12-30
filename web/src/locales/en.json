@@ -120779,7 +120779,7 @@
   "web.auth.appSignIn.stepTitle": [
     {
       "type": 0,
-      "value": "Two-step sign-in"
+      "value": "Enter your code"
     }
   ],
   "web.auth.appSignIn.title": [

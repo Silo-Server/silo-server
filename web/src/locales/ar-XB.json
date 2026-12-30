@@ -126963,7 +126963,7 @@
   "web.auth.appSignIn.stepTitle": [
     {
       "type": 0,
-      "value": "\u200F\u202ETwo-step sign-in\u202C"
+      "value": "\u200F\u202EEnter your code\u202C"
     }
   ],
   "web.auth.appSignIn.title": [
