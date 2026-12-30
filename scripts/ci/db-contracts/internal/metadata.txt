@@ -44,10 +44,10 @@
 # overview and match when no provider answers.
 ./internal/metadata TestSeriesQueueGroupOverrideKeepsTheMatchedShowPostgres
 
-# Concurrent admin episode metadata edits lock episodes before catalog entries,
-# so episode numbering and default-order listing must not pre-lock catalog
-# entries before episodes or cause SQLSTATE 40P01.
+# A title edit needs the episode and its catalog entry. An air-date edit
+# also needs the parent series and can deadlock with file numbering.
 ./internal/metadata TestEpisodeNumberingNoDeadlockWithAdminTitleEditDB
+./internal/metadata TestEpisodeNumberingNoDeadlockWithAdminAirDateEditDB
 # Unlisting fileless episodes in default-order listing must not pre-lock
 # unrelated catalog entries before RefreshSeriesAirDates locks media_items.
 ./internal/metadata TestDefaultOrderListingNoDeadlockWithSeriesUpdateDB

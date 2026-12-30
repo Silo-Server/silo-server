@@ -1680,28 +1680,61 @@ func (r *EpisodeRepository) UpdateMetadata(ctx context.Context, contentID string
 
 	// An air-date edit and its series recompute commit together, so a failed
 	// recompute cannot leave the edit persisted with stale series dates.
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin episode metadata update: %w", err)
+	airDate := upd.AirDate != nil || upd.clears(columnAirDate)
+	for {
+		err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+			if airDate {
+				if err := lockEpisodeAirDateEdit(ctx, tx, contentID); err != nil {
+					return err
+				}
+			}
+			var seriesID string
+			if err := tx.QueryRow(ctx, query, args...).Scan(&seriesID); err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					return ErrEpisodeNotFound
+				}
+				return fmt.Errorf("updating episode metadata: %w", err)
+			}
+			if airDate {
+				if _, err := tx.Exec(ctx, refreshSeriesAirDatesSQL, []string{seriesID}); err != nil {
+					return fmt.Errorf("update series air dates: %w", err)
+				}
+			}
+			return nil
+		})
+		if !errors.Is(err, errEpisodeEditBusy) {
+			return err
+		}
+		// An import can hold the episode and still need the series. Wait
+		// for it without holding either lock, then look up the parent again.
+		if _, err := r.pool.Exec(ctx, `SELECT 1 FROM episodes WHERE content_id = $1 FOR NO KEY UPDATE`, contentID); err != nil {
+			return fmt.Errorf("waiting for episode edit: %w", err)
+		}
 	}
-	defer func() {
-		_ = tx.Rollback(ctx)
-	}()
+}
 
-	var seriesID string
-	if err := tx.QueryRow(ctx, query, args...).Scan(&seriesID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrEpisodeNotFound
-		}
-		return fmt.Errorf("updating episode metadata: %w", err)
+var errEpisodeEditBusy = errors.New("episode busy or moved during air-date edit")
+
+// File numbering locks the series before the episode. Use the same order
+// and recheck the parent in case the episode moved while we waited.
+func lockEpisodeAirDateEdit(ctx context.Context, tx pgx.Tx, contentID string) error {
+	var parent string
+	err := tx.QueryRow(ctx, `SELECT content_id FROM media_items
+		WHERE content_id = (SELECT series_id FROM episodes WHERE content_id = $1)
+		FOR NO KEY UPDATE`, contentID).Scan(&parent)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrEpisodeNotFound
 	}
-	if upd.AirDate != nil || upd.clears(columnAirDate) {
-		if err := refreshSeriesAirDates(ctx, tx, []string{seriesID}); err != nil {
-			return fmt.Errorf("update series air dates: %w", err)
-		}
+	if err != nil {
+		return fmt.Errorf("locking series for air-date edit: %w", err)
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit episode metadata update: %w", err)
+	tag, err := tx.Exec(ctx, `SELECT 1 FROM episodes WHERE content_id = $1 AND series_id = $2
+		FOR NO KEY UPDATE SKIP LOCKED`, contentID, parent)
+	if err != nil {
+		return fmt.Errorf("locking episode for air-date edit: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return errEpisodeEditBusy
 	}
 	return nil
 }

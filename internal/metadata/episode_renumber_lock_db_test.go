@@ -669,15 +669,18 @@ func waitAnyPIDBlockedBy(t *testing.T, ctx context.Context, pool *pgxpool.Pool, 
 	}
 }
 
-// Regression for #7274: concurrent admin episode metadata edit (UpdateMetadata)
-// locks episodes(z) and then episode_catalog_entries(folder, z) through
-// trg_episode_catalog_entries_episodes (and media_items on air_date changes).
-// Locking series episodes in ascending content_id order before media_items and
-// episode_catalog_entries across storeEpisodeFileNumbers (with and without
-// relink) and markDefaultListedEpisodes keeps lock order aligned and avoids
-// SQLSTATE 40P01 even when UpdateMetadata is gated after locking episodes(z)
-// and before its catalog-entry trigger runs.
 func TestEpisodeNumberingNoDeadlockWithAdminTitleEditDB(t *testing.T) {
+	testEpisodeNumberingDuringAdminEdit(t, false)
+}
+
+func TestEpisodeNumberingNoDeadlockWithAdminAirDateEditDB(t *testing.T) {
+	testEpisodeNumberingDuringAdminEdit(t, true)
+}
+
+// Pause an admin edit after it locks the episode but before the catalog
+// trigger runs. An air-date edit must also recompute the parent series dates.
+func testEpisodeNumberingDuringAdminEdit(t *testing.T, airDate bool) {
+	t.Helper()
 	pool := chainBuiltinTestPool(t)
 	ctx := t.Context()
 
@@ -803,13 +806,30 @@ func TestEpisodeNumberingNoDeadlockWithAdminTitleEditDB(t *testing.T) {
 		if gotSortKey == "" {
 			t.Fatalf("%s: sort_key empty after commit", name)
 		}
+		if newAirDate != nil {
+			var matches bool
+			if err := pool.QueryRow(ctx, `
+				SELECT e.air_date = $2::date AND m.last_air_date_at = e.air_date
+				FROM episodes e JOIN media_items m ON m.content_id = e.series_id
+				WHERE e.content_id = $1`, epZ, *newAirDate).Scan(&matches); err != nil || !matches {
+				t.Fatalf("%s: episode and series should both have date %s, err = %v", name, *newAirDate, err)
+			}
+		}
 	}
 
 	targets1 := []EpisodeResult{
 		{SeasonNumber: 1, EpisodeNumber: 1, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 1},
 		{SeasonNumber: 1, EpisodeNumber: 2, FileNumbered: true, FileSeasonNumber: 1, FileEpisodeNumber: 2},
 	}
-	runCase("storeEpisodeFileNumbers(relink=false)", "Bravo Title", nil, func() error {
+	if airDate {
+		date := "2001-01-02"
+		runCase("air date without relink", "Bravo Revised", &date, func() error {
+			return svc.storeEpisodeFileNumbers(orderCtx, series, targets1, false)
+		})
+		testAirDateDuringImport(t, pool, epZ, series)
+		return
+	}
+	runCase("title without relink", "Bravo Title", nil, func() error {
 		return svc.storeEpisodeFileNumbers(orderCtx, series, targets1, false)
 	})
 
@@ -834,4 +854,39 @@ func TestEpisodeNumberingNoDeadlockWithAdminTitleEditDB(t *testing.T) {
 		}
 		return svc.reconcileDefaultOrderListing(ctx, series, listing, false)
 	})
+}
+
+// An import can already own the episode when the admin edit starts.
+// It still needs the series to finish its own air-date recompute.
+func testAirDateDuringImport(t *testing.T, pool *pgxpool.Pool, episode, series string) {
+	t.Helper()
+	ctx := t.Context()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM episodes WHERE content_id = $1 FOR NO KEY UPDATE`, episode); err != nil {
+		t.Fatal(err)
+	}
+	date := "2002-01-02"
+	done := make(chan error, 1)
+	go func() {
+		done <- catalog.NewEpisodeRepository(pool).UpdateMetadata(ctx, episode, &catalog.MetadataUpdate{AirDate: &date})
+	}()
+	waitAnyPIDBlockedBy(t, ctx, pool, int(tx.Conn().PgConn().PID()), "air date during import", done)
+	if err := catalog.RefreshSeriesAirDates(ctx, tx, []string{series}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	var matches bool
+	if err := pool.QueryRow(ctx, `SELECT last_air_date_at = $2::date FROM media_items WHERE content_id = $1`,
+		series, date).Scan(&matches); err != nil || !matches {
+		t.Fatalf("series should have date %s after import, err = %v", date, err)
+	}
 }
