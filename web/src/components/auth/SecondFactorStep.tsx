@@ -26,7 +26,6 @@ export function SecondFactorStep({
   onCancel,
   cancelLabel,
   recoveryHelp,
-  error,
 }: {
   /** What the account can answer with; a kind this page doesn't know is ignored. */
   methods: readonly string[];
@@ -34,13 +33,11 @@ export function SecondFactorStep({
   expiresAt?: string;
   onAnswer: (answer: SecondFactorAnswer) => Promise<void>;
   /** Leaves the step; it also works while an answer is being checked. */
-  onCancel?: () => void;
+  onCancel: () => void;
   /** The leave button's text; "Back to sign-in" when left out. */
   cancelLabel?: string;
   /** What else helps a person who lost their phone, below the recovery code. */
   recoveryHelp?: ReactNode;
-  /** Something the caller has to say, until the next answer. */
-  error?: string | null;
 }) {
   const t = useT();
   const hasTotp = methods.includes("totp");
@@ -50,13 +47,11 @@ export function SecondFactorStep({
     hasTotp && (chosen === "totp" || !hasRecovery) ? "totp" : "recovery_code";
   const [code, setCode] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
-  const [answered, setAnswered] = useState(false);
   const [checking, setChecking] = useState(false);
   const busy = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const [end] = useState(() => stepEndText(expiresAt));
   const id = useId();
-  const shownError = problem ?? (answered ? null : error) ?? null;
 
   useEffect(() => {
     input.current?.focus();
@@ -82,7 +77,6 @@ export function SecondFactorStep({
     }
     busy.current = true;
     setChecking(true);
-    setAnswered(true);
     setProblem(null);
     try {
       await onAnswer({ method, code: compact });
@@ -98,14 +92,13 @@ export function SecondFactorStep({
     setChosen(next);
     setCode("");
     setProblem(null);
-    setAnswered(true);
   }
 
-  const leave = onCancel ? (
+  const leave = (
     <Button type="button" variant="ghost" className="w-full" onClick={onCancel}>
       {cancelLabel ?? t("web.auth.secondFactor.backToSignIn")}
     </Button>
-  ) : null;
+  );
 
   if (!hasTotp && !hasRecovery) {
     return (
@@ -146,13 +139,13 @@ export function SecondFactorStep({
           autoCapitalize={totp ? "off" : "characters"}
           autoCorrect="off"
           spellCheck={false}
-          aria-invalid={shownError ? true : undefined}
-          aria-describedby={shownError ? `${id}-error ${id}-hint` : `${id}-hint`}
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={problem ? `${id}-error ${id}-hint` : `${id}-hint`}
           required
         />
-        {shownError ? (
+        {problem ? (
           <p id={`${id}-error`} role="alert" className="text-destructive text-sm">
-            {shownError}
+            {problem}
           </p>
         ) : null}
         <p id={`${id}-hint`} className="text-muted-foreground text-xs leading-relaxed">
