@@ -484,11 +484,10 @@ func watchProgressRow(wp userstore.WatchProgress) WatchProgressRow {
 // become anchors.
 //
 // When the store keeps progress in the Postgres tables this is one query,
-// as for readWatchedItemIDSet: walking the store there re-sorts the whole
-// history for every page, and a profile whose latest completions are many
-// episodes of few series reads every page before it finds limit titles.
-// Every caller takes the same path, so the reads and the worker choose
-// anchors from the same list.
+// as for readWatchedItemIDSet: walking the store, a profile whose latest
+// completions are many episodes of few series reads every page before it
+// finds limit titles. Every caller takes the same path, so the reads and the
+// worker choose anchors from the same list.
 func (s *SignalReader) RecentCompletedItemIDs(ctx context.Context, userID int, profileID string, limit int) ([]string, error) {
 	if limit <= 0 {
 		return []string{}, nil

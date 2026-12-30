@@ -257,8 +257,8 @@ func TestSeriesWatchCountsReadsProgressByKeyRangeDB(t *testing.T) {
 }
 
 // A sync that pages through every title must not sort the whole profile on
-// each read. A raw timestamp limit alone misses IDs near the end of a page:
-// several updates can land in one second, in the opposite order to their IDs.
+// each read. Several updates can land in one second, in the opposite order to
+// their IDs, and an import can give every row the same second.
 func TestProgressPageReadBudgetDB(t *testing.T) {
 	ctx := t.Context()
 	config := testPool(t).Config()
@@ -283,6 +283,8 @@ func TestProgressPageReadBudgetDB(t *testing.T) {
 			(1,'p','c',true,  0,'2026-11-01 06:00:00.3Z'),
 			(1,'p','b',false, 0,'2026-11-01 06:00:00.4Z'),
 			(1,'p','a',true, 30,'2026-11-01 06:00:00.5Z');
+		INSERT INTO user_watch_progress (user_id,profile_id,media_item_id,updated_at)
+			SELECT 1,'import','item-' || n,'2026-11-01 06:00:00Z' FROM generate_series(1000,3000) n;
 		-- A mark unwatched hides e's progress.
 		INSERT INTO user_history_hidden_items (user_id,profile_id,media_item_id,hidden_before,removed_before)
 			VALUES (1,'p','e','2026-11-01 06:00:00.1Z','2026-11-01 05:59:59Z');
@@ -304,26 +306,28 @@ func TestProgressPageReadBudgetDB(t *testing.T) {
 	const second = "2026-11-01T01:00:00-05:00"
 	before := reads()
 	for _, tc := range []struct {
-		status string
-		after  *userstore.ProgressKey
-		want   []string
+		profile string
+		status  string
+		after   *userstore.ProgressKey
+		want    []string
 	}{
-		{"", nil, []string{"item-2000", "item-1999"}},
-		{"", &userstore.ProgressKey{UpdatedAt: second, MediaItemID: "z"}, []string{"d", "c"}},
-		{"", &userstore.ProgressKey{UpdatedAt: second, MediaItemID: "c"}, []string{"b", "a"}},
-		{"completed", &userstore.ProgressKey{UpdatedAt: second, MediaItemID: "z"}, []string{"c", "a"}},
-		{"in_progress", &userstore.ProgressKey{UpdatedAt: second, MediaItemID: "z"}, []string{"d", "a"}},
+		{"p", "", nil, []string{"item-2000", "item-1999"}},
+		{"p", "", &userstore.ProgressKey{UpdatedAt: second, MediaItemID: "z"}, []string{"d", "c"}},
+		{"p", "", &userstore.ProgressKey{UpdatedAt: second, MediaItemID: "c"}, []string{"b", "a"}},
+		{"p", "completed", &userstore.ProgressKey{UpdatedAt: second, MediaItemID: "z"}, []string{"c", "a"}},
+		{"p", "in_progress", &userstore.ProgressKey{UpdatedAt: second, MediaItemID: "z"}, []string{"d", "a"}},
+		{"import", "", &userstore.ProgressKey{UpdatedAt: second, MediaItemID: "item-2000"}, []string{"item-1999", "item-1998"}},
 	} {
-		rows, err := store.ListProgressPage(ctx, "p", tc.status, tc.after, 2)
+		rows, err := store.ListProgressPage(ctx, tc.profile, tc.status, tc.after, 2)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if len(rows) != 2 || rows[0].MediaItemID != tc.want[0] || rows[1].MediaItemID != tc.want[1] {
-			t.Fatalf("progress %q after %+v = %+v, want %v", tc.status, tc.after, rows, tc.want)
+			t.Fatalf("%s progress %q after %+v = %+v, want %v", tc.profile, tc.status, tc.after, rows, tc.want)
 		}
 	}
-	// Allow two probes per page, including all five rows tied on the boundary.
-	if got := reads() - before; got <= 0 || got > 100 {
-		t.Fatalf("five two-row pages read %d rows, want at most 100", got)
+	// Rows hidden or filtered out on the way are read too.
+	if got := reads() - before; got <= 0 || got > 50 {
+		t.Fatalf("six two-row pages read %d rows, want at most 50", got)
 	}
 }
