@@ -529,8 +529,9 @@ func TestSecondFactorAccountChangesDB(t *testing.T) {
 		t.Fatalf("confirm = %d codes, %v", len(first), err)
 	}
 
-	// Enrolled, every change needs the second factor too, and a wrong one
-	// counts.
+	// Enrolled, every change needs the second factor too once the session's
+	// own step is ten minutes old, and a wrong one counts.
+	env.exec(t, `UPDATE auth_sessions SET second_factor_at = now() - interval '10 minutes' WHERE id = $1`, claims.SessionID)
 	_, err = env.factors.BeginTOTP(ctx, change(localTestPassword, nil))
 	required, ok := errors.AsType[*SecondFactorRequiredError](err)
 	if !ok || required.Challenge != "" || len(required.Methods) != 2 {

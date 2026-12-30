@@ -135,9 +135,10 @@ administrator and matches no email.
    unset counts as false. In demo mode matching applies to no account on the
    server, as when it is off, so such a sign-in goes on to creation below.
    Link to the account holding that email if it is an ordinary account
-   (role `user`, not the Owner, not break-glass) with no identity at this
-   installation. An email the provider asserts never hands it an admin: when
-   an admin, the Owner or a break-glass account holds the email, creation
+   (role `user`, not the Owner, not break-glass, without two-step sign-in)
+   with no identity at this installation. An email the provider asserts never hands it an admin: when
+   an admin, the Owner, a break-glass account or one with
+   [two-step sign-in](two-step-sign-in.md) holds the email, creation
    below refuses with `email_in_use`, and an administrator links the account
    explicitly. Silo does not verify account emails (registration, invitations
    and profile edits store what was typed), so the account matched is whichever

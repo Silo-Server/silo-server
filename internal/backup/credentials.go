@@ -224,6 +224,7 @@ var secretTables = []secretTable{
 	{name: "auth_sign_in_links", handling: secretLeftOut, why: "one-time sign-in links, which live a day; a link used after the backup would work again"},
 	{name: "auth_sign_in_challenges", handling: secretLeftOut, why: "password sign-ins waiting for their second step, which live five minutes"},
 	{name: "auth_second_factor_attempts", handling: secretLeftOut, why: "wrong two-step sign-in codes of the last hour"},
+	{name: "auth_second_factor_addresses", handling: secretLeftOut, why: "addresses where an account's second step succeeded lately, which only choose the count its wrong codes go to"},
 	{name: "node_pairings", handling: secretLeftOut, why: "Mac transcode node pairings in progress, whose secret creates a node and its key"},
 	{name: "jellycompat_sessions", handling: secretLeftOut, why: "Jellyfin-protocol access tokens"},
 	{name: "jellycompat_device_profiles", handling: secretLeftOut, why: "keyed by Jellyfin-protocol access tokens"},

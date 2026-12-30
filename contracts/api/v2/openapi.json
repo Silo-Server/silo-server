@@ -63662,7 +63662,7 @@
             "type": "string"
           },
           "select_account": {
-            "description": "Whether startOAuthLogin, initOAuthLogin and startNativeOAuthLogin accept prompt=select_account, which asks the provider to let the person choose another provider account (a Switch account sign-in)",
+            "description": "Whether startOAuthLogin, initOAuthLogin and startNativeOAuthLogin accept prompt=select_account, which asks the provider to let the person choose another provider account (a Switch account sign-in). False while no such provider is listed, also when listAuthProviders lists the server's own page for apps (silo-browser)",
             "type": "boolean"
           },
           "stable_callback": {

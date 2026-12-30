@@ -261,10 +261,9 @@ yourself.
 any account, the Owner's included. It needs only the server's `DATABASE_URL`. It sends no
 email, and its audit row has the method `CLI`.
 
-An administrator who uses two-step sign-in also needs a recent second step to set a password,
-to change the break-glass flag, or to change another account's email address through
-`updateAdminUser`. An Audiobookshelf sign-in cannot prove one, so there the same changes are
-403 and nothing changes.
+Creating an administrator, promoting an account and the other changes that hand out access
+follow the same rule. An admin API key and an Audiobookshelf sign-in cannot prove a second
+step, so for an account with two-step sign-in they are 403 there and nothing changes.
 
 ### View as user
 

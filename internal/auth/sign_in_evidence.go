@@ -54,8 +54,9 @@ var evidenceOrigins = map[SignInEvidence]string{
 // every sign-in path states its own (createWithQuerier).
 type SignInProof struct {
 	Evidence SignInEvidence
-	// SecondFactorAt is when the second step was proved; set exactly for the
-	// two second-factor evidences.
+	// SecondFactorAt is when the second step was proved. The two
+	// second-factor evidences always have it. A provider's or network's may:
+	// the person then gave a code on the server's own page as well.
 	SecondFactorAt time.Time
 }
 
@@ -71,7 +72,8 @@ var errSignInProof = errors.New("a new login session must state what proved the 
 func (p SignInProof) check(openedVia string) error {
 	origin, known := evidenceOrigins[p.Evidence]
 	stepped := p.Evidence == EvidencePasswordSecondFactor || p.Evidence == EvidenceDirectoryPasswordSecondFactor
-	if !known || origin != openedVia || stepped == p.SecondFactorAt.IsZero() {
+	mayStep := stepped || p.Evidence == EvidenceProvider || p.Evidence == EvidenceNetwork
+	if !known || origin != openedVia || (stepped && p.SecondFactorAt.IsZero()) || (!mayStep && !p.SecondFactorAt.IsZero()) {
 		return errSignInProof
 	}
 	return nil

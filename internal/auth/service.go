@@ -31,6 +31,9 @@ var (
 	ErrNotImpersonating        = errors.New("not impersonating")
 	ErrPasswordLoginDisabled   = errors.New("local password login is disabled")
 	ErrCurrentPasswordInvalid  = errors.New("current password is invalid")
+	// ErrCurrentPasswordRequired: a change that needs the password came
+	// without one.
+	ErrCurrentPasswordRequired = errors.New("the current password is required")
 	ErrPasswordTooShort        = errors.New("password is too short")
 	ErrPasswordTooLong         = errors.New("password is too long")
 	// ErrPasswordUnchanged refuses replacing a temporary password with itself.

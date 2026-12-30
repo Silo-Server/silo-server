@@ -12,7 +12,7 @@ import (
 )
 
 // SecondFactorFreshness is how long a session's proved second step lets an
-// enrolled account hand out access: API keys, app keys, linked sign-ins,
+// enrolled account hand out access: administrator accounts, API keys, app keys, linked sign-ins,
 // device approvals, app codes, and other accounts' credentials and email.
 const SecondFactorFreshness = 10 * time.Minute
 
@@ -101,24 +101,31 @@ func requireFreshSecondFactor(ctx context.Context, db rowQuerier, actorID int) e
 	if !claims.IsOwnLoginSession() || (actorID > 0 && claims.UserID != actorID) {
 		return ErrSecondFactorSessionRequired
 	}
-	var fresh bool
-	err := db.QueryRow(ctx, `SELECT COALESCE(second_factor_at > clock_timestamp() - make_interval(secs => $3), false)
-		FROM auth_sessions WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL`,
-		claims.SessionID, claims.UserID, SecondFactorFreshness.Seconds()).Scan(&fresh)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrSessionRevoked
-	}
-	if err != nil {
-		return fmt.Errorf("reading the session's second step: %w", err)
-	}
-	if fresh {
-		return nil
+	fresh, err := sessionStepIsFresh(ctx, db, claims)
+	if err != nil || fresh {
+		return err
 	}
 	state, err := readSecondFactorState(ctx, db, claims.UserID)
 	if err != nil {
 		return err
 	}
 	return &FreshSecondFactorRequiredError{Methods: state.methods()}
+}
+
+// sessionStepIsFresh reports whether claims' own session proved the second step
+// within SecondFactorFreshness. A session that has ended is ErrSessionRevoked.
+func sessionStepIsFresh(ctx context.Context, db rowQuerier, claims *Claims) (bool, error) {
+	var fresh bool
+	err := db.QueryRow(ctx, `SELECT COALESCE(second_factor_at > clock_timestamp() - make_interval(secs => $3), false)
+		FROM auth_sessions WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL`,
+		claims.SessionID, claims.UserID, SecondFactorFreshness.Seconds()).Scan(&fresh)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, ErrSessionRevoked
+	}
+	if err != nil {
+		return false, fmt.Errorf("reading the session's second step: %w", err)
+	}
+	return fresh, nil
 }
 
 // CheckIdentityLinking refuses starting or finishing a linking flow for the
@@ -164,7 +171,7 @@ func (f *SecondFactors) Verify(ctx context.Context, claims *Claims, answer Secon
 		if !shaped {
 			return ErrSecondFactorCodeInvalid
 		}
-		accepted, entry, err := f.judge(ctx, tx, user.ID, normalized)
+		accepted, entry, err := f.judge(ctx, tx, user.ID, normalized, originSession)
 		if err != nil {
 			return err
 		}

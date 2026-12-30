@@ -281,7 +281,7 @@ func (a *AppSignIns) Continue(ctx context.Context, flow AppSignInFlow, claims *C
 		if err != nil {
 			return err
 		}
-		state, err := readSecondFactorState(ctx, tx, user.ID)
+		state, err := a.factors.readState(ctx, tx, user.ID)
 		if err != nil {
 			return err
 		}
@@ -291,7 +291,7 @@ func (a *AppSignIns) Continue(ctx context.Context, flow AppSignInFlow, claims *C
 				refusal = &SecondFactorRequiredError{Methods: state.methods()}
 				return nil
 			}
-			accepted, entry, err := a.factors.judge(ctx, tx, user.ID, given)
+			accepted, entry, err := a.factors.judge(ctx, tx, user.ID, given, originSession)
 			if err != nil {
 				return err
 			}
@@ -302,8 +302,9 @@ func (a *AppSignIns) Continue(ctx context.Context, flow AppSignInFlow, claims *C
 			audit = entry
 			// A provider's sign-in keeps its own evidence: no evidence
 			// says provider and code.
+			proof.SecondFactorAt = time.Now()
 			if stepped := source.evidence.withSecondFactor(); stepped != "" {
-				proof = SignInProof{Evidence: stepped, SecondFactorAt: time.Now()}
+				proof.Evidence = stepped
 			}
 		}
 		_, err = target.finish(ctx, tx, user, proof, models.AuthSession{DeviceName: deviceName, IPAddress: ip, IdentityID: source.identityID})

@@ -5,16 +5,21 @@
 ./internal/auth TestAppSignInContinuesTheBrowsersAccountDB
 ./internal/auth TestAppSignInOfferedDB
 ./internal/auth TestAppSignInOpensTheAppsSessionDB
+./internal/auth TestAppSignInPageShowsTheServerNameUnalteredDB
+./internal/auth TestAppSignInRecordsTheStepOfAProviderSessionDB
 ./internal/auth TestAppSignInStartAndEndDB
 ./internal/auth TestSecondFactorAccountChangesDB
 ./internal/auth TestSecondFactorAttemptBudgetsDB
 ./internal/auth TestSecondFactorChallengeEndsWithTheAccountsStateDB
 ./internal/auth TestSecondFactorCodesWorkOnceDB
 ./internal/auth TestSecondFactorGatesPasswordSignInsDB
+./internal/auth TestSecondFactorGuessingLeavesTheOwnerInDB
 ./internal/auth TestSecondFactorLeavesOtherSignInsAloneDB
 ./internal/auth TestSecondFactorLostMaterialStaysClosedDB
 ./internal/auth TestSecondFactorStatusWithoutPasswordDB
 ./internal/auth TestSecondFactorTriggerDB
+./internal/auth TestSignInWithoutAWorkingSecondFactorSaysSoDB
+./internal/auth TestUnreadableSecondFactorSecretDB
 ./internal/auth TestLocalPasswordOffSecondFactorReasonDB
 # Turning it on ends every other way in at once, and an enrolled account hands
 # out no access without a second step from the last ten minutes.
@@ -23,6 +28,9 @@
 ./internal/auth TestEnrollmentEndsOtherSignInsDB
 ./internal/auth TestEnrollmentIsOneTransactionDB
 ./internal/auth TestFreshSecondFactorGuardsActionsDB
+./internal/auth TestLastRecoveryCodeSetsUpANewAppDB
+./internal/auth TestPromotionNeedsAFreshSecondFactorDB
+./internal/auth TestRemoveSecondFactorWithoutPasswordSignInDB
 ./internal/auth TestResetSecondFactorDB
 ./internal/auth TestSecondFactorClosesSideDoorsDB
 ./internal/auth TestStaleSecondFactorAllowsOtherChangesDB

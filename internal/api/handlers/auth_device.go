@@ -263,7 +263,7 @@ func deviceDecisionError(err error) *APIError {
 	case errors.Is(err, auth.ErrSessionRevoked):
 		out = apiError(http.StatusUnauthorized, "unauthorized", "Login session is no longer valid")
 	case auth.NeedsSecondFactor(err):
-		out = apiError(http.StatusForbidden, "forbidden", "The account uses two-step sign-in and must prove its second step again")
+		out = apiError(http.StatusForbidden, "forbidden", "This account uses two-step sign-in and needs a new code first. Approve this device on this server's website in your browser instead")
 	case errors.Is(err, auth.ErrActingAsAccount):
 		out = apiError(http.StatusForbidden, "forbidden", ActingAsAccountDetail)
 	case errors.Is(err, auth.ErrSessionNotAllowed):
