@@ -22,6 +22,10 @@ const (
 	// downtime or provider recovery. Keep those windows bounded in the scan
 	// queue by falling back to one full-library scan per affected library.
 	maxAutoscanTargetsPerPoll = 1000
+
+	// outcomeWriteGrace is how long an outcome write may keep going once the
+	// work it records was canceled or reached its deadline.
+	outcomeWriteGrace = 5 * time.Second
 )
 
 // Store is the persistence surface the engine needs. The repository implements
@@ -309,7 +313,9 @@ const errorNotStoredMessage = "source changed during the poll; its error was not
 // the poll ran. Such an error belongs to the old upstream, so only the poll's
 // event keeps it.
 func (s *Service) recordPollError(ctx context.Context, failure PollFailure) (sourceChanged bool) {
-	recorded, err := s.store.RecordError(ctx, failure)
+	writeCtx, cancel := outcomeContext(ctx)
+	defer cancel()
+	recorded, err := s.store.RecordError(writeCtx, failure)
 	if err != nil {
 		slog.WarnContext(ctx, "autoscan: record error failed", "component", "autoscan", "source_id", failure.Source.ID, "err", err)
 		return false
@@ -911,6 +917,19 @@ func (s *Service) createEvent(ctx context.Context, src Source, marker string, st
 	return id, true
 }
 
+// outcomeContext returns a context for storing how a poll or delivery ended. A
+// canceled or timed-out poll must still finish its event: one left running makes
+// CreateEvent refuse every later poll of the source. The context outlives ctx by
+// outcomeWriteGrace, and is not limited while ctx is live.
+func outcomeContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	writeCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	stop := context.AfterFunc(ctx, func() { time.AfterFunc(outcomeWriteGrace, cancel) })
+	return writeCtx, func() {
+		stop()
+		cancel()
+	}
+}
+
 func (s *Service) finishEvent(ctx context.Context, eventID int64, finish EventFinish) {
 	if eventID == 0 || s == nil || s.store == nil {
 		return
@@ -920,7 +939,9 @@ func (s *Service) finishEvent(ctx context.Context, eventID int64, finish EventFi
 	if finish.Status == "" {
 		finish.Status = EventStatusSuccess
 	}
-	if err := s.store.FinishEvent(ctx, finish); err != nil {
+	writeCtx, cancel := outcomeContext(ctx)
+	defer cancel()
+	if err := s.store.FinishEvent(writeCtx, finish); err != nil {
 		slog.WarnContext(ctx, "autoscan: finish event failed", "component", "autoscan", "event_id", eventID, "err", err)
 	}
 }

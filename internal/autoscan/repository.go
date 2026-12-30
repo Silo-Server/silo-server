@@ -946,7 +946,11 @@ func (r *Repository) CreateEvent(ctx context.Context, in EventCreate) (int64, er
 	if err := row.Scan(&id); err != nil {
 		return 0, fmt.Errorf("create autoscan event: %w", err)
 	}
-	if err := tx.Commit(ctx); err != nil {
+	// A cancel that interrupts the commit can leave a running event stored whose
+	// ID the caller never learns, so nothing would finish it.
+	commitCtx, cancel := outcomeContext(ctx)
+	defer cancel()
+	if err := tx.Commit(commitCtx); err != nil {
 		return 0, fmt.Errorf("commit autoscan event: %w", err)
 	}
 	return id, nil
