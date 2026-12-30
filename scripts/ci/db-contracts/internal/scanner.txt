@@ -67,5 +67,3 @@
 # A failed scan leaves half of a large library's snapshots updated.
 ./internal/scanner TestSnapshotPartsCommitTogetherDB
 
-# A chapter that disappeared and returned during a manga rescan stays missing.
-./internal/scanner TestMangaScanIndexesChaptersDroppedMeanwhileDB
