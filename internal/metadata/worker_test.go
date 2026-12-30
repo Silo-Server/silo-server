@@ -2,10 +2,13 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strconv"
 	"strings"
-
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -224,17 +227,20 @@ func (r *fakeMovieQueueRepo) ReleaseLease(_ context.Context, leaseToken string) 
 	return 1, nil
 }
 
-func TestProcessQueuedMovieFiles_ReleasesUnfinishedBatchOnCancellation(t *testing.T) {
+func TestDrainMovies_ReleasesUnfinishedBatchOnCancellation(t *testing.T) {
 	const leaseToken = "movie-batch"
 	repo := newFakeMovieQueueRepo()
 	worker := NewMatchWorker(nil, nil, 2, 10, 0)
 	worker.movieClaimer = repo
 	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
+	defer cancel()
 
-	processed := worker.processQueuedMovieFiles(ctx, []models.MovieMatchJob{
-		{File: &models.MediaFile{ID: 1}, LeaseToken: leaseToken},
-		{File: &models.MediaFile{ID: 2}, LeaseToken: leaseToken},
+	_, processed, _ := worker.drainMovies(ctx, 1, 10, func(context.Context, int) ([]models.MovieMatchJob, error) {
+		cancel() // the scan ends as its claim returns
+		return []models.MovieMatchJob{
+			{File: &models.MediaFile{ID: 1}, LeaseToken: leaseToken},
+			{File: &models.MediaFile{ID: 2}, LeaseToken: leaseToken},
+		}, nil
 	})
 
 	if processed != 0 {
@@ -242,6 +248,181 @@ func TestProcessQueuedMovieFiles_ReleasesUnfinishedBatchOnCancellation(t *testin
 	}
 	if got := repo.releasedLeases; len(got) != 1 || got[0] != leaseToken {
 		t.Fatalf("released leases = %v, want [%s]", got, leaseToken)
+	}
+}
+
+// timedMovieQueue hands out films that take a given time to match, and counts
+// the films under a lease.
+type timedMovieQueue struct {
+	MovieFileClaimer
+	mu     sync.Mutex
+	takes  []time.Duration // by file ID, starting at 1
+	next   int
+	leases map[string]int // unfinished films by lease token
+	peak   int
+}
+
+func (q *timedMovieQueue) ClaimByFolderAndPathPrefix(_ context.Context, folderID int, _ string, limit int, _ time.Time) ([]models.MovieMatchJob, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	token := fmt.Sprintf("lease-%d", q.next)
+	var jobs []models.MovieMatchJob
+	for len(jobs) < limit && q.next < len(q.takes) {
+		q.next++
+		jobs = append(jobs, models.MovieMatchJob{LeaseToken: token, File: &models.MediaFile{
+			ID: q.next, MediaFolderID: folderID, FilePath: fmt.Sprintf("/media/movies/Title %d/Title %d.mkv", q.next, q.next),
+		}})
+	}
+	leased := len(jobs)
+	for _, n := range q.leases {
+		leased += n
+	}
+	if len(jobs) > 0 {
+		q.leases[token] = len(jobs)
+	}
+	q.peak = max(q.peak, leased)
+	return jobs, nil
+}
+
+func (q *timedMovieQueue) Delete(_ context.Context, _ int, token string) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.leases[token]--
+	return nil
+}
+
+func (q *timedMovieQueue) ReleaseLease(_ context.Context, token string) (int, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	delete(q.leases, token)
+	return 0, nil
+}
+
+// A title can take many times as long as the next one. It must hold up one
+// worker and not the rest of the library. A scan leases no more titles than it
+// has workers: those of a killed server stay leased for hours.
+func TestMatchWorkerDoesNotWaitForTheSlowestTitle(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		queue := &timedMovieQueue{leases: map[string]int{}, takes: []time.Duration{
+			10 * time.Second, 3 * time.Second, 3 * time.Second, 2 * time.Second, time.Second, time.Second,
+		}}
+		h := newTestHarness()
+		setWorkerFolder(h, "movies")
+		h.service.hooks.createOrFindSkeleton = func(_ context.Context, file *models.MediaFile, _ int) (*skeletonResult, error) {
+			return &skeletonResult{ContentID: strconv.Itoa(file.ID), IsNew: true, Type: "movie", Title: "Title", ItemStatus: "pending"}, nil
+		}
+		h.service.hooks.process = func(_ context.Context, req ProcessRequest) (*ProcessResult, error) {
+			id, err := strconv.Atoi(req.ContentID)
+			if err != nil {
+				return nil, err
+			}
+			time.Sleep(queue.takes[id-1]) //nolint:forbidigo // synctest's fake clock
+			return &ProcessResult{Updated: true}, nil
+		}
+		worker := NewMatchWorker(h.service, h.fileRepo, 2, 500, 0)
+		worker.SetMovieFileClaimer(queue)
+
+		start := time.Now()
+		processed, err := worker.ProcessAllByFolderAndPathPrefix(t.Context(), 10, "/media/movies", time.Time{})
+		if err != nil || processed != len(queue.takes) {
+			t.Fatalf("processed %d of %d titles, error %v", processed, len(queue.takes), err)
+		}
+		if took := time.Since(start); took != 10*time.Second {
+			t.Errorf("matching took %v, want 10s: the time of the slowest title", took)
+		}
+		if queue.peak > 2 || len(queue.leases) > 0 {
+			t.Errorf("leased up to %d titles for 2 workers and kept %d", queue.peak, len(queue.leases))
+		}
+	})
+}
+
+// A drain that a failure or a cancel cuts short tells the caller why and leaves
+// nothing leased, whether or not a worker had started the title. What it kept
+// would wait for hours.
+func TestDrainMatchJobsLeavesNothingLeased(t *testing.T) {
+	const workers = 3
+	broken := errors.New("queue is gone")
+	for name, tc := range map[string]struct {
+		claim func(claims int, cancelScan func()) error
+		match func(job int, cancelScan func()) error
+		want  error
+	}{
+		"a title fails": {match: func(job int, _ func()) error {
+			if job == 2 {
+				return broken
+			}
+			return nil
+		}, want: broken},
+		"a later claim fails": {claim: func(claims int, _ func()) error {
+			if claims == 2 {
+				return broken
+			}
+			return nil
+		}, want: broken},
+		"the scan is canceled while matching": {match: func(job int, cancelScan func()) error {
+			if job == 4 {
+				cancelScan()
+			}
+			return nil
+		}},
+		"the scan is canceled while claiming": {claim: func(_ int, cancelScan func()) error {
+			cancelScan()
+			return nil
+		}},
+	} {
+		for _, refill := range []int{1, workers} {
+			t.Run(fmt.Sprintf("%s, refill %d", name, refill), func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					scan, cancelScan := context.WithCancel(t.Context())
+					defer cancelScan()
+					var mu sync.Mutex
+					leased, claims, jobs := map[int]bool{}, 0, 0
+					claimed, _, err := drainMatchJobs(scan, workers, refill, 100, func(_ context.Context, limit int) ([]int, error) {
+						mu.Lock()
+						defer mu.Unlock()
+						claims++
+						if tc.claim != nil {
+							if err := tc.claim(claims, cancelScan); err != nil {
+								return nil, err
+							}
+						}
+						var batch []int
+						for range limit {
+							jobs++
+							batch, leased[jobs] = append(batch, jobs), true
+						}
+						return batch, nil
+					}, func(batch []int) {
+						mu.Lock()
+						defer mu.Unlock()
+						for _, job := range batch {
+							if !leased[job] {
+								t.Errorf("gave job %d back twice", job)
+							}
+							delete(leased, job)
+						}
+					}, func(ctx context.Context, job int, _ *sync.Map) (int, error) {
+						if tc.match != nil {
+							if err := tc.match(job, cancelScan); err != nil {
+								return 0, err
+							}
+						}
+						select {
+						case <-ctx.Done():
+							return 0, nil
+						case <-time.After(time.Duration(job) * time.Second):
+							return 1, nil
+						}
+					})
+					if !errors.Is(err, tc.want) {
+						t.Errorf("error %v, want %v", err, tc.want)
+					}
+					if claimed == 100 || len(leased) > 0 {
+						t.Errorf("claimed %d jobs and kept %v", claimed, leased)
+					}
+				})
+			})
+		}
 	}
 }
 
