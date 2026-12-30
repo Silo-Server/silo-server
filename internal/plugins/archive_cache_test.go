@@ -3,6 +3,7 @@ package plugins
 import (
 	"bytes"
 	"context"
+	"debug/elf"
 	"errors"
 	"io/fs"
 	"os"
@@ -35,16 +36,21 @@ func binaryRelease(t *testing.T, version string, binary []byte) (*pluginv1.Plugi
 	return manifest, manifestBytes, archiveBytes
 }
 
+// elfHeader returns a 64-bit ELF header with no sections.
+func elfHeader(osabi elf.OSABI, machine elf.Machine) []byte {
+	header := make([]byte, 64)
+	copy(header, []byte{0x7f, 'E', 'L', 'F', 2, 1, 1, byte(osabi)})
+	header[16], header[18], header[20], header[52] = 2, byte(machine), 1, 64
+	return header
+}
+
 // foreignELF returns an ELF header for another platform than the running
 // test's: linux/arm64, or linux/amd64 on an arm64 host.
 func foreignELF() []byte {
-	binaryData := make([]byte, 64)
-	copy(binaryData, []byte{0x7f, 'E', 'L', 'F', 2, 1, 1})
-	binaryData[16], binaryData[18], binaryData[20], binaryData[52] = 2, 0xB7, 1, 64
 	if runtime.GOOS == "linux" && runtime.GOARCH == "arm64" {
-		binaryData[18] = 0x3E // EM_X86_64
+		return elfHeader(elf.ELFOSABI_NONE, elf.EM_X86_64)
 	}
-	return binaryData
+	return elfHeader(elf.ELFOSABI_NONE, elf.EM_AARCH64)
 }
 
 type legacyArchiveStore struct {

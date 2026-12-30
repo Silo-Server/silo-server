@@ -48,8 +48,8 @@ func binaryPlatformOf(r io.ReaderAt) (goos, goarch string, ok bool) {
 			return "", "", false
 		}
 		// Linkers mark FreeBSD binaries, Go's included, in the header's OS/ABI
-		// byte. Linux ones carry no marker of their own, so any other ELF
-		// counts as linux.
+		// byte. Linux binaries usually leave it unset, so any other ELF counts
+		// as linux.
 		if f.OSABI == elf.ELFOSABI_FREEBSD {
 			return osFreeBSD, goarch, true
 		}
