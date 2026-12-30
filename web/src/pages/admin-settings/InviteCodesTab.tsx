@@ -27,6 +27,7 @@ import { AlertTriangle, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useT } from "@/i18n";
+import { signupAvailability } from "@/lib/signupAvailability";
 import { cn } from "@/lib/utils";
 
 import { InviteCodeList } from "./InviteCodeList";
@@ -49,7 +50,7 @@ export default function InviteCodesTab() {
     refetch,
   } = useAdminInviteCodes();
   const { data: serverSettings } = useAdminServerSettings();
-  const signupsEnabled = serverSettings?.["signup.enabled"] === "true";
+  const signups = signupAvailability(serverSettings);
   const updateCode = useUpdateInviteCode();
   const deleteCode = useDeleteInviteCode();
   const [createOpen, setCreateOpen] = useState(false);
@@ -132,8 +133,8 @@ export default function InviteCodesTab() {
         </Dialog>
       </div>
 
-      {serverSettings !== undefined &&
-        (signupsEnabled ? (
+      {signups &&
+        (signups.signupsOpen ? (
           <p className="text-muted-foreground text-sm">
             {t("web.admin.settings.inviteCodes.signupsOn", {
               link: (chunks) => <SettingsLink to="/admin/settings/sign-in">{chunks}</SettingsLink>,
@@ -142,13 +143,18 @@ export default function InviteCodesTab() {
         ) : (
           <div className="flex items-start gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-            <p className="text-[0.8125rem] leading-relaxed">
-              {t("web.admin.settings.inviteCodes.signupsOff", {
-                b: (chunks) => <span className="font-medium text-amber-500">{chunks}</span>,
-                link: (chunks) => (
-                  <SettingsLink to="/admin/settings/sign-in">{chunks}</SettingsLink>
-                ),
-              })}
+            <p className="min-w-0 text-[0.8125rem] leading-relaxed wrap-anywhere">
+              {t(
+                signups.localLoginOn
+                  ? "web.admin.settings.inviteCodes.signupsOff"
+                  : "web.admin.settings.inviteCodes.passwordsOff",
+                {
+                  b: (chunks) => <span className="font-medium text-amber-500">{chunks}</span>,
+                  link: (chunks) => (
+                    <SettingsLink to="/admin/settings/sign-in">{chunks}</SettingsLink>
+                  ),
+                },
+              )}
             </p>
           </div>
         ))}

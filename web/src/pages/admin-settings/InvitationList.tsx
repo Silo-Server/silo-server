@@ -45,7 +45,7 @@ export interface InvitationListProps {
   viewerIsOwner: boolean;
   /** A resend or revoke is running or failed; row actions wait for it. */
   resending: boolean;
-  /** A fresh link needs the public URL; revoking one does not. */
+  /** The server would refuse a fresh link, or the settings are loading; revoking still works. */
   resendBlocked: boolean;
   onResend: (invitation: Invitation, delivery: InvitationDeliveryChoice) => void;
   onRevoke: (invitation: Invitation) => void;

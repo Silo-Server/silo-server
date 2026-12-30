@@ -74092,6 +74092,26 @@
       "value": "Invitations are not configured on this server."
     }
   ],
+  "web.admin.settings.invitations.passwordsOff": [
+    {
+      "type": 0,
+      "value": "Invitations can’t be created or accepted while password sign-in is off. Turn it on in "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Sign-in settings"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "web.admin.settings.invitations.publicUrlMissing": [
     {
       "type": 0,
@@ -74456,6 +74476,36 @@
     {
       "type": 0,
       "value": "Loading invite codes..."
+    }
+  ],
+  "web.admin.settings.inviteCodes.passwordsOff": [
+    {
+      "type": 8,
+      "value": "b",
+      "children": [
+        {
+          "type": 0,
+          "value": "Nobody can sign up"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " while password sign-in is off. Unused codes work again once "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "password sign-in and public signups"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " are both on."
     }
   ],
   "web.admin.settings.inviteCodes.signupsOff": [
@@ -87778,6 +87828,12 @@
       "value": "Sign in"
     }
   ],
+  "web.admin.settings.security.endpoint.loginDescription": [
+    {
+      "type": 0,
+      "value": "Password and network sign-ins from one address, including Jellyfin apps."
+    }
+  ],
   "web.admin.settings.security.endpoint.oauthStart": [
     {
       "type": 0,
@@ -89403,7 +89459,7 @@
   "web.admin.settings.signIn.page.passwordMinLengthDescription": [
     {
       "type": 0,
-      "value": "From 8 to 72 characters. Rules apply when someone chooses or changes a password; passwords already set keep working."
+      "value": "From 8 to 72 characters. A password can also be at most 72 bytes, and accented letters and emoji take more than one byte each, so a minimum near 72 can rule them out. Rules apply when someone chooses or changes a password; passwords already set keep working."
     }
   ],
   "web.admin.settings.signIn.page.passwordMinLengthLabel": [
@@ -89458,6 +89514,12 @@
     {
       "type": 0,
       "value": "Public signups"
+    }
+  ],
+  "web.admin.settings.signIn.page.publicSignupsNeedPasswords": [
+    {
+      "type": 0,
+      "value": "Nobody can sign up while password sign-in is off. Unused invite codes work again once both are on."
     }
   ],
   "web.admin.settings.signIn.page.ssoDescription": [
