@@ -122,6 +122,13 @@ func TestTVAdminReplaceOnAirDB(t *testing.T) {
 		play("ended-elsewhere", "tv", oldFiles[0], 9*time.Minute, 0))
 	play("elsewhere-long", "tv", longer, 44*time.Minute, 0)
 	play("library", "library", oldFiles[0], 10*time.Minute, 0)
+	// Buffering near the beginning as another channel is about to start the title.
+	watching = append(watching, play("here-buffering", "tv", oldFiles[0], 0, 0))
+	soon := f.channel("soon")
+	f.exec(`UPDATE playback_sessions_sync SET started_at = $2 WHERE session_id = $1`, watching[2], f.clock.Add(-time.Minute))
+	f.exec(`INSERT INTO tv_epg_programs (id, channel_id, start_at, end_at, title, origin, file_id) VALUES ($1, $1, $2, $3, 'soon', 'scheduled', $4)`,
+		soon.ID, f.clock.Add(2*time.Second), f.clock.Add(2*time.Hour), oldFiles[0])
+	slices.Sort(watching)
 	var (
 		mu    sync.Mutex
 		ended []string
@@ -151,8 +158,8 @@ func TestTVAdminReplaceOnAirDB(t *testing.T) {
 	}
 
 	before, err := f.h.AdminTVChannelOnAir(t.Context(), channel.ID)
-	if err != nil || before.Program == nil || *before.Program.FileID != oldFiles[0] || before.Viewers != 2 {
-		t.Fatalf("on air before = %+v, %v; want the old file with 2 viewers", before, err)
+	if err != nil || before.Program == nil || *before.Program.FileID != oldFiles[0] || before.Viewers != 3 {
+		t.Fatalf("on air before = %+v, %v; want the old file with 3 viewers", before, err)
 	}
 	if warnings := replace(empty, before.Program.ID); !slices.Contains(warnings, tv.WarningOnAirKept) {
 		t.Errorf("a rule that matches nothing: warnings %v, want %s", warnings, tv.WarningOnAirKept)

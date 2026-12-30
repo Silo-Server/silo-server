@@ -180,7 +180,11 @@ export function ChannelPlaysPanel({
               onChange={(filter) =>
                 // A library picked replaces the deleted ones. With none left picked they stay
                 // until one is, or "all" is: an empty list plays from every library.
-                onChange(withoutGoneLibraries({ ...draft, filter }, goneLibraries))
+                onChange(
+                  filter.library_ids.join() === draft.filter.library_ids.join()
+                    ? { ...draft, filter }
+                    : withoutGoneLibraries({ ...draft, filter }, goneLibraries),
+                )
               }
             />
             {unfinished > 0 ? (

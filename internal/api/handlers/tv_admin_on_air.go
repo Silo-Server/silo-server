@@ -80,14 +80,15 @@ func (h *TVAdminHandler) viewersOf(ctx context.Context, program tv.Program, now 
 		), elsewhere AS MATERIALIZED (
 			-- The other programs of the title that were on while this one was,
 			-- or came on as it ended.
-			SELECT p.start_at, mf.duration
+			SELECT p.start_at, p.end_at, mf.duration
 			FROM tv_channels c
-			JOIN tv_epg_programs p ON p.channel_id = c.id AND p.start_at > $4::timestamptz - interval '1 day' AND p.start_at <= $6
+			JOIN tv_epg_programs p ON p.channel_id = c.id AND p.start_at <= $6
 			JOIN media_files mf ON mf.id = p.file_id
 			JOIN slot ON slot.title = COALESCE(mf.episode_id, mf.content_id)
 			WHERE c.enabled AND c.source_id = $7 AND p.end_at > $4 AND p.id <> $3
 		), playing AS (
 			SELECT s.session_id, COALESCE(s.position_seconds, 0) AS position, mf.duration,
+				COALESCE(s.started_at, s.updated_at) AS started_at,
 				COALESCE(s.position_updated_at, s.updated_at, $5::timestamptz) AS reported_at
 			FROM (SELECT * FROM playback_sessions_sync UNION ALL `+lifecycleOnlySessions+`) s
 			JOIN media_files mf ON mf.id = s.media_file_id
@@ -99,10 +100,12 @@ func (h *TVAdminHandler) viewersOf(ctx context.Context, program tv.Program, now 
 		SELECT s.session_id FROM playing s, slot
 		WHERE NOT EXISTS (
 			SELECT 1 FROM elsewhere e
-			WHERE abs(s.position - GREATEST(0, extract(epoch FROM s.reported_at - e.start_at) + COALESCE(s.duration - e.duration, 0)))
+			-- One the play could have been started for.
+			WHERE s.started_at BETWEEN e.start_at - make_interval(secs => $9) AND e.end_at + make_interval(secs => $9)
+			  AND abs(s.position - GREATEST(0, extract(epoch FROM s.reported_at - e.start_at) + COALESCE(s.duration - e.duration, 0)))
 			    < abs(s.position - GREATEST(0, extract(epoch FROM s.reported_at - $4::timestamptz) + COALESCE(s.duration - slot.duration, 0))))`,
 		program.FileID, string(playback.PlayOriginTVV3), program.ID, program.StartAt, now, now.Add(tvStartSkew), tv.ScheduledSourceID,
-		program.StartAt.Add(-tvStartSkew))
+		program.StartAt.Add(-tvStartSkew), tvStartSkew.Seconds())
 	if err != nil {
 		return nil, err
 	}

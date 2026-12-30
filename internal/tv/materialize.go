@@ -339,8 +339,13 @@ func (r *Repository) writeSchedule(ctx context.Context, rule Rule, content Conte
 		return result, firstChange, err
 	}
 	if result.Replaced != nil {
-		if err := exec(ctx, r.db, `UPDATE tv_epg_programs SET end_at = $2 WHERE id = $1`, result.Replaced.ID, result.ReplacedAt); err != nil {
-			return result, firstChange, err
+		tag, err := r.db.Exec(ctx, `UPDATE tv_epg_programs SET end_at = $2 WHERE id = $1 AND end_at > clock_timestamp()`,
+			result.Replaced.ID, result.ReplacedAt)
+		if err != nil {
+			return result, firstChange, storeError(err)
+		}
+		if tag.RowsAffected() == 0 {
+			return result, firstChange, errSlotStarted // it ended meanwhile: the next attempt keeps what follows it
 		}
 	}
 	if len(remove) > 0 {
@@ -390,10 +395,16 @@ func endSlotOnAir(stored []Program, programID string, now time.Time, result *Mat
 
 // stillOnAir reports whether a program's channel is on and the program has
 // not ended by the database's clock, which every server shares: one whose own
-// clock is behind must not cut a program others have moved on from.
+// clock is behind must not cut a program others have moved on from. The
+// channel then stays on until the transaction ends.
 func (r *Repository) stillOnAir(ctx context.Context, programID string) (bool, error) {
-	return queryOne(ctx, r.db, pgx.RowTo[bool], `SELECT EXISTS (SELECT 1 FROM tv_epg_programs p
-		JOIN tv_channels c ON c.id = p.channel_id AND c.enabled WHERE p.id = $1 AND p.end_at > clock_timestamp())`, programID)
+	_, err := queryOne(ctx, r.db, pgx.RowTo[string], `SELECT c.id FROM tv_channels c
+		JOIN tv_epg_programs p ON p.channel_id = c.id
+		WHERE p.id = $1 AND c.enabled AND p.end_at > clock_timestamp() FOR SHARE OF c`, programID)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // ProgramOnAir is the scheduled slot a channel has on air at now, or

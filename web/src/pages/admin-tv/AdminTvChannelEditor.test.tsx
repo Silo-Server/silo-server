@@ -30,12 +30,12 @@ vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: 1 } }) }));
 const zone = vi.hoisted(() => ({ name: "UTC" }));
 vi.mock("@/hooks/useTVTimeZone", () => ({ useTVTimeZone: () => ({ timeZone: zone.name }) }));
 vi.mock("@/hooks/queries/admin/libraries", () => ({
-  useAdminLibraries: () => ({
-    data: [{ id: 3, name: "Films", type: "movies" }],
-    isError: false,
-    isSuccess: true,
-    dataUpdatedAt: Number.MAX_SAFE_INTEGER,
-  }),
+  useAdminLibraries: () => videoLibraries,
+}));
+const videoLibraries = vi.hoisted(() => ({
+  data: [{ id: 3, name: "Films", type: "movies" }],
+  isError: false,
+  refetch: () => Promise.resolve({ isSuccess: true }),
 }));
 const library = vi.hoisted(() => ({ failed: false, refetch: vi.fn() }));
 vi.mock("@/hooks/queries/admin/collections", () => ({

@@ -223,19 +223,22 @@ function ChannelBuilder({
   // The shuffle order of a first rule, drawn here so the preview shows the
   // order the save stores.
   const [firstSeed] = useState(randomSeed);
-  // Libraries the rule names that no longer exist. Only a list read since the
-  // rule was says so: an older one may lack a library that is merely new.
-  const [ruleReadAt, setRuleReadAt] = useState(() => Date.now());
-  const listIsNewer = libraries.isSuccess && libraries.dataUpdatedAt >= ruleReadAt;
+  // Libraries the rule names that no longer exist. Only a list asked for after
+  // the rule was read says so: an older one may lack a library that is merely new.
+  const [ruleRead, setRuleRead] = useState(1);
+  const [checkedRead, setCheckedRead] = useState(0);
   const unlisted = libraries.data
     ? rule.filter.library_ids.filter((id) => !libraries.data.some((library) => library.id === id))
     : [];
-  const mustReread = unlisted.length > 0 && !listIsNewer;
+  const mustCheck = unlisted.length > 0 && checkedRead !== ruleRead;
   const rereadLibraries = libraries.refetch;
   useEffect(() => {
-    if (mustReread) void rereadLibraries();
-  }, [mustReread, rereadLibraries]);
-  const goneLibraries = listIsNewer ? unlisted : [];
+    if (!mustCheck) return;
+    void rereadLibraries().then((read) => {
+      if (read.isSuccess) setCheckedRead(ruleRead);
+    });
+  }, [mustCheck, rereadLibraries, ruleRead]);
+  const goneLibraries = checkedRead === ruleRead ? unlisted : [];
   const allLibrariesGone =
     goneLibraries.length > 0 && goneLibraries.length === rule.filter.library_ids.length;
   const [warnings, setWarnings] = useState<AdminTvWarning[]>([]);
@@ -450,7 +453,7 @@ function ChannelBuilder({
   async function reloadLatest() {
     const moved = await reload();
     if (!moved) return;
-    setRuleReadAt(Date.now());
+    setRuleRead((read) => read + 1);
     setReloaded(carryOver(moved.previous, moved.latest));
   }
 
