@@ -190,8 +190,8 @@ func (s *sectionSave) storedWrites() []userstore.SectionOverride {
 
 // dropShownHeroes clears featured false from a row that is not locked and was
 // sent back whole, as the page showed it: without the banner, which another row
-// had. That row may give it up in this very save. The title and item limit tell
-// a whole row from one that holds only what the profile changed.
+// had. That row may give it up in this very save. A client that sends only what
+// the profile changed sends no title or item limit equal to the one shown.
 func (s *sectionSave) dropShownHeroes(page sections.SelectedPage, saved, written []userstore.SectionOverride) {
 	_, savedByRow := indexOverrides(saved)
 	// A row that was only moved has a lock without a copy: it is not locked.
@@ -206,7 +206,7 @@ func (s *sectionSave) dropShownHeroes(page sections.SelectedPage, saved, written
 			shown = newProfilePage(page, saved).withRevokedLocks(s.editor).settingsRows(s.editor)
 		}
 		if slices.ContainsFunc(shown, func(row sections.ResolvedSection) bool {
-			return row.ID == o.SectionID && !row.Featured && row.Title == o.Title && row.ItemLimit == *o.ItemLimit
+			return row.ID == o.SectionID && !row.Featured && (row.Title == o.Title || row.ItemLimit == *o.ItemLimit)
 		}) {
 			o.Featured = nil
 		}

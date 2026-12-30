@@ -1273,6 +1273,12 @@ func TestSendingBackALostHeroLocksNothingDB(t *testing.T) {
 		f.save(t, 0, nil, whole(first), off(second))
 		check(what+"second gives the banner up", nil, first)
 	}
+	f.save(t, 0, nil, SectionOverrideWrite{SectionID: second.ID, Featured: new(true)})
+	renamed := whole(first)
+	renamed.Title = "Mine"
+	f.save(t, 0, nil, renamed, off(second))
+	check("first renamed as second gives the banner up", first, first)
+	f.saveRows(t, "home", "")
 
 	// First stays the hero by its own copy once the administrator picks second.
 	f.save(t, 0, nil, SectionOverrideWrite{SectionID: first.ID, Title: "Mine"})
