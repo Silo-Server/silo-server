@@ -43,7 +43,7 @@ func (*cancelDuringClaim) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQue
 // the scan that follows would skip them.
 func TestCanceledScanLearnsWhatItClaimedDB(t *testing.T) {
 	during := &cancelDuringClaim{}
-	pool := smallPool(t, 2, during)
+	pool := smallPool(t, 1, during) // A claim must not hold one while it asks for another.
 	movies := NewMovieMatchQueueRepository(pool, scannerrepo.NewFileRepository(pool))
 	series := NewSeriesRootMatchQueueRepository(pool)
 
