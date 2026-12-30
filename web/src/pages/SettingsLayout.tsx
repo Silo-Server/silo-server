@@ -8,6 +8,7 @@ import { CurrentProfileLink } from "@/components/settings/CurrentProfileLink";
 import { SettingsIndexList } from "@/components/settings/SettingsIndexList";
 import { SettingsSearchInput } from "@/components/settings/SettingsSearchInput";
 import { SettingsSearchResults } from "@/components/settings/SettingsSearchResults";
+import { useOpenBestSetting } from "@/hooks/useOpenBestSetting";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useRevealSetting } from "@/hooks/useRevealSetting";
@@ -74,6 +75,7 @@ function SettingsIndex({ groups }: { groups: readonly UserSettingsNavGroup[] }) 
   const t = useT();
   const [search, setSearch] = useState("");
   const results = useSettingsSearch(groups, search);
+  const openBest = useOpenBestSetting(results);
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6">
@@ -88,6 +90,7 @@ function SettingsIndex({ groups }: { groups: readonly UserSettingsNavGroup[] }) 
       <SettingsSearchInput
         value={search}
         onChange={setSearch}
+        onSubmit={openBest}
         resultCount={results?.length ?? 0}
         showShortcutHint
       />

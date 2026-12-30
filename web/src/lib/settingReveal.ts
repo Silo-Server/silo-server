@@ -65,21 +65,33 @@ export function subscribeSettingReveal(listener: () => void): () => void {
 
 const normalize = (text: string | null) => (text ?? "").replace(/\s+/g, " ").trim();
 
-/** The element naming the setting: its control's label if it has one, else a heading, else any text. */
-function findLabel(root: Element, label: string): Element | null {
+/** The elements that say `label`: control labels if there are any, else headings, else any text. */
+function findLabels(root: Element, label: string): Element[] {
   const wanted = normalize(label);
   for (const selector of ["label", "h2, h3, h4, legend"]) {
-    for (const element of root.querySelectorAll(selector)) {
-      if (normalize(element.textContent) === wanted) return element;
-    }
+    const found = [...root.querySelectorAll(selector)].filter(
+      (element) => normalize(element.textContent) === wanted,
+    );
+    if (found.length > 0) return found;
   }
   const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const found: Element[] = [];
   for (let node = texts.nextNode(); node; node = texts.nextNode()) {
-    if (normalize(node.nodeValue) === wanted && !node.parentElement?.closest("h1, nav, option")) {
-      return node.parentElement;
+    const element = node.parentElement;
+    if (element && normalize(node.nodeValue) === wanted && !element.closest("h1, nav, option")) {
+      found.push(element);
     }
   }
-  return null;
+  return found;
+}
+
+/**
+ * The element naming the first of `labels`. A page can use one name for two
+ * settings: the second listed is then the second on the page.
+ */
+function findLabel(root: Element, [label, ...above]: readonly string[]): Element | undefined {
+  if (label === undefined) return undefined;
+  return findLabels(root, label)[above.filter((other) => other === label).length];
 }
 
 function showRow(label: Element, exact: boolean) {
@@ -116,20 +128,24 @@ export function revealSetting(root: Element, labels: readonly string[]): () => v
     }
     setSearching(false);
   }
-  function reveal(candidates: readonly string[]) {
-    for (const label of candidates) {
-      const found = findLabel(root, label);
-      if (!found) continue;
-      showRow(found, label === labels[0]);
-      stop();
-      return true;
+  function show(found: Element, exact: boolean) {
+    showRow(found, exact);
+    stop();
+  }
+  function showNearest() {
+    for (let i = 0; i < labels.length; i += 1) {
+      const found = findLabel(root, labels.slice(i));
+      if (found) return show(found, i === 0);
     }
-    return false;
   }
   function look() {
-    if (reveal(labels.slice(0, 1))) return true;
-    if (settleTimer === undefined && labels.slice(1).some((label) => findLabel(root, label))) {
-      settleTimer = window.setTimeout(() => reveal(labels), SETTLE_MS);
+    const found = findLabel(root, labels);
+    if (found) {
+      show(found, true);
+      return true;
+    }
+    if (settleTimer === undefined && labels.some((_, i) => findLabel(root, labels.slice(i)))) {
+      settleTimer = window.setTimeout(showNearest, SETTLE_MS);
     }
     return false;
   }

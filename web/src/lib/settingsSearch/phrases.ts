@@ -686,7 +686,9 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
   },
   "/admin/settings/security": {
     settings: {
-      "web.admin.settings.security.localNetwork.label": ["play directly from a nearby server"],
+      "web.admin.settings.security.localNetwork.label": [
+        "let everyone import from plex or jellyfin at home",
+      ],
       "web.admin.settings.security.rateLimit.enable": [
         "stop hackers guessing passwords",
         "brute force",

@@ -1,6 +1,5 @@
 import { Link } from "react-router";
 
-import { useT } from "@/i18n";
 import { revealSettingState } from "@/lib/settingReveal";
 import type { SettingsSearchResult } from "@/lib/settingsSearch/search";
 import type { UserSettingsNavItem } from "@/lib/userSettingsNav";
@@ -15,12 +14,8 @@ export function SettingsSearchResults({
   results: readonly UserSettingsSearchResult[];
   onPick?: () => void;
 }) {
-  const t = useT();
-  if (results.length === 0) {
-    return (
-      <p className="text-muted-foreground px-2 text-sm">{t("web.settings.search.noMatches")}</p>
-    );
-  }
+  // The search field already says that nothing matches.
+  if (results.length === 0) return null;
   return (
     <ul className="space-y-0.5">
       {results.map(({ group, item, setting }) => {

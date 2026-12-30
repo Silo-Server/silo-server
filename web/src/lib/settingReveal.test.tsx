@@ -1,21 +1,42 @@
-import { render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AdvancedSection } from "@/components/settings/AdvancedSection";
 import { SettingRow } from "@/components/settings/SettingRow";
+import { AppIntlProvider, createAppIntl } from "@/i18n";
 import { revealSetting } from "./settingReveal";
 
-afterEach(() => localStorage.clear());
+const row = (label: string) => (
+  <SettingRow key={label} label={label} control={(id) => <input id={id} />} />
+);
+const marked = () => document.querySelector("[data-setting-revealed]");
+
+const scrolledTo = vi.fn<(element: Element) => void>();
+const { scrollIntoView } = Element.prototype;
+
+beforeEach(() => {
+  Element.prototype.scrollIntoView = function (this: Element) {
+    scrolledTo(this);
+  };
+});
+afterEach(() => {
+  Element.prototype.scrollIntoView = scrollIntoView;
+  scrolledTo.mockClear();
+  localStorage.clear();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe("revealSetting", () => {
   it("opens only the closed section that holds the setting, for this visit", async () => {
     const { container } = render(
       <>
         <AdvancedSection id="one" title="First">
-          <SettingRow label="Worker count" control={(id) => <input id={id} />} />
+          {row("Worker count")}
         </AdvancedSection>
         <AdvancedSection id="two" title="Second">
-          <SettingRow label="Buffer ahead" control={(id) => <input id={id} />} />
+          {row("Buffer ahead")}
         </AdvancedSection>
       </>,
     );
@@ -29,10 +50,32 @@ describe("revealSetting", () => {
     expect(localStorage).toHaveLength(0);
   });
 
+  it("keeps the section open when the page loads after the search for the row began", async () => {
+    // Rendered as the app does it: `render` would run effects before the row is looked for.
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
+    const container = document.body.appendChild(document.createElement("div"));
+    const stop = revealSetting(container, ["Buffer ahead"]);
+    const root = createRoot(container);
+    root.render(
+      <AppIntlProvider intl={createAppIntl("en", {})}>
+        <AdvancedSection id="one" title="First">
+          {row("Buffer ahead")}
+        </AdvancedSection>
+      </AppIntlProvider>,
+    );
+
+    await vi.waitFor(() => expect(scrolledTo).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(marked()).not.toBeNull();
+    stop();
+    root.unmount();
+    container.remove();
+  });
+
   it("closes the sections again when the person moves on before the setting shows", async () => {
     const { container } = render(
       <AdvancedSection id="one" title="First">
-        <SettingRow label="Worker count" control={(id) => <input id={id} />} />
+        {row("Worker count")}
       </AdvancedSection>,
     );
 
@@ -43,22 +86,31 @@ describe("revealSetting", () => {
     await waitFor(() => expect(screen.queryByLabelText("Worker count")).toBeNull());
   });
 
-  it("scrolls to the closest setting above one that is hidden, without marking it", async () => {
-    const scrolled: Element[] = [];
-    Element.prototype.scrollIntoView = function (this: Element) {
-      scrolled.push(this);
-    };
+  it("opens a closed section for the second setting of a name, though the first is in view", async () => {
     const { container } = render(
       <>
-        <SettingRow label="Section" control={(id) => <input id={id} />} />
-        <SettingRow label="Engine" control={(id) => <input id={id} />} />
+        {row("Tone mapping")}
+        <AdvancedSection id="one" title="Previews">
+          {["Size", "Tone mapping"].map(row)}
+        </AdvancedSection>
       </>,
     );
 
-    revealSetting(container, ["Engine address", "Engine", "Section"]);
+    revealSetting(container, ["Tone mapping", "Size", "Tone mapping"]);
 
-    await waitFor(() => expect(scrolled).toHaveLength(1));
-    expect(scrolled[0]).toContainElement(screen.getByLabelText("Engine"));
-    expect(document.activeElement).toBe(document.body);
+    await waitFor(() => expect(marked()).not.toBeNull());
+    expect(marked()).toContainElement(screen.getAllByLabelText("Tone mapping")[1]!);
+  });
+
+  it("scrolls to the closest setting above one that is hidden, without marking it", () => {
+    vi.useFakeTimers();
+    const { container } = render(<>{["Section", "Engine"].map(row)}</>);
+
+    revealSetting(container, ["Engine address", "Engine", "Section"]);
+    act(() => void vi.runAllTimers());
+
+    expect(scrolledTo).toHaveBeenCalledOnce();
+    expect(scrolledTo.mock.calls[0]![0]).toContainElement(screen.getByLabelText("Engine"));
+    expect(marked()).toBeNull();
   });
 });

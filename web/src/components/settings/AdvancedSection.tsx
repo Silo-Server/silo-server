@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { ChevronRight } from "lucide-react";
 
@@ -92,7 +92,9 @@ export function AdvancedSection({
   const open = searching || (override ?? (persistedOpen || forceOpen));
 
   const contentRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  // A layout effect: a page that opens during the search finds the row as soon
+  // as it is in the document, before passive effects run.
+  useLayoutEffect(() => {
     const content = contentRef.current;
     if (!open || !content) return;
     // Written at once: the search ends right after this event, and the section

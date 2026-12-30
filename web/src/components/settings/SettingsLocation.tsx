@@ -8,10 +8,7 @@ export function SettingsLocation({ parts }: { parts: readonly string[] }) {
       {parts.map((part, index) => (
         <Fragment key={part + index}>
           {index > 0 ? (
-            <ChevronRight
-              className="text-muted-foreground size-3 shrink-0 rtl:rotate-180"
-              aria-hidden="true"
-            />
+            <ChevronRight className="text-muted-foreground size-3 shrink-0" aria-hidden="true" />
           ) : null}
           <span>{part}</span>
         </Fragment>
