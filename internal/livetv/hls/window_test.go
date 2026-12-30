@@ -73,7 +73,7 @@ func TestAStartWaitsForWhatAnUnevenChannelNeeds(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				from := time.Now()
 				e := &epochState{runDir: &runDir{number: 1}, target: 2, arrivals: arrivals{known: c.known}}
-				r := &rendition{began: from, cur: e, ready: make(chan struct{})}
+				r := &rendition{began: from, cur: e, ready: make(chan struct{}), opened: make(chan struct{})}
 				arrive(e, from, batch{0, c.opened})
 				for {
 					r.readyLocked(e)
@@ -136,6 +136,69 @@ func TestARenditionTellsTheGapItMeasured(t *testing.T) {
 			})
 		})
 	}
+}
+
+// Segments of six seconds come six seconds apart from a channel that is sent
+// evenly too. Only one that is sent in bursts is uneven, and is known as such at
+// its next start.
+func TestLongSegmentsOfAnEvenChannelAreNoGap(t *testing.T) {
+	const parts = 24 // of a quarter of a second in a segment
+	for _, c := range []struct {
+		name  string
+		apart time.Duration // between the parts of a segment
+		least time.Duration
+		most  time.Duration
+		falls int
+	}{
+		{"sent evenly", 250 * time.Millisecond, 0, time.Second, 0},
+		{"sent a segment at a time", 0, 5 * time.Second, 7 * time.Second, 13},
+		{"sent in shorter bursts than count between segments", 90 * time.Millisecond, 5 * time.Second, 7 * time.Second, 13},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				from := time.Now()
+				e := &epochState{runDir: &runDir{number: 1}, target: 6, cut: &cutter{}}
+				r := &rendition{cur: e}
+				for n := range 14 {
+					for range parts {
+						time.Sleep(c.apart) //nolint:forbidigo // the bubble's clock, which the parts come by
+						e.cut.came.took(0.25, time.Now())
+					}
+					e.take([]segment{{seq: int64(n + 1), duration: 6}}, time.Now())
+					r.tookSegmentsLocked(e, nil)
+					time.Sleep(6*time.Second - parts*c.apart) //nolint:forbidigo // the bubble's clock
+				}
+				if got := r.Stats(); got.Gap < c.least || got.Gap > c.most || got.GapFalls != c.falls {
+					t.Errorf("a gap of %v seen %d times, over %v", got.Gap, got.GapFalls, time.Since(from))
+				}
+			})
+		})
+	}
+}
+
+// A channel sent in bursts of four seconds is no uneven one, and a hole in it is a
+// gap that was seen once, not with every burst.
+func TestAHoleBetweenShortBurstsIsSeenOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e := &epochState{runDir: &runDir{number: 1}, target: 2, cut: &cutter{}}
+		r := &rendition{cur: e}
+		for burst := range 20 {
+			for n := range 2 {
+				for range 8 {
+					e.cut.came.took(0.25, time.Now())
+				}
+				e.take([]segment{{seq: int64(2*burst + n + 1), duration: 2}}, time.Now())
+			}
+			r.tookSegmentsLocked(e, nil)
+			time.Sleep(4 * time.Second) //nolint:forbidigo // the bubble's clock, which the bursts come by
+			if burst == 10 {
+				time.Sleep(12 * time.Second) //nolint:forbidigo // the hole
+			}
+		}
+		if got := r.Stats(); got.GapFalls != 1 || got.Gap < 10*time.Second {
+			t.Errorf("a gap of %v seen %d times", got.Gap, got.GapFalls)
+		}
+	})
 }
 
 // One hole in an otherwise even channel is a long gap seen once, however much

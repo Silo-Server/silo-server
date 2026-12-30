@@ -1704,13 +1704,15 @@ taken before either opens a transaction. An import's slot is taken before
 its body is read (an operation middleware on `importProfile`), so a busy
 server buffers nothing; the import parses the document once into its
 top-level members, once strictly, and runs each data type's checks once.
+Export runs the same data checks before returning a file so a profile can
+import what it downloads.
 
 Every imported document, and every account document of a restore set,
 passes one bounds check after it decodes (`userdata.CheckBounds`): a
 string is at most 1 KiB, a map 64 entries, a list `userdata.MaxEntries`,
 and raw JSON 64 KiB and valid, unless a field's `bound` tag sets its
-editor's limit (a collection's description 8 KiB, source URL 2 KiB, and
-rules 1 MiB; a subtitle path 4 KiB; a section override's configuration
+editor's limit (a collection's name, description, poster and rules each 1 MiB,
+source URL 2 KiB, a subtitle path 4 KiB, a section override's configuration
 64 KiB). Track signatures are decoded into their types and stored as the
 playback writer encodes them. A new field in an importer's document or an
 account document needs a bound too. A carried
@@ -1739,7 +1741,8 @@ counting the ones it has (read under the account's import lock): past
 these, a collection is left out or created without its schedule, and the
 result says so. An imported collection's sort and sync source are decoded
 into their types, refusing members they lack, and stored as the editors
-encode them; each list URL its sync fetches goes through its editor's
+encode them (a sort that names no field is stored as `{}`, without its
+other members); each list URL its sync fetches goes through its editor's
 canonicalizer (`collectionutil.CanonicalCollectionSource`), and a document
 with any other is refused. The
 collection editor has no such limit. From a backup this server cannot
