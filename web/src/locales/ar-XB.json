@@ -71818,6 +71818,28 @@
       "value": "\u200F\u202ETMDB network IDs, such as 213 for Netflix originals.\u202C"
     }
   ],
+  "web.admin.requests.filter.newestOrderHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELatest dates first, which can include titles that aren't out yet. To set a last year, use \u202C"
+    },
+    {
+      "type": 1,
+      "value": "field"
+    },
+    {
+      "type": 0,
+      "value": "\u202E under \u202C"
+    },
+    {
+      "type": 1,
+      "value": "more_options"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
   "web.admin.requests.filter.noRatingLimit": [
     {
       "type": 0,

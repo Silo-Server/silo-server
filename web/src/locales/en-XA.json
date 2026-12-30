@@ -74118,6 +74118,28 @@
       "value": "⟦ŢṀĐƁ ñéţŵöŕķ ÎĐš, šûçĥ åš 213 ƒöŕ Ñéţƒļîẋ öŕîĝîñåļš.~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.requests.filter.newestOrderHelp": [
+    {
+      "type": 0,
+      "value": "⟦Ļåţéšţ đåţéš ƒîŕšţ, ŵĥîçĥ çåñ îñçļûđé ţîţļéš ţĥåţ åŕéñ'ţ öûţ ýéţ. Ţö šéţ å ļåšţ ýéåŕ, ûšé "
+    },
+    {
+      "type": 1,
+      "value": "field"
+    },
+    {
+      "type": 0,
+      "value": " ûñđéŕ "
+    },
+    {
+      "type": 1,
+      "value": "more_options"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.requests.filter.noRatingLimit": [
     {
       "type": 0,

@@ -67978,6 +67978,28 @@
       "value": "TMDB network IDs, such as 213 for Netflix originals."
     }
   ],
+  "web.admin.requests.filter.newestOrderHelp": [
+    {
+      "type": 0,
+      "value": "Latest dates first, which can include titles that aren't out yet. To set a last year, use "
+    },
+    {
+      "type": 1,
+      "value": "field"
+    },
+    {
+      "type": 0,
+      "value": " under "
+    },
+    {
+      "type": 1,
+      "value": "more_options"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "web.admin.requests.filter.noRatingLimit": [
     {
       "type": 0,

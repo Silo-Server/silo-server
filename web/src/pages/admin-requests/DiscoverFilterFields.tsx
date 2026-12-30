@@ -157,6 +157,24 @@ export function DiscoverFilterFields({
   const region = filter.watch_region ?? "US";
   const providers = useRequestWatchProviders(mediaType, region);
   const genres = tmdbGenresFor(mediaType).map((g) => ({ value: String(g.id), label: g.name }));
+  const yearsLabel =
+    mediaType === "series"
+      ? t("web.admin.requests.filter.firstAired")
+      : t("web.admin.requests.filter.released");
+  // A row that ends before this year has only titles that are out. 0 is no limit.
+  const endsInPast = Boolean(filter.year_to) && Number(filter.year_to) < new Date().getFullYear();
+  let orderHelp: string | undefined;
+  if (filter.sort_by.startsWith("vote_average")) {
+    orderHelp = t("web.admin.requests.filter.ratedOrderHelp");
+  } else if (
+    ["primary_release_date.desc", "first_air_date.desc"].includes(filter.sort_by) &&
+    !endsInPast
+  ) {
+    orderHelp = t("web.admin.requests.filter.newestOrderHelp", {
+      field: yearsLabel,
+      more_options: t("web.home.addRow.more.title"),
+    });
+  }
 
   if (slot === "more") {
     return (
@@ -203,13 +221,7 @@ export function DiscoverFilterFields({
           />
         </Field>
         <div className="flex flex-wrap gap-x-8 gap-y-4">
-          <Field
-            label={
-              mediaType === "series"
-                ? t("web.admin.requests.filter.firstAired")
-                : t("web.admin.requests.filter.released")
-            }
-          >
+          <Field label={yearsLabel}>
             <div className="flex items-center gap-2 text-sm">
               <NumberInput
                 label={t("web.admin.requests.filter.fromYear")}
@@ -290,21 +302,17 @@ export function DiscoverFilterFields({
             })
           }
         />
-        <Field
-          label={t("web.admin.requests.filter.order")}
-          help={
-            filter.sort_by.startsWith("vote_average")
-              ? t("web.admin.requests.filter.ratedOrderHelp")
-              : undefined
-          }
-        >
-          <OptionSelect
-            label={t("web.admin.requests.filter.order")}
-            value={filter.sort_by}
-            options={sortsFor(mediaType)}
-            onChange={(v) => set({ sort_by: v })}
-          />
-        </Field>
+        {/* Fills the line, so help that comes and goes wraps in place and never moves the control. */}
+        <div className="min-w-64 flex-1">
+          <Field label={t("web.admin.requests.filter.order")} help={orderHelp}>
+            <OptionSelect
+              label={t("web.admin.requests.filter.order")}
+              value={filter.sort_by}
+              options={sortsFor(mediaType)}
+              onChange={(v) => set({ sort_by: v })}
+            />
+          </Field>
+        </div>
       </div>
       <Field
         label={t("web.admin.requests.filter.genres")}
