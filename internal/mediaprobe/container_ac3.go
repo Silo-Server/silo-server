@@ -58,7 +58,7 @@ func ac3Sample(r io.ReaderAt, sample byteSpan) (Stream, bool) {
 
 // A recording can open with a few frames of another layout, and FFprobe reports
 // the last one it reads. So the first frame has to match these blocks, about a
-// quarter of a second, and one near the end, in case FFprobe reads further.
+// quarter of a second, and those near the end, in case FFprobe reads further.
 const ac3OpeningBlocks = 8
 
 // checkAC3 compares a block with the track's first one.
