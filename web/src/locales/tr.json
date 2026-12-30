@@ -97187,7 +97187,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Bir değişiklikten sonra şu anda yayındaki içerik sonuna kadar oynatılır."
+      "value": "Şu anda yayındaki program, kaydederken değiştirmediğiniz sürece sonuna kadar oynatılır."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -97666,6 +97666,94 @@
       "value": "Yeni kanal"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Bitmesine izin ver"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Şu anda bu kanalı izleyen kimse yok."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " saatine kadar yayında. Yeni zamanlama başlamadan önce bitmesine izin verin veya şimdi değiştirin."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Şimdi değiştir"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Şu anda yayındaki program değiştirilsin mi?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Şimdi değiştirirseniz şu anki "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " izleyici için oynatma durur. Kanalı yeniden açabilirler."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Şimdi değiştirirseniz şu anki "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " izleyicinin tümü için oynatma durur. Kanalı yeniden açabilirler."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -97792,6 +97880,12 @@
       "value": "Kaynakları seçin, kurallarla filtreleyin ve bir oynatma sırası belirleyin. Önizleme anında güncellenir."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Bu kanalın oynattığı kitaplıklar silindi. Kanalın bundan sonra hangi kitaplıklardan oynatacağını seçin."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -97802,6 +97896,12 @@
     {
       "type": 0,
       "value": "Kurallar"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Bu kanalın oynattığı kitaplıklardan biri silindi. Kanal diğerlerinden oynatmaya devam ediyor."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -98500,6 +98600,12 @@
     {
       "type": 0,
       "value": "Geçerli bir minimum rehber süresi girin."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Henüz kaydedilemiyor: bir kitaplık seçin."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -109722,6 +109828,12 @@
     {
       "type": 0,
       "value": "İlk önce durur"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Şu anda yayındaki program değiştirilmedi. Sonuna kadar oynatılacak."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [

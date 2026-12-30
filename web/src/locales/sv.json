@@ -97835,7 +97835,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Det som visas nu spelas till slut även efter en ändring."
+      "value": "Det som sänds nu spelas upp till slutet, om du inte ersätter det när du sparar."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -98314,6 +98314,94 @@
       "value": "Ny kanal"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Låt det spelas klart"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Ingen tittar på den här kanalen just nu."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” sänds till "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Låt programmet spelas klart innan det nya schemat börjar, eller ersätt det nu."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Ersätt det nu"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Vill du ersätta programmet som sänds nu?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Om du ersätter det nu stoppas uppspelningen för "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nuvarande tittare. Tittaren kan öppna kanalen igen."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Om du ersätter det nu stoppas uppspelningen för alla "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nuvarande tittare. De kan öppna kanalen igen."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -98440,6 +98528,12 @@
       "value": "Välj källor, filtrera med regler och välj en uppspelningsordning. Förhandsvisningen uppdateras direkt."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Biblioteken som den här kanalen spelar upp från har raderats. Välj vilka bibliotek kanalen ska spela upp från nu."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -98450,6 +98544,12 @@
     {
       "type": 0,
       "value": "Regler"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Ett bibliotek som den här kanalen spelade upp från har raderats. Kanalen fortsätter att spela upp från de andra."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -99148,6 +99248,12 @@
     {
       "type": 0,
       "value": "Ange en giltig minsta tablålängd."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Det går inte att spara än: välj ett bibliotek."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -110476,6 +110582,12 @@
     {
       "type": 0,
       "value": "Stoppas först"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Programmet som sänds nu ersattes inte. Det spelas upp till slutet."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [

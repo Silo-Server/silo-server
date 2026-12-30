@@ -106572,7 +106572,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "El que s’emet ara es continua reproduint fins al final després d’un canvi."
+      "value": "El que s’emet ara es reprodueix fins al final, tret que el substitueixis en desar."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -107071,6 +107071,110 @@
       "value": "Canal nou"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Deixa’l acabar"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Ara mateix ningú no està veient aquest canal."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "«"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» s’emet fins a "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Deixa’l acabar abans que comenci la programació nova, o substitueix-lo ara."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Substitueix-lo ara"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Vols substituir el programa que s’emet ara?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Si el substitueixes ara, s’aturarà la reproducció per a "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " espectador actual. Podrà tornar a obrir el canal."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Si el substitueixes ara, s’aturarà la reproducció per als "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " d’espectadors actuals. Podran tornar a obrir el canal."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Si el substitueixes ara, s’aturarà la reproducció per als "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " espectadors actuals. Podran tornar a obrir el canal."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -107197,6 +107301,12 @@
       "value": "Tria els orígens, filtra amb regles i tria un ordre de reproducció. La previsualització s’actualitza a l’instant."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "S’han eliminat les biblioteques d’on reproduïa contingut aquest canal. Tria de quines biblioteques n’ha de reproduir a partir d’ara."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -107207,6 +107317,12 @@
     {
       "type": 0,
       "value": "Regles"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "S’ha eliminat una de les biblioteques d’on reproduïa contingut aquest canal. Continua reproduint contingut de les altres."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -108005,6 +108121,12 @@
     {
       "type": 0,
       "value": "Introdueix una durada mínima de la guia vàlida."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Encara no es pot desar: tria una biblioteca."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -120876,6 +120998,12 @@
     {
       "type": 0,
       "value": "S’aturaria primer"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "No s’ha substituït el programa que s’emet ara. Es reprodueix fins al final."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [

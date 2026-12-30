@@ -90235,7 +90235,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "변경 후에도 지금 방송 중인 프로그램은 끝까지 재생돼요."
+      "value": "저장할 때 교체하지 않으면 지금 방송 중인 프로그램은 끝까지 재생돼요."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -90702,6 +90702,78 @@
       "value": "새 채널"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "끝까지 재생"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "지금 이 채널을 시청 중인 사용자가 없어요."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” 프로그램은 "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "까지 방송돼요. 새 일정이 시작되기 전에 끝까지 재생하거나 지금 교체하세요."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "지금 교체"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "지금 방송 중인 프로그램을 교체할까요?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "지금 교체하면 현재 시청자 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "명 모두의 재생이 중지돼요. 시청자는 채널을 다시 열 수 있어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -90828,6 +90900,12 @@
       "value": "소스를 선택하고 규칙으로 필터링한 다음 재생 순서를 선택하세요. 미리보기는 실시간으로 업데이트돼요."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "이 채널이 재생하던 라이브러리가 삭제됐어요. 이제 재생할 라이브러리를 선택하세요."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -90838,6 +90916,12 @@
     {
       "type": 0,
       "value": "규칙"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "이 채널이 재생하던 라이브러리 중 하나가 삭제됐어요. 나머지 라이브러리에서 계속 재생돼요."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -91464,6 +91548,12 @@
     {
       "type": 0,
       "value": "올바른 최소 편성표 시간을 입력하세요."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "아직 저장할 수 없어요. 라이브러리를 선택하세요."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -101561,6 +101651,12 @@
     {
       "type": 0,
       "value": "먼저 중지됨"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "지금 방송 중인 프로그램을 교체하지 못했어요. 끝까지 재생돼요."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
