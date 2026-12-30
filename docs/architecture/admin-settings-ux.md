@@ -187,8 +187,8 @@ settings code when it opens.
 People search for a problem ("cpu is at 100 percent"), not for what Silo calls
 the setting. `⌘K` in the admin area and the search field in personal settings
 both rank every page and every named setting against a plain question, best
-first, and a picked setting is scrolled to and marked on its page. The admin
-palette also finds the admin's own personal settings, a little lower.
+first; picking a setting opens its page, scrolls to it, and marks it. The admin
+palette also finds the admin's own personal settings, ranked slightly lower.
 
 Search runs in the browser (`web/src/lib/settingsSearch/`). It makes no server
 or AI provider request, so it works the same on every server. A result's score
@@ -197,28 +197,32 @@ adds two parts:
 - **Words** (`rank.ts`): rare words count for more, and word starts, endings and
   one-letter typos still match. Not every word has to match, so the filler in a
   question does no harm. This part works in every interface language.
-- **Meaning**: a table of English word vectors (`wordVectors.bin`, about 1 MB,
+- **Meaning**: a table of English word vectors (`wordVectors.bin`, 1.1 MB,
   built by `web/scripts/build-settings-search-vectors.py`). It loads when search
-  first opens, and is used only in English. Without it, after a failed load or
-  under Save-Data, words alone decide.
+  first opens and is used only in English; while it loads, after a failed load,
+  under Save-Data or 2G, or in other languages, words alone decide.
 
-The index comes from the page registries: `ADMIN_SETTINGS_NAV`,
-`adminNavigation.ts` and `userSettingsNav.ts`. When a setting is added, renamed or
-moved:
+The index comes from the page registries: `adminSettingsSearch.ts`
+(`ADMIN_SETTINGS_NAV`), `adminNavigation.ts`, and `userSettingsNav.ts`. When a
+setting is added, renamed, or moved:
 
-- List it under its page by the message id of the label **the page shows**. Search
-  finds the row by that text (`settingReveal.ts`), and a copy of the label drifts
-  and is translated differently.
-- If its label is not what a newcomer would type, add a few everyday phrases to
-  `phrases.ts`: a problem, a wish, or another product's name for it.
+- List it under its page in page order, by the message id of the label **the
+  page shows**. Search finds the row by that text (`settingReveal.ts`), and a
+  copy of the label drifts and is translated differently.
+- Update or move any entry for it in `phrases.ts`, which keys phrases by page
+  path and label message id (checked by `search.test.ts`). If its label is not
+  what a newcomer would type, add a few everyday phrases there: a problem, a
+  wish, or another product's name for it.
 
-A row that is not on the page, because another setting hides it, leaves the page
-at its top. A closed Advanced section opens for the row it holds, without changing
+When a picked setting is hidden behind another setting, `settingReveal.ts`
+scrolls to the closest visible setting listed above it in the registry without
+marking it, and leaves the page at its top only if none of those is visible
+either. A closed `AdvancedSection` opens for the row it holds without changing
 what the admin's browser remembers.
 
 An AI provider was considered for matching and for written answers. Most servers
 have none, and it would send each search outside the server and add seconds and
-cost to it.
+cost.
 
 ## Visual system
 
