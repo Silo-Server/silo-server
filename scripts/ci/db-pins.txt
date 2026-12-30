@@ -74,6 +74,9 @@
 # List totals: counting a type's titles reads the index, not the wide rows.
 ./internal/catalog TestListTotalReadsOnlyTheIndexDB
 
+# A recent history page can stop after a prefix of the newest plays.
+./internal/catalog TestHistoryCursorRecentPlaysDB
+
 # Card play targets: leaf cards and a validated anchor hint resolve without a
 # watch-progress query, a page of cards reads the profile's resumable progress
 # once, a walked episode's completion is a primary-key lookup, and the
