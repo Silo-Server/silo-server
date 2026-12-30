@@ -56,3 +56,11 @@ abandoning the second step does not lock the name.
 
 An accepted authenticator time step is stored, and only a later one is accepted
 after it. A code seen in transit cannot be used again.
+
+## Backups
+
+A restore never opens an enrolled account on its password alone. An account
+that is still on the live server keeps its live state, and any other gets the
+backup's. See [Backups](backups.md#two-step-sign-in-on-a-full-restore).
+Recovery code hashes leave the account id out, so they still work when a
+restore set brings the account back under a new id.

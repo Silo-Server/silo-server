@@ -499,7 +499,7 @@ func (f *SecondFactors) matchSealedTOTP(id uuid.UUID, sealed, code string, lastS
 
 func useRecoveryCode(ctx context.Context, tx pgx.Tx, userID int, code string) (bool, *auditmutation.Entry, error) {
 	tag, err := tx.Exec(ctx, `UPDATE auth_recovery_codes SET used_at = clock_timestamp()
-		WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL`, userID, recoveryCodeHash(userID, code))
+		WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL`, userID, recoveryCodeHash(code))
 	if err != nil {
 		return false, nil, fmt.Errorf("using a recovery code: %w", err)
 	}
@@ -512,9 +512,11 @@ func useRecoveryCode(ctx context.Context, tx pgx.Tx, userID int, code string) (b
 }
 
 // recoveryCodeHash is a plain hash: a code is 80 random bits, which cannot
-// be guessed from it.
-func recoveryCodeHash(userID int, code string) []byte {
-	sum := sha256.Sum256([]byte("silo recovery code v1\x00" + strconv.Itoa(userID) + "\x00" + code))
+// be guessed from it. It leaves the account out, whose rows are the only ones
+// looked up, so the codes still work for an account a restore set brings back
+// under a new id.
+func recoveryCodeHash(code string) []byte {
+	sum := sha256.Sum256([]byte("silo recovery code v1\x00" + code))
 	return sum[:]
 }
 
@@ -532,7 +534,7 @@ func replaceRecoveryCodes(ctx context.Context, tx pgx.Tx, userID int) ([]string,
 		_, _ = rand.Read(raw) // never fails (crypto/rand)
 		code := base32.StdEncoding.EncodeToString(raw)
 		shown[i] = code[:4] + "-" + code[4:8] + "-" + code[8:12] + "-" + code[12:]
-		ids[i], hashes[i] = uuid.New(), recoveryCodeHash(userID, code)
+		ids[i], hashes[i] = uuid.New(), recoveryCodeHash(code)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO auth_recovery_codes (id, user_id, code_hash)
 		SELECT id, $1, hash FROM unnest($2::uuid[], $3::bytea[]) AS c(id, hash)`, userID, ids, hashes); err != nil {
