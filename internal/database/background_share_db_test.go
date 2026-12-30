@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,6 +13,20 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/database/pglock"
 )
+
+// asksShare closes asked once the share looks for the mark. That is when marked
+// work starts to wait for a place, if none is free.
+type asksShare struct {
+	context.Context //nolint:containedctx // Watches the lookups on the context it wraps.
+	asked           func()
+}
+
+func (c asksShare) Value(key any) any {
+	if key == (backgroundShareKey{}) {
+		c.asked()
+	}
+	return c.Context.Value(key)
+}
 
 // A scan starts more workers than the pool has connections. They must leave
 // some for requests, and every place they took must come back, also when a
@@ -87,14 +102,15 @@ func TestBackgroundShareLeavesConnectionsForRequestsDB(t *testing.T) {
 		} else if !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("round %d: scan beyond its share: %v", round, err)
 		}
-		waiting := make(chan error, 1)
+		waiting, asked := make(chan error, 1), make(chan struct{})
 		go func() {
-			conn, err := acquire(scan, 10*time.Second)
+			conn, err := acquire(asksShare{scan, sync.OnceFunc(func() { close(asked) })}, 10*time.Second)
 			if err == nil {
 				conn.Release()
 			}
 			waiting <- err
 		}()
+		<-asked
 		request, err := acquire(t.Context(), 10*time.Second)
 		if err != nil {
 			t.Fatalf("round %d: request while a scan waits: %v", round, err)
