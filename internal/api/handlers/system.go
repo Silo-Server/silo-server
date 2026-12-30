@@ -1,9 +1,11 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -30,6 +32,9 @@ type SystemHandler struct {
 	nodeKeys      nodeauth.Keyring
 	playback      playbackSettings
 	buildInfo     buildinfo.Info
+	// SavedSettings reads the settings in effect as the settings page shows
+	// them. Nil leaves CheckedSettings out of every answer.
+	SavedSettings func(context.Context) (map[string]string, error)
 }
 
 // NewSystemHandler creates a SystemHandler. playback supplies the current
@@ -65,6 +70,11 @@ type NodeHWAccel struct {
 type HWAccelInventory struct {
 	playback.HWAccelInfo
 	Nodes []NodeHWAccel `json:"nodes,omitempty"`
+	// CheckedSettings holds the saved hardware and FFmpeg settings when this
+	// host answered and ran its probe with exactly those. It is absent when the
+	// running configuration differs from the saved one, such as before a
+	// reload, and for a node, whose configuration this server cannot see.
+	CheckedSettings map[string]string `json:"checked_settings,omitempty"`
 }
 
 // ReadHardwareAcceleration preserves the bridge inventory and deadline behavior
@@ -79,7 +89,7 @@ func (h *SystemHandler) ReadHardwareAcceleration(w http.ResponseWriter, r *http.
 		}
 	}
 	if len(healthy) == 0 {
-		return HWAccelInventory{HWAccelInfo: h.localHWAccel(w, r)}
+		return h.localHWAccel(w, r)
 	}
 
 	// The fan-out waits for its slowest node, whose budget can pass the API
@@ -130,7 +140,9 @@ func (h *SystemHandler) ReadHardwareAcceleration(w http.ResponseWriter, r *http.
 		}
 	}
 	if !primaried {
-		inventory.HWAccelInfo = h.localHWAccel(w, r)
+		local := h.localHWAccel(w, r)
+		local.Nodes = inventory.Nodes
+		return local
 	}
 	return inventory
 }
@@ -140,13 +152,47 @@ func (h *SystemHandler) ReadHardwareAcceleration(w http.ResponseWriter, r *http.
 // A zero-value handler answers with the ffmpeg on PATH and auto-detection
 // rather than panicking: tests build one directly, and the accessor is wiring
 // this method should not depend on having received.
-func (h *SystemHandler) localHWAccel(w http.ResponseWriter, r *http.Request) playback.HWAccelInfo {
+func (h *SystemHandler) localHWAccel(w http.ResponseWriter, r *http.Request) HWAccelInventory {
 	var ffmpegPath, hwAccel, hwDevice string
 	if h.playback != nil {
 		ffmpegPath, hwAccel, hwDevice = h.playback()
 	}
 	extendHWAccelWriteDeadline(w, r, hwDevice)
-	return playback.DetectHWAccelWithFFmpeg(hwAccel, ffmpegPath, hwDevice)
+	return HWAccelInventory{
+		HWAccelInfo:     playback.DetectHWAccelWithFFmpeg(hwAccel, ffmpegPath, hwDevice),
+		CheckedSettings: h.checkedSettings(r.Context(), ffmpegPath, hwAccel, hwDevice),
+	}
+}
+
+const (
+	hwAccelKey  = "playback.hw_accel"
+	hwDeviceKey = "playback.hw_device"
+)
+
+// checkedSettings returns the saved settings when they are the ones a probe
+// just ran with, and nil when they differ or cannot be read. The running
+// FFmpeg path is already resolved (normalizeLoadedConfig), so the saved one is
+// compared as this host resolves it.
+func (h *SystemHandler) checkedSettings(ctx context.Context, ffmpegPath, hwAccel, hwDevice string) map[string]string {
+	if h.SavedSettings == nil {
+		return nil
+	}
+	saved, err := h.SavedSettings(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "hw-accel: saved settings could not be read", "component", "api", "error", err)
+		return nil
+	}
+	backend := func(value string) string { return cmp.Or(strings.TrimSpace(value), "auto") }
+	if backend(saved[hwAccelKey]) != backend(hwAccel) ||
+		strings.TrimSpace(saved[hwDeviceKey]) != strings.TrimSpace(hwDevice) ||
+		playback.ResolveFFmpegPath(saved[ffmpegPathKey]) != playback.ResolveFFmpegPath(ffmpegPath) {
+		return nil
+	}
+	return map[string]string{
+		hwAccelKey:    saved[hwAccelKey],
+		hwDeviceKey:   saved[hwDeviceKey],
+		ffmpegPathKey: saved[ffmpegPathKey],
+	}
 }
 
 // hwAccelWriteSlack covers reading the node list and writing the JSON around the

@@ -63595,7 +63595,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E — not in this node's last capability report. A transcode pinned to a device the node cannot open falls back to software.\u202C"
+      "value": "\u202E — not in this node's last capability report. A transcode pinned to a device the node cannot open may fail or use software.\u202C"
     }
   ],
   "web.admin.nodes.devicePicker.useClusterDefault": [
@@ -83130,6 +83130,12 @@
       "value": "\u200F\u202EAuto\u202C"
     }
   ],
+  "web.admin.settings.playback.hwAccel.checkAfterSave": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENot checked yet. Save these settings to check them.\u202C"
+    }
+  ],
   "web.admin.settings.playback.hwAccel.checkFailed": [
     {
       "type": 0,
@@ -83161,7 +83167,7 @@
   "web.admin.settings.playback.hwAccel.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EAuto picks the best device. If GPU transcoding fails to start, Silo tries CPU decoding with GPU encoding before falling back to software.\u202C"
+      "value": "\u200F\u202EAuto picks the best device. If a conversion fails to start, Auto usually retries with CPU decoding, then in software. HDR to SDR conversions and a backend you choose here don’t get these retries.\u202C"
     }
   ],
   "web.admin.settings.playback.hwAccel.detected": [
@@ -83232,6 +83238,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EDetecting hardware…\u202C"
+    }
+  ],
+  "web.admin.settings.playback.hwAccel.fromNode": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReported by a transcode node, which can use other settings than these.\u202C"
     }
   ],
   "web.admin.settings.playback.hwAccel.label": [
@@ -83963,7 +83975,7 @@
   "web.admin.settings.playback.transcoding.ffmpegPathDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202ELeave blank to use jellyfin-ffmpeg at \u202C"
+      "value": "\u200F\u202ELeave blank to use Silo’s FFmpeg at \u202C"
     },
     {
       "type": 1,
@@ -83971,7 +83983,7 @@
     },
     {
       "type": 0,
-      "value": "\u202E when it is installed, then ffmpeg on PATH. macOS tries Homebrew's ffmpeg-full first.\u202C"
+      "value": "\u202E, or another installed FFmpeg if it’s missing. Every server and transcode node uses this path, so install a custom FFmpeg there on each one. Saving checks only the server that handles the request.\u202C"
     }
   ],
   "web.admin.settings.playback.transcoding.group": [

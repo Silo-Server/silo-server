@@ -80,6 +80,10 @@ export interface HWAccelInfo {
   host_gpus?: HostGPU[];
   /** Per-node inventories when transcode nodes are registered. */
   nodes?: NodeHWAccel[];
+  /** The saved settings this server ran the check with. Missing when it didn't, or a node answered. */
+  checked_settings?: Record<string, string>;
+  /** Set here, not by the server: answers in a row that did not name the asked-for settings. */
+  unmatched?: number;
 }
 
 export function useBuildInfo() {
@@ -121,21 +125,32 @@ export function useSystemResources(enabled = true) {
   });
 }
 
-/** `refreshMs` says how soon to check again, given the latest answer. */
+/**
+ * `refreshMs` says how soon to check again, given the latest answer and
+ * whether a check after it failed.
+ *
+ * `checkedFor` holds the saved settings the answer should be about. A
+ * change asks again, and the last answer stays as placeholder data meanwhile:
+ * its device list is still useful, its verification is not.
+ */
 export function useHWAccelDetection(
   enabled = true,
-  refreshMs?: (latest: HWAccelInfo) => number | false,
+  refreshMs?: (latest: HWAccelInfo, failed: boolean) => number | false,
+  checkedFor: Readonly<Record<string, string>> = {},
 ) {
   const profileContext = captureProfileRequestContext();
+  const authorityKey = [
+    ...adminKeys.hwAccel(),
+    profileContext?.serverOrigin,
+    profileContext?.authContextVersion,
+    profileContext?.profileId,
+    profileContext?.profileTokenGeneration,
+  ];
   return useQuery({
-    queryKey: [
-      ...adminKeys.hwAccel(),
-      profileContext?.serverOrigin,
-      profileContext?.authContextVersion,
-      profileContext?.profileId,
-      profileContext?.profileTokenGeneration,
-    ],
-    queryFn: async (): Promise<HWAccelInfo> => {
+    queryKey: [...authorityKey, ...Object.values(checkedFor)],
+    placeholderData: (previous: HWAccelInfo | undefined, query) =>
+      authorityKey.every((part, index) => query?.queryKey[index] === part) ? previous : undefined,
+    queryFn: async ({ client, queryKey }): Promise<HWAccelInfo> => {
       if (!profileContext || !isCapturedProfileAuthorityActive(profileContext))
         throw new StaleApiRequestContextError();
       const result = await v2("GET /api/v2/admin/system/hw-accel", {
@@ -146,11 +161,16 @@ export function useHWAccelDetection(
         throw new StaleApiRequestContextError();
       if (result.source !== "local" && result.source !== "transcode_node")
         throw new Error("Unrecognized hardware inventory source.");
-      return { ...result, source: result.source };
+      const matched = Object.entries(checkedFor).every(
+        ([key, value]) => result.checked_settings?.[key] === value,
+      );
+      const before = client.getQueryData<HWAccelInfo>(queryKey)?.unmatched ?? 0;
+      return { ...result, source: result.source, unmatched: matched ? 0 : before + 1 };
     },
     staleTime: 60_000,
     retry: false,
-    refetchInterval: ({ state }) => (state.data && refreshMs?.(state.data)) ?? false,
+    refetchInterval: ({ state }) =>
+      (state.data && refreshMs?.(state.data, state.status === "error")) ?? false,
     enabled: enabled && profileContext !== null,
   });
 }

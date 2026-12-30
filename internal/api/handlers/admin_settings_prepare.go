@@ -62,6 +62,9 @@ func (h *AdminHandler) prepareAdminSettings(ctx context.Context, values map[stri
 		}
 		normalized[key] = value
 	}
+	if err := h.checkFFmpegPathSave(ctx, normalized, "values."+ffmpegPathKey); err != nil {
+		return preparedAdminSettings{}, err
+	}
 	checkedRedis, err := h.checkRedisSave(ctx, normalized)
 	if err != nil {
 		return preparedAdminSettings{}, err

@@ -2,8 +2,11 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -66,5 +69,41 @@ func TestReadHardwareAccelerationProbeLogRedactsNodeURLSecrets(t *testing.T) {
 	}
 	if !strings.Contains(diagnostics, failed.URL) {
 		t.Fatalf("capability probe log lost sanitized node origin: %q", diagnostics)
+	}
+}
+
+// The settings page calls a check proof of the saved settings only when the
+// answer names them, so it may name them only when the probe ran with them.
+func TestReadHardwareAccelerationNamesTheSettingsItChecked(t *testing.T) {
+	saved := map[string]string{hwAccelKey: "none", hwDeviceKey: "/dev/dri/renderD129", ffmpegPathKey: "/srv/tools/ffmpeg"}
+	node := func(info *playback.HWAccelInfo) *nodepool.Node {
+		return &nodepool.Node{ID: 1, Name: "node", URL: hwAccelNode(t, info), Enabled: true, Healthy: true}
+	}
+	for name, tc := range map[string]struct {
+		device string
+		node   *nodepool.Node
+		err    error
+		want   map[string]string
+	}{
+		"running the saved settings":   {device: "/dev/dri/renderD129", want: saved},
+		"not reloaded yet":             {device: "/dev/dri/renderD128"},
+		"saved settings unreadable":    {device: "/dev/dri/renderD129", err: errors.New("down")},
+		"a node answered":              {device: "/dev/dri/renderD129", node: node(&playback.HWAccelInfo{Resolved: "none"})},
+		"local answer for failed node": {device: "/dev/dri/renderD129", node: node(nil), want: saved},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pool := nodepooltest.NewTranscodePool()
+			if tc.node != nil {
+				pool.SetNodes([]*nodepool.Node{tc.node})
+			}
+			handler := NewSystemHandler(pool, nodeauthtest.NodeKey("jwt-secret"), func() (string, string, string) {
+				return "/srv/tools/ffmpeg", "none", tc.device
+			})
+			handler.SavedSettings = func(context.Context) (map[string]string, error) { return saved, tc.err }
+			got := handler.ReadHardwareAcceleration(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+			if !maps.Equal(got.CheckedSettings, tc.want) {
+				t.Fatalf("checked settings = %v, want %v", got.CheckedSettings, tc.want)
+			}
+		})
 	}
 }

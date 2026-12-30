@@ -164,6 +164,27 @@ func resolveFFmpegPath(
 	return configured
 }
 
+// CheckFFmpegPath reports whether this host has an executable at the binary
+// ResolveFFmpegPath would run for configured. It only looks the file up and
+// never starts it, so it is safe on a path nobody has saved yet. A blank path
+// and a missing packaged default pass: both are left to discovery.
+func CheckFFmpegPath(configured string) error {
+	return checkFFmpegPath(configured, exec.LookPath)
+}
+
+func checkFFmpegPath(configured string, lookPath func(string) (string, error)) error {
+	discovered := false
+	resolved := resolveFFmpegPath(configured, lookPath, func() string {
+		discovered = true
+		return ""
+	}, func(string, string) {})
+	if discovered {
+		return nil
+	}
+	_, err := lookPath(resolved)
+	return err
+}
+
 // ffmpegFallbackWarned latches warnFFmpegFallback per stored and used path.
 var ffmpegFallbackWarned sync.Map
 

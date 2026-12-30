@@ -3566,13 +3566,20 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.AdminCatalogSources = catalogSeedHandler
 		v2deps.AdminCatalogTransfer = catalogSeedHandler
 	}
-	v2deps.AdminHardwareAcceleration = handlers.NewSystemHandler(deps.TranscodePool, deps.NodeKeys, func() (string, string, string) {
+	systemHandler := handlers.NewSystemHandler(deps.TranscodePool, deps.NodeKeys, func() (string, string, string) {
 		cfg := deps.CurrentConfig()
 		if cfg == nil {
 			return "", "", ""
 		}
 		return cfg.Playback.FFmpegPath, cfg.Playback.HWAccel, cfg.Playback.HWDevice
 	})
+	if adminHandler != nil {
+		systemHandler.SavedSettings = func(ctx context.Context) (map[string]string, error) {
+			snapshot, err := adminHandler.InspectAdminSettingsSnapshot(ctx)
+			return snapshot.Effective, err
+		}
+	}
+	v2deps.AdminHardwareAcceleration = systemHandler
 	v2deps.AdminTelemetryParity = &handlers.StreamTelemetryParityHandler{Registry: deps.StreamTelemetry, ViewCache: deps.StreamTelemetryViewCache, Pool: deps.DB, Redis: deps.RedisClient}
 	v2deps.AdminFilesystem = handlers.NewFilesystemHandler()
 	if deps.APIUsage != nil {
