@@ -109,6 +109,20 @@ func (k *keyframeGaps) room() int {
 	return int(math.Ceil(widest - 0.05))
 }
 
+// cut is how long a segment gets that is cut as copyCut says, 0 before two
+// keyframes were seen.
+func (k *keyframeGaps) cut() float64 {
+	if len(k.gaps) == 0 {
+		return 0
+	}
+	total := 0.0
+	for _, gap := range k.gaps {
+		total += gap
+	}
+	even := total / float64(len(k.gaps))
+	return math.Ceil(copyCut/even-1e-6) * even
+}
+
 // clone is a copy the caller may keep.
 func (k *keyframeGaps) clone() keyframeGaps { return keyframeGaps{gaps: slices.Clone(k.gaps)} }
 
@@ -159,10 +173,30 @@ type epochState struct {
 	going  []leavingSegment // out of the playlist, fetchable until their time
 	last   int64            // the newest segment's sequence number
 	splice int64            // the newest segment's discontinuity sequence number
-	target int              // target duration, seconds, fixed for the epoch; 0 until learned
+	target int              // target duration, seconds, fixed once told; 0 until learned
+	told   bool             // a player was given a playlist that names target
 	segmentFormat
-	// read is the highest number FFmpeg's playlist gave a segment of this
-	// run, and media the seconds this run has made.
+	// cut makes this run's segments; nil in an H.265 copy, whose FFmpeg does.
+	// opening is what its first part said of the stream. split is an epoch that
+	// was begun on that part, and opened in how many its first segment then came
+	// (quick.go).
+	cut     *cutter
+	opening segmentFormat
+	split   bool
+	opened  int
+	// given is the highest number of a segment that players were given parts of while
+	// it was written.
+	given int64
+	// shorts is how many of its segments were too short for a part, and tails how many
+	// only players that take parts are given.
+	shorts, tails int64
+	// whole is once it had a segment that ended at a keyframe, which tells how long they are.
+	whole bool
+	// broken is an epoch no other run can go on with: players have parts of a
+	// segment that never came to be.
+	broken bool
+	// read is the highest number a segment of this run had when it was taken
+	// in, and media the seconds this run has made.
 	read  int64
 	media float64
 	// tracks follows this run's tracks, in an H.265 copy.
@@ -176,6 +210,9 @@ type epochState struct {
 	// at it, by window, which delivery reads on every segment fetch too.
 	version, renderedAt int64
 	rendered            map[time.Duration]livetv.Playlist
+	// quick holds the playlists with parts, rendered at quickFor.
+	quick    map[time.Duration]livetv.Playlist
+	quickFor quickVersion
 }
 
 // rendition is livetv.Rendition: a run of epochs, one FFmpeg each, reading
@@ -205,11 +242,12 @@ type rendition struct {
 	ctx    context.Context //nolint:containedctx // the rendition outlives the call that starts it; this is its life
 	cancel context.CancelCauseFunc
 
-	readyOnce sync.Once
-	ready     chan struct{}
-	done      chan struct{}
+	readyOnce, openOnce sync.Once
+	ready, opened       chan struct{}
+	done                chan struct{}
 
 	mu         sync.Mutex
+	quickAt    time.Time    // when a player that takes parts was last given a playlist
 	cur        *epochState  // served
 	pending    *epochState  // running, no segment yet
 	dirs       []*runDir    // on disk
@@ -221,18 +259,23 @@ type rendition struct {
 	loop       loopWatch    // the clock's jumps back, to explain a failure (loop.go)
 	// carried is the clock sample before a seam an epoch ended at with no
 	// sample of its own, -1 when none: the next epoch measures across it.
-	carried   int64
-	rides     []time.Time   // ride-throughs in the last restartWindow
-	newSets   []time.Time   // runs begun for a changed parameter set, in the last restartWindow
-	losses    []time.Time   // runs begun for lost pictures, in the last restartWindow
-	returns   []time.Time   // runs begun for a sound that was back, in the last restartWindow
-	lossy     bool          // no more runs are begun for those (takeLoss)
+	carried int64
+	rides   []time.Time // ride-throughs in the last restartWindow
+	newSets []time.Time // runs begun for a changed parameter set, in the last restartWindow
+	losses  []time.Time // runs begun for lost pictures, in the last restartWindow
+	returns []time.Time // runs begun for a sound that was back, in the last restartWindow
+	lossy   bool        // no more runs are begun for those (takeLoss)
+	// mend is what an H.264 copy goes through before that, nil for anything else. Only the
+	// feed has it.
+	mend      *mender
 	overCaps  []overCapAt   // runs whose copy needed a target past the cap, in the last overCapSpan
 	capWindow time.Duration // the sweeper's cut; 0 is none
 	ended     bool
 	err       error
 	restarts  []time.Time
 	stats     renditionStats
+	counts    packetCounts  // where the newest segment's packets leave off
+	changed   chan struct{} // closed, and made anew, when a playlist has more
 }
 
 var _ livetv.Rendition = (*rendition)(nil)
@@ -240,11 +283,14 @@ var _ livetv.Rendition = (*rendition)(nil)
 func newRendition(ctx context.Context, p *Packager, req livetv.PackageRequest) *rendition {
 	r := &rendition{p: p, id: newRenditionID(), req: req, began: time.Now(), firstEpoch: 1, carried: -1,
 		pace:  newPaceMeter(req.Plan.VideoCopy),
-		ready: make(chan struct{}), done: make(chan struct{})}
+		ready: make(chan struct{}), opened: make(chan struct{}), done: make(chan struct{}), changed: make(chan struct{})}
 	r.ctx, r.cancel = context.WithCancelCause(ctx) //nolint:fatcontext // set once, when the rendition is made
 	r.captions = req.Info.Captions
 	r.logger = p.cfg.Logger.With("component", "tv", "ingest", req.IngestID, "rendition", r.id)
 	r.decide()
+	if req.Plan.VideoCopy && req.Plan.Output() != livetv.OutputHEVC && !p.unmended {
+		r.mend = newMender()
+	}
 	return r
 }
 
@@ -290,6 +336,9 @@ func (r *rendition) newEpoch() (*epochState, error) {
 		return nil, fmt.Errorf("%w: %w", livetv.ErrScratchFull, err)
 	}
 	e := &epochState{runDir: &runDir{number: n, dir: dir, root: root}, target: target, arrivals: arrivals{known: r.req.Gap.Seconds()}}
+	if r.req.Plan.Output() != livetv.OutputHEVC {
+		e.cut = newCutter(root, func(n int64) string { return segmentFile(r.req.Plan, n) }, cutEvery, r.counts)
+	}
 	r.mu.Lock()
 	r.pending = e
 	r.dirs = append(r.dirs, e.runDir)
@@ -454,6 +503,10 @@ func (r *rendition) run(first *epochState) {
 			}
 			freshReader = true
 		}
+		if r.brokenOff() > maxBrokenOff {
+			endErr = r.restartedTooOften(errors.New("none of its last runs finished a segment"))
+			return
+		}
 		var wait time.Duration
 		if cause := epochCause(res.out); cause != "" {
 			r.countEpoch(cause)
@@ -479,6 +532,9 @@ func (r *rendition) run(first *epochState) {
 			reader.Close()
 			reader = r.req.Input()
 			carry = nil
+			if r.mend != nil {
+				r.mend.again()
+			}
 		}
 		next, err := r.newEpoch()
 		if err != nil {
@@ -487,6 +543,25 @@ func (r *rendition) run(first *epochState) {
 		}
 		ep = next
 	}
+}
+
+// maxBrokenOff is how many runs in a row may leave no more than a tail. What a run ends
+// for is not always counted as a restart, and tails are kept until a whole segment follows.
+const maxBrokenOff = 20
+
+func (r *rendition) brokenOff() (runs int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.cur == nil {
+		return 0
+	}
+	for _, s := range slices.Backward(r.cur.segs) {
+		if !s.tail {
+			break
+		}
+		runs++
+	}
+	return runs
 }
 
 // copyUnsafe ends a copy whose stream turned out not to be one a copy can
@@ -802,10 +877,19 @@ func (r *rendition) runEpoch(ep *epochState, reader livetv.RingReader, carry []b
 	stderr := newStderrLog(r.p.cfg.Logger, attrs...)
 	defer stderr.close()
 
-	out, files, err := epochOutput(ep)
-	if err != nil {
-		return epochResult{out: outExited, err: fmt.Errorf("the epoch directory: %w", err)}
+	var out string
+	var files []*os.File
+	var cut *cutting
+	var err error
+	if ep.cut != nil {
+		cut, err = ep.cut.begin()
+	} else {
+		out, files, err = epochOutput(ep)
 	}
+	if err != nil {
+		return epochResult{out: outExited, err: fmt.Errorf("the epoch's output: %w", err)}
+	}
+	defer cut.stop()
 	defer func() {
 		for _, f := range files {
 			_ = f.Close()
@@ -817,9 +901,12 @@ func (r *rendition) runEpoch(ep *epochState, reader livetv.RingReader, carry []b
 	// is the ring on standard input and the arguments name nothing but the
 	// epoch's own directory, so there is nothing for it to restrict today;
 	// it is the same process group launch underneath.
-	cmd := fspath.CommandContext(ectx, r.p.cfg.FFmpegPath(), ffmpegArgs(r.req.Plan, r.currentEncoder(), r.toneMap, ep.number, out)...)
+	cmd := fspath.CommandContext(ectx, r.p.cfg.FFmpegPath(), ffmpegArgs(r.req.Plan, r.req.Info, r.currentEncoder(), r.toneMap, ep.number, out)...)
 	cmd.ExtraFiles = files
 	cmd.Stderr = stderr
+	if cut != nil {
+		cmd.Stdout = cut.to
+	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return epochResult{out: outExited, err: err}
@@ -830,6 +917,7 @@ func (r *rendition) runEpoch(ep *epochState, reader livetv.RingReader, carry []b
 		}
 		return epochResult{out: outExited, err: fmt.Errorf("starting the packager: %w", err)}
 	}
+	cut.started()
 	exited := make(chan error, 1)
 	go func() {
 		// A process that ended by itself may leave children of its group
@@ -846,7 +934,7 @@ func (r *rendition) runEpoch(ep *epochState, reader livetv.RingReader, carry []b
 	fed := make(chan feedResult, 1)
 	go func() { fed <- r.feed(ectx, stdin, reader, carry, &lastInput, &writeStart) }()
 
-	res := r.watchEpoch(ep, exited, fed, stderr, &lastInput, &writeStart)
+	res := r.watchEpoch(ep, cut, exited, fed, stderr, &lastInput, &writeStart)
 
 	// Whatever ended it, the process group goes now: cancel kills it (the
 	// command's Cancel kills the whole group), and Wait reaps it.
@@ -860,13 +948,21 @@ func (r *rendition) runEpoch(ep *epochState, reader livetv.RingReader, carry []b
 	if !res.fromFeed {
 		<-fed
 	}
-	if stderr.diskFull() {
-		res.out = outDiskFull
-	}
+	res.out = endOf(res.out, cut, stderr)
 	r.mu.Lock()
-	res.segments = len(ep.segs) > 0
+	res.segments = ep.read > 0 // not those of a run it went on after
 	r.mu.Unlock()
 	return res
+}
+
+// endOf is what a run ended for, once nothing of it is left. Which of its ends was seen
+// first says nothing about the disk.
+func endOf(seen outcome, cut *cutting, stderr *stderrLog) outcome {
+	cut.stop()
+	if stderr.diskFull() || cut.diskFull() {
+		return outDiskFull
+	}
+	return seen
 }
 
 func (r *rendition) waitExited(exited <-chan error) {
@@ -879,9 +975,15 @@ func (r *rendition) waitExited(exited <-chan error) {
 }
 
 // watchEpoch waits on the process, the feed and the playlist.
-func (r *rendition) watchEpoch(ep *epochState, exited <-chan error, fed <-chan feedResult, stderr *stderrLog, lastInput, writeStart *atomic.Int64) epochResult {
-	ticker := time.NewTicker(pollInterval)
+func (r *rendition) watchEpoch(ep *epochState, cut *cutting, exited <-chan error, fed <-chan feedResult, stderr *stderrLog, lastInput, writeStart *atomic.Int64) epochResult {
+	every := pollInterval
+	if cut == nil {
+		// FFmpeg makes the segments, and nothing tells when.
+		every = min(every, playlistInterval)
+	}
+	ticker := time.NewTicker(every)
 	defer ticker.Stop()
+	news, cutDone := cut.watched()
 	// The stall clock runs only while input arrives: it starts again from
 	// the moment input resumes after a pause of the upstream.
 	stallFrom := time.Now()
@@ -896,6 +998,7 @@ func (r *rendition) watchEpoch(ep *epochState, exited <-chan error, fed <-chan f
 			if err == nil {
 				err = errors.New("the packager exited")
 			}
+			cut.wait()
 			_, _ = r.poll(ep)
 			return epochResult{out: outExited, err: fmt.Errorf("%w: %s", err, stderr.lastLines()), exited: true}
 		case f := <-fed:
@@ -909,6 +1012,7 @@ func (r *rendition) watchEpoch(ep *epochState, exited <-chan error, fed <-chan f
 					if r.ctx.Err() != nil {
 						return epochResult{out: outStopped, fromFeed: true, exited: true}
 					}
+					cut.wait()
 					_, _ = r.poll(ep)
 					return epochResult{out: outExited, err: fmt.Errorf("%w: %s", err, stderr.lastLines()), fromFeed: true, exited: true}
 				case <-time.After(killGrace):
@@ -920,18 +1024,30 @@ func (r *rendition) watchEpoch(ep *epochState, exited <-chan error, fed <-chan f
 				r.pace.fellOut()
 			}
 			return epochResult{out: f.out, rest: f.rest, err: f.err, fromFeed: true, jump: f.jump, audio: f.audio}
+		case <-cutDone:
+			cutDone = nil
+			if cut.err != nil && r.ctx.Err() == nil {
+				return epochResult{out: outExited, err: fmt.Errorf("cutting segments: %w", cut.err)}
+			}
+		case <-news:
+			// A part or a segment came: look at once, not at the next tick.
+			if err := r.look(ep, &stallFrom); err != nil {
+				return epochResult{out: outOf(err), err: err}
+			}
 		case <-ticker.C:
-			grew, err := r.poll(ep)
-			if enc := r.currentEncoder(); grew && enc.hardware() {
-				r.p.hardwareWorked(enc)
-			}
-			if errors.Is(err, errKeyframesTooFar) {
-				return epochResult{out: outCopyUnsafe, err: err}
-			}
-			if err != nil {
-				return epochResult{out: outTargetExceeded, err: err}
+			if err := r.look(ep, &stallFrom); err != nil {
+				return epochResult{out: outOf(err), err: err}
 			}
 			now := time.Now()
+			stalled := func() epochResult {
+				return epochResult{out: outStalled, err: fmt.Errorf("no segment for %s of input: %s", firstSegmentTimeout, stderr.lastLines()),
+					starved: now.Sub(time.Unix(0, r.pictureless.Load())) < firstSegmentTimeout/2}
+			}
+			if seconds(ep.grownParts().seconds()) > firstSegmentTimeout {
+				// Pauses in its input do not make up for a keyframe that never comes, and
+				// players are given what there is until then.
+				return stalled()
+			}
 			// A hardware encoder that makes nothing at all is broken, not slow:
 			// the stall below finds it, and the CPU takes over.
 			if ep.media > 0 || !r.currentEncoder().hardware() {
@@ -943,16 +1059,34 @@ func (r *rendition) watchEpoch(ep *epochState, exited <-chan error, fed <-chan f
 			writing := writeStart.Load()
 			blocked := writing != 0 && now.Sub(time.Unix(0, writing)) > idleInput
 			idle := now.Sub(time.Unix(0, lastInput.Load())) > idleInput && !blocked
-			if grew || idle {
+			if idle {
 				stallFrom = now
-				continue
 			}
 			if now.Sub(stallFrom) > firstSegmentTimeout {
-				return epochResult{out: outStalled, err: fmt.Errorf("no segment for %s of input: %s", firstSegmentTimeout, stderr.lastLines()),
-					starved: now.Sub(time.Unix(0, r.pictureless.Load())) < firstSegmentTimeout/2}
+				return stalled()
 			}
 		}
 	}
+}
+
+// look takes in what a run has just finished, and what it has of the next.
+func (r *rendition) look(ep *epochState, stallFrom *time.Time) error {
+	grew, err := r.poll(ep)
+	if enc := r.currentEncoder(); grew && enc.hardware() {
+		r.p.hardwareWorked(enc)
+	}
+	if grew {
+		*stallFrom = time.Now()
+	}
+	return err
+}
+
+// outOf is how a run ends whose segments poll found too long.
+func outOf(err error) outcome {
+	if errors.Is(err, errKeyframesTooFar) {
+		return outCopyUnsafe
+	}
+	return outTargetExceeded
 }
 
 // watcher is what reads a run's input for its plan.
@@ -1135,9 +1269,20 @@ func (r *rendition) feed(ctx context.Context, stdin io.WriteCloser, reader livet
 		case errors.Is(err, livetv.ErrRingLapped):
 			return feedResult{out: outLapped}
 		case errors.Is(err, io.EOF):
+			if r.mend != nil {
+				if res, done := write(r.mend.flush(nil)); done {
+					return res
+				}
+			}
 			return feedResult{out: outEOF}
 		case err != nil:
 			return feedResult{out: outReadFailed, err: err}
+		}
+		if r.mend != nil {
+			mended := r.mend.repairs
+			if block = r.mend.pass(block); r.mend.repairs != mended {
+				r.logger.InfoContext(r.ctx, "live channel's video lacks packets; its picture stands still until the next keyframe", "times", r.mend.repairs)
+			}
 		}
 		if gate.overdue(time.Now()) {
 			return feedResult{out: outCopyUnsafe, err: errKeyframesTooFar}
@@ -1161,28 +1306,39 @@ func (r *rendition) feed(ctx context.Context, stdin io.WriteCloser, reader livet
 // which a playlist may never change.
 var errTargetExceeded = errors.New("segment longer than the target duration")
 
-// poll reads FFmpeg's playlist and takes in the segments it finished. It
-// reports whether there was a new one, and errTargetExceeded for a segment
-// longer than the epoch's target, which is not taken in.
+// poll takes in the segments a run finished (listed). It reports whether there was
+// a new one, and errTargetExceeded for a segment longer than the epoch's target,
+// which is not taken in.
 func (r *rendition) poll(ep *epochState) (bool, error) {
 	r.dropGone(ep)
-	f, err := ep.root.Open(ffmpegPlaylist)
+	listed, err := r.listed(ep)
 	if err != nil {
 		return false, nil
 	}
-	listed := parseFFmpegPlaylist(io.LimitReader(f, 1<<20))
-	_ = f.Close()
 
 	r.mu.Lock()
 	// The feed measured the keyframes before FFmpeg had them: keys covers
 	// every segment FFmpeg has listed.
 	last, target, keys := ep.read, ep.target, r.keys.clone()
+	least := 0
+	if r.req.Plan.VideoCopy && !ep.whole {
+		// What is left of runs before it is no whole segment to learn from.
+		least, target = target, 0
+	}
 	var served *runTracks // of the run before this one, if it is this one's first segment
 	if r.cur != nil {
 		served = r.cur.tracks
 	}
+	// It went on in the epoch before it from its first part. A conversion cuts as it is told.
+	wentOn := ep.last > 0 && last == 0 && r.req.Plan.VideoCopy
 	r.mu.Unlock()
-	learned := 0
+	starting := true // no player of whole segments has begun
+	select {
+	case <-r.ready:
+		starting = false
+	default:
+	}
+	leaves := false
 	var format segmentFormat
 	var fresh []segment
 	var exceeded error
@@ -1206,11 +1362,30 @@ func (r *rendition) poll(ep *epochState) (bool, error) {
 			format = r.readFirstSegment(ep, s)
 		}
 		if target == 0 {
-			// A copy's first segment. The target is never more than
+			// A copy's first whole segment. The target is never more than
 			// copyTargetMax, whatever a stream claims: a longer segment ends
 			// the epoch, as it would any other.
-			target = cmp.Or(r.servedTarget(ep, format, s), learnCopyTarget(s.duration, keys))
-			learned = target
+			first := s.duration
+			if s.mp4() {
+				first = max(first, keys.cut()) // it was cut early (openingCut)
+			}
+			target = max(least, cmp.Or(r.servedTarget(ep, format, s), learnCopyTarget(first, keys)))
+		}
+		if s.rounded() > target {
+			target = r.roomier(ep, target, max(s.rounded(), keys.room()))
+		}
+		if keys.uneven() && (s.mp4() || starting) {
+			// The first ones of an H.265 copy end at each keyframe, and say little of those
+			// that are cut later. And with a source that sends blocks, the first of any copy
+			// is taken in before the feed has read far.
+			target = r.roomier(ep, target, keys.room())
+		}
+		if s.rounded() > target && wentOn && len(fresh) == 0 {
+			// It is the first of a run that went on in the epoch from its first part
+			// (goOnLocked). It is the first of the next instead, as it is when nobody
+			// takes parts.
+			target = learnCopyTarget(s.duration, keys)
+			leaves = true
 		}
 		if s.rounded() > target {
 			exceeded = fmt.Errorf("%w: %.3f s against %d s", errTargetExceeded, s.duration, target)
@@ -1236,13 +1411,15 @@ func (r *rendition) poll(ep *epochState) (bool, error) {
 		if err != nil || !info.Mode().IsRegular() {
 			break
 		}
-		s.size, s.file, s.run = info.Size(), s.name, ep.runDir
+		s.size, s.file, s.run = info.Size()-s.lead.bytes, s.name, ep.runDir
 		fresh = append(fresh, s)
 		last = s.seq
 	}
 	if len(fresh) == 0 {
 		r.mu.Lock()
+		r.openLocked(ep)
 		r.readyLocked(ep)
+		r.changedLocked()
 		r.mu.Unlock()
 		return false, exceeded
 	}
@@ -1252,10 +1429,10 @@ func (r *rendition) poll(ep *epochState) (bool, error) {
 	if format.codecs != "" {
 		ep.segmentFormat = format
 	}
-	if learned > 0 {
-		ep.target = learned
+	if leaves {
+		r.nextEpochLocked(ep)
 	}
-	ep.read = last
+	ep.target, ep.read = target, last
 	if r.pending == ep {
 		// The run has a segment: what it writes is served from now on, as
 		// more of the epoch before it or as the next.
@@ -1264,7 +1441,7 @@ func (r *rendition) poll(ep *epochState) (bool, error) {
 		switch {
 		case old == nil:
 			ep.n = r.firstEpoch
-		case ep.goesOn(old):
+		case ep.goesOn(old, ep.segmentFormat):
 			ep.takeOver(old)
 		default:
 			ep.n = old.n + 1
@@ -1272,28 +1449,70 @@ func (r *rendition) poll(ep *epochState) (bool, error) {
 		}
 	}
 	ep.take(fresh, time.Now())
+	r.counts = fresh[len(fresh)-1].counts
 	r.tookSegmentsLocked(ep, fresh)
 	r.pruneLocked(ep)
+	r.openLocked(ep)
 	r.readyLocked(ep)
+	r.changedLocked()
 	return true, exceeded
 }
 
+// listed are the segments a run finished: those its cutter made since they were
+// last read, or what FFmpeg's own playlist lists.
+func (r *rendition) listed(ep *epochState) ([]segment, error) {
+	if ep.cut != nil {
+		return ep.cut.after(ep.read), nil
+	}
+	f, err := ep.root.Open(ffmpegPlaylist)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return parseFFmpegPlaylist(io.LimitReader(f, 1<<20)), nil
+}
+
+// readyMedia is what the segments a player begins on an H.265 copy with last at least, but
+// for pictures that come a little early. The first ones can be shorter than others
+// (openingCut), and two of them less than a target duration.
+const readyMedia = livetv.ReadySegments*copyCut*time.Second - 50*time.Millisecond
+
 // readyLocked closes ready once a player can begin on the epoch: it has the
-// segments, and what lasts the gap known of the channel.
+// segments, one of them of this run, and what lasts the gap known of the channel.
 func (r *rendition) readyLocked(ep *epochState) {
-	if r.cur != ep || len(ep.segs) < livetv.ReadySegments {
+	if r.cur != ep || ep.media == 0 {
+		return
+	}
+	if segs := ep.wholes(); len(segs) < livetv.ReadySegments || segs[0].mp4() && durationOf(segs) < readyMedia {
 		return
 	}
 	if now := time.Now(); now.Sub(r.began) >= maxCushionWait || ep.arrivals.cushioned(ep.target, now) {
 		r.readyOnce.Do(func() { close(r.ready) })
+		r.openOnce.Do(func() { close(r.opened) })
 	}
+}
+
+// roomier raises an epoch's target duration for a longer segment to fit, and answers
+// what it is then. It may while no player was told it, nor that of the epoch this run
+// would go on in: those that take parts are told the longest there could be.
+func (r *rendition) roomier(ep *epochState, target, needed int) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if ep.told || r.cur != nil && r.cur.told || !r.req.Plan.VideoCopy {
+		return target
+	}
+	target = min(max(target, needed), copyTargetMax)
+	if ep.target > 0 {
+		ep.target = target
+	}
+	return target
 }
 
 // goesOn reports whether a run's segments can follow old's in one playlist:
 // what a player set up for them fits, and they keep to the target duration,
 // which a playlist may never change.
-func (e *epochState) goesOn(old *epochState) bool {
-	return e.plays(old.segmentFormat) && e.target <= old.target
+func (e *epochState) goesOn(old *epochState, format segmentFormat) bool {
+	return !old.broken && format.plays(old.segmentFormat) && (!old.told || e.target <= old.target)
 }
 
 // servedTarget is the target duration of the epoch served now, for a copy's
@@ -1304,7 +1523,7 @@ func (e *epochState) goesOn(old *epochState) bool {
 func (r *rendition) servedTarget(ep *epochState, format segmentFormat, first segment) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.pending != ep || r.cur == nil || !format.plays(r.cur.segmentFormat) || first.rounded() > r.cur.target {
+	if r.pending != ep || r.cur == nil || r.cur.broken || !format.plays(r.cur.segmentFormat) || first.rounded() > r.cur.target {
 		return 0
 	}
 	return r.cur.target
@@ -1314,27 +1533,37 @@ func (r *rendition) servedTarget(ep *epochState, format segmentFormat, first seg
 // position its players were given. What the run writes comes after a
 // discontinuity.
 func (e *epochState) takeOver(old *epochState) {
-	e.n, e.segs, e.going, e.last, e.splice, e.target = old.n, old.segs, old.going, old.last, old.splice+1, old.target
+	e.n, e.segs, e.going, e.last, e.splice = old.n, old.segs, old.going, old.last, old.splice
+	if n := len(old.segs); n == 0 || old.segs[n-1].splice == old.splice {
+		e.splice++ // or old left nothing, and there is none before it
+	}
+	e.target = max(e.target, old.target)
+	e.told, e.whole = old.told, old.whole
+	e.split, e.opened, e.given = old.split, old.opened, old.given
+	e.shorts, e.tails = old.shorts, old.tails
 	e.hold, e.gap = old.hold, old.gap
 	e.version, e.rendered, e.renderedAt = old.version, old.rendered, old.renderedAt
 	old.segs, old.going = nil, nil
 }
 
-// take puts finished segments at the end of the playlist, numbered on from
-// the last whatever FFmpeg called them.
+// nextEpochLocked has a run that went on in the epoch before it begin one of its own, as
+// if it had not.
+func (r *rendition) nextEpochLocked(ep *epochState) {
+	before := &epochState{runDir: ep.runDir, segs: ep.segs, going: ep.going}
+	*ep = epochState{
+		runDir: ep.runDir, n: ep.n + 1, segmentFormat: ep.segmentFormat,
+		cut: ep.cut, opening: ep.opening, arrivals: ep.arrivals,
+	}
+	r.leaveEpochLocked(before)
+}
+
+// take puts segments that came just now at the end of the playlist.
 func (e *epochState) take(fresh []segment, now time.Time) {
-	for i := range fresh {
-		s := &fresh[i]
-		e.last++
-		s.seq, s.name, s.splice = e.last, fmt.Sprintf(segmentPattern, e.last)+filepath.Ext(s.file), e.splice
-		s.start = e.media
-		e.media += s.duration
+	e.put(fresh, now)
+	e.whole = true
+	for _, s := range fresh {
 		e.arrivals.took(s.duration, now)
 	}
-	e.settleDates(now)
-	e.segs = append(e.segs, fresh...)
-	e.held += len(fresh)
-	e.version++
 	gap := e.arrivals.gap()
 	need := holdBack(gap, e.target)
 	if need > e.hold || (need < e.hold-holdDrop && e.arrivals.settled(now)) {
@@ -1342,9 +1571,53 @@ func (e *epochState) take(fresh []segment, now time.Time) {
 	}
 }
 
+// put puts finished segments at the end of the playlist, numbered on from the last
+// whatever FFmpeg called them.
+func (e *epochState) put(fresh []segment, now time.Time) {
+	for i := range fresh {
+		s := &fresh[i]
+		e.last++
+		s.seq, s.name, s.splice = e.last, fmt.Sprintf(segmentPattern, e.last)+filepath.Ext(s.file), e.splice
+		s.start = e.media
+		e.media += s.duration
+		if e.last == 1 {
+			e.opened = len(s.parts)
+		}
+		s.shorts, s.tails = e.shorts, e.tails
+		if e.cut != nil && len(s.parts) == 0 {
+			e.shorts++
+		}
+		if s.tail {
+			e.tails++
+		}
+	}
+	e.settleDates(now)
+	e.segs = append(e.segs, fresh...)
+	e.held += len(fresh)
+	e.version++
+}
+
 // outage has the source measured afresh after an outage its run goes on
 // over: that is not how the source sends.
-func (e *epochState) outage() { e.arrivals = arrivals{known: e.arrivals.known} }
+func (e *epochState) outage() {
+	e.arrivals = arrivals{known: e.arrivals.known}
+	e.cut.measureAnew()
+}
+
+// measured is the longest gap in how the run's media came, and how often there was
+// one to last. Whole segments come as far apart as they are long, from a channel that
+// is sent evenly too, and only the parts of them tell the two apart.
+func (e *epochState) measured() (gap float64, falls int) {
+	gap, falls = min(e.arrivals.measured(), maxHoldGap), e.arrivals.falls(livetv.UnevenGap.Seconds())
+	if e.cut == nil {
+		return gap, falls
+	}
+	sent, times := e.cut.gap()
+	if holdBack(sent, copyCut) == 0 {
+		return min(gap, sent), times
+	}
+	return gap, min(falls, times)
+}
 
 // settleDates dates the run's first media, so that no segment is said to
 // end after it came. A source begins with a burst of what it already had,
@@ -1369,6 +1642,26 @@ func (e *epochState) edge() time.Duration {
 	return edge
 }
 
+// wholes are the segments a playlist of whole segments can list. They are not the caller's.
+func (e *epochState) wholes() []segment { return e.wholesOf(e.segs) }
+
+func (e *epochState) wholesOf(segs []segment) []segment {
+	if e.tails == 0 {
+		return segs
+	}
+	return slices.DeleteFunc(slices.Clone(segs), func(s segment) bool { return s.tail })
+}
+
+// past is how many of the oldest segments a window of the whole ones leaves out.
+func (e *epochState) past(window time.Duration) int {
+	wholes := e.wholes()
+	gone := len(wholes) - len(windowOf(wholes, window, e.target))
+	if gone == 0 {
+		return 0
+	}
+	return 1 + slices.IndexFunc(e.segs, func(s segment) bool { return s.seq == wholes[gone-1].seq })
+}
+
 // view is what of the epoch a session with this window is given, and where
 // in it a player should start.
 //
@@ -1379,12 +1672,22 @@ func (e *epochState) edge() time.Duration {
 // position is fitted into it instead, where the next burst still leaves the
 // player inside.
 func (e *epochState) view(window time.Duration) (segs []segment, start time.Duration) {
+	return e.viewOf(window, 0, false)
+}
+
+// viewOf is view, with the tails among the segments or without them, and never less than
+// least where there is so much.
+func (e *epochState) viewOf(window, least time.Duration, tails bool) (segs []segment, start time.Duration) {
 	if window > 0 {
-		segs = windowOf(e.segs, max(window, e.edge()), e.target)
+		window = max(window, e.edge())
+	}
+	if segs = e.segs[e.past(max(window, least)):]; !tails {
+		segs = e.wholesOf(segs)
+	}
+	if window > 0 {
 		return segs, startOffset(segs, e.hold, e.target)
 	}
-	edge := edgeOf(e.target)
-	segs = windowOf(e.segs, 0, e.target)
+	edge := max(edgeOf(e.target), least)
 	if n := len(segs); n > 0 {
 		oldest := segs[n-1].end().Add(-edge - time.Second)
 		for i, s := range slices.Backward(segs) {
@@ -1434,7 +1737,7 @@ func (r *rendition) keepWindowLocked() time.Duration {
 // pruneLocked takes the segments that fell out of the window out of the
 // playlist; their files go after the grace.
 func (r *rendition) pruneLocked(ep *epochState) {
-	r.leaveLocked(ep, len(ep.segs)-len(windowOf(ep.segs, max(r.keepWindowLocked(), ep.edge()), ep.target)))
+	r.leaveLocked(ep, ep.past(max(r.keepWindowLocked(), ep.edge(), r.quickEdge(ep))))
 }
 
 // leaveLocked takes the n oldest segments out of the playlist, to be
@@ -1443,11 +1746,15 @@ func (r *rendition) leaveLocked(ep *epochState, n int) int64 {
 	if n <= 0 {
 		return 0
 	}
-	at := time.Now().Add(time.Duration(leavingGrace*ep.target) * time.Second)
+	target := ep.target
+	if r.givesParts() {
+		target = max(target, r.quickTarget()) // they go by the one their playlist names
+	}
+	at := time.Now().Add(time.Duration(leavingGrace*target) * time.Second)
 	var bytes int64
 	for _, s := range ep.segs[:n] {
 		ep.going = append(ep.going, leavingSegment{segment: s, at: at})
-		bytes += s.size
+		bytes += s.onDisk()
 	}
 	ep.segs = slices.Delete(ep.segs, 0, n)
 	ep.version++
@@ -1495,8 +1802,12 @@ func (r *rendition) settleDirLocked(d *runDir) {
 func (r *rendition) retire(ep *epochState) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.closeGrowingLocked(ep)
 	if r.pending == ep {
 		r.pending = nil
+	}
+	if !ep.broken {
+		ep.cut = nil // what it had of the next segment will never be whole
 	}
 	ep.over = true
 	r.settleDirLocked(ep.runDir)
@@ -1510,6 +1821,11 @@ func (r *rendition) leaveEpochLocked(ep *epochState) {
 		gone = append(gone, g.segment)
 	}
 	ep.segs, ep.going = nil, nil
+	if ep.broken {
+		ep.cut = nil
+		ep.held--
+		r.settleDirLocked(ep.runDir)
+	}
 	for _, s := range gone {
 		s.run.held--
 		r.settleDirLocked(s.run)
@@ -1535,6 +1851,10 @@ func (r *rendition) finish(err error) {
 	r.releaseEncoderOnce()
 	r.p.forget(r)
 	r.readyOnce.Do(func() { close(r.ready) })
+	r.openOnce.Do(func() { close(r.opened) })
+	r.mu.Lock()
+	r.changedLocked()
+	r.mu.Unlock()
 	close(r.done)
 }
 
@@ -1584,14 +1904,18 @@ func (r *rendition) Err() error {
 	return r.err
 }
 
-// Master is livetv.Rendition.Master; nil until the first segment exists.
+// Master is livetv.Rendition.Master; nil until there is a playlist of whole segments.
 func (r *rendition) Master() []byte {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.cur == nil || r.ended {
+	if r.cur == nil || r.ended || !r.cur.whole {
 		return nil
 	}
-	format, plan := r.cur.segmentFormat, r.req.Plan
+	return r.masterLocked(r.cur.segmentFormat)
+}
+
+func (r *rendition) masterLocked(format segmentFormat) []byte {
+	plan := r.req.Plan
 	if format.codecs == "" {
 		format.codecs = defaultVideoCodecs
 		if plan.Output() == livetv.OutputHEVC {
@@ -1663,14 +1987,24 @@ func (r *rendition) Playlist(_ context.Context, epoch int64, window time.Duratio
 	if err != nil {
 		return livetv.Playlist{}, err
 	}
+	if !ep.whole {
+		// Only parts of a first segment, or what runs that ended within theirs left. For who
+		// asks for this one that is nothing yet: the target duration it names may not change.
+		return livetv.Playlist{}, livetv.ErrNotFound
+	}
 	if window > 0 && r.capWindow > 0 {
 		window = min(window, r.capWindow)
 	}
+	return r.playlistLocked(ep, window), nil
+}
+
+func (r *rendition) playlistLocked(ep *epochState, window time.Duration) livetv.Playlist {
+	ep.told = true
 	if ep.renderedAt != ep.version {
 		ep.rendered, ep.renderedAt = nil, ep.version
 	}
 	if out, ok := ep.rendered[window]; ok {
-		return out, nil
+		return out
 	}
 	segs, start := ep.view(window)
 	out := livetv.Playlist{StartOffset: start, Hold: time.Duration(ep.hold) * time.Second}
@@ -1684,7 +2018,7 @@ func (r *rendition) Playlist(_ context.Context, epoch int64, window time.Duratio
 	// A few windows at most: the server's, the live edge, and a restricted
 	// profile's.
 	ep.rendered[window] = out
-	return out, nil
+	return out
 }
 
 // OpenSegment is livetv.Rendition.OpenSegment. A segment that left the
@@ -1695,6 +2029,9 @@ func (r *rendition) OpenSegment(_ context.Context, epoch int64, name string) (li
 	ep, err := r.servedLocked(epoch)
 	if err != nil {
 		return livetv.Segment{}, err
+	}
+	if seq, i, ok := partOf(name); ok {
+		return r.openQuickLocked(ep, seq, i)
 	}
 	picture, track := trackOf(name)
 	run, file, as, known := ep.locate(picture)
@@ -1707,6 +2044,9 @@ func (r *rendition) OpenSegment(_ context.Context, epoch int64, name string) (li
 			return livetv.Segment{}, livetv.ErrNotFound
 		}
 		return livetv.Segment{ReadSeekCloser: f, Size: size, ContentType: livetv.SegmentContentType(name)}, nil
+	}
+	if s, _ := ep.find(picture); s.lead.bytes > 0 {
+		return openBytes(run.root, file, s.lead.bytes, s.lead.bytes+s.size)
 	}
 	f, err := run.root.Open(file)
 	if err != nil {
@@ -1726,7 +2066,7 @@ func (r *rendition) OpenSegment(_ context.Context, epoch int64, name string) (li
 func (e *epochState) locate(name string) (run *runDir, file string, as servedTracks, known bool) {
 	if segmentName.MatchString(name) {
 		s, known := e.find(name)
-		return s.run, s.file, s.as, known
+		return s.run, s.file, s.as, known && !s.tail
 	}
 	if !initNames.MatchString(name) {
 		return nil, "", servedTracks{}, false
@@ -1798,7 +2138,7 @@ func (r *rendition) leaving() int64 {
 			continue
 		}
 		for _, g := range e.going {
-			n += g.size
+			n += g.onDisk()
 		}
 	}
 	return n
@@ -1829,17 +2169,16 @@ func (r *rendition) shed(want int64) (freed int64) {
 	if ep == nil || r.ended {
 		return 0
 	}
-	edge := len(windowOf(ep.segs, ep.edge(), ep.target))
-	drop := 0
-	for drop < len(ep.segs)-edge && freed < want {
-		freed += ep.segs[drop].size
+	most, drop := ep.past(max(ep.edge(), r.quickEdge(ep))), 0
+	for drop < most && freed < want {
+		freed += ep.segs[drop].onDisk()
 		drop++
 	}
 	if drop == 0 {
 		return 0
 	}
 	r.leaveLocked(ep, drop)
-	r.capWindow = max(durationOf(ep.segs), ep.edge())
+	r.capWindow = max(durationOf(ep.wholes()), ep.edge())
 	return freed
 }
 
