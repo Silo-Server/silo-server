@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { joinList } from "@/lib/appLocale";
 import { useIsMutating } from "@tanstack/react-query";
 import { Link } from "react-router";
@@ -400,6 +400,7 @@ interface ProviderPanelProps {
   drafts: SignInProviderDrafts;
   /** Whether Silo passwords sign in (auth.local_password_login). */
   localLoginOn: boolean;
+  emailMatchOn: boolean;
   publicUrlSet: boolean;
   connectionTestServed: boolean;
   /** Another installation's binding is on, so this one cannot be turned on. */
@@ -418,6 +419,7 @@ function ProviderPanel({
   layout,
   drafts,
   localLoginOn,
+  emailMatchOn,
   publicUrlSet,
   connectionTestServed,
   otherActive,
@@ -439,8 +441,6 @@ function ProviderPanel({
   const unsaved = drafts.changeCountOf(installation);
   const testConnection = useTestSignInConnection();
   const [feedback, setFeedback] = useState<Feedback>(null);
-  const [testResult, setTestResult] = useState<AuthConnectionTestResult | null>(null);
-  const [testError, setTestError] = useState<string | null>(null);
   const [testUsername, setTestUsername] = useState(() => {
     const ref = layout.testUsername;
     const saved = ref ? layout.entries.get(ref.schemaKey)?.saved?.[ref.field.key] : undefined;
@@ -491,32 +491,47 @@ function ProviderPanel({
   const turnOnBlocked =
     !installation.enabled || otherActive !== null || missing.length > 0 || unsaved > 0;
 
+  const { data: testResult, error: testError, reset: resetTest } = testConnection;
+  const configDraft = drafts.configDraftOf(installation);
+  // Reset detaches the mutation observer, so a late reply cannot restore an old result.
+  useLayoutEffect(() => {
+    resetTest();
+  }, [
+    resetTest,
+    configDraft,
+    shownTestUsername,
+    testUsernameManaged,
+    installation.enabled,
+    installation.version,
+    // A saved secret replacement changes the timestamp but stays redacted.
+    installation.updated_at,
+    installation.global_configs,
+    installation.global_config_schema,
+    installation.env_managed?.config_fields,
+    capability.id,
+    capability.callback_url,
+    binding?.callback_url,
+    callbackPending,
+    offersTest,
+  ]);
+
+  useEffect(() => {
+    if (testResult) testHeadingRef.current?.focus();
+    if (testError) testErrorRef.current?.focus();
+  }, [testResult, testError]);
+
   function runTest() {
-    setTestResult(null);
-    setTestError(null);
     const ref = layout.testUsername;
-    testConnection.mutate(
-      {
-        installationId: installation.id,
-        capabilityId: capability.id,
-        config: drafts.stagedForTest(
-          installation,
-          ref && !testUsernameManaged
-            ? { schemaKey: ref.schemaKey, fieldKey: ref.field.key, value: testUsername }
-            : undefined,
-        ),
-      },
-      {
-        onSuccess: (result) => {
-          setTestResult(result);
-          requestAnimationFrame(() => testHeadingRef.current?.focus());
-        },
-        onError: (error) => {
-          setTestError(testErrorText(error, t));
-          requestAnimationFrame(() => testErrorRef.current?.focus());
-        },
-      },
-    );
+    testConnection.mutate({
+      installationId: installation.id,
+      capabilityId: capability.id,
+      config: drafts.stagedForTest(
+        installation,
+        ref && !testUsernameManaged
+          ? { schemaKey: ref.schemaKey, fieldKey: ref.field.key, value: testUsername }
+          : undefined,
+      ),
+    });
   }
 
   function renderGroupFields(group: SignInFieldGroup) {
@@ -562,7 +577,11 @@ function ProviderPanel({
       label={t("web.admin.settings.signIn.provider.autoProvision.label")}
       htmlFor={autoProvisionId}
       dirty={autoProvision !== savedAutoProvision(installation)}
-      description={t("web.admin.settings.signIn.provider.autoProvision.description")}
+      description={
+        emailMatchOn
+          ? t("web.admin.settings.signIn.provider.autoProvision.descriptionWithEmailMatch")
+          : t("web.admin.settings.signIn.provider.autoProvision.description")
+      }
       descriptionId={autoProvisionDescription}
       status={
         autoProvisionManaged ? (
@@ -719,7 +738,7 @@ function ProviderPanel({
                 role="alert"
                 className="text-destructive text-sm focus:outline-none"
               >
-                {testError}
+                {testErrorText(testError, t)}
               </p>
             ) : null}
           </div>
@@ -1011,6 +1030,7 @@ interface SignInProviderSlotProps {
   failed: boolean;
   drafts: SignInProviderDrafts;
   localLoginOn: boolean;
+  emailMatchOn: boolean;
   publicUrlSet: boolean;
   connectionTestServed: boolean;
 }
@@ -1028,6 +1048,7 @@ export function SignInProviderSlot({
   failed,
   drafts,
   localLoginOn,
+  emailMatchOn,
   publicUrlSet,
   connectionTestServed,
 }: SignInProviderSlotProps) {
@@ -1155,6 +1176,7 @@ export function SignInProviderSlot({
           layout={drafts.layoutOf(selected)}
           drafts={drafts}
           localLoginOn={localLoginOn}
+          emailMatchOn={emailMatchOn}
           publicUrlSet={publicUrlSet}
           connectionTestServed={connectionTestServed}
           otherActive={

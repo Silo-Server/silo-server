@@ -319,6 +319,10 @@ export function useSignInProviderDrafts(installations: PluginInstallation[] | un
     layoutOf,
     valuesOf,
     draftOf,
+    configDraftOf(installation: PluginInstallation) {
+      const config = drafts[installation.id]?.config;
+      return config && Object.keys(config).length ? config : undefined;
+    },
     setField,
     toggleClearSecret,
     autoProvisionOf,

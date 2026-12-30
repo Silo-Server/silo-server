@@ -39,7 +39,7 @@ vi.mock("@/hooks/useSettingsForm", () => ({
 }));
 vi.mock("@/hooks/queries/admin/plugins", () => ({
   useAdminPluginInstallations: () => ({
-    data: [oidcInstallation()],
+    data: installations,
     isLoading: false,
     isError: false,
   }),
@@ -118,6 +118,8 @@ function oidcInstallation(): PluginInstallation {
     updates_paused: false,
   } as unknown as PluginInstallation;
 }
+
+const installations = [oidcInstallation()];
 
 const ROOT = {
   id: 1,
@@ -222,8 +224,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-function mount() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function mount(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(<SignInSettings />, {
     wrapper: ({ children }) => (
       <QueryClientProvider client={client}>
@@ -237,6 +238,36 @@ const opCalls = (op: string) => calls.filter((call) => call.op === op);
 const providerPanel = (name: string) => screen.getByRole("region", { name }) as HTMLElement;
 
 describe("SignInSettings saving provider changes", () => {
+  it("drops completed and pending connection checks when the provider changes", async () => {
+    const user = userEvent.setup();
+    const client = new QueryClient();
+    mount(client);
+    const run = await screen.findByRole("button", { name: "Test connection" });
+    const passed = { ok: true, steps: [], callback_url: "" };
+    vi.mocked(v2).mockResolvedValueOnce(passed as never);
+    await user.click(run);
+    expect(await screen.findByText("Every check passed.")).toBeVisible();
+
+    await user.click(screen.getByRole("switch", { name: "Create accounts on first sign-in" }));
+    expect(screen.getByText("Every check passed.")).toBeVisible();
+
+    const issuer = screen.getByLabelText("Issuer URL");
+    await user.type(issuer, "a");
+    expect(screen.queryByText("Every check passed.")).toBeNull();
+
+    let finish!: () => void;
+    const pending = new Promise<typeof passed>((resolve) => {
+      finish = () => resolve(passed);
+    });
+    vi.mocked(v2).mockReturnValueOnce(pending as never);
+    await user.click(run);
+    expect(run).toBeDisabled();
+    await user.type(issuer, "b");
+    finish();
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+    expect(screen.queryByText("Every check passed.")).toBeNull();
+  });
+
   it("clears a saved secret only when asked", async () => {
     const user = userEvent.setup();
     mount();
