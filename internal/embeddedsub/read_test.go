@@ -15,6 +15,30 @@ import (
 	"github.com/Silo-Server/silo-server/internal/matroska"
 )
 
+func TestWebVTTTextWithoutMetadata(t *testing.T) {
+	for _, tc := range []struct {
+		name, codec, data, addition string
+		plain                       bool
+	}{
+		{"Matroska text", matroska.CodecIDWebVTT, "Cue\n", "\r\n\r\n", true},
+		{"Matroska settings", matroska.CodecIDWebVTT, "Cue", "line:10%\n", false},
+		{"Matroska identifier", matroska.CodecIDWebVTT, "Cue", "\nid\n", false},
+		{"Matroska comment", matroska.CodecIDWebVTT, "Cue", "\n\nNOTE comment\n", false},
+		{"WebM text", matroska.CodecIDWebMWebVTT, "\r\n\nCue\r\n", "", true},
+		{"WebM missing settings line", matroska.CodecIDWebMWebVTT, "\nCue", "", false},
+		{"WebM settings", matroska.CodecIDWebMWebVTT, "\nline:10%\nCue", "", false},
+		{"WebM identifier", matroska.CodecIDWebMWebVTT, "id\n\nCue", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := Packet{Data: []byte(tc.data), addition: []byte(tc.addition)}
+			text, ok := p.WebVTTTextWithoutMetadata(tc.codec)
+			if ok != tc.plain || ok && string(text) != "Cue" {
+				t.Errorf("WebVTTTextWithoutMetadata = %q, %v, want plain=%v", text, ok, tc.plain)
+			}
+		})
+	}
+}
+
 const (
 	videoTrack     = 1
 	textTrack      = 3

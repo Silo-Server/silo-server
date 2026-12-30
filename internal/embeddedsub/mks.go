@@ -328,6 +328,31 @@ func mksCodecID(t *Track) string {
 	return t.CodecID
 }
 
+// WebVTTTextWithoutMetadata returns the cue text from either WebVTT block
+// layout when there is no identifier, setting or comment to preserve. Like
+// the Matroska demuxer, it removes CR and LF at the end of the text.
+func (p Packet) WebVTTTextWithoutMetadata(codecID string) ([]byte, bool) {
+	data := p.Data
+	switch codecID {
+	case matroska.CodecIDWebVTT:
+		if len(bytes.Trim(p.addition, "\r\n")) != 0 {
+			return nil, false
+		}
+	case matroska.CodecIDWebMWebVTT:
+		// The identifier and settings each occupy a line before the text.
+		for range 2 {
+			line, rest, found := bytes.Cut(data, []byte("\n"))
+			if !found || len(bytes.TrimSuffix(line, []byte("\r"))) != 0 {
+				return nil, false
+			}
+			data = rest
+		}
+	default:
+		return nil, false
+	}
+	return bytes.TrimRight(data, "\r\n"), true
+}
+
 // mksPackets returns the packets a stream of t holds. An S_TEXT/WEBVTT block
 // holds the cue's text, and its addition the cue's settings and then its
 // identifier, a line each; a D_WEBVTT/SUBTITLES block holds the identifier,
