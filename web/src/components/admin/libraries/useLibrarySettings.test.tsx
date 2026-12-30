@@ -64,3 +64,30 @@ describe("saving a provider order over the library's current one", () => {
     expect(order("episode")).toEqual(["nfo off", "tmdb", "tvdb off"]);
   });
 });
+
+describe("the notice that saving refreshes the library for its language", () => {
+  const changed = (library: Partial<Library> | null, metadataLanguage?: string) =>
+    renderHook(
+      () =>
+        useLibrarySettings({
+          library: library as Library | null,
+          type: library?.type ?? "movies",
+          edit: { metadataLanguage },
+          onEdit: () => {},
+        }),
+      {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+        ),
+      },
+    ).result.current.metadataLanguageChanged;
+
+  it("shows only for an edit the server refreshes titles for", () => {
+    const movies = { id: 4, type: "movies", metadata_language: " EN" };
+    expect(changed(movies, "fr")).toBe(true);
+    expect(changed(movies)).toBe(false);
+    expect(changed(movies, "en")).toBe(false);
+    expect(changed(null, "fr")).toBe(false);
+    expect(changed({ ...movies, type: "audiobooks" }, "fr")).toBe(false);
+  });
+});

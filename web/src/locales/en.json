@@ -27967,7 +27967,7 @@
   "web.admin.common.libraryEditor.metadata.episodeOrderHelp": [
     {
       "type": 0,
-      "value": "Which provider's seasons and episode numbers this library's shows follow. File names are read in this order."
+      "value": "Which provider's seasons and episode numbers this library's shows follow. File names are read in this order. A show in several libraries follows the first enabled one in the library list that has an order chosen."
     }
   ],
   "web.admin.common.libraryEditor.metadata.episodeOrderNoFallback": [
@@ -27998,6 +27998,24 @@
     {
       "type": 0,
       "value": "Metadata Language"
+    }
+  ],
+  "web.admin.common.libraryEditor.metadata.languageAndOrderChange": [
+    {
+      "type": 0,
+      "value": "Saving refreshes this whole library for the new language and episode order. Locked fields stay as they are."
+    }
+  ],
+  "web.admin.common.libraryEditor.metadata.languageChange": [
+    {
+      "type": 0,
+      "value": "Saving refreshes this library to fetch titles, summaries, and artwork in the new language. Locked fields stay as they are."
+    }
+  ],
+  "web.admin.common.libraryEditor.metadata.languageChangeTranslate": [
+    {
+      "type": 0,
+      "value": "Missing translations may use your AI provider."
     }
   ],
   "web.admin.common.libraryEditor.metadata.languageHelp": [
@@ -56508,7 +56526,7 @@
   "web.admin.libraries.deleteDialog.description": [
     {
       "type": 0,
-      "value": "Delete library \""
+      "value": "Deletes \""
     },
     {
       "type": 1,
@@ -56516,7 +56534,7 @@
     },
     {
       "type": 0,
-      "value": "\"? This action cannot be undone."
+      "value": "\" with its sections, profile access, match corrections, and any collections that use only this library. Adding it again won't bring them back. Your media files stay on disk. To change folders, edit the library instead."
     }
   ],
   "web.admin.libraries.deleteDialog.title": [
@@ -74991,7 +75009,7 @@
   "web.admin.settings.libraryMetadata.scanning.matcherBatch.description": [
     {
       "type": 0,
-      "value": "How many items each matcher worker takes at a time."
+      "value": "The most items Silo takes from a matching queue per round, shared by all matcher workers."
     }
   ],
   "web.admin.settings.libraryMetadata.scanning.matcherBatch.label": [
@@ -80063,7 +80081,7 @@
   "web.admin.settings.providers.mdblist.clearDescription": [
     {
       "type": 0,
-      "value": "Searching and browsing MDBList will stop working. Lists already imported by URL aren’t affected."
+      "value": "Searching and browsing MDBList will stop working. Server collections that need this key, such as those from private lists, will stop syncing."
     }
   ],
   "web.admin.settings.providers.mdblist.clearTitle": [

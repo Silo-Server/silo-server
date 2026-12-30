@@ -28,7 +28,7 @@ export function useLibraryForm({ library, onClose, onSaved }: UseLibraryFormOpti
   const [type, setType] = useState(library?.type ?? "movies");
   const [enabled, setEnabled] = useState(library?.enabled ?? true);
   const [edit, setEdit] = useState<LibrarySettingsEdit>({});
-  const settings = useLibrarySettings({ library, type, edit, onEdit: setEdit });
+  const settings = useLibrarySettings({ library, type, enabled, edit, onEdit: setEdit });
   const [submitAttempted, setSubmitAttempted] = useState(false);
 
   const createMutation = useCreateLibrary();

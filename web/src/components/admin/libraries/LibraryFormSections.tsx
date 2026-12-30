@@ -592,6 +592,18 @@ export function MetadataFields({
           <p className="text-muted-foreground text-xs">
             {t("web.admin.common.libraryEditor.metadata.languageHelp")}
           </p>
+          {form.metadataLanguageChanged && (
+            <p className="text-foreground text-xs">
+              {t(
+                form.episodeOrderChanged
+                  ? "web.admin.common.libraryEditor.metadata.languageAndOrderChange"
+                  : "web.admin.common.libraryEditor.metadata.languageChange",
+              )}
+              {form.autoTranslateMetadata && (
+                <> {t("web.admin.common.libraryEditor.metadata.languageChangeTranslate")}</>
+              )}
+            </p>
+          )}
         </div>
       ) : null}
       <div className="flex items-start justify-between gap-4">
