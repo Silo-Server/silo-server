@@ -2287,3 +2287,79 @@ describe("VideoPlayer on a tuned channel", () => {
     expect(getByRole("button", { name: "Exit" })).toBeInTheDocument();
   });
 });
+
+describe("VideoPlayer remote track commands", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  const sendCommand = (name: "set_audio_track" | "set_subtitle_track", payload: object) =>
+    realtimeOptions.current!.onCommand({
+      type: "command",
+      command_id: `remote-${name}`,
+      session_id: "session-1",
+      name,
+      payload: payload as Record<string, unknown>,
+    });
+
+  const subtitle = (index: number, language: string): PlayerSubtitleInfo => ({
+    index,
+    language,
+    label: language,
+    codec: "subrip",
+    source: "embedded",
+    url: `/stream/subtitles/${index}.vtt`,
+  });
+
+  it("switches to the audio stream at the commanded ordinal, from where the viewer is", async () => {
+    const onAudioSelect = vi.fn();
+    renderPlayer({
+      audioTracks: [{ language: "en" }, { language: "ja" }],
+      activeAudioIndex: 0,
+      onAudioSelect,
+    });
+
+    await act(() => sendCommand("set_audio_track", { audio_track_index: 1 }));
+    expect(onAudioSelect).toHaveBeenCalledWith(1, expect.any(Number));
+
+    // The active stream needs no replan.
+    await act(() => sendCommand("set_audio_track", { index: 0 }));
+    expect(onAudioSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects an audio stream the file doesn't have, or a missing index", async () => {
+    const onAudioSelect = vi.fn();
+    renderPlayer({ audioTracks: [{ language: "en" }], onAudioSelect });
+
+    await expect(sendCommand("set_audio_track", { audio_track_index: 1 })).rejects.toThrow(
+      "track_not_found",
+    );
+    await expect(sendCommand("set_audio_track", {})).rejects.toThrow("missing_track_index");
+    expect(onAudioSelect).not.toHaveBeenCalled();
+  });
+
+  it("selects the subtitle at the commanded combined index and turns subtitles off at -1", async () => {
+    const onSubtitleChanged = vi.fn();
+    renderPlayer({
+      subtitleUrls: [subtitle(0, "en"), subtitle(2, "fr")],
+      onSubtitleChanged,
+    });
+
+    await act(() => sendCommand("set_subtitle_track", { subtitle_track_index: 2 }));
+    expect(controls.current?.activeSubtitleIndex).toBe(2);
+    expect(onSubtitleChanged).toHaveBeenLastCalledWith(2, undefined);
+
+    await act(() => sendCommand("set_subtitle_track", { subtitle_track_index: -1 }));
+    expect(controls.current?.activeSubtitleIndex).toBeNull();
+    expect(onSubtitleChanged).toHaveBeenLastCalledWith(null, undefined);
+  });
+
+  it("rejects a subtitle index the plan doesn't list", async () => {
+    renderPlayer({ subtitleUrls: [subtitle(0, "en")] });
+
+    await expect(sendCommand("set_subtitle_track", { subtitle_track_index: 1 })).rejects.toThrow(
+      "track_not_found",
+    );
+    expect(controls.current?.activeSubtitleIndex).toBeNull();
+  });
+});

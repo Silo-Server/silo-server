@@ -5964,6 +5964,13 @@ export function VideoPlayer({
     setNotice(next);
   }, []);
 
+  // The control lane's handler reads these at command time so a track change
+  // doesn't rebuild it.
+  const audioSelectRef = useRef({ audioTracks, activeAudioIndex, onAudioSelect });
+  audioSelectRef.current = { audioTracks, activeAudioIndex, onAudioSelect };
+  const subtitleUrlsRef = useRef(subtitleUrls);
+  subtitleUrlsRef.current = subtitleUrls;
+
   const executeRealtimeCommand = useCallback(
     async (command: PlaybackRealtimeCommandEnvelope) => {
       const video = videoRef.current;
@@ -6003,6 +6010,40 @@ export function VideoPlayer({
             throw new Error("missing_volume");
           }
           handleVolumeChange(Math.min(1, Math.max(0, nextVolume)));
+          return;
+        }
+        case "set_audio_track": {
+          // The ordinal among the file's audio streams, as the audio menu and
+          // the plan's audio_track_index count them.
+          const index = readNumericPayload(command.payload, "audio_track_index", "index");
+          if (index === null || !Number.isInteger(index) || index < 0) {
+            throw new Error("missing_track_index");
+          }
+          const selectAudio = audioSelectRef.current.onAudioSelect;
+          if (!selectAudio) {
+            throw new Error("unsupported_command");
+          }
+          if (index >= audioSelectRef.current.audioTracks.length) {
+            throw new Error("track_not_found");
+          }
+          if (index === audioSelectRef.current.activeAudioIndex) return;
+          selectAudio(index, replanPosition());
+          return;
+        }
+        case "set_subtitle_track": {
+          // The plan's combined subtitle index; -1 turns subtitles off.
+          const index = readNumericPayload(command.payload, "subtitle_track_index", "index");
+          if (index === null || !Number.isInteger(index) || index < -1) {
+            throw new Error("missing_track_index");
+          }
+          if (index === -1) {
+            handleMenuSubtitleSelect(null);
+            return;
+          }
+          if (!subtitleUrlsRef.current.some((track) => track.index === index)) {
+            throw new Error("track_not_found");
+          }
+          handleMenuSubtitleSelect(index);
           return;
         }
         case "display_message":
@@ -6096,6 +6137,7 @@ export function VideoPlayer({
     },
     [
       handleExit,
+      handleMenuSubtitleSelect,
       handleVolumeChange,
       onPlanInvalidated,
       performPlayerSeek,

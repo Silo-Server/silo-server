@@ -300,12 +300,15 @@ export const SUPPORTED_PLAYBACK_COMMANDS: PlaybackCommandName[] = [
 
 /**
  * What the video player executes on top of the shared set. `plan_invalidated`
- * needs a replan the audiobook surface has no route ladder for, so the hello is
+ * needs a replan the audiobook surface has no route ladder for, and the track
+ * commands pick among a video's audio streams and subtitles, so the hello is
  * per-surface rather than one list both over-claim.
  */
 export const VIDEO_PLAYBACK_COMMANDS: PlaybackCommandName[] = [
   ...SUPPORTED_PLAYBACK_COMMANDS,
   "plan_invalidated",
+  "set_audio_track",
+  "set_subtitle_track",
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
