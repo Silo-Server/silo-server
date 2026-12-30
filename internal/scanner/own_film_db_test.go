@@ -50,6 +50,8 @@ func TestOwnFilmsInShowFolderDB(t *testing.T) {
 		{kind: "mixed", path: "Show (1978)/Show (2005) - 1080p.mkv", want: film},
 		{kind: "mixed", path: "Show (2005)/Show (2005).mkv", want: film},
 		{kind: "mixed", path: "Show/Heat (1995).mkv", want: film},
+		{kind: "mixed", path: "Show (2005)/Show (2005) {tmdb-949} - 1080p.mkv", want: film},
+		{kind: "mixed", path: "Show (2005)/Heat {imdb-tt0113277}.mkv", want: film},
 		{kind: "mixed", path: "Show (2005)/Show (2005) - Matched.mkv", linked: "own-film-matched", want: film},
 
 		{kind: "mixed", path: "Show (2005)/Season 01/Show - S01E01.mkv", want: shows},
@@ -57,6 +59,8 @@ func TestOwnFilmsInShowFolderDB(t *testing.T) {
 		{kind: "mixed", path: "Show (2005)/Show (2005) - Pending.mkv", linked: "own-film-pending", want: shows},
 		{kind: "mixed", path: "Show/Show (2005) - Pilot.mkv", want: shows},
 		{kind: "mixed", path: "Show (2005)/sample.mkv", want: shows},
+		{kind: "mixed", path: "Show (2005) [tmdbid=77]/Show (2005) [tmdbid=77] - Pilot.mkv", want: shows},
+		{kind: "mixed", path: "Show (2005)/Show (2005) {tvdb-77} - Pilot.mkv", want: shows},
 
 		{kind: "movies", path: "Show (2005)/Heat (1995).mkv", want: shows}, // only a mixed library holds both
 	} {

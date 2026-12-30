@@ -3500,7 +3500,8 @@ const groupOverrideSQL = `
 // ownFilmSQL narrows mixedFilmSQL to the films that work on the show in the same
 // folder leaves out: those already matched as a film, and those that
 // naming.InferGroupIdentity recorded with another title or year than the
-// folder's, or with a name that is just a title and year.
+// folder's, with a name that is just a title and year, or with a TMDB or IMDb ID
+// that is not the folder's.
 const ownFilmSQL = `(` + mixedFilmSQL + ` AND (EXISTS (
 		SELECT 1 FROM media_items film
 		WHERE film.content_id = mf.content_id AND film.type = 'movie' AND lower(trim(film.status)) = 'matched'
@@ -3510,7 +3511,9 @@ const namedFilmSQL = `COALESCE(
 		mf.identity_json->'reasons' ?| ARRAY['unrelated_title', 'unrelated_title_resolved_by_provider_ids']
 		OR (mf.identity_json->>'stem_year' <> '0' AND (
 			mf.identity_json->>'parent_year' NOT IN ('0', mf.identity_json->>'stem_year')
-			OR mf.identity_json->>'stem_remainder' = '')), false)`
+			OR mf.identity_json->>'stem_remainder' = ''))
+		OR (mf.content_group_key ~ '\|movie\|anchor\|(tmdb|imdb)-'
+			AND strpos(mf.observed_root_path, substring(mf.content_group_key FROM '(?:tt)?[0-9]+$')) = 0), false)`
 
 // OnlyLinkMakesFilm reports whether nothing but its link to a film keeps a file
 // of a mixed library from following the show whose folder it lies in.
