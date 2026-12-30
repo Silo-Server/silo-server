@@ -149456,6 +149456,12 @@
       "value": "third"
     }
   ],
+  "web.home.rows.restore.onNowKept": [
+    {
+      "type": 0,
+      "value": "On Now rows stay on Home. Those at the top keep their place, and the rest move to the end."
+    }
+  ],
   "web.home.rows.restore.resetHelpOff": [
     {
       "type": 0,

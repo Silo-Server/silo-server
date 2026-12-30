@@ -1,11 +1,13 @@
 package tv
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -224,6 +226,14 @@ func (r *Repository) ReplaceAdminHomeRows(ctx context.Context, revision string, 
 		}
 	}
 	return r.inTx(ctx, func(tx *Repository) error {
+		// Rewrite Home's section counter, its value unchanged: every change of
+		// Home sections locks it, so one that began before this save fails with
+		// 40001 and starts over on the rows saved here, the first ones included.
+		// It comes before the rows' lock, as in those changes.
+		if _, err := tx.db.Exec(ctx, `INSERT INTO page_section_scope_revisions (scope, library_id) VALUES ('home', 0)
+			ON CONFLICT (scope, library_id) DO UPDATE SET revision = page_section_scope_revisions.revision`); err != nil {
+			return err
+		}
 		if _, err := tx.db.Exec(ctx, `SELECT pg_advisory_xact_lock($1, 0)`, homeRowsLockClass); err != nil {
 			return err
 		}
@@ -259,6 +269,69 @@ func (r *Repository) ReplaceAdminHomeRows(ctx context.Context, revision string, 
 		_, err = tx.db.Exec(ctx, `DELETE FROM tv_home_rows WHERE profile_id IS NULL AND NOT (id = ANY($1))`, kept)
 		return err
 	})
+}
+
+// MoveAdminHomeRows moves the administrator's rows off Home sections that the
+// caller's transaction deletes. page is the Home sections as they stood, in
+// order, without the ones left that are turned off (Home shows the rows after
+// those at the top), and to names, for each deleted one, the section its rows go after
+// (nil for the top). Moved rows come after the rows already there, in the
+// order the page showed them. Every other row, and what profiles added or
+// placed themselves, stays as it is.
+//
+// The caller's transaction is serializable and holds Home's section counter,
+// which ReplaceAdminHomeRows rewrites: a save committed after its snapshot has
+// failed it with 40001 by now, for the caller to retry. It takes the lock of
+// ReplaceAdminHomeRows and then the rows, for a save by an older server, which
+// leaves the counter alone. A save of rows read before the move is
+// ErrStaleRevision.
+func MoveAdminHomeRows(ctx context.Context, tx pgx.Tx, page []string, to map[string]*string) error {
+	if len(to) == 0 {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1, 0)`, homeRowsLockClass); err != nil {
+		return fmt.Errorf("locking On Now rows: %w", err)
+	}
+	// NO KEY UPDATE: a profile saving a choice about a row does not wait.
+	rows, err := queryAll(ctx, tx, scanHomeRow, `SELECT `+homeRowColumns+` FROM tv_home_rows
+		WHERE profile_id IS NULL ORDER BY sort_order, id FOR NO KEY UPDATE`)
+	if err != nil {
+		return fmt.Errorf("reading On Now rows: %w", err)
+	}
+	// A row after no section of the page stands at the top.
+	place := func(after *string) int {
+		if after == nil {
+			return -1
+		}
+		return slices.Index(page, *after)
+	}
+	slices.SortStableFunc(rows, func(a, b HomeRow) int { return cmp.Compare(place(a.After), place(b.After)) })
+	last := map[string]int{} // the last sort order after each section; "" is the top
+	for _, row := range rows {
+		after, moved := row.After, false
+		if place(after) < 0 {
+			after = nil
+		} else if target, gone := to[*after]; gone {
+			after, moved = target, true
+		}
+		section := ""
+		if after != nil {
+			section = *after
+		}
+		order := row.SortOrder
+		if prior, some := last[section]; some && moved {
+			order = max(order, prior+1)
+		}
+		last[section] = order
+		if !moved {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `UPDATE tv_home_rows SET after_section = $2, sort_order = $3, updated_at = now() WHERE id = $1`,
+			row.ID, after, order); err != nil {
+			return fmt.Errorf("moving On Now row: %w", err)
+		}
+	}
+	return nil
 }
 
 // HomeRowsRevision is the revision of a list of rows as read: it moves with

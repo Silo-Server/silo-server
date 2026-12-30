@@ -27,6 +27,7 @@ import {
 import { useScopeSync } from "@/hooks/queries/collectionScope";
 import { invalidateAdminCollectionQueries } from "@/hooks/queries/collectionSurfaceRefresh";
 import { sectionKeys } from "@/hooks/queries/keys";
+import { invalidateOnNowRows } from "@/hooks/queries/onNowRowsRefresh";
 import { useDialogSearchParam } from "@/hooks/useDialogSearchParam";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -332,6 +333,7 @@ export default function AdminCollections() {
     lastInvalidatedJobID.current = latestApplyJob.id;
     void invalidateAdminCollectionQueries(queryClient);
     void queryClient.invalidateQueries({ queryKey: sectionKeys.all });
+    void invalidateOnNowRows(queryClient);
   }, [activeApplyJob, latestApplyJob, queryClient]);
 
   function update(patch: Partial<AdminListState>, options: { replace?: boolean } = {}) {

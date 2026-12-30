@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/idgen"
+	"github.com/Silo-Server/silo-server/internal/tv"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -247,7 +249,11 @@ func (r *Repository) deleteGeneratedTemplateBundleFeaturedSections(ctx context.C
 	if len(libraryIDs) == 0 {
 		return nil
 	}
-	_, err := r.query(ctx).Exec(ctx, `
+	before, err := r.ListByScopeAll(ctx, scopeHome, nil)
+	if err != nil {
+		return err
+	}
+	_, err = r.query(ctx).Exec(ctx, `
 		DELETE FROM page_sections
 		WHERE section_type = $1
 		  AND config->>'generated_source' = 'template_bundle_featured'
@@ -264,11 +270,21 @@ func (r *Repository) deleteGeneratedTemplateBundleFeaturedSections(ctx context.C
 	if err != nil {
 		return fmt.Errorf("deleting generated template bundle featured sections: %w", err)
 	}
-	return nil
+	return r.moveOnNowRows(ctx, before)
 }
 
 // Delete removes a section by ID.
 func (r *Repository) delete(ctx context.Context, id string) error {
+	section, err := r.GetByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	var before []*PageSection
+	if section.Scope == scopeHome {
+		if before, err = r.ListByScopeAll(ctx, scopeHome, nil); err != nil {
+			return err
+		}
+	}
 	tag, err := r.query(ctx).Exec(ctx, "DELETE FROM page_sections WHERE id = $1", id)
 	if err != nil {
 		return fmt.Errorf("deleting section: %w", err)
@@ -276,7 +292,60 @@ func (r *Repository) delete(ctx context.Context, id string) error {
 	if tag.RowsAffected() == 0 {
 		return ErrSectionNotFound
 	}
+	if section.Scope != scopeHome {
+		return nil
+	}
+	return r.moveOnNowRows(ctx, before)
+}
+
+// moveOnNowRows keeps the administrator's On Now rows in place after a delete
+// of Home sections: those after a deleted section go after the nearest one
+// before it that is left and turned on, or to the top. before is the page as it
+// stood.
+func (r *Repository) moveOnNowRows(ctx context.Context, before []*PageSection) error {
+	after, err := r.ListByScopeAll(ctx, scopeHome, nil)
+	if err != nil {
+		return err
+	}
+	left := make(map[string]bool, len(after))
+	for _, s := range after {
+		left[s.ID] = true
+	}
+	to := map[string]*string{}
+	var page []string
+	var shown *string // the last section so far that is left and turned on
+	for _, s := range before {
+		switch {
+		case !left[s.ID]:
+			to[s.ID] = shown
+		case s.Enabled:
+			shown = &s.ID
+		default:
+			continue // Home leaves it out, and shows the rows after it at the top
+		}
+		page = append(page, s.ID)
+	}
+	return tv.MoveAdminHomeRows(ctx, sectionTransaction(ctx), page, to)
+}
+
+// lastShownSection is the last section that is turned on, for an On Now row
+// to stand after: Home leaves out the others, and a row after one of them
+// would stand at the top. It is nil when none is.
+func lastShownSection(sections []*PageSection) *string {
+	for _, s := range slices.Backward(sections) {
+		if s.Enabled {
+			return &s.ID
+		}
+	}
 	return nil
+}
+
+func sectionIDs(sections []*PageSection) []string {
+	ids := make([]string, len(sections))
+	for i, s := range sections {
+		ids[i] = s.ID
+	}
+	return ids
 }
 
 // LibraryCollectionReference is an admin Home or library page row that shows
@@ -398,9 +467,14 @@ func (r *Repository) seedDefaults(ctx context.Context, scope string, libraryID *
 
 // RestoreDefaults replaces all sections for a scope+library with the given defaults.
 // It deletes existing sections and inserts the defaults in a single transaction.
+// The administrator's On Now rows are kept: on Home, those after a replaced
+// section go after the last default, and those at the top stay there.
 func (r *Repository) restoreDefaults(ctx context.Context, scope string, libraryID *int, defaults []*PageSection) ([]*PageSection, error) {
 	tx := sectionTransaction(ctx)
-	var err error
+	before, err := r.ListByScopeAll(ctx, scope, libraryID)
+	if err != nil {
+		return nil, err
+	}
 
 	// Delete existing sections for this scope+library.
 	if libraryID != nil {
@@ -433,6 +507,16 @@ func (r *Repository) restoreDefaults(ctx context.Context, scope string, libraryI
 			return nil, fmt.Errorf("inserting default section %q: %w", d.Title, err)
 		}
 		created = append(created, s)
+	}
+
+	if scope == scopeHome {
+		to := make(map[string]*string, len(before))
+		for _, s := range before {
+			to[s.ID] = lastShownSection(created)
+		}
+		if err := tv.MoveAdminHomeRows(ctx, tx, sectionIDs(before), to); err != nil {
+			return nil, err
+		}
 	}
 
 	return created, nil

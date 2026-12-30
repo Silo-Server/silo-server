@@ -1938,6 +1938,15 @@ listed twice is `422`). A write that loses to another administrator's
 answers `412` with the `ETag` the rows have now; under `If-Match: *` it is
 tried again. `after` names one of the administrator's Home sections.
 
+When an administrator deletes a Home section, the administrator's rows after
+it move to the nearest section before it that is turned on, or to the top when
+there is none. Restoring Home's default sections keeps the rows with
+`after: null` at the top and puts the ones after a replaced section after the
+last default section. Both keep the rows' order and change the `ETag`, so read
+the rows again afterwards. A profile's own rows, and where it put the
+administrator's, do not change. A row whose section was already gone stays at
+the top.
+
 ## Profile settings
 
 Four keys of the [settings contract](settings-api.md), manifest revision 39:

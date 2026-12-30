@@ -4,3 +4,8 @@
 ./internal/sections TestHomeRankingsCountCompletedPlaysPostgres
 # Returning Shows leaves out a season that just arrived, or shows one that didn't.
 ./internal/sections TestReturningShowsGoesBySeasonArrivalPostgres
+# Deleting a Home section or restoring Home's defaults sends the admin's On Now rows to the top.
+./internal/sections TestChangingHomeSectionsMovesAFirstOnNowRowSavedMeanwhileDB
+./internal/sections TestDeletingAHomeSectionKeepsAConcurrentOnNowEditDB
+./internal/sections TestDeletingHomeSectionsKeepsOnNowRowsInPlaceDB
+./internal/sections TestRestoringHomeDefaultsKeepsOnNowRowsDB

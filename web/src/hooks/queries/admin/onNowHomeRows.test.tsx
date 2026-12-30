@@ -6,7 +6,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Guarded } from "@/api/v2/adminTv";
 import type { AdminTVHomeRow } from "@/api/v2/tvHomeRows";
 import type { AdminHomeRows } from "@/hooks/queries/homeRows/useAdminHomeRows";
+import { invalidateOnNowRows } from "@/hooks/queries/onNowRowsRefresh";
 import type { HomeRow } from "@/lib/homeRows/types";
+import { useDeleteCollectionRows } from "./collectionRows";
 import { useOnNowAdminRows } from "./onNowHomeRows";
 
 const server = vi.hoisted(() => ({
@@ -42,6 +44,14 @@ vi.mock("@/api/v2/tvHomeRows", () => ({
       return { value: server.rows, etag: `"${server.etag}"` };
     },
   ),
+}));
+vi.mock("@/api/adminCollectionRows", () => ({
+  // The server moves the On Now row after the deleted section "a".
+  deleteAdminCollectionRows: vi.fn(async () => {
+    server.rows = [adminRow("first", null), adminRow("second", null, false)];
+    server.etag++;
+    return { remaining: [] };
+  }),
 }));
 vi.mock("@/hooks/queries/admin/tv", () => ({
   adminTvKeys: { all: (scope: string) => ["admin", "tv", scope] },
@@ -107,7 +117,7 @@ function render() {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  return { base, ...renderHook(() => useOnNowAdminRows(base), { wrapper }) };
+  return { base, client, ...renderHook(() => useOnNowAdminRows(base), { wrapper }) };
 }
 
 beforeEach(() => {
@@ -155,6 +165,33 @@ describe("admin Home rows with On Now rows", () => {
     await waitFor(() =>
       expect(result.current.adapter.rows.map((row) => row.id)).toEqual(["on-now:second", "a", "b"]),
     );
+  });
+
+  it("saves over the rows as the server moved them when a section was deleted", async () => {
+    const { result, client } = render();
+    await waitFor(() => expect(result.current.adapter.rows).toHaveLength(4));
+    server.rows = [adminRow("first", "b"), adminRow("second", null, false)];
+    server.etag++;
+    await act(() => invalidateOnNowRows(client));
+    await waitFor(() => expect(result.current.adapter.rows.at(-1)?.id).toBe("on-now:first"));
+    await act(() => result.current.adapter.setShown("on-now:second", true));
+    expect(server.puts).toEqual([
+      { etag: '"2"', items: [expect.objectContaining({ after: "b" }), expect.anything()] },
+    ]);
+  });
+
+  it("reads the rows again when Collections deleted the section one stood after", async () => {
+    const { result, client } = render();
+    await waitFor(() => expect(result.current.adapter.rows).toHaveLength(4));
+    const collections = renderHook(() => useDeleteCollectionRows(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    await act(() =>
+      collections.result.current.mutateAsync({ collectionId: "c", rows: [], etag: '"1"' }),
+    );
+    await waitFor(() => expect(result.current.adapter.rows[0]?.id).toBe("on-now:first"));
   });
 
   it("reports an On Now row it could not turn on with the batch, not in a toast of its own", async () => {

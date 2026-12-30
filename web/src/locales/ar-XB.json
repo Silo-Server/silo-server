@@ -157000,6 +157000,12 @@
       "value": "third"
     }
   ],
+  "web.home.rows.restore.onNowKept": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOn Now rows stay on Home. Those at the top keep their place, and the rest move to the end.\u202C"
+    }
+  ],
   "web.home.rows.restore.resetHelpOff": [
     {
       "type": 0,

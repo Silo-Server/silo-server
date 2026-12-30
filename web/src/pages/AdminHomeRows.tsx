@@ -722,6 +722,7 @@ export default function AdminHomeRows() {
           otherLibraryLabels={otherLibraryPages.map((page) => page.label)}
           rowCount={restoreSections.length}
           collectionRowTitles={restoreCollectionTitles}
+          hasOnNowRows={rowIds.some(onNow.isOnNow)}
           restoreAll={restoreAll}
           onRestoreAllChange={setRestoreAll}
           resetSupported={Boolean(capabilities?.reset_profiles)}
