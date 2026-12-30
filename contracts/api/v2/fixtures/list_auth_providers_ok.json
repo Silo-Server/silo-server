@@ -17,7 +17,7 @@
     },
     {
       "id": "silo-browser",
-      "display_name": "two steps",
+      "display_name": "your browser",
       "mode": "oauth",
       "default": false,
       "native_start_path": "/api/v2/auth/oauth/silo/native/start"

@@ -2254,8 +2254,8 @@ callbacks spend no budget.
 
 An app that cannot ask for the second step of [two-step sign-in](#two-step-sign-in)
 signs in on the server's own page in the system browser. `listAuthProviders`
-lists the page as the `oauth` provider `silo-browser` ("two steps", so the
-button reads "Sign in with two steps") while the server has a public URL, takes
+lists the page as the `oauth` provider `silo-browser` ("your browser", so the
+button reads "Sign in with your browser") while the server has a public URL, takes
 passwords and has at least one account with two-step sign-in. The page also
 signs in accounts without it. An app treats it like any other native provider
 and needs no code of its own.

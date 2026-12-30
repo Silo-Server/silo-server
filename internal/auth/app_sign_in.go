@@ -28,7 +28,7 @@ const (
 	AppSignInProviderID = "silo-browser"
 	// AppSignInProviderName completes the apps' "Sign in with ..." button and
 	// the televisions' "If you sign in with ..., use your phone" hint.
-	AppSignInProviderName = "two steps"
+	AppSignInProviderName = "your browser"
 
 	// appSignInSegment takes the place of an installation ID in the native
 	// start path. Released Apple and Android apps open no other shape.
