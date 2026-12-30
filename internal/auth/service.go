@@ -731,6 +731,9 @@ func (s *Service) ProviderAnswerFence(ctx context.Context) (int64, error) {
 // redeemed, on db (nil: a new transaction), and mints its token pair
 // (OpenIdentitySession).
 func (s *Service) OpenOAuthSession(ctx context.Context, db OAuthSessionDB, c OAuthCompletion) (*TokenPair, error) {
+	if c.Proof != nil {
+		return s.openAppSession(ctx, db, c)
+	}
 	return s.OpenIdentitySession(ctx, db, IdentitySession{
 		UserID: c.UserID, IdentityID: c.IdentityID, DeviceName: c.DeviceName, IP: c.IP, Evidence: EvidenceProvider,
 	})
@@ -754,6 +757,8 @@ type IdentitySession struct {
 	// password change (CompatLogin), so an account holding a temporary
 	// password is refused.
 	RefusePasswordChange bool
+
+	app *appSignInTarget
 }
 
 // OpenIdentitySession opens the login session of an account that signed in
@@ -820,13 +825,13 @@ func (s *Service) openIdentitySession(ctx context.Context, db OAuthSessionDB, c 
 	if c.Evidence == EvidenceDirectoryPassword {
 		var pending *SecondFactorRequiredError
 		proof, pending, err = s.gatePasswordSignIn(ctx, db, user, passwordSignIn{
-			evidence: c.Evidence, identityID: c.IdentityID, canAnswer: c.AnswersSecondFactor,
+			evidence: c.Evidence, identityID: c.IdentityID, canAnswer: c.AnswersSecondFactor, app: c.app,
 		})
 		if err != nil || pending != nil {
 			return nil, pending, err
 		}
 	}
-	pair, err := s.openAccountSession(ctx, db, user, proof, models.AuthSession{
+	pair, err := s.finishPasswordSignIn(ctx, db, c.app, user, proof, models.AuthSession{
 		DeviceName: c.DeviceName, IPAddress: c.IP, IdentityID: identityRef(c.IdentityID), OpenedVia: models.SessionOpenedProvider,
 	})
 	return pair, nil, err
@@ -1033,6 +1038,17 @@ type passwordSignInCaller struct {
 	refusesPasswordChange bool
 	// answersSecondFactor: it can ask for the second step.
 	answersSecondFactor bool
+	// app: the sign-in ends in a code for this app instead of a session.
+	app *appSignInTarget
+}
+
+// finishPasswordSignIn opens the session of a sign-in whose proof is
+// complete, or hands the proof to the app it is for.
+func (s *Service) finishPasswordSignIn(ctx context.Context, db OAuthSessionDB, app *appSignInTarget, user *models.User, proof SignInProof, session models.AuthSession) (*TokenPair, error) {
+	if app != nil {
+		return app.finish(ctx, db, user, proof, session)
+	}
+	return s.openAccountSession(ctx, db, user, proof, session)
 }
 
 // loginWithProvider checks the password and opens the session, or answers
@@ -1117,13 +1133,13 @@ func (s *Service) loginWithProvider(
 			}
 			user = current
 			proof, required, err := s.gatePasswordSignIn(ctx, tx, current, passwordSignIn{
-				evidence: EvidencePassword, canAnswer: caller.answersSecondFactor,
+				evidence: EvidencePassword, canAnswer: caller.answersSecondFactor, app: caller.app,
 			})
 			if err != nil || required != nil {
 				pending = required
 				return err
 			}
-			pair, err = s.openAccountSession(ctx, tx, current, proof, models.AuthSession{
+			pair, err = s.finishPasswordSignIn(ctx, tx, caller.app, current, proof, models.AuthSession{
 				DeviceName: deviceName, IPAddress: ip, OpenedVia: models.SessionOpenedPassword,
 			})
 			return err
@@ -1141,6 +1157,7 @@ func (s *Service) loginWithProvider(
 			RefusePasswordChange: caller.refusesPasswordChange,
 			Evidence:             EvidenceDirectoryPassword,
 			AnswersSecondFactor:  caller.answersSecondFactor,
+			app:                  caller.app,
 		})
 		if errors.Is(err, ErrSecondFactorRequired) {
 			return nil, user, err

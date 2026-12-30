@@ -31,8 +31,8 @@ type AuthProvider struct {
 	Mode              string `json:"mode" doc:"How the provider authenticates: credentials (login), oauth (the OAuth handshake) or network (signInWithNetworkIdentity: the provider's network says who owns the device; listed only to a request that arrived through that network, and never to a browser request from a page on another origin). Clients ignore modes they do not know" example:"credentials"`
 	Default           bool   `json:"default" doc:"Whether this is the provider login uses when none is named" example:"true"`
 	IconURL           string `json:"icon_url,omitempty" format:"uri-reference" doc:"Icon shown next to the button; absent when the provider ships none" example:"https://plugins.example.test/icon.svg"`
-	InstallationID    ID     `json:"installation_id,omitempty" doc:"Plugin installation backing the provider; absent for the built-in provider" example:"3"`
-	NativeStartPath   string `json:"native_start_path,omitempty" doc:"Path of startNativeOAuthLogin below the server base, for an oauth provider while OAuth sign-in is served (a public URL is configured); absent for credentials providers. An app appends it to its saved server base URL, which keeps a reverse proxy's path prefix, adds the PKCE and state parameters, and opens the result in the system browser. An oauth provider without it offers no native sign-in" example:"/api/v2/auth/oauth/3/native/start"`
+	InstallationID    ID     `json:"installation_id,omitempty" doc:"Plugin installation backing the provider; absent for the built-in provider and for the server's own sign-in page for apps (silo-browser)" example:"3"`
+	NativeStartPath   string `json:"native_start_path,omitempty" doc:"Path of startNativeOAuthLogin, or of startAppSignIn for the server's own sign-in page (silo-browser), below the server base, for an oauth provider while OAuth sign-in is served (a public URL is configured); absent for credentials providers. An app appends it to its saved server base URL, which keeps a reverse proxy's path prefix, adds the PKCE and state parameters, and opens the result in the system browser. An oauth provider without it offers no native sign-in" example:"/api/v2/auth/oauth/3/native/start"`
 	NetworkSignInPath string `json:"network_sign_in_path,omitempty" doc:"Path of signInWithNetworkIdentity below the server base, for a network provider; absent for other modes. An app appends it to its saved server base URL and POSTs {} to sign in, with no password and no browser" example:"/api/v2/auth/network/5/sign-in"`
 	// NetworkIdentity is who the network provider says owns the requesting
 	// device, for a "Continue as" label.
@@ -300,6 +300,18 @@ func (reg *Registry) listAuthProviders(ctx context.Context, _ *struct{}) (*AuthP
 			}
 		}
 		items = append(items, item)
+	}
+	// The server's own page needs a password, so it is of no use where none
+	// is taken.
+	if reg.deps.AppSignIns != nil && discovery.PasswordLogin {
+		offered, err := reg.deps.AppSignIns.Offered(ctx)
+		if err != nil {
+			return nil, serviceProblem(err)
+		}
+		if offered {
+			items = append(items, AuthProvider{ID: auth.AppSignInProviderID, DisplayName: auth.AppSignInProviderName,
+				Mode: auth.ProviderModeOAuth, NativeStartPath: auth.AppSignInStartPath(Prefix)})
+		}
 	}
 	return &AuthProviderCollectionOutput{Body: AuthProviderCollection{Collection: NewCollection(items), PasswordLogin: discovery.PasswordLogin}}, nil
 }

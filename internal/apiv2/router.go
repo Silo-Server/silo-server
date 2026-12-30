@@ -298,6 +298,9 @@ type Dependencies struct {
 	Sessions                      SessionService
 	// SecondFactors is nil on a server that cannot offer two-step sign-in.
 	SecondFactors SecondFactorService
+	// AppSignIns is the server's own sign-in page for apps; nil when the
+	// server cannot offer two-step sign-in or OAuth handshakes.
+	AppSignIns AppSignInService
 	// PluginLaunch mints the plugin access cookie token (*handlers.AuthHandler).
 	PluginLaunch    PluginLaunchService
 	OAuth           OAuthService
