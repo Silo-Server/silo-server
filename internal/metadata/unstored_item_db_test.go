@@ -397,6 +397,15 @@ func TestNewVersionOutlivesTheMovieItJoinsDB(t *testing.T) {
 			hd := writeMovieFile(t, filepath.Join(folder.Paths[0], "HD", "Closing Juliet (2015)"), "Closing Juliet (2015).mkv")
 			h.ingest(t, folder)
 			contentID := h.expectMatched(t, hd, movie).contentID
+			// An ID an admin added goes with the movie: the version that stores it
+			// again has only the providers' answer.
+			if _, err := h.pool.Exec(t.Context(), `INSERT INTO media_item_provider_ids (content_id, item_type, provider, provider_id) VALUES ($1, 'movie', 'tvdb', $1)`, contentID); err != nil {
+				t.Fatal(err)
+			}
+			addedIDs := 0
+			if tc.then == removeMembership {
+				addedIDs = 1
+			}
 			uhd := writeMovieFile(t, filepath.Join(folder.Paths[0], "UHD", "Closing Juliet (2015)"), "Closing Juliet (2015).mkv")
 
 			removed := make(chan error, 1)
@@ -435,6 +444,9 @@ func TestNewVersionOutlivesTheMovieItJoinsDB(t *testing.T) {
 				t.Fatal(err)
 			}
 			h.expectMatched(t, uhd, movie)
+			if n := h.count(t, `SELECT COUNT(*) FROM media_item_provider_ids WHERE content_id = $1 AND provider = 'tvdb'`, contentID); n != addedIDs {
+				t.Errorf("the movie has %d added IDs, want %d", n, addedIDs)
+			}
 			if n := h.count(t, libraryMembersSQL, contentID, folder.ID); n != 1 {
 				t.Errorf("the movie is in its library %d times, want once", n)
 			}

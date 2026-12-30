@@ -259,6 +259,10 @@ func (s *MetadataService) persistMatch(
 	persist := func() (*ProcessResult, error) {
 		return s.mergeAndPersist(ctx, *req, accumulator, images, seasons, episodes, contentType)
 	}
+	// The write merges the item it finds into the answer, and that can be another
+	// item the second time.
+	answer := *accumulator
+	answer.ProviderIDs = maps.Clone(accumulator.ProviderIDs)
 	result, err := persist()
 	switch {
 	case errors.Is(err, errUnstoredIDChanged):
@@ -274,6 +278,7 @@ func (s *MetadataService) persistMatch(
 	default:
 		return result, err
 	}
+	*accumulator = answer
 	return persist()
 }
 
