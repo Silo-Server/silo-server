@@ -177,7 +177,7 @@ func (f *mkvProbeFile) readBlock(ctx context.Context, group mkvBlockGroup, clock
 			}
 		}
 		if t.entry.CodecID == "A_AC3" && t.first.end != 0 &&
-			needFirst && t.ac3Blocks < ac3OpeningBlocks {
+			(needFirst && t.ac3Blocks < ac3OpeningBlocks || tailBuf != nil && !t.hasTail) {
 			t.ac3Blocks++
 			t.ac3Changes = t.ac3Changes || !sameAC3(f.r, t.first, firstSpan)
 		}

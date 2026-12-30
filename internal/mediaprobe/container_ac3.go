@@ -56,8 +56,9 @@ func ac3Sample(r io.ReaderAt, sample byteSpan) (Stream, bool) {
 		ChannelLayout: ac3Layout(mode, lfe), Channels: ac3Channels[mode] + flag(lfe)}, true
 }
 
-// ac3OpeningBlocks is about a quarter of a second. A recording can open with
-// a few frames of another layout, and FFprobe reports the last one it reads.
+// A recording can open with a few frames of another layout, and FFprobe reports
+// the last one it reads. So the first frame has to match these blocks, about a
+// quarter of a second, and one near the end, in case FFprobe reads further.
 const ac3OpeningBlocks = 8
 
 func sameAC3(r io.ReaderAt, first, next byteSpan) bool {
