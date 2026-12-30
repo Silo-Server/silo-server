@@ -21,16 +21,18 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
+import type { SettingsSearchEntry } from "@/components/settings/settingsSearch";
 import { appIntl, englishText, t, type MessageKey } from "@/i18n";
 
 export interface UserSettingsNavItem {
   path: string;
+  href: string;
   label: string;
   icon: LucideIcon;
   description: string;
   keywords?: readonly string[];
   /** Every control on the page, by its visible label, so search can find it. */
-  settings?: readonly { label: string; description?: string; keywords?: readonly string[] }[];
+  settings?: readonly SettingsSearchEntry[];
   primaryOrAdmin?: boolean;
   /** Listed only while the server has requests turned on. */
   requiresRequests?: boolean;
@@ -80,6 +82,7 @@ function englishTerms(...ids: MessageKey[]): string[] {
 function navItem(group: MessageKey, source: UserSettingsNavSource): UserSettingsNavItem {
   return {
     path: source.path,
+    href: userSettingsHref(source.path),
     icon: source.icon,
     label: t(source.label),
     description: t(source.description),
@@ -87,10 +90,11 @@ function navItem(group: MessageKey, source: UserSettingsNavSource): UserSettings
       ...(source.keywords ?? []),
       ...englishTerms(group, source.label, source.description),
     ],
-    settings: source.settings?.map((id) => {
-      const keywords = englishTerms(id);
-      return keywords.length > 0 ? { label: t(id), keywords } : { label: t(id) };
-    }),
+    settings: source.settings?.map((id) => ({
+      id,
+      label: t(id),
+      englishLabel: englishTerms(id)[0],
+    })),
     primaryOrAdmin: source.primaryOrAdmin,
     requiresRequests: source.requiresRequests,
     requiresApiKeys: source.requiresApiKeys,
@@ -140,15 +144,22 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
         settings: [
           "settingsManifest.playback.preferred_quality.label",
           "settingsManifest.playback.max_bitrate_kbps.label",
+          "settingsManifest.playback.buffering_quality_mode.label",
+          "web.settings.playbackConnection.speed",
           "settingsManifest.playback.intro_skip_mode.label",
           "settingsManifest.playback.auto_skip_recap.label",
           "settingsManifest.playback.auto_skip_credits.label",
+          "settingsManifest.playback.show_marker_confidence.label",
+          "settingsManifest.playback.show_marker_source.label",
           "settings.nextUp.title",
           "settingsManifest.playback.auto_play_next.label",
+          "settingsManifest.player.passout_threshold.label",
           "web.settings.playback.seek.title",
           "web.settings.playback.seek.rewindInterval",
           "web.settings.playback.seek.forwardInterval",
           "web.settings.playback.legacy.title",
+          "web.settings.playback.browser.decodeLabel",
+          "web.settings.playback.browser.diskBufferLabel",
         ],
       },
       {
@@ -291,10 +302,10 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
           "web.settings.cardOverlay.showBadges",
           "settingsManifest.ui.card_unstarted_episode_counts.label",
           "web.settings.cardOverlay.style",
-          "web.settings.nav.setting.mediaInfo",
-          "web.settings.nav.setting.ratingsCertifications",
-          "web.settings.nav.setting.contentMetadata",
-          "web.settings.nav.setting.statusAwards",
+          "web.settings.overlays.category.tech.title",
+          "web.settings.overlays.category.ratings.title",
+          "web.settings.overlays.category.metadata.title",
+          "web.settings.overlays.category.ribbons.title",
           "web.settings.cardOverlay.adjust",
           "web.settings.nav.setting.corner",
           "web.settings.cardOverlay.color",
@@ -348,6 +359,7 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
           "12-hour",
         ],
         settings: [
+          "web.settings.accessibility.appLanguage",
           "web.settings.accessibility.textSize",
           "web.settings.accessibility.textWeight",
           "web.settings.accessibility.contrast",
@@ -379,9 +391,10 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
         ],
         settings: [
           "web.settings.nav.setting.homeRows",
-          "web.settings.nav.setting.addRow",
-          "settingsManifest.home.hide_watched_items.label",
-          "settingsManifest.ui.next_up_mode.label",
+          "web.home.addRow.addRow",
+          "web.home.preferences.hideWatchedLabel",
+          "web.home.preferences.nextUpLabel",
+          "web.home.preferences.newReleasesFirstLabel",
           "web.settings.homeScreen.export",
           "web.settings.homeScreen.import",
           "web.settings.nav.setting.resetHome",
@@ -639,6 +652,7 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
           "web.settings.account.password.new",
           "web.settings.account.password.confirm",
           "web.settings.account.password.change",
+          "web.settings.account.password.signOutOthers",
           "web.settings.accountSignIn.title",
           "web.settings.accountSignIn.connect",
           "web.settings.accountSignIn.disconnect",
@@ -662,10 +676,11 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
           "security",
         ],
         settings: [
-          "web.settings.nav.setting.activeSignIns",
-          "web.settings.nav.setting.thisBrowser",
-          "web.settings.nav.setting.otherSessions",
-          "web.settings.nav.setting.signOutEverywhere",
+          "web.settings.sessions.admin.groupTitle",
+          "web.settings.sessions.current.title",
+          "web.settings.sessions.others.title",
+          "web.settings.sessions.signOutEverywhere",
+          "web.settings.appKeys.title",
         ],
       },
     ],

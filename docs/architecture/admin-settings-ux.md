@@ -35,9 +35,9 @@ registry: id, label, description, and search index. The bare
 from earlier layouts redirect to the page that absorbed them rather than
 404ing (`LEGACY_ADMIN_SETTINGS_PAGE_ALIASES`). `⌘K`
 (`AdminSectionCommandDialog`) is mounted in `AdminLayout`, and the search
-field at the top of the desktop admin sidebar opens it; it lists the
+field at the top of the desktop admin sidebar opens it. Empty, it lists the
 sidebar's pages with each topic as its own group, so "Settings" always reads
-under its topic, and it finds every indexed setting.
+under its topic; see [Settings search](#settings-search) for what a query finds.
 
 A setting lives on the page whose name covers it. Public signups and
 self-service password reset only work with Silo passwords, so they sit with
@@ -181,6 +181,44 @@ grouped list (`SettingsIndexList`). Crossing in or out is the one navigation
 that changes what the column holds, so its contents slide in from the side the
 reader is heading toward (`useSidebarSwap`), and the profile menu loads the
 settings code when it opens.
+
+## Settings search
+
+People search for a problem ("cpu is at 100 percent"), not for what Silo calls
+the setting. `⌘K` in the admin area and the search field in personal settings
+both rank every page and every named setting against a plain question, best
+first, and a picked setting is scrolled to and marked on its page. The admin
+palette also finds the admin's own personal settings, a little lower.
+
+Search runs in the browser (`web/src/lib/settingsSearch/`). It makes no server
+or AI provider request, so it works the same on every server. A result's score
+adds two parts:
+
+- **Words** (`rank.ts`): rare words count for more, and word starts, endings and
+  one-letter typos still match. Not every word has to match, so the filler in a
+  question does no harm. This part works in every interface language.
+- **Meaning**: a table of English word vectors (`wordVectors.bin`, about 1 MB,
+  built by `web/scripts/build-settings-search-vectors.py`). It loads when search
+  first opens, and is used only in English. Without it, after a failed load or
+  under Save-Data, words alone decide.
+
+The index comes from the page registries: `ADMIN_SETTINGS_NAV`,
+`adminNavigation.ts` and `userSettingsNav.ts`. When a setting is added, renamed or
+moved:
+
+- List it under its page by the message id of the label **the page shows**. Search
+  finds the row by that text (`settingReveal.ts`), and a copy of the label drifts
+  and is translated differently.
+- If its label is not what a newcomer would type, add a few everyday phrases to
+  `phrases.ts`: a problem, a wish, or another product's name for it.
+
+A row that is not on the page, because another setting hides it, leaves the page
+at its top. A closed Advanced section opens for the row it holds, without changing
+what the admin's browser remembers.
+
+An AI provider was considered for matching and for written answers. Most servers
+have none, and it would send each search outside the server and add seconds and
+cost to it.
 
 ## Visual system
 
