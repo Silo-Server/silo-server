@@ -5,7 +5,7 @@ import { ShieldCheck, TriangleAlert } from "lucide-react";
 import { V2ProblemError } from "@/api/v2/request";
 import { SettingsGroup } from "@/components/settings/SettingsGroup";
 import { Button } from "@/components/ui/button";
-import { useAccountIdentities, useAccountPasswordCapability } from "@/hooks/queries/account";
+import { useAccountPasswordCapability } from "@/hooks/queries/account";
 import {
   secondFactorCapabilityQuery,
   useAccountSecondFactor,
@@ -33,14 +33,13 @@ type OpenDialog = "app" | "codes" | "off" | null;
  */
 export function TwoStepSignInSection() {
   const t = useT();
-  const { isImpersonating, providers = [] } = useAuth();
+  const { isImpersonating } = useAuth();
   const { profile } = useCurrentProfile();
   const capability = useQuery(secondFactorCapabilityQuery).data;
   const offered = !isImpersonating && capability?.sign_in === true;
   const isMain = profile?.is_primary === true;
   const status = useAccountSecondFactor(offered && isMain);
   const password = useAccountPasswordCapability();
-  const identities = useAccountIdentities(offered && isMain);
   const [dialog, setDialog] = useState<OpenDialog>(null);
   const [codesLost, setCodesLost] = useState(false);
 
@@ -73,7 +72,7 @@ export function TwoStepSignInSection() {
     );
   }
 
-  let content: ReactNode;
+  let content: ReactNode = null;
   if (status.data.enrolled) {
     content = (
       <TurnedOn
@@ -87,14 +86,8 @@ export function TwoStepSignInSection() {
       />
     );
   } else if (!capability.enrollment) {
-    content = null;
-  } else if (password.isPending || identities.isPending) {
-    content = null;
-  } else if (password.data?.add_password) {
-    content = <Explanation id="web.settings.twoStep.explain.addPassword" />;
-  } else if (password.data?.allowed === false && !signsInWithDirectory()) {
-    content = <Explanation id="web.settings.twoStep.explain.noPassword" />;
-  } else {
+    // Nothing to offer.
+  } else if (status.data.can_set_up) {
     content = (
       <div className="space-y-4">
         <p className="text-sm">{t("web.settings.twoStep.off")}</p>
@@ -103,16 +96,10 @@ export function TwoStepSignInSection() {
         </Button>
       </div>
     );
-  }
-
-  // A directory (LDAP) password can't be changed here, but it does sign in.
-  function signsInWithDirectory() {
-    return (identities.data?.items ?? []).some((identity) =>
-      providers.some(
-        (provider) =>
-          provider.mode === "credentials" && provider.installation_id === identity.installation_id,
-      ),
-    );
+  } else if (password.data?.add_password) {
+    content = <Explanation id="web.settings.twoStep.explain.addPassword" />;
+  } else if (password.data?.allowed === false) {
+    content = <Explanation id="web.settings.twoStep.explain.noPassword" />;
   }
 
   return (

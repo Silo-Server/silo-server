@@ -72,6 +72,7 @@ type CompleteLoginSecondFactorInput struct {
 // AccountSecondFactor is the caller's own two-step sign-in.
 type AccountSecondFactor struct {
 	Enrolled bool `json:"enrolled" doc:"Whether a password sign-in to this account asks for a second step" example:"true"`
+	CanSetUp bool `json:"can_set_up" doc:"Whether this account can set an authenticator app up: it signs in with a password beginTOTPEnrollment can check, its Silo password or its directory password, and demo mode does not refuse the caller. Whether the server offers setups at all is enrollment in getSecondFactorCapability. The answer can be stale; the operation decides again" example:"true"`
 	// TOTP is the authenticator app in use.
 	TOTP                   *AccountTOTP `json:"totp,omitempty" doc:"The authenticator app in use; absent when there is none"`
 	RecoveryCodesRemaining int          `json:"recovery_codes_remaining" doc:"Recovery codes not used yet" example:"9"`
@@ -347,6 +348,7 @@ func (reg *Registry) getAccountSecondFactor(ctx context.Context, _ *struct{}) (*
 	}
 	body := AccountSecondFactor{
 		Enrolled:               status.Enrolled,
+		CanSetUp:               status.HasPassword && demoAllows(ctx, reg.deps.DemoSettings),
 		RecoveryCodesRemaining: status.RecoveryCodesRemaining,
 		RecoveryCodesCreatedAt: instantPtr(status.RecoveryCodesCreatedAt),
 	}

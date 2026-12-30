@@ -13,10 +13,6 @@ vi.mock("@/hooks/useAuth", () => ({
   useAuth: () => ({
     user: { id: 1, username: "laura" },
     isImpersonating: viewer.isImpersonating,
-    providers: [
-      { id: "local", mode: "credentials" },
-      { id: "plugin:6:ldap", installation_id: "6", mode: "credentials" },
-    ],
   }),
 }));
 vi.mock("@/hooks/useCurrentProfile", () => ({
@@ -34,9 +30,10 @@ const CONFIRM = "POST /api/v2/account/second-factor/totp/confirm";
 const REMOVE = "POST /api/v2/account/second-factor/totp/remove";
 const RENEW = "POST /api/v2/account/second-factor/recovery-codes";
 const CODES = ["J4QK-7M2P-XA9D-3TBN", "AAAA-BBBB-CCCC-DDDD"];
-const OFF = { enrolled: false, recovery_codes_remaining: 0 };
+const OFF = { enrolled: false, can_set_up: true, recovery_codes_remaining: 0 };
 const ON = {
   enrolled: true,
+  can_set_up: true,
   totp: { confirmed_at: "2026-10-01T10:00:00.000Z" },
   recovery_codes_remaining: 10,
 };
@@ -63,7 +60,6 @@ beforeEach(() => {
     "GET /api/v2/auth/second-factor/capability": () => ({ sign_in: true, enrollment: true }),
     "GET /api/v2/account/second-factor": () => OFF,
     "GET /api/v2/account/password/capability": () => ({ allowed: true }),
-    "GET /api/v2/account/identities": () => ({ items: [] }),
     "GET /api/v2/api-keys": () => ({ items: [], page: {} }),
     [BEGIN]: () => ({
       enrollment_id: "en-1",
@@ -165,13 +161,11 @@ describe("who sees the section", () => {
   });
 
   it.each([
-    ["explains that an account without a password has no second step", [], false],
-    ["offers it to an account that signs in with a directory password", ["6"], true],
-  ])("%s", async (_, installations, offered) => {
+    ["explains that an account without a password has no second step", false],
+    ["offers it to an account that signs in with a directory password", true],
+  ])("%s", async (_, offered) => {
     answers["GET /api/v2/account/password/capability"] = () => ({ allowed: false });
-    answers["GET /api/v2/account/identities"] = () => ({
-      items: installations.map((id) => ({ id: "1", installation_id: id })),
-    });
+    answers["GET /api/v2/account/second-factor"] = () => ({ ...OFF, can_set_up: offered });
     mount();
     expect(
       await (offered

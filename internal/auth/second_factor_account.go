@@ -29,6 +29,8 @@ const (
 // SecondFactorStatus is what an account sees of its own second step.
 type SecondFactorStatus struct {
 	Enrolled bool
+	// HasPassword: the account signs in with a password BeginTOTP can check.
+	HasPassword bool
 	// TOTPConfirmedAt is when the authenticator app was set up; nil without
 	// one.
 	TOTPConfirmedAt        *time.Time
@@ -48,6 +50,12 @@ func (f *SecondFactors) Status(ctx context.Context, userID int) (SecondFactorSta
 		Scan(&out.Enrolled, &out.RecoveryCodesCreatedAt, &out.TOTPConfirmedAt, &out.TOTPLastUsedAt, &out.RecoveryCodesRemaining)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return SecondFactorStatus{}, fmt.Errorf("reading the account's second factors: %w", err)
+	}
+	switch _, err := f.passwordToConfirm(ctx, userID); {
+	case err == nil:
+		out.HasPassword = true
+	case !errors.Is(err, ErrPasswordLoginDisabled):
+		return SecondFactorStatus{}, err
 	}
 	return out, nil
 }
@@ -378,48 +386,68 @@ func (f *SecondFactors) lockChange(ctx context.Context, tx pgx.Tx, claims *Claim
 	return user, nil
 }
 
-// confirmPassword checks the password the account signs in with: its Silo
-// password, or for an account without one its directory (LDAP) password. It
-// returns the mark the account must still have when the change is made, and
-// the directory identity that answered. ErrPasswordLoginDisabled is an
-// account that signs in with no password: a second step would never be
-// asked for.
-func (f *SecondFactors) confirmPassword(ctx context.Context, userID int, password string) ([]byte, int64, error) {
+// confirmablePassword is the password an account signs in with: its Silo
+// password, or for an account without one its directory (LDAP) password,
+// under username there.
+type confirmablePassword struct {
+	user      *models.User
+	directory *PluginProvider
+	username  string
+}
+
+// passwordToConfirm says which password confirmPassword checks.
+// ErrPasswordLoginDisabled is an account that signs in with no password: a
+// second step would never be asked for.
+func (f *SecondFactors) passwordToConfirm(ctx context.Context, userID int) (confirmablePassword, error) {
 	s := f.service
 	user, err := s.users.GetByID(ctx, userID)
 	if err != nil {
-		return nil, 0, err
+		return confirmablePassword{}, err
 	}
 	if user.HasLocalPassword() {
-		ok, err := CheckPassword(ctx, user, password)
+		return confirmablePassword{user: user}, nil
+	}
+	directory, ok := s.directoryProvider()
+	if !ok {
+		return confirmablePassword{}, ErrPasswordLoginDisabled
+	}
+	provider, ok := directory.Provider.(*PluginProvider)
+	if !ok {
+		return confirmablePassword{}, ErrPasswordLoginDisabled
+	}
+	signIn, err := s.directorySignIn(ctx, userID, directory)
+	if err != nil {
+		return confirmablePassword{}, err
+	}
+	if !signIn.Directory {
+		return confirmablePassword{}, ErrPasswordLoginDisabled
+	}
+	return confirmablePassword{user: user, directory: provider, username: signIn.DirectoryUsername}, nil
+}
+
+// confirmPassword checks the password the account signs in with
+// (passwordToConfirm). It returns the mark the account must still have when
+// the change is made, and the directory identity that answered.
+func (f *SecondFactors) confirmPassword(ctx context.Context, userID int, password string) ([]byte, int64, error) {
+	found, err := f.passwordToConfirm(ctx, userID)
+	if err != nil {
+		return nil, 0, err
+	}
+	if found.directory == nil {
+		ok, err := CheckPassword(ctx, found.user, password)
 		if err != nil {
 			return nil, 0, err
 		}
 		if !ok {
 			return nil, 0, ErrCurrentPasswordInvalid
 		}
-		return passwordMark(user), 0, nil
+		return passwordMark(found.user), 0, nil
 	}
-	directory, ok := s.directoryProvider()
-	if !ok {
-		return nil, 0, ErrPasswordLoginDisabled
-	}
-	provider, ok := directory.Provider.(*PluginProvider)
-	if !ok {
-		return nil, 0, ErrPasswordLoginDisabled
-	}
-	signIn, err := s.directorySignIn(ctx, userID, directory)
+	identityID, err := f.service.confirmDirectoryPassword(ctx, found.directory, found.user, found.username, password)
 	if err != nil {
 		return nil, 0, err
 	}
-	if !signIn.Directory {
-		return nil, 0, ErrPasswordLoginDisabled
-	}
-	identityID, err := s.confirmDirectoryPassword(ctx, provider, user, signIn.DirectoryUsername, password)
-	if err != nil {
-		return nil, 0, err
-	}
-	return passwordMark(user), identityID, nil
+	return passwordMark(found.user), identityID, nil
 }
 
 // confirmDirectoryPassword asks the directory about the password of an

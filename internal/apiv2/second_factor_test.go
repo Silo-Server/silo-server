@@ -18,6 +18,7 @@ import (
 // err, or with fixed values, and records what each one got.
 type fakeSecondFactors struct {
 	enrollment bool
+	noPassword bool
 	err        error
 	calls      []string
 	change     auth.SecondFactorChange
@@ -33,7 +34,7 @@ func (f *fakeSecondFactors) EnrollmentEnabled() bool { return f.enrollment }
 func (f *fakeSecondFactors) Status(context.Context, int) (auth.SecondFactorStatus, error) {
 	f.calls = append(f.calls, "status")
 	at := fixtureSecondFactorAt
-	return auth.SecondFactorStatus{Enrolled: true, TOTPConfirmedAt: &at, RecoveryCodesRemaining: 9, RecoveryCodesCreatedAt: &at}, f.err
+	return auth.SecondFactorStatus{Enrolled: true, HasPassword: !f.noPassword, TOTPConfirmedAt: &at, RecoveryCodesRemaining: 9, RecoveryCodesCreatedAt: &at}, f.err
 }
 
 func (f *fakeSecondFactors) BeginTOTP(_ context.Context, in auth.SecondFactorChange) (auth.TOTPEnrollment, error) {
@@ -123,6 +124,35 @@ func TestAccountSecondFactorCallers(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestAccountSecondFactorCanSetUp: an account is offered a setup only while it
+// has a password to prove and demo mode lets the caller make one.
+func TestAccountSecondFactorCanSetUp(t *testing.T) {
+	factors, settings := &fakeSecondFactors{}, &fakeSettings{}
+	deps := appKeyDeps(&fakeAppKeys{enabled: true})
+	deps.SecondFactors, deps.DemoSettings = factors, settings
+	h := newTestHandler(t, deps)
+	for _, tc := range []struct {
+		name             string
+		noPassword, demo bool
+		want             bool
+	}{
+		{name: "a password", want: true},
+		{name: "no password", noPassword: true},
+		{name: "a password in demo mode", demo: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			factors.noPassword, settings.demo = tc.noPassword, tc.demo
+			rec := do(t, h, http.MethodGet, secondFactorPath, "", mainProfile(memberToken))
+			var body struct {
+				CanSetUp *bool `json:"can_set_up"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.CanSetUp == nil || *body.CanSetUp != tc.want {
+				t.Fatalf("%d %s, want can_set_up %v (%v)", rec.Code, rec.Body.String(), tc.want, err)
+			}
+		})
 	}
 }
 

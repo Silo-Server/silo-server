@@ -200,6 +200,9 @@ func TestSecondFactorGatesPasswordSignInsDB(t *testing.T) {
 			if got, stepped := env.evidence(t, pair.SessionID); got != string(tc.plain) || stepped {
 				t.Fatalf("evidence = %s, stepped %v", got, stepped)
 			}
+			if status, err := env.factors.Status(ctx, user.ID); err != nil || !status.HasPassword {
+				t.Fatalf("status = %+v, %v, want a password to set up with", status, err)
+			}
 			_, app, _ := env.enroll(t, user, tc.password)
 			before := env.sessions(t, user.ID)
 
@@ -233,6 +236,21 @@ func TestSecondFactorGatesPasswordSignInsDB(t *testing.T) {
 
 // Sign-ins that use no password are not asked, and an enrolled account gets
 // no session without one of them or the second step, whoever inserts it.
+// TestSecondFactorStatusWithoutPasswordDB: an account that signs in with no
+// password is not offered a setup BeginTOTP would refuse.
+func TestSecondFactorStatusWithoutPasswordDB(t *testing.T) {
+	env := newSecondFactorEnv(t)
+	user := env.localAccount(t, "passwordless", models.RoleUser)
+	if _, err := env.pool.Exec(t.Context(), `UPDATE users SET local_password_login_enabled = false WHERE id = $1`, user.ID); err != nil {
+		t.Fatal(err)
+	}
+	if status, err := env.factors.Status(t.Context(), user.ID); err != nil || status.HasPassword {
+		t.Fatalf("status = %+v, %v", status, err)
+	}
+	_, err := env.factors.BeginTOTP(t.Context(), SecondFactorChange{Claims: env.session(t, user), Password: localTestPassword})
+	wantErr(t, err, ErrPasswordLoginDisabled)
+}
+
 func TestSecondFactorTriggerDB(t *testing.T) {
 	env := newSecondFactorEnv(t)
 	user := env.localAccount(t, "trigger", models.RoleUser)

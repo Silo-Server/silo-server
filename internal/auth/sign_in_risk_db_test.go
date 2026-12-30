@@ -178,6 +178,37 @@ func TestAccountsAtRiskDB(t *testing.T) {
 	}
 }
 
+// TestLocalPasswordOffSecondFactorReasonDB: email matching never links an
+// account with two-step sign-in, and the list says that is why, whether or
+// not it has an email. An administrator's own reason stays.
+func TestLocalPasswordOffSecondFactorReasonDB(t *testing.T) {
+	env := newExternalSignInEnv(t)
+	ctx := t.Context()
+	want := map[int]string{}
+	for label, role := range map[string]string{"step-user": models.RoleUser, "step-admin": models.RoleAdmin} {
+		id := env.riskAccount(t, label, role, true, false)
+		if _, err := env.pool.Exec(ctx, `INSERT INTO auth_second_factor_accounts (user_id, enrolled) VALUES ($1, true)`, id); err != nil {
+			t.Fatal(err)
+		}
+		want[id] = LocalPasswordOffReasonSecondFactor
+		if role == models.RoleAdmin {
+			want[id] = LocalPasswordOffReasonAdministrator
+		}
+	}
+	page, err := NewIdentityService(env.pool).LocalPasswordOffAccounts(ctx, LocalPasswordOffQuery{Group: LocalPasswordOffAdminLink, AfterUsername: "step", Limit: 500})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range page.Accounts {
+		if reason, ok := want[a.ID]; ok && a.Reason == reason {
+			delete(want, a.ID)
+		}
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing or with another reason: %v in %+v", want, page.Accounts)
+	}
+}
+
 // observeTruth reads what the three writes would do to account id: the app
 // keys refusal's list, the local-passwords list's groups (checked against
 // the refusal's own list), and a public URL removal's refusal when one is

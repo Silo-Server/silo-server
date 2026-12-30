@@ -381,6 +381,9 @@ const (
 	LocalPasswordOffReasonAdministrator = "administrator"
 	// LocalPasswordOffReasonNoEmail: an ordinary account without an email.
 	LocalPasswordOffReasonNoEmail = "no_email"
+	// LocalPasswordOffReasonSecondFactor: an ordinary account with two-step
+	// sign-in, which email auto-match never links.
+	LocalPasswordOffReasonSecondFactor = "second_factor"
 )
 
 // LocalPasswordOffQuery asks for one page of one group.
