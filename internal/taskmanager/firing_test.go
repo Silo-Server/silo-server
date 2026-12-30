@@ -207,6 +207,38 @@ func TestEveryStartupTaskRunsWithoutAClaim(t *testing.T) {
 	}
 }
 
+// Two triggers can fire at the same moment. When another server claimed the
+// firing the loop takes first, the startup run beside it must not be lost.
+func TestStartupRunSurvivesALostClaimBesideIt(t *testing.T) {
+	startupRuns := func() bool {
+		m := New(claimTestTriggers{}, claimTestExecutions{}, nil, nil)
+		m.SetFiringClaims(&recordingClaims{})
+		task := everyStartupTask{claimingTask{ran: make(chan struct{}, 1)}}
+		m.Register(task)
+		w, err := m.getWorker(task.Key())
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.setTriggers([]TriggerConfig{{Type: TriggerTypeStartup}, {Type: TriggerTypeDaily, TimeOfDay: "02:00"}}, func(cfg TriggerConfig) Trigger {
+			return configuredTrigger{testTrigger: newTestTrigger(), cfg: cfg}
+		}, nil, false, false)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go m.triggerLoop(ctx, w)
+		select {
+		case <-task.ran:
+			return true
+		case <-time.After(5 * time.Second):
+			return false
+		}
+	}
+	for range 50 { // which of the two the loop takes first is random
+		if !startupRuns() {
+			t.Fatal("the startup run was lost")
+		}
+	}
+}
+
 // The API reads a run's limit back from the message the runner recorded.
 func TestMaxRuntimeReachedReadsRecordedMessage(t *testing.T) {
 	limit := 90*time.Minute + 500*time.Millisecond

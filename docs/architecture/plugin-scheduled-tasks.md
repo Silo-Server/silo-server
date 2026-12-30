@@ -179,7 +179,7 @@ runs the firing; every other server skips it and rearms its triggers from now,
 as after a skipped preflight. Manual runs (Run now) never claim. Some core tasks
 claim their firings too: Sync Watch Providers, because every server would
 otherwise sync the same connections, Queue Media Library Scans, because a server
-that fires later than another would queue every library again, and the live
+that fires later than another would queue every library again, and the TV
 channel tasks. Other core tasks do not claim; those that must not run on two
 servers at once take an advisory lock of their own.
 
