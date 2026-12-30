@@ -181,6 +181,10 @@ func (f *SecondFactors) Reset(ctx context.Context, in SecondFactorReset) error {
 	return nil
 }
 
+// SecondFactorResetCommand is the server command that calls
+// ResetSecondFactors, as messages to an administrator print it.
+const SecondFactorResetCommand = "silo auth second-factor reset"
+
 // ResetSecondFactors is SecondFactors.Reset from the server's command line,
 // for any account, the Owner's included: the last way back for someone who
 // lost both the authenticator and the recovery codes. login is a username or
@@ -193,7 +197,7 @@ func (r *UserRepository) ResetSecondFactors(ctx context.Context, login string) (
 	}
 	// No request made this change; the audit row names the command instead.
 	ctx = auditmutation.WithAdminAudit(auditmutation.SetLogContext(clientip.SetContext(ctx, "127.0.0.1"), &auditmutation.LogContext{
-		Request: &http.Request{Method: "CLI", URL: &url.URL{Path: "silo auth second-factor reset"}}, Started: time.Now()}))
+		Request: &http.Request{Method: "CLI", URL: &url.URL{Path: SecondFactorResetCommand}}, Started: time.Now()}))
 	err = pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		if _, err := lockUser(ctx, tx, user.ID); err != nil {
 			return err

@@ -269,8 +269,8 @@ func carrySecondFactors(ctx context.Context, loader DatabaseLoader, dbURL, liveU
 	}
 	if len(done.Unreadable) > 0 {
 		_, _ = fmt.Fprintf(out, "%s two-step sign-in, but the backup has no authenticator app for them that this SECRET_KEY can read. "+
-			"They cannot sign in with a password until an administrator resets their two-step sign-in, or you run `silo auth second-factor reset -user <username or email>`: %s.\n",
-			counted(len(done.Unreadable), "account uses", "accounts use"), strings.Join(done.Unreadable, ", "))
+			"They cannot sign in with a password until an administrator resets their two-step sign-in, or you run `%s -user <name or email>`: %s.\n",
+			counted(len(done.Unreadable), "account uses", "accounts use"), auth.SecondFactorResetCommand, strings.Join(done.Unreadable, ", "))
 	}
 	return nil
 }

@@ -3,6 +3,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/auth"
 )
 
 func TestParseAuthCommand(t *testing.T) {
@@ -15,6 +17,11 @@ func TestParseAuthCommand(t *testing.T) {
 		if got, err := parseAuthCommand(strings.Fields(args)); err != nil || got != want {
 			t.Errorf("%s = %+v, %v", args, got, err)
 		}
+	}
+	// The restore report tells an administrator to run this one.
+	printed := strings.Fields(strings.TrimPrefix(auth.SecondFactorResetCommand, "silo auth ") + " -user a")
+	if got, err := parseAuthCommand(printed); err != nil || !got.resetSecondFactor || got.user != "a" {
+		t.Errorf("the printed command = %+v, %v", got, err)
 	}
 	// A reset always names one account.
 	for _, args := range []string{"", "second-factor", "second-factor reset", "second-factor reset -user", "second-factor enable -user a",

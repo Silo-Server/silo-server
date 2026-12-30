@@ -29,3 +29,9 @@
 
 # Collection text survives profile transfer and unreadable data stops export.
 ./internal/backup TestProfileExportCollectionRoundTripDB
+
+# No restore opens an account with two-step sign-in on its password alone.
+./internal/backup TestRestoreBringsBackTwoStepDB
+./internal/backup TestRestoreKeepsLiveTwoStepDB
+./internal/backup TestRestoreKeepsTwoStepOnOlderBackupDB
+./internal/backup TestUserRestoreTwoStepDB
