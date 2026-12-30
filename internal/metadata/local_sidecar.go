@@ -905,7 +905,9 @@ func (s *MetadataService) reapplyChangedLocalItem(
 	matchedBefore := previous.FolderDigest == matchedBeforeDigest
 	marked := previous.marked()
 	joined := marked && !matchedBefore && !contentid.IsLocal(item.ContentID) && !strings.HasSuffix(previous.Fingerprint, sidecarReapplyMark)
-	reapply := strings.Contains(previous.Fingerprint, sidecarReapplyMark) && record.Fingerprint != emptySidecarFingerprint
+	// A match of a matched film fills only what the film lacks, so its files are
+	// applied here also when the match has read them all.
+	reapply := (matchedBefore || strings.Contains(previous.Fingerprint, sidecarReapplyMark)) && record.Fingerprint != emptySidecarFingerprint
 	unchanged := previous.appliedFingerprint() == record.Fingerprint
 	elsewhere := false
 	if matchedBefore || reapply {

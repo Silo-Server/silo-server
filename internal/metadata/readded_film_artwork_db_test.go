@@ -158,6 +158,12 @@ func TestReaddedFilmKeepsLocalArtworkDB(t *testing.T) {
 			matched: remote, checked: local, title: "Title of the NFO",
 		},
 		{
+			when:    "added again and matched after its folder was saved",
+			nfo:     "<movie><title>Title of the NFO</title><tagline>Edited meanwhile</tagline></movie>",
+			setup:   `UPDATE media_items SET title = 'Older Title' WHERE content_id = $1 AND $2::int > 0`,
+			matched: local, checked: local, title: "Title of the NFO",
+		},
+		{
 			when: "added again while another library has the film", early: true,
 			nfo:     "<movie><title>Title Here</title></movie>",
 			setup:   `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`,
