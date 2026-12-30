@@ -1,2 +1,4 @@
+# An import must not turn a library back on, undo its rename, or let a scan empty a new one unconfirmed.
+./internal/catalogseed TestImportLeavesLibraryChoicesToThisServerDB
 # Keep unchanged credits on cast replay to avoid churn while preserving tie order when credits change.
 ./internal/catalogseed TestReplayImportCreditsDB

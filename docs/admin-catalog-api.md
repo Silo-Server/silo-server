@@ -236,6 +236,16 @@ empty). Null fields and incomplete rewrite pairs are rejected before execution.
 Missing root rewrites produce a validation problem with `path_rewrite_required`
 field errors that explain the affected source roots.
 
+`conflict_mode` applies to titles, seasons, episodes, and files. In either mode, a
+library already on the server, matched by folder path, gains any folders it lacks
+and keeps its name, type, settings, and whether it is on. A library the import
+creates takes its name, type, folders, and whether it is on from the bundle, and
+shows the exporting server's last scan time and scan warning until its first scan
+here. The bundle holds no other library settings, such as metadata language,
+trailer types, or provider order, so those start at their defaults. A one-time
+permission to clean up an empty library, confirmed on the exporting server, is not
+imported.
+
 Direct import runs the existing catalog transaction and returns its committed
 counts. If a response is lost, callers must inspect the catalog before deciding
 whether to submit again.

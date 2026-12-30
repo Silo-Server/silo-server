@@ -216,7 +216,7 @@ func (s *Service) ImportReader(ctx context.Context, r io.Reader, opts ImportOpti
 	folderIDMap := make(map[int]int, len(libraries))
 	var createdLibraries []createdLibrary
 	for _, library := range libraries {
-		localID, created, matched, importErr := importLibrary(ctx, tx, library, opts.ConflictMode == ConflictModeOverwrite)
+		localID, created, matched, importErr := importLibrary(ctx, tx, library)
 		if importErr != nil {
 			return nil, importErr
 		}
@@ -1217,7 +1217,12 @@ func underAnyRoot(path string, roots []string) bool {
 	return false
 }
 
-func importLibrary(ctx context.Context, tx pgx.Tx, library LibraryRecord, overwrite bool) (localID int, created bool, matched bool, err error) {
+// importLibrary creates library, or matches it to the local one holding any of
+// its paths. A matched library only gains paths it lacks: its name, type,
+// settings and whether it is on belong to this server in every conflict mode.
+// AllowEmptyCleanupOnce is never imported: it lets one scan remove the titles of
+// an empty folder, and an administrator confirmed that on the exporting server.
+func importLibrary(ctx context.Context, tx pgx.Tx, library LibraryRecord) (localID int, created bool, matched bool, err error) {
 	existingIDs, err := lookupFolderIDsByPaths(ctx, tx, library.Paths)
 	if err != nil {
 		return 0, false, false, err
@@ -1227,8 +1232,8 @@ func importLibrary(ctx context.Context, tx pgx.Tx, library LibraryRecord, overwr
 		err = tx.QueryRow(ctx, `
 			INSERT INTO media_folders (
 				type, name, enabled, last_scanned_at,
-				scan_warning_code, scan_warning_message, scan_warning_at, allow_empty_cleanup_once
-			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+				scan_warning_code, scan_warning_message, scan_warning_at
+			) VALUES ($1, $2, $3, $4, $5, $6, $7)
 			RETURNING id`,
 			library.Type,
 			library.Name,
@@ -1237,7 +1242,6 @@ func importLibrary(ctx context.Context, tx pgx.Tx, library LibraryRecord, overwr
 			library.ScanWarningCode,
 			library.ScanWarningMessage,
 			library.ScanWarningAt,
-			library.AllowEmptyCleanupOnce,
 		).Scan(&localID)
 		if err != nil {
 			return 0, false, false, fmt.Errorf("creating imported library %q: %w", library.Name, err)
@@ -1253,31 +1257,6 @@ func importLibrary(ctx context.Context, tx pgx.Tx, library LibraryRecord, overwr
 		return localID, true, false, nil
 	case 1:
 		localID = existingIDs[0]
-		if overwrite {
-			if _, err := tx.Exec(ctx, `
-				UPDATE media_folders
-				SET type = $1,
-					name = $2,
-					enabled = $3,
-					last_scanned_at = $4,
-					scan_warning_code = $5,
-					scan_warning_message = $6,
-					scan_warning_at = $7,
-					allow_empty_cleanup_once = $8
-				WHERE id = $9`,
-				library.Type,
-				library.Name,
-				library.Enabled,
-				library.LastScannedAt,
-				library.ScanWarningCode,
-				library.ScanWarningMessage,
-				library.ScanWarningAt,
-				library.AllowEmptyCleanupOnce,
-				localID,
-			); err != nil {
-				return 0, false, false, fmt.Errorf("updating imported library %d: %w", localID, err)
-			}
-		}
 		for _, path := range library.Paths {
 			if _, err := tx.Exec(ctx,
 				`INSERT INTO media_folder_paths (media_folder_id, path) VALUES ($1, $2) ON CONFLICT (path) DO NOTHING`,
