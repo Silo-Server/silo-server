@@ -71,7 +71,7 @@ func applyMigrationsLogged(ctx context.Context, runner migrationStepper, logger 
 	applied := 0
 	keysDeferred := false
 	for i, next := range pending {
-		if keysDeferred && next.Version == episodeSortIndexesVersion {
+		if keysDeferred && needsEpisodeSortKeys(next.Version) {
 			continue
 		}
 		progress := fmt.Sprintf("%d/%d", i+1, len(pending))
