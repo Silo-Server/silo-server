@@ -67,6 +67,7 @@
 # PostgreSQL search: stored documents preserve ranking and cursor tuples;
 # sparse first pages reuse one FTS probe, and trigger work stays bounded.
 ./internal/catalog TestSearchUsesCustomPlansPostgres
+./internal/catalog TestMixedSearchFirstPageDB
 ./internal/catalog TestSearchCursorPostgres
 ./internal/catalog TestEpisodeSearchPostgresAndDocumentSource
 
