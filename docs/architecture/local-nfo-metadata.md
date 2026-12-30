@@ -871,8 +871,15 @@ refresh (`internal/metadata/local_sidecar.go`, `local_reapply.go`).
 
 The checks below skip unmatched items. A pending, unmatched or ambiguous item
 that no provider gives metadata still takes the sidecar poster, backdrop and
-logo beside it on each metadata run, which every library scan repeats for such
-items (`saveProvisionalLocalArtwork`, `internal/metadata/local_artwork_discovery.go`).
+logo beside it on each metadata run (`saveProvisionalLocalArtwork`,
+`internal/metadata/local_artwork_discovery.go`). An item whose title waits in
+a match queue gets a run from a library scan only when something changed (its
+files, NFO or sidecar images, its group override or the library's provider
+chain), or when a provider was unavailable at the last attempt and the next one
+is more than five minutes away. Otherwise the run comes with the queue's next
+attempt, or with a scan once the title has been parked for a week
+(`internal/metadata/match_queue_waiting.go`). An unmatched item not waiting in
+a match queue still gets a run from every library scan.
 The write touches only those artwork columns, and only while the row is still
 provisional and holds the sources and artwork locks of the slots it writes as the run read
 (`ItemRepository.UpdateProvisionalArtwork`), so a match, Identify or admin
