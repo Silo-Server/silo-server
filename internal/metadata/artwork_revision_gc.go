@@ -75,10 +75,9 @@ func (g *ArtworkRevisionGarbageCollector) Run(ctx context.Context) (ArtworkRevis
 	}
 
 	// Park referenced candidates with one batched reference check instead of a
-	// per-candidate transaction; most publish/re-cache churn lands here. The
-	// batch below re-verifies under row locks before deleting,
-	// so a stale answer from this pre-check can only cost extra work, never a
-	// wrong deletion.
+	// per-candidate transaction. The batch below re-verifies under row locks
+	// before deleting, so a stale answer from this pre-check can only cost
+	// extra work, never a wrong deletion.
 	due := candidates
 	if len(candidates) > 0 {
 		if referenced, refErr := g.referencedPaths(ctx, candidatePaths(candidates)); refErr == nil {
@@ -548,14 +547,19 @@ func (g *ArtworkRevisionGarbageCollector) sweepDormant(ctx context.Context, limi
 			}
 		}
 		if len(requeue) > 0 {
-			if _, err := g.pool.Exec(ctx, `
+			// A row that changed since it was read is being stored or
+			// published again and waits for the next cycle.
+			tag, err := g.pool.Exec(ctx, `
 				UPDATE artwork_revision_gc_candidates
 				SET next_attempt_at = GREATEST(not_before, NOW()),
 					updated_at = NOW()
-				WHERE id = ANY($1) AND next_attempt_at IS NULL`, requeue); err != nil {
+				WHERE id = ANY($1) AND next_attempt_at IS NULL
+				  AND updated_at < NOW() - ($2 * interval '1 second')`,
+				requeue, int64(artworkRevisionDormantRecheck/time.Second))
+			if err != nil {
 				return checked, 0, fmt.Errorf("artwork revision GC: requeue dormant revisions: %w", err)
 			}
-			requeued = len(requeue)
+			requeued = int(tag.RowsAffected())
 		}
 	}
 

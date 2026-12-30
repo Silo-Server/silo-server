@@ -56,6 +56,9 @@ type PersonRefreshWorkerConfig struct {
 	// provider answer overlap with the next start. Below 2 runs them one at a
 	// time.
 	Concurrency int
+	// Matching reports whether this server is matching a title. While it is,
+	// each Interval runs one background batch. Nil never holds lookups back.
+	Matching func() bool
 }
 
 func DefaultPersonRefreshWorkerConfig() PersonRefreshWorkerConfig {
@@ -110,6 +113,9 @@ func NewPersonRefreshWorker(service PersonRefresher, config PersonRefreshWorkerC
 	}
 	if config.Concurrency < 1 {
 		config.Concurrency = 1
+	}
+	if config.Matching == nil {
+		config.Matching = func() bool { return false }
 	}
 
 	w := &PersonRefreshWorker{
@@ -176,9 +182,9 @@ func (w *PersonRefreshWorker) Start() {
 			case <-w.stop:
 				return
 			case <-w.wake:
-				w.drain()
+				w.drain(false)
 			case <-tick:
-				w.drain()
+				w.drain(true)
 			}
 		}
 	}()
@@ -190,25 +196,30 @@ func (w *PersonRefreshWorker) Stop() {
 
 // drain runs background batches back to back while each claims a full batch,
 // so a backlog is worked through continuously instead of one batch per
-// Interval. It returns once a batch comes up short or the worker stops.
-func (w *PersonRefreshWorker) drain() {
-	for w.processBatch() {
+// Interval. It returns once a batch comes up short or the worker stops. While
+// this server matches titles, only the first batch of a tick runs: matching
+// shares the providers' request limits, and a long scan still doesn't stop
+// background lookups.
+func (w *PersonRefreshWorker) drain(tick bool) {
+	for w.processBatch(tick) {
 		if w.stopped() {
 			return
 		}
+		tick = false
 	}
 }
 
 // processBatch runs the on-demand queue, then claims and refreshes one
 // background batch. On-demand requests that arrive meanwhile run between its
 // lookups. It reports whether the batch was full, meaning more may be due.
-// While a provider's rate limit pauses background lookups it claims nothing.
+// It claims nothing while a provider's rate limit pauses background lookups,
+// or, unless evenIfMatching is set, while this server matches titles.
 //
 // A lookup renews its person's lease when it starts, but claimed people it
 // hasn't reached yet are only held by the claim. When slow lookups use up the
 // claim's lease, the batch stops before another node could claim the rest;
 // they come back once their lease runs out.
-func (w *PersonRefreshWorker) processBatch() bool {
+func (w *PersonRefreshWorker) processBatch(evenIfMatching bool) bool {
 	if w.service == nil {
 		return false
 	}
@@ -220,7 +231,7 @@ func (w *PersonRefreshWorker) processBatch() bool {
 		// runs out.
 		return false
 	}
-	if w.paused() {
+	if w.paused() || (!evenIfMatching && w.config.Matching()) {
 		return false
 	}
 	claimedAt := w.now()
