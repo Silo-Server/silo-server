@@ -4,6 +4,7 @@ import { KeyRound, Link2, Loader2, Unlink } from "lucide-react";
 
 import type { AdminUser, PluginInstallation } from "@/api/types";
 import { V2ProblemError } from "@/api/v2/request";
+import { ActionError } from "@/components/ActionError";
 import { AdminUserSetPasswordDialog } from "@/components/AdminUserSetPasswordDialog";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
@@ -268,11 +269,7 @@ function LinkIdentityDialog({
               })}
             </DialogDescription>
           </DialogHeader>
-          {error ? (
-            <p role="alert" className="text-destructive text-sm">
-              {error}
-            </p>
-          ) : null}
+          {error ? <ActionError>{error}</ActionError> : null}
           {installations.isLoading ? (
             <Skeleton className="h-9 w-full" />
           ) : candidates.length === 0 ? (

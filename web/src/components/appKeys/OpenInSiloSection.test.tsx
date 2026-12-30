@@ -137,7 +137,8 @@ it("says nothing went wrong when the person closed the code dialog", async () =>
     </MemoryRouter>,
   );
   fireEvent.click(screen.getByRole("button", { name: "Get a code for the Silo app" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent(closed.message);
+  expect(await screen.findByText(closed.message)).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("never puts the session code in a link", async () => {

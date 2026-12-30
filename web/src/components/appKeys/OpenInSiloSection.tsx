@@ -5,6 +5,7 @@ import { ownDevicesPath } from "./devicePaths";
 import { createSessionAppCode, type SessionAppCode } from "@/api/v2/appCodes";
 import { V2ProblemError } from "@/api/v2/request";
 import { CurrentAccountOnServer } from "./AccountOnServer";
+import { ActionError } from "@/components/ActionError";
 import { SessionCodeStep } from "@/components/appKeys/AppCodeStep";
 import { SignInAgainNotice } from "@/components/appKeys/SignInAgainNotice";
 import { ProfilePinDialog } from "@/components/profiles/ProfilePinDialog";
@@ -158,11 +159,7 @@ function AccountCode({
       ) : (
         body
       )}
-      {failed && (
-        <p role="alert" className="text-destructive text-sm">
-          {failed}
-        </p>
-      )}
+      {failed && <ActionError>{failed}</ActionError>}
       <ProfilePinDialog
         profile={askPin ? profile : null}
         description={t("web.settings.openInSilo.pinDescription")}

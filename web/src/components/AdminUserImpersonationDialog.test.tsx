@@ -32,8 +32,8 @@ it("says why nothing happened in the dialog, not on the page behind it", async (
   );
   const dialog = screen.getByRole("alertdialog");
   fireEvent.click(within(dialog).getByRole("button", { name: "View as user" }));
-  await waitFor(() =>
-    expect(within(dialog).getByRole("alert")).toHaveTextContent("no code was entered"),
-  );
+  await waitFor(() => expect(within(dialog).getByText(/no code was entered/)).toBeInTheDocument());
+  // The person chose that, so it isn't an error.
+  expect(within(dialog).queryByRole("alert")).toBeNull();
   expect(onError).not.toHaveBeenCalledWith(expect.stringContaining("code"));
 });

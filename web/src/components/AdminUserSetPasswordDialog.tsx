@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type FormEvent } from "react";
 
 import type { AdminUser } from "@/api/types";
+import { ActionError } from "@/components/ActionError";
 import { PasswordInput } from "@/components/PasswordInput";
 import { Button } from "@/components/ui/button";
 import {
@@ -133,11 +134,7 @@ export function AdminUserSetPasswordDialog({
                 : t("web.admin.users.setPasswordDialog.description", { username: user.username })}
             </DialogDescription>
           </DialogHeader>
-          {error ? (
-            <p id={errorId} role="alert" className="text-destructive text-sm">
-              {error}
-            </p>
-          ) : null}
+          {error ? <ActionError id={errorId}>{error}</ActionError> : null}
           <div className="space-y-2">
             <Label htmlFor={passwordId}>
               {t("web.admin.users.setPasswordDialog.passwordLabel")}

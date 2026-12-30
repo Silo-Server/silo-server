@@ -2,6 +2,7 @@ import { useState } from "react";
 import { captureProfileRequestContext, captureProfileRequestContextAs } from "@/api/client";
 import { v2, V2ProblemError } from "@/api/v2/request";
 import { useProfiles, verifyProfilePIN } from "@/hooks/queries/profiles";
+import { ActionError } from "@/components/ActionError";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -171,11 +172,7 @@ export function QuickConnectApproval({
           />
         </div>
       ) : null}
-      {error ? (
-        <p className="text-destructive text-sm" role="alert">
-          {error}
-        </p>
-      ) : null}
+      {error ? <ActionError>{error}</ActionError> : null}
       <div className="space-y-3">
         <Button
           className="w-full"

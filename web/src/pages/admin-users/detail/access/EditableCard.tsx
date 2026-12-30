@@ -4,6 +4,7 @@ import { Lock, TriangleAlert } from "lucide-react";
 import type { AccessGroup, AdminUser, Library } from "@/api/types";
 import type { AdminUserEditor } from "@/api/v2/adminUsers";
 import type { PolicyInheritHints } from "@/components/UserPolicyFields";
+import { ActionError } from "@/components/ActionError";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useT, type MessageKey } from "@/i18n";
@@ -186,9 +187,7 @@ export function EditableCard({
         {children}
       </fieldset>
       {state.editing && state.error ? (
-        <p role="alert" className="text-destructive px-4 pb-3 text-sm sm:px-5">
-          {state.error}
-        </p>
+        <ActionError className="px-4 pb-3 sm:px-5">{state.error}</ActionError>
       ) : null}
     </DetailCard>
   );

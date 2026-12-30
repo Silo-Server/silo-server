@@ -43,6 +43,11 @@ export function leftWithoutCode(error: unknown): error is V2ProblemError {
   return error instanceof V2ProblemError && error.problemType === "recent_second_factor_required";
 }
 
+/** Whether `text` only says that the person closed the code dialog: a note, not an error. */
+export function isCanceledText(text: string): boolean {
+  return text === t("web.auth.secondFactor.fresh.canceled");
+}
+
 /** Whether a 422 is about the request body member at `location`, such as `body.code`. */
 export function refusesMember(error: unknown, location: string): boolean {
   return (

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import type { AdminUser } from "@/api/types";
 import type { AdminSignInLink } from "@/api/v2/adminUsers";
 import { V2ProblemError } from "@/api/v2/request";
+import { ActionError } from "@/components/ActionError";
 import { appCodesAvailable } from "@/components/appKeys/appCodeAvailability";
 import { useAppKeyCapability } from "@/hooks/queries/appKeySession";
 import { useCreateSignInLink } from "@/hooks/queries/admin/signInLinks";
@@ -102,11 +103,7 @@ export function AdminUserSignInLinkDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {error && (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
-          </p>
-        )}
+        {error && <ActionError>{error}</ActionError>}
         {result?.emailed && link?.delivery_status === "sent" && (
           <p role="status" className="text-sm">
             {t("web.admin.users.signInLinkDialog.emailSent", { email: user.email, expires })}
