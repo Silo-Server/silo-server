@@ -30,6 +30,8 @@
 # wrong match's seasons, episodes or translations.
 ./internal/metadata TestChildRefreshOverlappingIdentifyKeepsCorrectionDB
 ./internal/metadata TestInitialMatchFollowsTitleMovedByAnotherDB
+./internal/metadata TestBulkEnrichmentLeavesTitleCorrectedMeanwhileDB
+./internal/metadata TestRefreshMergeKeepsCorrectionOfOtherTitleDB
 ./internal/metadata TestRefreshOverlappingIdentifyKeepsCorrectionDB
 # A refresh in another language puts back a poster that was just replaced, or
 # replaces the kept item's artwork when two copies of a title merge.

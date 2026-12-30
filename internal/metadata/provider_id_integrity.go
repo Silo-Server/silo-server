@@ -549,6 +549,9 @@ func canonicalizeProviderIDDuplicate(
 	if err := catalog.GuardMatchTx(ctx, tx); err != nil {
 		return "", err
 	}
+	if err := catalog.GuardMergeTx(ctx, tx, leftContentID, rightContentID); err != nil {
+		return "", err
+	}
 	if !allowMatchedSource && isConfirmedOwnershipStatus(source.Status) {
 		return "", fmt.Errorf("refusing to canonicalize matched source %s without allowMatchedSource", source.ContentID)
 	}
@@ -646,6 +649,9 @@ func canonicalizeProviderIDDuplicateInto(
 	}
 	rows.Close()
 	if err := catalog.GuardMatchTx(ctx, tx); err != nil {
+		return "", err
+	}
+	if err := catalog.GuardMergeTx(ctx, tx, sourceID, canonicalID); err != nil {
 		return "", err
 	}
 	source, sourceOK := candidates[sourceID]

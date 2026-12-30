@@ -26,6 +26,7 @@ type matchFence struct {
 	mu         sync.Mutex
 	contentID  string // "" while the refresh has no stored title
 	chosenAt   *time.Time
+	since      time.Time // when the refresh began, by the database's clock
 	superseded error
 }
 
@@ -36,7 +37,14 @@ type matchFenceKey struct{}
 // based on. An ID with no stored title fences nothing until FenceMatch or a
 // merge names one.
 func WithMatchFence(ctx context.Context, pool *pgxpool.Pool, contentID string) (context.Context, error) {
-	ctx = context.WithValue(ctx, matchFenceKey{}, &matchFence{})
+	fence := &matchFence{}
+	ctx = context.WithValue(ctx, matchFenceKey{}, fence)
+	if pool == nil {
+		return ctx, nil
+	}
+	if err := pool.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&fence.since); err != nil {
+		return ctx, fmt.Errorf("reading the time a refresh began: %w", err)
+	}
 	return ctx, FenceMatch(ctx, pool, contentID)
 }
 
@@ -118,6 +126,32 @@ func GuardMatchTx(ctx context.Context, tx pgx.Tx) error {
 // deadlocks with a scan that has just added an episode to the title.
 func GuardMatchMoveTx(ctx context.Context, tx pgx.Tx) error {
 	return checkMatch(ctx, tx, ` FOR UPDATE`)
+}
+
+// GuardMergeTx fails when an Identify chose the match of one of ids, other than
+// the fenced title, since the refresh began. The refresh is about to merge its
+// title with that one, and would then write what it fetched over the
+// correction. The error is not ErrMatchSuperseded: the refresh's own title
+// still needs its match, which another try finds.
+func GuardMergeTx(ctx context.Context, tx pgx.Tx, ids ...string) error {
+	fence := matchFenceOf(ctx)
+	if fence == nil || fence.since.IsZero() {
+		return nil
+	}
+	var corrected string
+	err := tx.QueryRow(ctx, `
+		SELECT COALESCE(string_agg(content_id, ', ') FILTER (WHERE identity_chosen_at > $3), '') FROM (
+			SELECT content_id, identity_chosen_at FROM media_items
+			WHERE content_id = ANY($1) AND content_id <> $2
+			ORDER BY content_id FOR NO KEY UPDATE
+		) others`, ids, FencedContentID(ctx), fence.since).Scan(&corrected)
+	if err != nil {
+		return fmt.Errorf("checking the match of a title to merge with: %w", err)
+	}
+	if corrected != "" {
+		return fmt.Errorf("not merging with %s: its match was corrected meanwhile", corrected)
+	}
+	return nil
 }
 
 // CheckMatch is GuardMatchTx for a refresh that has nothing to write.

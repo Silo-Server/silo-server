@@ -11119,6 +11119,9 @@ func (s *MetadataService) rebindItemOntoOnce(ctx context.Context, fromContentID,
 	if err := catalog.GuardMatchMoveTx(ctx, tx); err != nil {
 		return err
 	}
+	if err := catalog.GuardMergeTx(ctx, tx, fromContentID, toContentID); err != nil {
+		return err
+	}
 
 	steps := []struct {
 		name string

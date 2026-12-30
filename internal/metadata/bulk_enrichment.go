@@ -305,7 +305,9 @@ func (s *MetadataService) enrichBulkPage(ctx context.Context, target bulkEnrichm
 		persist.Go(func() {
 			for i := range work {
 				if err := s.persistEnrichment(ctx, page[i], target.provider.Slug(), lookups[i].result); err != nil {
-					if shuttingDown(ctx) {
+					// A title corrected since the page was read has a new match
+					// to look up, so nothing is recorded for the old one.
+					if shuttingDown(ctx) || errors.Is(err, catalog.ErrMatchSuperseded) {
 						continue
 					}
 					slog.WarnContext(ctx, "metadata: bulk enrichment write failed", "component", "metadata",

@@ -343,3 +343,74 @@ func TestInitialMatchFollowsTitleMovedByAnotherDB(t *testing.T) {
 		t.Errorf("the title's old ID: %v, want it gone", err)
 	}
 }
+
+// The bulk enrichment pass looks a page of titles up and writes them later. For
+// a title corrected in between it neither writes nor records an outcome: that
+// would hide the new match from the next pass.
+func TestBulkEnrichmentLeavesTitleCorrectedMeanwhileDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newOverlapFixture(t, pool, "overlap")
+	f.identifyDuring(t, "item en")
+	var report BulkEnrichmentProviderReport
+	f.service.enrichmentState = newEnrichmentStateRepository(pool)
+	f.service.enrichBulkPage(t.Context(), bulkEnrichmentTarget{provider: f.provider, limit: 1}, []enrichmentCandidate{{
+		ContentID: f.seriesID, Type: "series", Language: "en", ProviderIDs: map[string]string{"tvdb": f.wrong},
+	}}, &report)
+	if report.Found != 0 || report.Failed != 0 {
+		t.Errorf("report = %+v, want no outcome", report)
+	}
+	var recorded bool
+	if err := pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM metadata_enrichment_state WHERE content_id = $1 AND outcome <> 'found')`, f.seriesID).Scan(&recorded); err != nil {
+		t.Fatal(err)
+	}
+	if recorded {
+		t.Error("a failed lookup was recorded for the corrected title")
+	}
+	f.assertRightShow(t, f.seriesID)
+}
+
+// A refresh that merges its title with another one would then write what it
+// fetched there. It must not when an Identify corrected that other title since
+// the refresh began.
+func TestRefreshMergeKeepsCorrectionOfOtherTitleDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	service := newIdentifyLockFixture(pool).service
+	for name, merge := range map[string]func(ctx context.Context, source, target string) error{
+		"into": func(ctx context.Context, source, target string) error {
+			_, err := canonicalizeProviderIDDuplicateInto(ctx, pool, nil, source, target, false, conflictMerge{})
+			return err
+		},
+		"better of two": func(ctx context.Context, source, target string) error {
+			_, err := canonicalizeProviderIDDuplicate(ctx, pool, nil, source, target, true, conflictMerge{})
+			return err
+		},
+		"rebind": func(ctx context.Context, source, target string) error {
+			return service.rebindItemOnto(ctx, source, target, false)
+		},
+	} {
+		for _, corrected := range []bool{true, false} {
+			t.Run(name+" corrected="+strconv.FormatBool(corrected), func(t *testing.T) {
+				source, target, _ := seedProviderMergeHistory(t, pool)
+				ctx, err := catalog.WithMatchFence(t.Context(), pool, source)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if corrected {
+					if _, err := pool.Exec(ctx, `UPDATE media_items SET identity_chosen_at = NOW() WHERE content_id = $1`, target); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := merge(ctx, source, target); (err != nil) != corrected {
+					t.Errorf("merge error = %v, want one only for a corrected title", err)
+				}
+				var titles int
+				if err := pool.QueryRow(ctx, `SELECT count(*) FROM media_items WHERE content_id IN ($1, $2)`, source, target).Scan(&titles); err != nil {
+					t.Fatal(err)
+				}
+				if (titles == 2) != corrected {
+					t.Errorf("%d titles left, want both only when one was corrected", titles)
+				}
+			})
+		}
+	}
+}
