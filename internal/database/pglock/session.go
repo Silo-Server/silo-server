@@ -81,15 +81,6 @@ func AcquireSharedSession(ctx context.Context, pool *pgxpool.Pool, key int64) (*
 	return lock, nil
 }
 
-// Conn exposes the locked session, for work that should not take one of the
-// pool's connections.
-func (l *SessionLock) Conn() *pgx.Conn {
-	if l == nil {
-		return nil
-	}
-	return l.conn
-}
-
 // Held reports whether the session's backend still holds the lock. A backend
 // that ended (a restart, an idle timeout, a terminated session) released it
 // without telling the holder. The check runs through the pool, so it also
