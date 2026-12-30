@@ -42,11 +42,13 @@ type UpdateLibraryCollectionGroupInput struct {
 	DefaultSortMode  *models.GroupSortMode
 }
 
-// libraryCollectionGroupColumns reads the display title for a group whose stored
-// name is only its slug. Any other name wins, because migration 124 could leave
-// an outdated title on the personal collections group.
-const libraryCollectionGroupColumns = `id, library_id,
-	CASE WHEN name = slug THEN COALESCE(NULLIF(title, ''), name) ELSE name END AS name,
+// LibraryCollectionGroupNameSQL is the name a library_collection_groups row
+// shows: its title when the stored name is only its slug. Any other name wins,
+// because migration 124 could leave an outdated title on the personal
+// collections group.
+const LibraryCollectionGroupNameSQL = `CASE WHEN name = slug THEN COALESCE(NULLIF(title, ''), name) ELSE name END`
+
+const libraryCollectionGroupColumns = `id, library_id, ` + LibraryCollectionGroupNameSQL + ` AS name,
 	slug, kind, default_sort_mode, sort_order, created_at, updated_at`
 
 type groupRowScanner interface {

@@ -459,7 +459,8 @@ type CollectionEntry struct {
 }
 
 // CollectionLib is one library in a collection's scope, with the group the
-// collection sits in there.
+// collection sits in there. GroupName is the name the group shows. Backups
+// made before that rule can hold the slug here with no record of the title.
 type CollectionLib struct {
 	LibraryID int    `json:"library_id"`
 	GroupSlug string `json:"group_slug"`
