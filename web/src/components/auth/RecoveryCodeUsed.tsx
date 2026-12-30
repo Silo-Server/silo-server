@@ -1,18 +1,18 @@
+import type { User } from "@/api/types";
 import { AuthCard } from "@/components/auth/AuthCard";
 import { Button } from "@/components/ui/button";
+import { usePostSignInNavigation } from "@/hooks/usePostSignInNavigation";
 import { useT } from "@/i18n";
+
+/** Settings → Account, with the setup of another authenticator app open. */
+const TWO_STEP_APP_PATH = "/settings/account?two-step=app";
 
 /**
  * After a sign-in with a recovery code: offers to set up an authenticator app
  * while that code still counts as the second step, so nobody needs another one.
  */
-export function RecoveryCodeUsed({
-  onSetUp,
-  onLater,
-}: {
-  onSetUp: () => void;
-  onLater: () => void;
-}) {
+export function RecoveryCodeUsed({ user, onLater }: { user: User; onLater: () => void }) {
+  const navigateToAppSetUp = usePostSignInNavigation(TWO_STEP_APP_PATH);
   const t = useT();
   return (
     <AuthCard title={t("web.auth.secondFactor.usedRecovery.title")}>
@@ -25,7 +25,7 @@ export function RecoveryCodeUsed({
           <Button
             type="button"
             className="h-auto min-h-9 w-full whitespace-normal"
-            onClick={onSetUp}
+            onClick={() => void navigateToAppSetUp(user)}
           >
             {t("web.auth.secondFactor.usedRecovery.setUp")}
           </Button>

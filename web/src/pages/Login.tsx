@@ -57,8 +57,6 @@ import { hasArabicScript } from "@/lib/direction";
 type DeviceLoginSession = V2Result<"POST /api/v2/auth/device/start">;
 // The phone sign-in status line: a catalog message, or an error's own text.
 type DeviceStatus = { key: MessageKey } | { text: string };
-/** Settings → Account, with the setup of another authenticator app open. */
-const TWO_STEP_APP_PATH = "/settings/account?two-step=app";
 // Picker value for "let the server route by account" (no provider sent).
 const AUTO_PROVIDER = "auto";
 
@@ -236,7 +234,6 @@ export default function Login() {
 
   useFollowAddressOnRestore();
 
-  const navigateToAppSetUp = usePostSignInNavigation(TWO_STEP_APP_PATH);
   const navigateAfterLogin = usePostSignInNavigation(redirectTarget);
 
   useEffect(() => {
@@ -352,7 +349,7 @@ export default function Login() {
   if (recoveredUser) {
     return (
       <RecoveryCodeUsed
-        onSetUp={() => void navigateToAppSetUp(recoveredUser)}
+        user={recoveredUser}
         onLater={() => void navigateAfterLogin(recoveredUser)}
       />
     );
@@ -478,15 +475,9 @@ export default function Login() {
         refusalText={passwordLoginRefusal}
         onSignedIn={async (session, method) => {
           completeLogin(session);
-          if (
-            method === "recovery_code" &&
-            secondFactor?.enrollment &&
-            !session.user.password_change_required
-          ) {
-            setRecoveredUser(session.user);
-            return;
-          }
-          await navigateAfterLogin(session.user);
+          const offerApp = method === "recovery_code" && secondFactor?.enrollment;
+          if (offerApp && !session.user.password_change_required) setRecoveredUser(session.user);
+          else await navigateAfterLogin(session.user);
         }}
         onLeave={(reason) => {
           setCodeStep(null);
