@@ -317,6 +317,41 @@ func TestClaimDueSkipsItemsWithEveryProviderOff(t *testing.T) {
 	}
 }
 
+// enabledCheckFunc answers a chain read's installation check.
+type enabledCheckFunc func()
+
+func (f enabledCheckFunc) IsInstallationEnabled(context.Context, int) (bool, error) {
+	f()
+	return true, nil
+}
+
+// A chain read that began before an admin switched every provider off must not
+// put the old chain back: a Complete Refresh would clear a match it can't
+// replace.
+func TestChainReadDuringInvalidationIsNotCached(t *testing.T) {
+	f := newProvidersOffFixture(t)
+	library := f.library(t, true, "movie")
+	h := newTestHarness()
+	h.service.chainRepo = NewChainRepository(f.pool)
+	h.service.chainCache = map[string]chainCacheEntry{}
+	h.service.chainCacheTTL = time.Hour
+	h.service.enabledChecker = enabledCheckFunc(func() {
+		if _, err := f.pool.Exec(t.Context(), `UPDATE library_provider_chains SET enabled = false WHERE media_folder_id = $1`, library); err != nil {
+			t.Error(err)
+		}
+		h.service.InvalidateChainCache()
+	})
+	for _, want := range []int{1, 0} {
+		chain, err := h.service.resolveChainCached(t.Context(), library, "movie")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(chain) != want {
+			t.Fatalf("chain has %d providers, want %d", len(chain), want)
+		}
+	}
+}
+
 // Refreshing an item by hand with every provider off finds nothing, which is
 // not a failure to count or retry. A provider that ran and found nothing is, at
 // any level the refresh asks, or each page view would ask it again.

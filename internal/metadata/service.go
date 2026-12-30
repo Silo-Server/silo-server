@@ -666,6 +666,7 @@ type MetadataService struct {
 	// redundant DB queries per batch.
 	chainCacheMu    sync.RWMutex
 	chainCache      map[string]chainCacheEntry
+	chainCacheGen   uint64 // InvalidateChainCache calls so far
 	chainCacheTTL   time.Duration
 	staticProviders []Provider
 }
@@ -861,6 +862,7 @@ func (s *MetadataService) resolveChainCached(ctx context.Context, folderID int, 
 		s.chainCacheMu.RUnlock()
 		return entry.providers, nil
 	}
+	generation := s.chainCacheGen
 	s.chainCacheMu.RUnlock()
 
 	providers, err := ResolveChainWithChecker(ctx, folderID, contentLevel, s.chainRepo, s.pluginResolver, s.enabledChecker)
@@ -869,9 +871,12 @@ func (s *MetadataService) resolveChainCached(ctx context.Context, folderID int, 
 	}
 
 	s.chainCacheMu.Lock()
-	s.chainCache[key] = chainCacheEntry{
-		providers: providers,
-		expiresAt: time.Now().Add(s.chainCacheTTL),
+	// A chain read before an invalidation may be the one it dropped.
+	if s.chainCacheGen == generation {
+		s.chainCache[key] = chainCacheEntry{
+			providers: providers,
+			expiresAt: time.Now().Add(s.chainCacheTTL),
+		}
 	}
 	s.chainCacheMu.Unlock()
 
@@ -883,6 +888,7 @@ func (s *MetadataService) resolveChainCached(ctx context.Context, folderID int, 
 func (s *MetadataService) InvalidateChainCache() {
 	s.chainCacheMu.Lock()
 	s.chainCache = make(map[string]chainCacheEntry)
+	s.chainCacheGen++
 	s.chainCacheMu.Unlock()
 }
 
