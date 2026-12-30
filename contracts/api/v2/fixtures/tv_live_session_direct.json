@@ -9,6 +9,7 @@
   "delivery": "direct",
   "stream_url": "/api/v2/tv/live/s/grant-session-7/stream.ts",
   "timeshift_window_seconds": 1800,
+  "quick_start": false,
   "inventory": {
     "captions": []
   },

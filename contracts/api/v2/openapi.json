@@ -13282,6 +13282,13 @@
             },
             "type": "array"
           },
+          "host_gpus": {
+            "description": "Intel, NVIDIA and AMD graphics cards in the machine that answered, including any it cannot use; empty when none was found or the PCI bus is hidden",
+            "items": {
+              "$ref": "#/components/schemas/HostGPU"
+            },
+            "type": "array"
+          },
           "intel_detected": {
             "type": "boolean"
           },
@@ -56273,6 +56280,26 @@
         ],
         "type": "object"
       },
+      "HostGPU": {
+        "additionalProperties": false,
+        "properties": {
+          "access": {
+            "type": "string"
+          },
+          "pci_address": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "vendor",
+          "pci_address",
+          "access"
+        ],
+        "type": "object"
+      },
       "ImageCapabilities": {
         "additionalProperties": false,
         "properties": {
@@ -57680,6 +57707,13 @@
           },
           "realtime_monitoring": {
             "description": "This build supports real-time library monitoring and its status read",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "realtime_monitoring_check": {
+            "description": "This build supports checkRealtimeMonitoringFolder (GET /api/v2/libraries/realtime-monitoring/check)",
             "examples": [
               true
             ],
@@ -71405,6 +71439,54 @@
         ],
         "type": "object"
       },
+      "RealtimeMonitoringCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "description": "Something changed directly in the folder while the request waited",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
+          "filesystem": {
+            "description": "The filesystem's name when monitoring treats it specially, such as NFS or FUSE; empty otherwise",
+            "examples": [
+              ""
+            ],
+            "type": "string"
+          },
+          "outside_changes_missed": {
+            "description": "The filesystem can hide changes made outside this mount, so only a reported change shows that monitoring works",
+            "examples": [
+              false
+            ],
+            "type": "boolean"
+          },
+          "state": {
+            "description": "What monitoring this folder would report; monitoring means the kernel accepted a watch on it. Folders below it are not visited",
+            "enum": [
+              "monitoring",
+              "unsupported_filesystem",
+              "unsupported_platform",
+              "limit_reached",
+              "root_unavailable",
+              "error"
+            ],
+            "examples": [
+              "monitoring"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "filesystem",
+          "outside_changes_missed",
+          "changed"
+        ],
+        "type": "object"
+      },
       "RecipeCandidate": {
         "additionalProperties": false,
         "properties": {
@@ -77339,9 +77421,9 @@
             "type": "string"
           },
           "server_version": {
-            "description": "Server build identity (short revision, +dirty when built from a modified tree, or \"unavailable\"). Diagnostic only: never feature-detect on it.",
+            "description": "Server build identity: the release version for a release build (for example 0.24.0, 1.0.0-beta.1 or 1.0.0-rc.1), otherwise the short revision; +dirty when built from a modified tree, or \"unavailable\". Diagnostic only: never feature-detect on it.",
             "examples": [
-              "1.0.0-dev"
+              "1.0.0-rc.1"
             ],
             "type": "string"
           }
@@ -77708,6 +77790,10 @@
             "description": "Whether startTVLiveSession gives a live channel's HEVC video as it came to a player that declares hevc in client_capabilities.video_codecs, and takes client_capabilities.dynamic_ranges. A client declares neither when this is false, or absent as on a server older than it. It does not say that a channel is HEVC. False when live is not in supported_modes",
             "type": "boolean"
           },
+          "live_quick_start": {
+            "description": "Whether startTVLiveSession accepts client_capabilities.quick_start and getTVLiveSession accepts wait_seconds. Send neither when this is false or absent: a server without this capability refuses them with 422 validation_failed. False when live is not in supported_modes",
+            "type": "boolean"
+          },
           "live_stall_reports": {
             "description": "Whether heartbeatTVLiveSession takes stall_count and stalled_ms. A client sends neither when this is false, or absent as on a server older than it, which refuses them. False when live is not in supported_modes",
             "type": "boolean"
@@ -77952,6 +78038,10 @@
             "maximum": 7680,
             "minimum": 0,
             "type": "integer"
+          },
+          "quick_start": {
+            "description": "Declare true when the player supports low-latency HLS parts (EXT-X-PART) and blocking playlist reloads (CAN-BLOCK-RELOAD). The session becomes ready on the first part instead of waiting for whole segments, so the player starts with little buffered and must hold the first picture briefly or play slightly slower until it builds buffer. Passed-on HEVC channels, channels packaged on another node, and sessions with a delay from live or extra buffer serve whole segments only, with quick_start false on the session. direct comes first when both are declared: a session whose delivery is direct has quick_start false too. A server without the live_quick_start capability refuses this field with 422 validation_failed",
+            "type": "boolean"
           },
           "video_codecs": {
             "description": "Video the player also decodes. Declare hevc only when this player, on this device, plays HEVC Main and Main 10 in HLS with fragmented MP4 segments (hvc1), and only to a server whose TV capability says live_hevc. dynamic_ranges says whether HDR is among it",
@@ -78837,7 +78927,7 @@
             "$ref": "#/components/schemas/TVLiveInventory"
           },
           "live_offset_seconds": {
-            "description": "How many seconds behind live to start: the number the playlist gives in EXT-X-START, on a source that sends unevenly and for a viewer who asked for extra buffer (the tv.live_buffer_seconds setting, which the server applies when a session starts). Only for a player that sets its own start position and so overrides the playlist; every other player follows the playlist and ignores this. Read it once state is ready, before loading the playlist. Absent for a source that sends evenly and no extra buffer",
+            "description": "How many seconds behind live to start: the number the playlist gives in EXT-X-START, rounded up to whole seconds, on a source that sends unevenly and for a viewer who asked for extra buffer (the tv.live_buffer_seconds setting, which the server applies when a session starts). Only for a player that sets its own start position and so overrides the playlist; every other player follows the playlist and ignores this. Read it once state is ready, before loading the playlist. Absent when the source sends evenly with no extra buffer, except for a quick_start session joining in a channel's first seconds, which may start back at the channel's first keyframe",
             "format": "int64",
             "minimum": 1,
             "type": "integer"
@@ -78856,6 +78946,10 @@
           "playback": {
             "$ref": "#/components/schemas/TVLiveSessionPlayback",
             "description": "What the server does with the channel's stream and why, and how it has run for this session: for the player's playback information. Absent until the channel has a rendition. For display; a client decides nothing from it"
+          },
+          "quick_start": {
+            "description": "Whether this session serves low-latency HLS playlists in parts as requested by client_capabilities.quick_start: the first segment is short, subsequent segments are listed in parts as they are written, and playlist requests can be held (RFC 8216bis, 6.2.5.2). False when quick_start was not requested or the session serves whole segments only",
+            "type": "boolean"
           },
           "refusal": {
             "$ref": "#/components/schemas/TVLiveSessionRefusal",
@@ -268035,6 +268129,177 @@
         "x-silo-service-backed": true
       }
     },
+    "/api/v2/libraries/realtime-monitoring/check": {
+      "get": {
+        "operationId": "checkRealtimeMonitoringFolder",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Absolute folder path on the server",
+            "explode": false,
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "description": "Absolute folder path on the server",
+              "examples": [
+                "/mnt/media/movies"
+              ],
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "How long to wait for a change directly in the folder; 0 answers at once",
+            "explode": false,
+            "in": "query",
+            "name": "wait_seconds",
+            "schema": {
+              "default": 0,
+              "description": "How long to wait for a change directly in the folder; 0 answers at once",
+              "format": "int64",
+              "maximum": 25,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RealtimeMonitoringCheck"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Report whether the server answering can watch a folder, before a library uses it. With wait_seconds, the response is held until something changes directly in the folder or the time is up; only a change it reports proves that changes reach the server.",
+        "tags": [
+          "libraries"
+        ],
+        "x-silo-class": "acting_admin"
+      }
+    },
     "/api/v2/libraries/reorder": {
       "post": {
         "operationId": "reorderLibraries",
@@ -327268,6 +327533,24 @@
               "minimum": 1,
               "type": "integer"
             }
+          },
+          {
+            "description": "Hold the response until the playlist includes this media sequence number, for at most a few seconds. Used with playlists that declare CAN-BLOCK-RELOAD (RFC 8216bis, 6.2.5.2).",
+            "in": "query",
+            "name": "_HLS_msn",
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Used with _HLS_msn: hold the response until the playlist includes this part of that segment, numbered from 0.",
+            "in": "query",
+            "name": "_HLS_part",
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -327375,6 +327658,24 @@
             "name": "behind",
             "schema": {
               "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Hold the response until the playlist includes this media sequence number, for at most a few seconds. Used with playlists that declare CAN-BLOCK-RELOAD (RFC 8216bis, 6.2.5.2).",
+            "in": "query",
+            "name": "_HLS_msn",
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Used with _HLS_msn: hold the response until the playlist includes this part of that segment, numbered from 0.",
+            "in": "query",
+            "name": "_HLS_part",
+            "schema": {
+              "minimum": 0,
               "type": "integer"
             }
           }
@@ -329197,6 +329498,19 @@
               "description": "A live session's id",
               "maxLength": 128,
               "type": "string"
+            }
+          },
+          {
+            "description": "While the session is starting, hold the response for at most this many seconds until the session is ready or ended, instead of polling every second. Absent or 0 returns immediately. Send only when TV capabilities report live_quick_start; a server without it refuses this parameter with 422 validation_failed",
+            "explode": false,
+            "in": "query",
+            "name": "wait_seconds",
+            "schema": {
+              "description": "While the session is starting, hold the response for at most this many seconds until the session is ready or ended, instead of polling every second. Absent or 0 returns immediately. Send only when TV capabilities report live_quick_start; a server without it refuses this parameter with 422 validation_failed",
+              "format": "int64",
+              "maximum": 10,
+              "minimum": 0,
+              "type": "integer"
             }
           }
         ],
@@ -352806,6 +353120,12 @@
             },
             "type": "array"
           },
+          "host_gpus": {
+            "items": {
+              "$ref": "#/x-silo-worker-protocols/schemas/playback_HostGPU"
+            },
+            "type": "array"
+          },
           "intel_detected": {
             "type": "boolean"
           },
@@ -352865,6 +353185,26 @@
           "render_device_details",
           "intel_detected",
           "source"
+        ],
+        "type": "object"
+      },
+      "playback_HostGPU": {
+        "additionalProperties": false,
+        "properties": {
+          "access": {
+            "type": "string"
+          },
+          "pci_address": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "vendor",
+          "pci_address",
+          "access"
         ],
         "type": "object"
       },

@@ -2,13 +2,41 @@ package jellycompat
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/sections"
+	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
+
+func TestResumeMovieAfterNewerEpisodeDB(t *testing.T) {
+	f := newLatestParityFixture(t, 1, 1, 2)
+	f.handler.sectionsFetcher = sections.NewFetcher(f.pool)
+	f.handler.sectionsFetcher.StoreProvider = pgstore.NewPostgresProvider(f.pool)
+
+	second := f.series[0] + "-e2"
+	if err := f.store.SetProgressAt(t.Context(), f.session.ProfileID, second, 300, 2700, false, f.seededAt.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/UserItems/Resume?Limit=1&IncludeItemTypes=Movie", nil)
+	rec := httptest.NewRecorder()
+	f.handler.HandleResume(rec, req.WithContext(context.WithValue(req.Context(), compatSessionKey, f.session)))
+	var page queryResultDTO
+	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 1 || page.Items[0].ID != f.handler.codec.EncodeStringID(EncodedIDItem, f.movies[0]) {
+		t.Fatalf("expected one resume point for the movie, got %s", rec.Body)
+	}
+}
 
 // resumeFilteringUserData serves a fixed in-progress list and hides a chosen
 // set of media item IDs from FilterResumeProgress, recording how often the

@@ -13417,6 +13417,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/libraries/realtime-monitoring/check": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Report whether the server answering can watch a folder, before a library uses it. With wait_seconds, the response is held until something changes directly in the folder or the time is up; only a change it reports proves that changes reach the server. */
+    get: operations["checkRealtimeMonitoringFolder"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/libraries/reorder": {
     parameters: {
       query?: never;
@@ -24068,6 +24085,8 @@ export interface components {
       boot_id?: string;
       capability_hash?: string;
       detected_backends?: components["schemas"]["DetectedBackend"][];
+      /** @description Intel, NVIDIA and AMD graphics cards in the machine that answered, including any it cannot use; empty when none was found or the PCI bus is hidden */
+      host_gpus?: components["schemas"]["HostGPU"][];
       intel_detected: boolean;
       /** @description Configured address of the node that answered, with credentials removed, or [invalid URL] when it does not parse; not validated as a URI */
       node_url?: string;
@@ -41964,6 +41983,11 @@ export interface components {
       /** @description Empty, never null */
       sections: components["schemas"]["SectionLayoutEntry"][];
     };
+    HostGPU: {
+      access: string;
+      pci_address: string;
+      vendor: string;
+    };
     ImageCapabilities: {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
@@ -42541,6 +42565,11 @@ export interface components {
        * @example true
        */
       realtime_monitoring: boolean;
+      /**
+       * @description This build supports checkRealtimeMonitoringFolder (GET /api/v2/libraries/realtime-monitoring/check)
+       * @example true
+       */
+      realtime_monitoring_check?: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       /**
@@ -48437,6 +48466,35 @@ export interface components {
        */
       updated_at: string;
     };
+    RealtimeMonitoringCheck: {
+      /**
+       * @description Something changed directly in the folder while the request waited
+       * @example false
+       */
+      changed: boolean;
+      /**
+       * @description The filesystem's name when monitoring treats it specially, such as NFS or FUSE; empty otherwise
+       * @example
+       */
+      filesystem: string;
+      /**
+       * @description The filesystem can hide changes made outside this mount, so only a reported change shows that monitoring works
+       * @example false
+       */
+      outside_changes_missed: boolean;
+      /**
+       * @description What monitoring this folder would report; monitoring means the kernel accepted a watch on it. Folders below it are not visited
+       * @example monitoring
+       * @enum {string}
+       */
+      state:
+        | "monitoring"
+        | "unsupported_filesystem"
+        | "unsupported_platform"
+        | "limit_reached"
+        | "root_unavailable"
+        | "error";
+    };
     RecipeCandidate: {
       /** @example Action */
       display_name: string;
@@ -50984,8 +51042,8 @@ export interface components {
        */
       request_origin?: string;
       /**
-       * @description Server build identity (short revision, +dirty when built from a modified tree, or "unavailable"). Diagnostic only: never feature-detect on it.
-       * @example 1.0.0-dev
+       * @description Server build identity: the release version for a release build (for example 0.24.0, 1.0.0-beta.1 or 1.0.0-rc.1), otherwise the short revision; +dirty when built from a modified tree, or "unavailable". Diagnostic only: never feature-detect on it.
+       * @example 1.0.0-rc.1
        */
       server_version: string;
     };
@@ -51422,6 +51480,8 @@ export interface components {
       live_direct?: boolean;
       /** @description Whether startTVLiveSession gives a live channel's HEVC video as it came to a player that declares hevc in client_capabilities.video_codecs, and takes client_capabilities.dynamic_ranges. A client declares neither when this is false, or absent as on a server older than it. It does not say that a channel is HEVC. False when live is not in supported_modes */
       live_hevc: boolean;
+      /** @description Whether startTVLiveSession accepts client_capabilities.quick_start and getTVLiveSession accepts wait_seconds. Send neither when this is false or absent: a server without this capability refuses them with 422 validation_failed. False when live is not in supported_modes */
+      live_quick_start?: boolean;
       /** @description Whether heartbeatTVLiveSession takes stall_count and stalled_ms. A client sends neither when this is false, or absent as on a server older than it, which refuses them. False when live is not in supported_modes */
       live_stall_reports: boolean;
       /** @description Opaque revision of this document */
@@ -51547,6 +51607,8 @@ export interface components {
        * @description Widest video the player takes; 0 or absent for no limit. A wider HEVC channel is converted for it
        */
       max_width?: number;
+      /** @description Declare true when the player supports low-latency HLS parts (EXT-X-PART) and blocking playlist reloads (CAN-BLOCK-RELOAD). The session becomes ready on the first part instead of waiting for whole segments, so the player starts with little buffered and must hold the first picture briefly or play slightly slower until it builds buffer. Passed-on HEVC channels, channels packaged on another node, and sessions with a delay from live or extra buffer serve whole segments only, with quick_start false on the session. direct comes first when both are declared: a session whose delivery is direct has quick_start false too. A server without the live_quick_start capability refuses this field with 422 validation_failed */
+      quick_start?: boolean;
       /** @description Video the player also decodes. Declare hevc only when this player, on this device, plays HEVC Main and Main 10 in HLS with fragmented MP4 segments (hvc1), and only to a server whose TV capability says live_hevc. dynamic_ranges says whether HDR is among it */
       video_codecs?: "hevc"[];
     };
@@ -51958,7 +52020,7 @@ export interface components {
       inventory: components["schemas"]["TVLiveInventory"];
       /**
        * Format: int64
-       * @description How many seconds behind live to start: the number the playlist gives in EXT-X-START, on a source that sends unevenly and for a viewer who asked for extra buffer (the tv.live_buffer_seconds setting, which the server applies when a session starts). Only for a player that sets its own start position and so overrides the playlist; every other player follows the playlist and ignores this. Read it once state is ready, before loading the playlist. Absent for a source that sends evenly and no extra buffer
+       * @description How many seconds behind live to start: the number the playlist gives in EXT-X-START, rounded up to whole seconds, on a source that sends unevenly and for a viewer who asked for extra buffer (the tv.live_buffer_seconds setting, which the server applies when a session starts). Only for a player that sets its own start position and so overrides the playlist; every other player follows the playlist and ignores this. Read it once state is ready, before loading the playlist. Absent when the source sends evenly with no extra buffer, except for a quick_start session joining in a channel's first seconds, which may start back at the channel's first keyframe
        */
       live_offset_seconds?: number;
       /**
@@ -51970,6 +52032,8 @@ export interface components {
       mode: "live";
       /** @description What the server does with the channel's stream and why, and how it has run for this session: for the player's playback information. Absent until the channel has a rendition. For display; a client decides nothing from it */
       playback?: components["schemas"]["TVLiveSessionPlayback"];
+      /** @description Whether this session serves low-latency HLS playlists in parts as requested by client_capabilities.quick_start: the first segment is short, subsequent segments are listed in parts as they are written, and playlist requests can be held (RFC 8216bis, 6.2.5.2). False when quick_start was not requested or the session serves whole segments only */
+      quick_start?: boolean;
       /** @description Present on an ended session whose start was refused after startTVLiveSession answered it as starting: the problem that call would have answered. Handle it as that problem. Absent on a session that ended in any other way */
       refusal?: components["schemas"]["TVLiveSessionRefusal"];
       /**
@@ -174812,6 +174876,117 @@ export interface operations {
       };
     };
   };
+  checkRealtimeMonitoringFolder: {
+    parameters: {
+      query: {
+        /** @description Absolute folder path on the server */
+        path: string;
+        /** @description How long to wait for a change directly in the folder; 0 answers at once */
+        wait_seconds?: number;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RealtimeMonitoringCheck"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   reorderLibraries: {
     parameters: {
       query?: never;
@@ -210420,6 +210595,10 @@ export interface operations {
   getTVLiveMediaPlaylist: {
     parameters: {
       query?: {
+        /** @description Hold the response until the playlist includes this media sequence number, for at most a few seconds. Used with playlists that declare CAN-BLOCK-RELOAD (RFC 8216bis, 6.2.5.2). */
+        _HLS_msn?: number;
+        /** @description Used with _HLS_msn: hold the response until the playlist includes this part of that segment, numbered from 0. */
+        _HLS_part?: number;
         /** @description The hold-back in seconds that this address keeps to. The master playlist writes it: use the address as it is given. */
         behind?: number;
       };
@@ -210486,6 +210665,10 @@ export interface operations {
   headTVLiveMediaPlaylist: {
     parameters: {
       query?: {
+        /** @description Hold the response until the playlist includes this media sequence number, for at most a few seconds. Used with playlists that declare CAN-BLOCK-RELOAD (RFC 8216bis, 6.2.5.2). */
+        _HLS_msn?: number;
+        /** @description Used with _HLS_msn: hold the response until the playlist includes this part of that segment, numbered from 0. */
+        _HLS_part?: number;
         /** @description The hold-back in seconds that this address keeps to. The master playlist writes it: use the address as it is given. */
         behind?: number;
       };
@@ -211243,7 +211426,10 @@ export interface operations {
   };
   getTVLiveSession: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description While the session is starting, hold the response for at most this many seconds until the session is ready or ended, instead of polling every second. Absent or 0 returns immediately. Send only when TV capabilities report live_quick_start; a server without it refuses this parameter with 422 validation_failed */
+        wait_seconds?: number;
+      };
       header: {
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;
