@@ -766,6 +766,8 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 				MatchedFiles: matched,
 			})
 		}
+		// This event names the refreshed item, not the season or episode that
+		// the refresh was requested for.
 		for _, contentID := range distinctIDs(append([]string{refreshContentID}, moved...)) {
 			_ = e.realtimeHub.PublishCatalogItemChanged(ctx, notifications.MetadataUpdateEvent{
 				LibraryID: req.ScanFolderID,

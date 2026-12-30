@@ -23,9 +23,9 @@ func WithContentMoves(ctx context.Context) (context.Context, *ContentMoves) {
 	return context.WithValue(ctx, contentMovesKey{}, moves), moves
 }
 
-// RecordContentMove tells ctx's collector, if it has one, that the item from
+// recordContentMove tells ctx's collector, if it has one, that the item from
 // now lives under to.
-func RecordContentMove(ctx context.Context, from, to string) {
+func recordContentMove(ctx context.Context, from, to string) {
 	moves, _ := ctx.Value(contentMovesKey{}).(*ContentMoves)
 	if moves == nil || from == "" || to == "" || from == to {
 		return

@@ -3405,7 +3405,7 @@ func (s *MetadataService) mergeAndPersist(
 	// ID before the rest of the write. A later failure reports that ID with
 	// its error, so the caller doesn't act on a row that no longer exists.
 	defer func() {
-		RecordContentMove(ctx, req.ContentID, contentID)
+		recordContentMove(ctx, req.ContentID, contentID)
 		if err != nil && result == nil && req.ContentID != "" && contentID != req.ContentID {
 			result = &ProcessResult{ContentID: contentID}
 		}
