@@ -3482,15 +3482,14 @@ func (r *FileRepository) ListByGroupKey(ctx context.Context, folderID int, group
 
 // mixedFilmSQL holds for a media_files row (mf) of a mixed library that is no
 // episode by its name. It can be a film, or a stray video of the show whose
-// folder it lies in. A group override decides the kind without changing the
-// row's base_type.
-const mixedFilmSQL = `(EXISTS (
+// folder it lies in. A group override can make it part of a series without
+// changing its base_type.
+const mixedFilmSQL = `(lower(trim(mf.base_type)) = 'movie'
+	AND EXISTS (
 		SELECT 1 FROM media_folders folder
 		WHERE folder.id = mf.media_folder_id AND lower(trim(folder.type)) = 'mixed'
-	) AND (` + forcedFilmSQL + ` OR (lower(trim(mf.base_type)) = 'movie'
-		AND NOT EXISTS (` + groupOverrideSQL + ` AND o.forced_type = 'series'))))`
-
-const forcedFilmSQL = `EXISTS (` + groupOverrideSQL + ` AND o.forced_type = 'movie')`
+	)
+	AND NOT EXISTS (` + groupOverrideSQL + ` AND o.forced_type = 'series'))`
 
 const groupOverrideSQL = `
 		SELECT 1 FROM media_group_overrides o
@@ -3499,15 +3498,14 @@ const groupOverrideSQL = `
 		  AND o.content_group_key = mf.content_group_key`
 
 // ownFilmSQL narrows mixedFilmSQL to the films that work on the show in the same
-// folder leaves out: those an admin made films, those already matched as a film
-// without looking like an episode, and those that
+// folder leaves out: those already matched as a film without looking like an
+// episode, and those that
 // naming.InferGroupIdentity recorded with another title or year than the
 // folder's, with a name that is just a title and year, or with a TMDB or IMDb ID
 // that is not the folder's.
-const ownFilmSQL = `(` + mixedFilmSQL + ` AND (` + forcedFilmSQL + ` OR (mf.identity_json->>'has_episode_shape' IS DISTINCT FROM 'true' AND EXISTS (
-		SELECT 1 FROM media_items film
-		WHERE film.content_id = mf.content_id AND film.type = 'movie' AND lower(trim(film.status)) = 'matched'
-	)) OR ` + namedFilmSQL + `))`
+const ownFilmSQL = `(` + mixedFilmSQL + ` AND ((mf.identity_json->>'has_episode_shape' IS DISTINCT FROM 'true' AND COALESCE((
+		SELECT film.type = 'movie' AND lower(trim(film.status)) = 'matched' FROM media_items film
+		WHERE film.content_id = mf.content_id), false)) OR ` + namedFilmSQL + `))`
 
 const namedFilmSQL = `COALESCE(
 		mf.identity_json->'reasons' ?| ARRAY['unrelated_title', 'unrelated_title_resolved_by_provider_ids']
@@ -3515,7 +3513,7 @@ const namedFilmSQL = `COALESCE(
 			mf.identity_json->>'parent_year' NOT IN ('0', mf.identity_json->>'stem_year')
 			OR mf.identity_json->>'stem_remainder' = ''))
 		OR (mf.content_group_key ~ '\|movie\|anchor\|(tmdb|imdb)-'
-			AND strpos(mf.observed_root_path, substring(mf.content_group_key FROM '(?:tt)?[0-9]+$')) = 0), false)`
+			AND mf.observed_root_path !~* ('(tt|tmdb(id)?[-= ]*)' || substring(mf.content_group_key FROM '[0-9]+$') || '([^0-9]|$)')), false)`
 
 // OnlyLinkMakesFilm reports whether nothing but its link to a film keeps a file
 // of a mixed library from following the show whose folder it lies in.

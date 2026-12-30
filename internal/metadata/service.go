@@ -10273,8 +10273,9 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 			return nil, err
 		}
 		if stray && showID == "" {
-			res.ItemStatus = "skipped"
-			return res, nil
+			// The queue tries again: as part of the show, or as a film once
+			// the folder holds no episode any more.
+			return nil, errors.New("waiting for the show in this folder to be matched")
 		}
 		if stray {
 			if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, showID); linkErr != nil {

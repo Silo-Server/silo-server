@@ -52,6 +52,7 @@ func TestOwnFilmsInShowFolderDB(t *testing.T) {
 		{kind: "mixed", path: "Show/Heat (1995).mkv", want: film},
 		{kind: "mixed", path: "Show (2005)/Show (2005) {tmdb-949} - 1080p.mkv", want: film},
 		{kind: "mixed", path: "Show (2005)/Heat {imdb-tt0113277}.mkv", want: film},
+		{kind: "mixed", path: "Show (2005)/Show (2005) {tmdb-2005} - 1080p.mkv", want: film},
 		{kind: "mixed", path: "Show (2005)/Show (2005) - Matched.mkv", linked: "own-film-matched", want: film},
 
 		{kind: "mixed", path: "Show (2005)/Season 01/Show - S01E01.mkv", want: shows},

@@ -1227,41 +1227,19 @@ func TestStrayVideoNeverBecomesTheFilmOfItsNameDB(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			if !filmFirst {
+				// Still queued, so they are not lost if the show never matches.
+				var waiting int
+				if err := h.pool.QueryRow(t.Context(), `SELECT COUNT(*) FROM movie_match_queue WHERE media_folder_id = $1`, folder.ID).Scan(&waiting); err != nil || waiting != 2 {
+					t.Errorf("%d files wait for the show, %v; want 2", waiting, err)
+				}
+			}
 			h.addAndMatch(t, folder, root)
 			h.expectOwners(t, folder.ID, "after the scans", want)
 			h.completeRefresh(t, show)
 			h.expectOwners(t, folder.ID, "after a complete refresh of the show", want)
 		})
 	}
-}
-
-// An admin can make a film of a file that reads as an episode, by its group or
-// with Identify. The show's next episode and either Complete Refresh leave it.
-func TestForcedFilmStaysOutOfShowDB(t *testing.T) {
-	h, folder, root, id := sharedTitle(t, "Another Film", 2001)
-	ctx := t.Context()
-	dir := filepath.Join(root, "Shared Show (2020)")
-	name := "Another Film (2001) {tmdb-" + id + "}.mkv"
-	show, film := "series-tvdb-"+id, "movie-tmdb-"+id
-	h.addAndMatch(t, folder, root, filepath.Join(dir, "Season 01", "Shared Show - S01E01.mkv"), filepath.Join(dir, "Specials", name))
-	if _, err := h.pool.Exec(ctx, `INSERT INTO media_group_overrides (media_folder_id, group_key_version, content_group_key, forced_type, forced_tmdb_id)
-		SELECT media_folder_id, group_key_version, content_group_key, 'movie', $2 FROM media_files WHERE media_folder_id = $1 AND file_path LIKE '%/Specials/%'`, folder.ID, id); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := h.pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status, tmdb_id, genres) VALUES ($1, 'movie', 'Another Film', 'matched', $2, '{}')`, film, id); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := h.pool.Exec(ctx, `WITH linked AS (UPDATE media_files SET content_id = $2, episode_id = NULL WHERE media_folder_id = $1 AND file_path LIKE '%/Specials/%')
-		INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($2, $1)`, folder.ID, film); err != nil {
-		t.Fatal(err)
-	}
-	want := map[string]string{"Shared Show - S01E01.mkv": show, "Shared Show - S01E02.mkv": show, name: film}
-	h.addAndMatch(t, folder, root, filepath.Join(dir, "Season 01", "Shared Show - S01E02.mkv"))
-	h.expectOwners(t, folder.ID, "after the next episode", want)
-	h.completeRefresh(t, show)
-	h.expectOwners(t, folder.ID, "after a complete refresh of the show", want)
-	h.completeRefresh(t, film)
-	h.expectOwners(t, folder.ID, "after a complete refresh of the film", want)
 }
 
 // An Identify can leave a film on the content ID of another one. When that
