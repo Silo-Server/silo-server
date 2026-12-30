@@ -29,6 +29,24 @@ the top level or inside the SDK's `metadata` envelope; the top level wins.
   provider into the bulk enrichment pass below. Values above 200 are capped at
   200; anything that is not a positive integer opts out.
 
+Nothing in the manifest says which ID a provider uses when an item carries
+several, so the host calls each provider in chain order, with every ID the
+providers ahead of it found. The MDBList plugin is the one exception: it uses
+the TMDB ID whenever there is one. During a new movie match (not a refresh),
+if the movie has no other known ID, the host calls MDBList as soon as TMDB's
+search returns a TMDB ID, while TMDB is still fetching details. The host waits
+for that search because TMDB could reject an unconfirmed ID after an early
+lookup has spent a request from MDBList's daily quota. When the movie also has
+a TVDB or IMDb ID, the host calls MDBList in chain order: if TMDB rejected the
+TMDB ID, the match would go on with the other ID and need a second lookup.
+
+When a movie's only known ID is a TMDB ID from the file name or an NFO, the
+host calls MDBList alongside TMDB's search instead. If TMDB rejects that ID,
+the lookup is wasted, and the host makes a second lookup when it retries the
+movie by name. Combining concurrent lookups into shared requests saves far more
+requests than rejected IDs cost. If an NFO replaced an ID in the file name, the
+host waits for TMDB's search.
+
 ## Error contract for bulk providers
 
 Declaring `bulk_lookup_limit` also promises this: a provider returns an item

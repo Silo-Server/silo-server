@@ -29,8 +29,11 @@ type MovieMatchQueueRepository struct {
 
 func NewMovieMatchQueueRepository(pool *pgxpool.Pool, fileRepo *scannerrepo.FileRepository) *MovieMatchQueueRepository {
 	return &MovieMatchQueueRepository{
-		matchQueue: matchQueue{pool: pool, table: "movie_match_queue", revision: movieMatcherRevision},
-		fileRepo:   fileRepo,
+		matchQueue: matchQueue{
+			pool: pool, table: "movie_match_queue", key: "media_file_id", keyType: "integer",
+			filesSQL: `mf.id = q.media_file_id`, revision: movieMatcherRevision,
+		},
+		fileRepo: fileRepo,
 	}
 }
 
@@ -237,6 +240,10 @@ func (r *MovieMatchQueueRepository) ClaimByFolderAndPathPrefix(
 		folderID, pathPrefix, pathscope.PrefixLike(pathPrefix), nullTime(attemptBefore))
 }
 
+func (r *MovieMatchQueueRepository) waitingInScope(ctx context.Context, folderID int, pathPrefix string) ([]waitingMatch, error) {
+	return r.waiting(ctx, folderID, `(mf.file_path = $2 OR mf.file_path LIKE $3 ESCAPE '\')`, pathPrefix)
+}
+
 // claim leases the next limit due rows that also satisfy scope, a condition on
 // q and mf whose placeholders are numbered from $1 to match scopeArgs.
 func (r *MovieMatchQueueRepository) claim(ctx context.Context, limit int, scope string, scopeArgs ...any) ([]models.MovieMatchJob, error) {
@@ -378,11 +385,7 @@ func (r *MovieMatchQueueRepository) UpdateError(ctx context.Context, mediaFileID
 }
 
 func (r *MovieMatchQueueRepository) UpdateFailure(ctx context.Context, mediaFileID int, leaseToken string, failure MatchFailure) error {
-	var extra map[string]any
-	if normalizeMatchFailureKind(failure.Kind) == MatchOutcomeCandidateRejected && failure.Decision != nil {
-		extra = map[string]any{"local_digest": failure.Decision.localMovieDigest}
-	}
-	args, err := matchFailureArgs(failure, movieQueueRetryDelay, leaseToken, extra)
+	args, err := matchFailureArgs(failure, movieQueueRetryDelay, leaseToken)
 	if err != nil {
 		return err
 	}

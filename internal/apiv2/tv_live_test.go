@@ -57,7 +57,7 @@ func (f *fakeTVLive) StartTVLiveSession(ctx context.Context, scope access.Scope,
 	return f.Start(ctx, req)
 }
 
-func (f *fakeTVLive) TVLiveSession(ctx context.Context, scope access.Scope, id string) (livetv.Session, error) {
+func (f *fakeTVLive) TVLiveSession(ctx context.Context, scope access.Scope, id string, _ time.Duration) (livetv.Session, error) {
 	return f.Get(ctx, f.viewer(scope), id)
 }
 
@@ -172,10 +172,38 @@ func TestALiveStartTakesDynamicRangesItDoesNotKnow(t *testing.T) {
 	}
 }
 
-// askedTVLive keeps the last start it was asked for.
+// A player that begins on little says so when it starts, and asks to be answered
+// once the channel is ready.
+func TestAQuickStartReachesTheSessions(t *testing.T) {
+	live := &askedTVLive{fakeTVLive: newFakeTVLive(1, "ch-a")}
+	h := tvLiveHandler(t, live)
+	body := strings.Replace(liveStartBody("try-1", ""), `"client_capabilities":{}`, `"client_capabilities":{"quick_start":true}`, 1)
+	rec := do(t, h, http.MethodPost, Prefix+"/tv/channels/ch-a/session", body, tvTestViewer)
+	if rec.Code != http.StatusCreated || !live.asked.Capabilities.QuickStart {
+		t.Fatalf("start = %d %s, asked %+v", rec.Code, rec.Body.String(), live.asked.Capabilities)
+	}
+	var session TVLiveSession
+	decodeBody(t, rec.Body, &session)
+	path := Prefix + "/tv/sessions/" + string(session.ID)
+	for query, want := range map[string]time.Duration{"": 0, "?wait_seconds=10": 10 * time.Second} {
+		if rec := do(t, h, http.MethodGet, path+query, "", tvTestViewer); rec.Code != http.StatusOK || live.waited != want {
+			t.Errorf("a read with %q = %d, held for %v; want %v", query, rec.Code, live.waited, want)
+		}
+	}
+	requireProblem(t, do(t, h, http.MethodGet, path+"?wait_seconds=11", "", tvTestViewer), TypeValidationFailed)
+}
+
+// askedTVLive keeps the last start it was asked for, and how long the last read
+// was to be held.
 type askedTVLive struct {
 	*fakeTVLive
-	asked livetv.StartRequest
+	asked  livetv.StartRequest
+	waited time.Duration
+}
+
+func (f *askedTVLive) TVLiveSession(ctx context.Context, scope access.Scope, id string, wait time.Duration) (livetv.Session, error) {
+	f.waited = wait
+	return f.fakeTVLive.TVLiveSession(ctx, scope, id, wait)
 }
 
 func (f *askedTVLive) StartTVLiveSession(ctx context.Context, scope access.Scope, req livetv.StartRequest) (livetv.Session, error) {
@@ -1139,7 +1167,7 @@ type oneTVLive struct {
 	session livetv.Session
 }
 
-func (f oneTVLive) TVLiveSession(context.Context, access.Scope, string) (livetv.Session, error) {
+func (f oneTVLive) TVLiveSession(context.Context, access.Scope, string, time.Duration) (livetv.Session, error) {
 	return f.session, nil
 }
 

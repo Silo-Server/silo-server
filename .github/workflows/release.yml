@@ -335,7 +335,7 @@ jobs:
           if [[ -n "$NOTES_TAG" ]]; then
             if ! python3 scripts/release/release_notes.py compose --version "$VERSION" \
               --image "ghcr.io/${GITHUB_REPOSITORY,,}" --generated "$RUNNER_TEMP/generated.md" \
-              --summary "$RUNNER_TEMP/summary.md" --usage "$RUNNER_TEMP/usage.txt" > "$RUNNER_TEMP/notes.md"; then
+              --summary "$RUNNER_TEMP/summary.md" > "$RUNNER_TEMP/notes.md"; then
               echo "::warning::Couldn't lay out the notes (see above), so the release has GitHub's plain list."
               {
                 echo "Docker image: ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION"

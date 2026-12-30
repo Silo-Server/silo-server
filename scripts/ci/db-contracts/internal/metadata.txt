@@ -14,6 +14,12 @@
 ./internal/metadata TestEpisodeRefreshQueuesSeasonForNewEpisodesDB
 # A refresh downloads unchanged artwork again after the 30-day cleanup.
 ./internal/metadata TestImageCacheRefreshAfterCleanupDB
+# Titles waiting in a library without its own providers stay unmatched after a
+# plugin that knows them is installed or updated.
+./internal/metadata TestMatchQueueFingerprintFollowsFallbackProvidersDB
+# A manual refresh during a storage outage runs until storage is back, and blocks
+# the server's other admin jobs.
+./internal/metadata TestManualRefreshTriesWaitingArtworkOnceDB
 # Two passes matching one new show at once leave an empty copy that holds its
 # episodes' provider IDs, so the real show keeps titles like "Episode 1".
 ./internal/metadata TestRebindDeletesSourceMatchedMeanwhileDB
@@ -29,6 +35,12 @@
 # A library in a language the provider has no description in shows English ones
 # that AI translation never picks up.
 ./internal/metadata TestFallbackDescriptionIsTranslatedDB
+# Every scan searches the providers again for each title they don't know, or a
+# corrected title is not tried again until a week later.
+./internal/metadata TestScanSkipsWaitingTitlesDB
+# A title that its queue's search misses, such as while another provider is down,
+# is left unmatched for a week.
+./internal/metadata TestQueuedMatchFindsTitleDB
 # The refresh task refreshes a show in DVD or custom order again on every run,
 # for good.
 ./internal/metadata TestScheduledSeasonRefreshOfReorderedSeriesSettlesDB

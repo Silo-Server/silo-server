@@ -39,12 +39,14 @@ def response(text, stop="end_turn"):
 
 class ReleaseNotesTest(unittest.TestCase):
     def test_sorts_by_title_and_lists_every_pull_request_once(self):
-        body = notes.compose("0.25.0", "ghcr.io/x/y", GENERATED, "- **Subtitles:** They stay on.", "m, $0.30")
+        body = notes.compose("0.25.0", "ghcr.io/x/y", GENERATED, "- **Subtitles:** They stay on.")
         order = ["`ghcr.io/x/y:0.25.0`", "## Before you upgrade", "/pull/3", "## What's new", "They stay on",
                  "### Features", "### Fixes", "/pull/2", "### Performance", "/pull/4", "### Other changes", "/pull/1",
-                 "@newcomer", "**Full Changelog**", "<!-- What's new written by m, $0.30 -->"]
+                 "@newcomer", "**Full Changelog**"]
         places = [body.index(text) for text in order]
         self.assertEqual(sorted(places), places)
+        # The notes are public, hidden comments included.
+        self.assertNotIn("<!--", body)
         listed = body.split("## New Contributors")[0]
         self.assertEqual([1, 1, 2, 1], [listed.count(f"/pull/{n}\n") for n in (1, 2, 3, 4)])
 
