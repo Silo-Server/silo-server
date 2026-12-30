@@ -2899,9 +2899,11 @@ func (r *Repo) cachedRowExclusions(ctx context.Context, userID int, profileID st
 		WHERE user_id = $1 AND profile_id = $2
 		  AND leaf_item_id = ANY(ARRAY(SELECT id FROM leaves))
 		UNION
-		SELECT COALESCE(e.series_id, m.media_item_id)
-		FROM marked m LEFT JOIN episodes e ON e.content_id = m.media_item_id
-		WHERE m.media_item_id IN (SELECT id FROM leaves)
+		-- Look up each mark's series alone. As a join, a few hundred marks
+		-- make PostgreSQL read every episode in the catalog.
+		SELECT COALESCE((SELECT e.series_id FROM episodes e WHERE e.content_id = m.media_item_id), m.media_item_id)
+		FROM marked m
+		WHERE m.media_item_id = ANY(ARRAY(SELECT id FROM leaves))
 		UNION
 		SELECT media_item_id FROM user_not_interested
 		WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ANY($3)`
