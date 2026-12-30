@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"maps"
 	"strconv"
-	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -170,35 +169,4 @@ func allFrozenPages(profileID, record string) (map[savedPage][]*PageSection, err
 		out[page] = frozen.Rows
 	}
 	return out, nil
-}
-
-// ProfilesKeepCollection reports whether a freeze or a locked row of any
-// profile may still show the library collection. An account that cannot be read
-// is an error: its rows are unknown.
-func ProfilesKeepCollection(ctx context.Context, users userstore.UserLister, stores userstore.UserStoreProvider, collectionID string) (bool, error) {
-	accounts, err := users.List(ctx)
-	if err != nil {
-		return false, fmt.Errorf("listing accounts for collection use: %w", err)
-	}
-	for _, account := range accounts {
-		overrides, freezes, err := savedSections(ctx, stores, account.ID)
-		if err != nil {
-			return false, fmt.Errorf("reading account %d for collection use: %w", account.ID, err)
-		}
-		// The id anywhere in a record counts: keeping an unused collection is
-		// harmless.
-		for _, record := range freezes {
-			if strings.Contains(record, collectionID) {
-				return true, nil
-			}
-		}
-		for _, page := range overrides {
-			for _, o := range page {
-				if o.Lock != nil && o.Lock.Base != nil && strings.Contains(string(o.Lock.Base.Config), collectionID) {
-					return true, nil
-				}
-			}
-		}
-	}
-	return false, nil
 }

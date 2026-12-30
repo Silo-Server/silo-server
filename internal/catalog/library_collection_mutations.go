@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -162,6 +163,19 @@ func (r *LibraryCollectionRepository) DeleteIfRevision(ctx context.Context, id s
 // artifacts only when deleted is true and err is nil.
 func (r *LibraryCollectionRepository) DeleteSectionManagedIfUnreferenced(ctx context.Context, id string) (deleted bool, err error) {
 	return r.deleteCollection(ctx, id, nil, true)
+}
+
+// ListUnreferencedSectionManaged returns the section-managed collections created
+// before the given time that no server row references, out of ids or, when nil,
+// of all.
+func (r *LibraryCollectionRepository) ListUnreferencedSectionManaged(ctx context.Context, ids []string, before time.Time) ([]string, error) {
+	rows, err := r.pool.Query(ctx, `SELECT lc.id FROM library_collections lc
+		WHERE lc.management_mode = 'section' AND lc.created_at < $1 AND ($2::text[] IS NULL OR lc.id = ANY($2))
+		  AND NOT EXISTS (SELECT 1 FROM page_sections ps WHERE `+SectionConfigReferencesCollection("ps.config", "lc.id")+`)`, before, ids)
+	if err != nil {
+		return nil, fmt.Errorf("listing unreferenced section collections: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 func (r *LibraryCollectionRepository) deleteCollection(ctx context.Context, id string, expected *int64, sectionManagedOnly bool) (bool, error) {

@@ -674,7 +674,7 @@ func TestSectionWritesEndBeforeTheCollectionCleanupDB(t *testing.T) {
 	writes := 0
 	f.handler.StoreProvider = beforeWriteStores{f.handler.StoreProvider, func(ctx context.Context) {
 		writes++
-		if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) >= collectionCleanupDelay {
+		if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) >= sections.CollectionCleanupDelay {
 			t.Errorf("write %d may end after the cleanup", writes)
 		}
 	}}
@@ -710,8 +710,10 @@ func TestTurningUpdatesOffAgainChangesNothingDB(t *testing.T) {
 }
 
 // Deleting a row also deletes the collection the server made for it, unless a
-// profile froze or locked the row and still shows it. That holds for a profile
-// that read the row before it went and stores its pages afterwards, too.
+// profile froze the row and still shows it, or built a row of it. That holds for
+// a profile that read the row before it went and stores its pages afterwards,
+// too. A lock keeps nothing: its row is gone from the page. What was kept goes
+// with the scheduled cleanup once no profile shows it.
 func TestManagedCollectionOutlivesItsFrozenRowDB(t *testing.T) {
 	f := newSectionUpdatesFixture(t)
 	f.handler.UserRepo = auth.NewUserRepository(f.pool)
@@ -727,6 +729,13 @@ func TestManagedCollectionOutlivesItsFrozenRowDB(t *testing.T) {
 		"frozen": {func(*sections.PageSection) { f.toggle(t, false) }, true},
 		"locked": {func(row *sections.PageSection) {
 			f.save(t, 0, []string{row.ID}, SectionOverrideWrite{SectionID: row.ID, Title: "Mine"})
+		}, false},
+		"locked and frozen": {func(row *sections.PageSection) {
+			f.save(t, 0, []string{row.ID}, SectionOverrideWrite{SectionID: row.ID, Title: "Mine"})
+			f.toggle(t, false)
+		}, true},
+		"in a profile's own row": {func(row *sections.PageSection) {
+			f.saveRows(t, "home", "", userstore.SectionOverride{ID: "own", IsUserAdded: true, UserSectionType: "collection", UserTitle: "Own", UserConfig: string(row.Config)})
 		}, true},
 		"being frozen": {func(*sections.PageSection) {
 			pages, err := f.repo.ReadServerPages(t.Context())
@@ -755,8 +764,7 @@ func TestManagedCollectionOutlivesItsFrozenRowDB(t *testing.T) {
 				r.SectionType, r.Config = sections.SectionCollection, json.RawMessage(fmt.Sprintf(`{"library_collection_id":%q}`, collection.ID))
 			})
 			afterwards = func() {}
-			tc.hold(row)
-			defer f.toggle(t, true)
+			tc.hold(f.serverRow(t, row.ID))
 			if err := f.handler.DeleteAdminSection(t.Context(), row.ID); err != nil {
 				t.Fatal(err)
 			}
@@ -766,8 +774,93 @@ func TestManagedCollectionOutlivesItsFrozenRowDB(t *testing.T) {
 			if kept := err == nil; kept != tc.kept || (err != nil && !errors.Is(err, catalog.ErrLibraryCollectionNotFound)) {
 				t.Errorf("collection kept = %v (%v), want %v", kept, err, tc.kept)
 			}
+			f.ageCollection(t, collection.ID)
+			if got := f.leftoverKept(t, collection.ID); got != tc.kept {
+				t.Errorf("the scheduled cleanup kept it = %v, want %v", got, tc.kept)
+			}
+			f.toggle(t, true)
+			f.saveRows(t, "home", "")
+			if f.leftoverKept(t, collection.ID) {
+				t.Error("the scheduled cleanup left a collection no page shows")
+			}
 		})
 	}
+}
+
+// A locked row the administrator pointed at another collection still shows the
+// first one, which then has no server row. The scheduled cleanup takes it when
+// the row goes, and leaves a collection still waiting for its row.
+func TestScheduledCleanupFollowsLockedRowsDB(t *testing.T) {
+	f := newSectionUpdatesFixture(t)
+	f.handler.CollectionRepo = catalog.NewLibraryCollectionRepository(f.pool)
+	create := func(title string) string {
+		collection, err := f.handler.CollectionRepo.Create(t.Context(), catalog.CreateLibraryCollectionInput{
+			LibraryID: f.a, Title: title, CollectionType: "manual", ManagementMode: "section", Visibility: "visible"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return collection.ID
+	}
+	first, second, fresh := create("First"), create("Second"), create("Fresh")
+	f.ageCollection(t, first)
+	f.ageCollection(t, second)
+	row := f.admin(t, "Collection", 1, 0)
+	show := func(id string, enabled bool) {
+		f.edit(t, row, func(r *sections.PageSection) {
+			r.SectionType, r.Enabled, r.Config = sections.SectionCollection, enabled, json.RawMessage(fmt.Sprintf(`{"library_collection_id":%q}`, id))
+		})
+	}
+	show(first, true)
+	f.save(t, 0, []string{row.ID}, SectionOverrideWrite{SectionID: row.ID, Title: "Mine"})
+	show(second, true)
+	if !f.leftoverKept(t, first) {
+		t.Fatal("the collection a locked row shows was deleted")
+	}
+	show(second, false)
+	if !f.leftoverKept(t, first) {
+		t.Fatal("the collection of a locked row that is turned off was deleted")
+	}
+	if err := f.repo.Delete(t.Context(), row.ID); err != nil {
+		t.Fatal(err)
+	}
+	if f.leftoverKept(t, first) || f.leftoverKept(t, second) {
+		t.Error("the collections of the deleted row stayed")
+	}
+	if !f.leftoverKept(t, fresh) {
+		t.Error("a collection still waiting for its row was deleted")
+	}
+}
+
+func (f *sectionUpdatesFixture) serverRow(t *testing.T, id string) *sections.PageSection {
+	t.Helper()
+	row, err := f.repo.GetByID(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return row
+}
+
+func (f *sectionUpdatesFixture) ageCollection(t *testing.T, id string) {
+	t.Helper()
+	if _, err := f.pool.Exec(t.Context(), `UPDATE library_collections SET created_at = now() - interval '2 days' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// leftoverKept runs the scheduled cleanup and reports whether the collection is
+// still there.
+func (f *sectionUpdatesFixture) leftoverKept(t *testing.T, id string) bool {
+	t.Helper()
+	cleaner := &sections.CollectionCleaner{Pages: f.repo, Collections: catalog.NewLibraryCollectionRepository(f.pool),
+		Users: auth.NewUserRepository(f.pool), Stores: f.handler.StoreProvider}
+	if _, err := cleaner.CleanUpLeftovers(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	_, err := cleaner.Collections.GetByID(t.Context(), id)
+	if err != nil && !errors.Is(err, catalog.ErrLibraryCollectionNotFound) {
+		t.Fatal(err)
+	}
+	return err == nil
 }
 
 // A row the administrator limited to a library leaves the profile with that

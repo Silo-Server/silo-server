@@ -61,7 +61,7 @@ type SectionHandler struct {
 		RefreshConfig(context.Context, json.RawMessage)
 	}
 	// later runs collection cleanup in the background, after
-	// collectionCleanupDelay; replaced in tests.
+	// sections.CollectionCleanupDelay; replaced in tests.
 	later func(work func(context.Context))
 }
 
@@ -88,7 +88,7 @@ func NewSectionHandler(repo *sections.Repository, fetcher *sections.Fetcher) *Se
 		if base == nil {
 			base = context.Background()
 		}
-		go runAfter(base, collectionCleanupDelay, work)
+		go runAfter(base, sections.CollectionCleanupDelay, work)
 	}
 	return h
 }
@@ -322,14 +322,9 @@ func validateSectionScope(scope string, libraryID *int) (string, bool) {
 
 // --- Admin CRUD endpoints ---
 
-// collectionCleanupDelay is how long after a row is deleted its collection is
-// checked and deleted. A profile that was freezing its pages or locking the row
-// at that moment read the row before it went and stores it within that time or
-// not at all (sectionWriteLimit).
-const collectionCleanupDelay = 3 * time.Minute
-
 // sectionWriteLimit bounds a profile's write from reading the server's rows to
-// its commit, any wait for the account's lock included.
+// its commit, any wait for the account's lock included. It stays below
+// sections.CollectionCleanupDelay.
 const sectionWriteLimit = time.Minute
 
 const collectionCleanupTimeout = 2 * time.Minute
@@ -349,53 +344,21 @@ func runAfter(ctx context.Context, delay time.Duration, work func(context.Contex
 }
 
 // cleanUpSectionCollection deletes the collection of a row that was just
-// deleted, in the background, if nothing else shows it. A restart in between
-// leaves the collection behind.
+// deleted, in the background, if nothing else shows it. The daily maintenance
+// takes one that a profile still shows then, or that a restart leaves behind.
 func (h *SectionHandler) cleanUpSectionCollection(collectionID string) {
 	if collectionID == "" || h.CollectionRepo == nil {
 		return
 	}
-	h.later(func(ctx context.Context) { h.deleteUnreferencedSectionManagedCollection(ctx, collectionID) })
-}
-
-// deleteUnreferencedSectionManagedCollection deletes a collection the server
-// made for a row once no row shows it: no server row, and no row a profile
-// froze or locked. When that is unknown the collection stays.
-func (h *SectionHandler) deleteUnreferencedSectionManagedCollection(ctx context.Context, collectionID string) {
-	if h.StoreProvider != nil && h.profilesMayNeedCollection(ctx, collectionID) {
-		return
+	cleaner := &sections.CollectionCleaner{Pages: h.repo, Collections: h.CollectionRepo, Stores: h.StoreProvider, Preferences: h.SortPreferenceCleaner}
+	if h.UserRepo != nil {
+		cleaner.Users = h.UserRepo
 	}
-	deleted, err := h.CollectionRepo.DeleteSectionManagedIfUnreferenced(ctx, collectionID)
-	if err != nil {
-		if !errors.Is(err, catalog.ErrLibraryCollectionNotFound) && !errors.Is(err, catalog.ErrLibraryCollectionInUse) {
-			slog.WarnContext(ctx, "failed to delete unreferenced section-managed collection", "component", "api", "collection_id", collectionID, "error", err)
+	h.later(func(ctx context.Context) {
+		if _, err := cleaner.CleanUp(ctx, collectionID); err != nil {
+			slog.WarnContext(ctx, "keeping the collection of a deleted row", "component", "api", "collection_id", collectionID, "error", err)
 		}
-		return
-	}
-	if deleted && h.SortPreferenceCleaner != nil {
-		h.SortPreferenceCleaner.DeleteForCollection(ctx, userstore.CollectionKindLibrary, collectionID)
-	}
-}
-
-// profilesMayNeedCollection reports whether a section-managed collection must
-// stay for a profile. Asking what profiles keep reads every account, so it asks
-// only about a collection the server would delete.
-func (h *SectionHandler) profilesMayNeedCollection(ctx context.Context, collectionID string) bool {
-	if h.UserRepo == nil {
-		return true
-	}
-	collection, err := h.CollectionRepo.GetByID(ctx, collectionID)
-	if errors.Is(err, catalog.ErrLibraryCollectionNotFound) || (err == nil && collection.ManagementMode != collectionManagementModeSection) {
-		return false // nothing to delete
-	}
-	kept := false
-	if err == nil {
-		kept, err = sections.ProfilesKeepCollection(ctx, h.UserRepo, h.StoreProvider, collectionID)
-	}
-	if err != nil {
-		slog.WarnContext(ctx, "keeping a section-managed collection whose use is unknown", "component", "api", "collection_id", collectionID, "error", err)
-	}
-	return kept || err != nil
+	})
 }
 
 // --- Batch section endpoints ---
