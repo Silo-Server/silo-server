@@ -340,6 +340,8 @@ type previewPagePlan struct {
 	// shows, when set, pages a date-added episode page shows first (see
 	// episode_date_added_page.go).
 	shows *episodeShowsPage
+	// episodeFilePage reads the ordered keys before hydrating the episodes.
+	episodeFilePage bool
 	// countAlternatives, when set, are plans that match between them what this
 	// plan matches; countSQL counts their union (see countAlternatives).
 	countAlternatives []previewPagePlan
@@ -492,6 +494,12 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	effectiveScope := e.Scope
 	if effectiveScope == "" {
 		effectiveScope = def.MediaScope
+	}
+
+	if e.cursorPage && isEpisodeCatalogScope(effectiveScope) && len(libraryIDs) == 1 {
+		if plan, ok, err := e.episodeFileCursorPlan(def, access, limit); ok || err != nil {
+			return plan, err
+		}
 	}
 
 	baseRelation := e.BaseRelationSQL
