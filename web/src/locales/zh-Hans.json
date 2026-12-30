@@ -43595,7 +43595,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "搜索并打开管理版块。"
+      "value": "输入名称或问题，打开设置项或页面。"
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -43622,25 +43622,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "没有匹配的管理版块"
+      "value": "没有匹配的设置项或页面"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "你的设置"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "管理版块"
+      "value": "设置项和管理页面"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "搜索管理版块"
+      "value": "搜索设置项和管理页面"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "搜索管理版块……"
+      "value": "搜索设置项或输入问题……"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -43667,7 +43673,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "搜索管理版块"
+      "value": "搜索设置项和管理页面"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -85149,13 +85155,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "搜索管理版块"
+      "value": "搜索设置项和管理页面"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "搜索管理版块（"
+      "value": "搜索设置项和管理页面（"
     },
     {
       "type": 1,
@@ -158817,7 +158823,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "试试类别、功能或设置项名称。"
+      "value": "试试输入设置项名称，或描述你想更改的内容。"
     }
   ],
   "web.settings.interface.addLink": [

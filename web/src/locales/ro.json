@@ -54056,7 +54056,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Căutați și deschideți secțiuni de administrare."
+      "value": "Introduceți un nume sau o întrebare pentru a deschide o setare sau o pagină."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -54105,25 +54105,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Nicio secțiune de administrare corespunzătoare"
+      "value": "Nicio setare sau pagină corespunzătoare"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Setările dvs."
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Secțiuni de administrare"
+      "value": "Setări și pagini de administrare"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Căutați secțiuni de administrare"
+      "value": "Căutați în setări și în paginile de administrare"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Căutați secțiuni de administrare…"
+      "value": "Căutați în setări sau introduceți o întrebare…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -54172,7 +54178,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Căutați secțiuni de administrare"
+      "value": "Căutați în setări și în paginile de administrare"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -100378,13 +100384,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Căutați în secțiunile de administrare"
+      "value": "Căutați în setări și în paginile de administrare"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Căutați în secțiunile de administrare ("
+      "value": "Căutați în setări și în paginile de administrare ("
     },
     {
       "type": 1,
@@ -187743,7 +187749,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Încercați numele unei categorii, al unei funcții sau al unei setări."
+      "value": "Încercați numele unei setări sau descrieți ce doriți să modificați."
     }
   ],
   "web.settings.interface.addLink": [

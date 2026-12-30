@@ -54144,7 +54144,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Pretražite i otvorite odjeljke administracije."
+      "value": "Upišite naziv ili pitanje da biste otvorili postavku ili stranicu."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -54193,25 +54193,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Nema odgovarajućih odjeljaka administracije"
+      "value": "Nema odgovarajućih postavki ni stranica"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Vaše postavke"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Odjeljci administracije"
+      "value": "Postavke i administratorske stranice"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Pretraži odjeljke administracije"
+      "value": "Pretraži postavke i administratorske stranice"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Pretraži odjeljke administracije…"
+      "value": "Pretražite postavke ili upišite pitanje…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -54260,7 +54266,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Pretraži odjeljke administracije"
+      "value": "Pretraži postavke i administratorske stranice"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -100355,13 +100361,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Pretraži administratorske odjeljke"
+      "value": "Pretraži postavke i administratorske stranice"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Pretraži administratorske odjeljke ("
+      "value": "Pretraži postavke i administratorske stranice ("
     },
     {
       "type": 1,
@@ -187658,7 +187664,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Pokušajte s nazivom kategorije, značajke ili postavke."
+      "value": "Pokušajte s nazivom postavke ili opišite što želite promijeniti."
     }
   ],
   "web.settings.interface.addLink": [

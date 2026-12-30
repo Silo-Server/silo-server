@@ -43259,7 +43259,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Cari dan buka bahagian pentadbiran."
+      "value": "Taip nama atau soalan untuk membuka tetapan atau halaman."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -43286,25 +43286,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Tiada bahagian pentadbiran yang sepadan"
+      "value": "Tiada tetapan atau halaman yang sepadan"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Tetapan anda"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Bahagian pentadbiran"
+      "value": "Tetapan dan halaman pentadbiran"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Cari bahagian pentadbiran"
+      "value": "Cari tetapan dan halaman pentadbiran"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Cari bahagian pentadbiran…"
+      "value": "Cari tetapan atau taip soalan…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -43331,7 +43337,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Cari bahagian pentadbiran"
+      "value": "Cari tetapan dan halaman pentadbiran"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -84477,13 +84483,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Cari bahagian pentadbir"
+      "value": "Cari tetapan dan halaman pentadbiran"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Cari bahagian pentadbir ("
+      "value": "Cari tetapan dan halaman pentadbiran ("
     },
     {
       "type": 1,
@@ -157479,7 +157485,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Cuba nama kategori, ciri atau tetapan."
+      "value": "Cuba nama tetapan atau terangkan perkara yang anda mahu ubah."
     }
   ],
   "web.settings.interface.addLink": [

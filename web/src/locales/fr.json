@@ -53904,7 +53904,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Recherchez et ouvrez des sections d’administration."
+      "value": "Saisissez un nom ou une question pour ouvrir un paramètre ou une page."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -53953,25 +53953,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Aucune section d’administration correspondante"
+      "value": "Aucun paramètre ni aucune page correspondants"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Vos paramètres"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Sections d’administration"
+      "value": "Paramètres et pages d’administration"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Rechercher des sections d’administration"
+      "value": "Rechercher dans les paramètres et les pages d’administration"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Rechercher des sections d’administration…"
+      "value": "Rechercher un paramètre ou poser une question…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -54020,7 +54026,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Rechercher des sections d’administration"
+      "value": "Rechercher dans les paramètres et les pages d’administration"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -99882,13 +99888,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Rechercher dans les sections d’administration"
+      "value": "Rechercher dans les paramètres et les pages d’administration"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Rechercher dans les sections d’administration ("
+      "value": "Rechercher dans les paramètres et les pages d’administration ("
     },
     {
       "type": 1,
@@ -186501,7 +186507,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Essayez un nom de catégorie, de fonctionnalité ou de paramètre."
+      "value": "Essayez un nom de paramètre ou décrivez ce que vous voulez modifier."
     }
   ],
   "web.settings.interface.addLink": [

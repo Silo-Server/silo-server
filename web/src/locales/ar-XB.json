@@ -263,6 +263,12 @@
       "value": "\u200F\u202EThe server doesn’t support this feature.\u202C"
     }
   ],
+  "error.challenge_invalid": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThat took too long, or there were too many wrong codes. Sign in again.\u202C"
+    }
+  ],
   "error.client_upgrade_required": [
     {
       "type": 0,
@@ -677,6 +683,12 @@
       "value": "\u200F\u202EToo many requests. Wait a moment and try again.\u202C"
     }
   ],
+  "error.recent_second_factor_required": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENothing was changed. Silo needs a code from your authenticator app first.\u202C"
+    }
+  ],
   "error.recent_sign_in_required": [
     {
       "type": 0,
@@ -693,6 +705,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EThe backup changed since you chose it. Choose it again.\u202C"
+    }
+  ],
+  "error.second_factor_required": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis account uses two-step sign-in. You need a code to continue.\u202C"
     }
   ],
   "error.session_expired": [
@@ -26395,6 +26413,132 @@
       "value": "\u200F\u202EProvider not enabled\u202C"
     }
   ],
+  "web.admin.common.adminUserSignIn.twoStep.off": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETwo-step sign-in is off for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.twoStep.on": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": "\u202E enters a code from an authenticator app after the password.\u202C"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.twoStep.own": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChange yours in your \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202Eaccount settings\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.twoStep.ownerAccount": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe server owner’s two-step sign-in can’t be reset here.\u202C"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.twoStep.ownerOnly": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly the server owner can reset this for another admin.\u202C"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.twoStep.reset": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReset two-step sign-in\u202C"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.twoStep.resetDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFirst make sure it’s really \u202C"
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": "\u202E who is asking. Resetting removes their authenticator app and recovery codes and signs them out everywhere. After that, their password alone signs them in until they set it up again. If this server can send email, they’re told about the reset.\u202C"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.twoStep.resetDone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETwo-step sign-in was reset for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.twoStep.resetFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t reset two-step sign-in.\u202C"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.twoStep.resetHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReset it if they lost both their phone and their recovery codes.\u202C"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.twoStep.resetTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReset two-step sign-in for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": "\u202E?\u202C"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.twoStep.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETwo-step sign-in\u202C"
+    }
+  ],
   "web.admin.common.adminUserSignIn.unlink": [
     {
       "type": 0,
@@ -51496,7 +51640,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "\u200F\u202ESearch and open admin sections.\u202C"
+      "value": "\u200F\u202EType a name or question to open a setting or page.\u202C"
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -51542,25 +51686,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "\u200F\u202ENo matching admin sections\u202C"
+      "value": "\u200F\u202ENo matching settings or pages\u202C"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour settings\u202C"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "\u200F\u202EAdmin sections\u202C"
+      "value": "\u200F\u202ESettings and admin pages\u202C"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "\u200F\u202ESearch admin sections\u202C"
+      "value": "\u200F\u202ESearch settings and admin pages\u202C"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "\u200F\u202ESearch admin sections...\u202C"
+      "value": "\u200F\u202ESearch settings or type a question…\u202C"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -51606,7 +51756,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "\u200F\u202ESearch admin sections\u202C"
+      "value": "\u200F\u202ESearch settings and admin pages\u202C"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -96939,13 +97089,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "\u200F\u202ESearch admin sections\u202C"
+      "value": "\u200F\u202ESearch settings and admin pages\u202C"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "\u200F\u202ESearch admin sections (\u202C"
+      "value": "\u200F\u202ESearch settings and admin pages (\u202C"
     },
     {
       "type": 1,
@@ -126696,6 +126846,136 @@
       "value": "\u200F\u202EOpen with the siloserver.org link instead\u202C"
     }
   ],
+  "web.auth.appSignIn.cancel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECancel and return to the app\u202C"
+    }
+  ],
+  "web.auth.appSignIn.canceled": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe app was not signed in. If it didn’t open, use the button below. You can then close this page.\u202C"
+    }
+  ],
+  "web.auth.appSignIn.continueAs": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EContinue as \u202C"
+    },
+    {
+      "type": 1,
+      "value": "username"
+    }
+  ],
+  "web.auth.appSignIn.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe Silo app is asking to sign in on this server. Only go on if you started this in the app yourself.\u202C"
+    }
+  ],
+  "web.auth.appSignIn.differentAccount": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse a different account\u202C"
+    }
+  ],
+  "web.auth.appSignIn.documentTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESign in to the app\u202C"
+    }
+  ],
+  "web.auth.appSignIn.done": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe app is finishing the sign-in. If it didn’t open, use the button below. You can then close this page.\u202C"
+    }
+  ],
+  "web.auth.appSignIn.doneTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReturn to the app\u202C"
+    }
+  ],
+  "web.auth.appSignIn.ended": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis sign-in has expired or was already used. Go back to the Silo app and start the sign-in there again.\u202C"
+    }
+  ],
+  "web.auth.appSignIn.endedTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStart again in the app\u202C"
+    }
+  ],
+  "web.auth.appSignIn.enterPassword": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis browser’s sign-in can’t be used for the app. Enter your username and password.\u202C"
+    }
+  ],
+  "web.auth.appSignIn.failed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo couldn’t sign you in. Check your connection and try again.\u202C"
+    }
+  ],
+  "web.auth.appSignIn.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo couldn’t open this sign-in. Check your connection and try again.\u202C"
+    }
+  ],
+  "web.auth.appSignIn.loading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOpening the sign-in page\u202C"
+    }
+  ],
+  "web.auth.appSignIn.openApp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOpen the app\u202C"
+    }
+  ],
+  "web.auth.appSignIn.signedInAs": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis browser is signed in as \u202C"
+    },
+    {
+      "type": 8,
+      "value": "name",
+      "children": [
+        {
+          "type": 1,
+          "value": "username"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Use this account in the app?\u202C"
+    }
+  ],
+  "web.auth.appSignIn.stepTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETwo-step sign-in\u202C"
+    }
+  ],
+  "web.auth.appSignIn.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESign in to \u202C"
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
   "web.auth.card.rememberedIt": [
     {
       "type": 0,
@@ -127806,6 +128086,20 @@
       "value": "\u200F\u202ERequest a new link\u202C"
     }
   ],
+  "web.auth.passwordReset.savedSignInAs": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour new password is saved. Sign in as \u202C"
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": "\u202E to continue. If you use two-step sign-in, have your code ready.\u202C"
+    }
+  ],
   "web.auth.passwordReset.setFailed": [
     {
       "type": 0,
@@ -128088,6 +128382,186 @@
     {
       "type": 0,
       "value": "\u200F\u202EThat PIN isn't right.\u202C"
+    }
+  ],
+  "web.auth.secondFactor.backToSignIn": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBack to sign-in\u202C"
+    }
+  ],
+  "web.auth.secondFactor.checking": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChecking…\u202C"
+    }
+  ],
+  "web.auth.secondFactor.error.recoveryEmpty": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEnter a recovery code.\u202C"
+    }
+  ],
+  "web.auth.secondFactor.error.recoveryWrong": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThat recovery code didn’t work. Check it for typing mistakes, or use another one. Each code works once.\u202C"
+    }
+  ],
+  "web.auth.secondFactor.error.tooMany": [
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EToo many tries. Try again in \u202C"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E minute.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EToo many tries. Try again in \u202C"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E minutes.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.auth.secondFactor.error.tooManyLater": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EToo many tries. Try again later.\u202C"
+    }
+  ],
+  "web.auth.secondFactor.error.totpFormat": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEnter the 6 digits your app shows.\u202C"
+    }
+  ],
+  "web.auth.secondFactor.error.totpWrong": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThat code didn’t work. Wait until your app shows a new code, then enter that one.\u202C"
+    }
+  ],
+  "web.auth.secondFactor.error.unreachable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo couldn’t check the code. Check your connection and try again.\u202C"
+    }
+  ],
+  "web.auth.secondFactor.expires": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis step ends at \u202C"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. After that, you’ll need to start again.\u202C"
+    }
+  ],
+  "web.auth.secondFactor.fresh.canceled": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENothing was changed, because no code was entered.\u202C"
+    }
+  ],
+  "web.auth.secondFactor.fresh.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo asks for a code before a change like this. After that, it carries on with what you were doing.\u202C"
+    }
+  ],
+  "web.auth.secondFactor.fresh.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EConfirm it’s you\u202C"
+    }
+  ],
+  "web.auth.secondFactor.lostBoth": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENo phone and no recovery codes? Ask an administrator of this server to reset your two-step sign-in.\u202C"
+    }
+  ],
+  "web.auth.secondFactor.noMethod": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis page can’t ask for the second step this account uses. Reload the page, or ask an administrator of this server for help.\u202C"
+    }
+  ],
+  "web.auth.secondFactor.recovery.hint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEnter one of the codes you saved when you turned on two-step sign-in. Each code works once.\u202C"
+    }
+  ],
+  "web.auth.secondFactor.recovery.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERecovery code\u202C"
+    }
+  ],
+  "web.auth.secondFactor.startAgain": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThat took too long, or there were too many wrong codes. Enter your password again.\u202C"
+    }
+  ],
+  "web.auth.secondFactor.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETwo-step sign-in\u202C"
+    }
+  ],
+  "web.auth.secondFactor.totp.hint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOpen your authenticator app and enter the code it shows for this server.\u202C"
+    }
+  ],
+  "web.auth.secondFactor.totp.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202E6-digit code\u202C"
+    }
+  ],
+  "web.auth.secondFactor.useApp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse your authenticator app instead\u202C"
+    }
+  ],
+  "web.auth.secondFactor.useRecovery": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse a recovery code instead\u202C"
     }
   ],
   "web.auth.signIn": [
@@ -180869,7 +181343,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "\u200F\u202ETry a category, feature, or setting name.\u202C"
+      "value": "\u200F\u202ETry a setting name or describe what you want to change.\u202C"
     }
   ],
   "web.settings.interface.addLink": [
@@ -187356,6 +187830,454 @@
     {
       "type": 0,
       "value": "\u200F\u202ETitle Pages\u202C"
+    }
+  ],
+  "web.settings.twoStep.codes.copied": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERecovery codes copied\u202C"
+    }
+  ],
+  "web.settings.twoStep.codes.copy": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECopy codes\u202C"
+    }
+  ],
+  "web.settings.twoStep.codes.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EIf you lose your phone, one of these codes signs you in instead. Each code works once. Silo shows them only now, so keep them somewhere safe that isn’t your phone.\u202C"
+    }
+  ],
+  "web.settings.twoStep.codes.download": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDownload codes\u202C"
+    }
+  ],
+  "web.settings.twoStep.codes.file": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo recovery codes for \u202C"
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": "\u202E on \u202C"
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
+  "web.settings.twoStep.codes.fileHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEach code works once.\u202C"
+    }
+  ],
+  "web.settings.twoStep.codes.list": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERecovery codes\u202C"
+    }
+  ],
+  "web.settings.twoStep.codes.saved": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EI saved these codes\u202C"
+    }
+  ],
+  "web.settings.twoStep.codes.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESave your recovery codes\u202C"
+    }
+  ],
+  "web.settings.twoStep.codesLeft": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E recovery code left\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E recovery codes left\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.settings.twoStep.codesLow": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYou’re running out of recovery codes. Make new ones, so you can still get in if you lose your phone.\u202C"
+    }
+  ],
+  "web.settings.twoStep.codesNone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYou have no recovery codes left. Make new ones now, so you can still get in if you lose your phone.\u202C"
+    }
+  ],
+  "web.settings.twoStep.copyFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t copy. Select the text and copy it yourself.\u202C"
+    }
+  ],
+  "web.settings.twoStep.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAfter your password, Silo asks for a code from an app on your phone. Someone who learns your password still can’t sign in.\u202C"
+    }
+  ],
+  "web.settings.twoStep.done.noCodes": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETwo-step sign-in is on, but your recovery codes didn’t reach this page. Make new recovery codes now.\u202C"
+    }
+  ],
+  "web.settings.twoStep.done.off": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETwo-step sign-in is off\u202C"
+    }
+  ],
+  "web.settings.twoStep.done.on": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETwo-step sign-in is on\u202C"
+    }
+  ],
+  "web.settings.twoStep.done.onSignedOut": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETwo-step sign-in is on. Your other devices were signed out.\u202C"
+    }
+  ],
+  "web.settings.twoStep.done.replaced": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour new authenticator app is set up. The old one no longer works.\u202C"
+    }
+  ],
+  "web.settings.twoStep.error.failed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo couldn’t finish that. Check your connection and try again.\u202C"
+    }
+  ],
+  "web.settings.twoStep.error.keysChanged": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour API keys changed in the meantime, so nothing was changed. Check the list and start again.\u202C"
+    }
+  ],
+  "web.settings.twoStep.error.unavailable": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETwo-step sign-in can’t be set up on this server right now.\u202C"
+    }
+  ],
+  "web.settings.twoStep.error.wrongPassword": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThat isn’t your password. Try again.\u202C"
+    }
+  ],
+  "web.settings.twoStep.explain.addPassword": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETwo-step sign-in works together with a password. Set a password for this account first.\u202C"
+    }
+  ],
+  "web.settings.twoStep.explain.mainProfile": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly the main profile can change two-step sign-in. Switch to the main profile to set it up.\u202C"
+    }
+  ],
+  "web.settings.twoStep.explain.noPassword": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis account doesn’t sign in with a password here, so there’s no second step to add.\u202C"
+    }
+  ],
+  "web.settings.twoStep.keys.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAn API key lets another program into your account without a code. Checked keys are removed when you turn on two-step sign-in. Uncheck a key only if you still need it.\u202C"
+    }
+  ],
+  "web.settings.twoStep.keys.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo couldn’t load your API keys. Load them before you continue.\u202C"
+    }
+  ],
+  "web.settings.twoStep.keys.loading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELoading your API keys\u202C"
+    }
+  ],
+  "web.settings.twoStep.keys.remove": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERemove \u202C"
+    },
+    {
+      "type": 1,
+      "value": "label"
+    }
+  ],
+  "web.settings.twoStep.keys.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour API keys\u202C"
+    }
+  ],
+  "web.settings.twoStep.lastUsed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELast code used \u202C"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "web.settings.twoStep.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo couldn’t load your two-step sign-in.\u202C"
+    }
+  ],
+  "web.settings.twoStep.newCodes": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMake new recovery codes\u202C"
+    }
+  ],
+  "web.settings.twoStep.newCodesDialog.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour old recovery codes stop working as soon as the new ones are made.\u202C"
+    }
+  ],
+  "web.settings.twoStep.off": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETwo-step sign-in is off. Your password alone signs you in.\u202C"
+    }
+  ],
+  "web.settings.twoStep.on": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETwo-step sign-in is on.\u202C"
+    }
+  ],
+  "web.settings.twoStep.onSince": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAuthenticator app set up \u202C"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "web.settings.twoStep.replace": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse a different app\u202C"
+    }
+  ],
+  "web.settings.twoStep.replaceDialog.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour current app keeps working until the new one is set up. Your recovery codes stay the same.\u202C"
+    }
+  ],
+  "web.settings.twoStep.replaceDialog.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUse a different authenticator app\u202C"
+    }
+  ],
+  "web.settings.twoStep.scan.codeLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202E6-digit code from the app\u202C"
+    }
+  ],
+  "web.settings.twoStep.scan.copyKey": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECopy key\u202C"
+    }
+  ],
+  "web.settings.twoStep.scan.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAdd an account in your authenticator app and scan this QR code.\u202C"
+    }
+  ],
+  "web.settings.twoStep.scan.expired": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThat setup ran out of time, so nothing was changed. Enter your password to start again.\u202C"
+    }
+  ],
+  "web.settings.twoStep.scan.keyCopied": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EKey copied\u202C"
+    }
+  ],
+  "web.settings.twoStep.scan.openApp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOpen an authenticator app on this device\u202C"
+    }
+  ],
+  "web.settings.twoStep.scan.qrLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EQR code for your authenticator app\u202C"
+    }
+  ],
+  "web.settings.twoStep.scan.switch": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESwitch to this app\u202C"
+    }
+  ],
+  "web.settings.twoStep.scan.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EConnect your app\u202C"
+    }
+  ],
+  "web.settings.twoStep.scan.turnOn": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn on two-step sign-in\u202C"
+    }
+  ],
+  "web.settings.twoStep.scan.typeKey": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECan’t scan it? Enter this key in the app instead:\u202C"
+    }
+  ],
+  "web.settings.twoStep.scan.working": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChecking…\u202C"
+    }
+  ],
+  "web.settings.twoStep.scan.wrong": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThat code didn’t work. Wait for the app to show a new code and enter that one. If it keeps failing, check that the time on your phone is right.\u202C"
+    }
+  ],
+  "web.settings.twoStep.setUp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet up two-step sign-in\u202C"
+    }
+  ],
+  "web.settings.twoStep.setup.effectAudiobookshelf": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAudiobookshelf apps can no longer sign in with your password.\u202C"
+    }
+  ],
+  "web.settings.twoStep.setup.effectDevices": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour other devices are signed out, and you sign in on them again. This browser stays signed in.\u202C"
+    }
+  ],
+  "web.settings.twoStep.setup.effectJellyfin": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EJellyfin apps no longer accept your password. Use Quick Connect in the app instead.\u202C"
+    }
+  ],
+  "web.settings.twoStep.setup.effectOldApps": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo apps that haven’t been updated yet have to sign in through the browser.\u202C"
+    }
+  ],
+  "web.settings.twoStep.setup.effects": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWhen you turn it on\u202C"
+    }
+  ],
+  "web.settings.twoStep.setup.intro": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYou need an authenticator app: an app on your phone that shows a new 6-digit code every 30 seconds. Google Authenticator and Microsoft Authenticator are two free ones.\u202C"
+    }
+  ],
+  "web.settings.twoStep.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETwo-step sign-in\u202C"
+    }
+  ],
+  "web.settings.twoStep.turnOff": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn off\u202C"
+    }
+  ],
+  "web.settings.twoStep.turnOffDialog.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour password alone will sign you in again. Your authenticator app and recovery codes stop working for this server.\u202C"
+    }
+  ],
+  "web.settings.twoStep.turnOffDialog.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETurn off two-step sign-in?\u202C"
     }
   ],
   "web.settings.value.custom": [

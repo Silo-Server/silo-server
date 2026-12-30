@@ -48476,7 +48476,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Admin-Bereiche durchsuchen und öffnen."
+      "value": "Gib einen Namen oder eine Frage ein, um eine Einstellung oder Seite zu öffnen."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48514,25 +48514,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Keine passenden Admin-Bereiche"
+      "value": "Keine passenden Einstellungen oder Seiten"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Deine Einstellungen"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Admin-Bereiche"
+      "value": "Einstellungen und Admin-Seiten"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Admin-Bereiche durchsuchen"
+      "value": "Einstellungen und Admin-Seiten durchsuchen"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Admin-Bereiche durchsuchen…"
+      "value": "Einstellungen durchsuchen oder Frage eingeben…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48570,7 +48576,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Admin-Bereiche durchsuchen"
+      "value": "Einstellungen und Admin-Seiten durchsuchen"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -92131,13 +92137,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Admin-Bereiche durchsuchen"
+      "value": "Einstellungen und Admin-Seiten durchsuchen"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Admin-Bereiche durchsuchen ("
+      "value": "Einstellungen und Admin-Seiten durchsuchen ("
     },
     {
       "type": 1,
@@ -171630,7 +171636,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Versuche es mit einer Kategorie, einer Funktion oder dem Namen einer Einstellung."
+      "value": "Versuche es mit dem Namen einer Einstellung oder beschreibe, was du ändern möchtest."
     }
   ],
   "web.settings.interface.addLink": [

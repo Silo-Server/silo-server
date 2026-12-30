@@ -43363,7 +43363,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "管理セクションを検索して開きます。"
+      "value": "名前や質問を入力して、設定やページを開きます。"
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -43390,25 +43390,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "一致する管理セクションはありません"
+      "value": "一致する設定やページはありません"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "自分の設定"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "管理セクション"
+      "value": "設定と管理ページ"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "管理セクションを検索"
+      "value": "設定と管理ページを検索"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "管理セクションを検索…"
+      "value": "設定を検索、または質問を入力…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -43435,7 +43441,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "管理セクションを検索"
+      "value": "設定と管理ページを検索"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -84657,13 +84663,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "管理セクションを検索"
+      "value": "設定と管理ページを検索"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "管理セクションを検索（"
+      "value": "設定と管理ページを検索（"
     },
     {
       "type": 1,
@@ -157109,7 +157115,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "カテゴリ、機能、または設定の名前で検索してください。"
+      "value": "設定の名前を入力するか、変更したい内容を説明してください。"
     }
   ],
   "web.settings.interface.addLink": [

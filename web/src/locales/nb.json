@@ -48660,7 +48660,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Søk i og åpne administrasjonsseksjoner."
+      "value": "Skriv inn et navn eller et spørsmål for å åpne en innstilling eller side."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48698,25 +48698,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Ingen administrasjonsseksjoner samsvarer"
+      "value": "Ingen samsvarende innstillinger eller sider"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Dine innstillinger"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Administrasjonsseksjoner"
+      "value": "Innstillinger og adminsider"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Søk i administrasjonsseksjoner"
+      "value": "Søk i innstillinger og adminsider"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Søk i administrasjonsseksjoner …"
+      "value": "Søk i innstillinger eller skriv et spørsmål …"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48754,7 +48760,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Søk i administrasjonsseksjoner"
+      "value": "Søk i innstillinger og adminsider"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -92291,13 +92297,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Søk i adminseksjoner"
+      "value": "Søk i innstillinger og adminsider"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Søk i adminseksjoner ("
+      "value": "Søk i innstillinger og adminsider ("
     },
     {
       "type": 1,
@@ -172285,7 +172291,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Prøv navnet på en kategori, en funksjon eller en innstilling."
+      "value": "Prøv navnet på en innstilling, eller beskriv hva du vil endre."
     }
   ],
   "web.settings.interface.addLink": [

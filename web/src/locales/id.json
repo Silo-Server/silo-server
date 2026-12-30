@@ -43275,7 +43275,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Cari dan buka bagian admin."
+      "value": "Ketik nama atau pertanyaan untuk membuka pengaturan atau halaman."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -43302,25 +43302,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Tidak ada bagian admin yang cocok"
+      "value": "Tidak ada pengaturan atau halaman yang cocok"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Pengaturan Anda"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Bagian admin"
+      "value": "Pengaturan dan halaman admin"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Cari bagian admin"
+      "value": "Cari pengaturan dan halaman admin"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Cari bagian admin…"
+      "value": "Cari pengaturan atau ketik pertanyaan…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -43347,7 +43353,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Cari bagian admin"
+      "value": "Cari pengaturan dan halaman admin"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -84501,13 +84507,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Cari bagian admin"
+      "value": "Cari pengaturan dan halaman admin"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Cari bagian admin ("
+      "value": "Cari pengaturan dan halaman admin ("
     },
     {
       "type": 1,
@@ -157629,7 +157635,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Coba nama kategori, fitur, atau pengaturan."
+      "value": "Coba nama pengaturan atau jelaskan apa yang ingin Anda ubah."
     }
   ],
   "web.settings.interface.addLink": [

@@ -48800,7 +48800,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Αναζήτηση και άνοιγμα ενοτήτων διαχείρισης."
+      "value": "Πληκτρολογήστε ένα όνομα ή μια ερώτηση για να ανοίξετε μια ρύθμιση ή σελίδα."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48838,25 +48838,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Δεν βρέθηκαν ενότητες διαχείρισης"
+      "value": "Δεν βρέθηκαν ρυθμίσεις ή σελίδες που να ταιριάζουν"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Οι ρυθμίσεις σας"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Ενότητες διαχείρισης"
+      "value": "Ρυθμίσεις και σελίδες διαχείρισης"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Αναζήτηση ενοτήτων διαχείρισης"
+      "value": "Αναζήτηση ρυθμίσεων και σελίδων διαχείρισης"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Αναζήτηση ενοτήτων διαχείρισης…"
+      "value": "Αναζητήστε ρυθμίσεις ή πληκτρολογήστε μια ερώτηση…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48894,7 +48900,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Αναζήτηση ενοτήτων διαχείρισης"
+      "value": "Αναζήτηση ρυθμίσεων και σελίδων διαχείρισης"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -92691,13 +92697,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Αναζήτηση ενοτήτων διαχείρισης"
+      "value": "Αναζήτηση ρυθμίσεων και σελίδων διαχείρισης"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Αναζήτηση ενοτήτων διαχείρισης ("
+      "value": "Αναζήτηση ρυθμίσεων και σελίδων διαχείρισης ("
     },
     {
       "type": 1,
@@ -173283,7 +173289,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Δοκιμάστε μια κατηγορία, μια λειτουργία ή το όνομα μιας ρύθμισης."
+      "value": "Δοκιμάστε το όνομα μιας ρύθμισης ή περιγράψτε τι θέλετε να αλλάξετε."
     }
   ],
   "web.settings.interface.addLink": [

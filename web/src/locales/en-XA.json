@@ -263,6 +263,12 @@
       "value": "⟦Ţĥé šéŕṽéŕ đöéšñ’ţ šûþþöŕţ ţĥîš ƒéåţûŕé.~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "error.challenge_invalid": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥåţ ţööķ ţöö ļöñĝ, öŕ ţĥéŕé ŵéŕé ţöö ɱåñý ŵŕöñĝ çöđéš. Šîĝñ îñ åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "error.client_upgrade_required": [
     {
       "type": 0,
@@ -677,6 +683,12 @@
       "value": "⟦Ţöö ɱåñý ŕéǫûéšţš. Ŵåîţ å ɱöɱéñţ åñđ ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "error.recent_second_factor_required": [
+    {
+      "type": 0,
+      "value": "⟦Ñöţĥîñĝ ŵåš çĥåñĝéđ. Šîļö ñééđš å çöđé ƒŕöɱ ýöûŕ åûţĥéñţîçåţöŕ åþþ ƒîŕšţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "error.recent_sign_in_required": [
     {
       "type": 0,
@@ -693,6 +705,12 @@
     {
       "type": 0,
       "value": "⟦Ţĥé ƀåçķûþ çĥåñĝéđ šîñçé ýöû çĥöšé îţ. Çĥööšé îţ åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "error.second_factor_required": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš åççöûñţ ûšéš ţŵö-šţéþ šîĝñ-îñ. Ýöû ñééđ å çöđé ţö çöñţîñûé.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "error.session_expired": [
@@ -27203,6 +27221,132 @@
       "value": "⟦Þŕöṽîđéŕ ñöţ éñåƀļéđ~~~~~~~~⟧"
     }
   ],
+  "web.admin.common.adminUserSignIn.twoStep.off": [
+    {
+      "type": 0,
+      "value": "⟦Ţŵö-šţéþ šîĝñ-îñ îš öƒƒ ƒöŕ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.twoStep.on": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " éñţéŕš å çöđé ƒŕöɱ åñ åûţĥéñţîçåţöŕ åþþ åƒţéŕ ţĥé þåššŵöŕđ.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.twoStep.own": [
+    {
+      "type": 0,
+      "value": "⟦Çĥåñĝé ýöûŕš îñ ýöûŕ "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "åççöûñţ šéţţîñĝš"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.twoStep.ownerAccount": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé šéŕṽéŕ öŵñéŕ’š ţŵö-šţéþ šîĝñ-îñ çåñ’ţ ƀé ŕéšéţ ĥéŕé.~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.twoStep.ownerOnly": [
+    {
+      "type": 0,
+      "value": "⟦Öñļý ţĥé šéŕṽéŕ öŵñéŕ çåñ ŕéšéţ ţĥîš ƒöŕ åñöţĥéŕ åđɱîñ.~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.twoStep.reset": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéšéţ ţŵö-šţéþ šîĝñ-îñ~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.twoStep.resetDescription": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîŕšţ ɱåķé šûŕé îţ’š ŕéåļļý "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " ŵĥö îš åšķîñĝ. Ŕéšéţţîñĝ ŕéɱöṽéš ţĥéîŕ åûţĥéñţîçåţöŕ åþþ åñđ ŕéçöṽéŕý çöđéš åñđ šîĝñš ţĥéɱ öûţ éṽéŕýŵĥéŕé. Åƒţéŕ ţĥåţ, ţĥéîŕ þåššŵöŕđ åļöñé šîĝñš ţĥéɱ îñ ûñţîļ ţĥéý šéţ îţ ûþ åĝåîñ. Îƒ ţĥîš šéŕṽéŕ çåñ šéñđ éɱåîļ, ţĥéý’ŕé ţöļđ åƀöûţ ţĥé ŕéšéţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.twoStep.resetDone": [
+    {
+      "type": 0,
+      "value": "⟦Ţŵö-šţéþ šîĝñ-îñ ŵåš ŕéšéţ ƒöŕ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.twoStep.resetFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ ŕéšéţ ţŵö-šţéþ šîĝñ-îñ.~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.twoStep.resetHint": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéšéţ îţ îƒ ţĥéý ļöšţ ƀöţĥ ţĥéîŕ þĥöñé åñđ ţĥéîŕ ŕéçöṽéŕý çöđéš.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.twoStep.resetTitle": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéšéţ ţŵö-šţéþ šîĝñ-îñ ƒöŕ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": "?~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.common.adminUserSignIn.twoStep.title": [
+    {
+      "type": 0,
+      "value": "⟦Ţŵö-šţéþ šîĝñ-îñ~~~~~~~⟧"
+    }
+  ],
   "web.admin.common.adminUserSignIn.unlink": [
     {
       "type": 0,
@@ -53176,7 +53320,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "⟦Šéåŕçĥ åñđ öþéñ åđɱîñ šéçţîöñš.~~~~~~~~~~~~~⟧"
+      "value": "⟦Ţýþé å ñåɱé öŕ ǫûéšţîöñ ţö öþéñ å šéţţîñĝ öŕ þåĝé.~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -53222,25 +53366,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "⟦Ñö ɱåţçĥîñĝ åđɱîñ šéçţîöñš~~~~~~~~~~~⟧"
+      "value": "⟦Ñö ɱåţçĥîñĝ šéţţîñĝš öŕ þåĝéš~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ šéţţîñĝš~~~~~~⟧"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "⟦Åđɱîñ šéçţîöñš~~~~~~⟧"
+      "value": "⟦Šéţţîñĝš åñđ åđɱîñ þåĝéš~~~~~~~~~~⟧"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "⟦Šéåŕçĥ åđɱîñ šéçţîöñš~~~~~~~~~⟧"
+      "value": "⟦Šéåŕçĥ šéţţîñĝš åñđ åđɱîñ þåĝéš~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "⟦Šéåŕçĥ åđɱîñ šéçţîöñš...~~~~~~~~~~⟧"
+      "value": "⟦Šéåŕçĥ šéţţîñĝš öŕ ţýþé å ǫûéšţîöñ…~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -53286,7 +53436,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "⟦Šéåŕçĥ åđɱîñ šéçţîöñš~~~~~~~~~⟧"
+      "value": "⟦Šéåŕçĥ šéţţîñĝš åñđ åđɱîñ þåĝéš~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -100131,13 +100281,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "⟦Šéåŕçĥ åđɱîñ šéçţîöñš~~~~~~~~~⟧"
+      "value": "⟦Šéåŕçĥ šéţţîñĝš åñđ åđɱîñ þåĝéš~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "⟦Šéåŕçĥ åđɱîñ šéçţîöñš ("
+      "value": "⟦Šéåŕçĥ šéţţîñĝš åñđ åđɱîñ þåĝéš ("
     },
     {
       "type": 1,
@@ -100145,7 +100295,7 @@
     },
     {
       "type": 0,
-      "value": ")~~~~~~~~~~⟧"
+      "value": ")~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.admin.shell.sidebar.backToApp": [
@@ -130768,6 +130918,144 @@
       "value": "⟦Öþéñ ŵîţĥ ţĥé šîļöšéŕṽéŕ.öŕĝ ļîñķ îñšţéåđ~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "web.auth.appSignIn.cancel": [
+    {
+      "type": 0,
+      "value": "⟦Çåñçéļ åñđ ŕéţûŕñ ţö ţĥé åþþ~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.canceled": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé åþþ ŵåš ñöţ šîĝñéđ îñ. Îƒ îţ đîđñ’ţ öþéñ, ûšé ţĥé ƀûţţöñ ƀéļöŵ. Ýöû çåñ ţĥéñ çļöšé ţĥîš þåĝé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.continueAs": [
+    {
+      "type": 0,
+      "value": "⟦Çöñţîñûé åš "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.description": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé Šîļö åþþ îš åšķîñĝ ţö šîĝñ îñ öñ ţĥîš šéŕṽéŕ. Öñļý ĝö öñ îƒ ýöû šţåŕţéđ ţĥîš îñ ţĥé åþþ ýöûŕšéļƒ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.differentAccount": [
+    {
+      "type": 0,
+      "value": "⟦Ûšé å đîƒƒéŕéñţ åççöûñţ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.documentTitle": [
+    {
+      "type": 0,
+      "value": "⟦Šîĝñ îñ ţö ţĥé åþþ~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.done": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé åþþ îš ƒîñîšĥîñĝ ţĥé šîĝñ-îñ. Îƒ îţ đîđñ’ţ öþéñ, ûšé ţĥé ƀûţţöñ ƀéļöŵ. Ýöû çåñ ţĥéñ çļöšé ţĥîš þåĝé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.doneTitle": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéţûŕñ ţö ţĥé åþþ~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.ended": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš šîĝñ-îñ ĥåš éẋþîŕéđ öŕ ŵåš åļŕéåđý ûšéđ. Ĝö ƀåçķ ţö ţĥé Šîļö åþþ åñđ šţåŕţ ţĥé šîĝñ-îñ ţĥéŕé åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.endedTitle": [
+    {
+      "type": 0,
+      "value": "⟦Šţåŕţ åĝåîñ îñ ţĥé åþþ~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.enterPassword": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ƀŕöŵšéŕ’š šîĝñ-îñ çåñ’ţ ƀé ûšéđ ƒöŕ ţĥé åþþ. Éñţéŕ ýöûŕ ûšéŕñåɱé åñđ þåššŵöŕđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.failed": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö çöûļđñ’ţ šîĝñ ýöû îñ. Çĥéçķ ýöûŕ çöññéçţîöñ åñđ ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.loadFailed": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö çöûļđñ’ţ öþéñ ţĥîš šîĝñ-îñ. Çĥéçķ ýöûŕ çöññéçţîöñ åñđ ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.loading": [
+    {
+      "type": 0,
+      "value": "⟦Öþéñîñĝ ţĥé šîĝñ-îñ þåĝé~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.openApp": [
+    {
+      "type": 0,
+      "value": "⟦Öþéñ ţĥé åþþ~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.signedInAs": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš ƀŕöŵšéŕ îš šîĝñéđ îñ åš "
+    },
+    {
+      "type": 8,
+      "value": "name",
+      "children": [
+        {
+          "type": 1,
+          "value": "username"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ". Ûšé ţĥîš åççöûñţ îñ ţĥé åþþ?~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.stepTitle": [
+    {
+      "type": 0,
+      "value": "⟦Ţŵö-šţéþ šîĝñ-îñ~~~~~~~⟧"
+    }
+  ],
+  "web.auth.appSignIn.title": [
+    {
+      "type": 0,
+      "value": "⟦Šîĝñ îñ ţö "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~⟧"
+    }
+  ],
   "web.auth.card.rememberedIt": [
     {
       "type": 0,
@@ -131926,6 +132214,20 @@
       "value": "⟦Ŕéǫûéšţ å ñéŵ ļîñķ~~~~~~~~⟧"
     }
   ],
+  "web.auth.passwordReset.savedSignInAs": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ ñéŵ þåššŵöŕđ îš šåṽéđ. Šîĝñ îñ åš "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " ţö çöñţîñûé. Îƒ ýöû ûšé ţŵö-šţéþ šîĝñ-îñ, ĥåṽé ýöûŕ çöđé ŕéåđý.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.auth.passwordReset.setFailed": [
     {
       "type": 0,
@@ -132212,6 +132514,186 @@
     {
       "type": 0,
       "value": "⟦Ţĥåţ ÞÎÑ îšñ'ţ ŕîĝĥţ.~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.secondFactor.backToSignIn": [
+    {
+      "type": 0,
+      "value": "⟦Ɓåçķ ţö šîĝñ-îñ~~~~~~⟧"
+    }
+  ],
+  "web.auth.secondFactor.checking": [
+    {
+      "type": 0,
+      "value": "⟦Çĥéçķîñĝ…~~~~⟧"
+    }
+  ],
+  "web.auth.secondFactor.error.recoveryEmpty": [
+    {
+      "type": 0,
+      "value": "⟦Éñţéŕ å ŕéçöṽéŕý çöđé.~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.secondFactor.error.recoveryWrong": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥåţ ŕéçöṽéŕý çöđé đîđñ’ţ ŵöŕķ. Çĥéçķ îţ ƒöŕ ţýþîñĝ ɱîšţåķéš, öŕ ûšé åñöţĥéŕ öñé. Éåçĥ çöđé ŵöŕķš öñçé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.secondFactor.error.tooMany": [
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ţöö ɱåñý ţŕîéš. Ţŕý åĝåîñ îñ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ɱîñûţé.~~~~~~~~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ţöö ɱåñý ţŕîéš. Ţŕý åĝåîñ îñ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ɱîñûţéš.~~~~~~~~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.auth.secondFactor.error.tooManyLater": [
+    {
+      "type": 0,
+      "value": "⟦Ţöö ɱåñý ţŕîéš. Ţŕý åĝåîñ ļåţéŕ.~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.secondFactor.error.totpFormat": [
+    {
+      "type": 0,
+      "value": "⟦Éñţéŕ ţĥé 6 đîĝîţš ýöûŕ åþþ šĥöŵš.~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.secondFactor.error.totpWrong": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥåţ çöđé đîđñ’ţ ŵöŕķ. Ŵåîţ ûñţîļ ýöûŕ åþþ šĥöŵš å ñéŵ çöđé, ţĥéñ éñţéŕ ţĥåţ öñé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.secondFactor.error.unreachable": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö çöûļđñ’ţ çĥéçķ ţĥé çöđé. Çĥéçķ ýöûŕ çöññéçţîöñ åñđ ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.secondFactor.expires": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš šţéþ éñđš åţ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Åƒţéŕ ţĥåţ, ýöû’ļļ ñééđ ţö šţåŕţ åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.secondFactor.fresh.canceled": [
+    {
+      "type": 0,
+      "value": "⟦Ñöţĥîñĝ ŵåš çĥåñĝéđ, ƀéçåûšé ñö çöđé ŵåš éñţéŕéđ.~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.secondFactor.fresh.description": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö åšķš ƒöŕ å çöđé ƀéƒöŕé å çĥåñĝé ļîķé ţĥîš. Åƒţéŕ ţĥåţ, îţ çåŕŕîéš öñ ŵîţĥ ŵĥåţ ýöû ŵéŕé đöîñĝ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.secondFactor.fresh.title": [
+    {
+      "type": 0,
+      "value": "⟦Çöñƒîŕɱ îţ’š ýöû~~~~~~~⟧"
+    }
+  ],
+  "web.auth.secondFactor.lostBoth": [
+    {
+      "type": 0,
+      "value": "⟦Ñö þĥöñé åñđ ñö ŕéçöṽéŕý çöđéš? Åšķ åñ åđɱîñîšţŕåţöŕ öƒ ţĥîš šéŕṽéŕ ţö ŕéšéţ ýöûŕ ţŵö-šţéþ šîĝñ-îñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.secondFactor.noMethod": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš þåĝé çåñ’ţ åšķ ƒöŕ ţĥé šéçöñđ šţéþ ţĥîš åççöûñţ ûšéš. Ŕéļöåđ ţĥé þåĝé, öŕ åšķ åñ åđɱîñîšţŕåţöŕ öƒ ţĥîš šéŕṽéŕ ƒöŕ ĥéļþ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.secondFactor.recovery.hint": [
+    {
+      "type": 0,
+      "value": "⟦Éñţéŕ öñé öƒ ţĥé çöđéš ýöû šåṽéđ ŵĥéñ ýöû ţûŕñéđ öñ ţŵö-šţéþ šîĝñ-îñ. Éåçĥ çöđé ŵöŕķš öñçé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.secondFactor.recovery.label": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéçöṽéŕý çöđé~~~~~~⟧"
+    }
+  ],
+  "web.auth.secondFactor.startAgain": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥåţ ţööķ ţöö ļöñĝ, öŕ ţĥéŕé ŵéŕé ţöö ɱåñý ŵŕöñĝ çöđéš. Éñţéŕ ýöûŕ þåššŵöŕđ åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.secondFactor.title": [
+    {
+      "type": 0,
+      "value": "⟦Ţŵö-šţéþ šîĝñ-îñ~~~~~~~⟧"
+    }
+  ],
+  "web.auth.secondFactor.totp.hint": [
+    {
+      "type": 0,
+      "value": "⟦Öþéñ ýöûŕ åûţĥéñţîçåţöŕ åþþ åñđ éñţéŕ ţĥé çöđé îţ šĥöŵš ƒöŕ ţĥîš šéŕṽéŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.secondFactor.totp.label": [
+    {
+      "type": 0,
+      "value": "⟦6-đîĝîţ çöđé~~~~~⟧"
+    }
+  ],
+  "web.auth.secondFactor.useApp": [
+    {
+      "type": 0,
+      "value": "⟦Ûšé ýöûŕ åûţĥéñţîçåţöŕ åþþ îñšţéåđ~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.auth.secondFactor.useRecovery": [
+    {
+      "type": 0,
+      "value": "⟦Ûšé å ŕéçöṽéŕý çöđé îñšţéåđ~~~~~~~~~~~⟧"
     }
   ],
   "web.auth.signIn": [
@@ -187153,7 +187635,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "⟦Ţŕý å çåţéĝöŕý, ƒéåţûŕé, öŕ šéţţîñĝ ñåɱé.~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Ţŕý å šéţţîñĝ ñåɱé öŕ đéšçŕîƀé ŵĥåţ ýöû ŵåñţ ţö çĥåñĝé.~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "web.settings.interface.addLink": [
@@ -193788,6 +194270,470 @@
     {
       "type": 0,
       "value": "⟦Ţîţļé Þåĝéš~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.codes.copied": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéçöṽéŕý çöđéš çöþîéđ~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.codes.copy": [
+    {
+      "type": 0,
+      "value": "⟦Çöþý çöđéš~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.codes.description": [
+    {
+      "type": 0,
+      "value": "⟦Îƒ ýöû ļöšé ýöûŕ þĥöñé, öñé öƒ ţĥéšé çöđéš šîĝñš ýöû îñ îñšţéåđ. Éåçĥ çöđé ŵöŕķš öñçé. Šîļö šĥöŵš ţĥéɱ öñļý ñöŵ, šö ķééþ ţĥéɱ šöɱéŵĥéŕé šåƒé ţĥåţ îšñ’ţ ýöûŕ þĥöñé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.codes.download": [
+    {
+      "type": 0,
+      "value": "⟦Đöŵñļöåđ çöđéš~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.codes.file": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö ŕéçöṽéŕý çöđéš ƒöŕ "
+    },
+    {
+      "type": 1,
+      "value": "username"
+    },
+    {
+      "type": 0,
+      "value": " öñ "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.codes.fileHint": [
+    {
+      "type": 0,
+      "value": "⟦Éåçĥ çöđé ŵöŕķš öñçé.~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.codes.list": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéçöṽéŕý çöđéš~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.codes.saved": [
+    {
+      "type": 0,
+      "value": "⟦Î šåṽéđ ţĥéšé çöđéš~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.codes.title": [
+    {
+      "type": 0,
+      "value": "⟦Šåṽé ýöûŕ ŕéçöṽéŕý çöđéš~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.codesLeft": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ŕéçöṽéŕý çöđé ļéƒţ~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ŕéçöṽéŕý çöđéš ļéƒţ~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.settings.twoStep.codesLow": [
+    {
+      "type": 0,
+      "value": "⟦Ýöû’ŕé ŕûññîñĝ öûţ öƒ ŕéçöṽéŕý çöđéš. Ṁåķé ñéŵ öñéš, šö ýöû çåñ šţîļļ ĝéţ îñ îƒ ýöû ļöšé ýöûŕ þĥöñé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.codesNone": [
+    {
+      "type": 0,
+      "value": "⟦Ýöû ĥåṽé ñö ŕéçöṽéŕý çöđéš ļéƒţ. Ṁåķé ñéŵ öñéš ñöŵ, šö ýöû çåñ šţîļļ ĝéţ îñ îƒ ýöû ļöšé ýöûŕ þĥöñé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.copyFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđñ’ţ çöþý. Šéļéçţ ţĥé ţéẋţ åñđ çöþý îţ ýöûŕšéļƒ.~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.description": [
+    {
+      "type": 0,
+      "value": "⟦Åƒţéŕ ýöûŕ þåššŵöŕđ, Šîļö åšķš ƒöŕ å çöđé ƒŕöɱ åñ åþþ öñ ýöûŕ þĥöñé. Šöɱéöñé ŵĥö ļéåŕñš ýöûŕ þåššŵöŕđ šţîļļ çåñ’ţ šîĝñ îñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.done.noCodes": [
+    {
+      "type": 0,
+      "value": "⟦Ţŵö-šţéþ šîĝñ-îñ îš öñ, ƀûţ ýöûŕ ŕéçöṽéŕý çöđéš đîđñ’ţ ŕéåçĥ ţĥîš þåĝé. Ṁåķé ñéŵ ŕéçöṽéŕý çöđéš ñöŵ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.done.off": [
+    {
+      "type": 0,
+      "value": "⟦Ţŵö-šţéþ šîĝñ-îñ îš öƒƒ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.done.on": [
+    {
+      "type": 0,
+      "value": "⟦Ţŵö-šţéþ šîĝñ-îñ îš öñ~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.done.onSignedOut": [
+    {
+      "type": 0,
+      "value": "⟦Ţŵö-šţéþ šîĝñ-îñ îš öñ. Ýöûŕ öţĥéŕ đéṽîçéš ŵéŕé šîĝñéđ öûţ.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.done.replaced": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ ñéŵ åûţĥéñţîçåţöŕ åþþ îš šéţ ûþ. Ţĥé öļđ öñé ñö ļöñĝéŕ ŵöŕķš.~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.error.failed": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö çöûļđñ’ţ ƒîñîšĥ ţĥåţ. Çĥéçķ ýöûŕ çöññéçţîöñ åñđ ţŕý åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.error.keysChanged": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ ÅÞÎ ķéýš çĥåñĝéđ îñ ţĥé ɱéåñţîɱé, šö ñöţĥîñĝ ŵåš çĥåñĝéđ. Çĥéçķ ţĥé ļîšţ åñđ šţåŕţ åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.error.unavailable": [
+    {
+      "type": 0,
+      "value": "⟦Ţŵö-šţéþ šîĝñ-îñ çåñ’ţ ƀé šéţ ûþ öñ ţĥîš šéŕṽéŕ ŕîĝĥţ ñöŵ.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.error.wrongPassword": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥåţ îšñ’ţ ýöûŕ þåššŵöŕđ. Ţŕý åĝåîñ.~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.explain.addPassword": [
+    {
+      "type": 0,
+      "value": "⟦Ţŵö-šţéþ šîĝñ-îñ ŵöŕķš ţöĝéţĥéŕ ŵîţĥ å þåššŵöŕđ. Šéţ å þåššŵöŕđ ƒöŕ ţĥîš åççöûñţ ƒîŕšţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.explain.mainProfile": [
+    {
+      "type": 0,
+      "value": "⟦Öñļý ţĥé ɱåîñ þŕöƒîļé çåñ çĥåñĝé ţŵö-šţéþ šîĝñ-îñ. Šŵîţçĥ ţö ţĥé ɱåîñ þŕöƒîļé ţö šéţ îţ ûþ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.explain.noPassword": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš åççöûñţ đöéšñ’ţ šîĝñ îñ ŵîţĥ å þåššŵöŕđ ĥéŕé, šö ţĥéŕé’š ñö šéçöñđ šţéþ ţö åđđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.keys.description": [
+    {
+      "type": 0,
+      "value": "⟦Åñ ÅÞÎ ķéý ļéţš åñöţĥéŕ þŕöĝŕåɱ îñţö ýöûŕ åççöûñţ ŵîţĥöûţ å çöđé. Çĥéçķéđ ķéýš åŕé ŕéɱöṽéđ ŵĥéñ ýöû ţûŕñ öñ ţŵö-šţéþ šîĝñ-îñ. Ûñçĥéçķ å ķéý öñļý îƒ ýöû šţîļļ ñééđ îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.keys.loadFailed": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö çöûļđñ’ţ ļöåđ ýöûŕ ÅÞÎ ķéýš. Ļöåđ ţĥéɱ ƀéƒöŕé ýöû çöñţîñûé.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.keys.loading": [
+    {
+      "type": 0,
+      "value": "⟦Ļöåđîñĝ ýöûŕ ÅÞÎ ķéýš~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.keys.remove": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéɱöṽé "
+    },
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": "~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.keys.title": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ ÅÞÎ ķéýš~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.lastUsed": [
+    {
+      "type": 0,
+      "value": "⟦Ļåšţ çöđé ûšéđ "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.loadFailed": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö çöûļđñ’ţ ļöåđ ýöûŕ ţŵö-šţéþ šîĝñ-îñ.~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.newCodes": [
+    {
+      "type": 0,
+      "value": "⟦Ṁåķé ñéŵ ŕéçöṽéŕý çöđéš~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.newCodesDialog.description": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ öļđ ŕéçöṽéŕý çöđéš šţöþ ŵöŕķîñĝ åš šööñ åš ţĥé ñéŵ öñéš åŕé ɱåđé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.off": [
+    {
+      "type": 0,
+      "value": "⟦Ţŵö-šţéþ šîĝñ-îñ îš öƒƒ. Ýöûŕ þåššŵöŕđ åļöñé šîĝñš ýöû îñ.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.on": [
+    {
+      "type": 0,
+      "value": "⟦Ţŵö-šţéþ šîĝñ-îñ îš öñ.~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.onSince": [
+    {
+      "type": 0,
+      "value": "⟦Åûţĥéñţîçåţöŕ åþþ šéţ ûþ "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.replace": [
+    {
+      "type": 0,
+      "value": "⟦Ûšé å đîƒƒéŕéñţ åþþ~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.replaceDialog.description": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ çûŕŕéñţ åþþ ķééþš ŵöŕķîñĝ ûñţîļ ţĥé ñéŵ öñé îš šéţ ûþ. Ýöûŕ ŕéçöṽéŕý çöđéš šţåý ţĥé šåɱé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.replaceDialog.title": [
+    {
+      "type": 0,
+      "value": "⟦Ûšé å đîƒƒéŕéñţ åûţĥéñţîçåţöŕ åþþ~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.scan.codeLabel": [
+    {
+      "type": 0,
+      "value": "⟦6-đîĝîţ çöđé ƒŕöɱ ţĥé åþþ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.scan.copyKey": [
+    {
+      "type": 0,
+      "value": "⟦Çöþý ķéý~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.scan.description": [
+    {
+      "type": 0,
+      "value": "⟦Åđđ åñ åççöûñţ îñ ýöûŕ åûţĥéñţîçåţöŕ åþþ åñđ šçåñ ţĥîš ǪŔ çöđé.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.scan.expired": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥåţ šéţûþ ŕåñ öûţ öƒ ţîɱé, šö ñöţĥîñĝ ŵåš çĥåñĝéđ. Éñţéŕ ýöûŕ þåššŵöŕđ ţö šţåŕţ åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.scan.keyCopied": [
+    {
+      "type": 0,
+      "value": "⟦Ķéý çöþîéđ~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.scan.openApp": [
+    {
+      "type": 0,
+      "value": "⟦Öþéñ åñ åûţĥéñţîçåţöŕ åþþ öñ ţĥîš đéṽîçé~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.scan.qrLabel": [
+    {
+      "type": 0,
+      "value": "⟦ǪŔ çöđé ƒöŕ ýöûŕ åûţĥéñţîçåţöŕ åþþ~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.scan.switch": [
+    {
+      "type": 0,
+      "value": "⟦Šŵîţçĥ ţö ţĥîš åþþ~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.scan.title": [
+    {
+      "type": 0,
+      "value": "⟦Çöññéçţ ýöûŕ åþþ~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.scan.turnOn": [
+    {
+      "type": 0,
+      "value": "⟦Ţûŕñ öñ ţŵö-šţéþ šîĝñ-îñ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.scan.typeKey": [
+    {
+      "type": 0,
+      "value": "⟦Çåñ’ţ šçåñ îţ? Éñţéŕ ţĥîš ķéý îñ ţĥé åþþ îñšţéåđ:~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.scan.working": [
+    {
+      "type": 0,
+      "value": "⟦Çĥéçķîñĝ…~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.scan.wrong": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥåţ çöđé đîđñ’ţ ŵöŕķ. Ŵåîţ ƒöŕ ţĥé åþþ ţö šĥöŵ å ñéŵ çöđé åñđ éñţéŕ ţĥåţ öñé. Îƒ îţ ķééþš ƒåîļîñĝ, çĥéçķ ţĥåţ ţĥé ţîɱé öñ ýöûŕ þĥöñé îš ŕîĝĥţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.setUp": [
+    {
+      "type": 0,
+      "value": "⟦Šéţ ûþ ţŵö-šţéþ šîĝñ-îñ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.setup.effectAudiobookshelf": [
+    {
+      "type": 0,
+      "value": "⟦Åûđîöƀööķšĥéļƒ åþþš çåñ ñö ļöñĝéŕ šîĝñ îñ ŵîţĥ ýöûŕ þåššŵöŕđ.~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.setup.effectDevices": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ öţĥéŕ đéṽîçéš åŕé šîĝñéđ öûţ, åñđ ýöû šîĝñ îñ öñ ţĥéɱ åĝåîñ. Ţĥîš ƀŕöŵšéŕ šţåýš šîĝñéđ îñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.setup.effectJellyfin": [
+    {
+      "type": 0,
+      "value": "⟦Ĵéļļýƒîñ åþþš ñö ļöñĝéŕ åççéþţ ýöûŕ þåššŵöŕđ. Ûšé Ǫûîçķ Çöññéçţ îñ ţĥé åþþ îñšţéåđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.setup.effectOldApps": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö åþþš ţĥåţ ĥåṽéñ’ţ ƀééñ ûþđåţéđ ýéţ ĥåṽé ţö šîĝñ îñ ţĥŕöûĝĥ ţĥé ƀŕöŵšéŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.setup.effects": [
+    {
+      "type": 0,
+      "value": "⟦Ŵĥéñ ýöû ţûŕñ îţ öñ~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.setup.intro": [
+    {
+      "type": 0,
+      "value": "⟦Ýöû ñééđ åñ åûţĥéñţîçåţöŕ åþþ: åñ åþþ öñ ýöûŕ þĥöñé ţĥåţ šĥöŵš å ñéŵ 6-đîĝîţ çöđé éṽéŕý 30 šéçöñđš. Ĝööĝļé Åûţĥéñţîçåţöŕ åñđ Ṁîçŕöšöƒţ Åûţĥéñţîçåţöŕ åŕé ţŵö ƒŕéé öñéš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.title": [
+    {
+      "type": 0,
+      "value": "⟦Ţŵö-šţéþ šîĝñ-îñ~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.turnOff": [
+    {
+      "type": 0,
+      "value": "⟦Ţûŕñ öƒƒ~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.turnOffDialog.description": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ þåššŵöŕđ åļöñé ŵîļļ šîĝñ ýöû îñ åĝåîñ. Ýöûŕ åûţĥéñţîçåţöŕ åþþ åñđ ŕéçöṽéŕý çöđéš šţöþ ŵöŕķîñĝ ƒöŕ ţĥîš šéŕṽéŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.settings.twoStep.turnOffDialog.title": [
+    {
+      "type": 0,
+      "value": "⟦Ţûŕñ öƒƒ ţŵö-šţéþ šîĝñ-îñ?~~~~~~~~~~~⟧"
     }
   ],
   "web.settings.value.custom": [

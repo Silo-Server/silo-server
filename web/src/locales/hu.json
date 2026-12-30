@@ -48464,7 +48464,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Adminisztrációs szakaszok keresése és megnyitása."
+      "value": "Egy beállítás vagy oldal megnyitásához írjon be egy nevet vagy egy kérdést."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48502,25 +48502,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Nincs egyező adminisztrációs szakasz"
+      "value": "Nincs egyező beállítás vagy oldal"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Saját beállítások"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Adminisztrációs szakaszok"
+      "value": "Beállítások és adminisztrációs oldalak"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Adminisztrációs szakaszok keresése"
+      "value": "Beállítások és adminisztrációs oldalak keresése"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Adminisztrációs szakaszok keresése…"
+      "value": "Keresés a beállításokban, vagy írjon be egy kérdést…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48558,7 +48564,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Adminisztrációs szakaszok keresése"
+      "value": "Beállítások és adminisztrációs oldalak keresése"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -92123,13 +92129,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Keresés az adminisztrációs szakaszokban"
+      "value": "Beállítások és adminisztrációs oldalak keresése"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Keresés az adminisztrációs szakaszokban ("
+      "value": "Beállítások és adminisztrációs oldalak keresése ("
     },
     {
       "type": 1,
@@ -171813,7 +171819,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Próbáljon kategória-, funkció- vagy beállításnevet."
+      "value": "Próbálkozzon egy beállítás nevével, vagy írja le, mit szeretne módosítani."
     }
   ],
   "web.settings.interface.addLink": [

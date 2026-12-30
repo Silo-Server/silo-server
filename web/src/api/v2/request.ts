@@ -43,6 +43,8 @@ export type V2OperationKey = keyof typeof v2Operations;
 // These operations exchange their own credentials or create a login flow.
 // A refusal cannot be repaired by refreshing a previously stored session.
 const authExchangeOperations = new Set<V2OperationKey>([
+  "POST /api/v2/auth/app-sign-in/{flow}/password",
+  "POST /api/v2/auth/app-sign-in/{flow}/second-factor",
   "POST /api/v2/auth/login",
   "POST /api/v2/auth/oauth/complete",
   "POST /api/v2/auth/refresh",

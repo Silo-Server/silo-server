@@ -48128,7 +48128,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Yönetim kısımlarını arayın ve açın."
+      "value": "Bir ayarı veya sayfayı açmak için bir ad ya da soru yazın."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48166,25 +48166,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Eşleşen yönetim kısmı yok"
+      "value": "Eşleşen ayar veya sayfa yok"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Ayarlarınız"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Yönetim kısımları"
+      "value": "Ayarlar ve yönetim sayfaları"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Yönetim kısımlarında ara"
+      "value": "Ayarlarda ve yönetim sayfalarında ara"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Yönetim kısımlarında ara…"
+      "value": "Ayarlarda arayın veya bir soru yazın…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48222,7 +48228,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Yönetim kısımlarında ara"
+      "value": "Ayarlarda ve yönetim sayfalarında ara"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -91607,13 +91613,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Yönetim kısımlarında ara"
+      "value": "Ayarlarda ve yönetim sayfalarında ara"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Yönetim kısımlarında ara ("
+      "value": "Ayarlarda ve yönetim sayfalarında ara ("
     },
     {
       "type": 1,
@@ -170391,7 +170397,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Bir kategori, özellik veya ayar adı deneyin."
+      "value": "Bir ayar adı deneyin veya neyi değiştirmek istediğinizi açıklayın."
     }
   ],
   "web.settings.interface.addLink": [

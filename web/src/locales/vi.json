@@ -48744,7 +48744,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Tìm kiếm và mở các mục quản trị."
+      "value": "Nhập tên hoặc câu hỏi để mở một cài đặt hoặc trang."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48782,25 +48782,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Không có mục quản trị nào khớp"
+      "value": "Không có cài đặt hoặc trang nào khớp"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Cài đặt của bạn"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Mục quản trị"
+      "value": "Cài đặt và trang quản trị"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Tìm kiếm mục quản trị"
+      "value": "Tìm kiếm cài đặt và trang quản trị"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Tìm kiếm mục quản trị…"
+      "value": "Tìm kiếm cài đặt hoặc nhập câu hỏi…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48838,7 +48844,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Tìm kiếm mục quản trị"
+      "value": "Tìm kiếm cài đặt và trang quản trị"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -92635,13 +92641,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Tìm kiếm mục quản trị"
+      "value": "Tìm kiếm cài đặt và trang quản trị"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Tìm kiếm mục quản trị ("
+      "value": "Tìm kiếm cài đặt và trang quản trị ("
     },
     {
       "type": 1,
@@ -172875,7 +172881,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Thử tên danh mục, tính năng hoặc cài đặt."
+      "value": "Thử nhập tên cài đặt hoặc mô tả điều bạn muốn thay đổi."
     }
   ],
   "web.settings.interface.addLink": [

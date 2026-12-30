@@ -53446,7 +53446,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "חיפוש ופתיחה של אזורי ניהול."
+      "value": "יש להקליד שם או שאלה כדי לפתוח הגדרה או דף."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -53492,25 +53492,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "אין אזורי ניהול תואמים"
+      "value": "אין הגדרות או דפים תואמים"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "ההגדרות שלך"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "אזורי ניהול"
+      "value": "הגדרות ודפי ניהול"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "חיפוש אזורי ניהול"
+      "value": "חיפוש הגדרות ודפי ניהול"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "חיפוש אזורי ניהול…"
+      "value": "חיפוש הגדרות או הקלדת שאלה…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -53556,7 +53562,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "חיפוש אזורי ניהול"
+      "value": "חיפוש הגדרות ודפי ניהול"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -99459,13 +99465,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "חיפוש באזורי הניהול"
+      "value": "חיפוש הגדרות ודפי ניהול"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "חיפוש באזורי הניהול ("
+      "value": "חיפוש הגדרות ודפי ניהול ("
     },
     {
       "type": 1,
@@ -185765,7 +185771,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "אפשר לנסות שם של קטגוריה, תכונה או הגדרה."
+      "value": "אפשר לנסות שם של הגדרה או לתאר את השינוי הרצוי."
     }
   ],
   "web.settings.interface.addLink": [
