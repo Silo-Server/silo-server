@@ -34,6 +34,12 @@ function indexGroups<T extends SearchableSettingsItem>(groups: readonly Settings
   const results: SettingsSearchResult<T>[] = [];
   const documents: SearchDocument[] = [];
 
+  // "Password" or "API key" alone could be any of several settings.
+  const labelUses = new Map<string, number>();
+  for (const { settings } of groups.flatMap(({ items }) => items)) {
+    for (const { label } of settings ?? []) labelUses.set(label, (labelUses.get(label) ?? 0) + 1);
+  }
+
   for (const group of groups) {
     for (const item of group.items) {
       const pagePhrases = SETTINGS_SEARCH_PHRASES[item.href];
@@ -50,6 +56,7 @@ function indexGroups<T extends SearchableSettingsItem>(groups: readonly Settings
         documents.push({
           title: setting.label,
           englishTitle: setting.englishLabel,
+          sharedTitle: labelUses.get(setting.label)! > 1,
           context: `${group.label} ${item.label}`,
           phrases: (setting.id && pagePhrases?.settings?.[setting.id]) || [],
         });

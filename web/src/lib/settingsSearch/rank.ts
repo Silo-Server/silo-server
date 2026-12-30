@@ -6,6 +6,8 @@ export interface SearchDocument {
   title: string;
   /** The title in English, when the interface is in another language. */
   englishTitle?: string;
+  /** Several documents have this title, so it says little without its context. */
+  sharedTitle?: boolean;
   /** Where it sits: its section, and for a setting its page. */
   context: string;
   description?: string;
@@ -16,6 +18,7 @@ export interface SearchDocument {
 }
 
 const TITLE_WEIGHT = 0.8;
+const SHARED_TITLE_WEIGHT = 0.5;
 const PHRASE_WEIGHT = 0.75;
 const KEYWORD_WEIGHT = 0.5;
 const DESCRIPTION_WEIGHT = 0.6;
@@ -90,8 +93,9 @@ export function buildSearchIndex(documents: readonly SearchDocument[]): SearchIn
         word.fields.push(field);
       }
     };
-    add(document.title, TITLE_WEIGHT, true);
-    add(document.englishTitle, TITLE_WEIGHT, true);
+    const titleWeight = document.sharedTitle ? SHARED_TITLE_WEIGHT : TITLE_WEIGHT;
+    add(document.title, titleWeight, true);
+    add(document.englishTitle, titleWeight, true);
     add(document.context, CONTEXT_WEIGHT, false);
     add(document.description, DESCRIPTION_WEIGHT, false);
     for (const keyword of document.keywords ?? []) add(keyword, KEYWORD_WEIGHT, true);

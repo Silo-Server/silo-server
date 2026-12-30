@@ -316,6 +316,7 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
         "episode not in library",
       ],
       "web.admin.settings.libraryMetadata.general.fallbackLanguage.label": [
+        "posters in german",
         "movie titles in the wrong language",
         "titles are in english",
         "titles showing in japanese",
@@ -842,20 +843,17 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
       "registered hardware",
       "change something for one person's tablet",
       "which phones and tvs are connected",
-      "remove an old tv",
       "see someone's device",
       "connected phones and tvs",
-      "remove old device",
       "change settings on another tv",
       "list of clients",
       "override quality on a device",
       "unknown device",
-      "lost phone",
-      "which apps are signed in",
     ],
   },
   "/admin/history-import": {
     page: [
+      "import from plex",
       "move from plex",
       "switch from jellyfin",
       "bring everyone's watch history over",
@@ -885,22 +883,16 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
   },
   "/admin/marker-history": {
     page: [
-      "intro detection record",
-      "skip intro is in the wrong place",
-      "fix the skip intro button",
-      "where credits start",
-      "wrong intro times",
-      "skip intro not showing",
-      "wrong intro skip time",
-      "which episodes have markers",
-      "skip button at wrong moment",
-      "detected intros list",
-      "credits detection results",
-      "check intro detection",
+      "who changed an intro marker",
+      "log of marker edits",
+      "undone skip marker changes",
+      "manual intro and credits edits",
     ],
   },
   "/admin/nodes": {
     page: [
+      "multiple servers",
+      "several servers working together",
       "use another computer for transcoding",
       "add a second server",
       "share the load between machines",
@@ -1124,6 +1116,7 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
         "larger transcode buffer",
       ],
       "web.admin.settings.playback.transcoding.dir": [
+        "where transcoded files are stored",
         "the system drive fills up while people watch",
         "temporary files folder",
         "where temp files go",
@@ -1271,6 +1264,9 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
         "disable skip intro",
       ],
       "web.admin.settings.playback.markers.detectIntros": [
+        "skip intro is in the wrong place",
+        "skip intro not showing",
+        "fix the skip intro button",
         "find intros automatically",
         "no skip intro button",
         "intro detection",
@@ -1282,6 +1278,8 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
         "no skip button for a series",
       ],
       "web.admin.settings.playback.markers.detectCredits": [
+        "wrong credits time",
+        "where credits start",
         "find end credits automatically",
         "find end credits",
         "next episode button at credits",
@@ -1452,6 +1450,7 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
   },
   "/admin/downloads": {
     page: [
+      "clear the cache",
       "delete prepared downloads",
       "free space used by downloads",
       "see who downloaded what",
@@ -2210,6 +2209,14 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
   },
   "/admin/tasks": {
     page: [
+      "clean up the database",
+      "database maintenance",
+      "housekeeping",
+      "cleanup jobs",
+      "remove deleted items",
+      "empty the trash",
+      "clean old artwork",
+      "refresh all metadata now",
       "something starts every afternoon and slows everything",
       "when do scans run",
       "run something every night",
@@ -2234,19 +2241,13 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
   },
   "/admin/maintenance": {
     page: [
-      "clean up the database",
-      "fix a broken database",
-      "remove deleted items",
-      "empty the trash",
-      "clear the cache",
+      "export the catalog",
+      "import a catalog from another server",
+      "copy metadata to a new server",
+      "catalog seed file",
       "restart the server",
       "reboot silo",
-      "clean up the catalog",
-      "repair the library data",
       "past job results",
-      "housekeeping",
-      "fix broken entries",
-      "cleanup tools",
       "server needs a restart",
     ],
   },
@@ -2596,6 +2597,7 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
         "raise limit for home assistant",
       ],
       "web.admin.settings.security.endpoints.heading": [
+        "too many wrong passwords",
         "a bot hammers the login page",
         "login attempts",
         "failed logins",
@@ -2644,6 +2646,8 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
   },
   "/admin/plugins": {
     page: [
+      "tmdb key",
+      "tvdb key",
       "addons",
       "add-ons",
       "install an extension",
@@ -2705,7 +2709,6 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
         "subtitle search finds nothing",
       ],
       "web.admin.settings.search.providers.setting.opensubtitles": [
-        "download subtitles automatically",
         "subtitle download account",
         "get subtitles from the internet",
         "opensubtitles.com account",
@@ -2786,6 +2789,8 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
         "95 percent certain",
       ],
       "web.admin.settings.markers.provider.fetchMinConfidence": [
+        "wrong intro times from online",
+        "skip button at the wrong moment",
         "skip button at wrong time",
         "ignore unreliable intro data",
         "wrong online skip times",
@@ -4361,6 +4366,7 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
         "buttons in wrong language",
       ],
       "web.settings.accessibility.textSize": [
+        "make text bigger",
         "bigger letters",
         "text too small",
         "larger font",
@@ -4457,7 +4463,6 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
         "trending section",
       ],
       "web.settings.nav.setting.continueWatching": [
-        "remove something from continue watching",
         "shows I started",
         "resume row",
         "half watched movies",
@@ -4701,6 +4706,8 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
   },
   "/settings/connect-apps": {
     page: [
+      "link my tv",
+      "connect my tv",
       "log in on my tv",
       "use infuse",
       "use swiftfin",

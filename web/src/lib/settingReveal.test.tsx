@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AdvancedSection } from "@/components/settings/AdvancedSection";
 import { SettingRow } from "@/components/settings/SettingRow";
+import { Skeleton } from "@/components/ui/skeleton";
 import { AppIntlProvider, createAppIntl } from "@/i18n";
 import { revealSetting } from "./settingReveal";
 
@@ -129,5 +130,69 @@ describe("revealSetting", () => {
     expect(scrolledTo.mock.calls[0]![0]).toContainElement(screen.getByLabelText("Engine"));
     expect(document.activeElement).toContainElement(screen.getByLabelText("Engine"));
     expect(marked()).toBeNull();
+  });
+
+  it("waits for a slow page instead of settling for a heading above the setting", () => {
+    vi.useFakeTimers();
+    const page = (loading: boolean) => (
+      <>
+        <h3>General</h3>
+        {loading ? <Skeleton /> : row("Request limit")}
+      </>
+    );
+    const { container, rerender } = render(page(true));
+
+    revealSetting(container, ["Request limit", "General"]);
+    act(() => void vi.advanceTimersByTime(3000));
+    expect(scrolledTo).not.toHaveBeenCalled();
+
+    rerender(page(false));
+    vi.useRealTimers();
+    return waitFor(() => expect(marked()).toContainElement(screen.getByLabelText("Request limit")));
+  });
+
+  it("goes to the heading when a page never finishes loading", () => {
+    vi.useFakeTimers();
+    const { container } = render(
+      <>
+        {row("Section")}
+        <Skeleton />
+      </>,
+    );
+
+    revealSetting(container, ["Request limit", "Section"]);
+    act(() => void vi.runAllTimers());
+
+    expect(scrolledTo.mock.calls[0]![0]).toContainElement(screen.getByLabelText("Section"));
+  });
+
+  it("scrolls back when content above loads late, until the person takes over", () => {
+    let resized = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe() {}
+        disconnect() {
+          resized = () => {};
+        }
+      },
+    );
+    vi.useFakeTimers();
+    const { container } = render(row("Hide watched items"));
+    revealSetting(container, ["Hide watched items"]);
+    act(() => void vi.advanceTimersByTime(100));
+    scrolledTo.mockClear();
+
+    const target = marked()!;
+    target.getBoundingClientRect = () => ({ top: 2353, bottom: 2400 }) as DOMRect;
+    resized();
+    expect(scrolledTo).toHaveBeenCalledOnce();
+
+    window.dispatchEvent(new Event("wheel"));
+    resized();
+    expect(scrolledTo).toHaveBeenCalledOnce();
   });
 });

@@ -56,6 +56,7 @@ export function AdminSectionCommandDialog({
       event.stopImmediatePropagation();
       onOpenChange(true);
       // Already open: select what is typed, ready to replace.
+      inputRef.current?.focus();
       inputRef.current?.select();
     };
 

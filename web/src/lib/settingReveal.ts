@@ -43,6 +43,12 @@ const GIVE_UP_MS = 8000;
 /** How long the row gets once the ones above it are there. */
 const SETTLE_MS = 700;
 const MARK_MS = 2500;
+/** How long the row is kept in view while the page above it still loads. */
+const FOLLOW_MS = 6000;
+/** Closer to the edge than this, a row is hard to spot or under the phone header. */
+const EDGE_PX = 96;
+/** What a person does to take over the page. */
+const TAKEOVER_EVENTS = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
 
 let searching = false;
 const listeners = new Set<() => void>();
@@ -112,9 +118,31 @@ function showRow(label: Element, exact: boolean) {
     row.focus({ preventScroll: true });
     row.scrollIntoView?.({ block: "center", behavior: motionScrollBehavior() });
   });
+  keepInView(row);
   if (!exact) return;
   row.dataset.settingRevealed = "";
   window.setTimeout(() => delete row.dataset.settingRevealed, MARK_MS);
+}
+
+/** Scrolls back to `row` when a part of the page above it loads late and pushes it out of view. */
+function keepInView(row: HTMLElement) {
+  if (typeof ResizeObserver === "undefined") return;
+  const observer = new ResizeObserver(() => {
+    const { top, bottom } = row.getBoundingClientRect();
+    if (top < EDGE_PX || bottom > window.innerHeight - EDGE_PX) {
+      row.scrollIntoView({ block: "center" });
+    }
+  });
+  const stop = () => {
+    observer.disconnect();
+    window.clearTimeout(timer);
+    for (const type of TAKEOVER_EVENTS) window.removeEventListener(type, stop, true);
+  };
+  const timer = window.setTimeout(stop, FOLLOW_MS);
+  for (const type of TAKEOVER_EVENTS) {
+    window.addEventListener(type, stop, { capture: true, passive: true });
+  }
+  observer.observe(document.body);
 }
 
 /**
@@ -129,7 +157,7 @@ export function revealSetting(root: Element, labels: readonly string[]): () => v
     observer.disconnect();
     window.clearTimeout(giveUpTimer);
     window.clearTimeout(settleTimer);
-    for (const type of ["wheel", "touchmove", "pointerdown", "keydown"]) {
+    for (const type of TAKEOVER_EVENTS) {
       window.removeEventListener(type, stop, true);
     }
     setSearching(false);
@@ -141,8 +169,11 @@ export function revealSetting(root: Element, labels: readonly string[]): () => v
   function showNearest() {
     for (let i = 0; i < labels.length; i += 1) {
       const found = findLabel(root, labels.slice(i));
-      if (found) return show(found, i === 0);
+      if (!found) continue;
+      show(found, i === 0);
+      return true;
     }
+    return false;
   }
   function look() {
     const found = findLabel(root, labels);
@@ -150,7 +181,14 @@ export function revealSetting(root: Element, labels: readonly string[]): () => v
       show(found, true);
       return true;
     }
-    if (settleTimer === undefined && labels.some((_, i) => findLabel(root, labels.slice(i)))) {
+    // Headings can be there long before the settings under them have loaded.
+    if (root.querySelector('[data-slot="skeleton"], [aria-busy="true"]')) {
+      window.clearTimeout(settleTimer);
+      settleTimer = undefined;
+    } else if (
+      settleTimer === undefined &&
+      labels.some((_, i) => findLabel(root, labels.slice(i)))
+    ) {
       settleTimer = window.setTimeout(showNearest, SETTLE_MS);
     }
     return false;
@@ -159,12 +197,13 @@ export function revealSetting(root: Element, labels: readonly string[]): () => v
   const observer = new MutationObserver(look);
   const giveUpTimer = window.setTimeout(() => {
     stop();
+    if (showNearest()) return;
     // The search dialog that had the focus is gone, so the page takes it.
     if (root instanceof HTMLElement && document.activeElement === document.body) {
       root.focus({ preventScroll: true });
     }
   }, GIVE_UP_MS);
-  for (const type of ["wheel", "touchmove", "pointerdown", "keydown"]) {
+  for (const type of TAKEOVER_EVENTS) {
     window.addEventListener(type, stop, { capture: true, passive: true });
   }
   if (!look()) {
