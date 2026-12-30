@@ -169,14 +169,17 @@ func (f *mkvProbeFile) readBlock(ctx context.Context, group mkvBlockGroup, clock
 		// FFmpeg subtracts CodecDelay rounded to the stream's time base.
 		delay := int64(math.Round(float64(t.entry.CodecDelay) / (f.tickSeconds * 1e9)))
 		ts := float64(pts-delay) * f.tickSeconds
-		if needFirst {
-			if t.first.end == 0 {
-				t.first, t.start = firstSpan, ts
+		if needFirst && t.first.end == 0 {
+			t.first = firstSpan
+			t.start = ts
+			if t.entry.Type == matroska.TrackTypeAudio {
+				t.start = float64(pts) * f.tickSeconds // FFmpeg 8.1 adds the priming back.
 			}
-			if t.entry.CodecID == "A_AC3" && t.ac3Blocks < ac3OpeningBlocks {
-				t.ac3Blocks++
-				t.ac3Changes = t.ac3Changes || !sameAC3(f.r, t.first, firstSpan)
-			}
+		}
+		if t.entry.CodecID == "A_AC3" && t.first.end != 0 &&
+			needFirst && t.ac3Blocks < ac3OpeningBlocks {
+			t.ac3Blocks++
+			t.ac3Changes = t.ac3Changes || !sameAC3(f.r, t.first, firstSpan)
 		}
 		if tailBuf != nil {
 			if !payload.readInto(ctx, f.r, tailBuf) {
