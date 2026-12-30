@@ -7,6 +7,7 @@ import (
 	"encoding/base32"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -25,11 +26,6 @@ import (
 // after its Silo or directory (LDAP) password. Sign-ins that use no password
 // (OIDC, a network identity, app keys, an approved device) are not asked.
 
-// secondFactorEnrollmentEnabled turns setting up an authenticator app on.
-// Accounts that are already enrolled keep needing their second step, and can
-// manage it, whichever way this is set.
-const secondFactorEnrollmentEnabled = true
-
 // SecondFactorMethod is a way to answer the second step.
 type SecondFactorMethod string
 
@@ -45,7 +41,8 @@ const (
 	// secondFactorChallengeAnswers is how many wrong answers end a challenge.
 	secondFactorChallengeAnswers = 5
 	// secondFactorOpenChallenges bounds the challenges an account has at
-	// once; a newer one replaces the oldest.
+	// once from its known addresses, and again from all others; a newer one
+	// replaces the oldest.
 	secondFactorOpenChallenges = 5
 
 	secondFactorPurposeSignIn = "sign_in"
@@ -55,9 +52,32 @@ const (
 	recoveryCodeLength = 16
 )
 
-// secondFactorBudget bounds an account's wrong answers of one kind. Only a
-// right answer of the same kind clears it: a correct password does not, since
-// whoever is guessing codes already has the password.
+// secondFactorOrigin is where an answer comes from. Each has its own budgets,
+// so whoever learned the password and uses up the attempts from elsewhere
+// locks the account's people out neither where they usually sign in nor in a
+// session they have, as SignInAttemptLimiter does for passwords.
+type secondFactorOrigin string
+
+const (
+	// originSession is a session of the account.
+	originSession secondFactorOrigin = "session"
+	// originKnownAddress is a sign-in from an address where the account's
+	// second step succeeded within secondFactorAddressTTL.
+	originKnownAddress secondFactorOrigin = "known_address"
+	originOther        secondFactorOrigin = "other"
+)
+
+const (
+	secondFactorAddressTTL = 30 * 24 * time.Hour
+	// secondFactorAddresses bounds the addresses kept for an account; the
+	// ones used longest ago go first.
+	secondFactorAddresses = 20
+)
+
+// secondFactorBudget bounds an account's wrong answers of one kind from one
+// origin. Only a right answer of the same kind and origin clears it: neither
+// a correct nor a changed password does, since whoever is guessing codes
+// already has the password.
 type secondFactorBudget struct {
 	lane     string
 	failures int
@@ -158,16 +178,19 @@ func (a SecondFactorAnswer) normalize() (SecondFactorAnswer, bool) {
 // SecondFactors owns the second step: the accounts' factors, the sign-ins
 // that wait for one, and the changes a person makes to their own.
 type SecondFactors struct {
-	service    *Service
-	cipher     *secret.Cipher
-	now        func() time.Time
+	service *Service
+	cipher  *secret.Cipher
+	now     func() time.Time
+	// enrollment lets accounts set up an authenticator app. Accounts that are
+	// already enrolled keep needing their second step, and can manage it,
+	// whichever way this is set.
 	enrollment bool
 }
 
 // NewSecondFactors returns the second-step half of service, sealing secrets
 // with cipher.
 func NewSecondFactors(service *Service, cipher *secret.Cipher) *SecondFactors {
-	return &SecondFactors{service: service, cipher: cipher, now: time.Now, enrollment: secondFactorEnrollmentEnabled}
+	return &SecondFactors{service: service, cipher: cipher, now: time.Now, enrollment: true}
 }
 
 // EnrollmentEnabled reports whether an account can set up an authenticator
@@ -182,7 +205,11 @@ func (s *Service) SetSecondFactors(f *SecondFactors) { s.secondFactors = f }
 type secondFactorState struct {
 	enrolled   bool
 	generation int64
+	// totp: there is an authenticator app. readState also checks that its
+	// secret can be read.
 	totp       bool
+	totpID     uuid.UUID
+	totpSecret string
 	recovery   int
 }
 
@@ -199,16 +226,34 @@ func (s secondFactorState) methods() []SecondFactorMethod {
 
 func readSecondFactorState(ctx context.Context, db rowQuerier, userID int) (secondFactorState, error) {
 	var state secondFactorState
-	err := db.QueryRow(ctx, `SELECT a.enrolled, a.generation,
-			EXISTS (SELECT 1 FROM auth_second_factors f WHERE f.user_id = a.user_id AND f.kind = 'totp' AND f.confirmed_at IS NOT NULL),
+	err := db.QueryRow(ctx, `SELECT a.enrolled, a.generation, f.id IS NOT NULL,
+			COALESCE(f.id, '00000000-0000-0000-0000-000000000000'), COALESCE(f.totp_secret, ''),
 			(SELECT count(*) FROM auth_recovery_codes r WHERE r.user_id = a.user_id AND r.used_at IS NULL)
-		FROM auth_second_factor_accounts a WHERE a.user_id = $1`, userID).
-		Scan(&state.enrolled, &state.generation, &state.totp, &state.recovery)
+		FROM auth_second_factor_accounts a
+		LEFT JOIN auth_second_factors f ON f.user_id = a.user_id AND f.kind = 'totp' AND f.confirmed_at IS NOT NULL
+		WHERE a.user_id = $1`, userID).
+		Scan(&state.enrolled, &state.generation, &state.totp, &state.totpID, &state.totpSecret, &state.recovery)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return secondFactorState{}, nil
 	}
 	if err != nil {
 		return secondFactorState{}, fmt.Errorf("reading the account's second factors: %w", err)
+	}
+	return state, nil
+}
+
+// readState is readSecondFactorState without an authenticator app whose
+// secret this server cannot read, after its encryption key was replaced: no
+// code could match, so the app is not offered.
+func (f *SecondFactors) readState(ctx context.Context, db rowQuerier, userID int) (secondFactorState, error) {
+	state, err := readSecondFactorState(ctx, db, userID)
+	if err != nil || !state.totp {
+		return state, err
+	}
+	if _, err := f.cipher.Decrypt(state.totpSecret, totpSecretAAD(state.totpID)); err != nil {
+		slog.ErrorContext(ctx, "an authenticator secret cannot be read; the account needs a recovery code or a reset of its two-step sign-in",
+			"component", "auth", "user_id", userID, "error", err)
+		state.totp = false
 	}
 	return state, nil
 }
@@ -250,6 +295,9 @@ func (s *Service) gatePasswordSignIn(ctx context.Context, db OAuthSessionDB, use
 	if !in.canAnswer || s.secondFactors == nil {
 		return SignInProof{}, nil, ErrSecondFactorUnsupported
 	}
+	if state, err = s.secondFactors.readState(ctx, db, user.ID); err != nil {
+		return SignInProof{}, nil, err
+	}
 	methods := state.methods()
 	if len(methods) == 0 {
 		return SignInProof{}, nil, ErrSecondFactorUnavailable
@@ -258,19 +306,26 @@ func (s *Service) gatePasswordSignIn(ctx context.Context, db OAuthSessionDB, use
 	if err != nil {
 		return SignInProof{}, nil, err
 	}
+	origin, err := signInOrigin(ctx, db, user.ID)
+	if err != nil {
+		return SignInProof{}, nil, err
+	}
+	known := origin == originKnownAddress
 	// The account keeps its newest open challenges, so sign-ins that never
-	// finish leave a bounded number of rows.
+	// finish leave a bounded number of rows. Those from its known addresses
+	// count apart: sign-ins from elsewhere cannot push them out.
 	if _, err := db.Exec(ctx, `DELETE FROM auth_sign_in_challenges WHERE user_id = $1 AND (expires_at <= clock_timestamp()
-		OR id NOT IN (SELECT id FROM auth_sign_in_challenges WHERE user_id = $1 ORDER BY created_at DESC, id LIMIT $2))`,
-		user.ID, secondFactorOpenChallenges-1); err != nil {
+		OR (known_address = $3 AND id NOT IN (SELECT id FROM auth_sign_in_challenges WHERE user_id = $1 AND known_address = $3
+			ORDER BY created_at DESC, id LIMIT $2)))`,
+		user.ID, secondFactorOpenChallenges-1, known); err != nil {
 		return SignInProof{}, nil, fmt.Errorf("clearing old sign-in challenges: %w", err)
 	}
 	required := &SecondFactorRequiredError{Challenge: token, Methods: methods}
 	if err := db.QueryRow(ctx, `INSERT INTO auth_sign_in_challenges
-			(id, token_hash, user_id, purpose, evidence, password_mark, identity_id, generation, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, clock_timestamp() + make_interval(secs => $9)) RETURNING expires_at`,
+			(id, token_hash, user_id, purpose, evidence, password_mark, identity_id, generation, known_address, expires_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, clock_timestamp() + make_interval(secs => $10)) RETURNING expires_at`,
 		uuid.New(), tokenHash, user.ID, challengePurpose(in.app), string(in.evidence), passwordMark(user), identityRef(in.identityID),
-		state.generation, SecondFactorChallengeLifetime.Seconds()).Scan(&required.ExpiresAt); err != nil {
+		state.generation, known, SecondFactorChallengeLifetime.Seconds()).Scan(&required.ExpiresAt); err != nil {
 		return SignInProof{}, nil, fmt.Errorf("issuing the sign-in challenge: %w", err)
 	}
 	return SignInProof{}, required, nil
@@ -349,7 +404,11 @@ func (f *SecondFactors) completeSignIn(ctx context.Context, in SecondFactorSignI
 		if err != nil {
 			return err
 		}
-		accepted, entry, err := f.judge(ctx, tx, user.ID, answer)
+		origin, err := signInOrigin(ctx, tx, user.ID)
+		if err != nil {
+			return err
+		}
+		accepted, entry, err := f.judge(ctx, tx, user.ID, answer, origin)
 		if err != nil {
 			return err
 		}
@@ -413,12 +472,7 @@ func (f *SecondFactors) recheckPasswordSignIn(ctx context.Context, tx pgx.Tx, us
 	if !user.LocalPasswordLoginEnabled {
 		return ErrSecondFactorChallengeInvalid
 	}
-	if !user.BreakGlass {
-		if err := lockServerSettings(ctx, tx); err != nil {
-			return err
-		}
-	}
-	return localPasswordPolicy(ctx, tx, user)
+	return recheckLocalPassword(ctx, tx, user)
 }
 
 func countWrongAnswer(ctx context.Context, tx pgx.Tx, challengeID uuid.UUID) error {
@@ -433,9 +487,9 @@ func countWrongAnswer(ctx context.Context, tx pgx.Tx, challengeID uuid.UUID) err
 // account; the caller commits that. An account out of attempts gets
 // *SecondFactorThrottledError and no check. The entry is the audit record of
 // a used recovery code, for the caller to publish after its commit.
-func (f *SecondFactors) judge(ctx context.Context, tx pgx.Tx, userID int, answer SecondFactorAnswer) (bool, *auditmutation.Entry, error) {
+func (f *SecondFactors) judge(ctx context.Context, tx pgx.Tx, userID int, answer SecondFactorAnswer, origin secondFactorOrigin) (bool, *auditmutation.Entry, error) {
 	budget := secondFactorBudgets[answer.Method]
-	if err := budget.check(ctx, tx, userID); err != nil {
+	if err := budget.check(ctx, tx, userID, origin); err != nil {
 		return false, nil, err
 	}
 	var (
@@ -452,19 +506,56 @@ func (f *SecondFactors) judge(ctx context.Context, tx pgx.Tx, userID int, answer
 		return false, nil, err
 	}
 	if !accepted {
-		return false, nil, budget.charge(ctx, tx, userID)
+		return false, nil, budget.charge(ctx, tx, userID, origin)
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM auth_second_factor_attempts WHERE user_id = $1 AND lane = $2`, userID, budget.lane); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM auth_second_factor_attempts WHERE user_id = $1 AND lane = $2 AND origin = $3`,
+		userID, budget.lane, string(origin)); err != nil {
 		return false, nil, fmt.Errorf("clearing second-step attempts: %w", err)
 	}
-	return true, audit, nil
+	return true, audit, rememberSecondFactorAddress(ctx, tx, userID)
 }
 
-func (b secondFactorBudget) check(ctx context.Context, tx pgx.Tx, userID int) error {
+// signInOrigin is the origin of a sign-in from the request's address.
+func signInOrigin(ctx context.Context, db rowQuerier, userID int) (secondFactorOrigin, error) {
+	var known bool
+	if err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM auth_second_factor_addresses
+		WHERE user_id = $1 AND address = $2 AND last_used_at > clock_timestamp() - make_interval(secs => $3))`,
+		userID, signInSource(ctx), secondFactorAddressTTL.Seconds()).Scan(&known); err != nil {
+		return "", fmt.Errorf("reading the account's known addresses: %w", err)
+	}
+	if known {
+		return originKnownAddress, nil
+	}
+	return originOther, nil
+}
+
+// rememberSecondFactorAddress makes the request's address known for the
+// account, after its second step succeeded there. signInSource is empty for an
+// address that strangers can share or that names nobody; none is kept then.
+func rememberSecondFactorAddress(ctx context.Context, tx pgx.Tx, userID int) error {
+	source := signInSource(ctx)
+	if source == "" {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO auth_second_factor_addresses (user_id, address, last_used_at)
+		VALUES ($1, $2, clock_timestamp()) ON CONFLICT (user_id, address) DO UPDATE SET last_used_at = excluded.last_used_at`,
+		userID, source); err != nil {
+		return fmt.Errorf("remembering the address: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM auth_second_factor_addresses WHERE user_id = $1
+		AND (last_used_at <= clock_timestamp() - make_interval(secs => $2)
+			OR address NOT IN (SELECT address FROM auth_second_factor_addresses WHERE user_id = $1 ORDER BY last_used_at DESC, address LIMIT $3))`,
+		userID, secondFactorAddressTTL.Seconds(), secondFactorAddresses); err != nil {
+		return fmt.Errorf("forgetting old addresses: %w", err)
+	}
+	return nil
+}
+
+func (b secondFactorBudget) check(ctx context.Context, tx pgx.Tx, userID int, origin secondFactorOrigin) error {
 	var left float64
 	err := tx.QueryRow(ctx, `SELECT extract(epoch FROM window_started_at + make_interval(secs => $3) - clock_timestamp())::float8
-		FROM auth_second_factor_attempts WHERE user_id = $1 AND lane = $2 AND failures >= $4`,
-		userID, b.lane, b.window.Seconds(), b.failures).Scan(&left)
+		FROM auth_second_factor_attempts WHERE user_id = $1 AND lane = $2 AND failures >= $4 AND origin = $5`,
+		userID, b.lane, b.window.Seconds(), b.failures, string(origin)).Scan(&left)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -477,14 +568,14 @@ func (b secondFactorBudget) check(ctx context.Context, tx pgx.Tx, userID int) er
 	return &SecondFactorThrottledError{RetryAfter: time.Duration(left * float64(time.Second))}
 }
 
-func (b secondFactorBudget) charge(ctx context.Context, tx pgx.Tx, userID int) error {
-	if _, err := tx.Exec(ctx, `INSERT INTO auth_second_factor_attempts AS a (user_id, lane, window_started_at, failures)
-		VALUES ($1, $2, clock_timestamp(), 1)
-		ON CONFLICT (user_id, lane) DO UPDATE SET
+func (b secondFactorBudget) charge(ctx context.Context, tx pgx.Tx, userID int, origin secondFactorOrigin) error {
+	if _, err := tx.Exec(ctx, `INSERT INTO auth_second_factor_attempts AS a (user_id, lane, origin, window_started_at, failures)
+		VALUES ($1, $2, $4, clock_timestamp(), 1)
+		ON CONFLICT (user_id, lane, origin) DO UPDATE SET
 			failures = CASE WHEN a.window_started_at + make_interval(secs => $3) <= clock_timestamp() THEN 1 ELSE a.failures + 1 END,
 			window_started_at = CASE WHEN a.window_started_at + make_interval(secs => $3) <= clock_timestamp()
 				THEN clock_timestamp() ELSE a.window_started_at END`,
-		userID, b.lane, b.window.Seconds()); err != nil {
+		userID, b.lane, b.window.Seconds(), string(origin)); err != nil {
 		return fmt.Errorf("counting a wrong second-step answer: %w", err)
 	}
 	return nil
@@ -496,24 +587,19 @@ func totpSecretAAD(factorID uuid.UUID) string {
 }
 
 func (f *SecondFactors) useTOTP(ctx context.Context, tx pgx.Tx, userID int, code string) (bool, error) {
-	var (
-		id       uuid.UUID
-		sealed   string
-		lastStep int64
-	)
-	err := tx.QueryRow(ctx, `SELECT id, totp_secret, totp_last_step FROM auth_second_factors
-		WHERE user_id = $1 AND kind = 'totp' AND confirmed_at IS NOT NULL`, userID).Scan(&id, &sealed, &lastStep)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
+	state, err := f.readState(ctx, tx, userID)
+	if err != nil || !state.totp {
+		return false, err
 	}
-	if err != nil {
+	var lastStep int64
+	if err := tx.QueryRow(ctx, `SELECT totp_last_step FROM auth_second_factors WHERE id = $1`, state.totpID).Scan(&lastStep); err != nil {
 		return false, fmt.Errorf("reading the authenticator: %w", err)
 	}
-	step, ok, err := f.matchSealedTOTP(id, sealed, code, lastStep)
+	step, ok, err := f.matchSealedTOTP(state.totpID, state.totpSecret, code, lastStep)
 	if err != nil || !ok {
 		return false, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE auth_second_factors SET totp_last_step = $2, last_used_at = clock_timestamp() WHERE id = $1`, id, step); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE auth_second_factors SET totp_last_step = $2, last_used_at = clock_timestamp() WHERE id = $1`, state.totpID, step); err != nil {
 		return false, fmt.Errorf("recording the authenticator's use: %w", err)
 	}
 	return true, nil

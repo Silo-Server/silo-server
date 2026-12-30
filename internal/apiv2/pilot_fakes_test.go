@@ -1139,6 +1139,8 @@ type fakeSessionService struct {
 	// localLoginOff leaves the local provider out of discovery, as the
 	// server does while auth.local_password_login is off.
 	localLoginOff bool
+	// noProvider leaves the sign-in provider out of discovery.
+	noProvider bool
 	// lastLogin is the input the most recent Login received, and
 	// lastLoginDevice the device its context carried for the session.
 	lastLogin       handlers.LoginInput
@@ -1227,6 +1229,9 @@ func (f *fakeSessionService) DiscoverProviders(ctx context.Context) (auth.Provid
 		discovery = auth.ProviderDiscovery{Providers: []auth.LoginProviderInfo{
 			{ID: "local", DisplayName: "Silo account", Mode: auth.ProviderModeCredentials, Default: true}, sso,
 		}, PasswordLogin: true}
+	}
+	if f.noProvider {
+		discovery.Providers = slices.DeleteFunc(discovery.Providers, func(p auth.LoginProviderInfo) bool { return p.ID == sso.ID })
 	}
 	return discovery, nil
 }

@@ -182,6 +182,12 @@ func lockAccessChoices(ctx context.Context, tx pgx.Tx, libraryIDs []int, groupID
 }
 
 func createInvitation(ctx context.Context, tx pgx.Tx, input models.CreateInvitationInput, tokenHash string) (*models.Invitation, error) {
+	// Whoever holds the link becomes an administrator.
+	if input.Role == models.RoleAdmin {
+		if err := auth.RequireFreshSecondFactor(ctx, tx, int(input.InvitedBy)); err != nil {
+			return nil, err
+		}
+	}
 	// A link invitation has no address yet: nothing to supersede or check.
 	if input.Email != "" {
 		if err := supersedeForAddress(ctx, tx, input.Email); err != nil {

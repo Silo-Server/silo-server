@@ -73,12 +73,12 @@ func runAuthCommand(ctx context.Context, args []string, out io.Writer) error {
 	defer database.ClosePool(pool)
 
 	users := auth.NewUserRepository(pool)
-	if cmd.resetSecondFactor {
-		return resetAccountSecondFactor(ctx, users, cmd.user, out)
-	}
 	allowed, err := users.LocalPasswordLoginAllowed(ctx)
 	if err != nil {
 		return err
+	}
+	if cmd.resetSecondFactor {
+		return resetAccountSecondFactor(ctx, users, cmd.user, allowed, out)
 	}
 	if cmd.user != "" {
 		return enableAccountLocalLogin(ctx, users, cmd, allowed, out)
@@ -94,7 +94,7 @@ func runAuthCommand(ctx context.Context, args []string, out io.Writer) error {
 	return err
 }
 
-func resetAccountSecondFactor(ctx context.Context, users *auth.UserRepository, login string, out io.Writer) error {
+func resetAccountSecondFactor(ctx context.Context, users *auth.UserRepository, login string, serverAllows bool, out io.Writer) error {
 	user, err := users.ResetSecondFactors(ctx, login)
 	switch {
 	case auth.IsNotFound(err):
@@ -105,7 +105,16 @@ func resetAccountSecondFactor(ctx context.Context, users *auth.UserRepository, l
 	case err != nil:
 		return err
 	}
-	_, err = fmt.Fprintf(out, "Two-step sign-in is off for %s, and the account is signed out everywhere. It signs in with its password alone.\n", user.Username)
+	// Whether a directory or provider lets the account in is not in the
+	// database, so only its Silo password is spoken for.
+	next := "It signs in with its password alone."
+	switch {
+	case !user.HasLocalPassword():
+		next = "It has no Silo password to sign in with, so it signs in through the server's directory or sign-in provider as before."
+	case !serverAllows && !user.BreakGlass:
+		next = "Local password sign-in is off on this server, so its Silo password does not sign it in. Run `silo auth local-login enable` to turn it on."
+	}
+	_, err = fmt.Fprintf(out, "Two-step sign-in is off for %s, and the account is signed out everywhere. %s\n", user.Username, next)
 	return err
 }
 

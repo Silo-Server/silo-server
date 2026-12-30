@@ -58,8 +58,9 @@ CREATE TABLE IF NOT EXISTS public.auth_recovery_codes (
 );
 
 -- A sign-in whose password matched and that waits for its second step. The
--- row is deleted when it opens a session or has had its last wrong answer. A
--- challenge answers only the kind of sign-in it was issued for.
+-- row is deleted when it opens a session. One that expired or had its last
+-- wrong answer stays until later password sign-ins replace it. A challenge
+-- answers only the kind of sign-in it was issued for.
 CREATE TABLE public.auth_sign_in_challenges (
     id uuid PRIMARY KEY,
     token_hash text NOT NULL UNIQUE,
@@ -70,6 +71,7 @@ CREATE TABLE public.auth_sign_in_challenges (
     password_mark bytea NOT NULL,
     identity_id bigint REFERENCES public.plugin_auth_identities(id) ON DELETE CASCADE,
     generation bigint NOT NULL,
+    known_address boolean NOT NULL,
     wrong_answers integer NOT NULL DEFAULT 0,
     created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     expires_at timestamptz NOT NULL,
@@ -78,13 +80,26 @@ CREATE TABLE public.auth_sign_in_challenges (
 CREATE INDEX auth_sign_in_challenges_user_idx ON public.auth_sign_in_challenges (user_id, created_at);
 CREATE INDEX auth_sign_in_challenges_identity_idx ON public.auth_sign_in_challenges (identity_id) WHERE identity_id IS NOT NULL;
 
--- Wrong second-step answers per account, one row for each kind of code.
+-- Wrong second-step answers per account, one row for each kind of code and
+-- each origin: a session of the account, a sign-in from an address in
+-- auth_second_factor_addresses, or any other sign-in. Guessing from elsewhere
+-- therefore cannot lock the account's own people out.
 CREATE TABLE public.auth_second_factor_attempts (
     user_id bigint NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
     lane text NOT NULL CONSTRAINT auth_second_factor_attempts_lane_check CHECK (lane IN ('code', 'recovery_code')),
+    origin text NOT NULL CONSTRAINT auth_second_factor_attempts_origin_check CHECK (origin IN ('session', 'known_address', 'other')),
     window_started_at timestamptz NOT NULL,
     failures integer NOT NULL,
-    PRIMARY KEY (user_id, lane)
+    PRIMARY KEY (user_id, lane, origin)
+);
+
+-- Addresses where the account's second step succeeded in the last 30 days,
+-- the newest 20 of an account.
+CREATE TABLE public.auth_second_factor_addresses (
+    user_id bigint NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+    address text NOT NULL,
+    last_used_at timestamptz NOT NULL,
+    PRIMARY KEY (user_id, address)
 );
 
 -- What proved the person when a session opened. NULL on sessions older than
@@ -157,8 +172,20 @@ ALTER TABLE public.oauth_completions
         OR (flow_kind = 'native' AND password_mark IS NOT NULL AND second_factor_generation IS NOT NULL));
 
 -- +goose Down
--- Rolling back removes every second factor: enrolled accounts sign in with
--- their password alone again.
+-- Rolling back would let enrolled accounts in with their password alone, so
+-- it is refused while there are any: each turns two-step sign-in off, or an
+-- administrator resets it (silo auth second-factor reset). Lock first, so the
+-- check also sees an enrollment in flight.
+LOCK TABLE public.auth_second_factor_accounts IN ACCESS EXCLUSIVE MODE;
+-- +goose StatementBegin
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM public.auth_second_factor_accounts WHERE enrolled) THEN
+        RAISE EXCEPTION 'two-step sign-in cannot be rolled back while accounts use it; turn it off for each account first (silo auth second-factor reset)';
+    END IF;
+END;
+$$;
+-- +goose StatementEnd
 DELETE FROM public.oauth_completions WHERE sign_in_evidence IS NOT NULL;
 ALTER TABLE public.oauth_completions
     DROP CONSTRAINT oauth_completions_proof_check,
@@ -175,6 +202,7 @@ DROP FUNCTION public.auth_sessions_require_second_factor();
 ALTER TABLE public.auth_sessions
     DROP COLUMN second_factor_at,
     DROP COLUMN sign_in_evidence;
+DROP TABLE public.auth_second_factor_addresses;
 DROP TABLE public.auth_second_factor_attempts;
 DROP TABLE public.auth_sign_in_challenges;
 DROP TABLE public.auth_recovery_codes;

@@ -81,8 +81,9 @@ func secondFactorResetEmail(brand mail.Brand, server string, user *models.User) 
 		server = "Silo"
 	}
 	what := fmt.Sprintf("An administrator turned off two-step sign-in for your %s account and signed it out everywhere.", server)
-	next := "Sign in with your password, then set two-step sign-in up again in your account settings."
-	fine := "If you didn't ask for this, tell the server's administrator and change your password."
+	// Whether a password signs the account in is not known here.
+	next := "Sign in the way you usually do. If that is with a password, set two-step sign-in up again in your account settings."
+	fine := "If you didn't ask for this, tell the server's administrator, and change your password if you have one."
 	return mail.Message{
 		To:       []string{user.Email},
 		Subject:  "Two-step sign-in was turned off for " + server,

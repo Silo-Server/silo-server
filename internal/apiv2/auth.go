@@ -342,8 +342,8 @@ func (reg *Registry) completeOAuthLogin(ctx context.Context, in *CompleteOAuthLo
 // invalid_token type (the status default is authentication_required, which
 // would tell the client to present a credential it just presented).
 func loginProblem(err error) *Problem {
-	if required, ok := errors.AsType[*auth.SecondFactorRequiredError](err); ok {
-		return secondFactorRequiredProblem(required)
+	if p := secondFactorProblem(err, "code"); p != nil {
+		return p
 	}
 	if errors.Is(err, auth.ErrSecondFactorUnavailable) {
 		return NewProblem(TypeSecondFactorUnavailable, "This account uses two-step sign-in, and no authenticator app or recovery code of it works any more. An administrator can reset its two-step sign-in.")

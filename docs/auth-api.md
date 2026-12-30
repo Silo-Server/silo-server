@@ -1059,7 +1059,7 @@ password. The connection details Silo shows for those apps offer such an account
 | --- | --- |
 | 422 at `body.code` | The code is wrong or was used before. The challenge can be tried again. |
 | 401 `challenge_invalid` | The challenge is unknown, used, older than 5 minutes, was answered wrongly 5 times, or the account's password or two-step sign-in changed. Start again at step 1. |
-| 429 `rate_limited` | The account had 10 wrong authenticator codes, or 5 wrong recovery codes, within an hour. `Retry-After` says when to try again. The two are counted separately, and a right password does not reset them. |
+| 429 `rate_limited` | The account had 10 wrong authenticator codes, or 5 wrong recovery codes, within an hour. `Retry-After` says when to try again. The two are counted separately, and so are three origins: sessions of the account, sign-ins from an address where its second step succeeded in the last 30 days, and all other sign-ins. Neither a right nor a changed password resets them. |
 
 Other refusals are the ones `login` has, such as 403 for a disabled account. The challenge is
 a secret: do not log or store it.
@@ -1120,6 +1120,8 @@ last 10 minutes to:
 - set another account's password or break-glass flag, make it a password reset or sign-in
   link, or reset its two-step sign-in. Setting its own password through `updateAdminUser`
   counts too;
+- create an administrator, make an account an administrator, or invite one, including
+  sending such an invitation again;
 - change another account's email address, which receives its password reset links. Changing
   its own through `updateAdminUser` needs no such step.
 
@@ -1132,12 +1134,14 @@ needs a fresh challenge and a newly signed envelope. `verifySecondFactor` answer
 
 | Answer from `verifySecondFactor` | Meaning |
 | --- | --- |
-| 422 at `body.code` | The code is wrong or was used before. It counts as a wrong code at sign-in does. |
+| 422 at `body.code` | The code is wrong or was used before. It counts as a wrong code entered in a session. |
 | 429 `rate_limited` | Too many wrong codes, or the `second_factor` budget is spent. |
 | 409 `conflict` | The account does not use two-step sign-in, so it needs no such step. |
 
 A two-step sign-in counts as proved when it completes. A session opened by a device sign-in,
-an app key or a provider starts without one. API keys, Audiobookshelf sign-ins and an
+an app key or a provider starts without one, except that an app signed in through the
+[server's own page](#signing-an-app-in-on-the-servers-page) keeps the time of the code given
+there. API keys, Audiobookshelf sign-ins and an
 administrator acting as an account cannot prove a second step. Where the account, or that
 administrator, uses two-step sign-in, those callers get 403 `permission_denied`.
 
@@ -2297,7 +2301,8 @@ same problem type.
 URL), `linking` (link tickets and
 the linking operations), `provider_logout`, `stable_callback` (the fixed
 provider redirect route), and `select_account` (the starts accept
-`prompt=select_account`). Directory linking needs no handshake, so
+`prompt=select_account`, and a sign-in provider is listed whose account a person can
+choose; the server's own page alone does not count). Directory linking needs no handshake, so
 `getExternalSignInCapabilities` reports it. The flows are raw redirects; the rules behind them are in
 [external-sign-in.md](architecture/external-sign-in.md#oauth-flows).
 
@@ -2472,7 +2477,8 @@ signed-in session can still approve new devices. While it is
 off, `signup` and `acceptInvitation`
 are refused with 403 `local_login_disabled` and `getSignupStatus` reports
 signup off), `auth.email_auto_match` (default `false`; matches ordinary
-accounts only, never an admin, the Owner or a break-glass account; in
+accounts only, never an admin, the Owner, a break-glass account or one with
+[two-step sign-in](#two-step-sign-in); in
 [demo mode](#demo-mode) it matches no account on the server, not only the
 shared demo account),
 `auth.provider_recheck_interval` (default `12h`, 5m to 30d: how old the

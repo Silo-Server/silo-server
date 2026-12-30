@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -116,6 +117,20 @@ func TestAppSignInListing(t *testing.T) {
 	sessions.localLoginOff, pages.hidden = false, true
 	if got := entry(); got != nil {
 		t.Fatalf("listed while not offered: %+v", got)
+	}
+}
+
+// TestSelectAccountNeedsASignInProvider: apps offer "use a different account"
+// for a provider's account, so the server's own page alone does not turn it
+// on.
+func TestSelectAccountNeedsASignInProvider(t *testing.T) {
+	h, _, sessions, _ := appSignInHandler(t)
+	for _, only := range []bool{false, true} {
+		sessions.noProvider = only
+		rec := do(t, h, http.MethodGet, "/api/v2/auth/oauth/capabilities", "", nil)
+		if want := fmt.Sprintf(`"select_account":%v`, !only); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("no provider %v: %d %s, want %s", only, rec.Code, rec.Body.String(), want)
+		}
 	}
 }
 

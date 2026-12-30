@@ -45234,7 +45234,7 @@ export interface components {
       provider_logout: boolean;
       /** @description Opaque revision of this document */
       revision: string;
-      /** @description Whether startOAuthLogin, initOAuthLogin and startNativeOAuthLogin accept prompt=select_account, which asks the provider to let the person choose another provider account (a Switch account sign-in) */
+      /** @description Whether startOAuthLogin, initOAuthLogin and startNativeOAuthLogin accept prompt=select_account, which asks the provider to let the person choose another provider account (a Switch account sign-in). False while no such provider is listed, also when listAuthProviders lists the server's own page for apps (silo-browser) */
       select_account: boolean;
       /** @description Whether finishStableOAuthCallback accepts provider redirects for bindings using the stable callback mode */
       stable_callback: boolean;

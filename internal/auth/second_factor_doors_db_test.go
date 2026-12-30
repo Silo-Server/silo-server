@@ -43,7 +43,6 @@ func newDoorsEnv(t *testing.T) *doorsEnv {
 	env.steps = &secondFactorEnv{externalSignInEnv: base.externalSignInEnv, svc: base.svc, now: time.Now()}
 	env.steps.factors = NewSecondFactors(base.svc, cipher)
 	env.steps.factors.now = func() time.Time { return env.steps.now }
-	env.steps.factors.enrollment = true
 	env.svc.SetSecondFactors(env.steps.factors)
 	env.svc.OnSessionsRevoked(func(_ context.Context, userID int, kept string) {
 		env.dropped = append(env.dropped, kept)

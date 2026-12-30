@@ -31,6 +31,9 @@ var (
 	ErrNotImpersonating        = errors.New("not impersonating")
 	ErrPasswordLoginDisabled   = errors.New("local password login is disabled")
 	ErrCurrentPasswordInvalid  = errors.New("current password is invalid")
+	// ErrCurrentPasswordRequired: a change that needs the password came
+	// without one.
+	ErrCurrentPasswordRequired = errors.New("the current password is required")
 	ErrPasswordTooShort        = errors.New("password is too short")
 	ErrPasswordTooLong         = errors.New("password is too long")
 	// ErrPasswordUnchanged refuses replacing a temporary password with itself.
@@ -822,18 +825,8 @@ func (s *Service) openIdentitySession(ctx context.Context, db OAuthSessionDB, c 
 	if c.RefusePasswordChange && user.PasswordChangeRequired {
 		return nil, nil, ErrPasswordChangeRequired
 	}
-	installationID, err := lockOAuthIdentity(ctx, db, user.ID, c.IdentityID)
-	if err != nil {
+	if err := recheckIdentity(ctx, db, user.ID, c.IdentityID, c.Evidence); err != nil {
 		return nil, nil, err
-	}
-	if c.Evidence == EvidenceNetwork {
-		authority, err := primaryAuthorityOf(ctx, db, user.ID, installationID)
-		if err != nil {
-			return nil, nil, err
-		}
-		if authority.refused {
-			return nil, nil, ErrNotPermitted
-		}
 	}
 	proof := proofOf(c.Evidence)
 	if c.Evidence == EvidenceDirectoryPassword {

@@ -281,7 +281,7 @@ func (a *AppSignIns) Continue(ctx context.Context, flow AppSignInFlow, claims *C
 		if err != nil {
 			return err
 		}
-		state, err := readSecondFactorState(ctx, tx, user.ID)
+		state, err := a.factors.readState(ctx, tx, user.ID)
 		if err != nil {
 			return err
 		}
@@ -291,7 +291,7 @@ func (a *AppSignIns) Continue(ctx context.Context, flow AppSignInFlow, claims *C
 				refusal = &SecondFactorRequiredError{Methods: state.methods()}
 				return nil
 			}
-			accepted, entry, err := a.factors.judge(ctx, tx, user.ID, given)
+			accepted, entry, err := a.factors.judge(ctx, tx, user.ID, given, originSession)
 			if err != nil {
 				return err
 			}
@@ -302,8 +302,9 @@ func (a *AppSignIns) Continue(ctx context.Context, flow AppSignInFlow, claims *C
 			audit = entry
 			// A provider's sign-in keeps its own evidence: no evidence
 			// says provider and code.
+			proof.SecondFactorAt = time.Now()
 			if stepped := source.evidence.withSecondFactor(); stepped != "" {
-				proof = SignInProof{Evidence: stepped, SecondFactorAt: time.Now()}
+				proof.Evidence = stepped
 			}
 		}
 		_, err = target.finish(ctx, tx, user, proof, models.AuthSession{DeviceName: deviceName, IPAddress: ip, IdentityID: source.identityID})
@@ -447,7 +448,7 @@ func (s *Service) openAppSession(ctx context.Context, db OAuthSessionDB, c OAuth
 	if session.OpenedVia == models.SessionOpenedPassword {
 		err = recheckLocalPassword(ctx, db, user)
 	} else {
-		err = recheckIdentity(ctx, db, user.ID, c)
+		err = recheckIdentity(ctx, db, user.ID, c.IdentityID, c.Proof.Evidence)
 	}
 	if err != nil {
 		return nil, err
@@ -469,11 +470,12 @@ func recheckLocalPassword(ctx context.Context, db OAuthSessionDB, user *models.U
 	return localPasswordPolicy(ctx, db, user)
 }
 
-// recheckIdentity refuses a code whose provider identity was removed, turned
-// off or refused, as openIdentitySession does.
-func recheckIdentity(ctx context.Context, db OAuthSessionDB, userID int, c OAuthCompletion) error {
-	installationID, err := lockOAuthIdentity(ctx, db, userID, c.IdentityID)
-	if err != nil || c.Proof.Evidence != EvidenceNetwork {
+// recheckIdentity refuses a sign-in whose provider identity was removed or
+// turned off, or, on a provider's network, refused since. It locks the
+// identity.
+func recheckIdentity(ctx context.Context, db OAuthSessionDB, userID int, identityID int64, evidence SignInEvidence) error {
+	installationID, err := lockOAuthIdentity(ctx, db, userID, identityID)
+	if err != nil || evidence != EvidenceNetwork {
 		return err
 	}
 	authority, err := primaryAuthorityOf(ctx, db, userID, installationID)

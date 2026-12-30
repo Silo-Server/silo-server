@@ -309,18 +309,13 @@ func (reg *Registry) completeLoginSecondFactor(ctx context.Context, in *Complete
 		return nil, unavailable(loginDomain)
 	}
 	input := auth.SecondFactorSignIn{
-		Challenge: in.Body.Challenge,
-		Answer:    *in.Body.domain(),
-		IP:        clientip.FromContext(ctx),
-	}
-	if r := requestFrom(ctx); r != nil {
-		input.DeviceName = r.UserAgent()
+		Challenge:  in.Body.Challenge,
+		Answer:     *in.Body.domain(),
+		DeviceName: userAgentOf(ctx),
+		IP:         clientip.FromContext(ctx),
 	}
 	view, err := reg.deps.Sessions.CompleteSecondFactor(withClientDevice(ctx), input)
 	if err != nil {
-		if p := secondFactorProblem(err, "code"); p != nil {
-			return nil, p
-		}
 		return nil, loginProblem(err)
 	}
 	return &LoginOutput{Body: tokenPairFromView(view)}, nil
@@ -531,9 +526,13 @@ func freshStepProblem(err error) *Problem {
 	return nil
 }
 
-// secondFactorProblem renders the refusals of a second-step answer, with a
-// wrong code at the body member codeField; nil for any other error.
+// secondFactorProblem renders the request for a second step and the refusals
+// of its answer, with a wrong code at the body member codeField; nil for any
+// other error.
 func secondFactorProblem(err error, codeField string) *Problem {
+	if required, ok := errors.AsType[*auth.SecondFactorRequiredError](err); ok {
+		return secondFactorRequiredProblem(required)
+	}
 	if throttled, ok := errors.AsType[*auth.SecondFactorThrottledError](err); ok {
 		return NewProblem(TypeRateLimited, "Too many wrong codes for this account. Try again later.").
 			WithRetryAfter(ratelimit.RetryAfterSeconds(throttled.RetryAfter))
@@ -555,9 +554,6 @@ func secondFactorChangeProblem(err error, codeField string) error {
 	if p := secondFactorProblem(err, codeField); p != nil {
 		return p
 	}
-	if required, ok := errors.AsType[*auth.SecondFactorRequiredError](err); ok {
-		return secondFactorRequiredProblem(required)
-	}
 	if throttled, ok := errors.AsType[*auth.SignInThrottledError](err); ok {
 		return NewProblem(TypeRateLimited, "Too many wrong passwords for this account. Try again later.").
 			WithRetryAfter(ratelimit.RetryAfterSeconds(throttled.RetryAfter))
@@ -565,6 +561,8 @@ func secondFactorChangeProblem(err error, codeField string) error {
 	switch {
 	case errors.Is(err, auth.ErrCurrentPasswordInvalid):
 		return validationProblem(locationBody+".current_password", codeInvalid, "Current password is incorrect.")
+	case errors.Is(err, auth.ErrCurrentPasswordRequired):
+		return validationProblem(locationBody+".current_password", codeRequired, "The account's current password is required.")
 	case errors.Is(err, auth.ErrSecondFactorEnrollmentOff):
 		return NewProblem(TypeCapabilityDisabled, "This server does not let accounts set up two-step sign-in.")
 	case errors.Is(err, auth.ErrSecondFactorEnrollmentGone):

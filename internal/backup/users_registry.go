@@ -83,6 +83,7 @@ var excludedUserTables = map[string]string{
 	"auth_sign_in_links":               "one-time sign-in links, which live a day",
 	"auth_sign_in_challenges":          "password sign-ins waiting for their second step, which live five minutes",
 	"auth_second_factor_attempts":      "wrong two-step sign-in codes of the last hour",
+	"auth_second_factor_addresses":     "addresses where the account's second step succeeded lately",
 	tableAPIKeys:                       "API keys",
 	"oauth_completions":                excludedSignIn,
 	"oauth_link_tickets":               excludedSignIn,

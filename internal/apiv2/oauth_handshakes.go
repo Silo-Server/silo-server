@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/go-chi/chi/v5"
 )
@@ -42,7 +43,7 @@ type OAuthHandshakeCapabilitiesOutputBody struct {
 	Linking        bool `json:"linking" doc:"Whether createAccountIdentityLinkTicket issues link tickets: the web starts a linking flow with startAccountIdentityLink, an app passes the ticket as link_ticket to startNativeOAuthLogin and confirms the link with completeAccountIdentityLink"`
 	ProviderLogout bool `json:"provider_logout" doc:"Whether getProviderLogout answers the provider end-session URL for web sign-out"`
 	StableCallback bool `json:"stable_callback" doc:"Whether finishStableOAuthCallback accepts provider redirects for bindings using the stable callback mode"`
-	SelectAccount  bool `json:"select_account" doc:"Whether startOAuthLogin, initOAuthLogin and startNativeOAuthLogin accept prompt=select_account, which asks the provider to let the person choose another provider account (a Switch account sign-in)"`
+	SelectAccount  bool `json:"select_account" doc:"Whether startOAuthLogin, initOAuthLogin and startNativeOAuthLogin accept prompt=select_account, which asks the provider to let the person choose another provider account (a Switch account sign-in). False while no such provider is listed, also when listAuthProviders lists the server's own page for apps (silo-browser)"`
 }
 
 // oauthStartParams are the query parameters of a flow start.
@@ -93,15 +94,30 @@ const bucketOAuthStart = "oauth_start"
 // oauthStartRateLimitNote ends each start's description.
 const oauthStartRateLimitNote = " The three starts share the per-address oauth_start rate-limit budget; one over it answers 429 with a Problem document and Retry-After instead of a redirect."
 
+// selectAccountAvailable reports whether a sign-in provider people hold accounts
+// at is listed. The server's own page for apps is not one: apps would offer to
+// use a different account of it.
+func (reg *Registry) selectAccountAvailable(ctx context.Context) (bool, error) {
+	if reg.deps.Sessions == nil {
+		return false, nil
+	}
+	// No path, so no network provider is asked about the peer.
+	discovery, err := reg.deps.Sessions.DiscoverProviders(netaccess.WithPath(ctx, netaccess.Path{}))
+	return slices.ContainsFunc(discovery.Providers, func(p auth.LoginProviderInfo) bool { return p.Mode == auth.ProviderModeOAuth }), err
+}
+
 func registerOAuthHandshakes(reg *Registry) {
-	Register(reg, Operation{Operation: humaOp(http.MethodGet, Prefix+"/auth/oauth/capabilities", "getOAuthHandshakeCapabilities", oauthTag, "Discover browser and native-app OAuth handshake availability."), Class: ClassPublic, ServiceBacked: true}, func(_ context.Context, _ *CapabilityInput) (*OAuthHandshakeCapabilitiesOutput, error) {
+	Register(reg, Operation{Operation: humaOp(http.MethodGet, Prefix+"/auth/oauth/capabilities", "getOAuthHandshakeCapabilities", oauthTag, "Discover browser and native-app OAuth handshake availability."), Class: ClassPublic, ServiceBacked: true}, func(ctx context.Context, _ *CapabilityInput) (*OAuthHandshakeCapabilitiesOutput, error) {
 		out := new(OAuthHandshakeCapabilitiesOutput)
 		if svc := reg.deps.OAuth; svc != nil {
 			out.Body.Available = true
 			out.Body.Native = svc.NativeSignInAvailable()
 			out.Body.Linking = svc.LinkingAvailable()
 			out.Body.ProviderLogout = svc.ProviderLogoutAvailable()
-			out.Body.SelectAccount = true
+			var err error
+			if out.Body.SelectAccount, err = reg.selectAccountAvailable(ctx); err != nil {
+				return nil, serviceProblem(err)
+			}
 			out.Body.StableCallback = true
 		}
 		return out, nil

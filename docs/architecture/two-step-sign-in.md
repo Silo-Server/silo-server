@@ -2,7 +2,8 @@
 
 An account can ask for a code from an authenticator app after its password. The
 wire contract is in [Authentication API](../auth-api.md#two-step-sign-in). The
-code is in `internal/auth/second_factor*.go`.
+code is in `internal/auth`: `second_factor*.go`, `fresh_second_factor.go`,
+`sign_in_evidence.go` and `app_sign_in.go`.
 
 ## What it covers
 
@@ -27,7 +28,10 @@ sign-in. Owner and break-glass accounts have no exception.
 
 `auth_second_factor_accounts.enrolled` marks the account separately from its
 factors. If the authenticator secret can no longer be read, or its row is lost,
-the account stays closed to passwords instead of falling back to one step.
+the account stays closed to passwords instead of falling back to one step. An app
+whose secret cannot be read is not offered: recovery codes still work, and the
+account sees no app. With no recovery code left either, sign-in answers
+`second_factor_unavailable`, and an administrator resets the account.
 
 ## Challenges
 
@@ -77,9 +81,18 @@ form.
 
 Someone who knows the password could otherwise ask for a new challenge after
 every few guesses. Wrong codes are therefore counted per account in Postgres,
-across challenges, nodes and restarts. A right password does not clear the
-count. Recovery codes have their own count, so guessing authenticator codes
-cannot lock the person out of them.
+across challenges, nodes and restarts. Neither a right nor a changed password
+clears the count. Recovery codes have their own count, so guessing authenticator
+codes cannot lock the person out of them.
+
+One count for everyone would let that person lock the owner out. As for
+[passwords](../auth-api.md#sign-in-attempts-per-name), an address the account
+used before therefore counts apart. There are three groups, each for the whole
+account and each with both counts: its sessions, sign-ins from its known
+addresses, and all others. An address is known for 30 days after the second step
+succeeded there (`auth_second_factor_addresses`, the newest 20). Open challenges
+are bounded for known addresses and for all others separately, so a flood of
+sign-ins from elsewhere does not push out the one the owner is answering.
 
 A right password that waits for its second step still counts as a match for
 [the name's sign-in attempts](../auth-api.md#sign-in-attempts-per-name), so
@@ -121,13 +134,39 @@ Another account's email address counts as access, because its password reset lin
 there. An account's own address does not. Enrolling app keys counts too: a device key
 opens sessions without a password or a code.
 
+Administrator accounts are access too. Creating one, promoting an account, and
+sending or resending an administrator's invitation ask for the step; accepting the
+invitation does not.
+
+The session's own changes to its two-step sign-in take a fresh step in place of a
+new code. A person who signed in with their last recovery code has no other proof
+left to set up a new app with. The password is still asked for.
+
 The callback of a browser linking flow has no claims. It is trusted because the
 flow could only start with a fresh step, and turning two-step sign-in on deletes
 flows under way.
 
 `auth_sessions.second_factor_at` holds the time. Only a completed two-step sign-in,
-a confirmed app and `verifySecondFactor` write it, so no session inherits it from
-the session that approved it.
+a confirmed app, `verifySecondFactor` and a code given on the page that signs an app
+in write it, so no session inherits it from the session that approved it.
+
+## Deploying and rolling back
+
+Upgrade every node before anyone sets up two-step sign-in. A node of the previous
+release refuses the sign-in of an enrolled account (the trigger above) but does not
+ask for the fresh step.
+
+Rolling the migration back removes the factors, and an enrolled account would then
+sign in with its password alone. The rollback is therefore refused while any account
+is enrolled:
+
+1. Have each account turn two-step sign-in off, or reset it with
+   `silo auth second-factor reset -user <name>`.
+2. Roll the migration back with `make migrate-down-to`.
+3. Start the older release.
+
+Starting the older release without step 2 is safe for passwords: the trigger stays
+and refuses enrolled accounts.
 
 ## Ways back in
 
