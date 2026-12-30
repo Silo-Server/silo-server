@@ -26,4 +26,13 @@ describe("titleOnlyNamesAudioFormat", () => {
   ])("%j -> %s", (title, want) => {
     expect(titleOnlyNamesAudioFormat(title)).toBe(want);
   });
+
+  // Releases also write DTS:X as "DTS-X" and "DTSX".
+  it.each(["DTS:X 7.1", "DTS-X 7.1", "DTSX MA 7.1"])(
+    "drops %j only beside a DTS:X label",
+    (title) => {
+      expect(titleOnlyNamesAudioFormat(title, "DTS:X")).toBe(true);
+      expect(titleOnlyNamesAudioFormat(title, "DTS")).toBe(false);
+    },
+  );
 });
