@@ -184,19 +184,12 @@ async function reloadItemEpisodeLists(queryClient: QueryClient, seriesId: string
 }
 
 // Invalidation alone would reuse a first read that started before the
-// metadata changed. Older servers still have one query per On Deck card.
-async function cancelOnDeckReads(queryClient: QueryClient, contentId: string, replacedId?: string) {
+// metadata changed. The batch's IDs can stay the same through a match: a split
+// keeps the old title on deck, and a series change keeps its episodes'. Older
+// servers still have one query per On Deck card.
+async function cancelOnDeckReads(queryClient: QueryClient, contentId: string) {
   await Promise.all([
-    queryClient.cancelQueries({
-      queryKey: catalogKeys.onDeck,
-      predicate: ({ queryKey }) => {
-        // If progress moves, the changed batch key cancels the old request.
-        // If the destination was already on deck, the IDs can stay the same.
-        if (!replacedId) return true;
-        const ids = queryKey[catalogKeys.onDeck.length];
-        return Array.isArray(ids) && ids.includes(contentId) && !ids.includes(replacedId);
-      },
-    }),
+    queryClient.cancelQueries({ queryKey: catalogKeys.onDeck }),
     queryClient.cancelQueries({ queryKey: catalogKeys.onDeckDetail(contentId) }),
   ]);
 }
@@ -755,7 +748,7 @@ export function useApplyItemMatch() {
         try {
           await onReplaced?.(result.content_id);
         } finally {
-          await cancelOnDeckReads(queryClient, result.content_id, item.content_id);
+          await cancelOnDeckReads(queryClient, result.content_id);
           // The list refresh below only targets details for the old ID.
           void queryClient.invalidateQueries({
             queryKey: catalogKeys.onDeckDetail(result.content_id),

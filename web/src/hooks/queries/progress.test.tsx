@@ -37,47 +37,55 @@ function mountDeck() {
   });
 }
 
-it.each(["same ID", "existing destination", "existing destination on an older server"] as const)(
-  "discards a pending On Deck read when a match updates the title (%s)",
-  async (mode) => {
-    const legacy = mode.endsWith("older server");
-    const available = legacy ? { ...capabilities, items_batch: undefined } : capabilities;
-    client.setQueryData(progressKeys.list("in_progress"), progress);
-    client.setQueryData(personKeys.searchCapabilities(), available);
-    const item = { content_id: progress.items[0]!.media_item_id, type: "movie" };
-    const response = (title: string) =>
-      legacy
-        ? jsonResponse({ ...detail, ...item, title })
-        : jsonResponse({ items: [{ ...item, title }], missing_ids: [] });
-    let finishFirst!: (response: Response) => void;
-    const first = new Promise<Response>((resolve) => (finishFirst = resolve));
-    const fetch = vi.fn<typeof globalThis.fetch>(async (url) => {
-      const path = new URL(String(url), "https://silo.test").pathname;
-      if (path.endsWith("/match/apply")) return jsonResponse(item);
-      if (path.endsWith("/progress")) return jsonResponse(progress);
-      if (path.endsWith("/capabilities")) return jsonResponse(available);
-      return response("New title");
+it.each([
+  "same ID",
+  "existing destination",
+  "split that keeps both IDs",
+  "existing destination on an older server",
+] as const)("discards a pending On Deck read when a match updates the title (%s)", async (mode) => {
+  const legacy = mode.endsWith("older server");
+  const available = legacy ? { ...capabilities, items_batch: undefined } : capabilities;
+  const deck = mode.startsWith("split")
+    ? {
+        ...progress,
+        items: [progress.items[0]!, { ...progress.items[0]!, media_item_id: "old-id" }],
+      }
+    : progress;
+  client.setQueryData(progressKeys.list("in_progress"), deck);
+  client.setQueryData(personKeys.searchCapabilities(), available);
+  const item = { content_id: progress.items[0]!.media_item_id, type: "movie" };
+  const response = (title: string) =>
+    legacy
+      ? jsonResponse({ ...detail, ...item, title })
+      : jsonResponse({ items: [{ ...item, title }], missing_ids: [] });
+  let finishFirst!: (response: Response) => void;
+  const first = new Promise<Response>((resolve) => (finishFirst = resolve));
+  const fetch = vi.fn<typeof globalThis.fetch>(async (url) => {
+    const path = new URL(String(url), "https://silo.test").pathname;
+    if (path.endsWith("/match/apply")) return jsonResponse(item);
+    if (path.endsWith("/progress")) return jsonResponse(deck);
+    if (path.endsWith("/capabilities")) return jsonResponse(available);
+    return response("New title");
+  });
+  fetch.mockReturnValueOnce(first);
+  vi.stubGlobal("fetch", fetch);
+  const { result } = renderHook(
+    () => ({ deck: useContinueWatching(), match: useApplyItemMatch() }),
+    { wrapper: Wrapper },
+  );
+  let saved!: Promise<unknown>;
+  await act(async () => {
+    saved = result.current.match.mutateAsync({
+      item: mode === "same ID" ? item : { ...item, content_id: "old-id" },
+      providerIds: { tmdb: "42" },
     });
-    fetch.mockReturnValueOnce(first);
-    vi.stubGlobal("fetch", fetch);
-    const { result } = renderHook(
-      () => ({ deck: useContinueWatching(), match: useApplyItemMatch() }),
-      { wrapper: Wrapper },
-    );
-    let saved!: Promise<unknown>;
-    await act(async () => {
-      saved = result.current.match.mutateAsync({
-        item: mode === "same ID" ? item : { ...item, content_id: "old-id" },
-        providerIds: { tmdb: "42" },
-      });
-    });
-    await act(async () => {
-      finishFirst(response("Old title"));
-      await saved;
-    });
-    await waitFor(() => expect(result.current.deck.items[0]?.detail?.title).toBe("New title"));
-  },
-);
+  });
+  await act(async () => {
+    finishFirst(response("Old title"));
+    await saved;
+  });
+  await waitFor(() => expect(result.current.deck.items[0]?.detail?.title).toBe("New title"));
+});
 
 it.each(["batch", "older server", "search unavailable"] as const)(
   "keeps On Deck in progress order when a title disappeared (%s)",
