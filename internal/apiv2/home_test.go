@@ -200,7 +200,7 @@ func TestHomeCapabilities(t *testing.T) {
 // from the subsequent subscription, even if the response finishes later.
 func TestHomeLayoutCapturesUserStateBeforeReadingItems(t *testing.T) {
 	deps, home := homeDeps(t)
-	deps.UserStateMarker = func(userID int, profileID string) string {
+	deps.UserStateMarker = func(_ context.Context, userID int, profileID string) string {
 		if userID != 1 || profileID != "p-owner" || home.lastInclude != 0 {
 			t.Fatal("marker sampled for the wrong viewer or after reading cards")
 		}

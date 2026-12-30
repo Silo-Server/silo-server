@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"net/http/httptest"
 	"strconv"
@@ -11,6 +12,8 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/auth"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/taskmanager"
 )
@@ -227,6 +230,11 @@ func TestResolveChannelSelectionRefusesPluginsChannel(t *testing.T) {
 // user_state stream, even when no socket was open during a change.
 func TestUserStateMarkerOnSubscription(t *testing.T) {
 	h, _ := socketTestHandler()
+	scope := access.Scope{UserID: 7, ProfileID: "a", LibrariesRestricted: true, AllowedLibraryIDs: []int{1, 2}}
+	validate := h.Validate
+	h.Validate = func(ctx context.Context, proof evt.SocketIdentity) (context.Context, *auth.Claims, error) {
+		return validate(access.SetScope(ctx, scope), proof)
+	}
 	conn, read := dialEventsSocketV2(t, h, "user", "?channels=catalog")
 	read("hello")
 	if _, ok := read("subscribed")["user_state_marker"]; ok {
@@ -263,6 +271,9 @@ func TestUserStateMarkerOnSubscription(t *testing.T) {
 		t.Fatal("a different viewer or channel invalidated Home")
 	}
 	publishUserStateEvent(t.Context(), h.Events.hub, 7, "a", "movie-1", "", "progress", userStateEventState{})
+	if h.Events.HomeMarker(access.SetScope(t.Context(), scope), 7, "a") != declared() {
+		t.Fatal("Home and the socket disagree while nothing changed")
+	}
 	progressed := declared()
 	if progressed == initial {
 		t.Fatal("a progress change left the opening layout current")
@@ -273,5 +284,11 @@ func TestUserStateMarkerOnSubscription(t *testing.T) {
 	}
 	if declared() == progressed {
 		t.Fatal("a title added to a library left the opening layout current")
+	}
+	// The ticket already carries the new access, so no access_changed follows.
+	before := scope
+	scope.AllowedLibraryIDs = []int{1}
+	if h.Events.HomeMarker(access.SetScope(t.Context(), before), 7, "a") == declared() {
+		t.Fatal("a Home read before losing a library stayed current")
 	}
 }

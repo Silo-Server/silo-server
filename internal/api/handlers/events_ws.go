@@ -15,6 +15,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/oklog/ulid/v2"
 
+	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/adminjob"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	evt "github.com/Silo-Server/silo-server/internal/events"
@@ -241,7 +242,7 @@ func (h *EventsHandler) serveWebSocket(w http.ResponseWriter, r *http.Request, c
 			Type:            frameTypeSubscribed,
 			Channels:        declaredAccepted,
 			Rejected:        declaredRejected,
-			UserStateMarker: h.subscriptionMarker(claims, boundProfileID, declaredAccepted),
+			UserStateMarker: h.subscriptionMarker(r.Context(), claims, boundProfileID, declaredAccepted),
 		}); err != nil {
 			return
 		}
@@ -384,7 +385,7 @@ func (h *EventsHandler) handleEventsClientMessage(
 		RequestID:       message.RequestID,
 		Channels:        accepted,
 		Rejected:        rejected,
-		UserStateMarker: h.subscriptionMarker(claims, boundProfileID, accepted),
+		UserStateMarker: h.subscriptionMarker(r.Context(), claims, boundProfileID, accepted),
 	}); err != nil {
 		return nil, false, false
 	}
@@ -398,11 +399,23 @@ func (h *EventsHandler) handleEventsClientMessage(
 	return nextSubs, true, true
 }
 
-func (h *EventsHandler) subscriptionMarker(claims *auth.Claims, profileID string, accepted []evt.EventChannel) string {
+func (h *EventsHandler) subscriptionMarker(ctx context.Context, claims *auth.Claims, profileID string, accepted []evt.EventChannel) string {
 	if claims.SessionID == "" || !slices.Contains(accepted, evt.ChannelUserState) {
 		return ""
 	}
-	return h.hub.UserStateMarker(claims.UserID, profileID)
+	return h.HomeMarker(ctx, claims.UserID, profileID)
+}
+
+// HomeMarker is the hub's marker for a viewer, bound to the access the request
+// or socket resolved. Access can change between the Home read and the socket's
+// ticket, and that socket then has no change of its own to report.
+func (h *EventsHandler) HomeMarker(ctx context.Context, userID int, profileID string) string {
+	scope, ok := access.GetScope(ctx)
+	marker := h.hub.UserStateMarker(userID, profileID)
+	if marker == "" || !ok || scope.PreferencesDegraded {
+		return ""
+	}
+	return marker + "." + eventsScopeFingerprint(scope)
 }
 
 // resolveChannelSelection decides which of the requested channels a connection

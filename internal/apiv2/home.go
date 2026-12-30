@@ -480,7 +480,7 @@ func (reg *Registry) getHomeLayout(ctx context.Context, in *HomeLayoutInput) (*H
 	// Sampling after the read could hide a playback stop that raced a row.
 	var marker string
 	if in.IncludeItems > 0 && in.web() && capabilityLoginAllowed(ctx) && reg.deps.UserStateMarker != nil {
-		marker = reg.deps.UserStateMarker(userID, profileID)
+		marker = reg.deps.UserStateMarker(ctx, userID, profileID)
 	}
 	view, err := svc.HomeLayoutWithItems(ctx, sectionViewerCapped(ctx, in.Artwork(), in.SectionClient, in.ItemLimit), in.IncludeItems)
 	if err != nil {
