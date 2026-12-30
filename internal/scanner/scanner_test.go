@@ -33,6 +33,8 @@ func TestSeasonFoldersInsideShowExtras(t *testing.T) {
 		{"Kids/Shorts/Season 01/1-02.mkv", false},
 		{"Kids/Shorts/Season 01/102.mkv", false},
 		{"Kids/Shorts/Season 01/Shorts - 01 - Pilot.mkv", false},
+		{"Kids/Shorts/Season 21/Shorts (2020) - 01 - Pilot.mkv", false},
+		{"Kids/Shorts/Season 21/Shorts [tvdb-12345] - 01 - Pilot.mkv", false},
 		{"Kids/Shorts/Season 21/301-E302.mkv", false},
 	} {
 		path := filepath.Join(roots[0], tc.path)
