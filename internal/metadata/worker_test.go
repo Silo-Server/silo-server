@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -260,11 +261,19 @@ type timedMovieQueue struct {
 	next   int
 	leases map[string]int // unfinished films by lease token
 	peak   int
+	claims int
+	// releases counts how often a whole lease was given up.
+	releases int
+}
+
+func (q *timedMovieQueue) Claim(ctx context.Context, limit int) ([]models.MovieMatchJob, error) {
+	return q.ClaimByFolderAndPathPrefix(ctx, 10, "", limit, time.Time{})
 }
 
 func (q *timedMovieQueue) ClaimByFolderAndPathPrefix(_ context.Context, folderID int, _ string, limit int, _ time.Time) ([]models.MovieMatchJob, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	q.claims++
 	token := fmt.Sprintf("lease-%d", q.next)
 	var jobs []models.MovieMatchJob
 	for len(jobs) < limit && q.next < len(q.takes) {
@@ -295,7 +304,28 @@ func (q *timedMovieQueue) ReleaseLease(_ context.Context, token string) (int, er
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	delete(q.leases, token)
+	q.releases++
 	return 0, nil
+}
+
+// timedMovieWorker returns a worker that takes queue's times to match its films.
+func timedMovieWorker(queue *timedMovieQueue, workers int) *MatchWorker {
+	h := newTestHarness()
+	setWorkerFolder(h, "movies")
+	h.service.hooks.createOrFindSkeleton = func(_ context.Context, file *models.MediaFile, _ int) (*skeletonResult, error) {
+		return &skeletonResult{ContentID: strconv.Itoa(file.ID), IsNew: true, Type: "movie", Title: "Title", ItemStatus: "pending"}, nil
+	}
+	h.service.hooks.process = func(_ context.Context, req ProcessRequest) (*ProcessResult, error) {
+		id, err := strconv.Atoi(req.ContentID)
+		if err != nil {
+			return nil, err
+		}
+		time.Sleep(queue.takes[id-1]) //nolint:forbidigo // synctest's fake clock
+		return &ProcessResult{Updated: true}, nil
+	}
+	worker := NewMatchWorker(h.service, h.fileRepo, workers, 500, 0)
+	worker.SetMovieFileClaimer(queue)
+	return worker
 }
 
 // A title can take many times as long as the next one. It must hold up one
@@ -306,21 +336,7 @@ func TestMatchWorkerDoesNotWaitForTheSlowestTitle(t *testing.T) {
 		queue := &timedMovieQueue{leases: map[string]int{}, takes: []time.Duration{
 			10 * time.Second, 3 * time.Second, 3 * time.Second, 2 * time.Second, time.Second, time.Second,
 		}}
-		h := newTestHarness()
-		setWorkerFolder(h, "movies")
-		h.service.hooks.createOrFindSkeleton = func(_ context.Context, file *models.MediaFile, _ int) (*skeletonResult, error) {
-			return &skeletonResult{ContentID: strconv.Itoa(file.ID), IsNew: true, Type: "movie", Title: "Title", ItemStatus: "pending"}, nil
-		}
-		h.service.hooks.process = func(_ context.Context, req ProcessRequest) (*ProcessResult, error) {
-			id, err := strconv.Atoi(req.ContentID)
-			if err != nil {
-				return nil, err
-			}
-			time.Sleep(queue.takes[id-1]) //nolint:forbidigo // synctest's fake clock
-			return &ProcessResult{Updated: true}, nil
-		}
-		worker := NewMatchWorker(h.service, h.fileRepo, 2, 500, 0)
-		worker.SetMovieFileClaimer(queue)
+		worker := timedMovieWorker(queue, 2)
 
 		start := time.Now()
 		processed, err := worker.ProcessAllByFolderAndPathPrefix(t.Context(), 10, "/media/movies", time.Time{})
@@ -330,8 +346,29 @@ func TestMatchWorkerDoesNotWaitForTheSlowestTitle(t *testing.T) {
 		if took := time.Since(start); took != 10*time.Second {
 			t.Errorf("matching took %v, want 10s: the time of the slowest title", took)
 		}
-		if queue.peak > 2 || len(queue.leases) > 0 {
-			t.Errorf("leased up to %d titles for 2 workers and kept %d", queue.peak, len(queue.leases))
+		if queue.peak > 2 {
+			t.Errorf("leased up to %d titles for 2 workers", queue.peak)
+		}
+		// Each reads the whole queue, once per title it would be all of it squared.
+		if queue.releases > 0 {
+			t.Errorf("gave up the leases of matched titles %d times", queue.releases)
+		}
+	})
+}
+
+// Each claim of the match task reads past every due title of a disabled
+// library. Claiming one title at a time read eight times as much.
+func TestMatchTaskClaimsInBatches(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const workers = 4
+		queue := &timedMovieQueue{leases: map[string]int{}, takes: slices.Repeat([]time.Duration{time.Second, 2 * time.Second}, 10)}
+		processed, err := timedMovieWorker(queue, workers).ProcessBatch(t.Context())
+		if err != nil || processed != len(queue.takes) {
+			t.Fatalf("processed %d of %d titles, error %v", processed, len(queue.takes), err)
+		}
+		// One more finds the queue empty.
+		if most := len(queue.takes)/workers + 1; queue.claims > most {
+			t.Errorf("claimed %d times for %d titles, want at most %d", queue.claims, len(queue.takes), most)
 		}
 	})
 }
@@ -364,11 +401,11 @@ func TestDrainMatchJobsLeavesNothingLeased(t *testing.T) {
 				cancelScan()
 			}
 			return nil
-		}},
+		}, want: context.Canceled},
 		"the scan is canceled while claiming": {claim: func(_ int, cancelScan func()) error {
 			cancelScan()
 			return nil
-		}},
+		}, want: context.Canceled},
 	} {
 		for _, refill := range []int{1, workers} {
 			t.Run(fmt.Sprintf("%s, refill %d", name, refill), func(t *testing.T) {
@@ -396,9 +433,6 @@ func TestDrainMatchJobsLeavesNothingLeased(t *testing.T) {
 						mu.Lock()
 						defer mu.Unlock()
 						for _, job := range batch {
-							if !leased[job] {
-								t.Errorf("gave job %d back twice", job)
-							}
 							delete(leased, job)
 						}
 					}, func(ctx context.Context, job int, _ *sync.Map) (int, error) {
@@ -411,6 +445,9 @@ func TestDrainMatchJobsLeavesNothingLeased(t *testing.T) {
 						case <-ctx.Done():
 							return 0, nil
 						case <-time.After(time.Duration(job) * time.Second):
+							mu.Lock()
+							defer mu.Unlock()
+							delete(leased, job)
 							return 1, nil
 						}
 					})

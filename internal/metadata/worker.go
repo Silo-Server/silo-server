@@ -176,13 +176,13 @@ func (w *MatchWorker) processUnmatched(ctx context.Context) {
 }
 
 func (w *MatchWorker) processBackgroundSeriesQueue(ctx context.Context) {
-	if _, _, err := w.drainSeries(ctx, w.workerCount(), w.claimBatchSize(), w.seriesClaimer.Claim); err != nil {
+	if _, _, err := w.drainSeries(ctx, w.workerCount(), w.claimBatchSize(), w.seriesClaimer.Claim); err != nil && ctx.Err() == nil {
 		slog.ErrorContext(ctx, "metadata: failed to process unmatched series roots", "component", "metadata", "error", err)
 	}
 }
 
 func (w *MatchWorker) processBackgroundMovieQueue(ctx context.Context) {
-	if _, _, err := w.drainMovies(ctx, w.workerCount(), w.claimBatchSize(), w.movieClaimer.Claim); err != nil {
+	if _, _, err := w.drainMovies(ctx, w.workerCount(), w.claimBatchSize(), w.movieClaimer.Claim); err != nil && ctx.Err() == nil {
 		slog.ErrorContext(ctx, "metadata: failed to process queued movie files", "component", "metadata", "error", err)
 	}
 }
@@ -662,23 +662,26 @@ func (w *MatchWorker) isMatchSuppressed(ctx context.Context, file *models.MediaF
 	return suppressed
 }
 
-// drainMatchJobs matches a queue's jobs until it is empty or limit were
-// claimed. Titles take very different times, so a worker that finds every
+// drainMatchJobs matches a queue's jobs until it is empty, limit were claimed or
+// ctx ends, and returns ctx's error then. match returns how many files it
+// matched. It has given the job's lease up unless that is 0. Titles take very different times, so a worker that finds every
 // claimed job taken claims refill more, instead of waiting for the slowest title
 // of the last claim.
 func drainMatchJobs[J any](
-	ctx context.Context, workers, refill, limit int,
+	scanCtx context.Context, workers, refill, limit int,
 	claim func(ctx context.Context, limit int) ([]J, error),
 	release func([]J),
 	match func(ctx context.Context, job J, folders *sync.Map) (int, error),
 ) (claimed, processed int, err error) {
-	// The jobs of one claim share a lease, given up once all are done.
+	// The jobs of one claim share a lease. Giving it up reads the whole queue, so
+	// that is left out when every job did so itself.
 	type batch struct {
-		jobs    []J
-		left    int
-		folders sync.Map
+		jobs       []J
+		left       int
+		unfinished bool
+		folders    sync.Map
 	}
-	ctx, cancel := context.WithCancel(ctx)
+	ctx, cancel := context.WithCancel(scanCtx)
 	defer cancel()
 	var (
 		wg      sync.WaitGroup
@@ -717,9 +720,10 @@ func drainMatchJobs[J any](
 				cancel()
 			}
 			from.left--
-			done := from.left == 0
+			from.unfinished = from.unfinished || n == 0
+			giveUp := from.left == 0 && from.unfinished
 			mu.Unlock()
-			if done {
+			if giveUp {
 				release(from.jobs)
 			}
 			job, from = next(refill)
@@ -735,6 +739,9 @@ func drainMatchJobs[J any](
 	wg.Wait()
 	if len(waiting) > 0 {
 		release(last.jobs)
+	}
+	if err == nil {
+		err = scanCtx.Err()
 	}
 	return claimed, processed, err
 }
