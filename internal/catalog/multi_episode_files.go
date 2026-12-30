@@ -48,7 +48,7 @@ func spannedEpisodeJoin(fileCondition string) string {
 	return fmt.Sprintf(`
 	JOIN episodes first ON first.series_id = covered.series_id
 	     AND %[2]s = %[3]s
-	     AND %[4]s BETWEEN %[5]s - %[1]d AND %[5]s - 1
+	     AND %[4]s BETWEEN %[5]s::bigint - %[1]d AND %[5]s::bigint - 1
 	JOIN media_files mf ON mf.episode_id = first.content_id
 	     %[6]s
 	     AND mf.multi_episode_end > mf.multi_episode_start
@@ -201,11 +201,10 @@ func episodeFileRuleSQL(episodeID, condition string, negate, inDisjunction, prob
 			  AND mf.missing_since IS NULL
 			  AND %s
 		)`, episodeID, condition)
-		spanned := SpannedEpisodeIDsSQL(condition)
 		if negate {
 			covered := fmt.Sprintf(`EXISTS (
 				SELECT 1 FROM (%s) covered_ids WHERE covered_ids.content_id = %s
-			)`, spanned, episodeID)
+			)`, SpannedEpisodeIDsSQL(condition), episodeID)
 			// IS FALSE keeps both checks out of nested-loop anti-joins.
 			// A page can hash the matches or probe by episode, even when
 			// the planner underestimates how many episodes share files.
@@ -215,7 +214,10 @@ func episodeFileRuleSQL(episodeID, condition string, negate, inDisjunction, prob
 			}
 			return "(NOT " + direct + " AND NOT " + covered + ")"
 		}
-		return "(" + direct + " OR " + episodeID + " IN (" + spanned + "))"
+		// Under OR, an IN subplan that cannot hash would rescan every
+		// shared ID for each title. Look back from this episode instead
+		// so PostgreSQL can probe the file-position index for anchors.
+		return "(" + direct + " OR " + SpanningEpisodeFileExistsSQL(episodeID, condition) + ")"
 	}
 	// Keep the WITH inside the derived table so the outer EXISTS can
 	// become a semi-join without repeating the file scans.

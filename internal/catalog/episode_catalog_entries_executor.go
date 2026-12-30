@@ -127,21 +127,24 @@ func episodeCatalogFencedWhere(whereParts []string, parentChecks []int) string {
 	return "WHERE " + strings.Join(parts, " AND ")
 }
 
+// The parent checks and file checks have different costs. Only short pages
+// fence the parents. Every bounded read can skip a long prefix of titles
+// rejected by a file rule, even when its offset is small.
+type episodeCatalogWhere struct {
+	total, page, shortPage string
+}
+
 // episodeCatalogQuery is a definition rendered against
-// episode_catalog_entries. A page and its total share the CTEs, FROM, WHERE,
-// and args; only the page adds the sort join, order, and bounds.
+// episode_catalog_entries. A page and its total share the same arguments.
 type episodeCatalogQuery struct {
 	// empty marks a definition that matches nothing for this viewer.
 	empty    bool
 	withCTEs string
 	from     string
 	sortJoin string
-	// where is the unfenced WHERE; fencedWhere is the same filter rendered by
-	// episodeCatalogFencedWhere. readWhere picks between them.
-	where       string
-	fencedWhere string
-	orderBy     string
-	args        []any
+	where    episodeCatalogWhere
+	orderBy  string
+	args     []any
 	// requiresFullPageGate sends a short page to the general query; see
 	// episodeCatalogUserStatePlan.
 	requiresFullPageGate bool
@@ -180,9 +183,9 @@ func episodeCatalogTitleRules(def QueryDefinition) (titleBearing, showTitle bool
 // in sort order.
 func (q episodeCatalogQuery) readWhere(rows int) string {
 	if rows <= episodeCatalogFencedRowLimit {
-		return q.fencedWhere
+		return q.where.shortPage
 	}
-	return q.where
+	return q.where.page
 }
 
 // episodeCatalogDeclinesTitleRoute reports whether a title-bearing def must be
@@ -424,8 +427,7 @@ func (e *QueryExecutor) episodeCatalogUserStateQuery(
 		withCTEs:             episodeCatalogUserStateCTE(plan),
 		from:                 from,
 		sortJoin:             episodeCatalogEntrySortJoin(plan.sortField),
-		where:                "WHERE " + strings.Join(whereParts, " AND "),
-		fencedWhere:          queryWhere.fenced(whereParts, ruleIndex, parentChecks),
+		where:                queryWhere.render(whereParts, ruleIndex, parentChecks),
 		orderBy:              orderBy,
 		args:                 args,
 		requiresFullPageGate: plan.requiresFullPageGate,
@@ -596,8 +598,7 @@ func (e *QueryExecutor) episodeCatalogEntriesQuery(def QueryDefinition, access A
 	return episodeCatalogQuery{
 		from:               from,
 		sortJoin:           episodeCatalogEntrySortJoin(def.Sort.Field),
-		where:              "WHERE " + strings.Join(whereParts, " AND "),
-		fencedWhere:        queryWhere.fenced(whereParts, ruleIndex, parentChecks),
+		where:              queryWhere.render(whereParts, ruleIndex, parentChecks),
 		orderBy:            orderBy,
 		args:               args,
 		titleBearing:       titleBearing,
@@ -894,7 +895,7 @@ func (e *QueryExecutor) hydrateEpisodeCatalogTitlePage(ctx context.Context, with
 func episodeCatalogCountSQL(
 	withCTEs string,
 	fromClause string,
-	whereClause string,
+	where episodeCatalogWhere,
 	args []any,
 	maxResults int,
 ) (string, []any) {
@@ -911,7 +912,7 @@ func episodeCatalogCountSQL(
 			FROM (SELECT 1 %s %s LIMIT $%d) sub`,
 			withClause,
 			fromClause,
-			whereClause,
+			where.page,
 			limitArgIdx,
 		), countArgs
 	}
@@ -921,7 +922,7 @@ func episodeCatalogCountSQL(
 		%s`,
 		withClause,
 		fromClause,
-		whereClause,
+		where.total,
 	), countArgs
 }
 
@@ -1469,8 +1470,8 @@ type episodeRuleFilters struct {
 	all, page string
 }
 
-// Only a short page needs to prevent rescans on a nested-loop anti-join.
-// A total visits every matching row and should keep the cheaper bulk join.
+// An uncapped total visits every matching row and can use a bulk anti-join.
+// A page or capped count can stop early and needs to avoid rescanning matches.
 // Both forms bind exactly the same arguments in the same order.
 func episodeCatalogRuleFilters(def QueryDefinition, libraryArgIdx, argIdx int, inline bool) (episodeRuleFilters, []any, int, bool, error) {
 	opts := episodeRuleOptions{inline: inline}
@@ -1490,12 +1491,15 @@ func episodeCatalogRuleFilters(def QueryDefinition, libraryArgIdx, argIdx int, i
 	return episodeRuleFilters{all: all}, args, next, true, nil
 }
 
-func (r episodeRuleFilters) fenced(parts []string, ruleIndex int, parentChecks []int) string {
+func (r episodeRuleFilters) render(parts []string, ruleIndex int, parentChecks []int) episodeCatalogWhere {
+	total := "WHERE " + strings.Join(parts, " AND ")
+	page := total
 	if r.page != "" {
 		parts = slices.Clone(parts)
 		parts[ruleIndex] = r.page
+		page = "WHERE " + strings.Join(parts, " AND ")
 	}
-	return episodeCatalogFencedWhere(parts, parentChecks)
+	return episodeCatalogWhere{total: total, page: page, shortPage: episodeCatalogFencedWhere(parts, parentChecks)}
 }
 
 func buildEpisodeCatalogEntryQueryWhere(def QueryDefinition, argIdx int) (string, []any, int, bool, error) {
@@ -1642,8 +1646,8 @@ func buildEpisodeCatalogEntryRuleWhere(
 }
 
 // buildEpisodeCatalogLiveFileRuleClause evaluates episode file rules against
-// live committed media_files and episodes using the same ServedEpisodeIDsSQL /
-// SpannedEpisodeIDsSQL relation that QueryBuilder uses. Reading live served
+// live committed media_files and episodes using the same episodeFileRuleSQL
+// predicates that QueryBuilder uses. Reading live served
 // files keeps single-library counts, offset pages, cursor pages, and seeks
 // strictly consistent across concurrent shared-file updates, episode
 // renumbers, and anchor deletions without needing series-wide write locks or

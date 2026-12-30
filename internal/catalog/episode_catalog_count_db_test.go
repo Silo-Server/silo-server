@@ -615,7 +615,7 @@ func (p episodeFilePlan) work() (comparisons, rescanned float64) {
 	return comparisons, rescanned
 }
 
-// A page can skip a long prefix of titles rejected by a negative file rule.
+// A page can skip a long prefix of titles rejected by a file rule.
 // A nested-loop anti-join against all qualifying IDs compares every rejected
 // title with the prefix again, even when the IDs were computed just once.
 func TestEpisodeNegativeFileRulePagePostgres(t *testing.T) {
@@ -634,8 +634,10 @@ func TestEpisodeNegativeFileRulePagePostgres(t *testing.T) {
 		CREATE TEMP TABLE episode_libraries (LIKE public.episode_libraries INCLUDING ALL);
 		CREATE TEMP TABLE media_files (LIKE public.media_files INCLUDING ALL);
 		CREATE TEMP TABLE episode_catalog_entries (LIKE public.episode_catalog_entries INCLUDING ALL);
+		-- Keep the parent tables large enough for indexed access. With only
+		-- 100 shows, deep pages rescan both parent tables for each result.
 		INSERT INTO media_items(content_id,type,title,status)
-			SELECT 'show-'||n,'series','Show '||n,'matched' FROM generate_series(0,99) n;
+			SELECT 'show-'||n,'series','Show '||n,'matched' FROM generate_series(0,1799) n;
 		INSERT INTO media_item_libraries(content_id,media_folder_id) SELECT content_id,1 FROM media_items;
 		INSERT INTO episodes(content_id,series_id,season_number,episode_number,title)
 			SELECT lpad(n::text,5,'0'),'show-'||((n-1)/100),1,(n-1)%100+1,lpad(n::text,5,'0') FROM generate_series(1,10000) n;
@@ -655,24 +657,36 @@ func TestEpisodeNegativeFileRulePagePostgres(t *testing.T) {
 	}
 	executor := &QueryExecutor{Pool: pool, Scope: "episode"}
 	access := AccessFilter{AllowedLibraryIDs: []int{1}}
+	// Two ten-episode files per series leave 1,620 titles in the excluded
+	// prefix that only the span check can reject.
+	const longSpans = `
+		DELETE FROM media_files mf USING episodes e
+		WHERE mf.episode_id = e.content_id AND mf.media_folder_id = 1
+		  AND e.episode_number BETWEEN 2 AND 20 AND e.episode_number <> 11;
+		UPDATE media_files mf SET
+			resolution = CASE WHEN e.content_id <= '09000' THEN '720p' ELSE '1080p' END,
+			audio_tracks = CASE WHEN e.content_id > '01000' THEN '[{"language":"fr"}]'::jsonb ELSE '[]'::jsonb END,
+			multi_episode_start = CASE WHEN e.episode_number IN (1, 11) THEN e.episode_number END,
+			multi_episode_end = CASE WHEN e.episode_number IN (1, 11) THEN e.episode_number + 9 END
+		FROM episodes e WHERE mf.episode_id = e.content_id AND mf.media_folder_id = 1;
+		ANALYZE media_files;`
+	negative := func(field, value string) QueryGroup {
+		return QueryGroup{Match: "all", Rules: []QueryRule{{Field: field, Op: "is_not", Value: value}}}
+	}
+	frenchOrFuture := QueryGroup{Match: "any", Rules: []QueryRule{
+		{Field: "audio_language", Op: "is", Value: "fr"},
+		{Field: "year", Op: "gt", Value: 2026},
+	}}
 	for _, tc := range []struct {
-		name, field, value, setup string
-		excluded                  int
+		name, setup string
+		group       QueryGroup
+		excluded    int
+		deep        bool
 	}{
-		{"resolution", "resolution", "720p", "SET LOCAL enable_hashjoin = off; SET LOCAL enable_mergejoin = off", 400},
-		{"audio_language", "audio_language", "en", "SET LOCAL work_mem = '128kB'", 9000},
-		// Two ten-episode files per series leave 1,620 titles in the excluded
-		// prefix that only the span check can reject.
-		{"long_spans", "resolution", "720p", `
-			DELETE FROM media_files mf USING episodes e
-			WHERE mf.episode_id = e.content_id AND mf.media_folder_id = 1
-			  AND e.episode_number BETWEEN 2 AND 20 AND e.episode_number <> 11;
-			UPDATE media_files mf SET
-				resolution = CASE WHEN e.content_id <= '09000' THEN '720p' ELSE '1080p' END,
-				multi_episode_start = CASE WHEN e.episode_number IN (1, 11) THEN e.episode_number END,
-				multi_episode_end = CASE WHEN e.episode_number IN (1, 11) THEN e.episode_number + 9 END
-			FROM episodes e WHERE mf.episode_id = e.content_id AND mf.media_folder_id = 1;
-			ANALYZE media_files;`, 9000},
+		{"resolution", "SET LOCAL enable_hashjoin = off; SET LOCAL enable_mergejoin = off", negative("resolution", "720p"), 400, false},
+		{"audio_language", "SET LOCAL work_mem = '128kB'", negative("audio_language", "en"), 9000, false},
+		{"long_spans", longSpans, negative("resolution", "720p"), 9000, true},
+		{"match_any", longSpans + "SET LOCAL work_mem = '64kB'; SET LOCAL hash_mem_multiplier = 1", frenchOrFuture, 1000, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			read, err := tx.Begin(ctx)
@@ -685,10 +699,10 @@ func TestEpisodeNegativeFileRulePagePostgres(t *testing.T) {
 			}
 			def := QueryDefinition{
 				MediaScope: "episode", LibraryIDs: []int{1}, Match: "all",
-				Groups: []QueryGroup{{Match: "all", Rules: []QueryRule{{Field: tc.field, Op: "is_not", Value: tc.value}}}},
+				Groups: []QueryGroup{tc.group},
 				Sort:   QuerySort{Field: "title", Order: "asc"},
 			}
-			checkPage := func(label, query string, args []any) {
+			checkPage := func(label, query string, args []any, offset int) {
 				t.Helper()
 				var plans []struct{ Plan episodeFilePlan }
 				if err := read.QueryRow(ctx, "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) "+query, args...).Scan(&plans); err != nil {
@@ -704,11 +718,11 @@ func TestEpisodeNegativeFileRulePagePostgres(t *testing.T) {
 				if err := read.QueryRow(ctx, "SELECT ARRAY(SELECT id FROM ("+query+") page(id))", args...).Scan(&ids); err != nil {
 					t.Fatal(err)
 				}
-				if len(ids) != 61 {
-					t.Fatalf("%s returned %d IDs, want 61", label, len(ids))
+				if want := min(61, 10000-tc.excluded-offset); len(ids) != want {
+					t.Fatalf("%s returned %d IDs, want %d", label, len(ids), want)
 				}
 				for i, id := range ids {
-					if want := fmt.Sprintf("%05d", tc.excluded+i+1); id != want {
+					if want := fmt.Sprintf("%05d", tc.excluded+offset+i+1); id != want {
 						t.Fatalf("%s row %d = %s, want %s", label, i, id, want)
 					}
 				}
@@ -719,7 +733,15 @@ func TestEpisodeNegativeFileRulePagePostgres(t *testing.T) {
 			}
 			query := fmt.Sprintf("SELECT ece.episode_id, ece.added_at %s%s %s %s LIMIT $%d",
 				q.from, q.sortJoin, q.readWhere(61), q.orderBy, len(q.args)+1)
-			checkPage("offset", query, append(q.args, 61))
+			checkPage("offset", query, append(q.args, 61), 0)
+			if tc.deep {
+				// Asking for 60 rows plus the next-page check at offset 960
+				// crosses the threshold for unfenced parent checks.
+				const offset = 960
+				deep := fmt.Sprintf("SELECT ece.episode_id, ece.added_at %s%s %s %s LIMIT $%d OFFSET $%d",
+					q.from, q.sortJoin, q.readWhere(offset+61), q.orderBy, len(q.args)+1, len(q.args)+2)
+				checkPage("deep offset", deep, append(q.args, 61, offset), offset)
+			}
 			plan, _, _, err := executor.forCursorPage().prepareCursorPagePlan(ctx, def, access, 60, nil)
 			if err != nil {
 				t.Fatal(err)
@@ -728,7 +750,7 @@ func TestEpisodeNegativeFileRulePagePostgres(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			checkPage("cursor", cursorSQL, args)
+			checkPage("cursor", cursorSQL, args, 0)
 		})
 	}
 }
