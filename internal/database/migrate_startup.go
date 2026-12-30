@@ -75,6 +75,9 @@ type Guard interface {
 
 // StartupOptions configure MigrateAtStartup.
 type StartupOptions struct {
+	// RequireAll makes --migrate-only wait for the optional episode sort
+	// migrations as well. An empty database always requires every version.
+	RequireAll bool
 	// Wait bounds the wait for the wrapper while another server runs the
 	// sequence. Zero or less waits indefinitely.
 	Wait time.Duration
@@ -200,6 +203,16 @@ func migrateAtStartup(ctx context.Context, pool *pgxpool.Pool, opts StartupOptio
 	if current == 0 {
 		logger.InfoContext(ctx, "new database; no backup before migrations")
 	} else if opts.BeforeMigrate != nil {
+		if !opts.RequireAll {
+			busy, err := onlyBusyEpisodeSort(ctx, provider)
+			if err != nil {
+				return lostOr(ctx, fmt.Errorf("checking episode sort migration locks: %w", err))
+			}
+			if busy {
+				logger.WarnContext(ctx, "episode sorting upgrade deferred before backup because the catalog is busy; retry on the next startup or with --migrate-only")
+				return lostOr(ctx, ctx.Err())
+			}
+		}
 		guard, err := opts.BeforeMigrate(ctx)
 		if err != nil {
 			return lostOr(ctx, err)
@@ -216,7 +229,10 @@ func migrateAtStartup(ctx context.Context, pool *pgxpool.Pool, opts StartupOptio
 	}
 	upCtx, cancelUp := MigrationContext(ctx)
 	defer cancelUp()
-	if err := applyMigrationsLogged(upCtx, provider, logger, migrationHeartbeatInterval); err != nil {
+	if err := applyMigrationsLogged(upCtx, provider, logger, migrationHeartbeatInterval, current > 0 && !opts.RequireAll); err != nil {
+		return lostOr(ctx, err)
+	}
+	if err := upCtx.Err(); err != nil {
 		return lostOr(ctx, err)
 	}
 	// Connections look up the vector types when they open. On a new database

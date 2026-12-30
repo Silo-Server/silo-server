@@ -214,6 +214,15 @@ func (s *Service) syncSubscription(ctx context.Context, sub *Subscription) (int,
 // paged sync sets it, the frozen v1 sync keeps the highest resolution.
 // filter narrows automatic picks to files the profile may play.
 func (s *Service) subscriptionEpisodeItems(ctx context.Context, sub *Subscription, episodes []*models.Episode, versionFromHistory bool, filter catalog.AccessFilter) ([]managedItem, error) {
+	if sub.Mode == SubModeLatestSeason && sub.TargetSeason == nil && len(episodes) > 0 {
+		// A page can contain only older episodes. Resolve against the
+		// whole series, then persist the choice under the monitor lock.
+		target, err := s.latestSeason(ctx, sub.SeriesID)
+		if err != nil {
+			return nil, err
+		}
+		sub.TargetSeason = target
+	}
 	inScope := make([]*models.Episode, 0, len(episodes))
 	for _, ep := range episodes {
 		if sub.coversEpisode(ep) {
@@ -371,6 +380,18 @@ func (s *Service) registerMonitorPlan(ctx context.Context, sub *Subscription, pl
 			entries[managedItemKey(it)] = monitorEntry{decision: decision, status: status, size: size, artifactID: artifactID}
 		}
 		return withLocked(func(locked *Subscription, tx pgx.Tx) error {
+			if sub.Mode == SubModeLatestSeason && sub.TargetSeason != nil {
+				if locked.TargetSeason == nil {
+					// The target is derived during sync. Keep the timestamp of
+					// the last user edit so the same sync can finish paging.
+					if _, err := tx.Exec(ctx, `UPDATE download_subscriptions SET target_season=$2 WHERE id=$1`, locked.ID, *sub.TargetSeason); err != nil {
+						return fmt.Errorf("setting monitor season: %w", err)
+					}
+					locked.TargetSeason = sub.TargetSeason
+				} else if *locked.TargetSeason != *sub.TargetSeason {
+					return ErrStatusConflict
+				}
+			}
 			var err error
 			rows, err = s.registerSubscriptionItems(ctx, locked, plan.items, entries, managedRegistryStore{tx})
 			return err
@@ -658,7 +679,7 @@ func (s *Service) applySubscriptionPatch(ctx context.Context, sub *Subscription,
 	}
 	sub.SeasonNumbers = normalizeSeasons(sub.Mode, sub.SeasonNumbers)
 	switch {
-	case sub.Mode == SubModeLatestSeason && (modeChanged || sub.TargetSeason == nil):
+	case sub.Mode == SubModeLatestSeason && modeChanged:
 		target, err := s.latestSeason(ctx, sub.SeriesID)
 		if err != nil {
 			return false, err
