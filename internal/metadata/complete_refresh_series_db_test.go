@@ -1151,3 +1151,137 @@ func TestRenamedStrayVideoStaysWithShowDB(t *testing.T) {
 		t.Errorf("after the rename the files are on %v, want %s", got, seriesID)
 	}
 }
+
+// sharedTitle is a mixed library whose provider knows a show and a film.
+func sharedTitle(t *testing.T, film string, year int) (h *seriesRefreshHarness, folder *models.MediaFolder, root, id string) {
+	t.Helper()
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	id = strconv.FormatInt(780_000_000+time.Now().UnixNano()%19_000_000, 10)
+	h = newSeriesRefreshHarness(t, dsn, &showAndFilmTMDB{
+		stubTVDB: stubTVDB{tvdb: id, title: "Shared Show", year: 2020}, film: film, filmYear: year, filmIDs: map[string]string{"tmdb": id}})
+	root = t.TempDir()
+	folder, err := h.folders.Create(t.Context(), catalog.CreateFolderInput{Name: "Shared title " + id, Type: "mixed", Paths: []string{root}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cleanup := context.Background()
+		_, _ = h.pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id IN (
+			SELECT content_id FROM media_item_libraries WHERE media_folder_id = $1)`, folder.ID)
+		_, _ = h.pool.Exec(cleanup, `DELETE FROM media_folders WHERE id = $1`, folder.ID)
+	})
+	return h, folder, root, id
+}
+
+func (h *seriesRefreshHarness) expectOwners(t *testing.T, folderID int, when string, want map[string]string) {
+	t.Helper()
+	for name, link := range h.links(t, folderID) {
+		if link[0] != want[name] {
+			t.Errorf("%s: %s is on %q, want %q", when, name, link[0], want[name])
+		}
+	}
+}
+
+func (h *seriesRefreshHarness) completeRefresh(t *testing.T, contentID string) {
+	t.Helper()
+	req, err := h.resolver.ResolveScope(t.Context(), contentID, 0, adminjob.ItemRefreshModeComplete)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.JobID = "refresh-" + contentID
+	if _, err := h.refresh.Execute(t.Context(), *req, nil); err != nil {
+		t.Errorf("complete refresh of %s: %v", contentID, err)
+	}
+}
+
+// The film queue runs at once, while a show waits until its folder is quiet. A
+// film with the show's title must not get the show's samples and oddly named
+// episodes meanwhile, nor later because it was there first.
+func TestStrayVideoNeverBecomesTheFilmOfItsNameDB(t *testing.T) {
+	const episode, numbered, sample = "Shared Show - S01E01.mkv", "Shared Show (2020) - S01E02 - Title [2160p].mkv", "sample.mkv"
+	versions := []string{"Shared Show (2020) [1080p].mkv", "Shared Show (2020) [2160p].mkv"}
+	for _, filmFirst := range []bool{false, true} {
+		t.Run(fmt.Sprintf("film first %t", filmFirst), func(t *testing.T) {
+			h, folder, root, id := sharedTitle(t, "Shared Show", 2020)
+			dir := filepath.Join(root, "Shared Show (2020)")
+			show, film := "series-tvdb-"+id, "movie-tmdb-"+id
+			want := map[string]string{episode: show, numbered: show, sample: show}
+			if filmFirst {
+				h.addAndMatch(t, folder, root, filepath.Join(dir, versions[0]))
+				h.addAndMatch(t, folder, root, filepath.Join(dir, versions[1]))
+				h.addAndMatch(t, folder, root, filepath.Join(dir, "Season 01", episode))
+				want[versions[0]], want[versions[1]] = film, film
+				h.addAndMatch(t, folder, root, filepath.Join(dir, numbered), filepath.Join(dir, sample))
+			} else {
+				for _, path := range []string{filepath.Join("Season 01", episode), numbered, sample} {
+					writeMovieFile(t, filepath.Dir(filepath.Join(dir, path)), filepath.Base(path))
+				}
+				if _, err := h.scan.ScanFolder(t.Context(), folder); err != nil {
+					t.Fatal(err)
+				}
+				// Only the films are due.
+				if _, err := h.worker.ProcessAllByFolderAndPathPrefix(t.Context(), folder.ID, root, time.Time{}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			h.addAndMatch(t, folder, root)
+			h.expectOwners(t, folder.ID, "after the scans", want)
+			h.completeRefresh(t, show)
+			h.expectOwners(t, folder.ID, "after a complete refresh of the show", want)
+		})
+	}
+}
+
+// An admin can make a film of a file that reads as an episode, by its group or
+// with Identify. The show's next episode and either Complete Refresh leave it.
+func TestForcedFilmStaysOutOfShowDB(t *testing.T) {
+	h, folder, root, id := sharedTitle(t, "Another Film", 2001)
+	ctx := t.Context()
+	dir := filepath.Join(root, "Shared Show (2020)")
+	name := "Another Film (2001) {tmdb-" + id + "}.mkv"
+	show, film := "series-tvdb-"+id, "movie-tmdb-"+id
+	h.addAndMatch(t, folder, root, filepath.Join(dir, "Season 01", "Shared Show - S01E01.mkv"), filepath.Join(dir, "Specials", name))
+	if _, err := h.pool.Exec(ctx, `INSERT INTO media_group_overrides (media_folder_id, group_key_version, content_group_key, forced_type, forced_tmdb_id)
+		SELECT media_folder_id, group_key_version, content_group_key, 'movie', $2 FROM media_files WHERE media_folder_id = $1 AND file_path LIKE '%/Specials/%'`, folder.ID, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status, tmdb_id, genres) VALUES ($1, 'movie', 'Another Film', 'matched', $2, '{}')`, film, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.pool.Exec(ctx, `WITH linked AS (UPDATE media_files SET content_id = $2, episode_id = NULL WHERE media_folder_id = $1 AND file_path LIKE '%/Specials/%')
+		INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($2, $1)`, folder.ID, film); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"Shared Show - S01E01.mkv": show, "Shared Show - S01E02.mkv": show, name: film}
+	h.addAndMatch(t, folder, root, filepath.Join(dir, "Season 01", "Shared Show - S01E02.mkv"))
+	h.expectOwners(t, folder.ID, "after the next episode", want)
+	h.completeRefresh(t, show)
+	h.expectOwners(t, folder.ID, "after a complete refresh of the show", want)
+	h.completeRefresh(t, film)
+	h.expectOwners(t, folder.ID, "after a complete refresh of the film", want)
+}
+
+// An Identify can leave a film on the content ID of another one. When that
+// other film arrives, it gets an item of its own.
+func TestNewFilmLeavesMatchedFilmOnItsIDAloneDB(t *testing.T) {
+	h, folder, root, id := sharedTitle(t, "Another Film", 2001)
+	holder := "movie-tmdb-" + id
+	if _, err := h.pool.Exec(t.Context(), `INSERT INTO media_items (content_id, type, title, status, tmdb_id, genres) VALUES ($1, 'movie', 'Edited', 'matched', '9' || $2, '{}')`, holder, id); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = h.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, holder)
+	})
+	name := "Another Film (2001) {tmdb-" + id + "}.mkv"
+	h.addAndMatch(t, folder, root, filepath.Join(root, "Another Film (2001)", name))
+	item, err := h.items.GetByID(t.Context(), holder)
+	if err != nil || item.Title != "Edited" || item.TmdbID != "9"+id || item.Status != "matched" {
+		t.Errorf("the item on the film's ID is now %+v, %v", item, err)
+	}
+	if got := h.links(t, folder.ID)[name][0]; got == "" || got == holder {
+		t.Errorf("the film is on %q, want an item of its own", got)
+	}
+}

@@ -382,7 +382,8 @@ func (r *ItemRefreshResolver) deriveCompleteRefreshScope(ctx context.Context, fi
 
 // holdsEpisodes reports whether a path in a mixed library holds files of a show,
 // missing ones included. A Complete Refresh of a film clears every link and claim
-// in its scope, so its scope must not hold any.
+// in its scope, so its scope must not hold any. The path can also be the film's
+// own file, whatever its name reads like.
 func holdsEpisodes(ctx context.Context, files itemRefreshFileRepo, folderID int, path string) (bool, error) {
 	found, err := files.ListSeriesFilesByPathPrefix(ctx, folderID, path)
 	if err != nil {
@@ -390,7 +391,7 @@ func holdsEpisodes(ctx context.Context, files itemRefreshFileRepo, folderID int,
 	}
 	// A row from before base_type was recorded can be the film itself.
 	return slices.ContainsFunc(found, func(file *models.MediaFile) bool {
-		return file.ExtraID == "" && (file.BaseType != "" || file.EpisodeID != "")
+		return file.ExtraID == "" && file.FilePath != path && (file.BaseType != "" || file.EpisodeID != "")
 	}), nil
 }
 

@@ -45,6 +45,7 @@ type FileContentUpdater interface {
 	ListByObservedRootPath(ctx context.Context, folderID int, observedRootPath string) ([]*models.MediaFile, error)
 	ListSeriesFilesByObservedRootPath(ctx context.Context, folderID int, observedRootPath string) ([]*models.MediaFile, error)
 	IsStrayVideo(ctx context.Context, fileID int) (bool, error)
+	ShowOfStrayVideo(ctx context.Context, fileID int) (showID string, stray bool, err error)
 	UpdateContentIDByObservedRootPath(ctx context.Context, folderID int, observedRootPath, contentID string) (int, []string, error)
 }
 
@@ -10264,6 +10265,26 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 		movieFileID = file.ID
 	}
 
+	// Dedup 0: a stray video of a show does not become a film. The show's match
+	// takes it along; one that arrives later joins the show here.
+	if res.Type == matchContentTypeMovie && groupOverride == nil && !splitPinned && libraryTypeNorm == "mixed" {
+		showID, stray, err := s.fileRepo.ShowOfStrayVideo(ctx, file.ID)
+		if err != nil {
+			return nil, err
+		}
+		if stray && showID == "" {
+			res.ItemStatus = "skipped"
+			return res, nil
+		}
+		if stray {
+			if linkErr := s.fileRepo.UpdateContentID(ctx, file.ID, file.FilePath, showID); linkErr != nil {
+				return nil, fmt.Errorf("linking a stray video to its show: %w", linkErr)
+			}
+			res.ContentID = showID
+			return res, nil
+		}
+	}
+
 	// Dedup 1: confirmed content-group ownership always wins, including for
 	// movies. Provisional claims are intentionally ignored.
 	if contentGroupKey != "" && s.groupClaimRepo != nil && !splitPinned {
@@ -10462,7 +10483,7 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 		case errors.Is(err, catalog.ErrItemNotFound):
 		case err != nil:
 			return nil, fmt.Errorf("loading the item that holds a new item's ID: %w", err)
-		case existing != nil && existing.Type != res.Type:
+		case existing != nil && (existing.Type != res.Type || s.matchedAsAnother(ctx, existing, effectiveExternalIDs)):
 			// IDs are derived from the path or its tags, and older servers
 			// turned a film's item into the show whose folder it shares. Leave
 			// that title alone and take an ID that names the type.
@@ -10805,6 +10826,16 @@ func isProvisionalOwnershipStatus(status string) bool {
 
 func isConfirmedOwnershipStatus(status string) bool {
 	return strings.EqualFold(strings.TrimSpace(status), "matched")
+}
+
+// matchedAsAnother reports whether an item is matched to another title than the
+// tags name, as after an Identify that kept its content ID.
+func (s *MetadataService) matchedAsAnother(ctx context.Context, item *models.MediaItem, tags *naming.FolderIDHints) bool {
+	if tags == nil || !isConfirmedOwnershipStatus(item.Status) {
+		return false
+	}
+	same, err := s.sameTitleAs(ctx, item, map[string]string{"tmdb": tags.TmdbID, "imdb": tags.ImdbID, "tvdb": tags.TvdbID}, item.Type)
+	return err == nil && !same
 }
 
 // claimedItem is confirmedOwnershipItem for a claim on a file's folder. A video

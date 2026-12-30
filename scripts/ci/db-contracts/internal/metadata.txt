@@ -59,6 +59,11 @@
 ./internal/metadata TestMatchedFilmOutlivesShowInItsFolderDB
 # A renamed sample is no longer part of its show.
 ./internal/metadata TestRenamedStrayVideoStaysWithShowDB
+# A show's sample or oddly named episode becomes a film of the same name for good,
+# or a film an admin made of an episode-like file goes to the show.
+./internal/metadata TestStrayVideoNeverBecomesTheFilmOfItsNameDB
+./internal/metadata TestForcedFilmStaysOutOfShowDB
+./internal/metadata TestNewFilmLeavesMatchedFilmOnItsIDAloneDB
 # A file an operator made part of a show drops out of it on a Complete Refresh.
 ./internal/metadata TestFileForcedIntoShowStaysWithItDB
 # A show loses all its episodes to a film stored in its folder, or the film

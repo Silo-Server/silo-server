@@ -11,6 +11,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 	"github.com/Silo-Server/silo-server/internal/contentid"
+	"github.com/Silo-Server/silo-server/internal/naming"
 )
 
 // providerIDsStruct adapts the denormalized provider-id map carried on a
@@ -106,6 +107,8 @@ func (s *MetadataService) reanchorContentID(
 	case err == nil && existing != nil && existing.Type != normalizeItemTypeForContentID(itemType):
 		// Older servers could leave a show on the ID of a film from its folder
 		// (see createOrFindSkeleton). They are two titles, so keep both.
+		return from, false, nil
+	case err == nil && existing != nil && s.matchedAsAnother(ctx, existing, &naming.FolderIDHints{TmdbID: ids.Tmdb, ImdbID: ids.Imdb, TvdbID: ids.Tvdb}):
 		return from, false, nil
 	case err == nil && existing != nil:
 		// A row already at the target id is the same logical item; merge onto it.

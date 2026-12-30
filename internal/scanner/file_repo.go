@@ -3482,14 +3482,15 @@ func (r *FileRepository) ListByGroupKey(ctx context.Context, folderID int, group
 
 // mixedFilmSQL holds for a media_files row (mf) of a mixed library that is no
 // episode by its name. It can be a film, or a stray video of the show whose
-// folder it lies in. A group override can make it part of a series without
-// changing its base_type.
-const mixedFilmSQL = `(lower(trim(mf.base_type)) = 'movie'
-	AND EXISTS (
+// folder it lies in. A group override decides the kind without changing the
+// row's base_type.
+const mixedFilmSQL = `(EXISTS (
 		SELECT 1 FROM media_folders folder
 		WHERE folder.id = mf.media_folder_id AND lower(trim(folder.type)) = 'mixed'
-	)
-	AND NOT EXISTS (` + groupOverrideSQL + ` AND o.forced_type = 'series'))`
+	) AND (` + forcedFilmSQL + ` OR (lower(trim(mf.base_type)) = 'movie'
+		AND NOT EXISTS (` + groupOverrideSQL + ` AND o.forced_type = 'series'))))`
+
+const forcedFilmSQL = `EXISTS (` + groupOverrideSQL + ` AND o.forced_type = 'movie')`
 
 const groupOverrideSQL = `
 		SELECT 1 FROM media_group_overrides o
@@ -3498,14 +3499,15 @@ const groupOverrideSQL = `
 		  AND o.content_group_key = mf.content_group_key`
 
 // ownFilmSQL narrows mixedFilmSQL to the films that work on the show in the same
-// folder leaves out: those already matched as a film, and those that
+// folder leaves out: those an admin made films, those already matched as a film
+// without looking like an episode, and those that
 // naming.InferGroupIdentity recorded with another title or year than the
 // folder's, with a name that is just a title and year, or with a TMDB or IMDb ID
 // that is not the folder's.
-const ownFilmSQL = `(` + mixedFilmSQL + ` AND (EXISTS (
+const ownFilmSQL = `(` + mixedFilmSQL + ` AND (` + forcedFilmSQL + ` OR (mf.identity_json->>'has_episode_shape' IS DISTINCT FROM 'true' AND EXISTS (
 		SELECT 1 FROM media_items film
 		WHERE film.content_id = mf.content_id AND film.type = 'movie' AND lower(trim(film.status)) = 'matched'
-	) OR ` + namedFilmSQL + `))`
+	)) OR ` + namedFilmSQL + `))`
 
 const namedFilmSQL = `COALESCE(
 		mf.identity_json->'reasons' ?| ARRAY['unrelated_title', 'unrelated_title_resolved_by_provider_ids']
@@ -3537,6 +3539,27 @@ func (r *FileRepository) IsStrayVideo(ctx context.Context, fileID int) (bool, er
 		return false, fmt.Errorf("checking for a stray video: %w", err)
 	}
 	return stray, nil
+}
+
+// ShowOfStrayVideo reports whether a stray video lies in a folder with episodes
+// and has no name of its own there: it looks like an episode, or lacks the year
+// that a film named like the folder has. Then it is the show's, whatever film a
+// provider knows by the folder's title. showID is empty until the show is linked.
+func (r *FileRepository) ShowOfStrayVideo(ctx context.Context, fileID int) (showID string, stray bool, err error) {
+	err = r.pool.QueryRow(ctx, `
+		SELECT COALESCE((array_agg(show.content_id ORDER BY (lower(trim(show.status)) = 'matched') DESC, episode.id)
+			FILTER (WHERE show.content_id IS NOT NULL))[1], ''), COUNT(episode.id) > 0
+		FROM media_files mf
+		JOIN media_files episode ON episode.media_folder_id = mf.media_folder_id AND episode.observed_root_path = mf.observed_root_path
+			AND episode.base_type = 'series' AND episode.missing_since IS NULL AND episode.extra_id IS NULL
+		LEFT JOIN media_items show ON show.content_id = episode.content_id AND show.type = 'series'
+		WHERE mf.id = $1 AND `+mixedFilmSQL+` AND NOT `+ownFilmSQL+`
+		  AND (mf.identity_json->>'has_episode_shape' = 'true'
+			OR (mf.identity_json->>'stem_year' = '0' AND mf.identity_json->>'parent_trusted' = 'true'))`, fileID).Scan(&showID, &stray)
+	if err != nil {
+		return "", false, fmt.Errorf("finding the show of a stray video: %w", err)
+	}
+	return showID, stray, nil
 }
 
 // ListSeriesFilesByObservedRootPath is ListByObservedRootPath without the
@@ -3830,15 +3853,17 @@ func findExtraParentForDir(ctx context.Context, db fileQueryer, folderID int, di
 }
 
 // findShowOfFolder returns the show whose folder dir is, or "" when dir holds no
-// show or files of several. In a mixed library films can lie in there too, but
+// show, files of several, or episodes that have no show yet. In a mixed library films can lie in there too, but
 // the extras are the show's.
 func findShowOfFolder(ctx context.Context, db fileQueryer, folderID int, dir string, excludePaths []string) (string, error) {
 	var showID string
 	err := db.QueryRow(ctx, `
-		SELECT CASE WHEN min(show.content_id) = max(show.content_id) AND bool_or(mf.observed_root_path = $2)
+		SELECT CASE WHEN min(show.content_id) = max(show.content_id)
+		              AND bool_or(show.content_id IS NOT NULL AND mf.observed_root_path = $2)
+		              AND NOT bool_or(mf.content_id IS NULL AND mf.base_type = 'series' AND mf.missing_since IS NULL)
 		            THEN min(show.content_id) ELSE '' END
 		FROM media_files mf
-		JOIN media_items show ON show.content_id = mf.content_id AND show.type = 'series'
+		LEFT JOIN media_items show ON show.content_id = mf.content_id AND show.type = 'series'
 		WHERE mf.media_folder_id = $1 AND mf.file_path LIKE $4 ESCAPE '\'
 		  AND mf.extra_id IS NULL AND mf.file_path <> ALL(COALESCE($3::text[], '{}'))`,
 		folderID, dir, excludePaths, pathPrefixLike(dir)).Scan(&showID)

@@ -103,6 +103,11 @@ func TestOwnFilmsInShowFolderDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	showOfFolder("own-film-show-1")
+	add("mixed", "Downloads/Three (2021)/Season 01/Three - S01E01.mkv", "") // no scan has matched it yet
+	showOfFolder("")
+	if _, err := pool.Exec(t.Context(), `DELETE FROM media_files WHERE file_path LIKE '%/Three (2021)/%'`); err != nil {
+		t.Fatal(err)
+	}
 	add("mixed", "Downloads/Two - S01E01.mkv", "own-film-show-2")
 	showOfFolder("")
 }

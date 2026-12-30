@@ -690,6 +690,10 @@ func (r *fakeFileRepo) ListByGroupKey(_ context.Context, folderID int, groupKeyV
 	return out, nil
 }
 
+func (r *fakeFileRepo) ShowOfStrayVideo(context.Context, int) (string, bool, error) {
+	return "", false, nil
+}
+
 func (r *fakeFileRepo) IsStrayVideo(context.Context, int) (bool, error) {
 	return false, nil
 }
