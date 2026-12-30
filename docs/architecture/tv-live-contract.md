@@ -65,6 +65,23 @@ prevent a tune. Shutdown clears readiness before draining the hub.
   `tv.lineup_cache_mib` controls the viewer cache. `tv.access_mode`
   controls channel access. The admin settings page applies partial changes
   with the settings validator.
+- `tv.max_live_sources` (default 20, 1 to 200) and `tv.max_guide_sources`
+  (default 10, 1 to 400) bound what a create may add. The create reads the
+  limit in its own transaction, after the lock that orders creates. Lowering a
+  limit deletes and disables nothing. `tv.MaxLiveSources` (200) and
+  `tv.MaxGuideSources` (400) are the bounds of the settings. They were measured
+  on a single server: 200 playlists with 200,000 channels in all, and 400
+  guides. Streams from that many sources were not. During a rolling upgrade,
+  servers not upgraded yet keep 20 and 10.
+- `MemoryJobs` runs at most 20 source refreshes and one guide refresh at once
+  on a server, whether scheduled, asked for or part of a restore. The others
+  stay `queued` and have read nothing yet. More guides therefore mean longer
+  refresh rounds, and suggestions beyond the 256 MiB name cache are partial.
+- One server at a time runs the scheduled round of guide refreshes. It holds a
+  session advisory lock (`epg.Store.TryRefreshRound`) and looks up what is due
+  again before each guide. The lock ends with its session, so another server
+  takes over at its next check. Refreshes an administrator starts do not take
+  it.
 
 ## Ownership and shutdown
 
@@ -2192,9 +2209,10 @@ sets `errors[0].code` to `repeating_clip`.
 | `listAdminTVLiveHistory` | GET `/admin/tv/live/history` |
 
 New sources and guides default to disabled. Discovery returns a
-device ID for creating a tuner. More than `MaxSources` (20), more than
-`MaxGuideSources` (10) or a second source for one tuner give
-`409 conflict` through `ErrLimitReached` or `ErrDeviceInUse`. The
+device ID for creating a tuner. One source past `tv.max_live_sources`
+or `tv.max_guide_sources`, or a second source for one tuner, gives
+`409 conflict` through `SourceLimitError` or `ErrDeviceInUse`. The limits
+answer `errors[0].code` `live_source_limit` and `guide_source_limit`. The
 `admin:tv:refresh` scope admits the two ordinary refreshes and job reads.
 Demo servers refuse mutations and requests that would open an upstream
 connection, including discovery, test and refresh. The exact group lookup

@@ -3,6 +3,7 @@ package apiv2
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"path"
@@ -213,6 +214,13 @@ func liveProblem(err error, what string) *Problem {
 		return NewProblem(TypeTVStreamLimitReached, "No stream is free for this channel right now.").
 			WithErrors(ProblemError{Location: liveLimitLocation, Code: string(limit.Scope), Detail: liveLimitDetail[limit.Scope]})
 	}
+	if full, ok := errors.AsType[*livetv.SourceLimitError](err); ok {
+		code, detail := liveSourceLimitCode, fmt.Sprintf("This server takes no more live sources: its limit is %d (max_live_sources in the TV settings).", full.Limit)
+		if full.Guide {
+			code, detail = guideSourceLimitCode, fmt.Sprintf("This server takes no more guide sources: its limit is %d (max_guide_sources in the TV settings).", full.Limit)
+		}
+		return NewProblem(TypeConflict, detail).WithErrors(ProblemError{Location: locationBody, Code: code, Detail: detail})
+	}
 	if field, ok := errors.AsType[*livetv.FieldError](err); ok {
 		return NewProblem(TypeValidationFailed, validationSummary).
 			WithErrors(ProblemError{Location: locationBody + "." + field.Field, Code: codeInvalid, Detail: field.Detail})
@@ -220,8 +228,6 @@ func liveProblem(err error, what string) *Problem {
 	switch {
 	case errors.Is(err, livetv.ErrAttemptReused):
 		return NewProblem(TypeIdempotencyConflict, "This attempt id was already used for another request; make a new one.")
-	case errors.Is(err, livetv.ErrLimitReached):
-		return NewProblem(TypeConflict, "The server holds as many of these as it allows; delete one first.")
 	case errors.Is(err, livetv.ErrDeviceInUse):
 		return NewProblem(TypeConflict, "Another source is already this tuner device.")
 	case errors.Is(err, livetv.ErrServerStopping):
@@ -281,6 +287,12 @@ const (
 	liveTooSlowCode         = "conversion_too_slow"
 	liveTooSlowDetail       = "The server is too busy to convert this channel as fast as it comes."
 	liveRestRetry           = 30
+)
+
+// The errors[0].code of a create past the server's limit on sources.
+const (
+	liveSourceLimitCode  = "live_source_limit"
+	guideSourceLimitCode = "guide_source_limit"
 )
 
 // maxLiveRestSeconds bounds a Retry-After an error asks for: the longest a

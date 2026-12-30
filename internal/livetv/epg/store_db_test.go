@@ -7,9 +7,15 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/database/dbtest"
 	"github.com/Silo-Server/silo-server/internal/livetv"
 	"github.com/Silo-Server/silo-server/internal/tv"
 )
@@ -69,24 +75,125 @@ func TestGuideSourcesAreStoredEncryptedDB(t *testing.T) {
 	}
 }
 
-// TestGuideChannelsArePagedAndSearchedDB pins the admin list of a document's
-// channels: by key in byte order, a page at a time with the cursor going on
-// from the last key, a search compared as names are matched, and a list
-// replaced whole only at the generation the refresh read.
-// TestTheEleventhGuideSourceIsRefusedDB pins the bound on guide sources.
-func TestTheEleventhGuideSourceIsRefusedDB(t *testing.T) {
-	f := newGuideFixture(t)
-	ctx := context.Background()
-	existing := f.count(`SELECT count(*) FROM tv_epg_sources`)
-	for i := existing; i < livetv.MaxGuideSources; i++ {
-		f.exec(`INSERT INTO tv_epg_sources (id, name) VALUES ($1, $1)`, fmt.Sprintf("%sfill-%d", f.prefix, i))
+// TestTheGuideSourceLimitDB pins how many guide sources a server takes: ten
+// until tv.max_guide_sources says otherwise, and lowered below what it holds,
+// what it holds stays as it is and only a new one is refused. Of several
+// creates at once for the last place one is taken.
+func TestTheGuideSourceLimitDB(t *testing.T) {
+	f := newGuideFixtureAt(t, dbtest.Own(t))
+	create := func() error {
+		_, err := f.store.CreateGuideSource(t.Context(), livetv.GuideSourceEdit{Name: new(f.prefix + "one"), Enabled: new(true)})
+		return err
 	}
-	extra := f.prefix + "eleventh"
-	if _, err := f.store.CreateGuideSource(ctx, livetv.GuideSourceEdit{Name: &extra}); !errors.Is(err, livetv.ErrLimitReached) {
-		t.Errorf("an eleventh guide source: %v", err)
+	setLimit := func(value string) {
+		f.exec(`INSERT INTO server_settings (key, value) VALUES ('tv.max_guide_sources', $1)
+			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, value)
 	}
-	f.exec(`DELETE FROM tv_epg_sources WHERE starts_with(id, $1)`, f.prefix+"fill-")
+	refused := func(limit int) {
+		t.Helper()
+		err := create()
+		if full, ok := errors.AsType[*livetv.SourceLimitError](err); !ok || !full.Guide || full.Limit != limit {
+			t.Fatalf("a guide source past the limit: %v; want the guide source limit of %d", err, limit)
+		}
+	}
+	for i := range 10 {
+		if err := create(); err != nil {
+			t.Fatalf("guide source %d: %v", i+1, err)
+		}
+	}
+	refused(10)
+	setLimit("12")
+	if err := create(); err != nil {
+		t.Fatalf("a guide source under the raised limit: %v", err)
+	}
+	var created atomic.Int32
+	var wg sync.WaitGroup
+	for range 10 {
+		wg.Go(func() {
+			err := create()
+			if err == nil {
+				created.Add(1)
+			} else if _, full := errors.AsType[*livetv.SourceLimitError](err); !full {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if n := created.Load(); n != 1 {
+		t.Fatalf("%d creates took the last place, want 1", n)
+	}
+	before, err := f.store.ListGuideSources(t.Context())
+	if err != nil || len(before) != 12 {
+		t.Fatalf("%d guide sources, %v", len(before), err)
+	}
+	setLimit("3")
+	refused(3)
+	if after, err := f.store.ListGuideSources(t.Context()); err != nil || !reflect.DeepEqual(after, before) {
+		t.Errorf("a lowered limit changed the guide sources the server holds (%v)", err)
+	}
+}
 
+// statementCount is a pgx tracer that counts the statements a pool runs.
+type statementCount struct{ n atomic.Int64 }
+
+func (s *statementCount) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
+	s.n.Add(1)
+	return ctx
+}
+
+func (*statementCount) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+// TestListingGuideSourcesCostsTheSameForAnyNumberDB pins that the list and the
+// lookup of an address run the same statements for one guide source as for
+// many, and that a guide source whose address cannot be read is still listed,
+// without it.
+func TestListingGuideSourcesCostsTheSameForAnyNumberDB(t *testing.T) {
+	f := newGuideFixtureAt(t, dbtest.Own(t))
+	config, err := pgxpool.ParseConfig(f.pool.Config().ConnString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	counted := &statementCount{}
+	config.ConnConfig.Tracer = counted
+	pool, err := pgxpool.NewWithConfig(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	store := NewStore(pool, f.store.cipher)
+	statements := func() (list, lookup int64) {
+		t.Helper()
+		start := counted.n.Load()
+		if _, err := store.ListGuideSources(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		listed := counted.n.Load()
+		if _, err := store.GuideSourceAt(t.Context(), livetv.NewSecret("https://guide.example.test/none.xml")); err != nil {
+			t.Fatal(err)
+		}
+		return listed - start, counted.n.Load() - listed
+	}
+	first := f.guideSource("one", "one.xml")
+	list, lookup := statements()
+	for i := range 5 {
+		f.guideSource(fmt.Sprintf("more-%d", i), "more.xml")
+	}
+	if l, a := statements(); l != list || a != lookup {
+		t.Errorf("6 guide sources: %d statements to list and %d to look an address up; 1 took %d and %d", l, a, list, lookup)
+	}
+	f.exec(`UPDATE tv_epg_sources SET config_ciphertext = 'unreadable' WHERE id = $1`, first.ID)
+	sources, err := store.ListGuideSources(t.Context())
+	if err != nil || len(sources) != 6 || sources[0].ID != first.ID || sources[0].AddressFile != "" || sources[1].AddressFile != "more.xml" {
+		t.Errorf("with one unreadable address: %+v, %v", sources, err)
+	}
+	address := livetv.NewSecret("https://guide.example.test/web.xml")
+	web, err := store.CreateGuideSource(t.Context(), livetv.GuideSourceEdit{Name: new("web"), Config: &livetv.GuideSourceConfig{Location: livetv.Location{URL: address}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found, err := store.GuideSourceAt(t.Context(), address); err != nil || found != web.ID {
+		t.Errorf("the address of %q is found at %q, %v", web.ID, found, err)
+	}
 }
 
 // TestGuideSourceEditsAreBoundedDB pins the edits a guide source refuses,
@@ -125,6 +232,10 @@ func TestGuideSourceEditsAreBoundedDB(t *testing.T) {
 
 }
 
+// TestGuideChannelsArePagedAndSearchedDB pins the admin list of a document's
+// channels: by key in byte order, a page at a time with the cursor going on
+// from the last key, a search compared as names are matched, and a list
+// replaced whole only at the generation the refresh read.
 func TestGuideChannelsArePagedAndSearchedDB(t *testing.T) {
 	f := newGuideFixture(t)
 	ctx := context.Background()

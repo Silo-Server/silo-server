@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
+import { Link } from "react-router";
 
-import { tvFieldErrors } from "@/api/v2/adminTv";
+import { TV_SOURCE_LIMITS_MOST, tvFieldErrors, tvSourceLimit } from "@/api/v2/adminTv";
 import {
   createAdminTvGuideSource,
   createAdminTvSource,
@@ -25,6 +26,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useAdminTvSettings } from "@/hooks/queries/admin/tv";
 import { useT } from "@/i18n";
 import { TOUCH_TARGETS } from "@/lib/touchTargets";
 import { cn } from "@/lib/utils";
@@ -49,6 +51,50 @@ export type NewSourceKind = "tuner" | "playlist" | "guide";
 
 /** The kinds of channel source to choose from; a guide source has a dialog of its own. */
 const KINDS = ["tuner", "playlist"] as const;
+
+/** The server holds as many sources as its settings allow. */
+interface SourceLimitRefusal {
+  limit: "live" | "guide";
+  /** The limit as the settings have it; undefined when they could not be read. */
+  most?: number;
+  /** What the server said. */
+  text: string;
+}
+
+/** Says which limit was reached, and links to where it is raised, if it can be. */
+function SourceLimitText({ refusal: { limit, most, text } }: { refusal: SourceLimitRefusal }) {
+  const t = useT();
+  // A tab of its own: what is typed here is not added yet.
+  const link = (chunks: ReactNode) => (
+    <Link
+      className="text-foreground underline"
+      to="/admin/settings/live-tv"
+      target="_blank"
+      rel="noreferrer"
+    >
+      {chunks}
+    </Link>
+  );
+  if (most === undefined)
+    return (
+      <>
+        {text} {link(t("web.admin.tv.live.steps.on.settings"))}
+      </>
+    );
+  if (most >= TV_SOURCE_LIMITS_MOST[limit])
+    return t(
+      limit === "guide"
+        ? "web.admin.tv.live.new.limit.guidesMost"
+        : "web.admin.tv.live.new.limit.sourcesMost",
+      counted(most),
+    );
+  return t(
+    limit === "guide"
+      ? "web.admin.tv.live.new.limit.guides"
+      : "web.admin.tv.live.new.limit.sources",
+    { ...counted(most), link },
+  );
+}
 
 /** How long typing rests before an address is looked up. */
 const LOOKUP_WAIT_MS = 400;
@@ -110,7 +156,7 @@ export function NewSourceDialog({
   const [limit, setLimit] = useState("1");
   const [limitError, setLimitError] = useState(false);
   const [tested, setTested] = useState<AdminTvSourceTestResult | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<string | SourceLimitRefusal>("");
   const [refusals, setRefusals] = useState<Record<string, string>>({});
   const work = useSingleFlight();
   const [working, setWorking] = useState<"test" | "create" | null>(null);
@@ -140,6 +186,7 @@ export function NewSourceDialog({
   const manual = kind === "tuner" && device === "manual";
   const needsAddress = kind !== "tuner" || manual;
 
+  const settings = useAdminTvSettings();
   const sources = useAdminTvSources().data ?? [];
   const guides = useAdminTvGuideSources().data ?? [];
   const existing: readonly AnySource[] =
@@ -198,8 +245,19 @@ export function NewSourceDialog({
     return { kind: "playlist", playlist: addressBody(address) };
   }
 
-  const fail = (err: unknown) => {
-    setError(readableErrorText(err, t("web.admin.tv.common.actionFailed")));
+  const fail = async (err: unknown) => {
+    const text = readableErrorText(err, t("web.admin.tv.common.actionFailed"));
+    const limit = tvSourceLimit(err);
+    if (limit) {
+      // Read again: the limit may have been changed since the page was opened.
+      const now = await settings.refetch();
+      const value = now.isSuccess ? now.data.value : undefined;
+      setError({
+        limit,
+        most: limit === "guide" ? value?.max_guide_sources : value?.max_live_sources,
+        text,
+      });
+    } else setError(text);
     setRefusals(tvFieldErrors(err));
   };
 
@@ -214,7 +272,7 @@ export function NewSourceDialog({
       try {
         setTested(await testAdminTvSourceDraft(body));
       } catch (err) {
-        fail(err);
+        await fail(err);
       } finally {
         setWorking(null);
       }
@@ -251,7 +309,7 @@ export function NewSourceDialog({
           reset({ kind: "guide" });
         }
       } catch (err) {
-        fail(err);
+        await fail(err);
       } finally {
         setWorking(null);
       }
@@ -509,7 +567,7 @@ export function NewSourceDialog({
           ) : null}
           {error && !(needsAddress && refusedAddress) && !tunerRefusal && !refusals.name ? (
             <p role="alert" className="text-destructive text-sm">
-              {error}
+              {typeof error === "string" ? error : <SourceLimitText refusal={error} />}
             </p>
           ) : null}
 

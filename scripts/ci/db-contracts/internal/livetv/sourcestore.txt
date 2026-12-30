@@ -12,6 +12,7 @@
 ./internal/livetv/sourcestore TestApplyLineupDB
 ./internal/livetv/sourcestore TestApplyLineupKeepsOverridesDB
 ./internal/livetv/sourcestore TestChannelReadsAndSwitchesRefuseUnusableTextDB
+./internal/livetv/sourcestore TestCreatesDoNotShareTheLastPlaceDB
 ./internal/livetv/sourcestore TestDeleteSourceTakesItsChannelsDB
 ./internal/livetv/sourcestore TestListOrderKeepsNumbersSetByHandOnANumberedSourceDB
 ./internal/livetv/sourcestore TestListOrderNumbersFollowTheSourceSettingsDB
@@ -26,10 +27,10 @@
 ./internal/livetv/sourcestore TestSaveRefusesALiteralTheServerMayNotReachDB
 ./internal/livetv/sourcestore TestSaveRefusesUnusableFilesAndHeadersDB
 ./internal/livetv/sourcestore TestSourceChannelsArePagedFilteredAndSwitchedDB
-./internal/livetv/sourcestore TestSourceStoreHoldsTwentySourcesDB
 ./internal/livetv/sourcestore TestSourceStoreKeepsSourcesDB
 ./internal/livetv/sourcestore TestSourceStoreRefusesBadEditsDB
 ./internal/livetv/sourcestore TestSourceStoreRefusesWhatIsNotItsDB
+./internal/livetv/sourcestore TestTheLiveSourceLimitDB
 ./internal/livetv/sourcestore TestTunerCreateReservesItsDeviceDB
 ./internal/livetv/sourcestore TestTunerEditReservesItsDeviceDB
 ./internal/livetv/sourcestore TestTunerLineupRecordsTheDeviceDB

@@ -165,6 +165,8 @@ to `media_files (id)`.
   `GET` and `PATCH /api/v2/admin/tv/settings`: `tv.enabled` (default `false`),
   `tv.live_enabled` (default `false`), `tv.access_mode` (default `everyone`),
   `tv.lineup_cache_mib` (default 256, range 16 to 4096),
+  `tv.max_live_sources` (default 20, range 1 to 200),
+  `tv.max_guide_sources` (default 10, range 1 to 400),
   `tv.timeshift_window_seconds` (default `1800`, range `0` to `3600`),
   and `tv.scratch_max_bytes` (default 16 GiB, range 1 GiB to 1 TiB).
   The general settings operations refuse `tv.*` keys, and a missing row reads as its default.

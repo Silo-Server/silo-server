@@ -8,6 +8,7 @@ import {
   adminTvScope,
   getAdminTvSettings,
   isTvEditConflict,
+  TV_SOURCE_LIMITS_MOST,
   type AdminTvSettings,
   type Guarded,
 } from "@/api/v2/adminTv";
@@ -45,18 +46,39 @@ import { SETTINGS_CONTROL_WIDTH, SETTINGS_NUMBER_WIDTH, SettingFieldRow } from "
 
 const DEFAULT_REWIND_MINUTES = 30;
 const MAX_REWIND_MINUTES = 60;
+/** The limits on sources, each with the most the server takes for it. */
+const SOURCE_LIMITS = [
+  {
+    field: "max_live_sources",
+    max: TV_SOURCE_LIMITS_MOST.live,
+    label: "web.admin.tv.settings.maxSources",
+    description: "web.admin.tv.settings.maxSourcesDescription",
+  },
+  {
+    field: "max_guide_sources",
+    max: TV_SOURCE_LIMITS_MOST.guide,
+    label: "web.admin.tv.settings.maxGuides",
+    description: "web.admin.tv.settings.maxGuidesDescription",
+  },
+] as const;
 type Edits = Pick<
   AdminTvSettingsPatch,
   "enabled" | "live_enabled" | "access_mode" | "show_source_groups" | "live_tie_break"
 > & {
   // null disables rewind. Keep an empty or invalid field distinct from off.
   rewindMinutes?: string | null;
+  max_live_sources?: string;
+  max_guide_sources?: string;
 };
 type Draft = { base: Guarded<AdminTvSettings>; edits: Edits };
 
-function validMinutes(text: string) {
+function wholeUpTo(text: string, max: number) {
   const n = Number(text);
-  return Number.isInteger(n) && n >= 1 && n <= MAX_REWIND_MINUTES;
+  return Number.isInteger(n) && n >= 1 && n <= max;
+}
+
+function validMinutes(text: string) {
+  return wholeUpTo(text, MAX_REWIND_MINUTES);
 }
 
 function draftOn(base: Guarded<AdminTvSettings>, changes: Edits): Draft | null {
@@ -78,15 +100,32 @@ function draftOn(base: Guarded<AdminTvSettings>, changes: Edits): Draft | null {
   ) {
     delete edits.rewindMinutes;
   }
+  for (const { field, max } of SOURCE_LIMITS) {
+    const text = edits[field];
+    // Absent from an older server.
+    const saved: number | undefined = base.value[field];
+    if (
+      text === undefined ||
+      saved === undefined ||
+      (wholeUpTo(text, max) && Number(text) === saved)
+    )
+      delete edits[field];
+  }
   return Object.keys(edits).length === 0 ? null : { base, edits };
 }
 
-function settingsPatch({ rewindMinutes, ...patch }: Edits): AdminTvSettingsPatch {
-  if (rewindMinutes === undefined) return patch;
-  return {
-    ...patch,
-    timeshift_window_seconds: rewindMinutes === null ? 0 : Number(rewindMinutes) * 60,
-  };
+function settingsPatch({
+  rewindMinutes,
+  max_live_sources,
+  max_guide_sources,
+  ...edits
+}: Edits): AdminTvSettingsPatch {
+  const patch: AdminTvSettingsPatch = edits;
+  if (rewindMinutes !== undefined)
+    patch.timeshift_window_seconds = rewindMinutes === null ? 0 : Number(rewindMinutes) * 60;
+  if (max_live_sources !== undefined) patch.max_live_sources = Number(max_live_sources);
+  if (max_guide_sources !== undefined) patch.max_guide_sources = Number(max_guide_sources);
+  return patch;
 }
 
 export default function LiveTvSettings() {
@@ -100,6 +139,7 @@ export default function LiveTvSettings() {
   const groupsId = useId();
   const timeshiftId = useId();
   const minutesId = useId();
+  const limitsId = useId();
   const modeId = useId();
   const modeDescriptionId = useId();
   // The settings the admin staged, and the record they were staged against:
@@ -130,7 +170,11 @@ export default function LiveTvSettings() {
   const rewindDirty = edits.rewindMinutes !== undefined;
   const timeshifting = rewindDirty ? edits.rewindMinutes !== null : savedSeconds > 0;
   const invalidMinutes = edits.rewindMinutes != null && !validMinutes(edits.rewindMinutes);
-  const canSave = !reloadError && !invalidMinutes;
+  const invalidLimit = SOURCE_LIMITS.some(({ field, max }) => {
+    const text = edits[field];
+    return text !== undefined && !wholeUpTo(text, max);
+  });
+  const canSave = !reloadError && !invalidMinutes && !invalidLimit;
   useReportUnsavedChanges(dirtyCount > 0, saving);
 
   function stage(next: Edits) {
@@ -491,6 +535,52 @@ export default function LiveTvSettings() {
             <LiveBufferDefault />
           </FieldGroup>
         ) : null}
+        {base?.value.max_live_sources === undefined ? null : (
+          <FieldGroup
+            label={t("web.admin.tv.settings.sourceLimits")}
+            dirty={SOURCE_LIMITS.some(({ field }) => edits[field] !== undefined)}
+          >
+            {SOURCE_LIMITS.map(({ field, max, label: name, description }) => {
+              const id = `${limitsId}-${field}`;
+              const text = edits[field];
+              const invalid = text !== undefined && !wholeUpTo(text, max);
+              return (
+                <SettingFieldRow
+                  key={field}
+                  label={t(name)}
+                  htmlFor={id}
+                  dirty={text !== undefined}
+                  description={t(description)}
+                  descriptionId={id + "-description"}
+                  status={
+                    invalid ? (
+                      <p id={id + "-error"} role="alert" className="text-destructive text-xs">
+                        {t("web.admin.tv.settings.wholeRange", {
+                          min: numberText(1),
+                          max: numberText(max),
+                        })}
+                      </p>
+                    ) : null
+                  }
+                >
+                  <Input
+                    id={id}
+                    type="number"
+                    min={1}
+                    max={max}
+                    step={1}
+                    className={cn("border-muted-foreground/25", SETTINGS_NUMBER_WIDTH)}
+                    value={text ?? String(base.value[field])}
+                    disabled={saving}
+                    aria-invalid={invalid}
+                    aria-describedby={id + (invalid ? "-error" : "-description")}
+                    onChange={(event) => stage({ [field]: event.target.value })}
+                  />
+                </SettingFieldRow>
+              );
+            })}
+          </FieldGroup>
+        )}
         {base ? (
           <LiveTieBreak
             value={edits.live_tie_break ?? base.value.live_tie_break ?? "fewest_viewers"}

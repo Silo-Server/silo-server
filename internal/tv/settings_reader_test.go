@@ -36,7 +36,8 @@ func TestTheTVSettingsReadOnlyTheirRows(t *testing.T) {
 		t.Fatalf("%+v %v", settings, err)
 	}
 	want := []string{SettingEnabled, SettingLiveEnabled, SettingTimeshiftWindowSeconds, SettingScratchMaxBytes,
-		SettingLineupCacheMiB, SettingAccessMode, SettingShowSourceGroups, SettingLiveTieBreak}
+		SettingLineupCacheMiB, SettingAccessMode, SettingShowSourceGroups, SettingLiveTieBreak,
+		SettingMaxLiveSources, SettingMaxGuideSources}
 	slices.Sort(want)
 	slices.Sort(store.asked)
 	if !slices.Equal(store.asked, want) {

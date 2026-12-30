@@ -5329,6 +5329,27 @@
       "body_file": "admin_tv_guide_source_created.json"
     },
     {
+      "name": "admin_tv_guide_source_limit_reached",
+      "operation_id": "createAdminTVGuideSource",
+      "scenario": "One guide source more than max_guide_sources in the TV settings, here 1: a conflict with the code guide_source_limit; nothing is created.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/tv/guide-sources",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"name\":\"One more\",\"file\":\"guide/more.xml\"}"
+      },
+      "expected_status": 409,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_tv_guide_source_limit_reached.json"
+    },
+    {
       "name": "admin_tv_guide_suggestions",
       "operation_id": "listAdminTVGuideSuggestions",
       "scenario": "The guide channels offered to a live channel named Comedy whose guide id names none: one with its very name, then one whose name is it but for a quality tag; a guide channel named Harbor News is not offered. Picking one is putAdminTVChannelGuide with match override.",
@@ -5642,7 +5663,7 @@
       "expected_status": 200,
       "response_headers": {
         "Content-Type": "application/json",
-        "ETag": "\"0589cd81e7bbdf051dbaf018.9i8f9n5eireb~1c23bbdec9836460\""
+        "ETag": "\"a1f2a01e0d1d973fe47388e8.3bl0nbeozaa8k~1c23bbdec9836460\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminTVSettings",
@@ -5665,7 +5686,7 @@
       "expected_status": 200,
       "response_headers": {
         "Content-Type": "application/json",
-        "ETag": "\"024208085f126cd53c6f458d.mlacahn7k9vs~1c23bbdec9836460\""
+        "ETag": "\"f6f8879894cbb14f482ee0b3.3idcwbeptw8dp~1c23bbdec9836460\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminTVSettings",
@@ -5688,7 +5709,7 @@
       "expected_status": 200,
       "response_headers": {
         "Content-Type": "application/json",
-        "ETag": "\"780b998f789c63d4e79a6b33.kj439tjcc8mp~1c23bbdec9836460\""
+        "ETag": "\"3b799835bfd1c8e0a67aa85f.2px5vu9hd6l3o~1c23bbdec9836460\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminTVSettings",
@@ -5838,6 +5859,27 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminTVSourceGroupLookupResult",
       "body_file": "admin_tv_source_groups_lookup.json"
+    },
+    {
+      "name": "admin_tv_source_limit_reached",
+      "operation_id": "createAdminTVSource",
+      "scenario": "One live source more than max_live_sources in the TV settings, here 1: a conflict with the code live_source_limit; nothing is created.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/tv/sources",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"kind\":\"playlist\",\"name\":\"One more\",\"playlist\":{\"file\":\"channels/more.txt\"}}"
+      },
+      "expected_status": 409,
+      "response_headers": {
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_tv_source_limit_reached.json"
     },
     {
       "name": "admin_tv_source_not_found",

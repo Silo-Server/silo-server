@@ -42,6 +42,9 @@ export const TV_BULK_CREATE_LIMIT = 50;
 /** What a server lets one bulk edit carry. */
 export const TV_BULK_EDIT_LIMIT = 200;
 
+/** The highest each limit on sources goes. */
+export const TV_SOURCE_LIMITS_MOST = { live: 200, guide: 400 } as const;
+
 export const captureAdminTvAuthority = captureAdminAuthority;
 export const adminTvScope = adminAuthorityScope;
 
@@ -59,6 +62,17 @@ export const isTvEditConflict = (error: unknown) =>
 /** Whether a creation was refused because the server already holds as many as it allows. */
 export const isTvLimitReached = (error: unknown) =>
   error instanceof V2ProblemError && error.status === 409;
+
+/** Which limit on sources refused a new one: "guide", or "live" for a tuner or a playlist. */
+export function tvSourceLimit(error: unknown): "live" | "guide" | undefined {
+  if (!(error instanceof V2ProblemError) || error.status !== 409) return undefined;
+  const code = error.problem.errors?.[0]?.code;
+  return code === "live_source_limit"
+    ? "live"
+    : code === "guide_source_limit"
+      ? "guide"
+      : undefined;
+}
 
 /**
  * Why a switch of a whole selection was refused, with nothing switched: it

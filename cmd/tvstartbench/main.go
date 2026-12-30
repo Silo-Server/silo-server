@@ -295,7 +295,8 @@ func serve(args []string) error {
 	return nil
 }
 
-// A server holds so many sources, with names no longer than this.
+// A server takes so many sources unless its tv.max_live_sources is raised, with
+// names no longer than this.
 const (
 	maxSources    = 20
 	maxSourceName = 200
@@ -378,7 +379,7 @@ func groups(via, base string, channels []startbench.Channel, lanes int, zap bool
 			return nil, fmt.Errorf("-via, item %d: duplicate name or address", i+1)
 		}
 		if total += copies; total > maxSources {
-			return nil, fmt.Errorf("a server holds %d sources, and this takes more: take fewer -lanes", maxSources)
+			return nil, fmt.Errorf("a server takes %d sources by default, and this takes more: take fewer -lanes", maxSources)
 		}
 		out = append(out, g)
 	}

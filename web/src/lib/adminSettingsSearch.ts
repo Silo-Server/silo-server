@@ -889,6 +889,8 @@ export const ADMIN_SETTINGS_NAV: AdminSettingsSearchItem[] = [
       "web.admin.tv.access.settings.group",
       "web.admin.tv.streamLimits.timeshift",
       "web.admin.tv.streamLimits.window",
+      "web.admin.tv.settings.maxSources",
+      "web.admin.tv.settings.maxGuides",
     ],
     icon: Tv,
   }),

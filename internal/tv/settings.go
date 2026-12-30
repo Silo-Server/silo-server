@@ -2,11 +2,14 @@ package tv
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // The server settings of TV channels, rows of server_settings. They are read
@@ -23,6 +26,8 @@ const (
 	SettingAccessMode             = "tv.access_mode"
 	SettingShowSourceGroups       = "tv.show_source_groups"
 	SettingLiveTieBreak           = "tv.live_tie_break"
+	SettingMaxLiveSources         = "tv.max_live_sources"
+	SettingMaxGuideSources        = "tv.max_guide_sources"
 )
 
 // LiveTieBreak is which of several channels ends when a source is full, a stream
@@ -76,6 +81,11 @@ const (
 	// logs what the base takes); or of 100,000 channels with the views of a
 	// few thousand.
 	DefaultLineupCacheMiB = 256
+	// MaxLiveSources and MaxGuideSources are the most live sources and guide
+	// sources a server may be set to hold. They are what was measured: 200
+	// playlists listing 200,000 channels, with 400 guides.
+	MaxLiveSources  = 200
+	MaxGuideSources = 400
 )
 
 // Settings control TV access, live ingest and the lineup cache.
@@ -106,6 +116,11 @@ type Settings struct {
 	ShowSourceGroups bool
 	// LiveTieBreak decides between channels that rank the same.
 	LiveTieBreak LiveTieBreak
+	// MaxLiveSources and MaxGuideSources are how many live sources and guide
+	// sources the server takes. Lowered below what it holds, they only refuse
+	// new ones.
+	MaxLiveSources  int
+	MaxGuideSources int
 }
 
 // DefaultSettings are the settings of a server that has stored none.
@@ -117,6 +132,8 @@ func DefaultSettings() Settings {
 		AccessMode:             AccessEveryone,
 		ShowSourceGroups:       true,
 		LiveTieBreak:           TieFewestViewers,
+		MaxLiveSources:         20,
+		MaxGuideSources:        10,
 	}
 }
 
@@ -130,6 +147,8 @@ type SettingsPatch struct {
 	AccessMode             *AccessMode
 	ShowSourceGroups       *bool
 	LiveTieBreak           *LiveTieBreak
+	MaxLiveSources         *int
+	MaxGuideSources        *int
 }
 
 // SettingsFieldError says a setting is outside its bounds, or, with Allowed,
@@ -176,6 +195,12 @@ func (s Settings) Apply(patch SettingsPatch) (Settings, error) {
 	if patch.LineupCacheMiB != nil {
 		s.LineupCacheMiB = *patch.LineupCacheMiB
 	}
+	if patch.MaxLiveSources != nil {
+		s.MaxLiveSources = *patch.MaxLiveSources
+	}
+	if patch.MaxGuideSources != nil {
+		s.MaxGuideSources = *patch.MaxGuideSources
+	}
 	if patch.AccessMode != nil {
 		if *patch.AccessMode != AccessEveryone && *patch.AccessMode != AccessRestricted {
 			return Settings{}, &SettingsFieldError{Setting: SettingAccessMode[len(SettingPrefix):],
@@ -202,6 +227,8 @@ var settingRanges = map[string]struct{ min, max int64 }{
 	SettingTimeshiftWindowSeconds: {0, MaxTimeshiftWindowSeconds},
 	SettingScratchMaxBytes:        {MinScratchBytes, MaxScratchBytes},
 	SettingLineupCacheMiB:         {MinLineupCacheMiB, MaxLineupCacheMiB},
+	SettingMaxLiveSources:         {1, MaxLiveSources},
+	SettingMaxGuideSources:        {1, MaxGuideSources},
 }
 
 type settingNumber struct {
@@ -215,6 +242,8 @@ func (s Settings) numbers() []settingNumber {
 		{SettingTimeshiftWindowSeconds, int64(s.TimeshiftWindowSeconds)},
 		{SettingScratchMaxBytes, s.ScratchMaxBytes},
 		{SettingLineupCacheMiB, int64(s.LineupCacheMiB)},
+		{SettingMaxLiveSources, int64(s.MaxLiveSources)},
+		{SettingMaxGuideSources, int64(s.MaxGuideSources)},
 	}
 }
 
@@ -229,6 +258,8 @@ func (s Settings) Stored() map[string]string {
 		SettingAccessMode:             string(s.AccessMode),
 		SettingShowSourceGroups:       strconv.FormatBool(s.ShowSourceGroups),
 		SettingLiveTieBreak:           string(s.LiveTieBreak),
+		SettingMaxLiveSources:         strconv.Itoa(s.MaxLiveSources),
+		SettingMaxGuideSources:        strconv.Itoa(s.MaxGuideSources),
 	}
 }
 
@@ -244,6 +275,8 @@ func (p SettingsPatch) Names() []string {
 		SettingAccessMode:             p.AccessMode != nil,
 		SettingShowSourceGroups:       p.ShowSourceGroups != nil,
 		SettingLiveTieBreak:           p.LiveTieBreak != nil,
+		SettingMaxLiveSources:         p.MaxLiveSources != nil,
+		SettingMaxGuideSources:        p.MaxGuideSources != nil,
 	} {
 		if set {
 			names = append(names, name)
@@ -271,7 +304,30 @@ func SettingsFromStored(stored map[string]string) Settings {
 		AccessMode:             accessModeOf(mode, present),
 		ShowSourceGroups:       stored[SettingShowSourceGroups] != "false",
 		LiveTieBreak:           tie,
+		MaxLiveSources:         int(storedNumber(stored, SettingMaxLiveSources, int64(defaults.MaxLiveSources))),
+		MaxGuideSources:        int(storedNumber(stored, SettingMaxGuideSources, int64(defaults.MaxGuideSources))),
 	}
+}
+
+// NumberInTx reads the numeric setting key in tx, as SettingsFromStored reads
+// it. A store that creates sources reads its limit so, in the transaction that
+// counts them. It takes no lock on the settings: a create that reads just
+// before a change commits is as if it came before the change.
+func NumberInTx(ctx context.Context, tx pgx.Tx, key string) (int, error) {
+	stored := map[string]string{}
+	var value string
+	switch err := tx.QueryRow(ctx, `SELECT value FROM server_settings WHERE key = $1`, key).Scan(&value); {
+	case err == nil:
+		stored[key] = value
+	case !errors.Is(err, pgx.ErrNoRows):
+		return 0, fmt.Errorf("tv: read %s: %w", key, err)
+	}
+	for _, n := range SettingsFromStored(stored).numbers() {
+		if n.key == key {
+			return int(n.value), nil
+		}
+	}
+	return 0, fmt.Errorf("tv: %s is not a numeric setting", key)
 }
 
 func storedNumber(stored map[string]string, key string, fallback int64) int64 {

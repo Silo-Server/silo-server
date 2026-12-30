@@ -5,14 +5,18 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/database/dbtest"
 	"github.com/Silo-Server/silo-server/internal/livetv"
 	"github.com/Silo-Server/silo-server/internal/secret"
 	"github.com/Silo-Server/silo-server/internal/tv"
@@ -33,6 +37,13 @@ func newStoreFixture(t *testing.T) *storeFixture {
 	if dsn == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
 	}
+	return newStoreFixtureAt(t, dsn)
+}
+
+// newStoreFixtureAt is newStoreFixture in the database dsn names: one of the
+// test's own (dbtest.Own) for a test that sets a server setting.
+func newStoreFixtureAt(t *testing.T, dsn string) *storeFixture {
+	t.Helper()
 	pool, err := pgxpool.New(context.Background(), dsn)
 	if err != nil {
 		t.Fatalf("connect test database: %v", err)
@@ -170,23 +181,84 @@ func TestSourceStoreRefusesWhatIsNotItsDB(t *testing.T) {
 	}
 }
 
-func TestSourceStoreHoldsTwentySourcesDB(t *testing.T) {
-	f := newStoreFixture(t)
-	ctx := context.Background()
-	// Other packages' tests add and remove sources in the same database, so
-	// the limit may refuse sooner; it must refuse by this test's own 21st,
-	// since no one else removes this test's sources.
+// TestTheLiveSourceLimitDB pins how many live sources a server takes: twenty
+// until tv.max_live_sources says otherwise, and lowered below what it holds,
+// what it holds stays as it is and only a new one is refused.
+func TestTheLiveSourceLimitDB(t *testing.T) {
+	f := newStoreFixtureAt(t, dbtest.Own(t))
 	config := livetv.SourceConfig{Playlist: &livetv.PlaylistConfig{Location: livetv.Location{File: "x"}}}
-	for i := range livetv.MaxSources + 1 {
-		_, err := f.store.CreateSource(ctx, tv.SourceKindPlaylist, livetv.SourceEdit{Name: new(fmt.Sprintf("%sn%d", f.prefix, i)), Config: &config})
-		if errors.Is(err, livetv.ErrLimitReached) {
-			return
-		}
-		if err != nil {
+	create := func() error {
+		_, err := f.store.CreateSource(t.Context(), tv.SourceKindPlaylist, livetv.SourceEdit{Name: new(f.prefix + "one"), Enabled: new(true), Config: &config})
+		return err
+	}
+	setLimit := func(value string) {
+		t.Helper()
+		if _, err := f.pool.Exec(t.Context(), `INSERT INTO server_settings (key, value) VALUES ('tv.max_live_sources', $1)
+			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, value); err != nil {
 			t.Fatal(err)
 		}
 	}
-	t.Errorf("%d sources were created, past the limit of %d", livetv.MaxSources+1, livetv.MaxSources)
+	refused := func(limit int) {
+		t.Helper()
+		err := create()
+		if full, ok := errors.AsType[*livetv.SourceLimitError](err); !ok || full.Guide || full.Limit != limit {
+			t.Fatalf("a source past the limit: %v; want the live source limit of %d", err, limit)
+		}
+	}
+	for i := range 20 {
+		if err := create(); err != nil {
+			t.Fatalf("source %d: %v", i+1, err)
+		}
+	}
+	refused(20)
+	setLimit("22")
+	for range 2 {
+		if err := create(); err != nil {
+			t.Fatalf("a source under the raised limit: %v", err)
+		}
+	}
+	refused(22)
+	before, err := f.store.ListSources(t.Context())
+	if err != nil || len(before) != 22 {
+		t.Fatalf("%d sources, %v", len(before), err)
+	}
+	setLimit("5")
+	refused(5)
+	if after, err := f.store.ListSources(t.Context()); err != nil || !reflect.DeepEqual(after, before) {
+		t.Errorf("a lowered limit changed the sources the server holds (%v)", err)
+	}
+}
+
+// TestCreatesDoNotShareTheLastPlaceDB pins that of several creates at once
+// for the last place one is taken.
+func TestCreatesDoNotShareTheLastPlaceDB(t *testing.T) {
+	f := newStoreFixtureAt(t, dbtest.Own(t))
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO server_settings (key, value) VALUES ('tv.max_live_sources', '2')`); err != nil {
+		t.Fatal(err)
+	}
+	f.playlist("first")
+	config := livetv.SourceConfig{Playlist: &livetv.PlaylistConfig{Location: livetv.Location{File: "x"}}}
+	// A create that found room stays open a moment, so the others overlap it.
+	f.store.Audit = func(ctx context.Context, tx pgx.Tx, _ Write) (func(), error) {
+		_, err := tx.Exec(ctx, `SELECT pg_sleep(0.2)`)
+		return nil, err
+	}
+	var created atomic.Int32
+	var wg sync.WaitGroup
+	for range 10 {
+		wg.Go(func() {
+			_, err := f.store.CreateSource(t.Context(), tv.SourceKindPlaylist, livetv.SourceEdit{Name: new(f.prefix + "last"), Config: &config})
+			if err == nil {
+				created.Add(1)
+			} else if _, full := errors.AsType[*livetv.SourceLimitError](err); !full {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if n := created.Load(); n != 1 {
+		t.Errorf("%d creates took the last place, want 1", n)
+	}
 }
 
 // checkToldOfChannelsThatAreOn: viewers are told of a change to a channel

@@ -18,12 +18,13 @@ import (
 	"github.com/Silo-Server/silo-server/internal/livetv"
 	"github.com/Silo-Server/silo-server/internal/livetv/epg"
 	"github.com/Silo-Server/silo-server/internal/livetv/tunerfixture"
+	"github.com/Silo-Server/silo-server/internal/tv"
 )
 
 // TestGuideSuggestionsScaleDB measures a live channel's guide suggestions
 // (the admin route's read) over a lineup of SILO_TV_SCALE_CHANNELS channels
 // (the first size named) and SILO_TV_SCALE_GUIDES guide sources (10 unless
-// set, MaxGuideSources) of SILO_TV_SCALE_GUIDE_CHANNELS stored channels each
+// set, the limit a server starts with; up to tv.MaxGuideSources) of SILO_TV_SCALE_GUIDE_CHANNELS stored channels each
 // (100000 unless set; a refresh stores at most MaxGuideChannels, 50000):
 // the first read, which reads and parses every guide one at a time within
 // the cache's bound, with the most heap it took, and the reads after it. It
@@ -41,9 +42,18 @@ func TestGuideSuggestionsScaleDB(t *testing.T) {
 		}
 		return v
 	}
-	guideSize, guides := count("SILO_TV_SCALE_GUIDE_CHANNELS", 100_000), count("SILO_TV_SCALE_GUIDES", livetv.MaxGuideSources)
+	guideSize, guides := count("SILO_TV_SCALE_GUIDE_CHANNELS", 100_000), count("SILO_TV_SCALE_GUIDES", tv.DefaultSettings().MaxGuideSources)
 	h := newHarness(t)
 	ctx := context.Background()
+	if guides > tv.DefaultSettings().MaxGuideSources {
+		if _, err := h.pool.Exec(ctx, `INSERT INTO server_settings (key, value) VALUES ($1, $2)
+			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, tv.SettingMaxGuideSources, strconv.Itoa(guides)); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_, _ = h.pool.Exec(context.Background(), `DELETE FROM server_settings WHERE key = $1`, tv.SettingMaxGuideSources)
+		})
+	}
 	store := epg.NewStore(h.pool, h.cipher)
 	shape := tunerfixture.Large{Channels: n, GuideChannels: guideSize, Start: time.Now()}
 	guide, ids := seedSuggestionScale(t, h, store, shape, guides)

@@ -35,6 +35,8 @@ import { SUGGESTION_REASON, useGuideSuggestions, type GuideOffer } from "./guide
 import { hasGuide } from "./liveLogic";
 
 const ALL_GUIDES = "\u0000all";
+/** With more guides on than this, one is searched at a time: a search asks each guide on its own. */
+const SEARCH_ALL_UP_TO = 20;
 /** Where the search looks, as last chosen: it stays for the next channel. */
 let lastGuide = ALL_GUIDES;
 /** Where each guide's next page starts; no cursor for its first. */
@@ -153,11 +155,17 @@ function PickerBody({
   const [error, setError] = useState("");
   const [typed, setTyped] = useState("");
   const query = useDebounce(typed.trim(), 250);
-  const [chosen, setChosen] = useState(lastGuide);
+  const all = guideSources.length <= SEARCH_ALL_UP_TO;
+  // One at a time, the search starts in the guide the channel already has.
+  const own = channel.guide.guide_source_id;
+  const [chosen, setChosen] = useState(() =>
+    !all && own && guideSources.some((source) => source.id === own) ? own : lastGuide,
+  );
   // Every guide, or the one chosen while it is still on.
-  const searchedIn = guideSources.filter((source) => source.id === chosen);
-  const guideSourceId = searchedIn[0]?.id ?? ALL_GUIDES;
-  const ids = (searchedIn.length > 0 ? searchedIn : guideSources).map((source) => source.id);
+  const one =
+    guideSources.find((source) => source.id === chosen) ?? (all ? undefined : guideSources[0]);
+  const guideSourceId = one?.id ?? ALL_GUIDES;
+  const ids = (one ? [one] : guideSources).map((source) => source.id);
   const picking = useSingleFlight();
   const searchId = useId();
   const sourceName = (id: string) => guideSources.find((source) => source.id === id)?.name ?? id;
@@ -317,7 +325,11 @@ function PickerBody({
               <SelectValue />
             </SelectTrigger>
             <SelectContent className={TOUCH_TARGETS}>
-              <SelectItem value={ALL_GUIDES}>{t("web.admin.tv.live.suggest.allGuides")}</SelectItem>
+              {all ? (
+                <SelectItem value={ALL_GUIDES}>
+                  {t("web.admin.tv.live.suggest.allGuides")}
+                </SelectItem>
+              ) : null}
               {guideSources.map((source) => (
                 <SelectItem key={source.id} value={source.id}>
                   {source.name}

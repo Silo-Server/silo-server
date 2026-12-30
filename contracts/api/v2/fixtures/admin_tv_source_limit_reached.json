@@ -1,0 +1,14 @@
+{
+  "type": "https://siloserver.org/docs/api/v2/problems/conflict",
+  "title": "Conflict",
+  "status": 409,
+  "detail": "This server takes no more live sources: its limit is 1 (max_live_sources in the TV settings).",
+  "instance": "urn:silo:request:00000000000000000000040e",
+  "errors": [
+    {
+      "location": "body",
+      "code": "live_source_limit",
+      "detail": "This server takes no more live sources: its limit is 1 (max_live_sources in the TV settings)."
+    }
+  ]
+}

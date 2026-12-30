@@ -42,6 +42,49 @@ it("saves rewind minutes as seconds and keeps only the user's edit after a confl
   expect(sentAll(patch)[1]?.headers).toEqual({ "If-Match": '"s2"' });
 });
 
+it("saves the limits on sources as numbers and refuses what is out of range", async () => {
+  const patch = "PATCH /api/v2/admin/tv/settings";
+  const stored = { ...SETTINGS, max_live_sources: 20, max_guide_sources: 10 };
+  serve({
+    "GET /api/v2/admin/tv/settings": (options) => reply(options, stored, { ETag: '"s1"' }),
+    [patch]: (options) => reply(options, { ...stored, max_live_sources: 200 }, { ETag: '"s2"' }),
+  });
+  renderTvPage(<LiveTvSettings />);
+  const save = () => screen.getByRole("button", { name: "Save" });
+  const sources = await screen.findByRole("spinbutton", { name: /Maximum channel sources/ });
+  const guides = screen.getByRole("spinbutton", { name: /Maximum guide sources/ });
+  expect(sources).toHaveValue(20);
+  expect(guides).toHaveValue(10);
+  for (const [field, past, most] of [
+    [sources, "201", "200"],
+    [guides, "401", "400"],
+  ] as const) {
+    const shown = (field as HTMLInputElement).value;
+    for (const value of ["", "0", "1.5", past]) {
+      fireEvent.change(field, { target: { value } });
+      expect(save(), value).toBeDisabled();
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        `Enter a whole number from 1 to ${most}.`,
+      );
+    }
+    fireEvent.change(field, { target: { value: shown } });
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  }
+  fireEvent.change(sources, { target: { value: "200" } });
+  fireEvent.click(save());
+  await waitFor(() => expect(sentAll(patch)).toHaveLength(1));
+  expect(sentAll(patch)[0]?.body).toEqual({ max_live_sources: 200 });
+});
+
+it("leaves out the limits on sources when an older server does not report them", async () => {
+  serve({
+    "GET /api/v2/admin/tv/settings": (options) => reply(options, SETTINGS, { ETag: '"s1"' }),
+  });
+  renderTvPage(<LiveTvSettings />);
+  await screen.findByRole("spinbutton", { name: /Rewind duration/ });
+  expect(screen.queryByRole("spinbutton", { name: /Maximum/ })).toBeNull();
+});
+
 it("hides the source groups from viewers, which a server that does not say so shows", async () => {
   const patch = "PATCH /api/v2/admin/tv/settings";
   serve({

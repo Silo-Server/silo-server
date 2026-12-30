@@ -2133,8 +2133,21 @@ changes nothing.
 | `timeshift_window_seconds` | 1800 | 0 to 3600 | Maximum rewind window in seconds. Zero disables rewind. |
 | `scratch_max_bytes` | 17179869184 | 1073741824 to 1099511627776 | Budget for temporary live segments on each executor. The default location is `.livetv` under its transcode directory. |
 | `lineup_cache_mib` | 256 | 16 to 4096 | Memory in MiB per server for shared channel data and profile views. Each server reads changes within 30 seconds. |
+| `max_live_sources` | 20 | 1 to 200 | How many live sources, tuners and playlists together, the server takes. |
+| `max_guide_sources` | 10 | 1 to 400 | How many guide sources the server takes. |
 | `live_tie_break` | `fewest_viewers` | `fewest_viewers`, `oldest` | Which channel ends when a source is full, a higher-ranked stream needs a connection, and several channels rank lowest: the one with the fewest viewers and then the one that started first, or the one that started first. |
 | `show_source_groups` | true | true, false | Whether `listTVGroups` offers viewers the groups of live sources, beside the collections. Off, it is empty for every profile; a Home row, a filter by `group` or a collection made from a group keeps working. |
+
+**Source limits.** `POST /admin/tv/sources` and `POST /admin/tv/guide-sources`
+answer `409 conflict` once the server holds as many as its limit, with
+`errors[0].code` `live_source_limit` or `guide_source_limit`, and create
+nothing. A limit lowered below what the server holds deletes and turns off
+nothing: it only refuses new sources. Guides are read one at a time, so more
+of them make a round of refreshes longer and the database larger. The upper
+bounds are what was measured on a single server: 200 playlists with 200,000
+channels in all, and 400 guides. Playing streams from that many sources was
+not measured. During a rolling upgrade, servers that are not upgraded yet keep
+the limits 20 and 10. An older server leaves both fields out of its answer.
 
 The answer also carries facts of the server that no write takes.
 `import_dir` is the server's TV import directory, absent when it has none.

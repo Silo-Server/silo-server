@@ -323,6 +323,12 @@
       "value": "This is already in use."
     }
   ],
+  "error.field.guide_source_limit": [
+    {
+      "type": 0,
+      "value": "Your server has as many guide sources as its settings allow."
+    }
+  ],
   "error.field.invalid": [
     {
       "type": 0,
@@ -357,6 +363,12 @@
     {
       "type": 0,
       "value": "This key is already in use on this server."
+    }
+  ],
+  "error.field.live_source_limit": [
+    {
+      "type": 0,
+      "value": "Your server has as many channel sources as its settings allow."
     }
   ],
   "error.field.malformed_form": [
@@ -104481,6 +104493,12 @@
       "value": "Guide refresh didn’t finish. Check the guide source for details."
     }
   ],
+  "web.admin.tv.live.channels.guideRefreshRunning": [
+    {
+      "type": 0,
+      "value": "Guide refresh is still running. Listings appear when it finishes."
+    }
+  ],
   "web.admin.tv.live.channels.guideRefreshed": [
     {
       "type": 0,
@@ -106971,6 +106989,230 @@
       "value": "Network tuner on the server’s local network for antenna or cable TV."
     }
   ],
+  "web.admin.tv.live.new.limit.guides": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Your server allows "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " guide source. "
+            },
+            {
+              "type": 8,
+              "value": "link",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "Raise the limit in settings"
+                }
+              ]
+            },
+            {
+              "type": 0,
+              "value": " to add more."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Your server allows "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " guide sources. "
+            },
+            {
+              "type": 8,
+              "value": "link",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "Raise the limit in settings"
+                }
+              ]
+            },
+            {
+              "type": 0,
+              "value": " to add more."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.live.new.limit.guidesMost": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Your server allows "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " guide source, the most Silo supports. Remove one to add another."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Your server allows "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " guide sources, the most Silo supports. Remove one to add another."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.live.new.limit.sources": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Your server allows "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " channel source. "
+            },
+            {
+              "type": 8,
+              "value": "link",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "Raise the limit in settings"
+                }
+              ]
+            },
+            {
+              "type": 0,
+              "value": " to add more."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Your server allows "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " channel sources. "
+            },
+            {
+              "type": 8,
+              "value": "link",
+              "children": [
+                {
+                  "type": 0,
+                  "value": "Raise the limit in settings"
+                }
+              ]
+            },
+            {
+              "type": 0,
+              "value": " to add more."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.live.new.limit.sourcesMost": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Your server allows "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " channel source, the most Silo supports. Remove one to add another."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Your server allows "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " channel sources, the most Silo supports. Remove one to add another."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.live.new.pickTuner": [
     {
       "type": 0,
@@ -108079,6 +108321,12 @@
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "web.admin.tv.live.sources.filterByName": [
+    {
+      "type": 0,
+      "value": "Filter by name"
     }
   ],
   "web.admin.tv.live.sources.guideChannels": [
@@ -110072,6 +110320,30 @@
       "value": "."
     }
   ],
+  "web.admin.tv.settings.maxGuides": [
+    {
+      "type": 0,
+      "value": "Maximum guide sources"
+    }
+  ],
+  "web.admin.tv.settings.maxGuidesDescription": [
+    {
+      "type": 0,
+      "value": "How many guide sources you can add. More of them take longer to refresh and use more database space. Lowering this keeps the ones you already have."
+    }
+  ],
+  "web.admin.tv.settings.maxSources": [
+    {
+      "type": 0,
+      "value": "Maximum channel sources"
+    }
+  ],
+  "web.admin.tv.settings.maxSourcesDescription": [
+    {
+      "type": 0,
+      "value": "How many tuners and playlists you can add. Lowering this keeps the sources you already have."
+    }
+  ],
   "web.admin.tv.settings.range": [
     {
       "type": 0,
@@ -110132,6 +110404,12 @@
     {
       "type": 0,
       "value": "Lets viewers filter by the groups from your live sources. Disable to offer only your channel collections."
+    }
+  ],
+  "web.admin.tv.settings.sourceLimits": [
+    {
+      "type": 0,
+      "value": "Source limits"
     }
   ],
   "web.admin.tv.settings.sources": [

@@ -30,6 +30,15 @@ func TestSettingsBounds(t *testing.T) {
 		{"lineup_cache_mib", MinLineupCacheMiB, MaxLineupCacheMiB,
 			func(v int64) SettingsPatch { return SettingsPatch{LineupCacheMiB: num(v)} },
 			func(s Settings) int64 { return int64(s.LineupCacheMiB) }},
+		{"max_live_sources", 1, 200,
+			func(v int64) SettingsPatch { return SettingsPatch{MaxLiveSources: num(v)} },
+			func(s Settings) int64 { return int64(s.MaxLiveSources) }},
+		{"max_guide_sources", 1, 400,
+			func(v int64) SettingsPatch { return SettingsPatch{MaxGuideSources: num(v)} },
+			func(s Settings) int64 { return int64(s.MaxGuideSources) }},
+	}
+	if defaults.MaxLiveSources != 20 || defaults.MaxGuideSources != 10 {
+		t.Errorf("a server that set no limits takes %d live sources and %d guide sources, want 20 and 10", defaults.MaxLiveSources, defaults.MaxGuideSources)
 	}
 	for _, c := range cases {
 		for _, bound := range []struct {

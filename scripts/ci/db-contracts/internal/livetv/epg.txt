@@ -27,6 +27,7 @@
 ./internal/livetv/epg TestGuideChannelsArePagedAndSearchedDB
 ./internal/livetv/epg TestGuideSourceEditsAreBoundedDB
 ./internal/livetv/epg TestGuideSourcesAreStoredEncryptedDB
+./internal/livetv/epg TestListingGuideSourcesCostsTheSameForAnyNumberDB
 ./internal/livetv/epg TestOneLiveChannelIsReadAsMatchingReadsItDB
 ./internal/livetv/epg TestPruneAndAPublicationLoseNoProgramDB
 ./internal/livetv/epg TestPruneDB
@@ -37,7 +38,7 @@
 ./internal/livetv/epg TestRefreshMapsEveryRuleDB
 ./internal/livetv/epg TestRepublishingNeverShowsAHoleDB
 ./internal/livetv/epg TestStoredTitlesLoseTheirRaisedMarksDB
-./internal/livetv/epg TestTheEleventhGuideSourceIsRefusedDB
+./internal/livetv/epg TestTheGuideSourceLimitDB
 ./internal/livetv/epg TestTheGuideWritesOnlyChannelsThatAreOnDB
 ./internal/livetv/epg TestThePublishedGenerationIsTheOneReadDB
 ./internal/livetv/epg TestTwoRefreshesReplaceAChannelListInTurnDB

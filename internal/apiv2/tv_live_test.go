@@ -802,6 +802,34 @@ func tvLiveFixtureCases(viewer map[string]string) []fixtureCase {
 	}
 }
 
+// tvSourceLimitFixtureCases are the refusals of one source past a limit of the
+// TV settings.
+func tvSourceLimitFixtureCases() []fixtureCase {
+	full := func(t *testing.T, deps *Dependencies) {
+		fake := livetvfake.NewAdmin(&livetvfake.Adapter{SourceKind: tv.SourceKindPlaylist})
+		fake.SetClock(func() time.Time { return fakeTVTime })
+		fake.Most, fake.Guide.Most = 1, 1
+		config := livetv.SourceConfig{Playlist: &livetv.PlaylistConfig{Location: livetv.Location{File: "channels/antenna.txt"}}}
+		if _, err := fake.CreateSource(t.Context(), tv.SourceKindPlaylist, livetv.SourceEdit{Name: new("Antenna"), Config: &config}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := fake.CreateGuideSource(t.Context(), livetv.GuideSourceEdit{Name: new("Guide")}); err != nil {
+			t.Fatal(err)
+		}
+		deps.AdminTV, deps.AdminTVSources, deps.AdminTVGuide, deps.AdminTVStreams, deps.AdminTVJobs = newFakeAdminTV(), fake, fake, fake, fake.Jobs
+	}
+	refused := func(name, operationID, path, body, scenario string) fixtureCase {
+		return fixtureCase{name: name, operationID: operationID, method: http.MethodPost, path: adminTV + path, body: body, headers: actingRequestAdmin,
+			status: http.StatusConflict, schema: "#/components/schemas/Problem", assertHeaders: []string{"Content-Type"}, scenario: scenario, deps: full}
+	}
+	return []fixtureCase{
+		refused("admin_tv_source_limit_reached", "createAdminTVSource", "/sources", `{"kind":"playlist","name":"One more","playlist":{"file":"channels/more.txt"}}`,
+			"One live source more than max_live_sources in the TV settings, here 1: a conflict with the code live_source_limit; nothing is created."),
+		refused("admin_tv_guide_source_limit_reached", "createAdminTVGuideSource", "/guide-sources", `{"name":"One more","file":"guide/more.xml"}`,
+			"One guide source more than max_guide_sources in the TV settings, here 1: a conflict with the code guide_source_limit; nothing is created."),
+	}
+}
+
 // TestTVLiveDeliveryRoutes pins the three delivery paths: registered whatever
 // is in the build, answering 501 until a delivery handler exists, and then
 // handing the request to it untouched, with no account credential asked
@@ -933,28 +961,6 @@ func TestTVLiveDeliveryRefusalsHaveAProblem(t *testing.T) {
 			t.Errorf("refusal %s is answered %v, want %d", refusal, p, status)
 		}
 	}
-}
-
-// TestAdminTVSourceLimitsAnswerConflict pins the status the operations
-// document for one source too many: 409, for sources and guide sources
-// alike, and for a second source of one tuner device.
-func TestAdminTVSourceLimitsAnswerConflict(t *testing.T) {
-	h, _ := adminTVLiveHandler(t)
-	create := func(path, body string) *httptest.ResponseRecorder {
-		return do(t, h, http.MethodPost, adminTV+path, body, actingRequestAdmin)
-	}
-	for i := range livetv.MaxSources {
-		if rec := create("/sources", fmt.Sprintf(`{"kind":"playlist","name":"Source %d","playlist":{"file":"lists/%d.txt"}}`, i, i)); rec.Code != http.StatusCreated {
-			t.Fatalf("source %d = %d %s", i+1, rec.Code, rec.Body.String())
-		}
-	}
-	requireProblem(t, create("/sources", `{"kind":"playlist","name":"One more","playlist":{"file":"lists/more.txt"}}`), TypeConflict)
-	for i := range livetv.MaxGuideSources {
-		if rec := create("/guide-sources", fmt.Sprintf(`{"name":"Guide %d","file":"guide/%d.xml"}`, i, i)); rec.Code != http.StatusCreated {
-			t.Fatalf("guide source %d = %d %s", i+1, rec.Code, rec.Body.String())
-		}
-	}
-	requireProblem(t, create("/guide-sources", `{"name":"One more","file":"guide/more.xml"}`), TypeConflict)
 }
 
 // deviceTaken is a source service on which another source already has the

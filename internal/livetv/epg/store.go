@@ -95,10 +95,40 @@ func (s *Store) ListGuideSources(ctx context.Context) ([]livetv.GuideSource, err
 		return nil, storeError(err)
 	}
 	sources, err := pgx.CollectRows(rows, scanSource)
-	for i := range sources {
-		s.describeAddress(ctx, &sources[i])
+	if err != nil {
+		return nil, storeError(err)
 	}
-	return sources, storeError(err)
+	stored, err := s.sealedConfigs(ctx)
+	if err != nil {
+		return sources, nil //nolint:nilerr // they are listed without their addresses
+	}
+	configs := make(map[string]livetv.GuideSourceConfig, len(stored))
+	for _, row := range stored {
+		// One that cannot be opened is listed without its address.
+		if config, err := s.openConfig(row.ID, row.Ciphertext); err == nil {
+			configs[row.ID] = config
+		}
+	}
+	for i := range sources {
+		if config, ok := configs[sources[i].ID]; ok {
+			describe(&sources[i], config)
+		}
+	}
+	return sources, nil
+}
+
+// sealedConfig is a guide source's config as it is stored.
+type sealedConfig struct{ ID, Ciphertext string }
+
+// sealedConfigs reads the config of every guide source that has one, in the
+// order they are listed.
+func (s *Store) sealedConfigs(ctx context.Context) ([]sealedConfig, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id, config_ciphertext FROM tv_epg_sources WHERE config_ciphertext <> '' ORDER BY created_at, id`)
+	if err != nil {
+		return nil, storeError(err)
+	}
+	stored, err := pgx.CollectRows(rows, pgx.RowToStructByPos[sealedConfig])
+	return stored, storeError(err)
 }
 
 func (s *Store) GetGuideSource(ctx context.Context, id string) (livetv.GuideSource, error) {
@@ -120,6 +150,10 @@ func (s *Store) describeAddress(ctx context.Context, source *livetv.GuideSource)
 	if err != nil {
 		return
 	}
+	describe(source, config)
+}
+
+func describe(source *livetv.GuideSource, config livetv.GuideSourceConfig) {
 	source.AddressOrigin, source.AddressFile = livetv.AddressOrigin(config.Location.URL), config.Location.File
 	if source.Status == livetv.SourceFailed && source.StatusCode == livetv.FailureFileNotFound {
 		source.MissingFile = source.AddressFile
@@ -158,8 +192,8 @@ func (s *Store) CreateGuideSource(ctx context.Context, edit livetv.GuideSourceEd
 	)
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// The acting accounts before any row, as every audited write locks
-		// them; then one count at a time, so two creates cannot both be the
-		// tenth.
+		// them; then one count at a time, so two creates cannot both take
+		// the last place.
 		if err := auditmutation.LockActors(ctx, tx); err != nil {
 			return err
 		}
@@ -170,8 +204,12 @@ func (s *Store) CreateGuideSource(ctx context.Context, edit livetv.GuideSourceEd
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM tv_epg_sources`).Scan(&count); err != nil {
 			return err
 		}
-		if count >= livetv.MaxGuideSources {
-			return livetv.ErrLimitReached
+		limit, err := tv.NumberInTx(ctx, tx, tv.SettingMaxGuideSources)
+		if err != nil {
+			return err
+		}
+		if count >= limit {
+			return &livetv.SourceLimitError{Guide: true, Limit: limit}
 		}
 		ciphertext, generation, err := s.sealConfig(id.String(), edit.Config, 0)
 		if err != nil {
@@ -382,17 +420,25 @@ func (s *Store) config(ctx context.Context, id string, requireEnabled bool) (liv
 	if requireEnabled && !enabled {
 		return livetv.GuideSourceConfig{}, 0, livetv.ErrNotAvailable
 	}
+	config, err := s.openConfig(id, ciphertext)
+	if err != nil {
+		return livetv.GuideSourceConfig{}, 0, err
+	}
+	return config, generation, nil
+}
+
+func (s *Store) openConfig(id, ciphertext string) (livetv.GuideSourceConfig, error) {
 	if ciphertext == "" || s.cipher == nil {
 		// Cleared by a restore that had no address for it.
-		return livetv.GuideSourceConfig{}, 0, livetv.ErrNotFound
+		return livetv.GuideSourceConfig{}, livetv.ErrNotFound
 	}
 	plain, err := s.cipher.Decrypt(ciphertext, secret.RowAAD(configTable, configColumn, id))
 	if err != nil {
-		return livetv.GuideSourceConfig{}, 0, fmt.Errorf("epg: decrypt guide source config: %w", err)
+		return livetv.GuideSourceConfig{}, fmt.Errorf("epg: decrypt guide source config: %w", err)
 	}
 	var stored storedConfig
 	if err := json.Unmarshal([]byte(plain), &stored); err != nil {
-		return livetv.GuideSourceConfig{}, 0, fmt.Errorf("epg: read guide source config: %w", err)
+		return livetv.GuideSourceConfig{}, fmt.Errorf("epg: read guide source config: %w", err)
 	}
 	config := livetv.GuideSourceConfig{Location: livetv.Location{URL: livetv.NewSecret(stored.URL), File: stored.File}, AllowPrivate: stored.AllowPrivate}
 	if len(stored.Headers) > 0 {
@@ -401,7 +447,7 @@ func (s *Store) config(ctx context.Context, id string, requireEnabled bool) (liv
 			config.Headers[name] = livetv.NewSecret(value)
 		}
 	}
-	return config, generation, nil
+	return config, nil
 }
 
 // replaceLock is the lock a replacement of a source's channel list takes on

@@ -192,6 +192,14 @@
 # Showing or hiding time without a listing drops the cached lineups.
 ./internal/api/handlers TestShowingTimeWithoutAListingDropsCachedLineupsDB
 
+# Setting a channel back to automatic took half a minute on a server with
+# hundreds of guides.
+./internal/api/handlers TestAGuideWithNothingForTheChannelCostsNoLineupPassDB
+
+# Without it several servers read the same guides side by side for as long as a
+# round of refreshes takes.
+./internal/api/handlers TestOneServerRunsTheGuideRoundDB
+
 # A private recap must exclude removed, restricted and other profiles’ viewing.
 ./internal/api/handlers TestWrappedLateStopDB
 ./internal/api/handlers TestWrappedProfileHistoryDB

@@ -36,7 +36,7 @@ type AdminTVGuideSuggestionListOutput struct {
 
 func registerAdminTVGuideSources(reg *Registry) {
 	Register(reg, reg.adminTVLiveOperation(reg.hasGuide, http.MethodGet, "/guide-sources", "listAdminTVGuideSources",
-		"List the guide sources: guide documents an operator supplies for live channels. A server holds at most 10."),
+		"List the guide sources: guide documents an operator supplies for live channels. Adding one is refused past max_guide_sources of the TV settings; more can exist after that limit is lowered."),
 		func(ctx context.Context, _ *struct{}) (*AdminTVGuideSourceListOutput, error) {
 			svc := reg.deps.AdminTVGuide
 			sources, err := svc.ListGuideSources(ctx)
@@ -51,7 +51,7 @@ func registerAdminTVGuideSources(reg *Registry) {
 		})
 
 	create := reg.adminTVLiveOperation(reg.hasGuide, http.MethodPost, "/guide-sources", "createAdminTVGuideSource",
-		"Add a guide source: an XMLTV document the server fetches from an address or reads from its TV import directory. It is created turned off; refresh it to read it. The address is stored encrypted and never returned. An eleventh answers 409.", http.StatusConflict)
+		"Add a guide source: an XMLTV document the server fetches from an address or reads from its TV import directory. It is created turned off; refresh it to read it. The address is stored encrypted and never returned. One past max_guide_sources of the TV settings answers 409 with errors[0].code guide_source_limit.", http.StatusConflict)
 	create.DefaultStatus = http.StatusCreated
 	Register(reg, create, func(ctx context.Context, in *AdminTVGuideSourceCreateInput) (*AdminTVGuideSourceCreatedOutput, error) {
 		svc := reg.deps.AdminTVGuide

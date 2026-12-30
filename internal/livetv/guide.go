@@ -10,7 +10,6 @@ import (
 
 // Bounds of guide data.
 const (
-	MaxGuideSources         = 10
 	MaxGuideCompressedBytes = 64 << 20
 	MaxGuideExpandedBytes   = 512 << 20
 	MaxGuideParseTime       = 5 * time.Minute

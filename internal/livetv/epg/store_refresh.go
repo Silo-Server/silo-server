@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Silo-Server/silo-server/internal/database/pglock"
 	"github.com/Silo-Server/silo-server/internal/livetv"
 )
 
@@ -81,6 +82,18 @@ func (s *Store) listedKeys(ctx context.Context, id string) (map[string]bool, err
 		listed[key] = true
 	}
 	return listed, nil
+}
+
+// refreshRoundLock is held by the server whose scheduled round reads the
+// guide sources that are due.
+const refreshRoundLock int64 = 0x53494C4F47554944 // "SILOGUID"
+
+// TryRefreshRound claims the scheduled round of guide refreshes for this
+// server, and reports false while another server runs one. The claim is a
+// session of its own outside the pool: it ends with the server that holds it.
+// The caller releases it.
+func (s *Store) TryRefreshRound(ctx context.Context) (*pglock.SessionLock, bool, error) {
+	return pglock.TryAcquireSession(ctx, s.pool, refreshRoundLock)
 }
 
 // Due lists the enabled guide sources with an address whose next refresh

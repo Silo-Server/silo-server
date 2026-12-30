@@ -106,10 +106,6 @@ var (
 	// ErrScratchFull ends a rendition, or refuses to start one, because
 	// live segments have no room left under the scratch budget.
 	ErrScratchFull = errors.New("livetv: scratch space is full")
-	// ErrLimitReached is a source or a guide source that cannot be created
-	// because the server holds as many as it allows (MaxSources,
-	// MaxGuideSources). The API answers 409 conflict.
-	ErrLimitReached = errors.New("livetv: the server holds as many as it allows")
 	// ErrDeviceInUse is a tuner source for a device another source already
 	// names. The API answers 409 conflict.
 	ErrDeviceInUse = errors.New("livetv: another source is this tuner device")
@@ -117,6 +113,20 @@ var (
 	// than the one the login session belongs to.
 	ErrInstallationChanged = errors.New("livetv: installation changed")
 )
+
+// SourceLimitError is a source or a guide source that cannot be created
+// because the server holds as many as it is set to, with which limit refused
+// and what it is. The API answers 409 conflict, naming both.
+type SourceLimitError struct {
+	// Guide is a limit on guide sources (tv.Settings.MaxGuideSources); without
+	// it, on live sources (tv.Settings.MaxLiveSources).
+	Guide bool
+	Limit int
+}
+
+func (e *SourceLimitError) Error() string {
+	return fmt.Sprintf("livetv: the server holds as many as it allows: %d", e.Limit)
+}
 
 // LimitScope says which limit refused a viewer.
 type LimitScope string

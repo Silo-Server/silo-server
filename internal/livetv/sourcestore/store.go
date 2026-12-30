@@ -358,8 +358,8 @@ func (s *Store) describeAddresses(ctx context.Context, sources []livetv.Source) 
 }
 
 // SourceAt answers the id of the source read from a web address, or "" when
-// none is. A server holds few sources, and each address is sealed, so each
-// is opened and compared.
+// none is. Each address is sealed, so each is opened and compared, up to
+// livetv.MaxSources of them.
 func (s *Store) SourceAt(ctx context.Context, address livetv.Secret) (string, error) {
 	stored, err := s.sealedConfigs(ctx, `SELECT id, config_ciphertext FROM tv_sources WHERE config_ciphertext <> '' ORDER BY created_at, id`)
 	if err != nil {
@@ -577,8 +577,8 @@ func (s *Store) CreateSource(ctx context.Context, kind tv.SourceKind, edit livet
 	infer := edit.InferProgramKinds == nil || *edit.InferProgramKinds
 	var created livetv.Source
 	err = s.inTx(ctx, func(tx pgx.Tx) (func(), error) {
-		// One count at a time, so two creates cannot both be the
-		// twentieth.
+		// One count at a time, so two creates cannot both take the last
+		// place.
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('tv_sources.live'))`); err != nil {
 			return nil, dbError(err)
 		}
@@ -586,8 +586,12 @@ func (s *Store) CreateSource(ctx context.Context, kind tv.SourceKind, edit livet
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM tv_sources WHERE kind <> 'scheduled'`).Scan(&count); err != nil {
 			return nil, dbError(err)
 		}
-		if count >= livetv.MaxSources {
-			return nil, livetv.ErrLimitReached
+		most, err := tv.NumberInTx(ctx, tx, tv.SettingMaxLiveSources)
+		if err != nil {
+			return nil, dbError(err)
+		}
+		if count >= most {
+			return nil, &livetv.SourceLimitError{Limit: most}
 		}
 		now := s.now()
 		// A tuner added by the id discovery found holds that id from now:

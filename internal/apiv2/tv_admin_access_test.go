@@ -296,6 +296,22 @@ func TestAdminTVSettingsSaveReadsTheCountsFirst(t *testing.T) {
 	}
 }
 
+// TestAdminTVSourceLimitSettings: both source limits are saved and read back.
+func TestAdminTVSourceLimitSettings(t *testing.T) {
+	deps := fixtureDeps()
+	deps.AdminTVSettings = &heldTVSettings{settings: tv.DefaultSettings()}
+	h := newTestHandler(t, deps)
+	path := Prefix + "/admin/tv/settings"
+	body := `{"max_live_sources":200,"max_guide_sources":400}`
+	if rec := do(t, h, http.MethodPatch, path, body, with(actingRequestAdmin, "If-Match", "*")); rec.Code != http.StatusOK {
+		t.Fatalf("save = %d %s", rec.Code, rec.Body.String())
+	}
+	read := do(t, h, http.MethodGet, path, "", actingRequestAdmin).Body.String()
+	if !strings.Contains(read, `"max_live_sources":200`) || !strings.Contains(read, `"max_guide_sources":400`) {
+		t.Errorf("read back: %s", read)
+	}
+}
+
 // TestAdminTVSettingsReadCoversTheWholeAnswer: the settings read is
 // conditional and its validator covers the whole answer, so an unchanged
 // read is 304 and one after the counts or the mode changed is 200 with them;
