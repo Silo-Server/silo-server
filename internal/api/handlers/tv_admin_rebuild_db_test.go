@@ -82,8 +82,9 @@ func TestTVAdminRebuildLeftToTheBackgroundDB(t *testing.T) {
 // air: it ends then, the new rule's first program starts in its place, and
 // only the plays of it on this channel are ended: not a library play of the
 // title, and not one of another channel that has it on at another position. A
-// rule that matches nothing, and a rebuild that did not run, leave the program
-// and its viewers alone.
+// rule that matches nothing, a rebuild that did not run, a program that is no
+// longer on and a rule another write replaced leave the program and its
+// viewers alone.
 func TestTVAdminReplaceOnAirDB(t *testing.T) {
 	f := newTVAdminFixture(t)
 	f.backgroundBuilds()
@@ -97,10 +98,10 @@ func TestTVAdminReplaceOnAirDB(t *testing.T) {
 	f.clock = f.clock.Add(10 * time.Minute)
 
 	account := f.account()
-	play := func(name, origin string, file int, position time.Duration) string {
+	play := func(name, origin string, file int, position, reported time.Duration) string {
 		id := f.prefix + name
 		f.exec(`INSERT INTO playback_sessions_sync (session_id, user_id, media_file_id, origin, position_seconds, started_at, updated_at, last_sync_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $6, $6)`, id, account, file, origin, position.Seconds(), f.clock.Add(-5*time.Minute))
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $7)`, id, account, file, origin, position.Seconds(), f.clock.Add(-50*time.Minute), f.clock.Add(-reported))
 		return id
 	}
 	// Another version of the title, half an hour longer: it ends with the slot
@@ -111,10 +112,12 @@ func TestTVAdminReplaceOnAirDB(t *testing.T) {
 		oldFiles[0]).Scan(&longer); err != nil {
 		t.Fatal(err)
 	}
-	watching := []string{play("here", "tv", oldFiles[0], 10*time.Minute), play("here-long", "tv", longer, 40*time.Minute)}
-	play("elsewhere", "tv", oldFiles[0], 50*time.Minute)
-	play("elsewhere-long", "tv", longer, 80*time.Minute)
-	play("library", "library", oldFiles[0], 10*time.Minute)
+	watching := []string{play("here", "tv", oldFiles[0], 10*time.Minute, 0), play("here-long", "tv", longer, 40*time.Minute, 0)}
+	play("elsewhere", "tv", oldFiles[0], 50*time.Minute, 0)
+	// Reported while the other channel was where this one is now.
+	play("elsewhere-earlier", "tv", oldFiles[0], 11*time.Minute, 39*time.Minute)
+	play("elsewhere-long", "tv", longer, 80*time.Minute, 0)
+	play("library", "library", oldFiles[0], 10*time.Minute, 0)
 	var (
 		mu    sync.Mutex
 		ended []string
@@ -129,14 +132,14 @@ func TestTVAdminReplaceOnAirDB(t *testing.T) {
 		ended = append(ended, id)
 		return nil
 	}
-	replace := func(library int) []tv.ScheduleWarning {
+	replace := func(library int, program string) []tv.ScheduleWarning {
 		t.Helper()
 		current, err := f.h.GetAdminTVChannel(t.Context(), channel.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
 		_, warnings, err := f.h.PutAdminTVScheduleRule(t.Context(), channel.ID, current.Revision, tv.RuleEdit{
-			Selector: tv.Selector{LibraryIDs: []int{library}}, Ordering: tv.RuleOrderingShuffle, ReplaceOnAir: true, ActorID: account})
+			Selector: tv.Selector{LibraryIDs: []int{library}}, Ordering: tv.RuleOrderingShuffle, ReplaceProgramID: program, ActorID: account})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -147,20 +150,27 @@ func TestTVAdminReplaceOnAirDB(t *testing.T) {
 	if err != nil || before.Program == nil || *before.Program.FileID != oldFiles[0] || before.Viewers != 2 {
 		t.Fatalf("on air before = %+v, %v; want the old file with 2 viewers", before, err)
 	}
-	if warnings := replace(empty); !slices.Contains(warnings, tv.WarningOnAirKept) {
+	if warnings := replace(empty, before.Program.ID); !slices.Contains(warnings, tv.WarningOnAirKept) {
 		t.Errorf("a rule that matches nothing: warnings %v, want %s", warnings, tv.WarningOnAirKept)
 	}
 	budget := f.h.rebuildBudget
 	f.h.rebuildBudget = time.Nanosecond
-	if warnings := replace(next); !slices.Contains(warnings, tv.WarningOnAirKept) {
+	if warnings := replace(next, before.Program.ID); !slices.Contains(warnings, tv.WarningOnAirKept) {
 		t.Errorf("a rebuild that did not run: warnings %v, want %s", warnings, tv.WarningOnAirKept)
 	}
 	f.h.rebuildBudget = budget
+	if warnings := replace(next, "a program that ended"); !slices.Contains(warnings, tv.WarningOnAirKept) {
+		t.Errorf("another program than the one on air: warnings %v, want %s", warnings, tv.WarningOnAirKept)
+	}
+	stale := tv.OnAirReplacement{ProgramID: before.Program.ID, RuleRevision: 1}
+	if result, err := f.h.materializer.ReplaceOnAir(t.Context(), channel.ID, stale, f.clock); err != nil || result.Replaced != nil || !result.OnAirKept {
+		t.Errorf("a rule written since: %+v, %v; want the program kept", result, err)
+	}
 	if kept, err := f.onAir(channel.ID, f.clock); err != nil || kept.ID != before.Program.ID || !kept.EndAt.Equal(before.Program.EndAt) || len(ended) != 0 {
-		t.Fatalf("on air after both = %+v, %v, ended %v; want the program untouched and nobody ended", kept, err, ended)
+		t.Fatalf("on air after all = %+v, %v, ended %v; want the program untouched and nobody ended", kept, err, ended)
 	}
 
-	if warnings := replace(next); len(warnings) != 0 {
+	if warnings := replace(next, before.Program.ID); len(warnings) != 0 {
 		t.Errorf("replacing: warnings %v", warnings)
 	}
 	slots := f.slots(channel.ID)

@@ -353,7 +353,7 @@ func (h *TVAdminHandler) DeleteAdminTVChannel(ctx context.Context, id string, re
 // tv.WarningSelectorMatchesNothing. A channel deleted before its timeline was
 // rebuilt answers tv.ErrNotFound.
 //
-// With edit.ReplaceOnAir the program on air ends for the new rule's first one,
+// When edit.ReplaceProgramID is on air it ends for the new rule's first one,
 // and so do the plays of it; tv.WarningOnAirKept says when it stayed on.
 func (h *TVAdminHandler) PutAdminTVScheduleRule(ctx context.Context, channelID string, revision int64, edit tv.RuleEdit) (tv.AdminChannel, []tv.ScheduleWarning, error) {
 	current, err := h.repo.GetAdminChannel(ctx, channelID)
@@ -368,11 +368,13 @@ func (h *TVAdminHandler) PutAdminTVScheduleRule(ctx context.Context, channelID s
 		return tv.AdminChannel{}, nil, err
 	}
 
+	replacement := tv.OnAirReplacement{ProgramID: edit.ReplaceProgramID}
 	err = h.write(ctx, func(repo *tv.Repository, tx pgx.Tx) ([]*auditmutation.Entry, error) {
 		_, stored, err := repo.PutRule(ctx, revision, rule)
 		if err != nil {
 			return nil, err
 		}
+		replacement.RuleRevision = stored.Revision
 		return recordTVRule(ctx, tx, channelID, current.Rule, &stored)
 	})
 	if err != nil {
@@ -382,9 +384,11 @@ func (h *TVAdminHandler) PutAdminTVScheduleRule(ctx context.Context, channelID s
 
 	build := (*tv.Materializer).Materialize
 	// A channel that is off has nothing on air: its timeline starts over.
-	replace := edit.ReplaceOnAir && current.Enabled
+	replace := edit.ReplaceProgramID != "" && current.Enabled
 	if replace {
-		build = (*tv.Materializer).ReplaceOnAir
+		build = func(m *tv.Materializer, ctx context.Context, id string, now time.Time) (tv.MaterializeResult, error) {
+			return m.ReplaceOnAir(ctx, id, replacement, now)
+		}
 	}
 	rebuilt := h.rebuildWith(ctx, []string{channelID}, h.rebuildBudget, build)
 	outcome := rebuilt[channelID]

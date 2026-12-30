@@ -264,7 +264,7 @@ func registerAdminTVChannels(reg *Registry) {
 	})
 
 	onAir := adminTVOperation(http.MethodGet, "/channels/{channel_id}/on-air", "getAdminTVChannelOnAir",
-		"Read what a scheduled channel has on now and how many are watching it: what replace_on_air of putAdminTVScheduleRule would end. A live channel answers without a program; listAdminTVStreams has its viewers.")
+		"Read what a scheduled channel has on now and how many are watching it: what replace_program_id of putAdminTVScheduleRule would end. A server without this operation does not take that member. A live channel answers without a program; listAdminTVStreams has its viewers.")
 	onAir.Errors = append(onAir.Errors, http.StatusNotFound)
 	Register(reg, onAir, func(ctx context.Context, in *AdminTVChannelGetInput) (*AdminTVChannelOnAirOutput, error) {
 		svc, p := reg.adminTV()

@@ -85,8 +85,9 @@ type MaterializeResult struct {
 	// window's end.
 	Capped bool
 	// Replaced is the program a ReplaceOnAir run took off the air, as it was
-	// before, and OnAirKept reports one it left on because the rule matches
-	// nothing to put in its place.
+	// before, and OnAirKept reports one it left on: the rule matches nothing
+	// to put in its place, or what was asked for no longer stands
+	// (OnAirReplacement).
 	Replaced  *Program
 	OnAirKept bool
 
@@ -129,21 +130,31 @@ func (r MaterializeResult) Changed() bool { return r.changed }
 // ErrNotFound for a channel without a rule.
 func (m *Materializer) Materialize(ctx context.Context, channelID string, now time.Time) (MaterializeResult, error) {
 	called := time.Now()
-	return m.materialize(ctx, channelID, false, func() time.Time { return now.Add(time.Since(called)) })
+	return m.materialize(ctx, channelID, OnAirReplacement{}, func() time.Time { return now.Add(time.Since(called)) })
+}
+
+// OnAirReplacement names what an administrator chose to replace: one program,
+// for one write of the channel's rule. A program that ended since, or a rule
+// another administrator wrote since, is not what they were asked about, and
+// nothing is cut for it. Its zero value replaces nothing.
+type OnAirReplacement struct {
+	ProgramID    string
+	RuleRevision int64
 }
 
 // ReplaceOnAir is Materialize, but the slot on air ends now and the rule's
-// next file starts in its place. All of it is one transaction: a run that
-// fails leaves the slot on air as it was, and so does a rule that matches no
-// file. It does not end the plays of the replaced slot.
-func (m *Materializer) ReplaceOnAir(ctx context.Context, channelID string, now time.Time) (MaterializeResult, error) {
+// next file starts in its place, when it is the one replacement names. All of
+// it is one transaction: a run that fails leaves the slot on air as it was,
+// and so does a rule that matches no file. It does not end the plays of the
+// replaced slot.
+func (m *Materializer) ReplaceOnAir(ctx context.Context, channelID string, replacement OnAirReplacement, now time.Time) (MaterializeResult, error) {
 	called := time.Now()
-	return m.materialize(ctx, channelID, true, func() time.Time { return now.Add(time.Since(called)) })
+	return m.materialize(ctx, channelID, replacement, func() time.Time { return now.Add(time.Since(called)) })
 }
 
-func (m *Materializer) materialize(ctx context.Context, channelID string, replaceOnAir bool, clock func() time.Time) (MaterializeResult, error) {
+func (m *Materializer) materialize(ctx context.Context, channelID string, replacement OnAirReplacement, clock func() time.Time) (MaterializeResult, error) {
 	for attempt := 1; ; attempt++ {
-		result, err := m.materializeOnce(ctx, channelID, replaceOnAir, clock)
+		result, err := m.materializeOnce(ctx, channelID, replacement, clock)
 		if !retryable(err) {
 			return result, err
 		}
@@ -160,7 +171,7 @@ func retryable(err error) bool {
 	return errors.Is(err, errSlotStarted) || errors.Is(err, errFilesChanged) || errors.As(err, &pgErr) && pgErr.Code == "40P01" // deadlock_detected
 }
 
-func (m *Materializer) materializeOnce(ctx context.Context, channelID string, replaceOnAir bool, clock func() time.Time) (MaterializeResult, error) {
+func (m *Materializer) materializeOnce(ctx context.Context, channelID string, replacement OnAirReplacement, clock func() time.Time) (MaterializeResult, error) {
 	var result MaterializeResult
 	err := m.repo.inTx(ctx, func(tx *Repository) error {
 		if err := tx.lockSchedule(ctx, channelID); err != nil {
@@ -192,7 +203,7 @@ func (m *Materializer) materializeOnce(ctx context.Context, channelID string, re
 				return err
 			}
 		}
-		written, firstChange, err := tx.writeSchedule(ctx, rule, content.Content, candidates, now, replaceOnAir)
+		written, firstChange, err := tx.writeSchedule(ctx, rule, content.Content, candidates, now, replacement)
 		if err != nil {
 			return err
 		}
@@ -263,9 +274,9 @@ func (r *Repository) copyScheduleHistory(ctx context.Context, rule Rule, now tim
 }
 
 // writeSchedule makes the stored timeline match the rule at now and
-// returns the first future start whose existing slot it changes. With
-// replaceOnAir the slot on air ends at now.
-func (r *Repository) writeSchedule(ctx context.Context, rule Rule, content Content, candidates []Candidate, now time.Time, replaceOnAir bool) (result MaterializeResult, firstChange time.Time, err error) {
+// returns the first future start whose existing slot it changes. The slot
+// on air ends at now when it is the one replacement names.
+func (r *Repository) writeSchedule(ctx context.Context, rule Rule, content Content, candidates []Candidate, now time.Time, replacement OnAirReplacement) (result MaterializeResult, firstChange time.Time, err error) {
 	byFile := make(map[int]*Candidate, len(candidates))
 	for i := range candidates {
 		byFile[candidates[i].FileID] = &candidates[i]
@@ -282,8 +293,11 @@ func (r *Repository) writeSchedule(ctx context.Context, rule Rule, content Conte
 			window.End = stored[n-1].EndAt
 		}
 	}
-	if replaceOnAir {
-		stored = endSlotOnAir(stored, len(candidates) > 0, now, &result)
+	if replacement.ProgramID != "" {
+		if replacement.RuleRevision != rule.Revision || len(candidates) == 0 {
+			replacement.ProgramID = "" // no slot has it: the one on air is kept
+		}
+		stored = endSlotOnAir(stored, replacement.ProgramID, now, &result)
 	}
 	slots, err := r.playableSlots(ctx, stored, byFile, now)
 	if err != nil {
@@ -350,14 +364,14 @@ func (r *Repository) writeSchedule(ctx context.Context, rule Rule, content Conte
 
 // endSlotOnAir ends the slot on air at now in stored, in whole seconds as
 // every slot is, and names it in result; storeSlotEnded writes it. One that
-// has aired for less than a second is taken out. Without something to follow
-// it the slot stays on.
-func endSlotOnAir(stored []Program, followed bool, now time.Time, result *MaterializeResult) []Program {
+// has aired for less than a second is taken out. One other than programID
+// stays on.
+func endSlotOnAir(stored []Program, programID string, now time.Time, result *MaterializeResult) []Program {
 	i := slices.IndexFunc(stored, func(p Program) bool { return p.Slot().OnAir(now) })
 	if i < 0 {
 		return stored
 	}
-	if !followed {
+	if stored[i].ID != programID {
 		result.OnAirKept = true
 		return stored
 	}

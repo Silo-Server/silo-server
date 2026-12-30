@@ -475,7 +475,7 @@ function ChannelBuilder({
     // A new rule changes what follows the program on air. What becomes of that
     // program, and of who is watching it, is the admin's to say.
     if (channel?.enabled && ruleDirty && patch.enabled !== false) return askAboutOnAir(channel.id);
-    return write(false);
+    return write();
   }
 
   async function askAboutOnAir(id: string) {
@@ -485,10 +485,10 @@ function ChannelBuilder({
     );
     if (now === undefined || !onPage.current) return;
     if (now?.program) setOnAir(now);
-    else await write(false);
+    else await write();
   }
 
-  async function write(replaceOnAir: boolean) {
+  async function write(replaceProgramId?: string) {
     const wantsRule = ruleDirty && !selectsNothing(rule);
     const ruleBody = wantsRule
       ? ruleWriteBody(withoutGoneLibraries(rule, goneLibraries), stored, firstSeed)
@@ -497,7 +497,7 @@ function ChannelBuilder({
       ...(editor
         ? {
             patch,
-            ...(ruleBody ? { rule: ruleBody, replaceOnAir } : {}),
+            ...(ruleBody ? { rule: ruleBody, replaceProgramId } : {}),
             collections: changes,
           }
         : {
@@ -795,7 +795,9 @@ function ChannelBuilder({
           onClose={() => setOnAir(null)}
           onSave={(replace) => {
             setOnAir(null);
-            void write(replace);
+            // What stops a save can have turned up while the question was open.
+            if (blocked) void save();
+            else void write(replace ? onAir.program?.id : undefined);
           }}
         />
       ) : null}

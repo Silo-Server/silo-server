@@ -240,8 +240,8 @@ files, the slots already stored and the time: the same inputs give the same
 timeline on every replica. Slots that have started are kept as they are, and
 the order continues after the last of them, so a change to the rule or the
 library never moves the slot on air and a viewer mid-episode is not moved. The
-one exception is an administrator's: a rule saved with `replace_on_air` ends the
-slot on air at that moment, starts the new rule's first program in its place in
+one exception is an administrator's: a rule saved with `replace_program_id` ends
+that slot, if it is still on air, at that moment, starts the new rule's first program in its place in
 the same transaction (`Materializer.ReplaceOnAir`), and then ends the plays of
 the old one as an administrator's terminate does, on whichever server holds
 them. Ending them is what moves the viewers: a player does not tune again

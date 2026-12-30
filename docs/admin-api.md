@@ -4574,7 +4574,7 @@ identifies the acting administrator. Actor filters use
 | `tv_access.replaced` | `replaceAdminTVGroupAccess`, `replaceAdminTVUserAccess`, `replaceAdminTVProfileAccess`; target is the subject: `group/{group_id}`, `user/{user_id}` or `profile/{user_id}/{profile_id}` | `allowances` (before and after, each an array of its kind and what it names); nothing is recorded when the set did not change |
 | `tv_access.mode_changed` | `updateAdminTVSettings` when `access_mode` changes; target is `mode` | `access_mode` |
 | `tv_stream.stopped` | `stopAdminTVStream`: an administrator stopped a live stream. The target is its channel. One row a request | `stopped`, `ingest_id`, `source_id`, the stream's `state` and its `viewers` when it was stopped |
-| `tv_program.replaced` | `putAdminTVScheduleRule` with `replace_on_air`, when it took a program off the air. The target is its channel. One row a request, beside that of the rule | `replaced`, the `program_id` and its `viewers`, whose playback was ended |
+| `tv_program.replaced` | `putAdminTVScheduleRule` with `replace_program_id`, when it took a program off the air. The target is its channel. One row a request, beside that of the rule | `replaced`, the `program_id` and its `viewers`, whose playback was ended |
 | `profile.updated` | `replaceAdminTVCollectionProfiles` (`PUT /api/v2/admin/tv/collections/{collection_id}/profiles`), one row per profile that gained or lost the collection; target is that profile, and `user_id` is the administrator | `tv_collection_grants` (the granted TV collection IDs, before and after); nothing is recorded when the set did not change |
 
 `changes` lists changed allowlisted fields. `before` and `after` are optional

@@ -2793,14 +2793,17 @@ rule while the channel is off replaces any earlier draft's timeline.
 Turning a channel on also rebuilds it, with about 45 seconds in all for a
 bulk edit.
 
-Send `replace_on_air: true` with the rule to end the program on air instead: it
-stops at that moment, the new rule's first program starts in its place, and the
+Send the id of the program on air as `replace_program_id` with the rule to end it
+instead: it stops at that moment, the new rule's first program starts in its place, and the
 playback of everyone watching it is ended as by an administrator's terminate.
 Their players close and say so, and they can open the channel again.
 `getAdminTVChannelOnAir` answers the `program` on air (absent when nothing is)
 and its `viewer_count`, to say beforehand how many that is. A play does not
 name its channel, so when two channels have the same title on, a viewer counts
 for the one nearer to where they are in it, and for both at the same position.
+Any program but the one named plays to its end, so a request sent again, or
+answered after that program ended, ends nothing else. A server without
+`getAdminTVChannelOnAir` does not take `replace_program_id`.
 
 The response can include these `warnings` values.
 
@@ -2810,7 +2813,7 @@ The response can include these `warnings` values.
 | `schedule_not_built` | The rebuild failed, ran out of time, or the server was busy. A background run builds it once TV channels and the channel are on. |
 | `selector_truncated` | The rule matches more than 50,000 files; the rest are left out: the titles the catalog has had longest are kept. |
 | `schedule_capped` | The files are so short that the timeline stops 20,000 slots ahead, before the end of its 14 days. Later runs move it on. |
-| `on_air_kept` | `replace_on_air` was sent and the program on air stays until it ends, because no file matches or the timeline was not rebuilt. Nobody's playback was ended. |
+| `on_air_kept` | `replace_program_id` was sent and the program on air stays until it ends: no file matches, the timeline was not rebuilt, another program is on by now, or another administrator wrote the rule meanwhile. Nobody's playback was ended. |
 
 `AdminTVChannel.schedule` reports `built_at`, `candidate_count` and
 `horizon_at`, each absent until known.

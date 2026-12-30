@@ -678,11 +678,11 @@ type RuleEdit struct {
 	Ordering RuleOrdering
 	Seed     *int64
 	AnchorAt *time.Time
-	// ReplaceOnAir ends the program on air for the new rule's first one, and
-	// the plays of whoever is watching it, in the name of the administrator
-	// ActorID. Off, that program plays out.
-	ReplaceOnAir bool
-	ActorID      int
+	// ReplaceProgramID, when it is the program on air, ends it for the new
+	// rule's first one, and the plays of whoever is watching it, in the name
+	// of the administrator ActorID. Any other program plays out.
+	ReplaceProgramID string
+	ActorID          int
 }
 
 // ScheduleWarning is something a write found about a channel's timeline that
@@ -707,7 +707,8 @@ const (
 	WarningScheduleCapped ScheduleWarning = "schedule_capped"
 	// WarningOnAirKept means the write asked to replace the program on air
 	// and it stays on until it ends: nothing matches the rule to follow it,
-	// or the timeline was not rebuilt.
+	// the timeline was not rebuilt, or the program or the rule is no longer
+	// the one the write named.
 	WarningOnAirKept ScheduleWarning = "on_air_kept"
 )
 

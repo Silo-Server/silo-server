@@ -546,8 +546,8 @@ func (f *fakeAdminTV) PutAdminTVScheduleRule(_ context.Context, channelID string
 	}
 	stored.Rule, stored.Revision = &rule, stored.Revision+1
 	write := "put rule " + channelID + " " + string(raw)
-	if edit.ReplaceOnAir {
-		write += fmt.Sprintf(" replacing what is on by %d", edit.ActorID)
+	if edit.ReplaceProgramID != "" {
+		write += fmt.Sprintf(" replacing %s by %d", edit.ReplaceProgramID, edit.ActorID)
 	}
 	f.writes = append(f.writes, write)
 	return *stored, f.warnings, nil
@@ -996,8 +996,8 @@ func TestAdminTVScheduleRuleBody(t *testing.T) {
 		t.Fatalf("the service was given %q, want %q", lineup.writes, want)
 	}
 	lineup.writes = nil
-	put(`{"selector":{"series_id":"series-9"},"ordering":"aired","replace_on_air":true}`)
-	if want := `put rule ch-2 {"series_id":"series-9"} replacing what is on by 2`; !slices.Equal(lineup.writes, []string{want}) {
+	put(`{"selector":{"series_id":"series-9"},"ordering":"aired","replace_program_id":"prog-1"}`)
+	if want := `put rule ch-2 {"series_id":"series-9"} replacing prog-1 by 2`; !slices.Equal(lineup.writes, []string{want}) {
 		t.Fatalf("replacing what is on, the service was given %q, want %q", lineup.writes, want)
 	}
 
@@ -1642,7 +1642,7 @@ func adminTVFixtureCases() []fixtureCase {
 		c("admin_tv_channel_read", "getAdminTVChannel", http.MethodGet, "/tv/channels/ch-1", "", actingRequestAdmin, http.StatusOK, "AdminTVChannel",
 			"One channel with its schedule rule; the ETag header and the etag member are the same validator."),
 		c("admin_tv_channel_on_air", "getAdminTVChannelOnAir", http.MethodGet, "/tv/channels/ch-1/on-air", "", actingRequestAdmin, http.StatusOK, "AdminTVChannelOnAir",
-			"What a scheduled channel has on now and how many are watching it, read before a rule is saved with replace_on_air."),
+			"What a scheduled channel has on now and how many are watching it, read before a rule is saved with replace_program_id."),
 		c("admin_tv_channel_created", "createAdminTVChannel", http.MethodPost, "/tv/channels", `{"name":"News","number":"9","tags":["live"]}`, actingRequestAdmin, http.StatusCreated, "AdminTVChannelWritten",
 			"A new scheduled channel: enabled, with no schedule rule and so nothing on air yet."),
 		c("admin_tv_channel_updated", "updateAdminTVChannel", http.MethodPatch, "/tv/channels/ch-1", `{"name":"Comedy Gold","number":null}`, star, http.StatusOK, "AdminTVChannelWritten",

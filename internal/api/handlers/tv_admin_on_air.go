@@ -68,7 +68,11 @@ func (h *TVAdminHandler) AdminTVChannelOnAir(ctx context.Context, channelID stri
 // which channel: it is one of this program when it plays any version of its
 // title, unless another channel has that title on nearer to where the play is.
 // Every version ends with its slot, so one of another length than the slot's
-// file is as much further in, or less, and not before its beginning.
+// file is as much further in, or less, and not before its beginning. A play is
+// where its last report put it, so it is compared with where each program was
+// at that time. The program that replaced this one is another like any other,
+// also on this channel: with the same title, whoever joined it is near its
+// beginning.
 func (h *TVAdminHandler) viewersOf(ctx context.Context, program tv.Program, now time.Time) ([]string, error) {
 	rows, err := h.pool.Query(ctx, `
 		SELECT s.session_id
@@ -83,13 +87,13 @@ func (h *TVAdminHandler) viewersOf(ctx context.Context, program tv.Program, now 
 			SELECT 1 FROM tv_epg_programs p
 			JOIN tv_channels c ON c.id = p.channel_id AND c.enabled
 			JOIN media_files other ON other.id = p.file_id
-			WHERE p.channel_id <> $3 AND p.origin = 'scheduled' AND p.start_at <= $5 AND p.end_at > $5
+			WHERE p.id <> $3 AND p.origin = 'scheduled' AND p.start_at <= $5 AND p.end_at > $5
 			  AND COALESCE(other.episode_id, other.content_id) = COALESCE(slot.episode_id, slot.content_id)
 			  AND abs(COALESCE(s.position_seconds, 0)
-			        - GREATEST(0, extract(epoch FROM $5::timestamptz - p.start_at) + COALESCE(mf.duration - other.duration, 0)))
+			        - GREATEST(0, extract(epoch FROM COALESCE(s.position_updated_at, s.updated_at, $5::timestamptz) - p.start_at) + COALESCE(mf.duration - other.duration, 0)))
 			    < abs(COALESCE(s.position_seconds, 0)
-			        - GREATEST(0, extract(epoch FROM $5::timestamptz - $4::timestamptz) + COALESCE(mf.duration - slot.duration, 0))))`,
-		program.FileID, string(playback.PlayOriginTVV3), program.ChannelID, program.StartAt, now, now.Add(tvStartSkew))
+			        - GREATEST(0, extract(epoch FROM COALESCE(s.position_updated_at, s.updated_at, $5::timestamptz) - $4::timestamptz) + COALESCE(mf.duration - slot.duration, 0))))`,
+		program.FileID, string(playback.PlayOriginTVV3), program.ID, program.StartAt, now, now.Add(tvStartSkew))
 	if err != nil {
 		return nil, err
 	}

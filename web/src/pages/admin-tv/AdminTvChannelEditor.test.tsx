@@ -471,7 +471,7 @@ it("replaces a deleted library with the one picked, and saves nothing until one 
 
 it.each([
   ["Let it finish", undefined],
-  ["Replace it now", true],
+  ["Replace it now", "p1"],
 ])("asks about the program on air before it saves a schedule: %s", async (choice, replaces) => {
   serve({
     channel: tvChannel({ schedule_rule: storedRule, enabled: true }),
@@ -495,7 +495,7 @@ it.each([
 
   fireEvent.click(within(dialog).getByRole("button", { name: choice }));
   await waitFor(() => expect(bodies(RULE)).toHaveLength(1));
-  expect(bodies(RULE)[0]!.replace_on_air).toBe(replaces);
+  expect(bodies(RULE)[0]!.replace_program_id).toBe(replaces);
 });
 
 it("keeps a warning of the write that landed when the logo after it is refused, and after the retry", async () => {

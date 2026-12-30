@@ -535,7 +535,7 @@ export async function updateAdminTvChannel(
 export async function putAdminTvScheduleRule(
   editor: Guarded<AdminTvChannel>,
   rule: AdminTvScheduleRuleBody,
-  replaceOnAir = false,
+  replaceProgramId?: string,
 ): Promise<TvChannelWrite> {
   const { profileContext } = editor;
   requireAdminAuthority(profileContext);
@@ -543,7 +543,7 @@ export async function putAdminTvScheduleRule(
     "PUT /api/v2/admin/tv/channels/{channel_id}/schedule-rule",
     {
       path: { channel_id: editor.value.id },
-      body: replaceOnAir ? { ...rule, replace_on_air: true } : rule,
+      body: replaceProgramId ? { ...rule, replace_program_id: replaceProgramId } : rule,
       headers: { "If-Match": requiredETag(editor.etag) },
       profileContext,
       retryAuthentication: false,
