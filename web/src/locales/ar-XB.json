@@ -83478,6 +83478,54 @@
       "value": "\u200F\u202EOnline providers only\u202C"
     }
   ],
+  "web.admin.settings.playback.markers.offSharing": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOff doesn’t stop sharing. If you allow sharing with a provider, Silo can still send it markers it already found or that you edit. Manage sharing under \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202EMarker providers\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.admin.settings.playback.markers.offSharingWith": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOff doesn’t stop sharing. You allow sharing with \u202C"
+    },
+    {
+      "type": 1,
+      "value": "providers"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, so Silo can still send markers it already found or that you edit. Manage sharing under \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "\u202EMarker providers\u202C"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
   "web.admin.settings.playback.markers.onlineStorage": [
     {
       "type": 0,
@@ -84171,7 +84219,7 @@
   "web.admin.settings.providers.markerLookupDisabled": [
     {
       "type": 0,
-      "value": "\u200F\u202EOnline marker lookup is off, so these providers aren’t used. Change this under \u202C"
+      "value": "\u200F\u202EOnline marker lookup is off, so Silo doesn’t get markers from these providers. Sharing is separate and set for each provider. Change lookup under \u202C"
     },
     {
       "type": 8,

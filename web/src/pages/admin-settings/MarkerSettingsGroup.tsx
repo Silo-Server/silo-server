@@ -1,16 +1,49 @@
+import type { ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import { Link } from "react-router";
 
-import { useAdminMarkerCapabilities } from "@/hooks/queries/admin/markers";
+import { useAdminMarkerCapabilities, useMarkerProviders } from "@/hooks/queries/admin/markers";
 import type { RestartKeyMatcher } from "@/hooks/useRestartKeys";
 import type { useSettingsForm } from "@/hooks/useSettingsForm";
 import { useT } from "@/i18n";
+import { joinList } from "@/lib/appLocale";
 
 import { FieldGroup } from "./FieldGroup";
 import { MarkerTasksCard } from "./MarkerTasksCard";
 import { SettingField } from "./SettingField";
 import { MARKER_KEYS } from "./playbackSettings.keys";
 import { markerSources } from "./useMarkerSourceDraft";
+
+/**
+ * Off stops Silo getting markers, not sharing them: each provider's sharing
+ * switch still applies. Names the providers allowed to receive markers when
+ * the list is current; being allowed doesn't mean a delivery succeeds.
+ */
+function MarkersOffSharingNote() {
+  const t = useT();
+  const { data, isPending, isError } = useMarkerProviders();
+  if (isPending) return null;
+  const allowed = isError
+    ? []
+    : (data.providers ?? [])
+        .filter((provider) => provider.is_submitter && provider.contribute_enabled)
+        .map((provider) => provider.display_name || provider.provider);
+  const link = (chunks: ReactNode) => (
+    <Link to="/admin/settings/providers" className="underline underline-offset-2">
+      {chunks}
+    </Link>
+  );
+  return (
+    <span className="mt-1.5 block">
+      {allowed.length > 0
+        ? t("web.admin.settings.playback.markers.offSharingWith", {
+            providers: joinList(allowed),
+            link,
+          })
+        : t("web.admin.settings.playback.markers.offSharing", { link })}
+    </span>
+  );
+}
 
 /** The Skip markers group on Playback settings. */
 export function MarkerSettingsGroup({
@@ -62,7 +95,13 @@ export function MarkerSettingsGroup({
       <SettingField
         label={t("web.admin.settings.playback.markers.mode")}
         type="select"
-        description={t("web.admin.settings.playback.markers.modeDescription")}
+        // In the description, so a screen reader reads the note with the select.
+        description={
+          <>
+            {t("web.admin.settings.playback.markers.modeDescription")}
+            {markerMode === "off" ? <MarkersOffSharingNote /> : null}
+          </>
+        }
         className="[&_[data-slot=select-trigger]]:h-auto [&_[data-slot=select-trigger]]:min-h-9 [&_[data-slot=select-value]]:line-clamp-none [&_[data-slot=select-value]]:text-start [&_[data-slot=select-value]]:whitespace-normal"
         options={[
           { value: "off", label: t("web.admin.settings.playback.markers.modeOff") },
