@@ -197,6 +197,12 @@ export default function SignInLink() {
   }
   if (stage.kind === "redeemed") {
     const { redeemed } = stage;
+    const passwordOnlyNote =
+      redeemed.noCodeReason === "second_factor"
+        ? t("web.auth.signInLink.noCodeSecondFactor")
+        : canOfferCode && redeemed.noCodeReason === "administrator"
+          ? t("web.auth.signInLink.noCodeAdministrator")
+          : null;
     if ((stage.view === "password" || !canOfferCode) && redeemed.setPasswordToken) {
       // Commit the fallback so a reconnect cannot replace a password draft.
       // Only Back to the code should take the person away from the form.
@@ -205,7 +211,7 @@ export default function SignInLink() {
         <>
           <SetPasswordForm
             token={redeemed.setPasswordToken}
-            administrator={canOfferCode && redeemed.noCodeReason === "administrator"}
+            note={passwordOnlyNote}
             onBack={
               canOfferCode && redeemed.appCode
                 ? () => setStage({ ...stage, view: "code" })
@@ -319,13 +325,14 @@ function KeepOpen() {
 /** Chooses a password with the token the redeem handed out, once. */
 function SetPasswordForm({
   token,
-  administrator,
+  note,
   onBack,
   onDone,
   onUnavailable,
 }: {
   token: string;
-  administrator: boolean;
+  /** Why the link only sets a password. */
+  note: string | null;
   onBack?: () => void;
   onDone: () => void;
   onUnavailable: () => void;
@@ -367,9 +374,7 @@ function SetPasswordForm({
       description={t("web.auth.signInLink.passwordDescription")}
     >
       <KeepOpen />
-      {administrator && (
-        <p className="mb-4 text-sm">{t("web.auth.signInLink.noCodeAdministrator")}</p>
-      )}
+      {note && <p className="mb-4 text-sm">{note}</p>}
       {error && (
         <p role="alert" className="text-destructive mb-4 text-sm">
           {error}

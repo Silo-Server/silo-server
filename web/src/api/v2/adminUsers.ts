@@ -69,6 +69,7 @@ export function adminUserFromV2(user: AdminUserV2): AdminUser {
     is_owner: user.is_owner,
     break_glass: user.break_glass,
     local_password_allowed: user.local_password_allowed,
+    second_factor_enrolled: user.second_factor_enrolled,
     effective_policy: {
       library_ids:
         user.effective_policy.library_ids === null

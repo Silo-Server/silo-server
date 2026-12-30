@@ -2,11 +2,12 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import QRCode from "react-qr-code";
 import { Link, Navigate, useSearchParams } from "react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { sessionFromTokenPair } from "@/api/v2/account";
 import { v2, V2ProblemError, type V2Result } from "@/api/v2/request";
 import { useAuth } from "@/hooks/useAuth";
 import { usePasswordResetAvailable } from "@/hooks/queries/passwordReset";
+import { secondFactorCapabilityQuery } from "@/hooks/queries/secondFactor";
 import { CHANGE_PASSWORD_PATH, usePostSignInNavigation } from "@/hooks/usePostSignInNavigation";
 import { Button } from "@/components/ui/button";
 import { PasswordInput } from "@/components/PasswordInput";
@@ -26,6 +27,7 @@ import { useFollowAddressOnRestore } from "@/hooks/useFollowAddressOnRestore";
 import { useServerBranding } from "@/hooks/useServerBranding";
 import { AuthBackground } from "@/components/auth/AuthBackground";
 import { AuthLanguagePicker } from "@/components/auth/AuthLanguagePicker";
+import { LoginCodeStep, type PendingCode } from "@/components/auth/LoginCodeStep";
 import {
   dropRedirectFromAddress,
   dropRedirectOnClick,
@@ -33,6 +35,8 @@ import {
 } from "@/lib/authRedirect";
 import { personId, returnPage } from "@/lib/pageOwner";
 import { formatDeviceCode, spokenDeviceCode } from "@/lib/deviceCode";
+import { buildDevicePayload } from "@/lib/deviceDescription";
+import { secondFactorChallenge } from "@/lib/secondFactor";
 import {
   clearSignedOut,
   leaveForProvider,
@@ -50,47 +54,6 @@ import { hasArabicScript } from "@/lib/direction";
 type DeviceLoginSession = V2Result<"POST /api/v2/auth/device/start">;
 // The phone sign-in status line: a catalog message, or an error's own text.
 type DeviceStatus = { key: MessageKey } | { text: string };
-
-function detectPlatform() {
-  const ua = navigator.userAgent;
-  if (/AppleTV|tvOS/i.test(ua)) return "tvOS";
-  if (/Android TV|GoogleTV/i.test(ua)) return "Android TV";
-  if (/Tizen/i.test(ua)) return "Tizen";
-  if (/Web0S|webOS|WebOS/i.test(ua)) return "webOS";
-  if (/Roku/i.test(ua)) return "Roku";
-  if (/Xbox/i.test(ua)) return "Xbox";
-  if (/PlayStation/i.test(ua)) return "PlayStation";
-  if (/iPad/i.test(ua)) return "iPadOS";
-  if (/iPhone/i.test(ua)) return "iOS";
-  if (/Android/i.test(ua)) return "Android";
-  if (/Macintosh|Mac OS X/i.test(ua)) return "macOS";
-  if (/Windows/i.test(ua)) return "Windows";
-  if (/Linux/i.test(ua)) return "Linux";
-  return "Browser";
-}
-
-function detectBrowser() {
-  const ua = navigator.userAgent;
-  if (/Edg\//i.test(ua)) return "Edge";
-  if (/Chrome\//i.test(ua) && !/Edg\//i.test(ua)) return "Chrome";
-  if (/Firefox\//i.test(ua)) return "Firefox";
-  if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua)) return "Safari";
-  return "Browser";
-}
-
-function buildDevicePayload() {
-  const platform = detectPlatform();
-  const browser = detectBrowser();
-  const isBigScreen =
-    /tv|roku|playstation|xbox|tizen|webos/i.test(platform) ||
-    Math.max(window.innerWidth, window.innerHeight) >= 1600;
-
-  return {
-    device_name: isBigScreen ? `${platform} TV` : `${browser} on ${platform}`,
-    device_platform: platform,
-  };
-}
-
 // Picker value for "let the server route by account" (no provider sent).
 const AUTO_PROVIDER = "auto";
 
@@ -120,6 +83,8 @@ export default function Login() {
   const providerPickerId = useId();
   const providerPickerHintId = useId();
   const [loginRefusal, setLoginRefusal] = useState<string | null>(null);
+  const [codeStep, setCodeStep] = useState<PendingCode | null>(null);
+  const queryClient = useQueryClient();
   // Read once: a sign-out in this tab keeps the page from sending the person
   // straight back to the provider (see markSignedOut).
   const [signedOutHere] = useState(wasSignedOut);
@@ -155,6 +120,8 @@ export default function Login() {
     signupStatusQuery.isFetchedAfterMount &&
     signupStatusQuery.data.enabled;
   const { available: passwordResetAvailable } = usePasswordResetAvailable();
+  // Read ahead, so signing in doesn't have to wait for it.
+  useQuery(secondFactorCapabilityQuery);
   const t = useT();
 
   useDocumentTitle(t("web.auth.login.documentTitle"));
@@ -384,16 +351,28 @@ export default function Login() {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     setSubmitting(true);
     setLoginRefusal(null);
+    // Undefined when the read failed; the sign-in goes ahead without the step.
+    const capability = await queryClient
+      .fetchQuery(secondFactorCapabilityQuery)
+      .catch(() => undefined);
     try {
       const signedIn = await login(
         username,
         password,
         selectedProvider && selectedProvider !== AUTO_PROVIDER ? selectedProvider : undefined,
+        { secondFactor: capability?.sign_in === true },
       );
       await navigateAfterLogin(signedIn);
     } catch (err) {
+      const step = secondFactorChallenge(err);
+      if (step?.challenge) {
+        setPassword("");
+        setCodeStep({ ...step, challenge: step.challenge });
+        return;
+      }
       const refusal = err instanceof V2ProblemError ? passwordLoginRefusal(err.problemType) : null;
       if (refusal) {
         setLoginRefusal(refusal);
@@ -490,6 +469,23 @@ export default function Login() {
   const forgotPasswordHref = username.trim()
     ? `/forgot-password?login=${encodeURIComponent(username.trim())}`
     : "/forgot-password";
+
+  if (codeStep) {
+    return (
+      <LoginCodeStep
+        pending={codeStep}
+        refusalText={passwordLoginRefusal}
+        onSignedIn={async (session) => {
+          completeLogin(session);
+          await navigateAfterLogin(session.user);
+        }}
+        onLeave={(reason) => {
+          setCodeStep(null);
+          setLoginRefusal(reason);
+        }}
+      />
+    );
+  }
 
   return (
     <main className="auth-shell">
@@ -643,7 +639,8 @@ export default function Login() {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   autoComplete="username"
-                  autoFocus
+                  // Back from the code step, only the password is missing.
+                  autoFocus={username === ""}
                   required
                 />
               </div>
@@ -654,6 +651,7 @@ export default function Login() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   autoComplete="current-password"
+                  autoFocus={username !== ""}
                   required
                 />
                 {forgotPasswordShown && (

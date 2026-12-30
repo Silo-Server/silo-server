@@ -27,6 +27,7 @@ import {
 } from "@/lib/newPassword";
 import { AccountSignInSection } from "./AccountSignInSection";
 import { AddAccountPasswordForm } from "./AddAccountPasswordForm";
+import { TwoStepSignInSection } from "./TwoStepSignInSection";
 
 export default function AccountSettings() {
   const t = useT();
@@ -252,6 +253,8 @@ export default function AccountSettings() {
           </form>
         )}
       </SettingsGroup>
+
+      <TwoStepSignInSection />
 
       <AccountSignInSection />
     </div>

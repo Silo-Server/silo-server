@@ -146,7 +146,9 @@ it("shows the password form instead with /login?local=1", async () => {
   expect(leave).not.toHaveBeenCalled();
   signInWithPassword("admin");
   // No provider named: the server keeps the name on the local provider.
-  await waitFor(() => expect(auth.login).toHaveBeenCalledWith("admin", "pw", undefined));
+  await waitFor(() =>
+    expect(auth.login).toHaveBeenCalledWith("admin", "pw", undefined, { secondFactor: false }),
+  );
 });
 
 it("does not go back to the provider after signing out in this tab", async () => {

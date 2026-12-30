@@ -93,11 +93,11 @@ export interface SignInLinkRedeemed {
   /** The token that sets a password once, absent when the account may not set one. */
   setPasswordToken: string | null;
   /**
-   * Why there is no app code: an administrator's account gets the password
-   * route only, and app key sign-in may be off. Null with a code, or for a
-   * reason this page doesn't know.
+   * Why there is no app code: an administrator's account and one with two-step
+   * sign-in get the password route only, and app key sign-in may be off. Null
+   * with a code.
    */
-  noCodeReason: "administrator" | "app_keys_off" | null;
+  noCodeReason: "administrator" | "app_keys_off" | "second_factor" | null;
 }
 
 /**
@@ -128,12 +128,10 @@ export async function redeemSignInLink(token: string): Promise<SignInLinkRedeeme
   if (!code && !setPasswordToken) {
     throw new V2TransportError("redeemSignInLink", 200, "Invalid sign-in link response");
   }
-  const reason = result?.no_code_reason;
   return {
     appCode: code ? ({ ...code, link_allowed: false } as SessionAppCode) : null,
     setPasswordToken,
-    noCodeReason:
-      !code && (reason === "administrator" || reason === "app_keys_off") ? reason : null,
+    noCodeReason: code ? null : (result?.no_code_reason ?? null),
   };
 }
 

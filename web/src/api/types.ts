@@ -2497,6 +2497,8 @@ export interface AdminUser {
    * sign-in's server-and-account-state rule: a sign-in link can be made for it.
    */
   local_password_allowed: boolean;
+  /** The account uses two-step sign-in: password sign-in also asks for a code. */
+  second_factor_enrolled: boolean;
   effective_policy: AdminUserEffectivePolicy;
   created_at: string;
   updated_at: string;

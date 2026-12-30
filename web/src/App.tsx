@@ -46,6 +46,7 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { LocalErrorBoundary } from "@/components/LocalErrorBoundary";
 import { RouteLoading } from "@/components/RouteLoading";
 import ImpersonationBanner from "@/components/ImpersonationBanner";
+import { FreshSecondFactorHost } from "@/components/auth/FreshSecondFactorHost";
 import { loadStoredImpersonationAdminSession } from "@/lib/impersonationSession";
 import { Toaster } from "@/components/ui/sonner";
 import { RealtimeEventsProvider } from "@/components/RealtimeEventsProvider";
@@ -1196,6 +1197,7 @@ function AppShell() {
                         </Suspense>
                         <WatchPlaybackHost />
                         <WatchPlaybackBar />
+                        <FreshSecondFactorHost />
                         <Toaster />
                       </RealtimeEventsProvider>
                     </AudiobookPlaybackProvider>
