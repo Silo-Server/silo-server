@@ -49,6 +49,11 @@ const sidecarRecheckMark = "+"
 // movie, which leaves its files to that check too (matchSidecars.fillsEmpty).
 const sidecarReapplyMark = sidecarRecheckMark + "reapply:"
 
+// marked reports whether a match left the record for the next check to use.
+func (r localSidecarRecord) marked() bool {
+	return r.FolderDigest == matchedBeforeDigest || strings.Contains(r.Fingerprint, sidecarRecheckMark)
+}
+
 // appliedFingerprint is the stored fingerprint without a mark.
 func (r localSidecarRecord) appliedFingerprint() string {
 	fingerprint, _, _ := strings.Cut(r.Fingerprint, sidecarRecheckMark)

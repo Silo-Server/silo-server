@@ -812,6 +812,11 @@ func (s *MetadataService) checkLocalItemSidecarsWithSources(
 		record.Fingerprint = ""
 		return record, localReapplyNone, nil
 	}
+	if previous != nil && previous.marked() {
+		if err := s.foldersSaved(ctx, folderID, item.ContentID); err != nil {
+			return record, localReapplyNone, err
+		}
+	}
 	req, _, err := s.localItemRequests(ctx, item, folderID)
 	if err != nil {
 		return record, localReapplyNone, err
@@ -828,12 +833,10 @@ func (s *MetadataService) checkLocalItemSidecarsWithSources(
 		// baseline replaces it under the item's lock, so concurrent checks
 		// store one, and the scheduled check stores it too.
 		return s.reapplyChangedLocalItem(ctx, item, sources, record)
-	case record.Fingerprint == emptySidecarFingerprint && previous.FolderDigest == matchedBeforeDigest:
-		// Most films of a library that comes back have no files of their own.
-		// They need no lock, only the certainty that none is still out of view.
-		if saved, err := s.localSidecars.FoldersSaved(ctx, folderID, item.ContentID); err != nil || !saved {
-			return record, localReapplyNone, cmp.Or(err, errLocalSidecarBusy)
-		}
+	case record.Fingerprint == emptySidecarFingerprint && previous.FolderDigest == matchedBeforeDigest &&
+		slices.Contains([]string{emptySidecarFingerprint, unsettledSidecarFingerprint}, previous.appliedFingerprint()):
+		// Most films of a library that comes back have no files of their own,
+		// so there is nothing to apply under a lock.
 		return record, localReapplyNone, nil
 	case previous.Fingerprint == record.Fingerprint && previous.FolderDigest != matchedBeforeDigest:
 		record.ProviderIDs = previous.ProviderIDs
@@ -878,6 +881,11 @@ func (s *MetadataService) reapplyChangedLocalItem(
 			return record, localReapplyNone, errLocalSidecarBusy
 		}
 	}
+	if previous.marked() {
+		if err := s.foldersSaved(ctx, record.FolderID, item.ContentID); err != nil {
+			return record, localReapplyNone, err
+		}
+	}
 	// Read after the record, so a version that marked it is among the files.
 	req, imageReq, err := s.localItemRequests(ctx, item, record.FolderID)
 	if err != nil {
@@ -896,14 +904,7 @@ func (s *MetadataService) reapplyChangedLocalItem(
 		return record, localReapplyRecorded, s.storeLockedItemRecord(ctx, item, record, previous, localReapplyRecorded)
 	}
 	matchedBefore := previous.FolderDigest == matchedBeforeDigest
-	marked := matchedBefore || strings.Contains(previous.Fingerprint, sidecarRecheckMark)
-	if marked {
-		// Files of a folder that no scan has saved yet would come into view
-		// later and look like an edit, so the mark waits for them.
-		if saved, err := s.localSidecars.FoldersSaved(ctx, record.FolderID, item.ContentID); err != nil || !saved {
-			return record, localReapplyNone, cmp.Or(err, errLocalSidecarBusy)
-		}
-	}
+	marked := previous.marked()
 	joined := marked && !matchedBefore && !contentid.IsLocal(item.ContentID) && !strings.HasSuffix(previous.Fingerprint, sidecarReapplyMark)
 	reapply := strings.Contains(previous.Fingerprint, sidecarReapplyMark) && record.Fingerprint != emptySidecarFingerprint
 	unchanged := previous.appliedFingerprint() == record.Fingerprint
@@ -928,11 +929,31 @@ func (s *MetadataService) reapplyChangedLocalItem(
 			return record, localReapplyNone, err
 		}
 	}
-	outcome, declared, err := s.reapplyLocalItem(ctx, record.FolderID, item, sources, req, imageReq, previousIDs, fillEmpty)
+	apply := ctx
+	if joined {
+		// Another language's text is not the movie's. Its artwork is, unless the
+		// files name another film.
+		foreign, err := s.libraryInOtherLanguage(ctx, item, record.FolderID)
+		if err != nil {
+			return record, localReapplyNone, err
+		}
+		if foreign {
+			record.ProviderIDs = previousIDs
+			if len(previousIDs) > 0 {
+				if same, err := s.localItemIdentityOutcome(ctx, record.FolderID, item, previousIDs, previousIDs); err != nil || same != localReapplyMerged {
+					return record, localReapplyRecorded, cmp.Or(err, s.storeLockedItemRecord(ctx, item, record, previous, localReapplyRecorded))
+				}
+			}
+			apply = withArtworkOnly(ctx)
+		}
+	}
+	outcome, declared, err := s.reapplyLocalItem(apply, record.FolderID, item, sources, req, imageReq, previousIDs, fillEmpty)
 	if err != nil {
 		return record, localReapplyNone, err
 	}
-	record.ProviderIDs = declared
+	if !artworkOnlyOf(apply) {
+		record.ProviderIDs = declared
+	}
 	if outcome == localReapplyRefreshed {
 		exists, err := s.itemExists(ctx, item.ContentID)
 		if err != nil {
@@ -970,14 +991,30 @@ func (s *MetadataService) recheckJoinedMovie(ctx context.Context, folderID int, 
 	if err != nil {
 		return err
 	}
-	library, err := s.localItemLanguage(ctx, &models.MediaItem{}, folderID)
+	foreign, err := s.libraryInOtherLanguage(ctx, item, folderID)
 	if err != nil {
 		return err
 	}
-	if language := strings.TrimSpace(item.DefaultMetadataLanguage); language != "" && !strings.EqualFold(language, library) {
-		return s.localSidecars.RecheckJoinedMovie(ctx, folderID, contentID, false, false)
+	return s.localSidecars.RecheckJoinedMovie(ctx, folderID, contentID, wrote && !foreign, !foreign)
+}
+
+// libraryInOtherLanguage reports whether a library's metadata language is
+// another than the one an item's own text is in.
+func (s *MetadataService) libraryInOtherLanguage(ctx context.Context, item *models.MediaItem, folderID int) (bool, error) {
+	language := strings.TrimSpace(item.DefaultMetadataLanguage)
+	library, err := s.localItemLanguage(ctx, &models.MediaItem{}, folderID)
+	return language != "" && !strings.EqualFold(language, library), err
+}
+
+// foldersSaved fails with errLocalSidecarBusy, which leaves an item's mark for a
+// later check, while no scan has saved the folder of one of its files. An NFO in
+// there would come into view later and look like an edit.
+func (s *MetadataService) foldersSaved(ctx context.Context, folderID int, contentID string) error {
+	saved, err := s.localSidecars.FoldersSaved(ctx, folderID, contentID)
+	if err == nil && !saved {
+		err = errLocalSidecarBusy
 	}
-	return s.localSidecars.RecheckJoinedMovie(ctx, folderID, contentID, wrote, true)
+	return err
 }
 
 // textFromElsewhere reports whether a matched item's text can come from

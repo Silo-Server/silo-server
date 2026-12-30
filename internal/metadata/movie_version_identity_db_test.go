@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -180,36 +181,39 @@ func TestOlderNFOKeepsNewerTextDB(t *testing.T) {
 			}
 		})
 	}
-	t.Run("a version in a library in another language", func(t *testing.T) {
-		f := newTwoFilms(t)
-		writeMovieFile(t, filepath.Join(f.folder.Paths[0], name), name+".mkv")
-		f.scanThen(t, f.folder, func() {})
-		french := f.library(t, t.TempDir())
-		if _, err := f.pool.Exec(t.Context(), `UPDATE media_folders SET metadata_language = 'fr' WHERE id = $1`, french.ID); err != nil {
-			t.Fatal(err)
-		}
-		f.service.SetStaticProviders("fr", nfo.NewProvider(), f.provider)
-		for _, version := range []string{"A", "B", "C"} {
-			dir := filepath.Join(french.Paths[0], version, name)
-			if version == "C" {
-				dir += " {tmdb-" + f.film.tmdb + "}"
-			}
-			writeMovieFile(t, dir, name+".mkv")
-			if version == "A" {
-				if err := os.WriteFile(filepath.Join(dir, name+".nfo"), []byte("<movie><title>Lumières du port</title><plot>Un port.</plot></movie>"), 0o644); err != nil {
-					t.Fatal(err)
-				}
-			}
-			f.scanThen(t, french, func() {})
-			var overview string
-			if err := f.pool.QueryRow(t.Context(), `SELECT COALESCE(overview, '') FROM media_items WHERE content_id = $1`, f.id(f.film)).Scan(&overview); err != nil {
+	for _, versions := range []string{"ABC", "CD"} {
+		t.Run("versions "+versions+" in a library in another language", func(t *testing.T) {
+			f := newTwoFilms(t)
+			writeMovieFile(t, filepath.Join(f.folder.Paths[0], name), name+".mkv")
+			f.scanThen(t, f.folder, func() {})
+			french := f.library(t, t.TempDir())
+			if _, err := f.pool.Exec(t.Context(), `UPDATE media_folders SET metadata_language = 'fr' WHERE id = $1`, french.ID); err != nil {
 				t.Fatal(err)
 			}
-			if title := f.title(t); title != f.film.title || overview != "" {
-				t.Errorf("after version %s the film's own text is %q, %q; want %q and none", version, title, overview, f.film.title)
+			f.service.SetStaticProviders("fr", nfo.NewProvider(), f.provider)
+			for _, version := range strings.Split(versions, "") {
+				dir, file := filepath.Join(french.Paths[0], version, name), name
+				if version >= "C" {
+					dir = filepath.Join(french.Paths[0], name+" {tmdb-"+f.film.tmdb+"}")
+					file += " - " + version
+				}
+				writeMovieFile(t, dir, file+".mkv")
+				if version == "A" || version == "C" { // the one beside C is for D
+					if err := os.WriteFile(filepath.Join(dir, strings.Replace(file, " - C", " - D", 1)+".nfo"), []byte("<movie><title>Lumières du port</title><plot>Un port.</plot></movie>"), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+				f.scanThen(t, french, func() {})
+				var overview string
+				if err := f.pool.QueryRow(t.Context(), `SELECT COALESCE(overview, '') FROM media_items WHERE content_id = $1`, f.id(f.film)).Scan(&overview); err != nil {
+					t.Fatal(err)
+				}
+				if title := f.title(t); title != f.film.title || overview != "" {
+					t.Errorf("after version %s the film's own text is %q, %q; want %q and none", version, title, overview, f.film.title)
+				}
 			}
-		}
-	})
+		})
+	}
 	t.Run("Identify after a scheduled refresh matched the film", func(t *testing.T) {
 		f := newTwoFilms(t)
 		known := f.provider.movies

@@ -1024,7 +1024,9 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   so text chosen since the match stays, and local artwork still applies. An ID that an NFO declares doesn't
   change the movie in such a check, because a file that came into view with a
   version is no edit. A correction made in the same scan that adds a version
-  therefore needs a manual refresh or Identify. No check uses a mark before
+  therefore needs a manual refresh or Identify. In a library whose
+  metadata language is another than the movie's, such a check applies artwork
+  only. No check uses a mark before
   scans have saved all of the movie's folders, because an NFO in an unsaved
   folder is out of view until then and would look like an edit later.
   The mark is part of the stored fingerprint, so
