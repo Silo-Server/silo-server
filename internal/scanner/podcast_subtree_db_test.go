@@ -417,11 +417,11 @@ func TestPodcastShowWrittenFromOldListingIsReadAgainDB(t *testing.T) {
 			_, err := f.scanner.ScanFolder(ctx, f.folder)
 			done <- err
 		}()
-		for start := time.Now(); ; time.Sleep(5 * time.Millisecond) {
+		for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(5 * time.Millisecond) { //nolint:forbidigo // polls for the fake ffprobe's marker
 			if _, err := os.Stat(started); err == nil {
 				break
 			}
-			if time.Since(start) > 30*time.Second {
+			if time.Now().After(deadline) {
 				t.Fatal("the full scan never probed the show")
 			}
 		}

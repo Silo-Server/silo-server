@@ -311,16 +311,27 @@ func podcastShowFolder(path string, libraryRoots []string) string {
 	return filepath.Join(root, show)
 }
 
+type podcastRereadKey struct{}
+
+// WithPodcastReread marks a scan as an admin's or metadata curator's explicit
+// refresh: the podcast shows it reaches are read from their tags again even
+// when no file changed. Scheduled and library scans never set it.
+func WithPodcastReread(ctx context.Context) context.Context {
+	return context.WithValue(ctx, podcastRereadKey{}, true)
+}
+
 // indexPodcastShow reconciles one show folder and records its episode files
 // in seenPaths. The files are recorded before the show is parsed, so a show
 // that fails to parse keeps its catalog rows instead of having them marked
-// missing. A show whose files all match cataloged, its rows, is left as it is.
+// missing. A show whose files all match cataloged, its rows, is left as it is
+// unless the scan carries WithPodcastReread.
 func (s *Scanner) indexPodcastShow(ctx context.Context, folder *models.MediaFolder, showPath string, rootIgnoreRules []ignoreRules, seenPaths map[string]bool, cataloged []catalogedPodcastFile) error {
 	if paths, err := listPodcastShowAudioFiles(showPath, rootIgnoreRules); err == nil {
 		for _, path := range paths {
 			seenPaths[path] = true
 		}
-		if podcastShowUnchanged(cataloged, paths) && s.confirmPodcastFiles(ctx, folder.ID, cataloged) {
+		reread, _ := ctx.Value(podcastRereadKey{}).(bool)
+		if !reread && podcastShowUnchanged(cataloged, paths) && s.confirmPodcastFiles(ctx, folder.ID, cataloged) {
 			return nil
 		}
 	}
