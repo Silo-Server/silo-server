@@ -378,8 +378,9 @@ func (s *Service) load(ctx context.Context, j *job) ([]byte, string, bool) {
 // sharedURLs signs a URL for each subject as URLs does, in one read of the
 // shared store: the store's URL for an image stored there, else the route,
 // which fetches and stores it. A stored image older than RefreshAfter keeps
-// its URL and is fetched again in the background.
-func (s *Service) sharedURLs(ctx context.Context, ids []string, views map[string]channelView, now time.Time) (map[string]string, map[string]string) {
+// its URL and is fetched again in the background. Without direct every URL is
+// the route's, which reads a stored image from the store.
+func (s *Service) sharedURLs(ctx context.Context, ids []string, views map[string]channelView, now time.Time, direct bool) (map[string]string, map[string]string) {
 	var digests []string
 	for _, v := range views {
 		digests = append(digests, v.digests...)
@@ -418,7 +419,10 @@ func (s *Service) sharedURLs(ctx context.Context, ids []string, views map[string
 		}
 	}
 	if len(wanted) > 0 {
-		resolved := s.shared.resolve(ctx, wanted)
+		var resolved map[string]string
+		if direct {
+			resolved = s.shared.resolve(ctx, wanted)
+		}
 		for id, stored := range keys {
 			if u := resolved[stored.key]; u != "" {
 				urls[id] = u

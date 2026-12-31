@@ -465,7 +465,7 @@ func (s *Service) candidateFor(ctx context.Context, channelID, digest string, ad
 // URLs signs an image URL for each channel or program that has a candidate
 // whose fetch has not failed. The list read touches no network.
 func (s *Service) URLs(ctx context.Context, channelIDs []string) map[string]string {
-	urls, _ := s.sign(ctx, channelIDs)
+	urls, _ := s.sign(ctx, channelIDs, true)
 	return urls
 }
 
@@ -474,7 +474,14 @@ func (s *Service) URLs(ctx context.Context, channelIDs []string) map[string]stri
 // it when it rendered the logo. A logo not stored yet has no entry, and
 // its client judges it from its pixels.
 func (s *Service) Logos(ctx context.Context, channelIDs []string) (urls, tones map[string]string) {
-	return s.sign(ctx, channelIDs)
+	return s.sign(ctx, channelIDs, true)
+}
+
+// ServerLogos is Logos for a reader that may reach only this server, such as
+// a monitoring tool: every URL is a path on it, also for an image in the
+// shared store, which the route reads from there.
+func (s *Service) ServerLogos(ctx context.Context, channelIDs []string) (urls, tones map[string]string) {
+	return s.sign(ctx, channelIDs, false)
 }
 
 // toneOfVariants judges the plate of a logo just rendered, from its largest
@@ -497,7 +504,8 @@ func (s *Service) diskTone(digest string) string {
 	return tone
 }
 
-func (s *Service) sign(ctx context.Context, channelIDs []string) (urls, tones map[string]string) {
+// sign is Logos and ServerLogos: direct allows the shared store's own URLs.
+func (s *Service) sign(ctx context.Context, channelIDs []string, direct bool) (urls, tones map[string]string) {
 	urls, tones = map[string]string{}, map[string]string{}
 	if s == nil || s.cache.Load() == nil || len(channelIDs) == 0 || s.cfg.Candidates == nil {
 		return urls, tones
@@ -515,7 +523,7 @@ func (s *Service) sign(ctx context.Context, channelIDs []string) (urls, tones ma
 		for _, id := range channelIDs {
 			views[id] = s.remember(id, candidates[id], now)
 		}
-		return s.sharedURLs(ctx, channelIDs, views, now)
+		return s.sharedURLs(ctx, channelIDs, views, now, direct)
 	}
 	for _, id := range channelIDs {
 		v := s.remember(id, candidates[id], now)

@@ -91,6 +91,28 @@ func TestAMissingObjectStopsBeingHandedOut(t *testing.T) {
 	}
 }
 
+// A monitoring tool may reach only this server: a stored image's URL is the
+// route's for it, where a viewer's is the store's, and any server of the
+// deployment serves the image there.
+func TestServerLogosNeverNameTheSharedStore(t *testing.T) {
+	host := tinyLogoHost(t)
+	d := newDeployment()
+	a, b := d.server(t, nil), d.server(t, nil)
+	address := host.URL + "/l/a.png"
+	b.candidates.set("ch", playlistLogo(address))
+	storeOne(t, d, a, address)
+	if u := b.svc.URLs(context.Background(), []string{"ch"})["ch"]; !strings.HasPrefix(u, assetBase) {
+		t.Fatalf("a viewer's URL is not the store's: %q", u)
+	}
+	urls, _ := b.svc.ServerLogos(context.Background(), []string{"ch"})
+	if u := urls["ch"]; !strings.HasPrefix(u, "/") {
+		t.Fatalf("a monitoring tool's URL %q, want a path on this server", u)
+	}
+	if rec, err := b.get(urls["ch"], "", nil); err != nil || rec.Code != http.StatusOK || rec.Body.Len() == 0 {
+		t.Errorf("the route for it: %v", err)
+	}
+}
+
 // countingResolver gives each key a URL that expires after life, and counts
 // the keys it was asked for.
 type countingResolver struct {
