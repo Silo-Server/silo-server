@@ -1297,15 +1297,15 @@ separately: a library can override one and inherit the other. The default `null`
 - When the preferred language has only forced tracks, a full track in the fallback language replaces
   them; an SDH track counts as full. Without one, or in `auto` with audio already in the fallback
   language, the preferred language's forced track stays.
+- With no preferred language, whether never set or set to None, `auto` and `always` start only a
+  forced track in the audio's language, and only when `playback.show_forced_subtitles` is on, as
+  `off` does.
 
 Settings screens show `playback.subtitle_mode` first, then the preferred language, the fallback and
 `playback.show_forced_subtitles`. They gray out both languages while the mode is `off`, and the
 fallback while no preferred language applies. What counts is the value in effect at the level being
 edited, and a mode that couldn't be read grays nothing out. Grayed-out settings keep their stored
 values.
-- With no preferred language, whether never set or set to None, `auto` and `always` start only a
-  forced track in the audio's language, and only when `playback.show_forced_subtitles` is on, as
-  `off` does.
 - In `off`, the fallback does nothing. Forced subtitles follow `playback.show_forced_subtitles` as
   before.
 
