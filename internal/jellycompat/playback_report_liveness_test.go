@@ -171,7 +171,7 @@ func TestHandlePlaybackReport_StopViaUniqueRouteDoesNotTearDown(t *testing.T) {
 // ID-less stream stays on a play that started before it (#7540).
 func TestReportsUnderAnUnstreamedNegotiationReachTheStreamingPlay(t *testing.T) {
 	const device = "device-1"
-	newHandler := func(t *testing.T, streamingDevice, reportingDevice string, age time.Duration) (*PlaybackHandler, *testCompatSessionManager, func(string)) {
+	newHandler := func(t *testing.T, streamingDevice, reportingDevice string, age time.Duration) (*PlaybackHandler, *testCompatSessionManager, func(id, event string)) {
 		t.Helper()
 		handler, mgr, itemID, sourceID := newReportLivenessHandler("upstream-1", true)
 		if err := handler.playbackStore.Update("play-1", func(play *PlaybackSession) error {
@@ -188,10 +188,10 @@ func TestReportsUnderAnUnstreamedNegotiationReachTheStreamingPlay(t *testing.T) 
 		}); err != nil {
 			t.Fatal(err)
 		}
-		return handler, mgr, func(event string) {
+		return handler, mgr, func(id, event string) {
 			t.Helper()
 			req := httptest.NewRequest(http.MethodPost, "/Sessions/Playing"+event, strings.NewReader(
-				`{"PlaySessionId":"play-2","ItemId":"`+itemID+`","MediaSourceId":"`+sourceID+`","PositionTicks":600000000}`))
+				`{"PlaySessionId":"`+id+`","ItemId":"`+itemID+`","MediaSourceId":"`+sourceID+`","PositionTicks":600000000}`))
 			req = req.WithContext(context.WithValue(req.Context(), compatSessionKey,
 				&Session{Token: "token-1", StreamAppUserID: 1, ProfileID: "profile-1"}))
 			rec := httptest.NewRecorder()
@@ -209,11 +209,11 @@ func TestReportsUnderAnUnstreamedNegotiationReachTheStreamingPlay(t *testing.T) 
 	} {
 		t.Run(name, func(t *testing.T) {
 			handler, mgr, report := newHandler(t, streamingDevice, device, 0)
-			report("/Progress")
+			report("play-2", "/Progress")
 			if len(mgr.progressUpdates) != 1 || mgr.progressUpdates[0].sessionID != "upstream-1" || mgr.progressUpdates[0].position != 60 {
 				t.Fatalf("progress updates = %+v, want 60s on upstream-1", mgr.progressUpdates)
 			}
-			report("/Stopped")
+			report("play-2", "/Stopped")
 			if _, ok := handler.playbackStore.Get("play-1"); ok || !slices.Contains(mgr.stopCalls, "upstream-1") {
 				t.Fatalf("StopSession calls = %v, play still stored = %t, want upstream-1 stopped", mgr.stopCalls, ok)
 			}
@@ -223,7 +223,7 @@ func TestReportsUnderAnUnstreamedNegotiationReachTheStreamingPlay(t *testing.T) 
 	// The stop may be a late one from an earlier play of the same item.
 	t.Run("stop without an earlier report", func(t *testing.T) {
 		handler, _, report := newHandler(t, device, device, 0)
-		report("/Stopped")
+		report("play-2", "/Stopped")
 		if _, ok := handler.playbackStore.Get("play-1"); !ok {
 			t.Fatal("a stop that never reported on the streaming play ended it")
 		}
@@ -240,12 +240,45 @@ func TestReportsUnderAnUnstreamedNegotiationReachTheStreamingPlay(t *testing.T) 
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, mgr, report := newHandler(t, device, negotiation.device, negotiation.age)
-			report("/Progress")
+			report("play-2", "/Progress")
 			if len(mgr.progressUpdates) != 0 {
 				t.Fatalf("progress updates = %+v, want none", mgr.progressUpdates)
 			}
 		})
 	}
+
+	t.Run("a version that is not streaming", func(t *testing.T) {
+		handler, mgr, report := newHandler(t, device, device, 0)
+		if err := handler.playbackStore.Update("play-1", func(play *PlaybackSession) error {
+			other := play.MediaSources[0]
+			other.ID, other.FileID = "other-version", other.FileID+1
+			play.MediaSources = append(play.MediaSources, other)
+			play.UpstreamMediaFileID = other.FileID
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		report("play-2", "/Progress")
+		if len(mgr.progressUpdates) != 0 {
+			t.Fatalf("progress updates = %+v, want none", mgr.progressUpdates)
+		}
+	})
+
+	// Negotiations with different tracks don't replace each other.
+	t.Run("a late report from an older negotiation", func(t *testing.T) {
+		handler, _, report := newHandler(t, device, device, 0)
+		newer, _ := handler.playbackStore.Get("play-2")
+		newer.ID, newer.NegotiationVariant, newer.CreatedAt = "play-3", "other track", newer.CreatedAt.Add(time.Second)
+		if err := handler.playbackStore.PutNegotiated(*newer); err != nil {
+			t.Fatal(err)
+		}
+		report("play-3", "/Progress")
+		report("play-2", "/Progress")
+		report("play-3", "/Stopped")
+		if _, ok := handler.playbackStore.Get("play-1"); ok {
+			t.Fatal("the late report kept the newer negotiation's stop from ending the play")
+		}
+	})
 }
 
 // racingStartSessionManager simulates a concurrent request winning the

@@ -2916,6 +2916,14 @@ func (h *PlaybackHandler) streamedPlayForReport(negotiated *PlaybackSession, req
 		(play.ClientDeviceID != "" && negotiated.ClientDeviceID != "" && play.ClientDeviceID != negotiated.ClientDeviceID) {
 		return nil, false
 	}
+	// The play may offer versions it isn't streaming.
+	if source := findMediaSource(play, req.MediaSourceID); source != nil && !upstreamServesSource(play, *source) {
+		return nil, false
+	}
+	// A late report must not take the alias back from a newer negotiation.
+	if linked, ok := h.playbackStore.Get(play.ClientPlaySessionID); ok && linked.CreatedAt.After(negotiated.CreatedAt) {
+		return nil, false
+	}
 	if err := h.playbackStore.Update(play.ID, func(current *PlaybackSession) error {
 		current.ClientPlaySessionID = negotiated.ID
 		return nil
