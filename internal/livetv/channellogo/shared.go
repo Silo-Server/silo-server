@@ -315,7 +315,7 @@ func (s *Service) warnShared(err error) {
 		"kind", s.cfg.Kind.Name, "error", err)
 }
 
-// loadShared reads the stored object a fresh index row names.
+// loadShared reads the stored object an index row names.
 func (s *Service) loadShared(ctx context.Context, j *job, row StoredImage) ([]byte, string, bool) {
 	data, err := blobstore.GetBytes(ctx, s.shared.Store, row.Key)
 	switch {
@@ -332,9 +332,8 @@ func (s *Service) loadShared(ctx context.Context, j *job, row StoredImage) ([]by
 	return nil, "", false
 }
 
-// load answers an image from the shared store when it is there and fresh,
-// else from this server's disk when it is there and fresh: a fetch that
-// finds either does not ask the source.
+// load prefers the shared store to this server's disk. A foreground
+// request can use an older shared copy: serve schedules its refresh.
 func (s *Service) load(ctx context.Context, j *job) ([]byte, string, bool) {
 	if j.background && !j.warm {
 		// The refresh of a stale image asks the source.
@@ -347,9 +346,8 @@ func (s *Service) load(ctx context.Context, j *job) ([]byte, string, bool) {
 		return nil, "", false
 	}
 	if row, ok := rows[j.digest]; ok {
-		if now.Sub(row.FetchedAt) > RefreshAfter && !j.storedOnly {
-			// Stale: the source has the image as it is now. A disk copy is
-			// of the stale one.
+		if j.warm && !j.storedOnly && now.Sub(row.FetchedAt) > RefreshAfter {
+			// Warming is itself responsible for refreshing the image.
 			return nil, "", false
 		}
 		return s.loadShared(ctx, j, row)

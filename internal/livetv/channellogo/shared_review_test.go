@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -244,10 +245,17 @@ func TestAStoredImageBeatsAnotherServersFailure(t *testing.T) {
 // image is shown, also once it is due to be fetched again, and the provider is not
 // asked for every request.
 func TestAStaleStoredImageIsShownWhileItsProviderFails(t *testing.T) {
+	t.Run("on the server refreshing the logo", func(t *testing.T) { checkStaleLogo(t, true) })
+	t.Run("on a different server", func(t *testing.T) { checkStaleLogo(t, false) })
+}
+
+func checkStaleLogo(t *testing.T, sameServer bool) {
 	var failing atomic.Bool
+	release := make(chan struct{})
 	tiny := pngOf(t, 8, 8)
 	host := newLogoHost(t, func(w http.ResponseWriter, _ *http.Request) {
 		if failing.Load() {
+			<-release
 			w.WriteHeader(http.StatusBadGateway)
 			return
 		}
@@ -265,11 +273,22 @@ func TestAStaleStoredImageIsShownWhileItsProviderFails(t *testing.T) {
 	h.urlOf("ch")
 	h.advance(2 * time.Hour)
 	digest := h.svc.signer.digest(c.Address.Reveal())
-	route := h.svc.signer.url("ch", digest, *h.now.Load())
-	_, _ = h.get(route, "", nil) // it finds out
-	if !h.svc.fetcher.failedNow(digest, c) {
-		t.Fatal("the provider's failure is not remembered")
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	urls, _ := h.svc.ServerLogos(t.Context(), []string{"ch"})
+	route := urls["ch"]
+	waitFor(t, "the refresh to reach the provider", func() bool { return host.requests.Load() == 2 })
+	if !sameServer {
+		nowAtIssue := h.now.Load()
+		h = d.server(t, nil)
+		h.now.Store(nowAtIssue)
+		h.candidates.set("ch", c)
 	}
+	if rec, err := h.get(route, "", nil); err != nil || rec.Code != http.StatusOK || rec.Body.Len() == 0 {
+		t.Fatalf("first read on a cold server during refresh: %v, %d bytes", err, rec.Body.Len())
+	}
+	unblock()
+	waitFor(t, "the provider's failure", func() bool { return h.svc.fetcher.failedNow(digest, c) })
 	asked := host.requests.Load()
 	for range 3 {
 		if rec, err := h.get(route, "", nil); err != nil || rec.Code != http.StatusOK {

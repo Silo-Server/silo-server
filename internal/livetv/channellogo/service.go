@@ -161,8 +161,7 @@ type Service struct {
 	viewMu sync.Mutex
 	views  map[string]channelView
 	reads  singleflight.Group
-	// storedReads are the reads of a stored image for a source that is off
-	// (serveStored), one per digest at a time.
+	// storedReads coalesces reads that don't need the provider (serveStored).
 	storedReads singleflight.Group
 
 	storageWarned atomic.Int64
@@ -623,6 +622,14 @@ func (s *Service) ServeLogo(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return ErrNotReady
 	}
+	defer s.fetcher.leave(job)
+	// A list read may already be refreshing this image. On a cold disk
+	// use the shared copy without waiting for the provider.
+	if job.background && s.shared != nil {
+		if err := s.serveStored(w, r, cache, job.candidate, digest, size, exp); err == nil {
+			return nil
+		}
+	}
 	if err := s.await(r, job); err != nil {
 		return err
 	}
@@ -673,10 +680,8 @@ func (s *Service) charge(r *http.Request) error {
 	return nil
 }
 
-// await waits for a job the request is a waiter of, for at most
-// waitForFetch, and stops waiting for it when it returns.
+// await waits for the request's job for at most waitForFetch.
 func (s *Service) await(r *http.Request, job *job) error {
-	defer s.fetcher.leave(job)
 	timer := time.NewTimer(waitForFetch)
 	defer timer.Stop()
 	select {
