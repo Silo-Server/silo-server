@@ -2884,6 +2884,8 @@ func reportMatchesPlaySession(playSession *PlaybackSession, req sessionReportReq
 	return true
 }
 
+var errPlayAliasReplaced = errors.New("play alias replaced concurrently")
+
 // streamedPlayForReport returns the direct play a client is streaming when its
 // report names a negotiation that never opened a stream. Infuse reports under
 // the PlaySessionId of its latest PlaybackInfo, but its stream URL carries no
@@ -2924,10 +2926,18 @@ func (h *PlaybackHandler) streamedPlayForReport(negotiated *PlaybackSession, req
 	if linked, ok := h.playbackStore.Get(play.ClientPlaySessionID); ok && linked.CreatedAt.After(negotiated.CreatedAt) {
 		return nil, false
 	}
-	if err := h.playbackStore.Update(play.ID, func(current *PlaybackSession) error {
+	err = h.playbackStore.Update(play.ID, func(current *PlaybackSession) error {
+		// Another report may have linked a newer negotiation since the check.
+		if current.ClientPlaySessionID != play.ClientPlaySessionID && current.ClientPlaySessionID != negotiated.ID {
+			return errPlayAliasReplaced
+		}
 		current.ClientPlaySessionID = negotiated.ID
 		return nil
-	}); err == nil {
+	})
+	if errors.Is(err, errPlayAliasReplaced) {
+		return nil, false
+	}
+	if err == nil {
 		play.ClientPlaySessionID = negotiated.ID
 	}
 	return play, true

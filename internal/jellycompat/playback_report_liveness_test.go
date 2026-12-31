@@ -279,6 +279,27 @@ func TestReportsUnderAnUnstreamedNegotiationReachTheStreamingPlay(t *testing.T) 
 			t.Fatal("the late report kept the newer negotiation's stop from ending the play")
 		}
 	})
+
+	t.Run("a newer negotiation linked at the same time", func(t *testing.T) {
+		handler, mgr, report := newHandler(t, device, device, 0)
+		handler.playbackStore = racingAliasStore{handler.playbackStore}
+		report("play-2", "/Progress")
+		if play, _ := handler.playbackStore.Get("play-1"); play.ClientPlaySessionID != "play-3" || len(mgr.progressUpdates) != 0 {
+			t.Fatalf("alias = %q, progress updates = %+v, want play-3 and none", play.ClientPlaySessionID, mgr.progressUpdates)
+		}
+	})
+}
+
+// racingAliasStore links play-1 to play-3 right after a report has read it.
+type racingAliasStore struct{ CompatPlaybackStore }
+
+func (s racingAliasStore) FindUnidentifiedPlayback(compatToken, routeItemID, mediaSourceID string) (*PlaybackSession, error) {
+	play, err := s.CompatPlaybackStore.FindUnidentifiedPlayback(compatToken, routeItemID, mediaSourceID)
+	_ = s.Update("play-1", func(current *PlaybackSession) error {
+		current.ClientPlaySessionID = "play-3"
+		return nil
+	})
+	return play, err
 }
 
 // racingStartSessionManager simulates a concurrent request winning the
