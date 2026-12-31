@@ -435,3 +435,69 @@ func TestRefreshMergeKeepsCorrectionOfOtherTitleDB(t *testing.T) {
 		}
 	}
 }
+
+// lookupProviderIDRepo and lookupItemRepo run found after a lookup by provider
+// ID that finds a title.
+type lookupProviderIDRepo struct {
+	metadataProviderIDRepo
+	found func()
+}
+
+func (r *lookupProviderIDRepo) FindContentIDByProviderIDs(ctx context.Context, ids map[string]string, itemType, exclude string) (string, error) {
+	id, err := r.metadataProviderIDRepo.FindContentIDByProviderIDs(ctx, ids, itemType, exclude)
+	if id != "" {
+		r.found()
+	}
+	return id, err
+}
+
+type lookupItemRepo struct {
+	metadataItemRepo
+	found func()
+}
+
+func (r *lookupItemRepo) GetByExternalID(ctx context.Context, tmdbID, imdbID, tvdbID, itemType string) (*models.MediaItem, error) {
+	item, err := r.metadataItemRepo.GetByExternalID(ctx, tmdbID, imdbID, tvdbID, itemType)
+	if err == nil {
+		r.found()
+	}
+	return item, err
+}
+
+// A refresh looks up which title holds its provider ID to merge with it. An
+// Identify that takes the ID away right after the lookup must not leave that
+// title as the one to merge with: its new IDs need not contradict the old one.
+func TestMergeTargetCorrectedRightAfterLookupDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	for _, column := range []bool{false, true} {
+		t.Run("found by column="+strconv.FormatBool(column), func(t *testing.T) {
+			f := newOverlapFixture(t, pool, "overlap")
+			imdb := "tt" + f.right
+			correct := sync.OnceFunc(func() {
+				if _, err := pool.Exec(t.Context(), `UPDATE media_items SET tvdb_id = '', imdb_id = $2, identity_chosen_at = NOW() WHERE content_id = $1`, f.seriesID, imdb); err != nil {
+					t.Error(err)
+				}
+				if err := f.providerIDs.ReplaceByContentID(t.Context(), f.seriesID, map[string]string{"imdb": imdb}); err != nil {
+					t.Error(err)
+				}
+			})
+			if column {
+				f.service.providerIDRepo = nil
+				f.service.itemRepo = &lookupItemRepo{f.service.itemRepo, correct}
+			} else {
+				f.service.providerIDRepo = &lookupProviderIDRepo{f.service.providerIDRepo, correct}
+			}
+			ctx, err := catalog.WithMatchFence(t.Context(), pool, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			owner, err := f.service.findExistingByProviderIDs(ctx, map[string]string{"tvdb": f.wrong}, "series", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if owner != nil {
+				t.Errorf("owner = %s, want none: it was corrected to another show", owner.ContentID)
+			}
+		})
+	}
+}

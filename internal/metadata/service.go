@@ -9806,23 +9806,41 @@ func (s *MetadataService) findProviderIDOwner(
 	imdbID := ids["imdb"]
 	tvdbID := ids["tvdb"]
 	if tmdbID != "" || imdbID != "" || tvdbID != "" {
-		if item, err := s.itemRepo.GetByExternalID(ctx, tmdbID, imdbID, tvdbID, itemType); err == nil {
-			if excludeContentID != "" && item.ContentID == excludeContentID {
-				return nil, contested, nil
+		var item *models.MediaItem
+		_, err := s.findMergeTarget(ctx, func() (string, error) {
+			item = nil
+			if owner, err := s.itemRepo.GetByExternalID(ctx, tmdbID, imdbID, tvdbID, itemType); err == nil && owner.ContentID != excludeContentID {
+				item = owner
+				return owner.ContentID, nil
 			}
-			if err := catalog.NoteMergeTarget(ctx, s.dbPool, item.ContentID); err != nil {
-				return nil, contested, err
-			}
-			if item, err = s.itemRepo.GetByID(ctx, item.ContentID); err != nil {
-				return nil, contested, err
-			}
-			if identityProviderIDsContradict(itemType, ids, itemIdentityProviderIDs(item, nil)) {
-				return nil, contested, nil
-			}
-			return item, contested, nil
+			return "", nil
+		})
+		if err != nil {
+			return nil, contested, err
 		}
+		if item == nil || identityProviderIDsContradict(itemType, ids, itemIdentityProviderIDs(item, nil)) {
+			return nil, contested, nil
+		}
+		return item, contested, nil
 	}
 	return nil, contested, nil
+}
+
+// findMergeTarget returns the title find names, noted for
+// catalog.GuardMergeTx. It looks again after noting it: an Identify that came
+// between the two may have taken the ID find looks for away from that title.
+func (s *MetadataService) findMergeTarget(ctx context.Context, find func() (string, error)) (string, error) {
+	target, err := find()
+	for err == nil && target != "" {
+		if err := catalog.NoteMergeTarget(ctx, s.dbPool, target); err != nil {
+			return "", err
+		}
+		noted := target
+		if target, err = find(); target == noted {
+			break
+		}
+	}
+	return target, err
 }
 
 // findDurableProviderIDOwner returns the first owner of one of ids in the
@@ -9841,7 +9859,9 @@ func (s *MetadataService) findDurableProviderIDOwner(
 	}
 	refused := make(map[string]*models.MediaItem)
 	for _, key := range providerIDLookupKeys(ids) {
-		contentID, err := s.providerIDRepo.FindContentIDByProviderIDs(ctx, map[string]string{key: ids[key]}, itemType, excludeContentID)
+		contentID, err := s.findMergeTarget(ctx, func() (string, error) {
+			return s.providerIDRepo.FindContentIDByProviderIDs(ctx, map[string]string{key: ids[key]}, itemType, excludeContentID)
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -9851,9 +9871,6 @@ func (s *MetadataService) findDurableProviderIDOwner(
 		if owner := refused[contentID]; owner != nil {
 			contested[key] = owner
 			continue
-		}
-		if err := catalog.NoteMergeTarget(ctx, s.dbPool, contentID); err != nil {
-			return nil, err
 		}
 		item, err := s.itemRepo.GetByID(ctx, contentID)
 		if err != nil {
