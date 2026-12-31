@@ -30,6 +30,9 @@ pages. Percent signs and underscores are literal characters.
 | Unmatched items | Title, type, status, library name | Optional `ignored` |
 | Unlinked episode files | Series title, file path, library name | None |
 
+The skipped roots list leaves out a `missing_folder_ids` root once every present file under it
+belongs to a matched item. Its folder name still has no provider ID, but nothing needs doing.
+
 The roots list holds one item per scanned group and is ordered by the group's
 `last_seen_at`, newest first: the last time a scan changed what it records for that
 group. A scan that finds a group unchanged leaves the time alone, except that a full
