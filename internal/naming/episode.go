@@ -175,9 +175,13 @@ func parseEpisodeToken(name string, directories []string, rootRelative, allowNum
 
 // attachedEpisodeToken reads a code written against a word, as in
 // nflx-gormitis01e01-1080p and Show.S01E11German. It is weaker than every other
-// form: it needs a series library or a season folder, whose season it can't
-// contradict.
+// form: it needs a series library or a season folder, and can't contradict the
+// season folder the file is in. It isn't read from an extra's name or from the
+// episode title of a dated name.
 func attachedEpisodeToken(name string, directories []string, rootRelative, allowNumericSeason bool, allowUnseasoned ...bool) (episodeToken, bool) {
+	if !mayHaveAttachedEpisode(name) {
+		return episodeToken{}, false
+	}
 	match := attachedEpisodeRe.FindStringSubmatchIndex(name)
 	if match == nil || !hasSeriesContext(name, directories, rootRelative, allowNumericSeason, allowUnseasoned...) {
 		return episodeToken{}, false
@@ -185,11 +189,25 @@ func attachedEpisodeToken(name string, directories []string, rootRelative, allow
 	if match[2] < 0 {
 		match = []int{match[0], match[1], match[6], match[7], match[8], match[9]}
 	}
+	if _, extra := ParseExtraSuffix(name + ".mkv"); extra || inDatedEpisodeTitle(name, match[2]) {
+		return episodeToken{}, false
+	}
 	season, _ := strconv.Atoi(name[match[2]:match[3]])
-	if folder, ok, _ := folderSeason(name, directories, rootRelative, allowNumericSeason); ok && folder != season {
+	if _, folder, numbered := scanSeasonStructure(directories, name, "", allowNumericSeason, rootRelative); numbered && folder != season {
 		return episodeToken{}, false
 	}
 	return finishEpisodeToken(name, episodeToken{season: season, seasonKnown: true, episode: parseEpisodeNumber(name[match[4]:match[5]]), start: match[2] - 1, end: match[5]}), true
+}
+
+// mayHaveAttachedEpisode reports s, two digits, e and two digits, which every
+// attachedEpisodeRe match contains.
+func mayHaveAttachedEpisode(name string) bool {
+	for i := 0; i+6 <= len(name); i++ {
+		if lowerASCII(name[i]) == 's' && isShortDigits(name[i+1:i+3]) && lowerASCII(name[i+3]) == 'e' && isShortDigits(name[i+4:i+6]) {
+			return true
+		}
+	}
+	return false
 }
 
 // parseSeparatedEpisodeToken is parseEpisodeToken for numbers that stand apart
