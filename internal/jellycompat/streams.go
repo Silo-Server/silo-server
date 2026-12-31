@@ -2682,7 +2682,8 @@ func (h *PlaybackHandler) handlePlaybackReport(w http.ResponseWriter, r *http.Re
 			playSession, ok = nil, false
 		}
 	}
-	if ok && playSession.UpstreamSessionID == "" {
+	// The route lookup above can return a session the report doesn't name.
+	if ok && playSession.UpstreamSessionID == "" && playSession.ID == req.PlaySessionID {
 		playSession, ok = h.streamedPlayForReport(playSession, req, stop)
 	}
 	if !ok || playSession.UpstreamSessionID == "" {

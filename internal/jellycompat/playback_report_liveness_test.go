@@ -280,6 +280,17 @@ func TestReportsUnderAnUnstreamedNegotiationReachTheStreamingPlay(t *testing.T) 
 		}
 	})
 
+	t.Run("a session that no longer exists", func(t *testing.T) {
+		handler, _, report := newHandler(t, device, device, 0)
+		// The route lookup picks either session, in map order.
+		for range 20 {
+			report("replaced", "/Progress")
+		}
+		if play, _ := handler.playbackStore.Get("play-1"); play.ClientPlaySessionID != "" {
+			t.Fatalf("alias = %q, want none", play.ClientPlaySessionID)
+		}
+	})
+
 	t.Run("a newer negotiation linked at the same time", func(t *testing.T) {
 		handler, mgr, report := newHandler(t, device, device, 0)
 		handler.playbackStore = racingAliasStore{handler.playbackStore}
