@@ -349105,6 +349105,9 @@
           "input_path": {
             "type": "string"
           },
+          "profile_81_rpu": {
+            "type": "boolean"
+          },
           "seek_seconds": {
             "format": "double",
             "type": "number"
@@ -350354,6 +350357,9 @@
         "additionalProperties": false,
         "properties": {
           "allow_software": {
+            "type": "boolean"
+          },
+          "profile_81_rpu": {
             "type": "boolean"
           },
           "source": {
