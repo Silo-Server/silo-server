@@ -31,7 +31,7 @@ import type { AdminDeviceSetting, AdminUserSettingEntry } from "@/hooks/queries/
 import { deviceInheritedValue, type InheritedValue } from "@/lib/inheritedSettingValue";
 import { formatRelativeTime } from "@/lib/date";
 import { settingDescription, settingLabel } from "@/lib/settingsText";
-import { alwaysOnNeedsLanguage } from "@/lib/subtitleBehavior";
+import { alwaysOnNeedsLanguage, subtitleLanguageNoteKey } from "@/lib/subtitleBehavior";
 import { useT, type Translate } from "@/i18n";
 import type { PlatformKind } from "./devicePlatformLabels";
 import { getInitial } from "@/lib/text";
@@ -158,7 +158,7 @@ export interface DeviceOverrideRowProps {
    * row's `setting.value` is already that value.
    */
   inherited?: InheritedValue | null;
-  /** Always on with no subtitle language to choose by. */
+  /** Shows that no subtitle language applies. */
   needsLanguage?: boolean;
   onChange: (setting: AdminDeviceSetting, value: string) => void;
   /**
@@ -528,16 +528,15 @@ export function DeviceProfileTabs({
   }, [rows, deviceStaleDays, conflictMap, t]);
 
   // Resolved from every row: the list may show only this device's overrides.
-  const applied = useMemo(() => {
-    const all = active
-      ? buildRenderedRows(active, true, manifestRevision, device, storedSettings)
-      : [];
-    const value = (key: SettingKey) => all.find((row) => row.setting.key === key)?.setting.value;
-    return {
-      language: value(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE),
-      mode: value(SETTING_KEYS.PLAYBACK_SUBTITLE_MODE),
-    };
-  }, [active, device, manifestRevision, storedSettings]);
+  const subtitleLanguage = useMemo(
+    () =>
+      (active
+        ? buildRenderedRows(active, true, manifestRevision, device, storedSettings)
+        : []
+      ).find((row) => row.setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE)?.setting.value,
+    [active, device, manifestRevision, storedSettings],
+  );
+  const noteKey = subtitleLanguageNoteKey(rows.map((row) => row.setting.key));
 
   if (!active) return null;
 
@@ -688,14 +687,11 @@ export function DeviceProfileTabs({
               inherited={inherited}
               anomaly={anomaliesByKey.get(setting.key) ?? null}
               disabled={updatePending || isEditPending(setting)}
-              needsLanguage={
-                setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_MODE &&
-                alwaysOnNeedsLanguage(applied.mode, applied.language)
-              }
+              needsLanguage={setting.key === noteKey && !subtitleLanguage}
               onChange={(target, value) => {
                 if (
                   target.key === SETTING_KEYS.PLAYBACK_SUBTITLE_MODE &&
-                  alwaysOnNeedsLanguage(value, applied.language)
+                  alwaysOnNeedsLanguage(value, subtitleLanguage)
                 ) {
                   setLanguageFor(target);
                 } else {

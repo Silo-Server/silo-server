@@ -129,7 +129,7 @@ it("asks for a language before Always on and saves both in one request", async (
   const both = { subtitle_language: "nl", subtitle_mode: "always" };
   expect(writes().map(([, options]) => options.body)).toEqual([both, both]);
   expect(selected()).toBe("Always on");
-  expect(screen.queryByText(/Without one, no subtitles are shown/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Choose a preferred subtitle language/)).not.toBeInTheDocument();
 });
 
 // The signed-in profile can predate a language chosen in Settings.
@@ -162,7 +162,7 @@ it("shows what the server kept when a save lands but its answer is lost", async 
   await user.keyboard("{Escape}");
   await screen.findByRole("button", { name: "Always on" });
   expect(selected()).toBe("Always on");
-  expect(screen.queryByText(/Without one, no subtitles are shown/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Choose a preferred subtitle language/)).not.toBeInTheDocument();
 });
 
 // The signed-in profile's own language can be out of date.

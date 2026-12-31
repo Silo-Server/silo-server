@@ -93,7 +93,6 @@ export function DeviceSettingGroups({
   // Group titles come from groupDeviceSettings; re-render when the language changes.
   useAppLanguage();
   const language = settings[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE];
-  const mode = settings[SETTING_KEYS.PLAYBACK_SUBTITLE_MODE];
   function change(key: SettingKey, value: unknown) {
     if (
       key === SETTING_KEYS.PLAYBACK_SUBTITLE_MODE &&
@@ -134,9 +133,9 @@ export function DeviceSettingGroups({
               storedOnDevice={storedOnDevice}
               owner={owner}
               needsLanguage={
-                key === SETTING_KEYS.PLAYBACK_SUBTITLE_MODE &&
+                key === SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE &&
                 language !== undefined &&
-                alwaysOnNeedsLanguage(mode?.value, language.value)
+                !language.value
               }
               disabled={disabled}
               onChange={change}
@@ -157,7 +156,7 @@ interface DeviceSettingRowProps {
   effective: EffectiveSetting | undefined;
   storedOnDevice: Partial<Record<SettingKey, unknown>> | undefined;
   owner: DeviceSettingsOwner;
-  /** Always on with no subtitle language to choose by. */
+  /** The subtitle language row while no language applies. */
   needsLanguage: boolean;
   disabled: boolean;
   onChange: (key: SettingKey, value: unknown) => void;
@@ -467,6 +466,7 @@ function DeviceSettingControl({
       <div className="w-full @lg:w-[220px]">
         <LanguageSelect
           aria-label={settingLabel(definition)}
+          aria-describedby={describedBy}
           value={languageValue === "" ? EMPTY_SELECT_VALUE : languageValue}
           options={languageOptions}
           disabled={disabled}
@@ -530,7 +530,6 @@ function DeviceSettingControl({
     >
       <SelectTrigger
         aria-label={settingLabel(definition)}
-        aria-describedby={describedBy}
         className={cn("h-11 w-full text-base sm:h-9 sm:text-sm @lg:w-[220px]")}
       >
         <SelectValue />

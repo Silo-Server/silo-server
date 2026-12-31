@@ -127,7 +127,7 @@ export function ChooseSubtitleLanguageDialog({
   );
 }
 
-/** Shown while Always on is set and no language applies. */
+/** Shown while no preferred subtitle language applies, whatever the behavior. */
 export function ChooseSubtitleLanguageNote({ id }: { id?: string }) {
   const t = useT();
   return (

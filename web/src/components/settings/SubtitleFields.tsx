@@ -131,6 +131,7 @@ export function SettingRow({
 
 export function SubtitleBehaviorFields({
   subtitleLanguage,
+  languageKnown = true,
   savedLanguage = subtitleLanguage,
   subtitleMode,
   showForcedSubtitles,
@@ -140,6 +141,8 @@ export function SubtitleBehaviorFields({
   onChooseAlwaysOn,
 }: {
   subtitleLanguage: string;
+  /** False until the language has been read, when an empty one may not be None. */
+  languageKnown?: boolean;
   /** The language Always on would use where it is saved, when that can differ from the one shown. */
   savedLanguage?: unknown;
   subtitleMode: string;
@@ -167,6 +170,7 @@ export function SubtitleBehaviorFields({
       <SettingRow
         label={t("web.settings.subtitleAppearance.subtitles.languageLabel")}
         description={t("web.settings.subtitleAppearance.subtitles.languageDescription")}
+        note={languageKnown && !subtitleLanguage && <ChooseSubtitleLanguageNote />}
       >
         {({ id, descriptionId }) => (
           <div className="w-full sm:w-[220px]">
@@ -192,9 +196,6 @@ export function SubtitleBehaviorFields({
       <SettingRow
         label={t("web.settings.subtitleAppearance.subtitles.behaviorLabel")}
         description={t("web.settings.subtitleAppearance.subtitles.behaviorDescription")}
-        note={
-          alwaysOnNeedsLanguage(subtitleMode, subtitleLanguage) && <ChooseSubtitleLanguageNote />
-        }
       >
         {({ id, descriptionId }) => (
           <Select

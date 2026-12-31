@@ -27,7 +27,7 @@ import {
 } from "@/lib/settingsDisplay";
 import { SETTING_KEYS } from "@/lib/settingsContract";
 import { settingDescription, settingLabel } from "@/lib/settingsText";
-import { alwaysOnNeedsLanguage } from "@/lib/subtitleBehavior";
+import { alwaysOnNeedsLanguage, subtitleLanguageNoteKey } from "@/lib/subtitleBehavior";
 
 import { formatLastSeen } from "../format";
 import { DetailCard } from "../ui";
@@ -136,7 +136,7 @@ function SettingRow({
 }: {
   entry: AdminUserSettingEntry;
   replaces: string;
-  /** Always on with no subtitle language to choose by. */
+  /** Shows that no subtitle language applies. */
   needsLanguage: boolean;
   busy: boolean;
   onChange: (value: string) => void;
@@ -268,10 +268,19 @@ export function LevelSettings({
   const addLabel = t(ADD_LABEL[level.kind]);
   const replacedFor = (key: string) => replacedValue(level, key, profileEntries, profileAllEntries);
 
-  const subtitleLanguage =
-    level.entries.find((entry) => entry.key === SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE)?.value ??
-    replacedFor(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE).raw;
-  const needsLanguage = (key: string, value: string) =>
+  const languageHere = level.entries.find(
+    (entry) => entry.key === SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE,
+  )?.value;
+  const languageBehind = replacedFor(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE);
+  const subtitleLanguage = languageHere ?? languageBehind.raw;
+  // Not known when a device's own language can apply instead, nor for a series,
+  // which can store a track that plays without a language.
+  const noLanguageApplies =
+    !subtitleLanguage &&
+    level.kind !== "series" &&
+    (languageHere !== undefined || !languageBehind.orVaries);
+  const noteKey = subtitleLanguageNoteKey(level.entries.map((entry) => entry.key));
+  const asksForLanguage = (key: string, value: string) =>
     key === SETTING_KEYS.PLAYBACK_SUBTITLE_MODE && alwaysOnNeedsLanguage(value, subtitleLanguage);
 
   const add = async (keys: string[]) => {
@@ -378,11 +387,10 @@ export function LevelSettings({
               key={`${level.id}:${entry.key}`}
               entry={entry}
               replaces={replacesText(replacedFor(entry.key))}
-              // A series can store a track, which plays without a language.
-              needsLanguage={level.kind !== "series" && needsLanguage(entry.key, entry.value)}
+              needsLanguage={noLanguageApplies && entry.key === noteKey}
               busy={busy}
               onChange={(value) => {
-                if (needsLanguage(entry.key, value)) setLanguageFor(entry);
+                if (asksForLanguage(entry.key, value)) setLanguageFor(entry);
                 else
                   updateSetting.mutate({
                     userId,

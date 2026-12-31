@@ -158,7 +158,6 @@ function PlaybackField({
   value,
   disabled,
   hint,
-  needsLanguage = false,
   onChange,
   children,
 }: {
@@ -166,6 +165,44 @@ function PlaybackField({
   value: string;
   disabled?: boolean;
   hint?: string;
+  onChange: (value: string) => void;
+  children: ReactNode;
+}) {
+  const controlId = useId();
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={controlId} className="text-muted-foreground text-xs font-medium">
+        {label}
+      </Label>
+      <Select value={value} onValueChange={onChange} disabled={disabled}>
+        <SelectTrigger id={controlId} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>{children}</SelectContent>
+      </Select>
+      {hint && <p className="text-muted-foreground text-xs leading-tight">{hint}</p>}
+    </div>
+  );
+}
+
+/** PlaybackField for open language values, with the shared "Other…" entry. */
+function LanguageField({
+  label,
+  value,
+  options,
+  disabled,
+  hint,
+  needsLanguage = false,
+  onChange,
+  children,
+}: {
+  label: string;
+  value: string;
+  options: readonly SettingOption[];
+  disabled?: boolean;
+  hint?: string;
+  /** Shows that no subtitle language applies. */
   needsLanguage?: boolean;
   onChange: (value: string) => void;
   children: ReactNode;
@@ -178,49 +215,9 @@ function PlaybackField({
       <Label htmlFor={controlId} className="text-muted-foreground text-xs font-medium">
         {label}
       </Label>
-      <Select value={value} onValueChange={onChange} disabled={disabled}>
-        <SelectTrigger
-          id={controlId}
-          aria-describedby={needsLanguage ? noteId : undefined}
-          className="w-full"
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>{children}</SelectContent>
-      </Select>
-      {hint && <p className="text-muted-foreground text-xs leading-tight">{hint}</p>}
-      {needsLanguage && <ChooseSubtitleLanguageNote id={noteId} />}
-    </div>
-  );
-}
-
-/** PlaybackField for open language values, with the shared "Other…" entry. */
-function LanguageField({
-  label,
-  value,
-  options,
-  disabled,
-  hint,
-  onChange,
-  children,
-}: {
-  label: string;
-  value: string;
-  options: readonly SettingOption[];
-  disabled?: boolean;
-  hint?: string;
-  onChange: (value: string) => void;
-  children: ReactNode;
-}) {
-  const controlId = useId();
-
-  return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={controlId} className="text-muted-foreground text-xs font-medium">
-        {label}
-      </Label>
       <LanguageSelect
         id={controlId}
+        aria-describedby={needsLanguage ? noteId : undefined}
         value={value}
         options={options}
         disabled={disabled}
@@ -230,6 +227,7 @@ function LanguageField({
         {children}
       </LanguageSelect>
       {hint && <p className="text-muted-foreground text-xs leading-tight">{hint}</p>}
+      {needsLanguage && <ChooseSubtitleLanguageNote id={noteId} />}
     </div>
   );
 }
@@ -313,10 +311,6 @@ function LibraryCard({
       : editorState.subtitleLanguage === NONE_VALUE
         ? null
         : editorState.subtitleLanguage;
-  const appliedMode =
-    editorState.subtitleMode === INHERIT_VALUE
-      ? effective?.[SETTING_KEYS.PLAYBACK_SUBTITLE_MODE]?.value
-      : editorState.subtitleMode;
   const summaryText = buildLibraryPlaybackSummaryFromState(editorState);
   const hasOverride = hasLibraryPlaybackOverride(editorState);
   const audioLanguageOptions = namedLanguageOptionsFor(
@@ -479,6 +473,7 @@ function LibraryCard({
               options={subtitleLanguageOptions}
               disabled={playbackPending}
               hint={getProfileDefaultSubtitleLanguageHint(profileDefaults.subtitleLanguage)}
+              needsLanguage={effective !== undefined && !appliedLanguage}
               onChange={(value) => handlePlaybackChange("subtitleLanguage", value)}
             >
               <SelectItem value={INHERIT_VALUE}>
@@ -496,7 +491,6 @@ function LibraryCard({
               disabled={playbackPending || effectiveLoading || savedLanguage.isLoading}
               hint={getProfileDefaultSubtitleModeHint(profileDefaults.subtitleMode)}
               onChange={(value) => handlePlaybackChange("subtitleMode", value)}
-              needsLanguage={alwaysOnNeedsLanguage(appliedMode, appliedLanguage)}
             >
               <SelectItem value={INHERIT_VALUE}>
                 {buildInheritedSubtitleModeLabel(profileDefaults.subtitleMode)}

@@ -300,6 +300,7 @@ function ProfileSubtitleAppearanceSettings() {
       >
         <SubtitleBehaviorFields
           subtitleLanguage={subtitleLanguage}
+          languageKnown={profileValues !== undefined}
           savedLanguage={savedLanguage.language}
           subtitleMode={subtitleMode}
           showForcedSubtitles={showForcedSubtitles}

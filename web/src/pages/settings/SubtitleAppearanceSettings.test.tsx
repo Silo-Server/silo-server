@@ -134,3 +134,33 @@ it("asks when only this browser has a subtitle language", async () => {
     await screen.findByRole("dialog", { name: "Choose a subtitle language" }),
   ).toBeInTheDocument();
 });
+
+// An empty value while loading, or after a failed read, may hide a language.
+it("says no language applies in any mode, but only once that is known", async () => {
+  let answer: ((value: unknown) => void) | undefined;
+  v2Mock.mockImplementation((operation: string, options?: { query: { keys: SettingKey[] } }) =>
+    operation === "GET /api/v2/settings/values/effective"
+      ? new Promise((resolve) => {
+          answer = () =>
+            resolve({
+              revision: 1,
+              items: options!.query.keys.map((key) => ({
+                key,
+                value: SETTING_DEFINITIONS[key].defaultValue,
+                source: "default",
+                definition_revision: 1,
+              })),
+            });
+        })
+      : Promise.resolve({ items: [] }),
+  );
+  const { wrapper } = createHarness();
+  render(<SubtitleAppearanceSettings />, { wrapper });
+  const note = /Choose a preferred subtitle language/;
+  const language = await screen.findByLabelText("Subtitle language", {}, { timeout: 10_000 });
+  await waitFor(() => expect(answer).toBeDefined());
+  expect(screen.queryByText(note)).not.toBeInTheDocument();
+  answer!(undefined);
+  // The behavior is Auto here, and the note belongs to the language control.
+  await waitFor(() => expect(language).toHaveAccessibleDescription(note));
+});
