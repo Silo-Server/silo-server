@@ -7,6 +7,7 @@ import (
 	"hash/fnv"
 	"path/filepath"
 	"strings"
+	"unicode"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
 )
@@ -92,22 +93,68 @@ func InferGroupIdentity(filePath string, libraryType string, assignment RootAssi
 	return group
 }
 
-// startsWithReleaseGroup reports whether fileTitle is the folder's title behind
-// the group tag that scene file names start with (classicalhd-air.2023.1080p).
-// The word before the dash can also belong to the title: Man (2002)/
-// Spider-Man.2002 is a different movie. So the folder has to name the same
-// group, or the title has several words and the file is in lower case, as those
-// scene names are. A season pack that a mixed library reads as a movie keeps its
-// warning.
+// startsWithReleaseGroup reports whether fileTitle starts with the tag of the
+// group that released the folder, as scene file names do (classicalhd-air.2023,
+// uni-slateharbour.2016). The word before the dash can also belong to the title:
+// Man (2002)/Spider-Man.2002 is a different movie. So one of these has to hold:
+//   - The folder name ends in that group, or in the name a lower-case tag
+//     shortens (sav for SAVASTANOS). The file is then the folder's own release,
+//     however short its title is (odeon-tsh for The Slate Harbour).
+//   - The rest is the folder's title of several words, in lower case and maybe
+//     joined together.
+//
+// A season pack that a mixed library reads as a movie keeps its warning.
 func startsWithReleaseGroup(fileTitle, folderTitle, folderName string) bool {
-	prefix, rest, found := strings.Cut(fileTitle, "-")
-	title := normalizeInferComparable(folderTitle)
-	if !found || prefix == "" || strings.Contains(prefix, " ") || normalizeInferComparable(rest) != title ||
-		seasonDirectoryTokenRe.MatchString(folderName) {
+	tag, rest, found := strings.Cut(fileTitle, "-")
+	if !found || tag == "" || strings.Contains(tag, " ") || seasonDirectoryTokenRe.MatchString(folderName) {
 		return false
 	}
-	return strings.EqualFold(folderName[strings.LastIndexByte(folderName, '-')+1:], prefix) ||
-		(strings.Contains(title, " ") && strings.ToLower(fileTitle) == fileTitle)
+	group := folderReleaseGroup(folderName)
+	if strings.EqualFold(group, tag) {
+		return true
+	}
+	if strings.ToLower(fileTitle) != fileTitle {
+		return false
+	}
+	return shortensGroup(tag, strings.ToLower(group)) ||
+		(strings.Contains(strings.TrimSpace(folderTitle), " ") && joinedTitle(rest) == joinedTitle(folderTitle))
+}
+
+// joinedTitle is title in lower case without anything between its letters and
+// digits.
+func joinedTitle(title string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, title)
+}
+
+// folderReleaseGroup returns the group after the last dash of a release folder's
+// name, or nothing when that text isn't one word, as in Spider-Man (2002).
+func folderReleaseGroup(folderName string) string {
+	dash := strings.LastIndexByte(folderName, '-')
+	if dash < 0 || strings.ContainsAny(folderName[dash+1:], " .()[]{}") {
+		return ""
+	}
+	return folderName[dash+1:]
+}
+
+// shortensGroup reports whether tag keeps the first letter of group and some of
+// the others in order: uni and universum, spy and spicy.
+func shortensGroup(tag, group string) bool {
+	if len(tag) < 2 || group == "" || tag[0] != group[0] {
+		return false
+	}
+	for _, letter := range []byte(tag) {
+		at := strings.IndexByte(group, letter)
+		if at < 0 {
+			return false
+		}
+		group = group[at+1:]
+	}
+	return true
 }
 
 // The evidence structs list their fields in the order PostgreSQL stores jsonb
