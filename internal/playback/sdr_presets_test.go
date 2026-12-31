@@ -447,6 +447,14 @@ func TestSDRPresetsVideoToolbox(t *testing.T) {
 			[]string{"-pix_fmt yuv420p", "-noautorotate"},
 		)
 
+		// An open GOP loses a picture at every HEVC segment boundary.
+		hevc := base
+		hevc.TargetCodecVideo = "hevc"
+		assertTokens(t, strings.Join(buildFFmpegArgs(hevc), " "),
+			[]string{"-c:v hevc_videotoolbox -profile:v main -flags +cgop -b:v 2000k -vbr 1", "-bf 2"},
+			nil,
+		)
+
 		// 8-bit progressive 1:1 with no target height omits -vf completely.
 		oneToOne := base
 		oneToOne.TargetResolution = ""
