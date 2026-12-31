@@ -186,6 +186,13 @@ it.each([
   { name: "Auto here, Off for the profile", library: "auto", profile: "off", isUsable: true },
   { name: "Off here, Auto for the profile", library: "off", profile: "auto", isUsable: false },
   { name: "not known", library: undefined, profile: undefined, isUsable: true },
+  {
+    name: "known only for the profile",
+    library: undefined,
+    profile: "off",
+    isLibraryUnread: true,
+    isUsable: true,
+  },
 ])("enables a library's subtitle languages by its behavior: $name", async (tc) => {
   v2Mock.mockImplementation(
     (operation: string, options?: { query?: { keys?: string[]; library_ids?: string[] } }) => {
@@ -204,7 +211,7 @@ it.each([
       const items = [
         item(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE, "nl"),
         item(SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE, null),
-        ...(mode
+        ...(mode && !(forLibrary && tc.isLibraryUnread)
           ? [
               item(
                 SETTING_KEYS.PLAYBACK_SUBTITLE_MODE,
@@ -234,4 +241,59 @@ it.each([
   }
   expect(screen.getByLabelText("Subtitle behavior")).toBeEnabled();
   expect(screen.getByLabelText("Forced subtitles")).toBeEnabled();
+});
+
+it("offers the profile's value beside a library's own, and keeps them apart when typing", async () => {
+  const mode = SETTING_KEYS.PLAYBACK_SUBTITLE_MODE;
+  v2Mock.mockImplementation(
+    (operation: string, options?: { query?: { keys?: string[]; library_ids?: string[] } }) => {
+      if (operation === "GET /api/v2/settings/contract/capabilities") {
+        return Promise.resolve(CAPABILITIES);
+      }
+      if (operation !== "GET /api/v2/settings/values/effective") return Promise.resolve(undefined);
+      const own = options?.query?.library_ids?.length
+        ? { value: "off", source: "profile_library" }
+        : { value: "auto", source: "profile" };
+      const inherited = { value: null, source: "default" };
+      const items = (options?.query?.keys ?? [])
+        .filter((key) => key !== SETTING_KEYS.PLAYBACK_SHOW_FORCED_SUBTITLES)
+        .map((key) => ({ key, definition_revision: 1, ...(key === mode ? own : inherited) }));
+      return Promise.resolve({ revision: 1, items });
+    },
+  );
+  // jsdom has none, and an open list needs it.
+  Element.prototype.scrollIntoView = vi.fn();
+  const { wrapper } = createHarness();
+  render(<LibrarySettings />, { wrapper });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Edit playback overrides" }));
+  await screen.findByLabelText("Fallback subtitle language");
+  const controls = screen.getAllByRole("combobox");
+  expect(controls.map((control) => (control as HTMLButtonElement).labels[0]?.textContent)).toEqual([
+    "Spoken language",
+    "Subtitle behavior",
+    "Subtitle language",
+    "Fallback subtitle language",
+    "Forced subtitles",
+  ]);
+  const behavior = controls[1]!;
+  expect(behavior).toHaveTextContent(/^Off$/);
+
+  fireEvent.keyDown(behavior, { key: "Enter" });
+  expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
+    "Auto Profile default",
+    "Auto",
+    "Always on",
+    "Off",
+  ]);
+  fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+
+  fireEvent.keyDown(behavior, { key: "a" });
+  await waitFor(() =>
+    expect(v2Mock).toHaveBeenCalledWith(
+      "PUT /api/v2/settings/values/{key}",
+      expect.objectContaining({ body: expect.objectContaining({ value: "auto" }) }),
+    ),
+  );
 });

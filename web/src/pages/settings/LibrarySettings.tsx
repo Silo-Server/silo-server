@@ -160,7 +160,7 @@ function PlaybackField({
   const controlId = useId();
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-1.5">
       <Label htmlFor={controlId} className="text-muted-foreground text-xs font-medium">
         {label}
       </Label>
@@ -207,7 +207,7 @@ function LanguageField({
   const controlId = useId();
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-1.5">
       <Label htmlFor={controlId} className="text-muted-foreground text-xs font-medium">
         {label}
       </Label>
@@ -318,14 +318,18 @@ function LibraryCard({
       : profileDefaults?.[key]?.value;
   };
   const inheritItem = (key: SettingKey) => (
-    <SelectItem value={INHERIT_VALUE}>
+    // Typing a letter finds this by its own name. By its value, "a" would clear
+    // an override instead of choosing Auto.
+    <SelectItem value={INHERIT_VALUE} textValue={t("web.settings.library.profileDefault")}>
       <InheritedChoice value={inheritedValueLabel(key, inheritedValue(key))} />
     </SelectItem>
   );
   const subtitlesInEffect = {
     mode:
       editorState.subtitleMode === INHERIT_VALUE
-        ? inheritedValue(SETTING_KEYS.PLAYBACK_SUBTITLE_MODE)
+        ? // Without the library's own answer, it may have a behavior of its own.
+          effective?.[SETTING_KEYS.PLAYBACK_SUBTITLE_MODE] &&
+          inheritedValue(SETTING_KEYS.PLAYBACK_SUBTITLE_MODE)
         : editorState.subtitleMode,
     language:
       editorState.subtitleLanguage === INHERIT_VALUE

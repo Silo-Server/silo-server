@@ -453,7 +453,7 @@ function buildRenderedRows(
       };
     });
 
-  // Render in canonical manifest order so the layout is stable as overrides
+  // Render in manifest order, subtitle settings in their shared order, so the layout is stable as overrides
   // are added or removed (rather than "overrides bubble to top, defaults
   // sink").  Stable order > recency for an admin browsing fields.
   const order = new Map<string, number>(ALL_DEVICE_SETTING_KEYS.map((key, idx) => [key, idx]));
