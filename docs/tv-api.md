@@ -2425,8 +2425,9 @@ Read `GET /api/v2/admin/tv/collection-order` for the complete ordered
 order with `PUT` and `If-Match`. The write is atomic. A changed membership
 or order returns 412, a missing validator returns 428, and a list that is
 not a permutation returns 422. The response gives the saved order and tag.
-Changed sort positions advance the affected collections’ revisions and
-trigger `tv.collections_changed`. The channels inside each collection keep
+Changed sort positions advance the affected collections’ revisions. A
+profile is sent `tv.collections_changed` when the order of the collections
+it sees changes. The channels inside each collection keep
 their order. New collections with the default sort order append.
 
 ### Live access
