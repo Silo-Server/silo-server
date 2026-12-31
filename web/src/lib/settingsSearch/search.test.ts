@@ -76,6 +76,11 @@ describe("settings search", () => {
     expect(find("group flicks together", "admin")[0]).toBe("/admin/collections");
   });
 
+  it("distinguishes a server journal from logging in", () => {
+    expect(find("journal", "admin")[0]).toBe("/admin/logs");
+    expect(find("log in", "admin")[0]).toBe("/admin/settings/sign-in");
+  });
+
   it("shows nothing for nonsense", () => {
     expect(find("xqzv", "admin")).toEqual([]);
   });

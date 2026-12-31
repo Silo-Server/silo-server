@@ -38,7 +38,7 @@ gpu graphicscard videocard nvidia amd intel nvenc quicksync qsv vaapi
 cpu processor
 transcode convert encode reencode
 password passcode passphrase
-login signin logon log
+login signin logon
 logout signout
 signup register registration
 invite invitation

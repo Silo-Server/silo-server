@@ -231,6 +231,24 @@ describe("revealSetting", () => {
     expect(scrolledTo).not.toHaveBeenCalled();
   });
 
+  it("retains a fallback inside Advanced when the deadline expires", async () => {
+    vi.useFakeTimers();
+    const { container } = render(
+      <>
+        <AdvancedSection id="workers">{row("Placement")}</AdvancedSection>
+        <Skeleton />
+      </>,
+    );
+    act(() => {
+      revealSetting(container, ["Missing", "Placement"]);
+    });
+    await act(() => vi.advanceTimersByTimeAsync(8100));
+    expect(screen.getByLabelText("Placement")).toBeVisible();
+    expect(document.activeElement).toBe(
+      screen.getByLabelText("Placement").closest("[data-setting-row]"),
+    );
+  });
+
   it("goes to the heading when a page never finishes loading", () => {
     vi.useFakeTimers();
     const { container } = render(
