@@ -532,8 +532,19 @@ func (a attemptRun) readSheets(req Request, times []float64, plan listPlan, onDi
 		assembler.plan = plan
 		assembler.onDisorder = onDisorder
 	}
-	if failure := a.exec(req, args, stdinBytes, assembler, append(logHandlers, assembler.line)...); failure != nil {
-		return Result{}, failure
+	readers := a.sheetReaders(req, plan)
+	if readers < 2 || !a.readSplit(req, assembler, readers) {
+		if err := a.attemptCtx.Err(); err != nil {
+			// The split ran out of time or was abandoned (keyframeSheets).
+			reason := ReasonTimeout
+			if a.ctx.Err() != nil {
+				reason, err = ReasonCanceled, a.ctx.Err()
+			}
+			return Result{}, &AttemptError{Decoder: a.decoder, Reason: reason, Err: err}
+		}
+		if failure := a.exec(req, args, stdinBytes, assembler, append(logHandlers, assembler.line)...); failure != nil {
+			return Result{}, failure
+		}
 	}
 	if packetTimingPath != "" {
 		if err := assembler.readPacketTiming(packetTimingPath); err != nil {
