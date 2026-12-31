@@ -66,7 +66,8 @@ import {
 
 export default function PlaybackSettings() {
   const t = useT();
-  const supportsTrickplay = useLibraryCapabilities().data?.trickplay === true;
+  const libraryCapabilities = useLibraryCapabilities();
+  const supportsTrickplay = libraryCapabilities.data?.trickplay === true;
   const keys = useMemo(
     () =>
       supportsTrickplay
@@ -242,7 +243,7 @@ export default function PlaybackSettings() {
   if (form.isLoading) return <div>{t("web.admin.settings.playback.loading")}</div>;
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col" aria-busy={libraryCapabilities.isPending}>
       <SettingsPageHeader title={t("web.admin.settings.playback.title")} />
 
       <div className="flex-1 space-y-5">

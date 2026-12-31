@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/sheet";
 import { AdminNavTopicsProvider } from "@/hooks/useAdminNavTopics";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
+import { useRevealSetting } from "@/hooks/useRevealSetting";
 import { useAdminMessages, useT } from "@/i18n";
 import { useAdminPluginInstallations } from "@/hooks/queries/admin/plugins";
 import { usePolicyCapability } from "@/hooks/queries/admin/policy";
@@ -77,6 +78,7 @@ function AdminLayoutContent() {
   const mobileTitle = isTv ? t("web.tv.title") : resolveAdminHeaderTitle(location.pathname);
 
   useDocumentTitle(documentTitle);
+  useRevealSetting();
 
   // Publish this shell on the document root, as Layout does with
   // `data-app-shell`. Out-of-tree chrome (the audiobook MiniBar, which stays
