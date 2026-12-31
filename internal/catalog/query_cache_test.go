@@ -33,7 +33,20 @@ func TestQueryCacheIdleExpiryClearsAndShrinks(t *testing.T) {
 			t.Fatalf("get k2: %v", err)
 		}
 
-		time.Sleep(60 * time.Millisecond) //nolint:forbidigo // synctest fake clock.
+		// At 32ms (after k1's 25ms TTL, before k2's 40ms TTL), only k1 should
+		// have been swept and the timer must stay armed for k2.
+		time.Sleep(17 * time.Millisecond) //nolint:forbidigo // synctest fake clock.
+		synctest.Wait()
+		c.mu.Lock()
+		_, hasK1 := c.entries["k1"]
+		_, hasK2 := c.entries["k2"]
+		partialOK := !hasK1 && hasK2 && c.used == 1 && c.expiry != nil
+		c.mu.Unlock()
+		if !partialOK {
+			t.Fatalf("first sweep did not preserve k2 only (hasK1=%v hasK2=%v)", hasK1, hasK2)
+		}
+
+		time.Sleep(20 * time.Millisecond) //nolint:forbidigo // synctest fake clock.
 		synctest.Wait()
 		c.mu.Lock()
 		cleared := len(c.entries) == 0 && c.used == 0 && c.expiry == nil

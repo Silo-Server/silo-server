@@ -589,13 +589,25 @@ func TestLineupCacheDropsAfterIdle(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		// Touching the cache before idleAfter postpones expiry.
+		// Touching the cache at 15ms postpones expiry from 30ms to 45ms.
 		time.Sleep(15 * time.Millisecond) //nolint:forbidigo // synctest fake clock.
 		if _, err := c.get(t.Context(), "v1", func() (lineup, error) { t.Error("unexpected rebuild before idle"); return lineup{}, nil }); err != nil {
 			t.Fatal(err)
 		}
 
-		time.Sleep(40 * time.Millisecond) //nolint:forbidigo // synctest fake clock.
+		// At 35ms (past the initial 30ms deadline, before the extended 45ms
+		// deadline), inspect under mu without calling get so the deadline is
+		// not extended again.
+		time.Sleep(20 * time.Millisecond) //nolint:forbidigo // synctest fake clock.
+		synctest.Wait()
+		c.mu.Lock()
+		stillWarm := c.shared != nil && len(c.entries) == 1 && c.idleTimer != nil
+		c.mu.Unlock()
+		if !stillWarm {
+			t.Fatal("lineup cache did not postpone idle expiry after lookup")
+		}
+
+		time.Sleep(20 * time.Millisecond) //nolint:forbidigo // synctest fake clock.
 		synctest.Wait()
 		c.mu.Lock()
 		empty := c.shared == nil && len(c.entries) == 0 && c.bytes == 0 && c.baseBytes == 0 && c.idleTimer == nil
