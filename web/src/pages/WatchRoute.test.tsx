@@ -261,7 +261,9 @@ describe("buildWatchPageProps", () => {
       audio_tracks: [{ language: "ko", codec: "aac", channels: 2, default: true }],
       subtitle_tracks: [
         { index: 2, language: "ko", codec: "subrip" },
-        { index: 3, language: "en", codec: "subrip" },
+        { index: 3, language: "en", codec: "subrip", title: "Plain" },
+        // Listed first on the item page, but playback starts the one above.
+        { index: 4, language: "en", codec: "ass", title: "A styled", default: true },
       ],
     } as FileVersion;
     const item = makeWatchDetail({
@@ -279,7 +281,7 @@ describe("buildWatchPageProps", () => {
       audioLanguage: "ko",
     });
 
-    expect(shown?.language).toBe("en");
+    expect(shown?.selection.track_index).toBe(3);
     expect(props.fallbackSubtitleLanguage).toBe("en");
     expect(props.initialSubtitleTrackIndexByFileId).toEqual({ 7: 1 });
   });

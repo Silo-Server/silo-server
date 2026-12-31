@@ -240,8 +240,8 @@ flagged. An unset subtitle language matches any language.
 When the viewer has a [fallback subtitle language](settings-api.md#fallback-subtitle-language),
 Silo settles on one language first and then applies the rules above to it. It tries the preferred
 language, then its other regional variants (`pt-PT` for `pt-BR`), then the fallback language.
-Tracks Silo can't deliver don't count, and a full fallback track replaces a preferred language
-that has only forced tracks. In `Smart`:
+Preferred tracks Silo can't deliver don't hold back the fallback, and a full fallback track
+replaces a preferred language that has only forced tracks. In `Smart`:
 
 - Audio in the fallback language gets full subtitles only in the preferred language.
 - Audio in the preferred language follows Jellyfin's rule, where `pt-BR` matches only that exact tag.

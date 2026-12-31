@@ -36,7 +36,10 @@ function deferred() {
 // The page reads the fallback only once the server's capabilities are known, so
 // a reset can land before that read answers. It must clear the fallback anyway,
 // and an answer from before the reset must not bring it back.
-it("resets a library whose fallback language is still loading", async () => {
+it.each([
+  ["confirmed", false],
+  ["applied, but its answer is lost", true],
+])("resets a library whose fallback language is still loading (%s)", async (_, isAnswerLost) => {
   const fallback = SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE;
   const capabilities = deferred();
   const staleFallback = deferred();
@@ -52,7 +55,7 @@ it("resets a library whose fallback language is still loading", async () => {
     if (operation === "GET /api/v2/settings/contract/capabilities") return capabilities.promise;
     if (operation === "DELETE /api/v2/library-playback-prefs/{library_id}") {
       isReset = true;
-      return Promise.resolve(undefined);
+      return isAnswerLost ? Promise.reject(new TypeError("network")) : Promise.resolve(undefined);
     }
     if (operation !== "GET /api/v2/settings/values/effective") return Promise.resolve(undefined);
     const keys = options?.query?.keys ?? [];
