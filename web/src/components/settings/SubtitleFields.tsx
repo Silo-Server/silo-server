@@ -18,7 +18,7 @@ import {
 import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { useT } from "@/i18n";
 import { optionsFor } from "@/lib/settingsDisplay";
-import { settingLabel, settingUnsetLabel } from "@/lib/settingsText";
+import { settingDescription, settingLabel, settingUnsetLabel } from "@/lib/settingsText";
 import { alwaysOnNeedsLanguage, lacksSubtitleLanguage } from "@/lib/subtitleBehavior";
 import {
   BACKGROUND_STYLE_OPTIONS,
@@ -30,6 +30,7 @@ import {
   POSITION_OPTIONS,
 } from "@/lib/subtitleAppearance";
 import type { SubtitleAppearance } from "@/lib/subtitleAppearance";
+import { isSubtitleSettingUnused } from "@/lib/subtitleSettings";
 
 interface ColorPaletteProps {
   colors: { hex: string; label: string }[];
@@ -133,6 +134,7 @@ export function SubtitleBehaviorFields({
   subtitleLanguage,
   languageKnown = true,
   savedLanguage = subtitleLanguage,
+  fallbackLanguage,
   subtitleMode,
   showForcedSubtitles,
   suggestedLanguages,
@@ -145,6 +147,8 @@ export function SubtitleBehaviorFields({
   languageKnown?: boolean;
   /** The language Always on would use where it is saved, when that can differ from the one shown. */
   savedLanguage?: unknown;
+  /** "" for none; undefined hides the row, for a server without the setting. */
+  fallbackLanguage?: string;
   subtitleMode: string;
   showForcedSubtitles: boolean;
   suggestedLanguages?: readonly string[];
@@ -160,42 +164,16 @@ export function SubtitleBehaviorFields({
     subtitleLanguage,
     suggestedLanguages,
   );
+  const fallbackDefinition = SETTING_DEFINITIONS[SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE];
+  const noFallbackLanguage = settingUnsetLabel(fallbackDefinition);
   const subtitleModes = optionsFor(SETTING_DEFINITIONS[SETTING_KEYS.PLAYBACK_SUBTITLE_MODE]);
   const noSubtitleLanguage = settingUnsetLabel(
     SETTING_DEFINITIONS[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE],
   );
+  const isUnused = (key: SettingKey) =>
+    isSubtitleSettingUnused(key, { mode: subtitleMode, language: subtitleLanguage });
   return (
     <>
-      {" "}
-      <SettingRow
-        label={t("web.settings.subtitleAppearance.subtitles.languageLabel")}
-        description={t("web.settings.subtitleAppearance.subtitles.languageDescription")}
-        note={
-          languageKnown &&
-          lacksSubtitleLanguage(subtitleMode, subtitleLanguage) && <ChooseSubtitleLanguageNote />
-        }
-      >
-        {({ id, descriptionId }) => (
-          <div className="w-full sm:w-[220px]">
-            <LanguageSelect
-              id={id}
-              aria-describedby={descriptionId}
-              value={subtitleLanguage || "none"}
-              options={subtitleLanguageOptions}
-              disabled={disabled}
-              placeholder={noSubtitleLanguage}
-              className="w-full"
-              onValueChange={(value) =>
-                // The contract spells "no preference" as null, not the empty
-                // string the legacy profile column used.
-                onChange(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE, value === "none" ? null : value)
-              }
-            >
-              <SelectItem value="none">{noSubtitleLanguage}</SelectItem>
-            </LanguageSelect>
-          </div>
-        )}
-      </SettingRow>
       <SettingRow
         label={t("web.settings.subtitleAppearance.subtitles.behaviorLabel")}
         description={t("web.settings.subtitleAppearance.subtitles.behaviorDescription")}
@@ -232,6 +210,67 @@ export function SubtitleBehaviorFields({
         onChoose={onChooseAlwaysOn}
         onClose={() => setChoosingLanguage(false)}
       />
+      <SettingRow
+        label={t("web.settings.subtitleAppearance.subtitles.languageLabel")}
+        description={t("web.settings.subtitleAppearance.subtitles.languageDescription")}
+        note={
+          languageKnown &&
+          lacksSubtitleLanguage(subtitleMode, subtitleLanguage) && <ChooseSubtitleLanguageNote />
+        }
+      >
+        {({ id, descriptionId }) => (
+          <div className="w-full sm:w-[220px]">
+            <LanguageSelect
+              id={id}
+              aria-describedby={descriptionId}
+              value={subtitleLanguage || "none"}
+              options={subtitleLanguageOptions}
+              disabled={disabled || isUnused(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE)}
+              placeholder={noSubtitleLanguage}
+              className="w-full"
+              onValueChange={(value) =>
+                // The contract spells "no preference" as null, not the empty
+                // string the legacy profile column used.
+                onChange(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE, value === "none" ? null : value)
+              }
+            >
+              <SelectItem value="none">{noSubtitleLanguage}</SelectItem>
+            </LanguageSelect>
+          </div>
+        )}
+      </SettingRow>
+      {fallbackLanguage !== undefined && (
+        <SettingRow
+          label={settingLabel(fallbackDefinition)}
+          description={settingDescription(fallbackDefinition)}
+        >
+          {({ id, descriptionId }) => (
+            <div className="w-full sm:w-[220px]">
+              <LanguageSelect
+                id={id}
+                aria-describedby={descriptionId}
+                value={fallbackLanguage || "none"}
+                options={namedLanguageOptionsFor(
+                  SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE,
+                  fallbackLanguage,
+                  suggestedLanguages,
+                )}
+                disabled={disabled || isUnused(SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE)}
+                placeholder={noFallbackLanguage}
+                className="w-full"
+                onValueChange={(value) =>
+                  onChange(
+                    SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE,
+                    value === "none" ? null : value,
+                  )
+                }
+              >
+                <SelectItem value="none">{noFallbackLanguage}</SelectItem>
+              </LanguageSelect>
+            </div>
+          )}
+        </SettingRow>
+      )}
       <SettingRow
         label={settingLabel(SETTING_DEFINITIONS[SETTING_KEYS.PLAYBACK_SHOW_FORCED_SUBTITLES])}
         description={t("web.settings.subtitleAppearance.subtitles.forcedDescription")}

@@ -236,6 +236,25 @@ only to break ties, preferring embedded tracks over external and downloaded
 files. A file's default-flagged track therefore beats an external file in
 `Default` mode, and an external file is still chosen when nothing embedded is
 flagged. An unset subtitle language matches any language.
+
+When the viewer has a [fallback subtitle language](settings-api.md#fallback-subtitle-language),
+Silo settles on one language first and then applies the rules above to it. It tries the preferred
+language, then its other regional variants (`pt-PT` for `pt-BR`), then the fallback language.
+Preferred tracks Silo can't deliver don't hold back the fallback. When the preferred language has
+only forced tracks, a full fallback track replaces them. In `Default`, only an external or
+default-flagged one does. In `Smart`:
+
+- Audio in the fallback language gets full subtitles only in the preferred language. If that has
+  only forced tracks, the forced one stays.
+- Audio in the preferred language follows Jellyfin's rule, where `pt-BR` matches only that exact tag.
+- When Silo settles on a language other than the stored preference, a track remembered for the
+  series wins over these rules if the file has an exact match. It doesn't if Silo can't deliver that
+  track, or if it's forced and the viewer hides forced subtitles. Otherwise only `Always` applies
+  remembered tracks.
+
+Without a fallback, a regional preference such as `pt-BR` matches only that exact tag. Jellyfin's
+user configuration has no field for the fallback, so viewers set it in Silo.
+
 In `Always` mode, Silo's per-series remembered subtitle track is applied first,
 as on item details. An explicit `SubtitleStreamIndex` in the request still wins.
 

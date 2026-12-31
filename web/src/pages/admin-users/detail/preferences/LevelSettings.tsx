@@ -37,6 +37,7 @@ import {
   categoryTitle,
   identityOf,
   levelPlace,
+  isUnusedSubtitleSetting,
   levelLacksSubtitleLanguage,
   replacedValue,
   replacesText,
@@ -130,6 +131,7 @@ function SettingRow({
   entry,
   replaces,
   needsLanguage,
+  unused,
   busy,
   onChange,
   onEditJson,
@@ -139,6 +141,8 @@ function SettingRow({
   replaces: string;
   /** Shows that no subtitle language applies. */
   needsLanguage: boolean;
+  /** Grays out the control but not Remove. */
+  unused: boolean;
   busy: boolean;
   onChange: (value: string) => void;
   onEditJson: () => void;
@@ -207,7 +211,7 @@ function SettingRow({
           <RegistrySettingControl
             definition={definition}
             value={entry.value}
-            disabled={busy}
+            disabled={busy || unused}
             aria-describedby={needsLanguage ? noteId : undefined}
             onChange={onChange}
           />
@@ -382,6 +386,7 @@ export function LevelSettings({
               entry={entry}
               replaces={replacesText(replacedFor(entry.key))}
               needsLanguage={needsLanguage && entry.key === noteKey}
+              unused={isUnusedSubtitleSetting(entry.key, level, profileEntries, profileAllEntries)}
               busy={busy}
               onChange={(value) => {
                 if (asksForLanguage(entry.key, value)) setLanguageFor(entry);

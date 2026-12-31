@@ -367,6 +367,7 @@ interface VideoPlayerProps {
   /** A seek the player made inside the stream it has, without a replan. */
   onSeek?: (positionSeconds: number) => void;
   preferredSubtitleLanguage?: string | null;
+  fallbackSubtitleLanguage?: string | null;
   preferredSubtitleTrackSignature?: PlayerSubtitleTrackSignature | null;
   subtitleMode?: SubtitleMode;
   showForcedSubtitles?: boolean;
@@ -644,6 +645,7 @@ export function VideoPlayer({
   onReanchorSeek,
   onSeek,
   preferredSubtitleLanguage,
+  fallbackSubtitleLanguage,
   preferredSubtitleTrackSignature,
   subtitleMode,
   showForcedSubtitles,
@@ -4861,6 +4863,7 @@ export function VideoPlayer({
       mode: effectiveMode,
       tracks: candidateTracks,
       preferredLanguage: preferredSubtitleLanguage ?? null,
+      fallbackLanguage: fallbackSubtitleLanguage,
       preferredTrackSignature: preferredSubtitleTrackSignature ?? null,
       // The track this session's plan started, not one a previous file's
       // session left behind.
@@ -4879,6 +4882,7 @@ export function VideoPlayer({
   }, [
     activeSubtitleIndex,
     preferredSubtitleLanguage,
+    fallbackSubtitleLanguage,
     preferredSubtitleTrackSignature,
     effectiveSubtitleTracks,
     subtitleMode,

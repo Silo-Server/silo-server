@@ -30,6 +30,7 @@ import {
   useProfileDefaultWriter,
   useSubtitleLanguageBeyondDevice,
 } from "@/hooks/queries/profileDefaults";
+import { useWithFallbackSubtitleLanguage } from "@/hooks/useFallbackSubtitleLanguage";
 import { useOptionalAuth } from "@/hooks/useAuth";
 import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { useT } from "@/i18n";
@@ -87,10 +88,11 @@ function ProfileSubtitleAppearanceSettings() {
   const saving = pending || isSaving || brightnessSetting.isSaving;
   const subtitleSync = useSubtitleSyncSetting();
   const {
-    data: profileValues,
+    data: loadedValues,
     isLoading: profileValuesLoading,
     isSuccess: profileValuesKnown,
   } = useEffectiveSettings({ keys: PROFILE_KEYS });
+  const profileValues = useWithFallbackSubtitleLanguage(loadedValues);
   const savedLanguage = useSubtitleLanguageBeyondDevice(
     profileValuesKnown ? profileValues : undefined,
   );
@@ -127,6 +129,11 @@ function ProfileSubtitleAppearanceSettings() {
       | string
       | null
       | undefined) ?? "";
+  // Absent until the server is known to have the setting, which hides its row.
+  const fallbackSetting = profileValues?.[SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE];
+  const fallbackLanguage = fallbackSetting
+    ? ((fallbackSetting.value as string | null) ?? "")
+    : undefined;
   const subtitleMode =
     (profileValues?.[SETTING_KEYS.PLAYBACK_SUBTITLE_MODE]?.value as string | undefined) ?? "auto";
   const originalLanguageLabel = settingUnsetLabel(
@@ -306,6 +313,7 @@ function ProfileSubtitleAppearanceSettings() {
           subtitleLanguage={subtitleLanguage}
           languageKnown={profileValuesKnown}
           savedLanguage={savedLanguage.language}
+          fallbackLanguage={fallbackLanguage}
           subtitleMode={subtitleMode}
           showForcedSubtitles={showForcedSubtitles}
           suggestedLanguages={

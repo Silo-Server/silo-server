@@ -394,55 +394,56 @@ type PlaybackVariantPart struct {
 type CatalogItemDetail struct {
 	Themes *ThemeSongSet `json:"themes,omitempty"`
 	CatalogItem
-	EpisodeOrder                    *SeriesEpisodeOrder                  `json:"episode_order,omitempty" doc:"The episode order an admin chose for this series; absent while it follows its library"`
-	PlaySeasonNumber                *int                                 `json:"play_season_number,omitempty" doc:"The season of play_content_id when it is an episode, so a client can open that season without fetching the episode; absent otherwise"`
-	SortTitle                       string                               `json:"sort_title,omitempty"`
-	OriginalTitle                   string                               `json:"original_title,omitempty"`
-	Tagline                         string                               `json:"tagline,omitempty"`
-	BannerURL                       string                               `json:"banner_url,omitempty" format:"uri-reference" doc:"Presigned, short-lived. A wide banner strip. Movies and series only; see getImageCapabilities extended_item_artwork"`
-	BannerThumbhash                 string                               `json:"banner_thumbhash,omitempty"`
-	ThumbURL                        string                               `json:"thumb_url,omitempty" format:"uri-reference" doc:"Presigned, short-lived. A 16:9 landscape thumb, which usually carries the title. Movies and series only"`
-	ThumbThumbhash                  string                               `json:"thumb_thumbhash,omitempty"`
-	ClearArtURL                     string                               `json:"clearart_url,omitempty" format:"uri-reference" doc:"Presigned, short-lived. Transparent cut-out art. Movies and series only"`
-	DiscURL                         string                               `json:"disc_url,omitempty" format:"uri-reference" doc:"Presigned, short-lived. Transparent disc art. Movies only"`
-	BackdropURLs                    []string                             `json:"backdrop_urls,omitempty" format:"uri-reference" doc:"Presigned, short-lived. Every backdrop in display order, backdrop_url first. Movies and series only; absent when there is none"`
-	Cast                            []catalogpkg.CastCredit              `json:"cast" doc:"Empty, never null"`
-	Crew                            []catalogpkg.CrewCredit              `json:"crew" doc:"Empty, never null"`
-	Countries                       []string                             `json:"countries,omitempty" doc:"Production countries, normally ISO 3166-1 alpha-2 codes (US); NFO files and manual edits can store country names"`
-	CustomTags                      []string                             `json:"custom_tags,omitzero" doc:"A movie's or series' custom tags, the labels set through updateAdminItemMetadata, normalized as stored. Present, empty when the item has none, for a viewer who curates the item's metadata; omitted for everyone else and on other item types. An editor offers the tags for editing only when this is present"`
-	LockedFields                    []int                                `json:"locked_fields,omitempty" doc:"Metadata fields an editor pinned"`
-	FirstAirDate                    *string                              `json:"first_air_date,omitempty" format:"date" doc:"Calendar date, YYYY-MM-DD"`
-	AirTime                         *string                              `json:"air_time,omitempty"`
-	AirTimezone                     *string                              `json:"air_timezone,omitempty"`
-	SeasonCount                     *int                                 `json:"season_count,omitempty"`
-	EpisodeCount                    *int                                 `json:"episode_count,omitempty"`
-	AirDate                         *string                              `json:"air_date,omitempty" format:"date" doc:"Calendar date, YYYY-MM-DD"`
-	IsSpecials                      bool                                 `json:"is_specials,omitempty"`
-	UserData                        *WatchRollup                         `json:"user_data,omitempty"`
-	UserRating                      *int                                 `json:"user_rating,omitempty" minimum:"1" maximum:"10" doc:"The profile's rating, 1 to 10, which clients show as five stars with half stars; absent when unrated"`
-	Versions                        []FileVersion                        `json:"versions" doc:"Video versions ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts); audiobook and ebook versions keep part and file order; empty, never null"`
-	PlaybackVariants                []PlaybackVariant                    `json:"playback_variants,omitempty" doc:"Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer's remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition; when a part carries an explicitly scoped default_file_id clients keep that file, otherwise they pick the first server-ordered version in the part that fits their local quality cap"`
-	Videos                          []catalogpkg.ItemVideoInfo           `json:"videos,omitempty" doc:"Trailers and clips"`
-	RatingSources                   []CatalogRatingSource                `json:"rating_sources,omitempty" doc:"Per-source ratings on a 0-100 scale for movies and series; absent when there are none. Only the sources clients show, in the same order as ratings, except for a viewer who curates the item's metadata, who gets every stored source. Title pages render ratings, not this list."`
-	Ratings                         []CatalogRating                      `json:"ratings" doc:"The external ratings a title page shows, in display order: IMDb and TMDB, plus the sources an administrator turned on. Render every entry as its name and display text. Empty, never null"`
-	Extras                          []ItemExtraInfo                      `json:"extras,omitempty"`
-	FolderPaths                     []string                             `json:"folder_paths,omitempty" doc:"Absent for viewers without file-path visibility"`
-	Subtitles                       []catalogpkg.SubtitleInfo            `json:"subtitles" doc:"Empty, never null"`
-	Intro                           *catalogpkg.Marker                   `json:"intro,omitempty"`
-	Credits                         *catalogpkg.Marker                   `json:"credits,omitempty"`
-	Recap                           *catalogpkg.Marker                   `json:"recap,omitempty"`
-	Preview                         *catalogpkg.Marker                   `json:"preview,omitempty"`
-	EffectiveSubtitleLanguage       *string                              `json:"effective_subtitle_language,omitempty" pattern:"^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$" doc:"The subtitle language the viewer's preferences resolve to for this item: BCP 47 tag; empty when the preference is None"`
-	EffectiveSubtitleMode           *string                              `json:"effective_subtitle_mode,omitempty" doc:"The subtitle mode the viewer's preferences resolve to for this item"`
-	EffectiveShowForcedSubtitles    *bool                                `json:"effective_show_forced_subtitles,omitempty" doc:"Whether forced subtitles show for this item under the viewer's preferences"`
-	EffectiveSubtitleTrackSignature *WatchSubtitleSignature              `json:"effective_subtitle_track_signature,omitempty"`
-	EffectiveVersionResolution      *string                              `json:"effective_version_resolution,omitempty"`
-	EffectiveVersionHDR             *bool                                `json:"effective_version_hdr,omitempty"`
-	EffectiveVersionCodecVideo      *string                              `json:"effective_version_codec_video,omitempty"`
-	EffectiveVersionEditionKey      *string                              `json:"effective_version_edition_key,omitempty"`
-	Audiobook                       *catalogpkg.AudiobookDetailExtension `json:"audiobook,omitempty"`
-	Ebook                           *catalogpkg.EbookDetailExtension     `json:"ebook,omitempty"`
-	Manga                           *catalogpkg.MangaDetailExtension     `json:"manga,omitempty"`
+	EpisodeOrder                      *SeriesEpisodeOrder                  `json:"episode_order,omitempty" doc:"The episode order an admin chose for this series; absent while it follows its library"`
+	PlaySeasonNumber                  *int                                 `json:"play_season_number,omitempty" doc:"The season of play_content_id when it is an episode, so a client can open that season without fetching the episode; absent otherwise"`
+	SortTitle                         string                               `json:"sort_title,omitempty"`
+	OriginalTitle                     string                               `json:"original_title,omitempty"`
+	Tagline                           string                               `json:"tagline,omitempty"`
+	BannerURL                         string                               `json:"banner_url,omitempty" format:"uri-reference" doc:"Presigned, short-lived. A wide banner strip. Movies and series only; see getImageCapabilities extended_item_artwork"`
+	BannerThumbhash                   string                               `json:"banner_thumbhash,omitempty"`
+	ThumbURL                          string                               `json:"thumb_url,omitempty" format:"uri-reference" doc:"Presigned, short-lived. A 16:9 landscape thumb, which usually carries the title. Movies and series only"`
+	ThumbThumbhash                    string                               `json:"thumb_thumbhash,omitempty"`
+	ClearArtURL                       string                               `json:"clearart_url,omitempty" format:"uri-reference" doc:"Presigned, short-lived. Transparent cut-out art. Movies and series only"`
+	DiscURL                           string                               `json:"disc_url,omitempty" format:"uri-reference" doc:"Presigned, short-lived. Transparent disc art. Movies only"`
+	BackdropURLs                      []string                             `json:"backdrop_urls,omitempty" format:"uri-reference" doc:"Presigned, short-lived. Every backdrop in display order, backdrop_url first. Movies and series only; absent when there is none"`
+	Cast                              []catalogpkg.CastCredit              `json:"cast" doc:"Empty, never null"`
+	Crew                              []catalogpkg.CrewCredit              `json:"crew" doc:"Empty, never null"`
+	Countries                         []string                             `json:"countries,omitempty" doc:"Production countries, normally ISO 3166-1 alpha-2 codes (US); NFO files and manual edits can store country names"`
+	CustomTags                        []string                             `json:"custom_tags,omitzero" doc:"A movie's or series' custom tags, the labels set through updateAdminItemMetadata, normalized as stored. Present, empty when the item has none, for a viewer who curates the item's metadata; omitted for everyone else and on other item types. An editor offers the tags for editing only when this is present"`
+	LockedFields                      []int                                `json:"locked_fields,omitempty" doc:"Metadata fields an editor pinned"`
+	FirstAirDate                      *string                              `json:"first_air_date,omitempty" format:"date" doc:"Calendar date, YYYY-MM-DD"`
+	AirTime                           *string                              `json:"air_time,omitempty"`
+	AirTimezone                       *string                              `json:"air_timezone,omitempty"`
+	SeasonCount                       *int                                 `json:"season_count,omitempty"`
+	EpisodeCount                      *int                                 `json:"episode_count,omitempty"`
+	AirDate                           *string                              `json:"air_date,omitempty" format:"date" doc:"Calendar date, YYYY-MM-DD"`
+	IsSpecials                        bool                                 `json:"is_specials,omitempty"`
+	UserData                          *WatchRollup                         `json:"user_data,omitempty"`
+	UserRating                        *int                                 `json:"user_rating,omitempty" minimum:"1" maximum:"10" doc:"The profile's rating, 1 to 10, which clients show as five stars with half stars; absent when unrated"`
+	Versions                          []FileVersion                        `json:"versions" doc:"Video versions ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts); audiobook and ebook versions keep part and file order; empty, never null"`
+	PlaybackVariants                  []PlaybackVariant                    `json:"playback_variants,omitempty" doc:"Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer's remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition; when a part carries an explicitly scoped default_file_id clients keep that file, otherwise they pick the first server-ordered version in the part that fits their local quality cap"`
+	Videos                            []catalogpkg.ItemVideoInfo           `json:"videos,omitempty" doc:"Trailers and clips"`
+	RatingSources                     []CatalogRatingSource                `json:"rating_sources,omitempty" doc:"Per-source ratings on a 0-100 scale for movies and series; absent when there are none. Only the sources clients show, in the same order as ratings, except for a viewer who curates the item's metadata, who gets every stored source. Title pages render ratings, not this list."`
+	Ratings                           []CatalogRating                      `json:"ratings" doc:"The external ratings a title page shows, in display order: IMDb and TMDB, plus the sources an administrator turned on. Render every entry as its name and display text. Empty, never null"`
+	Extras                            []ItemExtraInfo                      `json:"extras,omitempty"`
+	FolderPaths                       []string                             `json:"folder_paths,omitempty" doc:"Absent for viewers without file-path visibility"`
+	Subtitles                         []catalogpkg.SubtitleInfo            `json:"subtitles" doc:"Empty, never null"`
+	Intro                             *catalogpkg.Marker                   `json:"intro,omitempty"`
+	Credits                           *catalogpkg.Marker                   `json:"credits,omitempty"`
+	Recap                             *catalogpkg.Marker                   `json:"recap,omitempty"`
+	Preview                           *catalogpkg.Marker                   `json:"preview,omitempty"`
+	EffectiveSubtitleLanguage         *string                              `json:"effective_subtitle_language,omitempty" pattern:"^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$" doc:"The subtitle language the viewer's preferences resolve to for this item: BCP 47 tag; empty when the preference is None"`
+	EffectiveSubtitleFallbackLanguage *string                              `json:"effective_subtitle_fallback_language,omitempty" pattern:"^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$" doc:"The fallback subtitle language the viewer's preferences resolve to for this item, used when effective_subtitle_language has no playable track, or only forced ones: BCP 47 tag; absent when no fallback is stored, empty when the stored choice is None"`
+	EffectiveSubtitleMode             *string                              `json:"effective_subtitle_mode,omitempty" doc:"The subtitle mode the viewer's preferences resolve to for this item"`
+	EffectiveShowForcedSubtitles      *bool                                `json:"effective_show_forced_subtitles,omitempty" doc:"Whether forced subtitles show for this item under the viewer's preferences"`
+	EffectiveSubtitleTrackSignature   *WatchSubtitleSignature              `json:"effective_subtitle_track_signature,omitempty"`
+	EffectiveVersionResolution        *string                              `json:"effective_version_resolution,omitempty"`
+	EffectiveVersionHDR               *bool                                `json:"effective_version_hdr,omitempty"`
+	EffectiveVersionCodecVideo        *string                              `json:"effective_version_codec_video,omitempty"`
+	EffectiveVersionEditionKey        *string                              `json:"effective_version_edition_key,omitempty"`
+	Audiobook                         *catalogpkg.AudiobookDetailExtension `json:"audiobook,omitempty"`
+	Ebook                             *catalogpkg.EbookDetailExtension     `json:"ebook,omitempty"`
+	Manga                             *catalogpkg.MangaDetailExtension     `json:"manga,omitempty"`
 }
 
 // CatalogRatingSource is one source's rating of an item.
@@ -1610,6 +1611,9 @@ func catalogItemDetailOf(d *catalogpkg.ItemDetail, sel ratingsources.Selection) 
 	}
 	if d.HasEffectiveSubtitleLang {
 		out.EffectiveSubtitleLanguage = &d.EffectiveSubtitleLanguage
+	}
+	if d.HasEffectiveSubtitleFallbackLang {
+		out.EffectiveSubtitleFallbackLanguage = &d.EffectiveSubtitleFallbackLanguage
 	}
 	if d.HasEffectiveSubtitleMode {
 		out.EffectiveSubtitleMode = &d.EffectiveSubtitleMode

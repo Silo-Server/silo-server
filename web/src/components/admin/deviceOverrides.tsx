@@ -26,6 +26,7 @@ import {
 } from "@/lib/settingsDisplay";
 import { SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { manifestPlatformFor, settingAppliesToPlatform } from "@/lib/deviceSettingGroups";
+import { isSubtitleSettingUnused, withSubtitleSettingsInOrder } from "@/lib/subtitleSettings";
 import { cn } from "@/lib/utils";
 import type { AdminDeviceSetting, AdminUserSettingEntry } from "@/hooks/queries/admin/users";
 import { deviceInheritedValue, type InheritedValue } from "@/lib/inheritedSettingValue";
@@ -430,10 +431,10 @@ function buildRenderedRows(
   device?: DeviceProfileTabsProps["device"],
   storedSettings: readonly AdminUserSettingEntry[] = [],
 ): RenderedRow[] {
-  const overridden: RenderedRow[] = profile.settings.map((setting) => ({
-    setting,
-    isOverride: true,
-  }));
+  const overridden: RenderedRow[] = withSubtitleSettingsInOrder(
+    profile.settings,
+    (setting) => setting.key,
+  ).map((setting) => ({ setting, isOverride: true }));
 
   if (!showAllSettings || !device) return overridden;
 
@@ -469,7 +470,7 @@ function buildRenderedRows(
       };
     });
 
-  // Render in canonical manifest order so the layout is stable as overrides
+  // Render in manifest order, subtitle settings in their shared order, so the layout is stable as overrides
   // are added or removed (rather than "overrides bubble to top, defaults
   // sink").  Stable order > recency for an admin browsing fields.
   const order = new Map<string, number>(ALL_DEVICE_SETTING_KEYS.map((key, idx) => [key, idx]));
@@ -479,7 +480,7 @@ function buildRenderedRows(
       (order.get(a.setting.key) ?? Number.MAX_SAFE_INTEGER) -
       (order.get(b.setting.key) ?? Number.MAX_SAFE_INTEGER),
   );
-  return all;
+  return withSubtitleSettingsInOrder(all, (row) => row.setting.key);
 }
 
 export function DeviceProfileTabs({
@@ -515,6 +516,20 @@ export function DeviceProfileTabs({
         : [],
     [active, device, showAllSettings, manifestRevision, storedSettings],
   );
+  const subtitlesInEffect = useMemo(() => {
+    const valueOf = (key: SettingKey) => {
+      const override = active?.settings.find((setting) => setting.key === key);
+      if (override || !active || !storedSettings) return override?.value;
+      const profileEntries = storedSettings.filter(
+        (entry) => entry.profile_id === active.profileId && entry.scope === "profile",
+      );
+      return deviceInheritedValue(key, active.profileName, profileEntries).raw;
+    };
+    return {
+      mode: valueOf(SETTING_KEYS.PLAYBACK_SUBTITLE_MODE),
+      language: valueOf(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE),
+    };
+  }, [active, storedSettings]);
   // Conflicts depend on the active profile's settings as a whole. Memoize
   // by the active profile's reference + a content hash via the rendered
   // row keys/values — recomputes on profile switch and on save.
@@ -531,17 +546,6 @@ export function DeviceProfileTabs({
     return out;
   }, [rows, deviceStaleDays, conflictMap, t]);
 
-  // Resolved from every row: the list may show only this device's overrides.
-  const applied = useMemo(() => {
-    const all = active
-      ? buildRenderedRows(active, true, manifestRevision, device, storedSettings)
-      : [];
-    const value = (key: SettingKey) => all.find((row) => row.setting.key === key)?.setting.value;
-    return {
-      language: value(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE),
-      mode: value(SETTING_KEYS.PLAYBACK_SUBTITLE_MODE),
-    };
-  }, [active, device, manifestRevision, storedSettings]);
   const noteKey = subtitleLanguageNoteKey(rows.map((row) => row.setting.key));
 
   if (!active) return null;
@@ -692,14 +696,19 @@ export function DeviceProfileTabs({
               isOverride={isOverride}
               inherited={inherited}
               anomaly={anomaliesByKey.get(setting.key) ?? null}
-              disabled={updatePending || isEditPending(setting)}
+              disabled={
+                updatePending ||
+                isEditPending(setting) ||
+                isSubtitleSettingUnused(setting.key, subtitlesInEffect)
+              }
               needsLanguage={
-                setting.key === noteKey && lacksSubtitleLanguage(applied.mode, applied.language)
+                setting.key === noteKey &&
+                lacksSubtitleLanguage(subtitlesInEffect.mode, subtitlesInEffect.language)
               }
               onChange={(target, value) => {
                 if (
                   target.key === SETTING_KEYS.PLAYBACK_SUBTITLE_MODE &&
-                  alwaysOnNeedsLanguage(value, applied.language)
+                  alwaysOnNeedsLanguage(value, subtitlesInEffect.language)
                 ) {
                   setLanguageFor(target);
                 } else {
