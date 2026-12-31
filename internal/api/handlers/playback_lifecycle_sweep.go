@@ -156,6 +156,7 @@ func (h *PlaybackHandler) sweepLifecycle(ctx context.Context, pool *pgxpool.Pool
 		h.lifecycleCursor = candidates[len(candidates)-1].sessionID
 	}
 	h.sweepPausedTimeouts(ctx, pool)
+	h.sweepLeftBehind(ctx, pool)
 }
 
 // needsDelivery reports whether a node can be sending c's media.
