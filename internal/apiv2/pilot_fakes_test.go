@@ -1141,6 +1141,8 @@ type fakeSessionService struct {
 	localLoginOff bool
 	// noProvider leaves the sign-in provider out of discovery.
 	noProvider bool
+	// discoverErr is what discovery fails with.
+	discoverErr error
 	// lastLogin is the input the most recent Login received, and
 	// lastLoginDevice the device its context carried for the session.
 	lastLogin       handlers.LoginInput
@@ -1222,6 +1224,9 @@ func (f *fakeSessionService) EndImpersonation(_ context.Context, claims *auth.Cl
 func (f *fakeSessionService) DiscoverProviders(ctx context.Context) (auth.ProviderDiscovery, error) {
 	sso := auth.LoginProviderInfo{ID: "plugin-3", DisplayName: "Example SSO", Mode: auth.ProviderModeOAuth, IconURL: "https://plugins.example.test/icon.svg", InstallationID: 3}
 	var discovery auth.ProviderDiscovery
+	if f.discoverErr != nil {
+		return discovery, f.discoverErr
+	}
 	if f.localLoginOff {
 		sso.Default = true
 		discovery = auth.ProviderDiscovery{Providers: []auth.LoginProviderInfo{sso}}

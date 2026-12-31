@@ -134,6 +134,17 @@ func TestSelectAccountNeedsASignInProvider(t *testing.T) {
 	}
 }
 
+// The list of providers only decides one offer: an app must still learn that it
+// can sign in at all while that list cannot be read.
+func TestSignInCapabilitiesOutliveTheProviderList(t *testing.T) {
+	h, _, sessions, _ := appSignInHandler(t)
+	sessions.discoverErr = errors.New("database unavailable")
+	rec := do(t, h, http.MethodGet, "/api/v2/auth/oauth/capabilities", "", nil)
+	if body := rec.Body.String(); rec.Code != http.StatusOK || !strings.Contains(body, `"available":true`) || !strings.Contains(body, `"select_account":false`) {
+		t.Errorf("capabilities without a provider list: %d %s", rec.Code, body)
+	}
+}
+
 // TestAppSignInCallers pins who may use an open page: only its own browser,
 // and for the account it is signed in to only that account's own session.
 func TestAppSignInCallers(t *testing.T) {

@@ -3,12 +3,14 @@ package apiv2
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/ctxerr"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/go-chi/chi/v5"
@@ -86,24 +88,29 @@ func oauthHandshakeResponses(statuses ...string) map[string]*huma.Response {
 // the form-post init answers 303 there on another origin.
 const oauthWebStartPath = "start"
 
-// bucketOAuthStart is the per-address budget the three flow starts share.
+// bucketOAuthStart is the per-address budget the four flow starts share.
 // The gate spends it before the handler runs, so a refused start makes no
 // plugin call and stores no flow. The callback has no budget.
 const bucketOAuthStart = "oauth_start"
 
 // oauthStartRateLimitNote ends each start's description.
-const oauthStartRateLimitNote = " The three starts share the per-address oauth_start rate-limit budget; one over it answers 429 with a Problem document and Retry-After instead of a redirect."
+const oauthStartRateLimitNote = " The four starts share the per-address oauth_start rate-limit budget; one over it answers 429 with a Problem document and Retry-After instead of a redirect."
 
 // selectAccountAvailable reports whether a sign-in provider people hold accounts
 // at is listed. The server's own page for apps is not one: apps would offer to
-// use a different account of it.
-func (reg *Registry) selectAccountAvailable(ctx context.Context) (bool, error) {
+// use a different account of it. It is a detail of the capabilities, so a list
+// that cannot be read hides the offer and not the sign-ins.
+func (reg *Registry) selectAccountAvailable(ctx context.Context) bool {
 	if reg.deps.Sessions == nil {
-		return false, nil
+		return false
 	}
 	// No path, so no network provider is asked about the peer.
 	discovery, err := reg.deps.Sessions.DiscoverProviders(netaccess.WithPath(ctx, netaccess.Path{}))
-	return slices.ContainsFunc(discovery.Providers, func(p auth.LoginProviderInfo) bool { return p.Mode == auth.ProviderModeOAuth }), err
+	if err != nil {
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "sign-in providers unavailable; not offering another account", "component", "apiv2", "error", err)
+		return false
+	}
+	return slices.ContainsFunc(discovery.Providers, func(p auth.LoginProviderInfo) bool { return p.Mode == auth.ProviderModeOAuth })
 }
 
 func registerOAuthHandshakes(reg *Registry) {
@@ -114,10 +121,7 @@ func registerOAuthHandshakes(reg *Registry) {
 			out.Body.Native = svc.NativeSignInAvailable()
 			out.Body.Linking = svc.LinkingAvailable()
 			out.Body.ProviderLogout = svc.ProviderLogoutAvailable()
-			var err error
-			if out.Body.SelectAccount, err = reg.selectAccountAvailable(ctx); err != nil {
-				return nil, serviceProblem(err)
-			}
+			out.Body.SelectAccount = reg.selectAccountAvailable(ctx)
 			out.Body.StableCallback = true
 		}
 		return out, nil
