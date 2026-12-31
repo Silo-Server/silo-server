@@ -29,8 +29,6 @@ import {
 import { useT, type MessageKey } from "@/i18n";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { formatDate } from "@/lib/datetime";
-import { appCodesAvailable } from "@/components/appKeys/appCodeAvailability";
-import { useAppKeyCapability } from "@/hooks/queries/appKeySession";
 import { useAuthProviders } from "@/hooks/queries/authProviders";
 import { compactCode, isTotpCode, refusesMember, tooManyTriesText } from "@/lib/secondFactor";
 import { KeepCodesGuard } from "./KeepCodesGuard";
@@ -209,20 +207,11 @@ function SetUpEffects({ appBrowserSignIn }: { appBrowserSignIn: boolean }) {
  */
 function PhoneAppsWarning({ passwordSignIn }: { passwordSignIn: boolean }) {
   const t = useT();
-  const codes = appCodesAvailable(useAppKeyCapability());
   const providers = useAuthProviders().data;
   if (!passwordSignIn || providers?.password_login === false) {
     return <WarningNote>{t("web.settings.twoStep.setup.phoneAppsPasswordOff")}</WarningNote>;
   }
-  return (
-    <WarningNote>
-      {codes
-        ? t("web.settings.twoStep.setup.phoneAppsCode", {
-            button: t("web.settings.openInSilo.action"),
-          })
-        : t("web.settings.twoStep.setup.phoneApps")}
-    </WarningNote>
-  );
+  return <WarningNote>{t("web.settings.twoStep.setup.phoneApps")}</WarningNote>;
 }
 
 function KeysToRemove({

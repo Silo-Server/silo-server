@@ -179839,7 +179839,7 @@
   "web.settings.twoStep.setup.effectOldApps": [
     {
       "type": 0,
-      "value": "Silo apps that haven’t been updated yet have to sign in through the browser."
+      "value": "On a phone, tablet or computer, Silo apps that haven’t been updated yet have to sign in through the browser."
     }
   ],
   "web.settings.twoStep.setup.effectOtherApps": [
@@ -179870,20 +179870,6 @@
     {
       "type": 0,
       "value": "Silo apps that haven’t been updated yet won’t be able to sign in with your password, because this server has no public address. Update them first, or ask an administrator of this server to set one."
-    }
-  ],
-  "web.settings.twoStep.setup.phoneAppsCode": [
-    {
-      "type": 0,
-      "value": "Silo apps that haven’t been updated yet won’t be able to sign in with your password, because this server has no public address. Update them first, or use “"
-    },
-    {
-      "type": 1,
-      "value": "button"
-    },
-    {
-      "type": 0,
-      "value": "” on this page instead."
     }
   ],
   "web.settings.twoStep.setup.phoneAppsPasswordOff": [

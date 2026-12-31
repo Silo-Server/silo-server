@@ -576,30 +576,26 @@ describe("what the setup warns about", () => {
 
   it("promises the browser to older apps only where it works", async () => {
     await openSetUp();
-    expect(screen.getByText(/have to sign in through the browser/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/^On a phone, tablet or computer, Silo apps .* sign in through the browser/),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/no public address/)).toBeNull();
   });
 
-  it.each([
-    [
-      "the code this page makes",
-      true,
-      /^Silo apps that haven’t been updated yet won’t .* or use “Get a code for the Silo app” on this page/,
-    ],
-    [
-      "an administrator without app codes",
-      false,
-      /^Silo apps that haven’t been updated yet won’t .* or ask an administrator of this server to set one/,
-    ],
-  ])("without a public address it names %s", async (_, codes, text) => {
+  it("without a public address it says to update the app or set an address, even where this page makes app codes", async () => {
     answers["GET /api/v2/auth/second-factor/capability"] = () => ({
       sign_in: true,
       enrollment: true,
       app_browser_sign_in: false,
     });
-    answers["GET /api/v2/auth/keys/capability"] = () => ({ state: "available", app_codes: codes });
+    answers["GET /api/v2/auth/keys/capability"] = () => ({ state: "available", app_codes: true });
     await openSetUp();
-    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        /^Silo apps that haven’t been updated yet won’t .* or ask an administrator of this server to set one/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Get a code for the Silo app/)).toBeNull();
     expect(screen.queryByText(/have to sign in through the browser/)).toBeNull();
   });
 
