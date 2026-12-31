@@ -789,6 +789,9 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
   "/admin/users": {
     page: [
       "make an account for someone",
+      "separate account for partner",
+      "make guest user",
+      "add another user",
       "new login for a relative",
       "add a person",
       "add a family member",
@@ -5237,8 +5240,6 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
         "add a person",
         "new family member",
         "create user for my son",
-        "separate account for partner",
-        "make guest user",
       ],
       "web.settings.nav.setting.profileName": [
         "rename person",
@@ -5362,6 +5363,7 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
         "new password",
         "someone knows my password",
         "reset my password",
+        "change my password",
         "update login password",
         "new passphrase",
         "password was leaked",
@@ -5406,14 +5408,12 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
       "authorized devices",
       "logged in browsers",
       "left logged in at hotel",
+      "list of current logins",
+      "open logins",
+      "who is logged in",
+      "login locations",
     ],
     settings: {
-      "web.settings.sessions.admin.groupTitle": [
-        "list of current logins",
-        "open logins",
-        "who is logged in",
-        "login locations",
-      ],
       "web.settings.sessions.current.title": [
         "this computer login",
         "session i am on",
@@ -5427,10 +5427,8 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
         "forgot to log out at work",
         "remove friend's access",
         "end remote session",
-        "log out of all devices",
-        "log out all devices",
-        "end all sessions",
-        "sign off every tv",
+        "end another session",
+        "sign off my tv",
       ],
       "web.settings.appKeys.title": [
         "remove tv from account",

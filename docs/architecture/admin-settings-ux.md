@@ -190,11 +190,11 @@ both rank every page and every named setting against a plain question, best
 first; picking a setting opens its page, scrolls to it, and marks it. The admin
 palette also finds the admin's own personal settings, ranked slightly lower.
 
-Search runs in the browser (`web/src/lib/settingsSearch/`). It uses no model and
-no AI provider, and typing sends nothing to the server (opening the admin palette
-makes three small requests to decide which personal pages to list), so search
-works the same on every server and answers in under a millisecond. It compares
-words, so what it finds depends on the words it is given:
+Search runs locally in the browser (`web/src/lib/settingsSearch/`). It uses no
+model or AI provider, and typing never sends queries to the server. Opening the
+search surface can fetch personal page availability so the list matches what the
+signed-in profile can open. The first search builds the index once, and later
+queries reuse it while comparing words against the inputs below.
 
 - **Phrases** (`phrases.ts`): for every page and setting, short everyday ways to ask
   for it. This is what makes plain questions work, far more than the scoring.

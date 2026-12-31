@@ -83,7 +83,11 @@ function* elementsNaming(root: Element, label: string): Generator<Element[]> {
   const found: Element[] = [];
   for (let node = texts.nextNode(); node; node = texts.nextNode()) {
     const element = node.parentElement;
-    if (element && normalize(node.nodeValue) === wanted && !element.closest("h1, nav, option")) {
+    if (
+      element &&
+      normalize(node.nodeValue) === wanted &&
+      !element.closest('h1, nav, option, [data-slot="badge"], [data-setting-ignore]')
+    ) {
       found.push(element);
     }
   }
@@ -109,7 +113,7 @@ function showRow(label: Element, exact: boolean) {
   row.dispatchEvent(new Event(SETTING_REVEALED_EVENT, { bubbles: true }));
   // Next frame: sections opened only for the search close first, since one above
   // the row would move it, and a page can bring a hidden row into view.
-  requestAnimationFrame(() => {
+  const frame = requestAnimationFrame(() => {
     // Focus goes along, so a screen reader reads the row and Tab reaches its control next.
     if (!row.hasAttribute("tabindex")) {
       row.tabIndex = -1;
@@ -118,10 +122,16 @@ function showRow(label: Element, exact: boolean) {
     row.focus({ preventScroll: true });
     row.scrollIntoView?.({ block: "center", behavior: motionScrollBehavior() });
   });
-  keepInView(row);
-  if (!exact) return;
-  row.dataset.settingRevealed = "";
-  window.setTimeout(() => delete row.dataset.settingRevealed, MARK_MS);
+  const stopFollowing = keepInView(row);
+  const unmark = () => delete row.dataset.settingRevealed;
+  if (exact) row.dataset.settingRevealed = "";
+  const timer = exact ? window.setTimeout(unmark, MARK_MS) : undefined;
+  return () => {
+    cancelAnimationFrame(frame);
+    stopFollowing?.();
+    window.clearTimeout(timer);
+    unmark();
+  };
 }
 
 /** Scrolls back to `row` when a part of the page above it loads late and pushes it out of view. */
@@ -139,10 +149,12 @@ function keepInView(row: HTMLElement) {
     for (const type of TAKEOVER_EVENTS) window.removeEventListener(type, stop, true);
   };
   const timer = window.setTimeout(stop, FOLLOW_MS);
+  // A late row can still be moving after the lookup deadline.
   for (const type of TAKEOVER_EVENTS) {
     window.addEventListener(type, stop, { capture: true, passive: true });
   }
   observer.observe(document.body);
+  return stop;
 }
 
 /**
@@ -152,8 +164,11 @@ function keepInView(row: HTMLElement) {
  */
 export function revealSetting(root: Element, labels: readonly string[]): () => void {
   let settleTimer: number | undefined;
+  let shown: Element | undefined;
+  let exact = false;
+  let clearRow: (() => void) | undefined;
 
-  function stop() {
+  function stopLooking() {
     observer.disconnect();
     window.clearTimeout(giveUpTimer);
     window.clearTimeout(settleTimer);
@@ -162,9 +177,17 @@ export function revealSetting(root: Element, labels: readonly string[]): () => v
     }
     setSearching(false);
   }
-  function show(found: Element, exact: boolean) {
-    showRow(found, exact);
-    stop();
+  function stop() {
+    stopLooking();
+    clearRow?.();
+  }
+  function show(found: Element, isExact: boolean) {
+    window.clearTimeout(settleTimer);
+    clearRow?.();
+    shown = found;
+    exact = isExact;
+    clearRow = showRow(found, exact);
+    setSearching(false);
   }
   function showNearest() {
     for (let i = 0; i < labels.length; i += 1) {
@@ -176,11 +199,15 @@ export function revealSetting(root: Element, labels: readonly string[]): () => v
     return false;
   }
   function look() {
+    // A capabilities response can add a missing row or move one out of
+    // Advanced. Keep watching, but don't rescan while the exact row survives.
+    if (shown && exact && root.contains(shown)) return true;
     const found = findLabel(root, labels);
     if (found) {
       show(found, true);
       return true;
     }
+    if (shown) return true;
     // Headings can be there long before the settings under them have loaded.
     if (root.querySelector('[data-slot="skeleton"], [aria-busy="true"]')) {
       window.clearTimeout(settleTimer);
@@ -196,8 +223,8 @@ export function revealSetting(root: Element, labels: readonly string[]): () => v
 
   const observer = new MutationObserver(look);
   const giveUpTimer = window.setTimeout(() => {
-    stop();
-    if (showNearest()) return;
+    stopLooking();
+    if ((shown && root.contains(shown)) || showNearest()) return;
     // The search dialog that had the focus is gone, so the page takes it.
     if (root instanceof HTMLElement && document.activeElement === document.body) {
       root.focus({ preventScroll: true });
@@ -206,9 +233,7 @@ export function revealSetting(root: Element, labels: readonly string[]): () => v
   for (const type of TAKEOVER_EVENTS) {
     window.addEventListener(type, stop, { capture: true, passive: true });
   }
-  if (!look()) {
-    observer.observe(root, { childList: true, subtree: true, characterData: true });
-    setSearching(true);
-  }
+  observer.observe(root, { childList: true, subtree: true, characterData: true });
+  if (!look()) setSearching(true);
   return stop;
 }

@@ -87,13 +87,17 @@ export default function DeviceSettings() {
    * ignored.
    */
   const [showDetailOnMobile, setShowDetailOnMobile] = useState(false);
-  // A setting picked in search sits in the detail view, so below xl that opens.
+  // Below xl, browser preferences and device overrides occupy opposite panes.
   // After the event, since React can be mid-commit; before the next frame, when
   // the row is scrolled to and focused.
-  const detailRef = useCallback((detail: HTMLDivElement | null) => {
-    const showDetail = () => queueMicrotask(() => flushSync(() => setShowDetailOnMobile(true)));
-    detail?.addEventListener(SETTING_REVEALED_EVENT, showDetail);
-    return () => detail?.removeEventListener(SETTING_REVEALED_EVENT, showDetail);
+  const detailRef = useRef<HTMLDivElement>(null);
+  const pageRef = useCallback((page: HTMLDivElement | null) => {
+    const showPane = (event: Event) => {
+      const inDetail = event.target instanceof Node && !!detailRef.current?.contains(event.target);
+      queueMicrotask(() => flushSync(() => setShowDetailOnMobile(inDetail)));
+    };
+    page?.addEventListener(SETTING_REVEALED_EVENT, showPane);
+    return () => page?.removeEventListener(SETTING_REVEALED_EVENT, showPane);
   }, []);
   // One clock for the whole screen, taken once per mount: relative labels only
   // need to be right to the minute, and reading the clock during render is not
@@ -134,7 +138,7 @@ export default function DeviceSettings() {
   }, [selected, selectedKey]);
 
   return (
-    <div className="space-y-5">
+    <div ref={pageRef} className="space-y-5">
       {/* Hidden below xl while the detail view is open: on a phone that screen
           is about one device, and its own header says which. */}
       <PageHeader

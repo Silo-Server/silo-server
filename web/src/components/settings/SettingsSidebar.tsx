@@ -1,6 +1,6 @@
 import { ArrowLeft } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { SideNavItem, SideNavSection } from "@/components/SideNav";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
@@ -71,6 +71,12 @@ export function SettingsSidebar({
   entrance,
   className,
 }: SettingsSidebarProps) {
+  const navRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    // Enter opens the best match, even after scrolling down an earlier list.
+    if (navRef.current) navRef.current.scrollTop = 0;
+  }, [results]);
+
   return (
     <aside
       data-settings-sidebar=""
@@ -105,7 +111,11 @@ export function SettingsSidebar({
         />
       </div>
 
-      <nav aria-label={title} className="sidebar-scroll flex-1 space-y-5 overflow-y-auto px-3 pb-6">
+      <nav
+        ref={navRef}
+        aria-label={title}
+        className="sidebar-scroll flex-1 space-y-5 overflow-y-auto px-3 pb-6"
+      >
         {results ? <SettingsSearchResults results={results} /> : null}
         {(results ? [] : groups).map((group, index) => (
           // The groups carry no id; the position only has to be unique in this render.

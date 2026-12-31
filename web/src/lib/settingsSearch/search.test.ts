@@ -43,6 +43,31 @@ describe("settings search", () => {
     expect(found.slice(0, 3)).toContain(expected);
   });
 
+  it("keeps revocation reachable without offering creation when personal keys are disabled", () => {
+    const groups = visibleUserSettingsGroups({
+      canManageProfiles: false,
+      requestsEnabled: false,
+      apiKeys: { userKeysEnabled: false, holdsKeys: true },
+    });
+    const search = createSettingsSearch(groups);
+    expect(search("revoke token")[0]?.item.href).toBe("/settings/api-keys");
+    expect(
+      search("create key").some(({ setting }) => setting?.id === "web.settings.apiKeys.createKey"),
+    ).toBe(false);
+  });
+
+  it.each([
+    ["separate account for partner", "/admin/users"],
+    ["how do I change my password", "/settings/account"],
+  ])("distinguishes personal and server requests in the admin palette: %s", (query, href) => {
+    const search = createSettingsSearch([
+      ...admin,
+      ...personal.map((group) => ({ ...group, secondary: true })),
+    ]);
+    expect(search(query)[0]?.item.href).toBe(href);
+    expect(search("minimum password length")[0]?.item.href).toBe("/admin/settings/sign-in");
+  });
+
   it("treats words for the same thing alike", () => {
     // No label or phrase says "flicks"; "movie" is what they say.
     expect(find("group flicks together", "admin")[0]).toBe("/admin/collections");

@@ -676,7 +676,6 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
           "security",
         ],
         settings: [
-          "web.settings.sessions.admin.groupTitle",
           "web.settings.sessions.current.title",
           "web.settings.sessions.others.title",
           "web.settings.appKeys.title",
@@ -722,7 +721,15 @@ export function visibleUserSettingsGroups({
           (!item.requiresRequests || requestsEnabled) &&
           (!item.requiresApiKeys || apiKeysListed),
       )
-      .map((item) => navItem(group.label, item)),
+      .map((item) => {
+        const page = navItem(group.label, item);
+        if (item.requiresApiKeys && !apiKeys.userKeysEnabled) {
+          page.settings = page.settings?.filter(
+            ({ id }) => id !== "web.settings.apiKeys.createKey",
+          );
+        }
+        return page;
+      }),
   })).filter((group) => group.items.length > 0);
 }
 

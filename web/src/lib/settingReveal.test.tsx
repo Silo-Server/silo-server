@@ -30,6 +30,71 @@ afterEach(() => {
 });
 
 describe("revealSetting", () => {
+  it("replaces the fallback when capabilities arrive late", async () => {
+    vi.useFakeTimers();
+    const { container, rerender } = render(row("Marker source"));
+    const stop = revealSetting(container, ["Detect intros", "Marker source"]);
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(document.activeElement).toContainElement(screen.getByLabelText("Marker source"));
+
+    rerender(<>{["Marker source", "Detect intros"].map(row)}</>);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(marked()).toContainElement(screen.getByLabelText("Detect intros"));
+    expect(document.activeElement).toBe(marked());
+    stop();
+  });
+
+  it("follows a replaced control but stops when the person takes over", async () => {
+    vi.useFakeTimers();
+    const page = (revision: number) => <section key={revision}>{row("Placement")}</section>;
+    const { container, rerender } = render(page(1));
+    revealSetting(container, ["Placement"]);
+    await vi.advanceTimersByTimeAsync(50);
+    rerender(page(2));
+    await vi.advanceTimersByTimeAsync(50);
+    expect(marked()).toContainElement(screen.getByLabelText("Placement"));
+    expect(document.activeElement).toBe(marked());
+
+    window.dispatchEvent(new Event("pointerdown"));
+    rerender(page(3));
+    await vi.advanceTimersByTimeAsync(50);
+    expect(marked()).toBeNull();
+  });
+
+  it("does not mark a profile status badge as a PIN editor", async () => {
+    vi.useFakeTimers();
+    const { container } = render(
+      <>
+        {row("Profiles")}
+        <div>
+          <span data-slot="badge">PIN</span>
+        </div>
+      </>,
+    );
+    revealSetting(container, ["PIN", "Profiles"]);
+    await vi.runAllTimersAsync();
+    expect(scrolledTo).toHaveBeenCalledWith(
+      screen.getByLabelText("Profiles").closest("[data-setting-row]"),
+    );
+  });
+
+  it("clears the previous mark and gives a repeated pick its full time", async () => {
+    vi.useFakeTimers();
+    const { container } = render(<>{["Name", "Subtitle"].map(row)}</>);
+    const stop = revealSetting(container, ["Name"]);
+    await vi.advanceTimersByTimeAsync(1000);
+    stop();
+    const again = revealSetting(container, ["Subtitle"]);
+    expect(document.querySelectorAll("[data-setting-revealed]")).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    again();
+    revealSetting(container, ["Subtitle"]);
+    await vi.advanceTimersByTimeAsync(1600);
+    expect(marked()).toContainElement(screen.getByLabelText("Subtitle"));
+    await vi.runAllTimersAsync();
+    expect(marked()).toBeNull();
+  });
+
   it("opens only the closed section that holds the setting, for this visit", async () => {
     const { container } = render(
       <>

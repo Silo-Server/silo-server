@@ -63,7 +63,20 @@ function indexGroups<T extends SearchableSettingsItem>(groups: readonly Settings
       }
     }
   }
-  return { results, index: buildSearchIndex(documents) };
+  // A specific personal request ("change my password") should compete on
+  // its own merits even when typed in the admin palette.
+  const personalMatches = new Map<string, Set<number>>();
+  documents.forEach(({ title, englishTitle, phrases }, i) => {
+    if (!results[i]!.group.secondary) return;
+    for (const text of [title, englishTitle, ...phrases]) {
+      if (!text?.includes(" ")) continue;
+      const key = text.toLowerCase();
+      const matches = personalMatches.get(key) ?? new Set<number>();
+      matches.add(i);
+      personalMatches.set(key, matches);
+    }
+  });
+  return { results, index: buildSearchIndex(documents), personalMatches };
 }
 
 /**
@@ -78,10 +91,20 @@ export function createSettingsSearch<T extends SearchableSettingsItem>(
 
   return (query) => {
     indexed ??= indexGroups(groups);
-    const { results, index } = indexed;
+    if (!query.trim()) return [];
+    const { results, index, personalMatches } = indexed;
+    const request = query
+      .trim()
+      .toLowerCase()
+      .replace(/^(?:how|where) (?:do|can) i\s+/, "")
+      .replace(/[?.!]+$/, "");
+    const exact = personalMatches.get(request);
     const ranked = Array.from(scoreDocuments(index, query), (score, i) => {
       const result = results[i]!;
-      return { result, score: result.group.secondary ? score * SECONDARY_SHARE : score };
+      return {
+        result,
+        score: result.group.secondary && !exact?.has(i) ? score * SECONDARY_SHARE : score,
+      };
     }).sort((a, b) => b.score - a.score);
     const cutoff = Math.max(MIN_SCORE, (ranked[0]?.score ?? 0) * MIN_SHARE_OF_BEST);
 
