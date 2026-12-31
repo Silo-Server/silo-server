@@ -138,6 +138,19 @@ func (f *overlapFixture) identify(t *testing.T) string {
 	return result.ContentID
 }
 
+// correctToIMDb stores a correction to a show known only by its IMDb ID, which
+// does not contradict the wrong show's TVDB ID.
+func (f *overlapFixture) correctToIMDb(t *testing.T) {
+	t.Helper()
+	imdb := "tt" + f.right
+	if _, err := f.pool.Exec(t.Context(), `UPDATE media_items SET tvdb_id = '', imdb_id = $2, identity_chosen_at = NOW() WHERE content_id = $1`, f.seriesID, imdb); err != nil {
+		t.Error(err)
+	}
+	if err := f.providerIDs.ReplaceByContentID(t.Context(), f.seriesID, map[string]string{"imdb": imdb}); err != nil {
+		t.Error(err)
+	}
+}
+
 // identifyDuring runs identify while the refresh waits for the provider's
 // answer to call.
 func (f *overlapFixture) identifyDuring(t *testing.T, call string) {
@@ -472,15 +485,7 @@ func TestMergeTargetCorrectedRightAfterLookupDB(t *testing.T) {
 	for _, column := range []bool{false, true} {
 		t.Run("found by column="+strconv.FormatBool(column), func(t *testing.T) {
 			f := newOverlapFixture(t, pool, "overlap")
-			imdb := "tt" + f.right
-			correct := sync.OnceFunc(func() {
-				if _, err := pool.Exec(t.Context(), `UPDATE media_items SET tvdb_id = '', imdb_id = $2, identity_chosen_at = NOW() WHERE content_id = $1`, f.seriesID, imdb); err != nil {
-					t.Error(err)
-				}
-				if err := f.providerIDs.ReplaceByContentID(t.Context(), f.seriesID, map[string]string{"imdb": imdb}); err != nil {
-					t.Error(err)
-				}
-			})
+			correct := sync.OnceFunc(func() { f.correctToIMDb(t) })
 			if column {
 				f.service.providerIDRepo = nil
 				f.service.itemRepo = &lookupItemRepo{f.service.itemRepo, correct}
@@ -499,5 +504,65 @@ func TestMergeTargetCorrectedRightAfterLookupDB(t *testing.T) {
 				t.Errorf("owner = %s, want none: it was corrected to another show", owner.ContentID)
 			}
 		})
+	}
+}
+
+// checkedProviderIDRepo runs checked once, after the stored IDs of contentID
+// are read, which is the lookup's last read of the title it found.
+type checkedProviderIDRepo struct {
+	metadataProviderIDRepo
+	contentID string
+	once      sync.Once
+	checked   func()
+}
+
+func (r *checkedProviderIDRepo) GetByContentID(ctx context.Context, contentID string) ([]*models.MediaItemProviderID, error) {
+	ids, err := r.metadataProviderIDRepo.GetByContentID(ctx, contentID)
+	if contentID == r.contentID {
+		r.once.Do(r.checked)
+	}
+	return ids, err
+}
+
+// A new match that finds its title already stored writes to that one. When an
+// Identify corrects it right after the lookup accepted it, the match must not
+// take the correction for the state it read.
+func TestNewMatchKeepsCorrectionOfTitleItFoundDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newOverlapFixture(t, pool, "overlap")
+	corrected := false
+	providerIDs := f.service.providerIDRepo
+	f.service.providerIDRepo = &checkedProviderIDRepo{
+		metadataProviderIDRepo: providerIDs, contentID: f.seriesID,
+		checked: func() {
+			corrected = true
+			f.correctToIMDb(t)
+			// The service stores a title in one transaction, with its match
+			// check, only through the real repository.
+			f.service.providerIDRepo = providerIDs
+		},
+	}
+	result, err := f.service.Process(t.Context(), ProcessRequest{
+		Language: "en", Mode: ModeInitialMatch, ProviderIDs: map[string]string{"tvdb": f.wrong},
+		Hints: &MatchHints{Type: "series", Title: "Show", TvdbID: f.wrong},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !corrected {
+		t.Fatal("the match did not find the stored title")
+	}
+	if !result.Superseded || result.ContentID != f.seriesID {
+		t.Errorf("result = %+v, want it superseded on %s", result, f.seriesID)
+	}
+	item, err := f.items.GetByID(t.Context(), f.seriesID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item.TvdbID != "" {
+		t.Errorf("tvdb = %q, want none: the correction removed it", item.TvdbID)
+	}
+	if season, _ := f.read(t, f.seriesID); season.Title == "Season of "+f.wrong {
+		t.Errorf("season = %q, which describes the wrong show", season.Title)
 	}
 }

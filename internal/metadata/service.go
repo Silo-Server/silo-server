@@ -3491,7 +3491,7 @@ func (s *MetadataService) mergeAndPersist(
 			contentID = existing.ContentID
 			isNew = false
 			existingItem = existing
-			if err := catalog.FenceMatch(ctx, s.dbPool, contentID); err != nil {
+			if err := catalog.FenceMergeTarget(ctx, s.dbPool, contentID); err != nil {
 				unlockDedup()
 				return nil, err
 			}

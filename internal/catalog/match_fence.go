@@ -34,11 +34,24 @@ type matchFenceKey struct{}
 
 // WithMatchFence fences the writes made under the returned context to the
 // match contentID holds now. Call it before reading anything the refresh is
-// based on. An ID with no stored title fences nothing until FenceMatch or a
-// merge names one.
+// based on. An ID with no stored title fences nothing until FenceMergeTarget
+// names one.
 func WithMatchFence(ctx context.Context, pool *pgxpool.Pool, contentID string) (context.Context, error) {
-	ctx = context.WithValue(ctx, matchFenceKey{}, &matchFence{})
-	return ctx, FenceMatch(ctx, pool, contentID)
+	fence := &matchFence{}
+	ctx = context.WithValue(ctx, matchFenceKey{}, fence)
+	if pool == nil || contentID == "" {
+		return ctx, nil
+	}
+	var chosenAt *time.Time
+	err := pool.QueryRow(ctx, `SELECT identity_chosen_at FROM media_items WHERE content_id = $1`, contentID).Scan(&chosenAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ctx, nil
+	}
+	if err != nil {
+		return ctx, fmt.Errorf("reading the match of %s: %w", contentID, err)
+	}
+	fence.contentID, fence.chosenAt = contentID, chosenAt
+	return ctx, nil
 }
 
 // WithMatchFenceAt is WithMatchFence for a title whose identity_chosen_at the
@@ -56,27 +69,6 @@ func WithoutMatchFence(ctx context.Context) context.Context {
 func matchFenceOf(ctx context.Context) *matchFence {
 	fence, _ := ctx.Value(matchFenceKey{}).(*matchFence)
 	return fence
-}
-
-// FenceMatch points the context's fence at contentID and the match it holds
-// now.
-func FenceMatch(ctx context.Context, pool *pgxpool.Pool, contentID string) error {
-	fence := matchFenceOf(ctx)
-	if fence == nil || pool == nil || contentID == "" {
-		return nil
-	}
-	var chosenAt *time.Time
-	err := pool.QueryRow(ctx, `SELECT identity_chosen_at FROM media_items WHERE content_id = $1`, contentID).Scan(&chosenAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("reading the match of %s: %w", contentID, err)
-	}
-	fence.mu.Lock()
-	defer fence.mu.Unlock()
-	fence.contentID, fence.chosenAt = contentID, chosenAt
-	return nil
 }
 
 // MatchFenceErr returns the ErrMatchSuperseded a write under ctx already met,
@@ -140,6 +132,24 @@ func NoteMergeTarget(ctx context.Context, pool *pgxpool.Pool, contentID string) 
 		fence.others = make(map[string]*time.Time)
 	}
 	fence.others[contentID] = chosenAt
+	return nil
+}
+
+// FenceMergeTarget points the context's fence at contentID, for a new match
+// that is written to the title it found. It uses the match NoteMergeTarget
+// remembered: one read now could be a correction made since.
+func FenceMergeTarget(ctx context.Context, pool *pgxpool.Pool, contentID string) error {
+	fence := matchFenceOf(ctx)
+	if fence == nil || pool == nil {
+		return nil
+	}
+	fence.mu.Lock()
+	defer fence.mu.Unlock()
+	chosenAt, noted := fence.others[contentID]
+	if !noted {
+		return fmt.Errorf("the match of %s was not noted before it was read", contentID)
+	}
+	fence.contentID, fence.chosenAt = contentID, chosenAt
 	return nil
 }
 
