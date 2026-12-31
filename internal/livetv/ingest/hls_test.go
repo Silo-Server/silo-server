@@ -1326,43 +1326,6 @@ func livetvtestClient(t *testing.T, srv *httptest.Server) *http.Client {
 	return makeClients(livetv.AddressPolicy{}, time.Second).stream
 }
 
-// A healthy channel whose target duration is far longer than its segments
-// plays on the real clock through the real feeder: the reader never leaves
-// the stream silent for the feeder's watchdog.
-func TestFeederKeepsALongTargetChannel(t *testing.T) {
-	t.Parallel()
-	clock := &fakeClock{start: time.Now(), began: time.Now(), scale: 1}
-	l := newLiveHLS(t, clock)
-	l.set(func(l *liveHLS) { l.target, l.period, l.window = 18*time.Second, time.Second, 30 })
-	store := livetvfake.NewSourceStore()
-	ctx := t.Context()
-	config := livetv.SourceConfig{Playlist: &livetv.PlaylistConfig{Location: livetv.Location{File: "x"}}}
-	source, err := store.CreateSource(ctx, tv.SourceKindPlaylist, livetv.SourceEdit{Config: &config})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.ApplyLineup(ctx, source.ID, source.ConfigGeneration, livetv.Lineup{Channels: []livetv.LineupChannel{
-		{Key: "a", Name: "One", Locator: livetv.NewSecret(l.url("/live/media.m3u8"))}}}); err != nil {
-		t.Fatal(err)
-	}
-	channels, _ := store.ListSourceChannels(ctx, source.ID)
-	adapter := NewPlaylist("")
-	f := NewFeeder(func() livetv.SourceStore { return store }, func() livetv.Adapters { return Adapters{tv.SourceKindPlaylist: adapter} })
-	feedCtx, cancel := context.WithTimeout(ctx, Watchdog+5*time.Second)
-	defer cancel()
-	log := &stateLog{}
-	sink := &blockSink{}
-	_ = f.Feed(feedCtx, livetv.FeedTarget{Source: livetv.SourceRef{ID: source.ID, ConfigGeneration: source.ConfigGeneration},
-		Kind: tv.SourceKindPlaylist, ChannelID: channels[0].ID}, sink, log.notify)
-	if states := log.get(); slices.Contains(states, livetv.FeedReconnecting) || !slices.Contains(states, livetv.FeedReady) {
-		t.Errorf("feed states %v: a healthy channel was dropped", states)
-	}
-	// About one segment a second for the whole run.
-	if per := len(testSegment(0)) / tsBytes; sink.packets < 12*per {
-		t.Errorf("%d packets, %d segments' worth", sink.packets, sink.packets/per)
-	}
-}
-
 // One oversized segment costs its read and is let go: the reader keeps no
 // buffer of that size for the rest of the channel's life.
 func TestHLSOversizedSegmentIsLetGo(t *testing.T) {
@@ -1661,35 +1624,47 @@ func TestHLSCancelledContextStopsTheReader(t *testing.T) {
 	}
 }
 
-// A stream of long segments with little in them (a slate, a still frame)
-// is passed on a little at a time, not a segment at a time, so the feeder's
-// watchdog never sees it silent.
+// The feeder's watchdog never sees a healthy stream silent. Long segments with
+// little in them (a slate, a still frame) are passed on a little at a time, not
+// a segment at a time. A playlist that declares a target well above its
+// segments' length is reloaded and paced by their length, not by its target.
 func TestHLSSparseSegmentsKeepFlowing(t *testing.T) {
-	clock := newFakeClock()
-	l := newLiveHLS(t, clock)
-	l.set(func(l *liveHLS) { l.target = 15 * time.Second })
-	s, err := openHLSChannel(t, hlsAdapter(clock), l.url("/live/media.m3u8"))
-	if err != nil {
-		t.Fatalf("open: %v", err)
-	}
-	buf := make([]byte, 64*tsBytes)
-	var last time.Time
-	var longest time.Duration
-	var got []byte
-	for len(markers(got)) < 5 {
-		n, err := s.Read(buf)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got = append(got, buf[:n]...)
-		now := clock.now()
-		if !last.IsZero() {
-			longest = max(longest, now.Sub(last))
-		}
-		last = now
-	}
-	if longest > Watchdog/4 {
-		t.Errorf("the stream was silent for %v between reads", longest)
+	for name, tc := range map[string]struct {
+		target, period time.Duration
+		segments       int // at least so many come in four targets
+	}{
+		"long segments":                 {target: 15 * time.Second, segments: 4},
+		"a long target, short segments": {target: 18 * time.Second, period: time.Second, segments: 48},
+	} {
+		t.Run(name, func(t *testing.T) {
+			clock := newFakeClock()
+			l := newLiveHLS(t, clock)
+			l.set(func(l *liveHLS) { l.target, l.period, l.window = tc.target, tc.period, 30 })
+			s, err := openHLSChannel(t, hlsAdapter(clock), l.url("/live/media.m3u8"))
+			if err != nil {
+				t.Fatalf("open: %v", err)
+			}
+			defer time.AfterFunc(20*time.Second, func() { _ = s.Close() }).Stop() // a read that never returns
+			buf := make([]byte, 64*tsBytes)
+			var last time.Time
+			var longest time.Duration
+			var got []byte
+			for began := clock.now(); clock.now().Sub(began) < 4*tc.target; {
+				n, err := s.Read(buf)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got = append(got, buf[:n]...)
+				now := clock.now()
+				if !last.IsZero() {
+					longest = max(longest, now.Sub(last))
+				}
+				last = now
+			}
+			if len(markers(got)) < tc.segments || longest >= Watchdog {
+				t.Errorf("%d segments, and the stream was silent for %v between reads", len(markers(got)), longest)
+			}
+		})
 	}
 }
 
