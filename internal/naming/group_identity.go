@@ -92,6 +92,20 @@ func InferGroupIdentity(filePath string, libraryType string, assignment RootAssi
 	return group
 }
 
+// startsWithReleaseGroup reports whether fileTitle is the folder's title behind
+// the group tag that scene file names start with (classicalhd-air.2023.1080p).
+// The word before the dash can also belong to the title, so a one-word title
+// needs the folder to name the same group: Man (2002)/Spider-Man.2002 is a
+// different movie.
+func startsWithReleaseGroup(fileTitle, folderTitle, folderName string) bool {
+	prefix, rest, found := strings.Cut(fileTitle, "-")
+	title := normalizeInferComparable(folderTitle)
+	if !found || prefix == "" || strings.Contains(prefix, " ") || normalizeInferComparable(rest) != title {
+		return false
+	}
+	return strings.Contains(title, " ") || strings.EqualFold(folderName[strings.LastIndexByte(folderName, '-')+1:], prefix)
+}
+
 // The evidence structs list their fields in the order PostgreSQL stores jsonb
 // keys: shorter names first, then alphabetically. A rescan can then compare the
 // evidence of an unchanged file with its stored row without parsing either.
@@ -166,6 +180,8 @@ func populateMovieGroupIdentity(filePath string, assignment RootAssignment, idAn
 				reasons = append(reasons, "unrelated_title_resolved_by_provider_ids")
 			} else if stem.Year == 0 {
 				reasons = append(reasons, "undated_title_resolved_by_folder")
+			} else if stem.Year == parentYear && startsWithReleaseGroup(stem.Title, parentTitle, filepath.Base(group.ObservedRootPath)) {
+				reasons = append(reasons, "release_group_before_title")
 			} else {
 				state = "ambiguous"
 				reasons = append(reasons, "unrelated_title")
