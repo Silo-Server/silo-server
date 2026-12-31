@@ -87,6 +87,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/historyimport"
 	"github.com/Silo-Server/silo-server/internal/idgen"
 	"github.com/Silo-Server/silo-server/internal/imagecache"
+	"github.com/Silo-Server/silo-server/internal/imageutil"
 	"github.com/Silo-Server/silo-server/internal/intromarkers"
 	"github.com/Silo-Server/silo-server/internal/jellycompat"
 	"github.com/Silo-Server/silo-server/internal/keptsub"
@@ -1003,6 +1004,8 @@ func main() {
 	transcodeNode := transcodeNodeMode(*envFile) && serving
 	// After transcodeNodeMode, which loads .env: it can set GOGC and
 	// GOMEMLIMIT, for a migration too.
+	procmem.RegisterNativeTrim(imageutil.TrimNativeMemory)
+	procmem.RegisterQuietHook(database.ResetOpenPools)
 	procmem.Configure()
 	if serving {
 		go procmem.ReleaseWhenQuiet(ctx)
@@ -4830,6 +4833,7 @@ func main() {
 				}()
 			}
 			slog.Info("deferred startup init completed", "steps", len(backgroundInit), "duration", time.Since(start))
+			procmem.ReleaseNow()
 		}()
 	}
 
