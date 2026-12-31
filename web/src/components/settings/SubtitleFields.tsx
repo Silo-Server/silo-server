@@ -131,6 +131,7 @@ export function SettingRow({
 
 export function SubtitleBehaviorFields({
   subtitleLanguage,
+  savedLanguage = subtitleLanguage,
   subtitleMode,
   showForcedSubtitles,
   suggestedLanguages,
@@ -139,6 +140,8 @@ export function SubtitleBehaviorFields({
   onChooseAlwaysOn,
 }: {
   subtitleLanguage: string;
+  /** The language Always on would use where it is saved, when that can differ from the one shown. */
+  savedLanguage?: unknown;
   subtitleMode: string;
   showForcedSubtitles: boolean;
   suggestedLanguages?: readonly string[];
@@ -197,7 +200,7 @@ export function SubtitleBehaviorFields({
           <Select
             value={subtitleMode}
             onValueChange={(value) => {
-              if (alwaysOnNeedsLanguage(value, subtitleLanguage)) setChoosingLanguage(true);
+              if (alwaysOnNeedsLanguage(value, savedLanguage)) setChoosingLanguage(true);
               else onChange(SETTING_KEYS.PLAYBACK_SUBTITLE_MODE, value);
             }}
           >

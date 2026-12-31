@@ -4,10 +4,11 @@ import {
   useClearSettingValue,
   useSetSettingValue,
   useSetSettingValues,
+  useStoredSettingValues,
   type EffectiveSettingsMap,
   type SettingIdentity,
 } from "@/hooks/queries/settingValues";
-import { SETTING_DEFINITIONS, type SettingKey } from "@/lib/settingsContract";
+import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 
 /**
  * Writing a profile default when a device override may be shadowing it.
@@ -88,6 +89,31 @@ export function useProfileDefaultWriter(effective: EffectiveSettingsMap | undefi
     save,
     reset,
     isSaving: setValue.isPending || clearValue.isPending,
+  };
+}
+
+const SUBTITLE_LANGUAGE_KEYS = [SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE] as const;
+
+/**
+ * The subtitle language behind a save that reaches the profile's other devices,
+ * given values resolved on this one. A language set only on this device doesn't
+ * answer for them, so the profile's own is read instead.
+ */
+export function useSubtitleLanguageBeyondDevice(effective: EffectiveSettingsMap | undefined) {
+  const applied = effective?.[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE];
+  const onlyHere = applied?.source === "profile_device" && Boolean(applied.value);
+  const profile = useStoredSettingValues({
+    keys: SUBTITLE_LANGUAGE_KEYS,
+    identity: PROFILE_SCOPE,
+    enabled: onlyHere,
+  });
+  return {
+    /** Null when no language applies there. */
+    language:
+      (onlyHere && profile.data
+        ? profile.data[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]
+        : applied?.value) ?? null,
+    isLoading: profile.isLoading,
   };
 }
 

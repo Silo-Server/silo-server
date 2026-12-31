@@ -30,6 +30,7 @@ import {
   useSetSettingValues,
 } from "@/hooks/queries/settingValues";
 import type { SettingIdentity } from "@/hooks/queries/settingValues";
+import { useSubtitleLanguageBeyondDevice } from "@/hooks/queries/profileDefaults";
 import { libraryTypeLabel } from "@/components/admin/libraries/libraryTypes";
 import { useSortableAccessibility } from "@/hooks/useSortableAccessibility";
 import { useT } from "@/i18n";
@@ -285,10 +286,11 @@ function LibraryCard({
   const controlId = useId();
   // Resolved with this library in context, so each key reports whether the
   // answer came from the library's own row or from a wider scope.
-  const { data: effective } = useEffectiveSettings({
+  const { data: effective, isLoading: effectiveLoading } = useEffectiveSettings({
     keys: LIBRARY_PLAYBACK_KEYS,
     libraryIds: [library.id],
   });
+  const savedLanguage = useSubtitleLanguageBeyondDevice(effective);
   const setValue = useSetSettingValue();
   const clearValue = useClearSettingValue();
   const setValues = useSetSettingValues();
@@ -380,7 +382,7 @@ function LibraryCard({
   }
 
   function handlePlaybackChange(field: keyof LibraryPlaybackEditorState, value: string) {
-    if (field === "subtitleMode" && alwaysOnNeedsLanguage(value, appliedLanguage)) {
+    if (field === "subtitleMode" && alwaysOnNeedsLanguage(value, savedLanguage.language)) {
       setChoosingLanguage(true);
       return;
     }
@@ -491,7 +493,7 @@ function LibraryCard({
               label={t("web.settings.library.subtitleBehavior")}
               value={editorState.subtitleMode}
               // Until its own values load, whether a language applies here is unknown.
-              disabled={playbackPending || !effective}
+              disabled={playbackPending || effectiveLoading || savedLanguage.isLoading}
               hint={getProfileDefaultSubtitleModeHint(profileDefaults.subtitleMode)}
               onChange={(value) => handlePlaybackChange("subtitleMode", value)}
               needsLanguage={alwaysOnNeedsLanguage(appliedMode, appliedLanguage)}

@@ -104,3 +104,33 @@ it("asks for a language before Always on and saves both in one write", async () 
     ],
   ]);
 });
+
+// This browser's own language says nothing for the profile's other devices.
+it("asks when only this browser has a subtitle language", async () => {
+  v2Mock.mockImplementation((operation: string, options?: { query: { keys: SettingKey[] } }) =>
+    Promise.resolve(
+      operation === "GET /api/v2/settings/values/effective"
+        ? {
+            revision: 1,
+            items: options!.query.keys.map((key) => ({
+              key,
+              definition_revision: 1,
+              ...(key === SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE
+                ? { value: "en", source: "profile_device" }
+                : { value: SETTING_DEFINITIONS[key].defaultValue, source: "default" }),
+            })),
+          }
+        : { items: [] },
+    ),
+  );
+  const { wrapper } = createHarness();
+  render(<SubtitleAppearanceSettings />, { wrapper });
+  const user = userEvent.setup();
+  const behavior = await screen.findByLabelText("Subtitle behavior", {}, { timeout: 10_000 });
+  await waitFor(() => expect(behavior).toBeEnabled());
+  await user.click(behavior);
+  await user.click(await screen.findByRole("option", { name: "Always on" }));
+  expect(
+    await screen.findByRole("dialog", { name: "Choose a subtitle language" }),
+  ).toBeInTheDocument();
+});

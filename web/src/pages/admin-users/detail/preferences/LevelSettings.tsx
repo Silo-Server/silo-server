@@ -378,7 +378,8 @@ export function LevelSettings({
               key={`${level.id}:${entry.key}`}
               entry={entry}
               replaces={replacesText(replacedFor(entry.key))}
-              needsLanguage={needsLanguage(entry.key, entry.value)}
+              // A series can store a track, which plays without a language.
+              needsLanguage={level.kind !== "series" && needsLanguage(entry.key, entry.value)}
               busy={busy}
               onChange={(value) => {
                 if (needsLanguage(entry.key, value)) setLanguageFor(entry);

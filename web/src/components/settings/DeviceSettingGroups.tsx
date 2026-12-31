@@ -95,11 +95,9 @@ export function DeviceSettingGroups({
   const language = settings[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE];
   const mode = settings[SETTING_KEYS.PLAYBACK_SUBTITLE_MODE];
   function change(key: SettingKey, value: unknown) {
-    // A limited language list has its own choices, so it isn't asked for here.
     if (
       key === SETTING_KEYS.PLAYBACK_SUBTITLE_MODE &&
       language &&
-      !language.constrained &&
       alwaysOnNeedsLanguage(value, language.value)
     ) {
       setChoosingLanguage(true);
