@@ -2990,7 +2990,7 @@
   "settings.subtitles.chooseLanguageNote": [
     {
       "type": 0,
-      "value": "⟦Çĥööšé å þŕéƒéŕŕéđ šûƀţîţļé ļåñĝûåĝé. Ŵîţĥöûţ öñé, ñö šûƀţîţļéš åŕé šĥöŵñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Çĥööšé å þŕéƒéŕŕéđ šûƀţîţļé ļåñĝûåĝé. Ŵîţĥöûţ öñé, öñļý ƒöŕçéđ šûƀţîţļéš çåñ åþþéåŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
   "settings.subtitles.chooseLanguageTitle": [
@@ -3543,6 +3543,24 @@
     {
       "type": 0,
       "value": "⟦Šûƀţîţļé ƀŕîĝĥţñéšš~~~~~~~~⟧"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "⟦Ûšéđ ŵĥéñ å ţîţļé ĥåš ñö šûƀţîţļéš îñ ýöûŕ þŕéƒéŕŕéđ ļåñĝûåĝé.~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "⟦Ƒåļļƀåçķ šûƀţîţļé ļåñĝûåĝé~~~~~~~~~~~⟧"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "⟦Ñöñé~~⟧"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -187932,6 +187950,20 @@
     {
       "type": 0,
       "value": "~~~~⟧"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "⟦Ƒåļļƀåçķ šûƀţîţļéš: "
+    },
+    {
+      "type": 1,
+      "value": "language"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~⟧"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

@@ -3437,6 +3437,24 @@
       "value": "ความสว่างของคำบรรยาย"
     }
   ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "ใช้เมื่อเรื่องนั้นไม่มีคำบรรยายในภาษาที่คุณต้องการ"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "ภาษาคำบรรยายสำรอง"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "ไม่มี"
+    }
+  ],
   "settingsManifest.playback.subtitle_language.description": [
     {
       "type": 0,
@@ -160258,6 +160276,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "คำบรรยายสำรอง: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

@@ -2922,7 +2922,7 @@
   "settings.subtitles.chooseLanguageNote": [
     {
       "type": 0,
-      "value": "Choose a preferred subtitle language. Without one, no subtitles are shown."
+      "value": "Choose a preferred subtitle language. Without one, only forced subtitles can appear."
     }
   ],
   "settings.subtitles.chooseLanguageTitle": [
@@ -3475,6 +3475,24 @@
     {
       "type": 0,
       "value": "Subtitle brightness"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Used when a title has no subtitles in your preferred language."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Fallback subtitle language"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "None"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -173080,6 +173098,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Fallback subtitles: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
