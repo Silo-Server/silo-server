@@ -359,6 +359,15 @@ plan has no position to report, and this window lets it wait out a startup
 timeout of up to 60 seconds and still ask for the next fallback. The windows are
 fixed.
 
+One case ends a paused session sooner. When the Silo iOS, tvOS, Android,
+Android TV or Roku app (by the platform the start declared) goes silent while
+paused, and the same account, device and client then starts another session, the
+server ends the first one about **two minutes** after its last report, `replan`,
+confirmed pause or media. It took the first player for closed. Audio-only files, Cast
+receivers and Watch Together members are exempt. The end is recorded as
+`expired`, and later requests answer `404 not_found`
+([playback lifecycle](playback-lifecycle.md#sessions-a-device-left-behind)).
+
 Activity alone does not keep a session. The server also tracks its playback
 progress: media reaching the client or, for `original_http` and
 `server_remux_progressive`, reports that show playback moving forward.
@@ -455,7 +464,8 @@ A client therefore:
    Otherwise both wait until the session expires: 45 to 60 seconds after its
    last activity but no sooner than 90 seconds after its latest plan, about
    five minutes for proxy-served media, or about 30 minutes if the last
-   progress report said paused. An unpaused client that keeps reporting the
+   progress report said paused (about two once the same device starts another
+   session, as above). An unpaused client that keeps reporting the
    same position waits about 30 minutes from its last playback progress.
 3. Treats `404 not_found` from `replan` or progress as the end of the session
    and, if the viewer is still watching, starts a new attempt (§6.2). A
