@@ -565,7 +565,7 @@ func TestChooseVariant(t *testing.T) {
 		{"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8,CODECS=\"avc1.64001f,mp4a.40.2\",AUDIO=\"a\"\nv.m3u8?aac\n#EXT-X-STREAM-INF:BANDWIDTH=9,CODECS=\"avc1.64001f,ec-3\",AUDIO=\"none\"\nw.m3u8\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",URI=\"a.m3u8\"\n", "v.m3u8?aac"},
 		// The best picture's AAC, whatever is listed between the two.
 		{"#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",URI=\"a.m3u8\"\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"b\",URI=\"b.m3u8\"\n" +
-			"#EXT-X-STREAM-INF:BANDWIDTH=80,CODECS=\"avc1.64001f,mp4a.40.2\",AUDIO=\"a\"\nhigh.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=81,CODECS=\"avc1.64001f,ac-3\",AUDIO=\"b\"\nlow.m3u8\n" +
+			"#EXT-X-STREAM-INF:BANDWIDTH=79,CODECS=\"avc1.64001f,mp4a.40.5\",AUDIO=\"b\"\nhigh.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=80,CODECS=\"avc1.64001f,mp4a.40.2\",AUDIO=\"a\"\nhigh.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=81,CODECS=\"avc1.64001f,ac-3\",AUDIO=\"b\"\nlow.m3u8\n" +
 			"#EXT-X-STREAM-INF:BANDWIDTH=84,CODECS=\"avc1.64001f,ac-3\",AUDIO=\"b\"\nhigh.m3u8\n", "high.m3u8 a.m3u8"},
 		// H.265 only where nothing else has a picture: every player shows the others as they are.
 		{"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=9,CODECS=\"hvc1.2.4.L150.B0\"\nhevc.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2,CODECS=\"avc1.64001f\"\navc.m3u8\n", "avc.m3u8"},

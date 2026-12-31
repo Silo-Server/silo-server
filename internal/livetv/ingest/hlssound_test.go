@@ -180,8 +180,12 @@ func TestHLSPlaysSoundOfItsOwnPlaylist(t *testing.T) {
 		"encrypted":                 func(a *apartHLS) { a.encrypted = true },
 		"tables once": func(a *apartHLS) {
 			a.answer = func(_ http.ResponseWriter, kind string, n int64, body []byte) []byte {
-				if kind == "v" && n > 3 {
+				switch {
+				case kind == "v" && n > 3:
 					return body[2*tsBytes:]
+				case kind == "a" && n > 8:
+					// Its map lists another kind of sound from here on.
+					return bytes.Replace(body, []byte{streamADTS, 0xe0 | testVideoPID>>8, testVideoPID & 0xff}, []byte{3, 0xe0 | testVideoPID>>8, testVideoPID & 0xff}, 1)
 				}
 				return body
 			}
@@ -361,6 +365,10 @@ func TestHLSDoesNotRepeatSound(t *testing.T) {
 func TestHLSWaitsForTheFirstSound(t *testing.T) {
 	for name, set := range map[string]func(a *apartHLS){
 		"gap": func(a *apartHLS) { a.gaps = func(n int64) bool { return n <= 3 } },
+		"gaps in each": func(a *apartHLS) {
+			a.target, a.soundEvery = 6*time.Second, time.Second
+			a.gaps = func(n int64) bool { return n%6 == 0 }
+		},
 		"empty": func(a *apartHLS) {
 			a.encrypted = true
 			a.answer = func(_ http.ResponseWriter, kind string, n int64, body []byte) []byte {
@@ -382,6 +390,10 @@ func TestHLSWaitsForTheFirstSound(t *testing.T) {
 			}
 			if info := s.Info(); info.AudioCodec != codecAAC {
 				t.Errorf("began without sound: %+v", info)
+			}
+			pictures, sound := a.heard(t, s, 6)
+			if len(sound) == 0 || sound[0]-pictures[0] > ticks(1100*time.Millisecond) {
+				t.Errorf("the pictures begin at %d, the sound %d", pictures[0], sound[:min(len(sound), 1)])
 			}
 		})
 	}

@@ -118,9 +118,9 @@ func (s *hlsSound) mix(ctx context.Context, in *hlsInput, seg hlsSegment, target
 	shown, ok := s.shown(data)
 	if ok {
 		err := s.gather(ctx, in, seg, target, shown)
-		none := !s.sounded && len(s.held) == 0
+		none := !s.sounded && (len(s.held) == 0 || after(shown.ends, s.held[0].at) >= 0)
 		if err == nil && none {
-			// Its playlist begins with a gap.
+			// Its playlist begins with a gap, or later than the picture.
 			err = livetv.ErrUpstreamUnavailable
 		}
 		switch {
@@ -243,6 +243,7 @@ func (s *hlsSound) gather(ctx context.Context, in *hlsInput, seg hlsSegment, tar
 		stray  = 0
 		found  = len(s.held) > 0
 		size   = 0
+		lost   error
 	)
 	if s.missed > 0 {
 		// The pictures wait for the sound once, not each time.
@@ -254,7 +255,10 @@ func (s *hlsSound) gather(ctx context.Context, in *hlsInput, seg hlsSegment, tar
 		if err != nil {
 			return err
 		}
-		var data segmentData
+		var (
+			data segmentData
+			got  soundSegment
+		)
 		if !from.gap {
 			data, err = in.get(ctx, from, s.media.target)
 		}
@@ -262,21 +266,28 @@ func (s *hlsSound) gather(ctx context.Context, in *hlsInput, seg hlsSegment, tar
 			return err
 		}
 		s.next = from.seq + 1
-		if from.gap || err != nil {
-			// What is behind it may be of this segment too.
-			if !s.pass(from) || endsReading(err) || len(s.held) == 0 && s.reaches(shown) || in.now().After(until) {
-				return err
-			}
-			continue
-		}
 		if size += data.size; size > maxSoundBytes {
 			// It goes on without getting anywhere.
 			s.lose()
 			return livetv.ErrStreamUnreadable
 		}
-		got, err := readSound(data, segmentDuration(from, s.media.target))
-		if err != nil {
-			return err
+		if err == nil && !from.gap {
+			got, err = readSound(data, segmentDuration(from, s.media.target))
+		}
+		if from.gap || err != nil {
+			if err != nil {
+				lost = err
+			}
+			if from.gap && s.stream.Type == 0 && !in.now().After(until) {
+				// The first sound is behind it.
+				search = false
+				continue
+			}
+			// What is behind it may be of this segment too.
+			if !s.pass(from) || endsReading(err) || len(s.held) == 0 && s.reaches(shown) || in.now().After(until) {
+				return lost
+			}
+			continue
 		}
 		if !got.timed {
 			got.move(s.begins(from, seg, shown, found))
@@ -441,9 +452,25 @@ func (s *hlsSound) join(data segmentData, shown span, timed bool) segmentData {
 		out segmentBuilder
 		buf []byte
 	)
+	mapped := false
+	// give puts the map in, for the sound there is, when it is due or another.
+	give := func(due bool) {
+		given, ok := s.tables.WithAudio(s.stream, soundPID)
+		if !ok {
+			return
+		}
+		if !bytes.Equal(given.Section, s.given.Section) {
+			s.given, due = given, true
+			s.version++
+		}
+		if mapped = true; due {
+			section := append([]byte{0}, mpegts.Seal(given.Section, s.version)...)
+			buf = mpegts.AppendPackets(buf[:0], given.MapPID, &s.mapCount, section)
+			out.write(buf)
+		}
+	}
 	// A segment without tables goes on with those of the one before.
-	given, mapped := s.tables.WithAudio(s.stream, soundPID)
-	mapped = mapped && bytes.Equal(given.Section, s.given.Section)
+	give(false)
 	sound := func(until int64, end int64) {
 		for mapped && len(s.held) > 0 && after(until, s.held[0].at) < end {
 			buf = mpegts.AppendPackets(buf[:0], s.given.PID, &s.soundCount, s.held[0].pes)
@@ -459,21 +486,7 @@ func (s *hlsSound) join(data segmentData, shown span, timed bool) segmentData {
 				out.write(pkt)
 				continue
 			}
-			given, ok := s.tables.WithAudio(s.stream, soundPID)
-			if !ok {
-				continue
-			}
-			changed := !bytes.Equal(given.Section, s.given.Section)
-			if changed {
-				s.given = given
-				s.version++
-			}
-			if begins || changed || !mapped {
-				mapped = true
-				section := append([]byte{0}, mpegts.Seal(given.Section, s.version)...)
-				buf = mpegts.AppendPackets(buf[:0], pid, &s.mapCount, section)
-				out.write(buf)
-			}
+			give(begins)
 			continue
 		}
 		if mapped && (pid == s.given.PID || slices.Contains(s.given.Replaced, pid)) {

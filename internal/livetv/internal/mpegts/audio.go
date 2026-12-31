@@ -53,6 +53,8 @@ func (t *Tables) AudioStream() (Stream, bool) {
 type AudioMap struct {
 	// Section is the map, of version 0, without its checksum (Seal).
 	Section []byte
+	// MapPID is the PID the map is sent on.
+	MapPID uint16
 	// PID is the audio's: the wanted one, or the next no other stream has.
 	PID uint16
 	// Replaced are the PIDs of the program's own audio, but for one that carries
@@ -67,7 +69,7 @@ func (t *Tables) WithAudio(audio Stream, pid uint16) (AudioMap, bool) {
 		return AudioMap{}, false
 	}
 	head, list := entries(t.program)
-	out := AudioMap{Section: bytes.Clone(head), PID: pid}
+	out := AudioMap{Section: bytes.Clone(head), MapPID: t.pmtPID, PID: pid}
 	taken := []uint16{t.pmtPID, t.Current.PCRPID}
 	for _, e := range list {
 		if e.kind == esAudio {

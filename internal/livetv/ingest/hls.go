@@ -545,9 +545,10 @@ func chooseVariant(p *hlsPlaylist) (hlsVariant, bool) {
 		usable = append(usable, v)
 	}
 	if best.sound != nil && !namesAAC(best.codecs) {
+		picture := *best.uri
 		for _, v := range usable {
-			if v.sound != nil && namesAAC(v.codecs) && *v.uri == *best.uri {
-				return v, true
+			if v.sound != nil && namesAAC(v.codecs) && *v.uri == picture && (!namesAAC(best.codecs) || v.betterThan(best)) {
+				best = v
 			}
 		}
 	}
