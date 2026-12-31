@@ -3725,8 +3725,8 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
         "second language captions",
         "second choice for subs",
         "backup captions when mine are missing",
-        "english subs if there are no dutch ones",
-        "show has no subtitles in my language",
+        "english subs when dutch is missing",
+        "show lacks subtitles in my language",
         "i read two languages",
       ],
       "web.settings.subtitleAppearance.subtitles.behaviorLabel": [
@@ -4070,7 +4070,7 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
         "second subtitle choice",
         "backup caption track",
         "other subs when mine are missing",
-        "no captions in my language on this tv",
+        "captions missing in my language on this tv",
       ],
       "settingsManifest.playback.subtitle_language.label": [
         "english captions by default",
@@ -4619,7 +4619,7 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
       "settingsManifest.playback.subtitle_fallback_language.label": [
         "second caption choice for one library",
         "backup subs per library",
-        "anime has no subs in my language",
+        "anime lacks subs in my language",
         "other captions when a library lacks mine",
       ],
       "web.settings.library.subtitleBehavior": [
