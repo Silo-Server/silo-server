@@ -39,7 +39,8 @@ func (p remakeProvider) GetMetadata(_ context.Context, req metadata.MetadataRequ
 
 // A show folder without a year is one show when only some of its files name the
 // year, so its NFO counts and that year can tell remakes apart. Files that name
-// two years may be two shows, and no NFO speaks for both.
+// two years may be two shows, so there the NFO doesn't speak for both and the
+// first file's own year decides.
 func TestMixedEpisodeYearsMatchDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -47,11 +48,11 @@ func TestMixedEpisodeYearsMatchDB(t *testing.T) {
 	}
 	for _, tt := range []struct {
 		name, first, second string
-		nfoYear, want       int // years; 0: no NFO, no match
+		nfoYear, want       int // years; 0: no NFO
 	}{
 		{name: "the NFO names the show", first: "lost.in.harbour.s01e01.mkv", second: "Lost.in.Harbour.2018.S02E01.mkv", nfoYear: 1965, want: 1965},
 		{name: "a file names the year", first: "lost.in.harbour.s01e01.mkv", second: "Lost.in.Harbour.2018.S02E01.mkv", want: 2018},
-		{name: "the files name two years", first: "Lost.in.Harbour.1965.S01E01.mkv", second: "Lost.in.Harbour.2018.S02E01.mkv", nfoYear: 1965},
+		{name: "the files name two years", first: "Lost.in.Harbour.1965.S01E01.mkv", second: "Lost.in.Harbour.2018.S02E01.mkv", nfoYear: 2018, want: 1965},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := t.Context()
