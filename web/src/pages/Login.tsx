@@ -38,6 +38,7 @@ import {
 import { personId, returnPage } from "@/lib/pageOwner";
 import { formatDeviceCode, spokenDeviceCode } from "@/lib/deviceCode";
 import { buildDevicePayload } from "@/lib/deviceDescription";
+import { signInAskingForCodes } from "@/lib/passwordSignIn";
 import { secondFactorChallenge } from "@/lib/secondFactor";
 import {
   clearSignedOut,
@@ -368,17 +369,15 @@ export default function Login() {
     if (submitting) return;
     setSubmitting(true);
     setLoginRefusal(null);
-    // Undefined when the read failed; the sign-in goes ahead without the step.
-    const capability = await queryClient
-      .fetchQuery(secondFactorCapabilityQuery)
-      .catch(() => undefined);
-    try {
-      const signedIn = await login(
+    const attempt = (secondFactor: boolean) =>
+      login(
         username,
         password,
         selectedProvider && selectedProvider !== AUTO_PROVIDER ? selectedProvider : undefined,
-        { secondFactor: capability?.sign_in === true },
+        { secondFactor },
       );
+    try {
+      const signedIn = await signInAskingForCodes(queryClient, attempt);
       await navigateAfterLogin(signedIn);
     } catch (err) {
       const step = secondFactorChallenge(err);

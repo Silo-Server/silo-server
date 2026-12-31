@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import completedLogin from "../../../contracts/api/v2/fixtures/complete_login_second_factor_ok.json";
 import { refusal, refusedMember } from "@/test/secondFactorProblem";
 import { renderLogin, signInWithPassword } from "./loginPage.test-support";
 
+const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
+vi.mock("sonner", () => ({ toast }));
 const request = vi.hoisted(() => vi.fn());
 const navigateAfterLogin = vi.hoisted(() => vi.fn(async () => undefined));
 const redirects = vi.hoisted(() => [] as unknown[]);
@@ -81,6 +83,97 @@ it.each([
   await waitFor(() =>
     expect(auth.login).toHaveBeenCalledWith("laura", "pw", undefined, { secondFactor: sent }),
   );
+});
+
+// A page that doesn't say it can ask for a code is refused as if passwords were
+// off, so an unanswered capability must neither hold the sign-in nor be believed.
+describe("when the server is slow to say whether it can ask for a code", () => {
+  const stalled = () => new Promise(() => undefined);
+  const failing = () => Promise.reject(new Error("bad gateway"));
+  const answering = async () => ({ sign_in: true, enrollment: true });
+  const passwordsOff = () => refusal(403, "local_login_disabled");
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const sentStep = () => auth.login.mock.calls.map(([, , , options]) => options.secondFactor);
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  async function submitWhile(answer: () => Promise<unknown>) {
+    capability = answer;
+    renderLogin();
+    await wait(0);
+    signInWithPassword("laura");
+  }
+
+  it("uses an answer that arrives within a second", async () => {
+    await submitWhile(
+      () => new Promise((resolve) => setTimeout(() => resolve({ sign_in: true }), 900)),
+    );
+    await wait(890);
+    expect(auth.login).not.toHaveBeenCalled();
+    await wait(20);
+    expect(sentStep()).toEqual([true]);
+  });
+
+  it.each([
+    ["stalls", stalled],
+    ["fails", failing],
+  ])("signs in after a second when the read %s", async (_, answer) => {
+    auth.login.mockResolvedValue({ id: 1 });
+    await submitWhile(answer);
+    await wait(1_000);
+    expect(sentStep()).toEqual([false]);
+    expect(navigateAfterLogin).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["stalled", stalled],
+    ["failed", failing],
+  ])("reads again and repeats the sign-in once after a read that %s", async (_, answer) => {
+    auth.login.mockImplementationOnce(() => {
+      capability = answering;
+      return Promise.reject(passwordsOff());
+    });
+    await submitWhile(answer);
+    await wait(1_000);
+    expect(sentStep()).toEqual([false, true]);
+    expect(screen.getByLabelText("6-digit code")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["stalling", stalled],
+    ["failing", failing],
+  ])("blames the connection, not the server's settings, while it keeps %s", async (_, answer) => {
+    auth.login.mockRejectedValue(passwordsOff());
+    await submitWhile(answer);
+    await wait(6_000);
+    expect(sentStep()).toEqual([false]);
+    expect(toast.error).toHaveBeenCalledWith(
+      "Silo couldn’t sign you in. Check your connection and try again.",
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
+  });
+
+  it.each([
+    ["a server that can't ask for one", async () => ({ sign_in: false })],
+    ["an older server", () => Promise.reject(refusal(404, "not_found"))],
+  ])("believes the refusal of %s once it is known", async (_, answer) => {
+    auth.login.mockRejectedValue(passwordsOff());
+    await submitWhile(stalled);
+    capability = answer;
+    await wait(1_000);
+    expect(sentStep()).toEqual([false]);
+    expect(screen.getByRole("alert")).toHaveTextContent("Password sign-in is turned off");
+  });
+
+  it("believes it at once where the page did say so", async () => {
+    auth.login.mockRejectedValue(passwordsOff());
+    await submitWhile(answering);
+    await wait(0);
+    expect(sentStep()).toEqual([true]);
+    expect(screen.getByRole("alert")).toHaveTextContent("Password sign-in is turned off");
+  });
 });
 
 it("signs in with a code and keeps the page the sign-in was asked for", async () => {
