@@ -735,7 +735,7 @@ func (s *Service) ResolveOAuthLogin(ctx context.Context, in OAuthLoginInput) (*m
 	}
 	// A linking flow (LinkingUserID > 0) links the identity to that account
 	// or refuses one linked elsewhere; see AccountResolver.
-	return provider.CompleteOAuth(ctx, in.Response, in.LinkingUserID, in.AnswerFence)
+	return provider.CompleteOAuth(ctx, in)
 }
 
 // ProviderAnswerFence takes the answer fence of an OAuth sign-in, which the
@@ -925,7 +925,7 @@ func (s *Service) LinkOAuthIdentity(ctx context.Context, in OAuthLoginInput) (*m
 	if provider == nil || provider.CapabilityID() != in.CapabilityID {
 		return nil, ErrProviderUnavailable
 	}
-	user, _, err := provider.CompleteOAuth(ctx, in.Response, in.LinkingUserID, 0)
+	user, _, err := provider.CompleteOAuth(ctx, in)
 	return user, err
 }
 

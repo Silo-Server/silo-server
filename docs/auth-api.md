@@ -1101,9 +1101,14 @@ Confirming the account's first app ends every other way into the account in the 
 login sessions, Jellyfin and Audiobookshelf sign-ins, device sign-ins not collected yet and
 approvals made in advance, sign-in links, password reset links, app codes, app keys and
 linking flows under way. The session that confirmed stays, and `sign_ins_ended` is true.
-Replacing an app ends nothing. API keys keep working, so show the person their keys and send
+Replacing an app ends no sign-in. API keys keep working, so show the person their keys and send
 the ids of those to delete in `revoke_api_keys`. An id that is not one of the account's own
 keys is 422 at `body.revoke_api_keys`, and nothing changes.
+
+A linking flow belongs to the account as it was when its ticket was issued. If the account's
+two-step sign-in is turned on or off, or its app or recovery codes are replaced, before the link is made, nothing is
+linked: a web flow ends with `reason=session_expired`, and `completeAccountIdentityLink` answers
+401 `invalid_token`.
 
 ### Actions that need a recent second step
 

@@ -131,7 +131,10 @@ func TestFreshSecondFactorGuardsActionsDB(t *testing.T) {
 			}
 		}},
 		{"start linking a sign-in", func(_ *testing.T, actor, _ *models.User, _ *Claims) func(context.Context) error {
-			return func(ctx context.Context) error { return env.svc.CheckIdentityLinking(ctx, actor.ID) }
+			return func(ctx context.Context) error {
+				_, err := env.svc.CheckIdentityLinking(ctx, actor.ID)
+				return err
+			}
 		}},
 		{"link a directory sign-in", func(_ *testing.T, actor, _ *models.User, _ *Claims) func(context.Context) error {
 			return func(ctx context.Context) error {
@@ -139,9 +142,11 @@ func TestFreshSecondFactorGuardsActionsDB(t *testing.T) {
 				return err
 			}
 		}},
-		{"unlink a sign-in", func(t *testing.T, actor, _ *models.User, _ *Claims) func(context.Context) error {
+		{"unlink a sign-in", func(t *testing.T, actor, _ *models.User, claims *Claims) func(context.Context) error {
 			identity := env.identity("own-" + actor.Username)
-			if _, err := env.resolve(t, identity, false, actor.ID); err != nil {
+			if _, _, err := env.resolver.Resolve(WithClaims(t.Context(), claims), ResolveInput{
+				InstallationID: env.installationID, Identity: identity, LinkingUserID: actor.ID,
+			}); err != nil {
 				t.Fatal(err)
 			}
 			id := env.identityRow(t, identity.Subject).ID

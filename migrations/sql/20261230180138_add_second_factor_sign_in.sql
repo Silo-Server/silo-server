@@ -171,6 +171,15 @@ ALTER TABLE public.oauth_completions
     ADD CONSTRAINT oauth_completions_proof_check CHECK (sign_in_evidence IS NULL
         OR (flow_kind = 'native' AND password_mark IS NOT NULL AND second_factor_generation IS NOT NULL));
 
+-- The generation of the account's second factors when a linking flow's ticket
+-- was asked for, kept by every step of the flow (0: none yet, and flows that
+-- link nothing). Turning two-step sign-in on removes the flows it can see;
+-- one that a server holds in between is refused by this.
+ALTER TABLE public.oauth_link_tickets ADD COLUMN second_factor_generation bigint NOT NULL DEFAULT 0;
+ALTER TABLE public.oauth_native_starts ADD COLUMN second_factor_generation bigint NOT NULL DEFAULT 0;
+ALTER TABLE public.oauth_sessions ADD COLUMN second_factor_generation bigint NOT NULL DEFAULT 0;
+ALTER TABLE public.oauth_pending_links ADD COLUMN second_factor_generation bigint NOT NULL DEFAULT 0;
+
 -- +goose Down
 -- Rolling back would let enrolled accounts in with their password alone, so
 -- it is refused while there are any: each turns two-step sign-in off, or an
@@ -186,6 +195,10 @@ BEGIN
 END;
 $$;
 -- +goose StatementEnd
+ALTER TABLE public.oauth_pending_links DROP COLUMN second_factor_generation;
+ALTER TABLE public.oauth_sessions DROP COLUMN second_factor_generation;
+ALTER TABLE public.oauth_native_starts DROP COLUMN second_factor_generation;
+ALTER TABLE public.oauth_link_tickets DROP COLUMN second_factor_generation;
 DELETE FROM public.oauth_completions WHERE sign_in_evidence IS NOT NULL;
 ALTER TABLE public.oauth_completions
     DROP CONSTRAINT oauth_completions_proof_check,

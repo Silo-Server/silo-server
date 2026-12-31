@@ -104,7 +104,7 @@ func (p *PluginProvider) authenticatePeer(ctx context.Context, peer netip.Addr, 
 	if response != nil {
 		response.EmailVerified = nil
 	}
-	return p.resolve(ctx, response, linkingUserID, true, fence)
+	return p.resolve(ctx, response, ResolveInput{Network: true, LinkingUserID: linkingUserID, AnswerFence: fence})
 }
 
 // findNetworkInstallation returns the PluginProvider registered for the

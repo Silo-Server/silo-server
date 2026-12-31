@@ -146,8 +146,10 @@ new code. A person who signed in with their last recovery code has no other proo
 left to set up a new app with. The password is still asked for.
 
 The callback of a browser linking flow has no claims. It is trusted because the
-flow could only start with a fresh step, and turning two-step sign-in on deletes
-flows under way.
+flow could only start with a fresh step, for the account as it was then. Every step
+of a flow carries the generation of the account's factors from when its ticket was
+issued, and the link compares it after locking the account. Turning two-step sign-in
+on also deletes the flows it can see, but not one a callback has already consumed.
 
 `auth_sessions.second_factor_at` holds the time. Only a completed two-step sign-in,
 a confirmed app, `verifySecondFactor` and a code given on the page that signs an app

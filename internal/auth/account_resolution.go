@@ -112,12 +112,20 @@ type ResolveInput struct {
 	// LinkingUserID is the signed-in account a linking flow links to; 0 for
 	// an ordinary sign-in.
 	LinkingUserID int
+	// LinkGeneration is the generation of the account's second factors when
+	// the browser flow that links started; nil for a link made within one
+	// request of the account's own session.
+	LinkGeneration *int64
 	// AnswerFence is the value takeAnswerFence answered before the provider
 	// was asked. The answer is not applied to a linked identity that holds a
 	// later answer (errStaleProviderAnswer). 0 skips the check, for callers
 	// that hold no answer a re-check could be newer than.
 	AnswerFence int64
 }
+
+// ErrLinkingFlowEnded refuses a linking flow that started before the
+// account's two-step sign-in was turned on or off or its factors changed.
+var ErrLinkingFlowEnded = errors.New("two-step sign-in changed since the linking flow started")
 
 // errStaleProviderAnswer refuses a sign-in whose provider answer may be older
 // than an answer already recorded for the identity: a re-check that asked
@@ -280,9 +288,18 @@ func (r *AccountResolver) resolve(ctx context.Context, tx pgx.Tx, in ResolveInpu
 			}
 		}
 		// A browser flow comes back from the provider with no session. It
-		// was started with a fresh second step (OAuthHandler.IssueLinkTicket),
-		// and turning two-step sign-in on ends the flows started before.
-		if requestClaims(ctx) != nil {
+		// was started with a fresh second step (OAuthHandler.IssueLinkTicket)
+		// for the account as it was then.
+		if in.LinkGeneration != nil {
+			state, err := readSecondFactorState(ctx, tx, user.ID)
+			if err != nil {
+				return err
+			}
+			if state.generation != *in.LinkGeneration {
+				return ErrLinkingFlowEnded
+			}
+		}
+		if in.LinkGeneration == nil || requestClaims(ctx) != nil {
 			if err := requireFreshSecondFactor(ctx, tx, user.ID); err != nil {
 				return err
 			}

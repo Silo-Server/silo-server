@@ -55,6 +55,8 @@ type OAuthLoginInput struct {
 	CapabilityID   string
 	Response       *pluginv1.AuthenticateResponse
 	LinkingUserID  int // 0 = not linking
+	// LinkGeneration is a linking flow's OAuthLinkTicket.LinkGeneration.
+	LinkGeneration int64
 	DeviceName     string
 	IP             string
 	// AnswerFence is ProviderAnswerFence's value from before ExchangeCode; 0
@@ -96,8 +98,9 @@ type OAuthHandlerDeps struct {
 	// Users loads the account a link ticket is issued to.
 	Users OAuthUserReader
 	// CheckLinking refuses a linking flow the account's session may not
-	// start or finish now (Service.CheckIdentityLinking); nil checks nothing.
-	CheckLinking func(ctx context.Context, userID int) error
+	// start or finish now, and answers what a flow started now carries as its
+	// LinkGeneration (Service.CheckIdentityLinking); nil checks nothing.
+	CheckLinking func(ctx context.Context, userID int) (int64, error)
 	// LinkTicketTTL is how long a link ticket may wait for its flow start.
 	LinkTicketTTL time.Duration
 	// ProviderLogout answers the provider end-session URL of an account's
@@ -362,30 +365,31 @@ func (h *OAuthHandler) ServeStart(w http.ResponseWriter, r *http.Request, req OA
 		http.Redirect(w, r, bounceURL, bounceStatus)
 		return
 	}
-	linkingUserID := 0
+	var link OAuthLinkTicket
 	if req.LinkTicket != "" {
-		ticket, err := h.consumeLinkTicket(ctx, req.LinkTicket, req.InstallID)
+		var err error
+		link, err = h.consumeLinkTicket(ctx, req.LinkTicket, req.InstallID)
 		if err != nil {
 			http.Redirect(w, r, h.nativeRedirect(ctx, req.startOrigin, req.AppState, "error", OAuthReasonSessionExpired), http.StatusFound)
 			return
 		}
-		linkingUserID = ticket.UserID
 	}
 	if req.Native && !onPublicOrigin {
-		h.parkNativeStart(w, r, req, linkingUserID)
+		h.parkNativeStart(w, r, req, link)
 		return
 	}
-	h.openFlow(w, r, req, linkingUserID)
+	h.openFlow(w, r, req, link)
 }
 
 // openFlow opens a checked flow: it sets the binding cookie and sends the
-// browser to the provider.
-func (h *OAuthHandler) openFlow(w http.ResponseWriter, r *http.Request, req OAuthStartRequest, linkingUserID int) {
+// browser to the provider. link is the ticket a linking flow spent, zero for
+// a sign-in.
+func (h *OAuthHandler) openFlow(w http.ResponseWriter, r *http.Request, req OAuthStartRequest, link OAuthLinkTicket) {
 	if req.AppSignIn {
 		h.openAppSignIn(w, r, req)
 		return
 	}
-	result, err := h.startFlow(r.Context(), req, linkingUserID)
+	result, err := h.startFlow(r.Context(), req, link)
 	if err != nil {
 		h.writeStartFailure(w, r, req, err)
 		return
@@ -399,7 +403,7 @@ func (h *OAuthHandler) openFlow(w http.ResponseWriter, r *http.Request, req OAut
 // the public origin with only the parked start's random ID. The start
 // origin, challenge, app state and link stay on the server, so a page the
 // browser passes through cannot name another start origin.
-func (h *OAuthHandler) parkNativeStart(w http.ResponseWriter, r *http.Request, req OAuthStartRequest, linkingUserID int) {
+func (h *OAuthHandler) parkNativeStart(w http.ResponseWriter, r *http.Request, req OAuthStartRequest, link OAuthLinkTicket) {
 	ctx := r.Context()
 	failed := func(err error) {
 		slog.WarnContext(ctx, "oauth native start could not be parked", "component", "auth", "installation_id", req.InstallID, "error", err)
@@ -421,7 +425,8 @@ func (h *OAuthHandler) parkNativeStart(w http.ResponseWriter, r *http.Request, r
 		CodeChallenge:  req.CodeChallenge,
 		AppState:       req.AppState,
 		Prompt:         req.Prompt,
-		LinkingUserID:  linkingUserID,
+		LinkingUserID:  link.UserID,
+		LinkGeneration: link.LinkGeneration,
 		StartOrigin:    req.startOrigin,
 		ExpiresAt:      time.Now().UTC().Add(oauthNativeStartTTL),
 	}); err != nil {
@@ -475,7 +480,7 @@ func (h *OAuthHandler) resumeNativeStart(w http.ResponseWriter, r *http.Request,
 		h.writeStartFailure(w, r, req, err)
 		return
 	}
-	h.openFlow(w, r, req, start.LinkingUserID)
+	h.openFlow(w, r, req, OAuthLinkTicket{UserID: start.LinkingUserID, LinkGeneration: start.LinkGeneration})
 }
 
 // writeStartFailure answers a start that cannot open its flow. Malformed
@@ -565,10 +570,10 @@ func (h *OAuthHandler) checkStart(ctx context.Context, req OAuthStartRequest) er
 
 // startFlow opens a flow with the plugin once checkStart passed: it stores
 // the flow with the hash of a fresh browser binder, and returns the
-// provider's authorize URL and the binding cookie. linkingUserID is the
-// account a linking flow links to, 0 for a sign-in. A failure is an
+// provider's authorize URL and the binding cookie. link is the ticket a
+// linking flow spent, zero for a sign-in. A failure is an
 // *OAuthHandshakeError.
-func (h *OAuthHandler) startFlow(ctx context.Context, req OAuthStartRequest, linkingUserID int) (OAuthStartResult, error) {
+func (h *OAuthHandler) startFlow(ctx context.Context, req OAuthStartRequest, link OAuthLinkTicket) (OAuthStartResult, error) {
 	next := normalizeOAuthNext(req.Next)
 	kind := OAuthFlowWeb
 	if req.Native {
@@ -604,9 +609,9 @@ func (h *OAuthHandler) startFlow(ctx context.Context, req OAuthStartRequest, lin
 	initReq := &pluginv1.InitAuthorizeRequest{
 		RedirectUri: redirectURI,
 		State:       state,
-		Linking:     linkingUserID != 0,
+		Linking:     link.UserID != 0,
 	}
-	if linkingUserID != 0 {
+	if link.UserID != 0 {
 		// A link must come from a deliberate sign-in at the provider, not
 		// from whatever provider session the browser already holds.
 		initReq.Prompt = oidcPromptLogin
@@ -633,8 +638,8 @@ func (h *OAuthHandler) startFlow(ctx context.Context, req OAuthStartRequest, lin
 		Kind:          kind,
 		ExpiresAt:     now.Add(h.deps.StateTTL),
 	}
-	if linkingUserID != 0 {
-		sess.LinkingUserID = strconv.Itoa(linkingUserID)
+	if link.UserID != 0 {
+		sess.LinkingUserID, sess.LinkGeneration = strconv.Itoa(link.UserID), link.LinkGeneration
 	}
 	if req.Native {
 		sess.CodeChallenge = req.CodeChallenge
@@ -930,7 +935,7 @@ func (h *OAuthHandler) Callback(ctx context.Context, in OAuthCallbackInput) stri
 		if err != nil || uid <= 0 {
 			return fail(OAuthReasonStateInvalid)
 		}
-		login.LinkingUserID = uid
+		login.LinkingUserID, login.LinkGeneration = uid, sess.LinkGeneration
 		if sess.Kind == OAuthFlowNative {
 			// The browser that ran a native flow may not belong to the
 			// account that asked for the ticket, so the link waits for that
@@ -1014,6 +1019,7 @@ func (h *OAuthHandler) parkNativeLink(ctx context.Context, issuer string, sess O
 		InstallationID: login.InstallationID,
 		CapabilityID:   login.CapabilityID,
 		CodeChallenge:  sess.CodeChallenge,
+		LinkGeneration: login.LinkGeneration,
 		Response:       login.Response,
 		ExpiresAt:      time.Now().UTC().Add(oauthCompletionTTL),
 	}); err != nil {
@@ -1054,6 +1060,8 @@ func OAuthFailureReason(err error) string {
 		return OAuthReasonAlreadyLinked
 	case errors.Is(err, ErrUserDisabled):
 		return OAuthReasonAccountDisabled
+	case errors.Is(err, ErrLinkingFlowEnded):
+		return OAuthReasonSessionExpired
 	case errors.Is(err, ErrProviderUnavailable):
 		return OAuthReasonProviderUnavailable
 	}
@@ -1115,9 +1123,9 @@ func (h *OAuthHandler) LinkingAvailable() bool {
 	return h != nil && h.deps.LinkTickets != nil && h.deps.PendingLinks != nil && h.deps.Users != nil
 }
 
-func (h *OAuthHandler) checkLinking(ctx context.Context, userID int) error {
+func (h *OAuthHandler) checkLinking(ctx context.Context, userID int) (int64, error) {
 	if h.deps.CheckLinking == nil {
-		return nil
+		return 0, nil
 	}
 	return h.deps.CheckLinking(ctx, userID)
 }
@@ -1131,7 +1139,9 @@ func (h *OAuthHandler) IssueLinkTicket(ctx context.Context, userID, installation
 	if !h.LinkingAvailable() {
 		return OAuthLinkTicket{}, ErrLinkTicketUnavailable
 	}
-	if err := h.checkLinking(ctx, userID); err != nil {
+	// First, so a change during the checks below ends the flow too.
+	generation, err := h.checkLinking(ctx, userID)
+	if err != nil {
 		return OAuthLinkTicket{}, err
 	}
 	if _, _, _, err := h.deps.ResolveClient(ctx, installationID); err != nil {
@@ -1151,6 +1161,7 @@ func (h *OAuthHandler) IssueLinkTicket(ctx context.Context, userID, installation
 		Ticket:         value,
 		UserID:         userID,
 		InstallationID: installationID,
+		LinkGeneration: generation,
 		ExpiresAt:      time.Now().UTC().Add(h.deps.LinkTicketTTL),
 	}
 	if err := h.deps.LinkTickets.InsertLinkTicket(ctx, ticket); err != nil {
@@ -1181,7 +1192,7 @@ func (h *OAuthHandler) StartLink(ctx context.Context, userID int, prefix, ticket
 	if !OAuthSignInServed(h.currentHostBaseURL()) {
 		return OAuthStartResult{}, ErrOAuthPublicOriginRequired
 	}
-	if err := h.checkLinking(ctx, userID); err != nil {
+	if _, err := h.checkLinking(ctx, userID); err != nil {
 		return OAuthStartResult{}, err
 	}
 	ticket, err := h.consumeLinkTicket(ctx, ticketValue, 0)
@@ -1199,7 +1210,7 @@ func (h *OAuthHandler) StartLink(ctx context.Context, userID int, prefix, ticket
 		}
 		return OAuthStartResult{}, ErrProviderUnavailable
 	}
-	result, err := h.startFlow(ctx, OAuthStartRequest{InstallID: ticket.InstallationID, Prefix: prefix, Next: next}, userID)
+	result, err := h.startFlow(ctx, OAuthStartRequest{InstallID: ticket.InstallationID, Prefix: prefix, Next: next}, ticket)
 	if err != nil {
 		if he, ok := errors.AsType[*OAuthHandshakeError](err); ok && he.Status == http.StatusBadGateway {
 			return OAuthStartResult{}, ErrProviderUnavailable
@@ -1213,7 +1224,8 @@ func (h *OAuthHandler) StartLink(ctx context.Context, userID int, prefix, ticket
 // redeems the code with the verifier of its challenge, signed in as the
 // account the link ticket was issued to. A wrong verifier is
 // ErrOAuthInvalidGrant (the code stays redeemable); an unknown, used or
-// expired code, or another account, is ErrOAuthCompletionInvalid. The link
+// expired code, another account, or a flow from before the account's two-step
+// sign-in changed is ErrOAuthCompletionInvalid. The link
 // itself follows account resolution (ErrIdentityLinkedElsewhere,
 // ErrAccountAlreadyLinked, ...).
 func (h *OAuthHandler) CompleteLink(ctx context.Context, userID int, code, verifier string) error {
@@ -1225,7 +1237,7 @@ func (h *OAuthHandler) CompleteLink(ctx context.Context, userID int, code, verif
 		return ErrOAuthCodeRequired
 	}
 	// Before the code is spent, so it can be sent again after the step.
-	if err := h.checkLinking(ctx, userID); err != nil {
+	if _, err := h.checkLinking(ctx, userID); err != nil {
 		return err
 	}
 	link, err := h.deps.PendingLinks.RedeemPendingLink(ctx, code, strings.TrimSpace(verifier), userID)
@@ -1244,9 +1256,13 @@ func (h *OAuthHandler) CompleteLink(ctx context.Context, userID int, code, verif
 		CapabilityID:   link.CapabilityID,
 		Response:       link.Response,
 		LinkingUserID:  userID,
+		LinkGeneration: link.LinkGeneration,
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "oauth identity link failed", "component", "auth", "installation_id", link.InstallationID, auditUserID, userID, "error", err)
+	}
+	if errors.Is(err, ErrLinkingFlowEnded) {
+		return ErrOAuthCompletionInvalid
 	}
 	return err
 }

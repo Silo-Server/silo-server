@@ -135,9 +135,16 @@ func sessionStepIsFresh(ctx context.Context, db rowQuerier, claims *Claims) (boo
 }
 
 // CheckIdentityLinking refuses starting or finishing a linking flow for the
-// account without a fresh second step (RequireFreshSecondFactor).
-func (s *Service) CheckIdentityLinking(ctx context.Context, userID int) error {
-	return requireFreshSecondFactor(ctx, s.sessions.pool, userID)
+// account without a fresh second step (RequireFreshSecondFactor). It answers
+// the generation of the account's second factors, read before the check: a
+// flow carries it, and ends when it is no longer the account's
+// (ErrLinkingFlowEnded).
+func (s *Service) CheckIdentityLinking(ctx context.Context, userID int) (int64, error) {
+	state, err := readSecondFactorState(ctx, s.sessions.pool, userID)
+	if err != nil {
+		return 0, err
+	}
+	return state.generation, requireFreshSecondFactor(ctx, s.sessions.pool, userID)
 }
 
 // SecondFactorVerification is a second step proved in a session.
