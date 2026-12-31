@@ -23,6 +23,30 @@ library scan and whenever the disk stalls, because a request that writes holds
 its connection until PostgreSQL has synced each commit and others queue behind
 it. It also leaves less room for the locks below.
 
+## Range for new values
+
+Admin saves accept 8 to 180 for a changed value. Both ends are guardrails for one
+server, not a guarantee for a whole deployment:
+
+- At 8, a lock limited to a quarter of the pool gets two connections and leaves
+  six. Below 8 the quarter rounds down to one.
+- At 180, a full pool can hold about 3 to 4.5 GB of PostgreSQL memory. Automatic
+  tuning adds 20 spare connections, so PostgreSQL's own limit becomes 200, twice
+  its usual default, unless `POSTGRES_TUNE_CONNECTIONS` is higher. Tuning counts
+  one server's pool, so servers that share a database have to fit under that
+  limit together.
+
+A pool wider than PostgreSQL's limit fails requests with `too many clients
+already` once it fills. Without tuning, raise PostgreSQL's limit first. With
+tuning, Silo writes the new limit when it starts, and it applies at the next
+PostgreSQL restart. The shipped image starts PostgreSQL before Silo, so restarting
+the container once is not enough.
+
+A stored value or `SILO_DB_MAX_CONNECTIONS` outside this range keeps working from
+1 to 10,000, so a large PostgreSQL can get a wider pool through the variable.
+Saving other settings beside it still succeeds. A full restore brings such a value
+back with the database; a selective restore never writes `database.` settings.
+
 ## Work that holds a connection and needs another
 
 Some work holds a lock on one connection while it queries through others. If

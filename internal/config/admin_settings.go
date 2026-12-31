@@ -1256,6 +1256,35 @@ type AdminSettingsCapabilities struct {
 	RedisBootstrapAvailable bool
 }
 
+// ValidatePostgresPoolChange limits new admin choices only. Startup and
+// environment settings still accept the original range, as do saves that
+// round-trip an existing value. Compare under the settings write lock.
+// docs/architecture/database-pool.md explains the bounds.
+func ValidatePostgresPoolChange(stored, changes map[string]string) error {
+	const key = "database.max_connections"
+	value, changed := changes[key]
+	if !changed || value == stored[key] {
+		return nil
+	}
+	if _, err := normalizeAdminInt(key, value, 8, 180); err != nil {
+		return fmt.Errorf("%w; set SILO_DB_MAX_CONNECTIONS for a larger pool", err)
+	}
+	return nil
+}
+
+// NormalizeAdminChange is NormalizeAdminSetting for a value an admin saves. A
+// pool size outside even the original range gets the same refusal as one
+// outside the range for new values.
+func NormalizeAdminChange(key, raw string) (string, error) {
+	value, err := NormalizeAdminSetting(key, raw)
+	if err != nil {
+		if poolErr := ValidatePostgresPoolChange(nil, map[string]string{key: strings.TrimSpace(raw)}); poolErr != nil {
+			return "", poolErr
+		}
+	}
+	return value, err
+}
+
 // ValidateAdminSettings validates a stored settings snapshot without external
 // bootstrap capabilities.
 func ValidateAdminSettings(values map[string]string) error {

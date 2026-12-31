@@ -94,6 +94,17 @@ preparing another edit. Retained drafts may advance automatically only when that
 read's validator exactly matches the acknowledged batch validator; an
 intervening writer's snapshot cannot rebase them.
 
+Both PUT routes accept new `database.max_connections` values from 8 through
+180 per Silo server. Existing values and `SILO_DB_MAX_CONNECTIONS` retain the
+1 through 10,000 range, and a refusal names the variable. An unchanged stored
+value can accompany other edits.
+With automatic tuning enabled, Silo calculates PostgreSQL's `work_mem` and
+`max_connections` for the pool size plus 20 connections, or for
+`POSTGRES_TUNE_CONNECTIONS` (100 by default) when that is higher. Silo writes
+both when it starts. `work_mem` applies then, but `max_connections` only at the
+PostgreSQL restart after that. Tuning uses one server's pool size, even when
+several servers share the database.
+
 Batch validation considers the prospective combined values. Single-key
 validation keeps the paired-setting repair behavior. Empty values follow the
 clear/default rules of each key. A validation failure is `422 validation_failed`,
