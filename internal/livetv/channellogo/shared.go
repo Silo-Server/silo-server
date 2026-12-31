@@ -141,8 +141,8 @@ type sharedState struct {
 	mu       sync.Mutex
 	uploads  map[string]chan struct{}
 	failures chan sharedWrite
-	uploadWG sync.WaitGroup
-	// closing is set once Close has begun: no upload starts after.
+	ioWG     sync.WaitGroup
+	// closing is set once Close has begun: no shared read or upload starts after.
 	closing bool
 	warned  atomic.Int64
 	// urls keeps the URLs Resolver gave, as posters' are kept: a presigned
@@ -255,10 +255,10 @@ func (s *Service) upload(digest string, variants map[int][]byte, tone *string) {
 	}
 	done := make(chan struct{})
 	sh.uploads[digest] = done
-	sh.uploadWG.Add(1)
+	sh.ioWG.Add(1)
 	sh.mu.Unlock()
 	go func() {
-		defer sh.uploadWG.Done()
+		defer sh.ioWG.Done()
 		defer func() {
 			sh.mu.Lock()
 			delete(sh.uploads, digest)
@@ -335,10 +335,6 @@ func (s *Service) loadShared(ctx context.Context, j *job, row StoredImage) ([]by
 // load prefers the shared store to this server's disk. A foreground
 // request can use an older shared copy: serve schedules its refresh.
 func (s *Service) load(ctx context.Context, j *job) ([]byte, string, bool) {
-	if j.background && !j.warm {
-		// The refresh of a stale image asks the source.
-		return nil, "", false
-	}
 	now := s.cfg.Now()
 	rows, err := s.shared.read(ctx, []string{j.digest})
 	if err != nil {
@@ -346,7 +342,7 @@ func (s *Service) load(ctx context.Context, j *job) ([]byte, string, bool) {
 		return nil, "", false
 	}
 	if row, ok := rows[j.digest]; ok {
-		if j.warm && !j.storedOnly && now.Sub(row.FetchedAt) > RefreshAfter {
+		if !j.storedOnly && now.Sub(row.FetchedAt) > RefreshAfter {
 			// Warming is itself responsible for refreshing the image.
 			return nil, "", false
 		}
@@ -519,17 +515,6 @@ func (s *Service) shareWrite(w sharedWrite) {
 	case s.shared.failures <- w:
 	default:
 	}
-}
-
-// storedShared reports whether the image of digest is in the shared store,
-// whatever a failure says: one server's failure does not stop another
-// serving what is stored.
-func (s *Service) storedShared(ctx context.Context, digest string) bool {
-	if s.shared == nil {
-		return false
-	}
-	_, ok := s.shared.stored(ctx, []string{digest})[digest]
-	return ok
 }
 
 // forgetFormer lets go, once at start, of the images a shared store this

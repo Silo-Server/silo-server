@@ -283,12 +283,26 @@ func checkStaleLogo(t *testing.T, sameServer bool) {
 		h = d.server(t, nil)
 		h.now.Store(nowAtIssue)
 		h.candidates.set("ch", c)
+		// Other logos already occupy the provider's fetch slots here.
+		for i := range maxPerHost {
+			other := playlistLogo(fmt.Sprintf("%s/other-%d.png", host.URL, i))
+			if _, err := h.svc.fetcher.enqueue(h.svc.signer.digest(other.Address.Reveal()), other, false); err != nil {
+				t.Fatal(err)
+			}
+		}
+		waitFor(t, "the provider's slots to fill", func() bool { return host.requests.Load() == 2+maxPerHost })
 	}
 	if rec, err := h.get(route, "", nil); err != nil || rec.Code != http.StatusOK || rec.Body.Len() == 0 {
 		t.Fatalf("first read on a cold server during refresh: %v, %d bytes", err, rec.Body.Len())
 	}
 	unblock()
 	waitFor(t, "the provider's failure", func() bool { return h.svc.fetcher.failedNow(digest, c) })
+	// The other server's failure may arrive while our own refresh is queued.
+	waitFor(t, "the local refresh to finish", func() bool {
+		h.svc.fetcher.mu.Lock()
+		defer h.svc.fetcher.mu.Unlock()
+		return len(h.svc.fetcher.jobs[digest]) == 0
+	})
 	asked := host.requests.Load()
 	for range 3 {
 		if rec, err := h.get(route, "", nil); err != nil || rec.Code != http.StatusOK {

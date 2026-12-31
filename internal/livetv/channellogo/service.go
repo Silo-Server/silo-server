@@ -161,7 +161,7 @@ type Service struct {
 	viewMu sync.Mutex
 	views  map[string]channelView
 	reads  singleflight.Group
-	// storedReads coalesces reads that don't need the provider (serveStored).
+	// storedReads coalesces reads that don't need the provider (readStored).
 	storedReads singleflight.Group
 
 	storageWarned atomic.Int64
@@ -312,7 +312,7 @@ func (s *Service) Close() error {
 		<-s.stopped
 	}
 	if s.shared != nil {
-		s.shared.uploadWG.Wait()
+		s.shared.ioWG.Wait()
 		s.shared.urls.Close()
 	}
 	s.fetcher.closeIdle()
@@ -591,46 +591,45 @@ func (s *Service) ServeLogo(w http.ResponseWriter, r *http.Request) error {
 	if err := s.charge(r); err != nil {
 		return err
 	}
-	if admin {
-		c, err := s.named(r.Context(), channelID, digest, true)
-		if err != nil {
-			return err
-		}
-		if c.SourceOff {
-			// Its source is off: what is stored, never its provider.
-			return s.serveStored(w, r, cache, s.toFetch(r.Context(), channelID, digest, c, true), digest, size, exp)
-		}
-	}
-	if s.fetcher.fullFor(digest) {
+	// An administrator can read a stored logo even with its source off.
+	if !admin && s.fetcher.fullFor(digest) {
 		return ErrNotReady
 	}
 	c, err := s.named(r.Context(), channelID, digest, admin)
 	if err != nil {
 		return err
 	}
+	if admin && !c.SourceOff && s.fetcher.fullFor(digest) {
+		return ErrNotReady
+	}
 	if s.serve(w, r, cache, c, digest, size, exp, refresh) {
 		return nil
 	}
-	if s.fetcher.failedNow(digest, c) {
-		if s.storedShared(r.Context(), digest) {
-			// Its source is not asked now. What is stored is shown, however old.
-			return s.serveStored(w, r, cache, s.toFetch(r.Context(), channelID, digest, c, admin), digest, size, exp)
+	ctx, cancel := context.WithTimeout(r.Context(), waitForFetch)
+	defer cancel()
+	c = s.toFetch(ctx, channelID, digest, c, admin)
+	// A shared copy needs no provider slot. Read it before joining a
+	// refresh or waiting behind other images from the same host.
+	miss := ErrNotFound
+	if s.shared != nil {
+		if err := s.readStored(ctx, cache, c, digest); err != nil {
+			miss = err
 		}
-		return ErrNotFound
-	}
-	job, err := s.fetcher.enqueue(digest, s.toFetch(r.Context(), channelID, digest, c, admin), false)
-	if err != nil {
-		return ErrNotReady
-	}
-	defer s.fetcher.leave(job)
-	// A list read may already be refreshing this image. On a cold disk
-	// use the shared copy without waiting for the provider.
-	if job.background && s.shared != nil {
-		if err := s.serveStored(w, r, cache, job.candidate, digest, size, exp); err == nil {
+		if s.serve(w, r, cache, c, digest, size, exp, refresh) {
 			return nil
 		}
 	}
-	if err := s.await(r, job); err != nil {
+	if ctx.Err() != nil || s.running.Err() != nil {
+		return ErrNotReady
+	}
+	if c.SourceOff || s.fetcher.failedNow(digest, c) {
+		return miss
+	}
+	job, err := s.fetcher.enqueue(digest, c, false)
+	if err != nil {
+		return ErrNotReady
+	}
+	if err := s.await(ctx, job); err != nil {
 		return err
 	}
 	if s.serve(w, r, cache, c, digest, size, exp, refresh) {
@@ -681,14 +680,11 @@ func (s *Service) charge(r *http.Request) error {
 }
 
 // await waits for the request's job for at most waitForFetch.
-func (s *Service) await(r *http.Request, job *job) error {
-	timer := time.NewTimer(waitForFetch)
-	defer timer.Stop()
+func (s *Service) await(ctx context.Context, job *job) error {
+	defer s.fetcher.leave(job)
 	select {
 	case <-job.done:
-	case <-timer.C:
-		return ErrNotReady
-	case <-r.Context().Done():
+	case <-ctx.Done():
 		return ErrNotReady
 	}
 	var fail *failure
