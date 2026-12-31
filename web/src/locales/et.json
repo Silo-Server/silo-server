@@ -3465,6 +3465,24 @@
       "value": "Subtiitrite heledus"
     }
   ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Kasutatakse, kui pealkirjal pole subtiitreid teie eelistatud keeles."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Subtiitrite varukeel"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Puudub"
+    }
+  ],
   "settingsManifest.playback.subtitle_language.description": [
     {
       "type": 0,
@@ -174306,6 +174324,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Subtiitrite varukeel: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

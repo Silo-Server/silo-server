@@ -3509,6 +3509,24 @@
       "value": "Brillo de los subtítulos"
     }
   ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Se usa cuando un título no tiene subtítulos en tu idioma preferido."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Idioma alternativo de subtítulos"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Ninguno"
+    }
+  ],
   "settingsManifest.playback.subtitle_language.description": [
     {
       "type": 0,
@@ -187877,6 +187895,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Subtítulos alternativos: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

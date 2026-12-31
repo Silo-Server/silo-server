@@ -3485,6 +3485,24 @@
       "value": "सबटाइटल की ब्राइटनेस"
     }
   ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "जब किसी टाइटल में आपकी पसंदीदा भाषा में सबटाइटल न हों, तब इसका इस्तेमाल होता है।"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "फ़ॉलबैक सबटाइटल भाषा"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "कोई नहीं"
+    }
+  ],
   "settingsManifest.playback.subtitle_language.description": [
     {
       "type": 0,
@@ -172180,6 +172198,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "फ़ॉलबैक सबटाइटल: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
