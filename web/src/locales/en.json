@@ -103338,7 +103338,7 @@
   "web.admin.tv.collections.filter.help": [
     {
       "type": 0,
-      "value": "This setting only affects the guide filter. Manage channel access in Users and Access groups."
+      "value": "This setting also controls the collection’s On Now row on Home. It doesn’t change channel access, which you manage in Users and Access groups."
     }
   ],
   "web.admin.tv.collections.filter.limited": [

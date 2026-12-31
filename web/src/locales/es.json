@@ -112400,6 +112400,48 @@
       "value": "Orden de los canales"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Solo los perfiles con un permiso directo ven el filtro. Los demás perfiles pueden seguir viendo los canales a los que tienen acceso."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Esta opción también controla la fila En emisión de la colección en Inicio. No cambia el acceso a los canales, que gestionas en Usuarios y Grupos de acceso."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Filtro de la guía solo para perfiles con permiso"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Mostrar de forma predeterminada"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Los perfiles ven el filtro si pueden ver algún canal de la colección. Los perfiles infantiles siempre necesitan un permiso directo."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Filtro de la guía visible de forma predeterminada"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Filtro de la guía"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -112712,6 +112754,12 @@
       "value": "Vista previa"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Estos permisos también aparecen en Usuarios, en los Permisos en directo de cada perfil. Los perfiles infantiles necesitan un permiso directo. Los límites de clasificación por edad y de biblioteca se siguen aplicando."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -112724,6 +112772,34 @@
     {
       "type": 0,
       "value": " perfiles. Quita algunos perfiles antes de guardar."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Permisos de perfiles"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Reordenar "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "La lista de colecciones cambió. Revisa el orden más reciente y vuelve a intentarlo."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo guardar el orden de las colecciones."
     }
   ],
   "web.admin.tv.collections.saveDetails": [

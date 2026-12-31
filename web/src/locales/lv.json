@@ -113953,6 +113953,48 @@
       "value": "Kanālu secība"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Filtru redz tikai profili, kuriem ir tieša atļauja. Citi profili joprojām var skatīties kanālus, kuriem tiem ir piekļuve."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Šis iestatījums nosaka arī kolekcijas rindu „Tagad ēterā” sadaļā „Sākums”. Tas nemaina piekļuvi kanāliem, kuru pārvaldāt sadaļās „Lietotāji” un „Piekļuves grupas”."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "TV programmas filtrs tikai profiliem ar tiešu atļauju"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Rādīt pēc noklusējuma"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Profili redz filtru, ja tie var skatīties kādu kolekcijas kanālu. Bērnu profiliem vienmēr nepieciešama tieša atļauja."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "TV programmas filtrs tiek rādīts pēc noklusējuma"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "TV programmas filtrs"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -114269,6 +114311,12 @@
       "value": "Priekšskatījums"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Šīs atļaujas redzamas arī sadaļā „Lietotāji” – katra profila tiešraides atļaujās. Bērnu profiliem nepieciešama tieša atļauja. Vecuma ierobežojumi un bibliotēku ierobežojumi joprojām tiek piemēroti."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -114281,6 +114329,38 @@
     {
       "type": 0,
       "value": ". Pirms saglabāšanas noņemiet dažus profilus."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Profilu atļaujas"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Pārvietot kolekciju „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Kolekciju saraksts ir mainījies. Pārskatiet jaunāko secību un mēģiniet vēlreiz."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās saglabāt kolekciju secību."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
