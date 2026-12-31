@@ -109,13 +109,15 @@ func startsWithReleaseGroup(fileTitle, folderTitle string, year int, folderName 
 }
 
 // shortens reports whether the letters and digits of short all appear in full, in
-// the same order: uni for UNiVERSUM, tsh and slateharb for The Slate Harbour.
+// the same order: uni for UNiVERSUM, tsh and slateharb for The Slate Harbour. One
+// character is only enough when it is the whole name, as for the film X.
 func shortens(short, full string) bool {
-	left := []rune(joinedTitle(short))
+	short, full = joinedTitle(short), joinedTitle(full)
+	left := []rune(short)
 	if len(left) < 2 {
-		return false
+		return short != "" && short == full
 	}
-	for _, r := range joinedTitle(full) {
+	for _, r := range full {
 		if len(left) > 0 && r == left[0] {
 			left = left[1:]
 		}
