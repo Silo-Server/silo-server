@@ -157,6 +157,7 @@ func TestDefaultSubtitleStreamUsesFallbackLanguageInOrder(t *testing.T) {
 		"forced preferred with no fallback set":           {"auto", "nl", "", "kor", []catalog.VersionSubtitleTrack{english, track(4, "dut", true)}, false, 4},
 		"default mode can't start the full fallback":      {"", "nl", "en", "kor", []catalog.VersionSubtitleTrack{english, track(4, "dut", true)}, false, 4},
 		"default mode starts an external full fallback":   {"", "nl", "en", "kor", []catalog.VersionSubtitleTrack{defaultFrench, track(4, "dut", true), externalEnglish}, false, 7},
+		"undeliverable preferred track":                   {"auto", "nl", "en", "kor", []catalog.VersionSubtitleTrack{{Index: 3, Codec: "arib_caption", Language: "dut"}, english}, false, 2},
 		"hidden forced preferred track":                   {"always", "nl", "en", "kor", []catalog.VersionSubtitleTrack{english, track(4, "dut", true)}, true, 2},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -179,31 +180,48 @@ func TestDefaultSubtitleStreamUsesFallbackLanguageInOrder(t *testing.T) {
 	}
 }
 
-// With a fallback set, a remembered pick wins in Smart mode too, but not a
-// forced track the viewer has since hidden.
-func TestFallbackSubtitleKeepsRememberedForcedTrackHidden(t *testing.T) {
-	for _, tc := range []struct {
-		showForced bool
-		want       int
-	}{{true, 5}, {false, 2}} {
-		got := compatDetailSubtitleStreamIndex(&upstreamItemDetail{
-			SubtitleLanguage: "nl", SubtitleFallbackLanguage: "en",
-			SubtitleMode: "auto", SubtitleModeSet: true, ShowForcedSubtitles: tc.showForced,
-			SubtitleTrackSignature: &userstore.SubtitleTrackSignature{
-				Source: "embedded", Language: "eng", Codec: "subrip", Forced: true,
-			},
-		}, catalog.FileVersion{
-			VideoTracks: []models.VideoTrack{{Codec: "h264"}},
-			AudioTracks: []models.AudioTrack{{Language: "kor", Codec: "aac", Default: true}},
-			SubtitleTracks: []catalog.VersionSubtitleTrack{
-				{Index: 2, Codec: "subrip", Language: "eng"},
-				{Index: 5, Codec: "subrip", Language: "eng", Forced: true},
-			},
-		}, nil, "", nil)
-		if got == nil {
-			t.Errorf("show forced %t: no stream, want %d", tc.showForced, tc.want)
-		} else if *got != tc.want {
-			t.Errorf("show forced %t: stream = %d, want %d", tc.showForced, *got, tc.want)
-		}
+// With a fallback set, an exact remembered pick wins in Smart mode too, but not
+// a forced track the viewer has since hidden. A pick the file only resembles
+// gives way to the fallback. Default mode ignores picks.
+func TestFallbackSubtitleHonorsRememberedTrack(t *testing.T) {
+	track := func(index int, language string, forced bool) catalog.VersionSubtitleTrack {
+		return catalog.VersionSubtitleTrack{Index: index, Codec: "subrip", Language: language, Forced: forced}
+	}
+	english, forcedEnglish, forcedDutch := track(2, "eng", false), track(5, "eng", true), track(4, "dut", true)
+	fullDutch := track(0, "dut", false)
+	for name, tc := range map[string]struct {
+		mode, fallback string
+		showForced     bool
+		pick           catalog.VersionSubtitleTrack
+		tracks         []catalog.VersionSubtitleTrack
+		want           int // 0 for none
+	}{
+		"smart":                        {"auto", "en", true, forcedEnglish, []catalog.VersionSubtitleTrack{english, forcedEnglish}, 5},
+		"smart with forced hidden":     {"auto", "en", false, forcedEnglish, []catalog.VersionSubtitleTrack{english, forcedEnglish}, 2},
+		"default":                      {"", "en", true, english, []catalog.VersionSubtitleTrack{english}, 0},
+		"smart: only a forced sibling": {"auto", "en", true, fullDutch, []catalog.VersionSubtitleTrack{forcedDutch, english}, 2},
+		"always: a forced sibling":     {"always", "en", true, fullDutch, []catalog.VersionSubtitleTrack{forcedDutch, english}, 2},
+		"no fallback set":              {"always", "", true, fullDutch, []catalog.VersionSubtitleTrack{forcedDutch, english}, 4},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := compatDetailSubtitleStreamIndex(&upstreamItemDetail{
+				SubtitleLanguage: "nl", SubtitleFallbackLanguage: tc.fallback,
+				SubtitleMode: tc.mode, SubtitleModeSet: tc.mode != "", ShowForcedSubtitles: tc.showForced,
+				SubtitleTrackSignature: &userstore.SubtitleTrackSignature{
+					Source: "embedded", Language: tc.pick.Language, Codec: tc.pick.Codec, Forced: tc.pick.Forced,
+				},
+			}, catalog.FileVersion{
+				VideoTracks:    []models.VideoTrack{{Codec: "h264"}},
+				AudioTracks:    []models.AudioTrack{{Language: "kor", Codec: "aac", Default: true}},
+				SubtitleTracks: tc.tracks,
+			}, nil, "", nil)
+			index := 0
+			if got != nil {
+				index = *got
+			}
+			if index != tc.want {
+				t.Fatalf("stream = %d, want %d", index, tc.want)
+			}
+		})
 	}
 }

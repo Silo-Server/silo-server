@@ -1304,9 +1304,11 @@ Deleting a series or library playback preference (`deleteSubtitlePreference`,
 `deleteLibraryPlaybackPreference`) also clears the fallback stored at that scope.
 
 The shared cases are in `contracts/playback/subtitle-selection-conformance.json`; a case's optional
-`fallback_language` is this setting. The server applies the same order when it picks the default
-subtitle track for Jellyfin apps. Jellyfin's own user configuration holds one subtitle language, so
-the fallback is set in Silo, and saving that configuration leaves it alone. In Jellyfin's Default
+`fallback_language` is this setting. The server tries the languages in the same order when it picks
+the default subtitle track for Jellyfin apps, and otherwise keeps
+[Jellyfin's rules](jellycompat-api.md) for remembered tracks, regional tags and modes. Jellyfin's own
+user configuration holds one subtitle language, so the fallback is set in Silo, and saving that
+configuration leaves it alone. In Jellyfin's Default
 mode, which a profile with no stored subtitle mode gets, only external, default and forced tracks
 start on their own. That holds for the preferred language and the fallback alike.
 

@@ -285,7 +285,11 @@ func compatDetailSubtitleStreamIndex(detail *upstreamItemDetail, version catalog
 		visible = compatWithoutForcedSubtitles(candidates)
 	}
 	audioLanguage := compatAudioTrack(version, audioIndex).Language
-	language, fullOnly := compatFallbackSubtitleLanguage(visible, detail.SubtitleLanguage, detail.SubtitleFallbackLanguage, mode, audioLanguage)
+	// A track Silo can't deliver doesn't hold back the fallback.
+	deliverable := slices.DeleteFunc(slices.Clone(visible), func(c compatSubtitleCandidate) bool {
+		return strings.TrimSpace(c.Codec) != "" && !playback.SubtitleFormatDeliverableV3(c.Codec)
+	})
+	language, fullOnly := compatFallbackSubtitleLanguage(deliverable, detail.SubtitleLanguage, detail.SubtitleFallbackLanguage, mode, audioLanguage)
 	useFallback := language != "" && compatLanguageMatchRank(language, detail.SubtitleLanguage) < 0
 	// Silo clients remember the exact track picked for a series and start
 	// Always-mode playback on it, e.g. a Forced English track over the full
@@ -308,9 +312,13 @@ func compatDetailSubtitleStreamIndex(detail *upstreamItemDetail, version catalog
 		}
 	}
 	if language != "" {
-		// The viewer's own pick for the series beats the fallback in every mode.
-		if index := compatSignatureSubtitleIndex(visible, detail.SubtitleTrackSignature); index != nil {
-			return index
+		visible = deliverable
+		// The viewer's own pick for the series beats the fallback. Always mode
+		// settled it above, and Default mode ignores picks, as in Jellyfin.
+		if mode == compatSubtitleSmart {
+			if index := compatSignatureSubtitleIndex(visible, detail.SubtitleTrackSignature); index != nil {
+				return index
+			}
 		}
 		preferred = []string{language}
 	}
@@ -332,9 +340,10 @@ func compatDetailSubtitleStreamIndex(detail *upstreamItemDetail, version catalog
 // When preferred has only forced candidates, a full fallback track replaces
 // them and fullOnly is true. Without one, the forced track stays.
 //
-// Smart shows no full subtitles for audio already in either language. A forced
-// track hidden by the viewer's settings is not a candidate, so it doesn't hold
-// back the fallback.
+// In Smart, audio already in the fallback language rules the fallback out, and
+// audio in the preferred language or a variant of it leaves the choice to
+// Jellyfin's rules. A forced track hidden by the viewer's settings is not a
+// candidate, so it doesn't hold back the fallback.
 func compatFallbackSubtitleLanguage(candidates []compatSubtitleCandidate, preferred, fallback, mode, audioLanguage string) (language string, fullOnly bool) {
 	if mode == compatSubtitleNone || mode == compatSubtitleOnlyForced ||
 		compatLanguageUndefined(preferred) || compatLanguageUndefined(fallback) ||
