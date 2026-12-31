@@ -161,8 +161,9 @@ func seasonDirectoryNumberUnder(segment, parent string, allowNumeric, topLevel, 
 		label := segment[match[2]:match[3]]
 		number, _ := strconv.Atoi(segment[match[4]:match[5]])
 		prefix := normalizeInferComparable(segment[:match[0]])
-		if prefix != "" && prefix != parentTitle &&
-			!(parentMayBeShow && titlesDifferByReleaseYear(prefix, parentTitle, parentYear) && ParseFolderIDs(segment) == nil) {
+		namesShow := prefix == "" || prefix == parentTitle ||
+			(parentMayBeShow && titlesDifferByReleaseYear(prefix, parentTitle, parentYear) && ParseFolderIDs(segment) == nil)
+		if !namesShow {
 			if parentTagged && !hasFallback && strings.EqualFold(label, "s") && match[3] == match[4] &&
 				(onlyReleaseDetailsFollow(segment[match[5]:]) || namesSeasonPack(segment, match[4], match[5])) &&
 				!matchTechnicalSuffix(segment[:match[0]]) {
