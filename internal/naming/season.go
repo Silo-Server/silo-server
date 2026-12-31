@@ -216,7 +216,7 @@ func namesSeasonPack(segment string, start, end int) bool {
 // and S01-5.1 name a format after the season, not a range.
 func seasonPackHolds(folder string, season int) bool {
 	match := seasonRangeRe.FindStringSubmatchIndex(folder)
-	if match == nil || formatAfterRangeRe.MatchString(folder[match[1]:]) {
+	if match == nil || formatAfterRangeRe.MatchString(strings.TrimLeft(folder[match[1]:], " ._-[]")) {
 		return false
 	}
 	first, _ := strconv.Atoi(folder[match[2]:match[3]])

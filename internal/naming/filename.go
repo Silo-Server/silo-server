@@ -114,10 +114,16 @@ func resolvePathContext(filePath string, libraryType string, libraryRoots ...str
 					rootSeason, rootSeasonKnown = 0, false
 				}
 				// With a season folder inside, a year after a season word dates the
-				// show (Hunting Season 2012/Season 01); it is not a season number.
-				if rootSeasonKnown && seasonNum > 0 && isReleaseYear(rootSeason) {
-					ctx.Title, ctx.Year = parseTitleYearCandidate(root.FolderName)
-					rootSeason, rootSeasonKnown = 0, false
+				// show (Hunting Season 2012/Season 01); it is not a season number. A
+				// season by year can hold Specials/ too, so there the file has to name
+				// the show with its season word.
+				if rootSeasonKnown && isReleaseYear(rootSeason) {
+					title, year := parseTitleYearCandidate(root.FolderName)
+					undated, _, _ := splitBareReleaseYear(title)
+					if seasonNum > 0 || (numbered && undated != "" && normalizeInferComparable(episode.seriesTitle) == normalizeInferComparable(undated)) {
+						ctx.Title, ctx.Year = title, year
+						rootSeason, rootSeasonKnown = 0, false
+					}
 				}
 			}
 		} else if parentDir != "." && parentDir != "/" && parentDir != "" {
