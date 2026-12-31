@@ -14,6 +14,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/subtitles"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // subtitleSelectionVersion is a fixture with one video, one audio, one embedded
@@ -175,5 +176,34 @@ func TestDefaultSubtitleStreamUsesFallbackLanguageInOrder(t *testing.T) {
 				t.Fatalf("stream = %d, want %d", index, tc.want)
 			}
 		})
+	}
+}
+
+// With a fallback set, a remembered pick wins in Smart mode too, but not a
+// forced track the viewer has since hidden.
+func TestFallbackSubtitleKeepsRememberedForcedTrackHidden(t *testing.T) {
+	for _, tc := range []struct {
+		showForced bool
+		want       int
+	}{{true, 5}, {false, 2}} {
+		got := compatDetailSubtitleStreamIndex(&upstreamItemDetail{
+			SubtitleLanguage: "nl", SubtitleFallbackLanguage: "en",
+			SubtitleMode: "auto", SubtitleModeSet: true, ShowForcedSubtitles: tc.showForced,
+			SubtitleTrackSignature: &userstore.SubtitleTrackSignature{
+				Source: "embedded", Language: "eng", Codec: "subrip", Forced: true,
+			},
+		}, catalog.FileVersion{
+			VideoTracks: []models.VideoTrack{{Codec: "h264"}},
+			AudioTracks: []models.AudioTrack{{Language: "kor", Codec: "aac", Default: true}},
+			SubtitleTracks: []catalog.VersionSubtitleTrack{
+				{Index: 2, Codec: "subrip", Language: "eng"},
+				{Index: 5, Codec: "subrip", Language: "eng", Forced: true},
+			},
+		}, nil, "", nil)
+		if got == nil {
+			t.Errorf("show forced %t: no stream, want %d", tc.showForced, tc.want)
+		} else if *got != tc.want {
+			t.Errorf("show forced %t: stream = %d, want %d", tc.showForced, *got, tc.want)
+		}
 	}
 }
