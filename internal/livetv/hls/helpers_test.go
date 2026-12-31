@@ -260,9 +260,8 @@ func (s *tsSource) block(discontinuity bool) []byte {
 // hardware encode, "slow" takes 150 ms a segment, "long" lists its third
 // segment as 12 seconds, "sixes" does so with every third among segments of
 // six, and "wider" makes segments of four seconds from its second start on.
-// "tenths" lists each segment as the tenth of a second of input it holds,
-// "late" too and takes 150 ms for it,
-// "tires" does so from its twentieth on, and "room" while another fake runs.
+// "late" lists each segment as the tenth of a second of input it holds and
+// takes 150 ms for it, and "room" does so while another fake runs.
 // "heavy" converts HDR at half the speed while another fake runs, and all else
 // fast.
 // "wornhw" is a GPU that works for one start, and a CPU that is "late".
@@ -349,7 +348,7 @@ func runFakeFFmpeg(args []string) int {
 			}
 			return 1
 		}
-		if mode == "slow" || mode == "late" || (mode == "tires" && n > 20) || (mode == "room" && othersRun()) ||
+		if mode == "slow" || mode == "late" || (mode == "room" && othersRun()) ||
 			(mode == "wornhw" && !firstStart) {
 			time.Sleep(150 * time.Millisecond) //nolint:forbidigo // a packager that takes its time
 		}
@@ -388,7 +387,7 @@ func runFakeFFmpeg(args []string) int {
 }
 
 // tenthModes are the modes whose segments last a tenth of a second.
-var tenthModes = []string{"tenths", "late", "tires", "room", "wornhw", "heavy"}
+var tenthModes = []string{"late", "room", "wornhw", "heavy"}
 
 // fakeSeconds is how long the fake's n-th segment lasts: as long as -hls_time
 // asks, or a cutter cuts at, unless its mode says otherwise.

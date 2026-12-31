@@ -15058,6 +15058,10 @@
             "description": "The Library read (getAdminInsightsLibrary) is served",
             "type": "boolean"
           },
+          "live_tv": {
+            "description": "The live TV reads (getAdminTVLiveInsights, listAdminTVLiveHistory) are served and open to admin:monitor:read keys. Absent on older servers or when unavailable",
+            "type": "boolean"
+          },
           "node_egress_daily": {
             "description": "Long-term per-node daily egress archive survives past the 31-day minute-sample window",
             "type": "boolean"
@@ -24590,6 +24594,10 @@
             "description": "The admin sessions channel carries session.started, session.paused, session.resumed and session.stopped, and rows may carry lifecycle_seq",
             "type": "boolean"
           },
+          "live_tv": {
+            "description": "Live TV viewers are not in these session reads; GET /admin/tv/streams lists them and is open to admin:monitor:read keys. Absent on older servers or when unavailable",
+            "type": "boolean"
+          },
           "media_transfers": {
             "description": "This server records media sent outside a playback session, and GET /admin/media-transfers lists it",
             "type": "boolean"
@@ -34099,6 +34107,7 @@
             "type": "integer"
           },
           "source_name": {
+            "description": "What an administrator called the channel's source; empty for a scoped API key",
             "type": "string"
           },
           "stall_count": {
@@ -36164,7 +36173,7 @@
             "type": "string"
           },
           "channel_logo_url": {
-            "description": "The channel's logo as a viewer's channel list gives it (TVChannel.logo_url): the one an administrator uploaded, else the one a live source names. Signed, short-lived: read the list again rather than storing it. Absent when the channel has none; draw its number or the first letters of its name on its color instead",
+            "description": "The channel's logo: the one an administrator uploaded, else the one a live source names. Always a path on this server, never an object store's or a provider's URL. Signed, short-lived: read the list again rather than storing it. Absent when the channel has none; draw its number or the first letters of its name on its color instead",
             "format": "uri-reference",
             "type": "string"
           },
@@ -38644,6 +38653,7 @@
             "type": "array"
           },
           "scratch_budget_bytes": {
+            "description": "Maximum disk space live segments may hold (the scratch_max_bytes setting); 0 when unknown or for a scoped API key",
             "format": "int64",
             "type": "integer"
           },
@@ -350054,6 +350064,10 @@
           },
           "input": {
             "type": "string"
+          },
+          "readers": {
+            "format": "int64",
+            "type": "integer"
           },
           "samples": {
             "$ref": "#/x-silo-worker-protocols/schemas/mediasample_Samples"
