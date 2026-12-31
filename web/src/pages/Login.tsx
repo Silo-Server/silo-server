@@ -26,6 +26,7 @@ import {
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useFollowAddressOnRestore } from "@/hooks/useFollowAddressOnRestore";
 import { useServerBranding } from "@/hooks/useServerBranding";
+import { useUnmountSignal } from "@/hooks/useUnmountSignal";
 import { AuthBackground } from "@/components/auth/AuthBackground";
 import { AuthLanguagePicker } from "@/components/auth/AuthLanguagePicker";
 import { LoginCodeStep, type PendingCode } from "@/components/auth/LoginCodeStep";
@@ -91,6 +92,7 @@ export default function Login() {
   /** Who just signed in with a recovery code, while the page offers a new app. */
   const [recoveredUser, setRecoveredUser] = useState<User | null>(null);
   const queryClient = useQueryClient();
+  const unmountSignal = useUnmountSignal();
   // Read once: a sign-out in this tab keeps the page from sending the person
   // straight back to the provider (see markSignedOut).
   const [signedOutHere] = useState(wasSignedOut);
@@ -377,8 +379,8 @@ export default function Login() {
         { secondFactor },
       );
     try {
-      const signedIn = await signInAskingForCodes(queryClient, attempt);
-      await navigateAfterLogin(signedIn);
+      const signedIn = await signInAskingForCodes(queryClient, attempt, unmountSignal());
+      if (signedIn) await navigateAfterLogin(signedIn);
     } catch (err) {
       const step = secondFactorChallenge(err);
       if (step?.challenge) {

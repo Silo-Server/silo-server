@@ -36,12 +36,17 @@ async function capabilityWithin(
  * this page can ask for a code. An account with two-step sign-in gets
  * local_login_disabled from a page that didn't say so, so while the server hasn't
  * answered, that refusal is not taken to mean that passwords are off.
+ *
+ * Answers undefined when `left` aborts before an attempt: a password is not sent
+ * for someone who is no longer on the page. An attempt under way isn't stopped.
  */
 export async function signInAskingForCodes<T>(
   client: QueryClient,
   attempt: (secondFactor: boolean) => Promise<T>,
-): Promise<T> {
+  left: AbortSignal | undefined,
+): Promise<T | undefined> {
   const known = await capabilityWithin(client, CAPABILITY_WAIT_MS);
+  if (left?.aborted) return undefined;
   try {
     return await attempt(known?.sign_in === true);
   } catch (error) {
@@ -51,6 +56,7 @@ export async function signInAskingForCodes<T>(
       error.problemType === "local_login_disabled";
     if (!unclear) throw error;
     const reread = await capabilityWithin(client, CAPABILITY_REREAD_MS, { again: true });
+    if (left?.aborted) return undefined;
     if (reread === undefined) throw new Error(t("web.auth.appSignIn.failed"), { cause: error });
     if (!reread?.sign_in) throw error;
   }

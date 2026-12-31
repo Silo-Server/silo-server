@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, screen, waitFor } from "@testing-library/react";
 import completedLogin from "../../../contracts/api/v2/fixtures/complete_login_second_factor_ok.json";
 import { refusal, refusedMember } from "@/test/secondFactorProblem";
 import { renderLogin, signInWithPassword } from "./loginPage.test-support";
@@ -100,9 +100,10 @@ describe("when the server is slow to say whether it can ask for a code", () => {
 
   async function submitWhile(answer: () => Promise<unknown>) {
     capability = answer;
-    renderLogin();
+    const page = renderLogin();
     await wait(0);
     signInWithPassword("laura");
+    return page;
   }
 
   it("uses an answer that arrives within a second", async () => {
@@ -165,6 +166,59 @@ describe("when the server is slow to say whether it can ask for a code", () => {
     await wait(1_000);
     expect(sentStep()).toEqual([false]);
     expect(screen.getByRole("alert")).toHaveTextContent("Password sign-in is turned off");
+  });
+
+  it("sends no password once the person has left during the first wait", async () => {
+    const page = await submitWhile(stalled);
+    await wait(500);
+    page.unmount();
+    await wait(6_000);
+    expect(auth.login).not.toHaveBeenCalled();
+    expect(navigateAfterLogin).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["answers", () => new Promise((resolve) => setTimeout(() => resolve({ sign_in: true }), 500))],
+    ["stalls", stalled],
+  ])("doesn't repeat the sign-in once the person has left and the reread %s", async (_, reread) => {
+    auth.login.mockImplementationOnce(() => {
+      capability = reread;
+      return Promise.reject(passwordsOff());
+    });
+    auth.login.mockResolvedValue({ id: 1 });
+    const page = await submitWhile(stalled);
+    await wait(1_100);
+    expect(sentStep()).toEqual([false]);
+    page.unmount();
+    await wait(6_000);
+    expect(sentStep()).toEqual([false]);
+    expect(navigateAfterLogin).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("finishes a sign-in already sent when the person leaves", async () => {
+    let accept!: (user: unknown) => void;
+    auth.login.mockImplementation(() => new Promise((resolve) => (accept = resolve)));
+    const page = await submitWhile(stalled);
+    await wait(1_000);
+    page.unmount();
+    accept({ id: 1 });
+    await wait(0);
+    expect(navigateAfterLogin).toHaveBeenCalledTimes(1);
+  });
+
+  it("signs in under StrictMode, which mounts the page twice", async () => {
+    configure({ reactStrictMode: true });
+    try {
+      auth.login.mockResolvedValue({ id: 1 });
+      await submitWhile(stalled);
+      await wait(1_000);
+      expect(sentStep()).toEqual([false]);
+      expect(navigateAfterLogin).toHaveBeenCalledTimes(1);
+    } finally {
+      configure({ reactStrictMode: false });
+    }
   });
 
   it("believes it at once where the page did say so", async () => {
