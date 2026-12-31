@@ -58,7 +58,8 @@ differences are allowed:
 
 A bare year stays in the show's title, as in `Space 1999`, and that title is searched first. When
 it finds no match, and the show's season folder or a file in it leaves the year out, the matcher
-tries the title with the year and then without it (`ParseShowFolderReleaseYear`). For a loose
+tries the title with the year (`ParseShowFolderReleaseYear`), and then without it if the season
+folder was the one to leave it out. For a loose
 episode or a season pack with no show folder nothing confirms the year, so the matcher tries them
 apart only when the first search returned no candidates (`ParseSeriesReleaseYear`).
 
@@ -102,7 +103,8 @@ title, not a season, and so is a folder the file's own title names (`Drama/Seaso
   one; catalog episode columns are 32-bit.
 - A season folder that disagrees with a three-digit compact code wins, and the whole number
   becomes the episode: `Season 21/301.mkv` is S21E301. A folder that agrees keeps the compact
-  reading: `Season 3/301.mkv` is S3E1. A season in the file name beats the folder.
+  reading: `Season 3/301.mkv` is S3E1. A pack of several seasons up to 9 (`Show.S01-S03/201.mkv`)
+  reads as S2E1 when it holds that season. A season in the file name beats the folder.
   `TestEpisodeNamingCompactCodeRespectsContainingSeason` holds these cases.
 
 ## Linking files that have no season

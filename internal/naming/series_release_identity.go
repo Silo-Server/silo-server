@@ -26,25 +26,26 @@ func ParseSeriesReleaseYear(filePath string, libraryRoots ...string) (string, in
 // ParseShowFolderReleaseYear supplies an alternate identity for a show folder
 // ending in a bare year, as in Undercover 2011/Undercover.S01.1080p. Unlike
 // ParseSeriesReleaseYear it doesn't guess where the title ends: the season
-// folder or the file name has to give the title without the year.
-func ParseShowFolderReleaseYear(filePath string, libraryRoots ...string) (string, int, bool) {
+// folder or the file name has to give the title without the year. bySeasonFolder
+// reports that the season folder did.
+func ParseShowFolderReleaseYear(filePath string, libraryRoots ...string) (title string, year int, bySeasonFolder, ok bool) {
 	ctx := ResolvePathContext(filePath, seriesContentType, libraryRoots...)
 	if ctx.Year != 0 || !ctx.HasSeasonStructure {
-		return "", 0, false
+		return "", 0, false, false
 	}
-	title, year, ok := splitBareReleaseYear(ctx.Title)
+	title, year, ok = splitBareReleaseYear(ctx.Title)
 	if !ok {
-		return "", 0, false
+		return "", 0, false, false
 	}
 	comparable := normalizeInferComparable(title)
 	if seasonFolderNamesTitle(ctx.RootPath, filePath, comparable) {
-		return title, year, true
+		return title, year, true, true
 	}
 	stem := fspath.Display(strings.TrimSuffix(filepath.Base(filePath), filepath.Ext(filePath)))
-	if episode, ok := parseEpisodeToken(stem, nil, false, false); ok && normalizeInferComparable(episode.seriesTitle) == comparable {
-		return title, year, true
+	if episode, found := parseEpisodeToken(stem, nil, false, false); found && normalizeInferComparable(episode.seriesTitle) == comparable {
+		return title, year, false, true
 	}
-	return "", 0, false
+	return "", 0, false, false
 }
 
 // seasonFolderNamesTitle reports whether the folder directly under root that

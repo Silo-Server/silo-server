@@ -30,6 +30,7 @@ var (
 	wordSeasonDirectoryLabelRe = regexp.MustCompile(`(?i)^(?:` + wordSeasonDirectoryLabels + `)$`)
 	seasonYearPrefixRe         = regexp.MustCompile(`^(?:19|20)\d{2}(?:$|[^0-9])`)
 	seasonRangeRe              = regexp.MustCompile(`(?i)(?:^|[ ._\-\[\]])(?:s|(?:season|staffel)[ ._]?)(\d{1,2})(?:(?:[ ._]*-[ ._]*(?:s|(?:season|staffel)[ ._]?)?|[ ._]+s)(\d{1,2}))+(?:$|[ ._\-\[\]])`)
+	formatAfterRangeRe         = regexp.MustCompile(`(?i)^(?:bit|\d(?:\D|$))`)
 	bareSeasonDirectoryRe      = regexp.MustCompile(`(?i)^(?:` + bareSeasonDirectoryLabels + `)$`)
 )
 
@@ -211,14 +212,15 @@ func namesSeasonPack(segment string, start, end int) bool {
 // seasonPackHolds reports whether folder names a pack of several seasons
 // (Show.S01-S03, Show.S01-03) that includes season. A compact number such as 201
 // can only name seasons 1 to 9, so a longer pack is left alone: its three-digit
-// numbers are as likely to count through the whole show (One Piece 901).
+// numbers are as likely to count through the whole show (One Piece 901). S01-8.Bit
+// and S01-5.1 name a format after the season, not a range.
 func seasonPackHolds(folder string, season int) bool {
-	match := seasonRangeRe.FindStringSubmatch(folder)
-	if match == nil {
+	match := seasonRangeRe.FindStringSubmatchIndex(folder)
+	if match == nil || formatAfterRangeRe.MatchString(folder[match[1]:]) {
 		return false
 	}
-	first, _ := strconv.Atoi(match[1])
-	last, _ := strconv.Atoi(match[2])
+	first, _ := strconv.Atoi(folder[match[2]:match[3]])
+	last, _ := strconv.Atoi(folder[match[4]:match[5]])
 	return first <= season && season <= last && last <= 9
 }
 

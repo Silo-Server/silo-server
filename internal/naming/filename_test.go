@@ -385,6 +385,21 @@ func TestResolvePathContext(t *testing.T) {
 			wantMovieFolderEvidence: false,
 		},
 		{
+			// 8.Bit names a format, so the pack holds season 1 only.
+			name:                    "absolute episode number in a season folder naming its bit depth",
+			path:                    "/tv/Naruto/Naruto.S01-8.Bit.1080p/Naruto.201.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/Naruto",
+			wantTitle:               "Naruto",
+			wantSeason:              1,
+			wantEpisode:             201,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
 			// Specials/ is not evidence that the year belongs to the show.
 			name:                    "season named by its year holding a specials folder",
 			path:                    "/tv/MythBusters Season 2012/Specials/MythBusters.S00E30.mkv",
