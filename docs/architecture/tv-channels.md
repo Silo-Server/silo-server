@@ -501,7 +501,10 @@ before editing a versioned resource and send it in `If-Match`. The
 preconditions, including bulk changes, access and collection membership.
 The [live source operations](tv-live-contract.md#admin) cover tuners,
 playlists, XMLTV, jobs and streams. An API key with only
-`admin:tv:refresh` can request a source or guide refresh and read the job.
+`admin:tv:refresh` can request a source or guide refresh and read the job. A
+key with `admin:monitor:read` reads viewers, live history and channel
+performance, and one with `admin:sessions:control` can stop a stream. Neither
+reads a source, a guide or the TV settings.
 
 ### Live sessions
 

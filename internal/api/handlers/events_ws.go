@@ -567,11 +567,12 @@ func allowedChannelsForClaims(claims *auth.Claims) []evt.EventChannel {
 }
 
 // monitorKeyChannels are what an admin:monitor:read key may subscribe to:
-// live sessions, catalog changes and download changes. Jobs carry artifact
+// live sessions, catalog changes, download changes and tv_admin, whose events
+// carry ids and say when to read the live TV viewers again. Jobs carry artifact
 // URLs and request payloads and scans carry library paths, which monitoring
 // never reads; download_preparations stays closed so a future preparation
 // event is not handed to scoped keys unreviewed.
-var monitorKeyChannels = []evt.EventChannel{evt.ChannelCatalog, evt.ChannelSessions, evt.ChannelDownloads}
+var monitorKeyChannels = []evt.EventChannel{evt.ChannelCatalog, evt.ChannelSessions, evt.ChannelDownloads, evt.ChannelTVAdmin}
 
 func allowedChannelsForRole(role string) []evt.EventChannel {
 	channels := []evt.EventChannel{

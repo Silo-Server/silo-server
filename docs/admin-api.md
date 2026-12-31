@@ -2651,8 +2651,9 @@ window. The implementation and its edge cases are documented in
   (`profile_filter`), the Library read (`library`), the breakdown fields listed below
   (`breakdowns`), app builds in those breakdowns and in the Problems reads (`client_build`),
   the AI usage read (`ai_usage`), the Problems read (`problems`), the paginated Problems
-  read (`problems_page`), and the [media transfers](#administrator-media-transfers) read
-  with window and `at_playback_speed` filters (`downloads`).
+  read (`problems_page`), the [media transfers](#administrator-media-transfers) read
+  with window and `at_playback_speed` filters (`downloads`), and the
+  [live TV](tv-api.md#administration) insights and history (`live_tv`).
 - `POST /api/v2/admin/insights/wrapped/invitation` (`updateAdminWrappedInvitation`) manages the separate annual Server Wrapped invitation when `getAdminInsightsCapabilities` sets `invitations` to true, requiring an acting administrator’s interactive own login session and verified primary `X-Profile-Id` (refusing API keys, impersonation, and granted-app sessions), with window, state, and eligibility rules documented in [Seasonal invitations](history-api.md#seasonal-invitations).
 - `GET /api/v2/admin/insights/activity` (`getAdminInsightsActivity`) accepts optional
   `library_id`, `user_id` and `profile_id` filters and returns window totals (`plays`,
@@ -3118,6 +3119,8 @@ Capabilities advertise `user_filter` and `summary` when the reader is available.
 
 `GET /api/v2/admin/sessions/capabilities` carries the shared feature vocabulary,
 plus `available` for this loader and `node_observations` for the Redis reader.
+People watching live TV are not in these reads; `live_tv: true` says
+`GET /api/v2/admin/tv/streams` lists them ([tv-api.md](tv-api.md#administration)).
 These reads require an acting administrator and do not enforce a demo restriction.
 
 With `device_identity: true` in the capabilities, detailed rows may carry

@@ -452,6 +452,16 @@ precedence order, each tried with `.jpg`, `.jpeg`, `.png`, `.webp`, `.tbn`,
   folder that is the series root itself (a flat series) is not searched for
   season names, so the series' own `poster.jpg` is not reused as every
   season's poster.
+- A library or subtree scan saves rows in `observed_media_locations` for folders
+  with new files before processing any file, from the full walk list. Match
+  workers run during the scan as soon as a file is stored. Without a row showing
+  the observed root holds one content group, a match skips sidecar generic names
+  (`poster.jpg`) and `movie.nfo`/`tvshow.nfo`. It takes provider images, and the
+  post-scan check replaces them. A match must never treat a title as alone
+  beside files the walk did not count. First the scan drops pre-walk rows with
+  no present file (as from an interrupted scan); rows written during this walk
+  stay. It saves multi-group rows even with unreadable paths, and one-group rows
+  only for fully read folders with no row. Post-scan reconcile settles the rest.
 - Files must be regular (symlinked leaves are rejected), non-empty, and at most
   25 MiB (`metadata.MaxArtworkSourceBytes`, which also caps provider
   downloads in `internal/imagecache`). Skips an admin can fix (symlink, oversize, unreadable) log at

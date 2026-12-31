@@ -24750,6 +24750,8 @@ export interface components {
       invitations?: boolean;
       /** @description The Library read (getAdminInsightsLibrary) is served */
       library: boolean;
+      /** @description The live TV reads (getAdminTVLiveInsights, listAdminTVLiveHistory) are served and open to admin:monitor:read keys. Absent on older servers or when unavailable */
+      live_tv?: boolean;
       /** @description Long-term per-node daily egress archive survives past the 31-day minute-sample window */
       node_egress_daily: boolean;
       /** @description The Problems read (getAdminInsightsProblems) is served */
@@ -28502,6 +28504,8 @@ export interface components {
       is_jellyfin_client: boolean;
       /** @description The admin sessions channel carries session.started, session.paused, session.resumed and session.stopped, and rows may carry lifecycle_seq */
       lifecycle_events: boolean;
+      /** @description Live TV viewers are not in these session reads; GET /admin/tv/streams lists them and is open to admin:monitor:read keys. Absent on older servers or when unavailable */
+      live_tv?: boolean;
       /** @description This server records media sent outside a playback session, and GET /admin/media-transfers lists it */
       media_transfers?: boolean;
       /** @description Rows may carry media_transport */
@@ -32940,6 +32944,7 @@ export interface components {
        * @description Sessions that played, in the period
        */
       sessions: number;
+      /** @description What an administrator called the channel's source; empty for a scoped API key */
       source_name: string;
       /**
        * Format: int64
@@ -33904,7 +33909,7 @@ export interface components {
       channel_id: string;
       /**
        * Format: uri-reference
-       * @description The channel's logo as a viewer's channel list gives it (TVChannel.logo_url): the one an administrator uploaded, else the one a live source names. Signed, short-lived: read the list again rather than storing it. Absent when the channel has none; draw its number or the first letters of its name on its color instead
+       * @description The channel's logo: the one an administrator uploaded, else the one a live source names. Always a path on this server, never an object store's or a provider's URL. Signed, short-lived: read the list again rather than storing it. Absent when the channel has none; draw its number or the first letters of its name on its color instead
        */
       channel_logo_url?: string;
       /** @description The channel's name now; absent when the channel is gone */
@@ -35125,7 +35130,10 @@ export interface components {
       ingests: components["schemas"]["AdminTVIngest"][];
       /** @description Channels resting after they failed, which a start is refused for until their rest ends. A resting channel counts against no stream limit. Empty, never null */
       resting: components["schemas"]["AdminTVRestingChannel"][];
-      /** Format: int64 */
+      /**
+       * Format: int64
+       * @description Maximum disk space live segments may hold (the scratch_max_bytes setting); 0 when unknown or for a scoped API key
+       */
       scratch_budget_bytes: number;
       /**
        * Format: int64
