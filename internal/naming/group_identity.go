@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -93,31 +94,33 @@ func InferGroupIdentity(filePath string, libraryType string, assignment RootAssi
 	return group
 }
 
-// startsWithReleaseGroup reports whether fileTitle starts with the tag of the
-// group that released the folder, as scene file names do (classicalhd-air.2023,
-// uni-slateharbour.2016). The word before the dash can also belong to the title:
-// Man (2002)/Spider-Man.2002 is a different movie. So one of these has to hold:
-//   - The folder name ends in that group, or in the name a lower-case tag
-//     shortens (sav for SAVASTANOS). The file is then the folder's own release,
-//     however short its title is (odeon-tsh for The Slate Harbour).
-//   - The rest is the folder's title of several words, in lower case and maybe
-//     joined together.
-//
-// A season pack that a mixed library reads as a movie keeps its warning.
-func startsWithReleaseGroup(fileTitle, folderTitle, folderName string) bool {
-	tag, rest, found := strings.Cut(fileTitle, "-")
-	if !found || tag == "" || strings.Contains(tag, " ") || seasonDirectoryTokenRe.MatchString(folderName) {
-		return false
-	}
+// startsWithReleaseGroup reports whether a movie file is the folder's own release
+// under a scene file name, which starts with the group's tag and often shortens
+// both: smg-slateharb.2016 in The.Slate.Harbour.2016.1080p-SIMGROUP. The word
+// before the dash can also belong to the title (Spider-Man), so the folder has to
+// end in the same group, and the rest has to be the folder's title or a
+// shortening of it: a group releases many movies a year. A season pack that a
+// mixed library reads as a movie keeps its warning.
+func startsWithReleaseGroup(fileTitle, folderTitle string, year int, folderName string) bool {
+	tag, rest, _ := strings.Cut(fileTitle, "-")
 	group := folderReleaseGroup(folderName)
-	if strings.EqualFold(group, tag) {
-		return true
-	}
-	if strings.ToLower(fileTitle) != fileTitle {
+	return !strings.Contains(tag, " ") && shortens(tag, group) && strings.EqualFold(tag[:1], group[:1]) &&
+		shortens(rest, folderTitle) && !namesSeason(folderName, year)
+}
+
+// shortens reports whether the letters and digits of short all appear in full, in
+// the same order: uni for UNiVERSUM, tsh and slateharb for The Slate Harbour.
+func shortens(short, full string) bool {
+	left := []rune(joinedTitle(short))
+	if len(left) < 2 {
 		return false
 	}
-	return shortensGroup(tag, strings.ToLower(group)) ||
-		(strings.Contains(strings.TrimSpace(folderTitle), " ") && joinedTitle(rest) == joinedTitle(folderTitle))
+	for _, r := range joinedTitle(full) {
+		if len(left) > 0 && r == left[0] {
+			left = left[1:]
+		}
+	}
+	return len(left) == 0
 }
 
 // joinedTitle is title in lower case without anything between its letters and
@@ -131,6 +134,23 @@ func joinedTitle(title string) string {
 	}, title)
 }
 
+// namesSeason reports whether a release folder of the given year is named for a
+// season (Show.2016.S01, Show.2016.Season.01). Films can end in a season word
+// too: Open.Season.2006 has a year after it, and Open.Season.3.2010 a sequel's
+// number.
+func namesSeason(folderName string, year int) bool {
+	yearText := strconv.Itoa(year)
+	yearAt := strings.LastIndex(folderName, yearText)
+	for _, match := range seasonDirectoryTokenRe.FindAllStringSubmatchIndex(folderName, -1) {
+		label, number := folderName[match[2]:match[3]], folderName[match[4]:match[5]]
+		sequel := match[4] < yearAt && len(number) == 1 && !strings.EqualFold(label, "s")
+		if number != yearText && !sequel {
+			return true
+		}
+	}
+	return false
+}
+
 // folderReleaseGroup returns the group after the last dash of a release folder's
 // name, or nothing when that text isn't one word, as in Spider-Man (2002).
 func folderReleaseGroup(folderName string) string {
@@ -139,22 +159,6 @@ func folderReleaseGroup(folderName string) string {
 		return ""
 	}
 	return folderName[dash+1:]
-}
-
-// shortensGroup reports whether tag keeps the first letter of group and some of
-// the others in order: uni and universum, spy and spicy.
-func shortensGroup(tag, group string) bool {
-	if len(tag) < 2 || group == "" || tag[0] != group[0] {
-		return false
-	}
-	for _, letter := range []byte(tag) {
-		at := strings.IndexByte(group, letter)
-		if at < 0 {
-			return false
-		}
-		group = group[at+1:]
-	}
-	return true
 }
 
 // The evidence structs list their fields in the order PostgreSQL stores jsonb
@@ -231,7 +235,7 @@ func populateMovieGroupIdentity(filePath string, assignment RootAssignment, idAn
 				reasons = append(reasons, "unrelated_title_resolved_by_provider_ids")
 			} else if stem.Year == 0 {
 				reasons = append(reasons, "undated_title_resolved_by_folder")
-			} else if stem.Year == parentYear && startsWithReleaseGroup(stem.Title, parentTitle, filepath.Base(group.ObservedRootPath)) {
+			} else if stem.Year == parentYear && startsWithReleaseGroup(stem.Title, parentTitle, parentYear, filepath.Base(group.ObservedRootPath)) {
 				reasons = append(reasons, "release_group_before_title")
 			} else {
 				state = "ambiguous"
