@@ -190,19 +190,23 @@ two-letter word. Lookups disable sequential scans because PostgreSQL
 overestimates rare short words and would scan the whole table expecting to hit
 `LIMIT` early.
 
-Queries matching more than 1,000 names skip credit ranking. When a word has
-four or more letters, the query sorts matches by name and checks visible
-credits until the page is full; shorter words match too much of the table, so
-it walks names in index order instead.
+Queries matching more than 1,000 names skip credit ranking. When the query has
+a word of four or more letters, or at least two words that each narrow the
+search, it sorts matches by name and checks visible credits until the page is
+full. A word that is only the start of another word in the query does not count
+("a al" matches the same names as "al"), nor does punctuation. Other queries,
+such as one short word, match too much of the table to sort, so they walk names
+in index order instead.
 
 For typos, PostgreSQL normalizes both query and names, because which characters
 count as letters depends on the database locale; Go only compares the resulting
 words. One edit leaves parts of a word untouched, so `LIKE` patterns over those
-parts pull up to 100,000 candidates from the index, and Go computes the exact
-edit distance and applies the rules. Above 1,000 typo matches, the same
-sort-and-check query lists them by typos, then name. Trigram similarity was not
-used because short words share too few trigrams: "hakns" and "hanks" share only
-two. Two typos hitting both the first and last third of a long word are missed.
+parts pull up to 50,000 candidates from the index, and Go computes the exact
+edit distance and applies the rules. A query that hits the cap can miss typo
+matches. Above 1,000 typo matches, the same sort-and-check query lists them by
+typos, then name. Trigram similarity was not used because short words share too
+few trigrams: "hakns" and "hanks" share only two. Two typos hitting both the
+first and last third of a long word are missed.
 
 ## Card enrichment
 
