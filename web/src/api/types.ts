@@ -1220,6 +1220,7 @@ export interface ItemDetail {
   recap?: TimeRange | null;
   preview?: TimeRange | null;
   effective_subtitle_language?: string;
+  effective_subtitle_fallback_language?: string;
   effective_subtitle_mode?: string;
   effective_show_forced_subtitles?: boolean;
   effective_subtitle_track_signature?: SubtitleTrackSignature;
@@ -1255,6 +1256,7 @@ export interface WatchDetail {
   season_number?: number;
   episode_number?: number;
   effective_subtitle_language?: string;
+  effective_subtitle_fallback_language?: string;
   effective_subtitle_mode?: string;
   effective_show_forced_subtitles?: boolean;
   effective_subtitle_track_signature?: SubtitleTrackSignature;
@@ -3120,6 +3122,7 @@ export interface EventsRejectedChannel {
 
 export interface EventsSubscribedMessage {
   type: "subscribed";
+  user_state_marker?: string;
   request_id?: string;
   channels: EventChannel[];
   rejected?: EventsRejectedChannel[];
@@ -4579,6 +4582,8 @@ export interface ResolvedSectionLayout extends SectionTitleKey {
 
 export interface HomeLayoutResponse {
   sections: ResolvedSectionLayout[];
+  /** Opaque response header for the initial user_state subscription. */
+  userStateMarker?: string;
 }
 
 export interface LibraryLayoutResponse {

@@ -273,7 +273,7 @@ jobs:
           make embed-stub
           in_toolchain silo-toolchain sh -ec 'go list -deps ./cmd/silo/ > packages; go mod verify'
           grep -vE '^github.com/Silo-Server/silo-server/(cmd/silo|web)$' packages > dependencies
-          in_toolchain --network none silo-toolchain sh -ec 'xargs go build < dependencies'
+          in_toolchain --network none silo-toolchain sh -ec 'xargs go build -trimpath < dependencies'
           rm packages dependencies
 
       # Long enough for the frontend and its announcement to queue and to use
@@ -361,7 +361,8 @@ jobs:
           }
           info=github.com/Silo-Server/silo-server/internal/buildinfo
           in_toolchain --network none silo-toolchain go build \
-            -ldflags "-X $info.revisionOverride=$GITHUB_SHA -X $info.dirtyOverride=false -X $info.buildNumberOverride=$BUILD_NUMBER -X $info.builtAtOverride=$BUILD_DATE" \
+            -trimpath \
+            -ldflags "-s -w -X $info.revisionOverride=$GITHUB_SHA -X $info.dirtyOverride=false -X $info.buildNumberOverride=$BUILD_NUMBER -X $info.builtAtOverride=$BUILD_DATE" \
             -o "silo-linux-$ARCH" ./cmd/silo/
           echo "sha256_$ARCH=$(sha256sum "silo-linux-$ARCH" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
           echo "frontend_$ARCH=$FRONTEND" >> "$GITHUB_OUTPUT"

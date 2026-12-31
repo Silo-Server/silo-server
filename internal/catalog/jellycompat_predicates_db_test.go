@@ -163,6 +163,20 @@ func TestJellycompatPredicatesPostgres(t *testing.T) {
 			t.Fatalf("denied result: %+v", result)
 		}
 	})
+	t.Run("subtitle facets merge playable tracks and ignore malformed sidecars", func(t *testing.T) {
+		exec(`INSERT INTO media_files(content_id, media_folder_id, file_path, subtitle_tracks, external_subtitles, missing_since) VALUES
+			($1, $2, $1 || '/both', '[{"language":"eng"}]', '[{"language":"EN"},{"language":"pt-br"}]', NULL),
+			($1, $2, $1 || '/embedded', '[{"language":"fr"}]', '{}', NULL),
+			($1, $2, $1 || '/sidecar', NULL, '[{"language":"zh-hant"},[{"language":"es"}],{}]', NULL),
+			($1, $2, $1 || '/missing', '[{"language":"de"}]', '[]', now()),
+			($1, $3, $1 || '/hidden', NULL, '[{"language":"it"}]', NULL)`, movieIDs[0], libraryID, disabledID)
+		got, err := browse.ListSubtitleLanguages(ctx, BrowseFilters{
+			ContentIDs: movieIDs[:1], LibraryIDs: []int{libraryID}, ScopeFacetFilesToAccess: true,
+		})
+		if err != nil || !slices.Equal(got, []string{"en", "fr", "pt-BR", "zh-Hant"}) {
+			t.Fatalf("subtitle languages = %v, %v", got, err)
+		}
+	})
 	t.Run("movie critic score sort and minimum", func(t *testing.T) {
 		// Jellyfin sends MinCriticRating as a double; the stored score is a
 		// whole percentage, and unrated movies stay last.

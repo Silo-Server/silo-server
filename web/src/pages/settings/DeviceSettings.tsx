@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, Info, Pencil, ShieldCheck, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
@@ -43,6 +44,7 @@ import {
   useClearSettingValue,
   useEffectiveSettings,
   useSetSettingValue,
+  useSetSettingValues,
   useStoredSettingValues,
 } from "@/hooks/queries/settingValues";
 import { useAutosavedDraft } from "@/hooks/useAutosavedDraft";
@@ -51,6 +53,7 @@ import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
 import { deviceSettingKeysForRevision } from "@/lib/settingsDisplay";
 import { useLiveBufferDefault, useLiveTVAvailable } from "@/hooks/queries/tv";
 import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
+import { SETTING_REVEALED_EVENT } from "@/lib/settingReveal";
 import { parseSubtitleAppearance, type SubtitleAppearance } from "@/lib/subtitleAppearance";
 import { cn } from "@/lib/utils";
 
@@ -85,6 +88,18 @@ export default function DeviceSettings() {
    * ignored.
    */
   const [showDetailOnMobile, setShowDetailOnMobile] = useState(false);
+  // Below xl, browser preferences and device overrides occupy opposite panes.
+  // After the event, since React can be mid-commit; before the next frame, when
+  // the row is scrolled to and focused.
+  const detailRef = useRef<HTMLDivElement>(null);
+  const pageRef = useCallback((page: HTMLDivElement | null) => {
+    const showPane = (event: Event) => {
+      const inDetail = event.target instanceof Node && !!detailRef.current?.contains(event.target);
+      queueMicrotask(() => flushSync(() => setShowDetailOnMobile(inDetail)));
+    };
+    page?.addEventListener(SETTING_REVEALED_EVENT, showPane);
+    return () => page?.removeEventListener(SETTING_REVEALED_EVENT, showPane);
+  }, []);
   // One clock for the whole screen, taken once per mount: relative labels only
   // need to be right to the minute, and reading the clock during render is not
   // something a pure component may do.
@@ -124,7 +139,7 @@ export default function DeviceSettings() {
   }, [selected, selectedKey]);
 
   return (
-    <div className="space-y-5">
+    <div ref={pageRef} className="space-y-5">
       {/* Hidden below xl while the detail view is open: on a phone that screen
           is about one device, and its own header says which. */}
       <PageHeader
@@ -189,7 +204,7 @@ export default function DeviceSettings() {
             className={cn("h-96 rounded-[1.5rem]", !showDetailOnMobile && "hidden xl:block")}
           />
         ) : selected ? (
-          <div className={cn(!showDetailOnMobile && "hidden xl:block")}>
+          <div ref={detailRef} className={cn(!showDetailOnMobile && "hidden xl:block")}>
             <DeviceDetail
               key={`${selected.profile_id}:${selected.device_id}`}
               device={selected}
@@ -320,6 +335,7 @@ function DeviceDetail({
 
   const queryClient = useQueryClient();
   const setValue = useSetSettingValue();
+  const setValues = useSetSettingValues();
   const clearValue = useClearSettingValue();
   const clearDevice = useClearDeviceSettings();
   const forgetDevice = useForgetDevice();
@@ -607,7 +623,24 @@ function DeviceDetail({
           owner={owner}
           devicePlatform={device.device_platform}
           storedOnDevice={storedOnDevice}
-          disabled={setValue.isPending || clearValue.isPending || clearDevice.isPending}
+          settingsKnown={settingsQuery.isSuccess}
+          disabled={
+            setValue.isPending ||
+            setValues.isPending ||
+            clearValue.isPending ||
+            clearDevice.isPending
+          }
+          onChooseAlwaysOn={(language) =>
+            setValues
+              .mutateAsync([
+                { key: SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE, value: language, identity },
+                { key: SETTING_KEYS.PLAYBACK_SUBTITLE_MODE, value: "always", identity },
+              ])
+              .catch((error) => {
+                toast.error(v2ErrorText(error, t("web.settings.device.saveFailed")));
+                throw error;
+              })
+          }
           onChange={(key: SettingKey, value: unknown) =>
             setValue.mutate(
               { key, value, identity },

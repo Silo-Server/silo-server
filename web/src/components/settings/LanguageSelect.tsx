@@ -68,18 +68,8 @@ export function LanguageSelect({
   children,
 }: LanguageSelectProps) {
   const t = useT();
-  // null = closed; otherwise the tag being typed.
-  const [draft, setDraft] = useState<string | null>(null);
-
-  const trimmed = (draft ?? "").trim();
-  const draftTag = trimmed ? canonicalLanguageTag(trimmed) : null;
-  const draftInvalid = trimmed.length > 0 && draftTag === null;
-
-  const commitDraft = () => {
-    if (!draftTag) return;
-    onValueChange(trimmed);
-    setDraft(null);
-  };
+  // 0 = closed. Each "Other…" counts up, so picking it again starts an empty entry.
+  const [entry, setEntry] = useState(0);
 
   return (
     <div className="w-full min-w-0 space-y-2">
@@ -89,10 +79,10 @@ export function LanguageSelect({
         onValueChange={(next) => {
           if (next === OTHER_VALUE) {
             // Keep the current selection; the free entry commits separately.
-            setDraft("");
+            setEntry((count) => count + 1);
             return;
           }
-          setDraft(null);
+          setEntry(0);
           onValueChange(next);
         }}
       >
@@ -123,62 +113,94 @@ export function LanguageSelect({
         </SelectContent>
       </Select>
 
-      {draft !== null && (
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <Input
-              autoFocus
-              value={draft}
-              disabled={disabled}
-              placeholder={t("web.settings.languageSelect.codePlaceholder")}
-              aria-label={t("web.settings.languageSelect.codeLabel")}
-              aria-invalid={draftInvalid || undefined}
-              className="h-9 flex-1"
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (isImeComposing(event)) return;
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  commitDraft();
-                } else if (event.key === "Escape") {
-                  event.preventDefault();
-                  setDraft(null);
-                }
-              }}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-9"
-              disabled={disabled || !draftTag}
-              onClick={commitDraft}
-            >
-              {t("web.settings.languageSelect.use")}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-9"
-              disabled={disabled}
-              onClick={() => setDraft(null)}
-            >
-              {t("common.cancel")}
-            </Button>
-          </div>
-          <p
-            className="text-muted-foreground text-xs leading-tight"
-            role={draftInvalid ? "alert" : undefined}
-          >
-            {draftInvalid
-              ? t("web.settings.languageSelect.invalid")
-              : draftTag
-                ? getLanguageName(trimmed)
-                : t("web.settings.languageSelect.hint")}
-          </p>
-        </div>
+      {entry > 0 && (
+        <LanguageCodeEntry
+          key={entry}
+          disabled={disabled}
+          onCommit={(tag) => {
+            onValueChange(tag);
+            setEntry(0);
+          }}
+          onCancel={() => setEntry(0)}
+        />
       )}
+    </div>
+  );
+}
+
+/** Free entry of a BCP 47 tag, naming the language it resolves to. */
+export function LanguageCodeEntry({
+  disabled = false,
+  onCommit,
+  onCancel,
+}: {
+  disabled?: boolean;
+  onCommit: (tag: string) => void;
+  onCancel: () => void;
+}) {
+  const t = useT();
+  const [draft, setDraft] = useState("");
+  const trimmed = draft.trim();
+  const tag = trimmed ? canonicalLanguageTag(trimmed) : null;
+  const invalid = trimmed.length > 0 && tag === null;
+  const commit = () => {
+    if (tag) onCommit(trimmed);
+  };
+
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center gap-2">
+        <Input
+          autoFocus
+          value={draft}
+          disabled={disabled}
+          placeholder={t("web.settings.languageSelect.codePlaceholder")}
+          aria-label={t("web.settings.languageSelect.codeLabel")}
+          aria-invalid={invalid || undefined}
+          className="h-9 flex-1"
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (isImeComposing(event)) return;
+            if (event.key === "Enter") {
+              event.preventDefault();
+              commit();
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              onCancel();
+            }
+          }}
+        />
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-9"
+          disabled={disabled || !tag}
+          onClick={commit}
+        >
+          {t("web.settings.languageSelect.use")}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-9"
+          disabled={disabled}
+          onClick={onCancel}
+        >
+          {t("common.cancel")}
+        </Button>
+      </div>
+      <p
+        className="text-muted-foreground text-xs leading-tight"
+        role={invalid ? "alert" : undefined}
+      >
+        {invalid
+          ? t("web.settings.languageSelect.invalid")
+          : tag
+            ? getLanguageName(trimmed)
+            : t("web.settings.languageSelect.hint")}
+      </p>
     </div>
   );
 }
