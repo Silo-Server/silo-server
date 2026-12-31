@@ -501,7 +501,6 @@ function DeviceSettingControl({
       >
         <SelectTrigger
           aria-label={settingLabel(definition)}
-          aria-describedby={describedBy}
           className={cn("h-11 w-full text-base sm:h-9 sm:text-sm @lg:w-[220px]")}
         >
           <SelectValue />
@@ -533,6 +532,7 @@ function DeviceSettingControl({
     >
       <SelectTrigger
         aria-label={settingLabel(definition)}
+        aria-describedby={describedBy}
         className={cn("h-11 w-full text-base sm:h-9 sm:text-sm @lg:w-[220px]")}
       >
         <SelectValue />

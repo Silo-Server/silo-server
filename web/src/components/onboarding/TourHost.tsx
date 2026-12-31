@@ -33,8 +33,8 @@ import { settingValueFromString } from "@/hooks/queries/admin/users";
 import {
   invalidateSettingValueQueries,
   isDefinitiveSettingMutationRejection,
-  useEffectiveSettings,
   useSetSettingValue,
+  useStoredSettingValues,
   type SettingIdentity,
 } from "@/hooks/queries/settingValues";
 import {
@@ -414,6 +414,18 @@ function GooglePlayLogo({ className }: { className?: string }) {
   );
 }
 
+/** The profile update reports its own errors, except a refusal that never reached it. */
+function profileChangeUnsaved(error: unknown) {
+  return reportOfflineSettingFailure(error) || isDefinitiveSettingMutationRejection(error);
+}
+
+/** The tour saves to the profile, so it reads what the profile itself holds. */
+const PROFILE_SCOPE: SettingIdentity = { scope: "profile" };
+const SUBTITLE_KEYS = [
+  SETTING_KEYS.PLAYBACK_SUBTITLE_MODE,
+  SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE,
+] as const;
+
 /**
  * A setting_choice writes through the same APIs the settings screens use,
  * dispatched on the spec's target. Saves are immediate — by the end of the
@@ -435,71 +447,77 @@ function SettingControl({
     spec.target === "profile_field" && profile
       ? ((profile as unknown as Record<string, unknown>)[spec.key] as string | undefined)
       : undefined;
-  const [value, setValue] = useState<string>(currentValue || spec.default || "");
-  const showThenSave = useShowThenSave(null);
+  const setsSubtitleMode = spec.target === "profile_field" && spec.key === "subtitle_mode";
+  // Read again for subtitles: the signed-in profile can predate a change made in Settings.
+  const stored = useStoredSettingValues({
+    keys: SUBTITLE_KEYS,
+    identity: PROFILE_SCOPE,
+    enabled: setsSubtitleMode && profile !== null,
+  });
+  const storedValue = setsSubtitleMode
+    ? (stored.data?.[SETTING_KEYS.PLAYBACK_SUBTITLE_MODE] as string | undefined)
+    : undefined;
+  // What was picked here, or null to show what is stored.
+  const [picked, setPicked] = useState<string | null>(null);
+  const value = picked ?? storedValue ?? (currentValue || spec.default || "");
+  const showThenSave = useShowThenSave(null, stored);
 
   const queryClient = useQueryClient();
   const noteId = useId();
   const [choosingLanguage, setChoosingLanguage] = useState(false);
-  const setsSubtitleMode = spec.target === "profile_field" && spec.key === "subtitle_mode";
-  // Read from settings: the signed-in profile can predate a change made there.
-  const subtitleLanguage = useEffectiveSettings({
-    keys: [SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE],
-    enabled: setsSubtitleMode,
-  });
-  const appliedLanguage = subtitleLanguage.data
-    ? subtitleLanguage.data[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]?.value
+  const subtitleLanguage = stored.data
+    ? stored.data[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]
     : profile?.subtitle_language;
   // Until it loads, whether Always on needs a language is unknown.
-  const disabled = setsSubtitleMode && subtitleLanguage.isLoading;
+  const disabled = stored.isLoading;
   const needsLanguage =
     setsSubtitleMode &&
     !choosingLanguage &&
     !disabled &&
-    alwaysOnNeedsLanguage(value, appliedLanguage);
+    alwaysOnNeedsLanguage(value, subtitleLanguage);
 
   /** Saves profile fields in one request, refused unsent while offline. */
-  function saveProfileFields(id: string, body: ProfileUpdate) {
+  async function saveProfileFields(id: string, body: ProfileUpdate) {
     // Refused like a setting write, so the choice can't be replayed later or
     // land after a failure was shown.
-    if (!onlineManager.isOnline()) return Promise.reject(new SettingWriteOfflineError());
+    if (!onlineManager.isOnline()) throw new SettingWriteOfflineError();
     const sync = Object.keys(body).map(syncProfileField);
-    return updateProfile
-      .mutateAsync({ id, body })
-      .then((updated) => sync.forEach((apply) => apply(updated)));
+    const refresh = () =>
+      setsSubtitleMode
+        ? invalidateSettingValueQueries(queryClient, PROFILE_SCOPE, SUBTITLE_KEYS[0])
+        : undefined;
+    try {
+      const updated = await updateProfile.mutateAsync({ id, body });
+      sync.forEach((apply) => apply(updated));
+    } catch (error) {
+      // It may have saved, so read what the server holds.
+      if (!isDefinitiveSettingMutationRejection(error)) await refresh();
+      throw error;
+    }
+    await refresh();
   }
 
-  /** Rejects when nothing was saved, which keeps the language list open. */
+  /** Rejects when the save failed, which keeps the language list open. */
   async function chooseAlwaysOn(language: string) {
     if (!profile) return;
     const saving = saveProfileFields(profile.id, {
       subtitle_language: language,
       subtitle_mode: "always",
-    }).then(() =>
-      invalidateSettingValueQueries(
-        queryClient,
-        { scope: "profile" },
-        SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE,
-      ),
-    );
+    });
     showThenSave({
       key: spec.key,
       value: "always",
       previous: value,
-      show: setValue,
+      show: setPicked,
       save: () => saving,
-      // The list stays open to try again, so the choice behind it goes back
-      // after any failure.
-      unsaved: (error) => {
-        reportOfflineSettingFailure(error);
-        return true;
-      },
+      unsaved: profileChangeUnsaved,
+      reconcile: () => setPicked(null),
     });
     await saving;
   }
 
   function choose(next: string) {
-    if (profile && setsSubtitleMode && alwaysOnNeedsLanguage(next, appliedLanguage)) {
+    if (profile && setsSubtitleMode && alwaysOnNeedsLanguage(next, subtitleLanguage)) {
       setChoosingLanguage(true);
     } else {
       save(next);
@@ -509,30 +527,29 @@ function SettingControl({
   function save(next: string) {
     if (spec.target === "profile_field") {
       if (!profile) {
-        setValue(next);
+        setPicked(next);
         return;
       }
       showThenSave({
         key: spec.key,
         value: next,
         previous: value,
-        show: setValue,
+        show: setPicked,
         save: (v) => saveProfileFields(profile.id, { [spec.key]: v }),
-        // The mutation reports its own errors; a refusal never reached it.
-        unsaved: (error) =>
-          reportOfflineSettingFailure(error) || isDefinitiveSettingMutationRejection(error),
+        unsaved: profileChangeUnsaved,
+        reconcile: setsSubtitleMode ? () => setPicked(null) : undefined,
       });
       return;
     }
     // "setting" and "device_setting" write the same canonical mutation; they
     // differ only in the scope the value is stored at.
     const identity: SettingIdentity =
-      spec.target === "device_setting" ? { scope: "profile_device" } : { scope: "profile" };
+      spec.target === "device_setting" ? { scope: "profile_device" } : PROFILE_SCOPE;
     showThenSave({
       key: spec.key,
       value: next,
       previous: value,
-      show: setValue,
+      show: setPicked,
       // mutateAsync settles each save on its own; mutate's per-call callbacks
       // run only for the newest call, so an earlier save that landed would be
       // missed.
@@ -573,9 +590,6 @@ function SettingControl({
     <div className="grid gap-1.5">
       <ChooseSubtitleLanguageDialog
         open={choosingLanguage}
-        suggestedLanguages={
-          subtitleLanguage.data?.[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]?.suggested_values
-        }
         onChoose={chooseAlwaysOn}
         onClose={() => setChoosingLanguage(false)}
       />

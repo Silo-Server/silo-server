@@ -42,26 +42,19 @@ const flow = {
   ],
 } as unknown as OnboardingFlow;
 
-let storedLanguage: string | null;
+/** What the profile holds on the server. */
+let stored: Record<string, string>;
 let saves: (() => Promise<unknown>)[];
 const writes = () => v2Mock.mock.calls.filter(([operation]) => operation.startsWith("PATCH "));
 
 beforeEach(() => {
-  storedLanguage = null;
+  stored = {};
   saves = [];
   v2Mock.mockReset();
   v2Mock.mockImplementation((operation: string) => {
-    if (operation === "GET /api/v2/settings/values/effective") {
+    if (operation === "GET /api/v2/settings/values") {
       return Promise.resolve({
-        revision: 1,
-        items: [
-          {
-            key: SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE,
-            value: storedLanguage,
-            source: storedLanguage ? "profile" : "default",
-            definition_revision: 1,
-          },
-        ],
+        items: Object.entries(stored).map(([key, value]) => ({ key, value, is_set: true })),
       });
     }
     if (operation.startsWith("PATCH ")) return saves.shift()!();
@@ -80,6 +73,9 @@ function renderTour() {
   );
   return userEvent.setup();
 }
+
+/** The option drawn as selected; the list is hidden from queries behind the dialog. */
+const selected = () => document.querySelector("button.bg-secondary.font-medium")?.textContent;
 
 async function pickAlwaysOn(user: ReturnType<typeof userEvent.setup>) {
   const option = await screen.findByRole("button", { name: "Always on" });
@@ -106,7 +102,10 @@ it("asks for a language before Always on and saves both in one request", async (
   saves = [
     () => Promise.reject(v2Problem(500, "internal_error", "Failed")),
     () => {
-      storedLanguage = "nl";
+      stored = {
+        [SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]: "nl",
+        [SETTING_KEYS.PLAYBACK_SUBTITLE_MODE]: "always",
+      };
       return Promise.resolve({
         id: "profile-1",
         subtitle_mode: "always",
@@ -119,20 +118,22 @@ it("asks for a language before Always on and saves both in one request", async (
   const dutch = within(await list()).getByRole("button", { name: "Dutch" });
   await user.click(dutch);
   await waitFor(() => expect(writes()).toHaveLength(1));
-  // The failed save leaves the list open to try again.
+  // The failed save leaves the list open to try again, over the stored choice.
   await waitFor(() => expect(dutch).toBeEnabled());
+  await waitFor(() => expect(selected()).toBe("Only for foreign audio"));
   await user.click(dutch);
   await waitFor(() =>
     expect(screen.queryByText("Choose a subtitle language")).not.toBeInTheDocument(),
   );
   const both = { subtitle_language: "nl", subtitle_mode: "always" };
   expect(writes().map(([, options]) => options.body)).toEqual([both, both]);
+  expect(selected()).toBe("Always on");
   expect(screen.queryByText(/Without one, no subtitles are shown/)).not.toBeInTheDocument();
 });
 
 // The signed-in profile can predate a language chosen in Settings.
 it("doesn't ask when settings already hold a language", async () => {
-  storedLanguage = "nl";
+  stored = { [SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]: "nl" };
   saves = [() => new Promise(() => {})];
   const user = renderTour();
   await pickAlwaysOn(user);

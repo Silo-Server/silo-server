@@ -39,6 +39,7 @@ import {
   invalidateAdminDeviceOverrideCounts,
 } from "./userKeys";
 import { useAdminUserDevices } from "./userActivity";
+import { isDefinitiveSettingMutationRejection } from "../settingValues";
 import { refusedOffline, toastSettingWriteError } from "../settingWriteOffline";
 import {
   adminDeviceSettingDeleteKey,
@@ -207,6 +208,24 @@ function invalidateAfterPreferenceWrite(
   } else {
     queryClient.invalidateQueries({ queryKey: adminUserSettingValuesKey(authority, userId) });
   }
+}
+
+/**
+ * Puts saved rows in the cached settings list before the save settles, so the
+ * next edit can't start from the old ones: the refetch may be slow, skipped
+ * (the list isn't on screen) or fail.
+ */
+async function storeAdminSettingRows(
+  queryClient: ReturnType<typeof useQueryClient>,
+  authority: ReturnType<typeof captureAdminSettingAuthority>,
+  userId: number,
+  stored: readonly AdminSettingValueRow[],
+) {
+  const settingsKey = adminUserSettingValuesKey(authority, userId);
+  await queryClient.cancelQueries({ queryKey: settingsKey });
+  queryClient.setQueryData<AdminSettingValueRow[]>(settingsKey, (rows) =>
+    rows ? stored.reduce(withSavedSettingRow, rows) : rows,
+  );
 }
 
 // A 404 (removed elsewhere first) succeeds like a 204: only while the sending profile is active.
@@ -430,8 +449,9 @@ export function useUpdateAdminUserSetting() {
       value: string;
     }) =>
       setAdminSettingValue(userId, key, identity, settingValueFromString(key, value), authority),
-    onSuccess: (_data, variables) => {
+    onSuccess: async (stored, variables) => {
       toast.success(t("web.admin.common.users.settingUpdated"));
+      await storeAdminSettingRows(queryClient, authority, variables.userId, [stored]);
       invalidateAfterPreferenceWrite(queryClient, authority, variables.userId, variables.identity);
     },
     onError: (err) => {
@@ -568,15 +588,9 @@ export function useUpdateAdminUserDeviceSetting() {
       ),
     onSuccess: async (stored, variables) => {
       toast.success(t("web.admin.common.users.deviceOverrideUpdated"));
-      // Put the stored row in the cached list before the save settles: the
-      // subtitle appearance editor builds each save on that row, and a
-      // reopened editor starts from it, so it can't wait on a refetch that may
-      // be slow, skipped (the list isn't on screen) or fail.
-      const settingsKey = adminUserSettingValuesKey(authority, variables.userId);
-      await queryClient.cancelQueries({ queryKey: settingsKey });
-      queryClient.setQueryData<AdminSettingValueRow[]>(settingsKey, (rows) =>
-        rows ? withSavedSettingRow(rows, stored) : rows,
-      );
+      // The subtitle appearance editor builds each save on this row, and a
+      // reopened editor starts from it.
+      await storeAdminSettingRows(queryClient, authority, variables.userId, [stored]);
       invalidateAdminDeviceCaches(queryClient, variables.userId, authority);
       queryClient.invalidateQueries({
         queryKey: adminKeys.deviceDetail(variables.userId, variables.deviceId),
@@ -614,21 +628,20 @@ export function useChooseAlwaysOnForAdminUser() {
       ),
     onSuccess: async (stored, variables) => {
       toast.success(t("web.admin.common.users.settingUpdated"));
-      // As for a single device write, so the next edit can't start from the old rows.
-      const settingsKey = adminUserSettingValuesKey(authority, variables.userId);
-      await queryClient.cancelQueries({ queryKey: settingsKey });
-      queryClient.setQueryData<AdminSettingValueRow[]>(settingsKey, (rows) =>
-        rows
-          ? stored.reduce<AdminSettingValueRow[]>(
-              (saved, row) => withSavedSettingRow(saved, row),
-              rows,
-            )
-          : rows,
-      );
+      await storeAdminSettingRows(queryClient, authority, variables.userId, stored);
       invalidateAfterPreferenceWrite(queryClient, authority, variables.userId, variables.identity);
     },
-    onError: (err) => {
+    onError: (err, variables) => {
       toastSettingWriteError(err, t("web.admin.common.users.settingSaveFailed"));
+      // It may have saved, so show what the server holds.
+      if (!isDefinitiveSettingMutationRejection(err)) {
+        invalidateAfterPreferenceWrite(
+          queryClient,
+          authority,
+          variables.userId,
+          variables.identity,
+        );
+      }
     },
   });
 }
