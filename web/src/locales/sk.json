@@ -3023,6 +3023,18 @@
       "value": "Jas sa ukladá iba v tomto zariadení. Ostatné zariadenia používajú nastavenia profilu."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Vyberte preferovaný jazyk titulkov. Bez neho sa môžu zobraziť iba vynútené titulky."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Vyberte jazyk titulkov"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

@@ -2919,6 +2919,18 @@
       "value": "Η φωτεινότητα αποθηκεύεται μόνο σε αυτή τη συσκευή. Οι άλλες συσκευές χρησιμοποιούν τις ρυθμίσεις του προφίλ."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε μια προτιμώμενη γλώσσα υποτίτλων. Χωρίς αυτήν, μπορούν να εμφανιστούν μόνο υποχρεωτικοί υπότιτλοι."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε γλώσσα υποτίτλων"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

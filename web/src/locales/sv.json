@@ -2919,6 +2919,18 @@
       "value": "Ljusstyrkan sparas bara på den här enheten. Andra enheter använder profilens inställningar."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Välj ett önskat undertextspråk. Utan det kan bara tvingade undertexter visas."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Välj ett undertextspråk"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

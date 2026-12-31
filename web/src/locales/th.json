@@ -2879,6 +2879,18 @@
       "value": "บันทึกความสว่างไว้ในอุปกรณ์นี้เท่านั้น อุปกรณ์อื่นใช้การตั้งค่าของโปรไฟล์"
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "เลือกภาษาคำบรรยายที่ต้องการ หากไม่เลือก จะแสดงได้เฉพาะคำบรรยายบังคับเท่านั้น"
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "เลือกภาษาคำบรรยาย"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

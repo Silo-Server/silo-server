@@ -13,6 +13,7 @@ import {
 } from "@/lib/inheritedSettingValue";
 import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { settingDescription, settingLabel } from "@/lib/settingsText";
+import { lacksSubtitleLanguage } from "@/lib/subtitleBehavior";
 import { isSubtitleSettingUnused, withSubtitleSettingsInOrder } from "@/lib/subtitleSettings";
 
 /**
@@ -364,6 +365,59 @@ export function replacedValue(
   });
 }
 
+/**
+ * Every value [key] may have on this level: its own, or else the inherited one
+ * and those stored between the two, which the page can't tell apart.
+ */
+function possibleValues(
+  level: PreferenceLevel,
+  key: SettingKey,
+  profileEntries: readonly AdminUserSettingEntry[],
+  profileAllEntries: readonly AdminUserSettingEntry[],
+): string[] {
+  const storedHere = level.entries.find((entry) => entry.key === key);
+  if (storedHere) return [storedHere.value];
+  const order = resolutionOrderFor(key);
+  const between = order.slice(order.indexOf(LEVEL_SCOPE[level.kind]) + 1, order.indexOf("profile"));
+  return [
+    replacedValue(level, key, profileEntries, profileAllEntries).raw,
+    ...profileAllEntries
+      .filter((entry) => entry.key === key && between.includes(entry.scope))
+      .map((entry) => entry.value),
+  ];
+}
+
+/** Whether [holds] is true for every behavior and preferred language this level may have. */
+function alwaysHolds(
+  level: PreferenceLevel,
+  profileEntries: readonly AdminUserSettingEntry[],
+  profileAllEntries: readonly AdminUserSettingEntry[],
+  holds: (mode: string, language: string) => boolean,
+): boolean {
+  const valuesOf = (key: SettingKey) =>
+    possibleValues(level, key, profileEntries, profileAllEntries);
+  const languages = valuesOf(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE);
+  return valuesOf(SETTING_KEYS.PLAYBACK_SUBTITLE_MODE).every((mode) =>
+    languages.every((language) => holds(mode, language)),
+  );
+}
+
+/**
+ * Whether a level needs a preferred subtitle language and has none. False when
+ * the page can't know: a device's own language or Off can apply instead of an
+ * inherited value, and a series can store a track that plays without a language.
+ */
+export function levelLacksSubtitleLanguage(
+  level: PreferenceLevel,
+  profileEntries: readonly AdminUserSettingEntry[],
+  profileAllEntries: readonly AdminUserSettingEntry[],
+): boolean {
+  return (
+    level.kind !== "series" &&
+    alwaysHolds(level, profileEntries, profileAllEntries, lacksSubtitleLanguage)
+  );
+}
+
 /** The `scope` select value of a varying layer ("appFamily" for an app family). */
 function variesScope(orVaries: NonNullable<ReplacedValue["orVaries"]>): string {
   return orVaries === "app family" ? "appFamily" : orVaries;
@@ -420,25 +474,8 @@ export function isUnusedSubtitleSetting(
   profileEntries: readonly AdminUserSettingEntry[],
   profileAllEntries: readonly AdminUserSettingEntry[] = profileEntries,
 ): boolean {
-  const possibleValues = (setting: SettingKey) => {
-    const storedHere = level.entries.find((entry) => entry.key === setting);
-    if (storedHere) return [storedHere.value];
-    const order = resolutionOrderFor(setting);
-    const between = order.slice(
-      order.indexOf(LEVEL_SCOPE[level.kind]) + 1,
-      order.indexOf("profile"),
-    );
-    return [
-      replacedValue(level, setting, profileEntries, profileAllEntries).raw,
-      ...profileAllEntries
-        .filter((entry) => entry.key === setting && between.includes(entry.scope))
-        .map((entry) => entry.value),
-    ];
-  };
-  return possibleValues(SETTING_KEYS.PLAYBACK_SUBTITLE_MODE).every((mode) =>
-    possibleValues(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE).every((language) =>
-      isSubtitleSettingUnused(key, { mode, language }),
-    ),
+  return alwaysHolds(level, profileEntries, profileAllEntries, (mode, language) =>
+    isSubtitleSettingUnused(key, { mode, language }),
   );
 }
 

@@ -2927,6 +2927,18 @@
       "value": "Die Helligkeit wird nur auf diesem Gerät gespeichert. Andere Geräte verwenden die Einstellungen des Profils."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Wähle eine bevorzugte Untertitelsprache. Ohne sie können nur erzwungene Untertitel angezeigt werden."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Untertitelsprache wählen"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

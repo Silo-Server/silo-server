@@ -85,6 +85,16 @@ export function NewProfileSubtitles({ form }: { form: ReturnType<typeof useSetti
         subtitleMode={values[SETTING_KEYS.PLAYBACK_SUBTITLE_MODE] ?? "auto"}
         showForcedSubtitles={values[SETTING_KEYS.PLAYBACK_SHOW_FORCED_SUBTITLES] ?? true}
         onChange={change}
+        onChooseAlwaysOn={(language) =>
+          form.setValue(
+            KEY,
+            JSON.stringify({
+              ...values,
+              [SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]: language,
+              [SETTING_KEYS.PLAYBACK_SUBTITLE_MODE]: "always",
+            }),
+          )
+        }
       />
       <AdvancedSection id={KEY} title={settingLabel(SETTING_DEFINITIONS[styleKey])}>
         <div className="space-y-4">

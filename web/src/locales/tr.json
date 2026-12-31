@@ -2939,6 +2939,18 @@
       "value": "Parlaklık yalnızca bu cihazda kaydedilir. Diğer cihazlar profilin ayarlarını kullanır."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Tercih edilen bir altyazı dili seçin. Dil seçilmezse yalnızca zorunlu altyazılar görünebilir."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Altyazı dili seçin"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

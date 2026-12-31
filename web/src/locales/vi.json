@@ -2927,6 +2927,18 @@
       "value": "Độ sáng chỉ được lưu trên thiết bị này. Các thiết bị khác dùng cài đặt của hồ sơ."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Chọn ngôn ngữ phụ đề ưu tiên. Nếu không chọn, chỉ phụ đề bắt buộc mới có thể hiển thị."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Chọn ngôn ngữ phụ đề"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

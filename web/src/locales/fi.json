@@ -2919,6 +2919,18 @@
       "value": "Kirkkaus tallennetaan vain tälle laitteelle. Muut laitteet käyttävät profiilin asetuksia."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Valitse ensisijainen tekstityskieli. Ilman sitä vain pakotetut tekstitykset voivat näkyä."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Valitse tekstityskieli"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

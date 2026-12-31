@@ -2927,6 +2927,18 @@
       "value": "De helderheid wordt alleen op dit apparaat opgeslagen. Andere apparaten gebruiken de instellingen van het profiel."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Kies een voorkeurstaal voor ondertitels. Zonder voorkeurstaal kunnen alleen geforceerde ondertitels verschijnen."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Kies een ondertiteltaal"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

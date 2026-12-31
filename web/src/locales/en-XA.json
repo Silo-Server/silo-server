@@ -2987,6 +2987,18 @@
       "value": "⟦Ɓŕîĝĥţñéšš îš šåṽéđ öñļý öñ ţĥîš đéṽîçé. Öţĥéŕ đéṽîçéš ûšé ţĥé þŕöƒîļé’š šéţţîñĝš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "⟦Çĥööšé å þŕéƒéŕŕéđ šûƀţîţļé ļåñĝûåĝé. Ŵîţĥöûţ öñé, öñļý ƒöŕçéđ šûƀţîţļéš çåñ åþþéåŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "⟦Çĥööšé å šûƀţîţļé ļåñĝûåĝé~~~~~~~~~~~⟧"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

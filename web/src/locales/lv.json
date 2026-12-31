@@ -2979,6 +2979,18 @@
       "value": "Spilgtums tiek saglabāts tikai šajā ierīcē. Citās ierīcēs tiek izmantoti profila iestatījumi."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Izvēlieties vēlamo subtitru valodu. Ja tā nav izvēlēta, var tikt rādīti tikai piespiedu subtitri."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Izvēlieties subtitru valodu"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

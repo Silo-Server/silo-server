@@ -2963,6 +2963,18 @@
       "value": "Luminozitatea este salvată doar pe acest dispozitiv. Celelalte dispozitive folosesc setările profilului."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Alegeți o limbă preferată pentru subtitrări. Fără aceasta, pot apărea doar subtitrările forțate."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Alegeți o limbă pentru subtitrări"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

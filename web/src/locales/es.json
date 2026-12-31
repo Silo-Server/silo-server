@@ -2963,6 +2963,18 @@
       "value": "El brillo se guarda solo en este dispositivo. Los demás dispositivos usan la configuración del perfil."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Elige un idioma de subtítulos preferido. Si no hay ninguno, solo pueden aparecer subtítulos forzados."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Elige un idioma de subtítulos"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

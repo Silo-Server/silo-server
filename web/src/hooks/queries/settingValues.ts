@@ -570,6 +570,38 @@ function refreshDeviceCountsForScope(
   ]).then(() => undefined);
 }
 
+/** One entry of an atomic settings write: a value to store, or a clear. */
+export type SettingValueChange = { key: SettingKey; identity: SettingIdentity } & (
+  | { value: unknown }
+  | { clear: true }
+);
+
+/** Store and clear several values at once. Either all of them save or none do. */
+export function useSetSettingValues() {
+  const qc = useQueryClient();
+  const refresh = (changes: readonly SettingValueChange[]) =>
+    Promise.all(
+      changes.map(({ identity, key }) => invalidateSettingValueQueries(qc, identity, key)),
+    ).then(() => undefined);
+
+  return useMutation({
+    ...settingWriteOptions,
+    mutationFn: (changes: readonly SettingValueChange[]) =>
+      v2("PUT /api/v2/settings/values/batch", {
+        body: {
+          entries: changes.map((change) => ({
+            key: change.key,
+            ...identityQuery(change.identity),
+            ...("clear" in change ? { delete: true } : { value: change.value }),
+          })),
+        },
+      }),
+    onSuccess: (_data, changes) => refresh(changes),
+    onError: (error, changes) =>
+      shouldReconcileAfterMutationError(error) ? refresh(changes) : undefined,
+  });
+}
+
 /** Write one value at one scope. */
 export function useSetSettingValue() {
   const qc = useQueryClient();

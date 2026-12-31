@@ -2919,6 +2919,18 @@
       "value": "Brightness is saved only on this device. Other devices use the profile’s settings."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Choose a preferred subtitle language. Without one, only forced subtitles can appear."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Choose a subtitle language"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

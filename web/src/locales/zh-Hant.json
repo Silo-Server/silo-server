@@ -2887,6 +2887,18 @@
       "value": "亮度只會儲存在此裝置上。其他裝置會使用個人檔案的設定。"
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "選擇偏好的字幕語言。若未選擇，只有強制字幕可能會顯示。"
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "選擇字幕語言"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

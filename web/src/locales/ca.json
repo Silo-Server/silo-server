@@ -2963,6 +2963,18 @@
       "value": "La brillantor només es desa en aquest dispositiu. Els altres dispositius utilitzen la configuració del perfil."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Tria un idioma preferit per als subtítols. Si no n’hi ha cap, només poden aparèixer subtítols forçats."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Tria un idioma per als subtítols"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

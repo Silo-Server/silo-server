@@ -25,8 +25,12 @@ import {
 import { useSubtitleAppearanceSetting } from "@/hooks/queries/subtitleAppearance";
 import { useSubtitleSyncSetting } from "@/hooks/queries/subtitleSync";
 import { useEffectiveSettings } from "@/hooks/queries/settingValues";
+import {
+  useProfileDefaultsWriter,
+  useProfileDefaultWriter,
+  useSubtitleLanguageBeyondDevice,
+} from "@/hooks/queries/profileDefaults";
 import { useWithFallbackSubtitleLanguage } from "@/hooks/useFallbackSubtitleLanguage";
-import { useProfileDefaultWriter } from "@/hooks/queries/profileDefaults";
 import { useOptionalAuth } from "@/hooks/useAuth";
 import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { useT } from "@/i18n";
@@ -83,13 +87,22 @@ function ProfileSubtitleAppearanceSettings() {
   const [pending, setPending] = useState(false);
   const saving = pending || isSaving || brightnessSetting.isSaving;
   const subtitleSync = useSubtitleSyncSetting();
-  const { data: loadedValues } = useEffectiveSettings({ keys: PROFILE_KEYS });
+  const {
+    data: loadedValues,
+    isLoading: profileValuesLoading,
+    isSuccess: profileValuesKnown,
+  } = useEffectiveSettings({ keys: PROFILE_KEYS });
   const profileValues = useWithFallbackSubtitleLanguage(loadedValues);
+  const savedLanguage = useSubtitleLanguageBeyondDevice(
+    profileValuesKnown ? profileValues : undefined,
+  );
   const {
     save: saveProfileDefault,
     reset: resetProfileDefault,
     isSaving: profilePending,
   } = useProfileDefaultWriter(profileValues);
+  const { save: saveProfileDefaults, isSaving: profileDefaultsPending } =
+    useProfileDefaultsWriter(profileValues);
 
   // The effective endpoint resolves an unset key to the contract default, so a
   // control can read its value straight off the answer without a local literal.
@@ -205,6 +218,16 @@ function ProfileSubtitleAppearanceSettings() {
    * library or series override still ranks above the profile row, but those
    * are edited where the content is and stay deliberately untouched here.
    */
+  function chooseAlwaysOn(language: string) {
+    return saveProfileDefaults({
+      [SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]: language,
+      [SETTING_KEYS.PLAYBACK_SUBTITLE_MODE]: "always",
+    }).catch((error) => {
+      toast.error(t("web.settings.subtitleAppearance.subtitleSettingSaveFailed"));
+      throw error;
+    });
+  }
+
   function saveBehavior(key: SettingKey, value: unknown) {
     saveProfileDefault(key, value).catch(() =>
       toast.error(t("web.settings.subtitleAppearance.subtitleSettingSaveFailed")),
@@ -288,14 +311,22 @@ function ProfileSubtitleAppearanceSettings() {
       >
         <SubtitleBehaviorFields
           subtitleLanguage={subtitleLanguage}
+          languageKnown={profileValuesKnown}
+          savedLanguage={savedLanguage.language}
           fallbackLanguage={fallbackLanguage}
           subtitleMode={subtitleMode}
           showForcedSubtitles={showForcedSubtitles}
           suggestedLanguages={
             profileValues?.[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]?.suggested_values
           }
-          disabled={profilePending}
+          disabled={
+            profilePending ||
+            profileDefaultsPending ||
+            profileValuesLoading ||
+            savedLanguage.isLoading
+          }
           onChange={saveBehavior}
+          onChooseAlwaysOn={chooseAlwaysOn}
         />
       </SettingsGroup>
 

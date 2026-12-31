@@ -2951,6 +2951,18 @@
       "value": "הבהירות נשמרת רק במכשיר הזה. מכשירים אחרים משתמשים בהגדרות הפרופיל."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "יש לבחור שפת כתוביות מועדפת. בלי שפה כזו, רק כתוביות מאולצות יכולות להופיע."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "בחירת שפת כתוביות"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

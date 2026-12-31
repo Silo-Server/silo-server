@@ -2883,6 +2883,18 @@
       "value": "明るさはこのデバイスにのみ保存されます。他のデバイスではプロフィールの設定が使用されます。"
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "優先する字幕の言語を選択してください。選択しない場合、表示される可能性があるのは強制字幕のみです。"
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "字幕の言語を選択"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

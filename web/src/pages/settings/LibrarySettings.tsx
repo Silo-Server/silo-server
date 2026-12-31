@@ -30,15 +30,22 @@ import {
   useEffectiveSettings,
   useResetLibraryPlayback,
   useSetSettingValue,
+  useSetSettingValues,
 } from "@/hooks/queries/settingValues";
 import type { EffectiveSettingsMap, SettingIdentity } from "@/hooks/queries/settingValues";
+import { useSubtitleLanguageBeyondDevice } from "@/hooks/queries/profileDefaults";
 import { useWithFallbackSubtitleLanguage } from "@/hooks/useFallbackSubtitleLanguage";
 import { libraryTypeLabel } from "@/components/admin/libraries/libraryTypes";
 import { useSortableAccessibility } from "@/hooks/useSortableAccessibility";
 import { useT } from "@/i18n";
 import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { settingLabel, settingUnsetLabel } from "@/lib/settingsText";
+import { alwaysOnNeedsLanguage, lacksSubtitleLanguage } from "@/lib/subtitleBehavior";
 import { isSubtitleSettingUnused } from "@/lib/subtitleSettings";
+import {
+  ChooseSubtitleLanguageDialog,
+  ChooseSubtitleLanguageNote,
+} from "@/components/settings/ChooseSubtitleLanguageDialog";
 import {
   buildLibraryPlaybackMutations,
   buildLibraryPlaybackSummaryFromState,
@@ -194,6 +201,7 @@ function LanguageField({
   value,
   options,
   disabled,
+  needsLanguage = false,
   onChange,
   children,
 }: {
@@ -201,10 +209,13 @@ function LanguageField({
   value: string;
   options: readonly SettingOption[];
   disabled?: boolean;
+  /** Shows that no subtitle language applies. */
+  needsLanguage?: boolean;
   onChange: (value: string) => void;
   children: ReactNode;
 }) {
   const controlId = useId();
+  const noteId = useId();
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
@@ -213,6 +224,7 @@ function LanguageField({
       </Label>
       <LanguageSelect
         id={controlId}
+        aria-describedby={needsLanguage ? noteId : undefined}
         value={value}
         options={options}
         disabled={disabled}
@@ -221,6 +233,7 @@ function LanguageField({
       >
         {children}
       </LanguageSelect>
+      {needsLanguage && <ChooseSubtitleLanguageNote id={noteId} />}
     </div>
   );
 }
@@ -273,12 +286,19 @@ function LibraryCard({
   // Resolved with this library in context, so each key reports whether the
   // answer came from the library's own row or from a wider scope.
   const playbackSettings = { keys: LIBRARY_PLAYBACK_KEYS, libraryIds: [library.id] };
-  const { data: loadedSettings } = useEffectiveSettings(playbackSettings);
+  const {
+    data: loadedSettings,
+    isLoading: effectiveLoading,
+    isSuccess: effectiveKnown,
+  } = useEffectiveSettings(playbackSettings);
   const effective = useWithFallbackSubtitleLanguage(loadedSettings, { libraryIds: [library.id] });
+  const savedLanguage = useSubtitleLanguageBeyondDevice(effectiveKnown ? effective : undefined);
   const setValue = useSetSettingValue();
   const clearValue = useClearSettingValue();
+  const setValues = useSetSettingValues();
   const resetPlayback = useResetLibraryPlayback();
   const queryClient = useQueryClient();
+  const [choosingLanguage, setChoosingLanguage] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [editorState, setEditorState] = useState(() => createLibraryPlaybackEditorState(effective));
 
@@ -288,7 +308,8 @@ function LibraryCard({
     setEditorState(createLibraryPlaybackEditorState(effective));
   }, [effective]);
 
-  const playbackPending = setValue.isPending || clearValue.isPending || resetPlayback.isPending;
+  const playbackPending =
+    setValue.isPending || clearValue.isPending || setValues.isPending || resetPlayback.isPending;
   const summaryText = buildLibraryPlaybackSummaryFromState(editorState);
   const hasOverride = hasLibraryPlaybackOverride(editorState);
   const audioLanguageOptions = namedLanguageOptionsFor(
@@ -338,6 +359,15 @@ function LibraryCard({
           ? null
           : editorState.subtitleLanguage,
   };
+  // Switching a field back to the profile's shows at once, while `effective`
+  // still holds the library's own value. The note waits until that is read back.
+  const inheritsOwnValue = (value: string, key: SettingKey) =>
+    value === INHERIT_VALUE && effective?.[key]?.source === "profile_library";
+  const lacksLanguage =
+    effectiveKnown &&
+    !inheritsOwnValue(editorState.subtitleMode, SETTING_KEYS.PLAYBACK_SUBTITLE_MODE) &&
+    !inheritsOwnValue(editorState.subtitleLanguage, SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE) &&
+    lacksSubtitleLanguage(subtitlesInEffect.mode, subtitlesInEffect.language);
   const fallbackLanguageOptions = namedLanguageOptionsFor(
     SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE,
     editorState.fallbackSubtitleLanguage === INHERIT_VALUE ||
@@ -381,7 +411,24 @@ function LibraryCard({
     }
   }
 
+  async function chooseAlwaysOn(language: string) {
+    const identity = libraryScope(library.id);
+    try {
+      await setValues.mutateAsync([
+        { key: SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE, value: language, identity },
+        { key: SETTING_KEYS.PLAYBACK_SUBTITLE_MODE, value: "always", identity },
+      ]);
+    } catch (error) {
+      toast.error(t("web.settings.library.playbackSaveFailed"));
+      throw error;
+    }
+  }
+
   function handlePlaybackChange(field: keyof LibraryPlaybackEditorState, value: string) {
+    if (field === "subtitleMode" && alwaysOnNeedsLanguage(value, savedLanguage.language)) {
+      setChoosingLanguage(true);
+      return;
+    }
     const nextState = { ...editorState, [field]: value };
     void savePlaybackState(nextState, buildLibraryPlaybackMutations(nextState, editorState));
   }
@@ -476,7 +523,8 @@ function LibraryCard({
             <PlaybackField
               label={t("web.settings.library.subtitleBehavior")}
               value={editorState.subtitleMode}
-              disabled={playbackPending}
+              // Until its own values load, whether a language applies here is unknown.
+              disabled={playbackPending || effectiveLoading || savedLanguage.isLoading}
               onChange={(value) => handlePlaybackChange("subtitleMode", value)}
             >
               {inheritItem(SETTING_KEYS.PLAYBACK_SUBTITLE_MODE)}
@@ -495,6 +543,7 @@ function LibraryCard({
                 playbackPending ||
                 isSubtitleSettingUnused(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE, subtitlesInEffect)
               }
+              needsLanguage={lacksLanguage}
               onChange={(value) => handlePlaybackChange("subtitleLanguage", value)}
             >
               {inheritItem(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE)}
@@ -533,6 +582,15 @@ function LibraryCard({
               <SelectItem value="off">{t("web.settings.library.off")}</SelectItem>
             </PlaybackField>
           </div>
+
+          <ChooseSubtitleLanguageDialog
+            open={choosingLanguage}
+            suggestedLanguages={
+              effective?.[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]?.suggested_values
+            }
+            onChoose={chooseAlwaysOn}
+            onClose={() => setChoosingLanguage(false)}
+          />
 
           {hasOverride && (
             <div className="mt-3 flex justify-end">

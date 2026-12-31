@@ -2963,6 +2963,18 @@
       "value": "O brilho é guardado apenas neste dispositivo. Os outros dispositivos usam as definições do perfil."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Escolha um idioma preferido das legendas. Sem idioma, só podem aparecer legendas forçadas."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Escolha um idioma de legendas"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

@@ -2879,6 +2879,18 @@
       "value": "Kecerahan hanya disimpan di perangkat ini. Perangkat lain menggunakan pengaturan profil."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Pilih bahasa subtitel pilihan. Tanpa bahasa pilihan, hanya subtitel paksa yang dapat muncul."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Pilih bahasa subtitel"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

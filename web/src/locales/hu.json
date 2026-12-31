@@ -2927,6 +2927,18 @@
       "value": "A fényerő csak ezen az eszközön van mentve. A többi eszköz a profil beállításait használja."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Válasszon előnyben részesített feliratnyelvet. Enélkül csak kényszerített feliratok jelenhetnek meg."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Válasszon feliratnyelvet"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

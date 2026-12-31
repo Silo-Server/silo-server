@@ -2939,6 +2939,18 @@
       "value": "ब्राइटनेस सिर्फ़ इस डिवाइस पर सेव की जाती है। दूसरे डिवाइस प्रोफ़ाइल की सेटिंग इस्तेमाल करते हैं।"
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "सबटाइटल की कोई पसंदीदा भाषा चुनें। भाषा चुने बिना सिर्फ़ फ़ोर्स्ड सबटाइटल दिख सकते हैं।"
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "सबटाइटल की भाषा चुनें"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

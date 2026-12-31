@@ -3071,6 +3071,18 @@
       "value": "Яркость сохраняется только на этом устройстве. На других устройствах используются настройки профиля."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Выберите предпочитаемый язык субтитров. Без него могут показываться только принудительные субтитры."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Выберите язык субтитров"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,

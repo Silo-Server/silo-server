@@ -31,6 +31,7 @@ it.each([
       }}
       owner={{ self: true, name: "" }}
       onChange={vi.fn()}
+      onChooseAlwaysOn={() => Promise.resolve()}
       onReset={vi.fn()}
     />,
   );

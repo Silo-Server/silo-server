@@ -56,6 +56,7 @@ it.each([
       onEditJson={vi.fn()}
       onResetSetting={vi.fn()}
       onChangeSetting={vi.fn()}
+      onChooseAlwaysOn={() => Promise.resolve()}
       updatePending={false}
       isEditPending={() => false}
     />,
