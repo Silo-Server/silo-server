@@ -611,8 +611,8 @@ func decisionCodes(in *DecideDeviceLoginInput) *Problem {
 // client_upgrade_required, means something else), as does a binding
 // mismatch its 403; a rejected purpose or binding is a validation problem at
 // the member; everything else follows the v1 status. An approval that needs a
-// recent second step keeps the handler's text, which released apps show as it
-// is: it says where else the device can be approved.
+// recent second step keeps the handler's text, which apps from before two-step
+// sign-in show as it is: it says where else the device can be approved.
 func deviceProblem(err error) *Problem {
 	var apiErr *handlers.APIError
 	if errors.As(err, &apiErr) {

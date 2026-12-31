@@ -19,8 +19,9 @@ import (
 
 // Signing an app in on this server's own page in the system browser
 // (docs/architecture/two-step-sign-in.md, "Apps that sign in through the
-// browser"). Released apps can open a browser sign-in but cannot ask for a
-// second step, so the page asks for the password and the code. It uses the
+// browser"). Apps from before two-step sign-in can open a browser sign-in but
+// cannot ask for a second step, so the page asks for the password and the
+// code. It uses the
 // native handshake of the OAuth providers (parked starts, start origin, PKCE,
 // app redirect, completion codes) with no plugin and no identity behind it.
 

@@ -188,7 +188,7 @@ func TestKeyRoutesRefuseSessionsDB(t *testing.T) {
 	}
 }
 
-// TestDeviceApprovalWithAStaleStepSaysWhereDB: released apps show the refusal
+// TestDeviceApprovalWithAStaleStepSaysWhereDB: older apps show the refusal
 // as it is and cannot ask for the code, so it names the website, where the
 // device can still be approved. The web app asks for the code by the problem's
 // type and methods.

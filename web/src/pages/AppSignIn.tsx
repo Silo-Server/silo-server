@@ -49,7 +49,7 @@ function AppCodeStep({
 }
 
 /**
- * Signs an app in: a released app that cannot ask for two-step sign-in itself
+ * Signs an app in: an app from before two-step sign-in, which cannot ask for the code,
  * opens this page in the system browser. The page proves who the person is and
  * sends the browser back to the app; it never signs this browser in or out.
  * See "Signing an app in on the server's page" in docs/auth-api.md.
