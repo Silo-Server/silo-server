@@ -25,11 +25,15 @@
 # Turning it on ends every other way in at once, and an enrolled account hands
 # out no access without a second step from the last ten minutes.
 ./internal/auth TestConcurrentEnrollmentDB
+./internal/auth TestCreateAPIKeyWaitsForEnrollmentDB
+./internal/auth TestEmailAutoMatchWaitsForEnrollmentDB
 ./internal/auth TestEnrollmentEndsAudiobookshelfRefreshDB
 ./internal/auth TestEnrollmentEndsOtherSignInsDB
 ./internal/auth TestEnrollmentIsOneTransactionDB
 ./internal/auth TestFreshSecondFactorGuardsActionsDB
 ./internal/auth TestLastRecoveryCodeSetsUpANewAppDB
+./internal/auth TestLinkingFlowEndsWithASecondFactorChangeDB
+./internal/auth TestLinkingFlowOfAnEnrolledAccountDB
 ./internal/auth TestPromotionNeedsAFreshSecondFactorDB
 ./internal/auth TestRemoveSecondFactorWithoutPasswordSignInDB
 ./internal/auth TestResetSecondFactorDB
