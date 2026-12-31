@@ -454,8 +454,8 @@ function SettingControl({
     identity: PROFILE_SCOPE,
     enabled: setsSubtitleMode && profile !== null,
   });
-  // Other steps skip this read, but could still see its cached answer. After a
-  // failed read, the signed-in profile has the newest save made here.
+  // Other steps skip this read, but could still see its cached answer. A failed
+  // read keeps an older one, so it counts as unknown.
   const saved = setsSubtitleMode && !stored.isError ? stored.data : undefined;
   const storedValue =
     saved && ((saved[SETTING_KEYS.PLAYBACK_SUBTITLE_MODE] as string | undefined) ?? spec.default);
@@ -467,16 +467,11 @@ function SettingControl({
   const queryClient = useQueryClient();
   const noteId = useId();
   const [choosingLanguage, setChoosingLanguage] = useState(false);
-  const subtitleLanguage = saved
-    ? saved[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]
-    : profile?.subtitle_language;
-  // Until it loads, whether Always on needs a language is unknown.
+  // Always on asks when this couldn't be read; the note needs to know.
+  const subtitleLanguage = saved?.[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE];
   const disabled = stored.isLoading;
   const needsLanguage =
-    setsSubtitleMode &&
-    !choosingLanguage &&
-    !disabled &&
-    alwaysOnNeedsLanguage(value, subtitleLanguage);
+    saved !== undefined && !choosingLanguage && alwaysOnNeedsLanguage(value, subtitleLanguage);
 
   /** Saves profile fields in one request, refused unsent while offline. */
   async function saveProfileFields(id: string, body: ProfileUpdate) {

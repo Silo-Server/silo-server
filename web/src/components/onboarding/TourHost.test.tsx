@@ -15,7 +15,8 @@ vi.mock("@/api/v2/request", async (importOriginal) => ({
 }));
 vi.mock("@/hooks/useAuth", () => {
   const auth = {
-    profile: { id: "profile-1", subtitle_mode: "auto", subtitle_language: "" },
+    // Signed in before the language was cleared in Settings.
+    profile: { id: "profile-1", subtitle_mode: "auto", subtitle_language: "nl" },
     selectProfile: () => {},
   };
   return { useAuth: () => auth, useOptionalAuth: () => auth };
@@ -43,7 +44,7 @@ const flow = {
 } as unknown as OnboardingFlow;
 
 /** What the profile holds on the server. */
-let stored: Record<string, string>;
+let stored: Record<string, string> | null;
 let saves: (() => Promise<unknown>)[];
 const writes = () => v2Mock.mock.calls.filter(([operation]) => operation.startsWith("PATCH "));
 
@@ -53,6 +54,7 @@ beforeEach(() => {
   v2Mock.mockReset();
   v2Mock.mockImplementation((operation: string) => {
     if (operation === "GET /api/v2/settings/values") {
+      if (!stored) return Promise.reject(v2Problem(503, "unavailable", "Unavailable"));
       return Promise.resolve({
         items: Object.entries(stored).map(([key, value]) => ({ key, value, is_set: true })),
       });
@@ -162,4 +164,15 @@ it("shows what the server kept when a save lands but its answer is lost", async 
   await screen.findByRole("button", { name: "Always on" });
   expect(selected()).toBe("Always on");
   expect(screen.queryByText(/Without one, no subtitles are shown/)).not.toBeInTheDocument();
+});
+
+// The signed-in profile's own language can be out of date.
+it("asks when the stored language can't be read", async () => {
+  stored = null;
+  const user = renderTour();
+  await pickAlwaysOn(user);
+  expect(
+    await screen.findByRole("dialog", { name: "Choose a subtitle language" }),
+  ).toBeInTheDocument();
+  expect(writes()).toEqual([]);
 });
