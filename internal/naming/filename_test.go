@@ -483,6 +483,20 @@ func TestResolvePathContext(t *testing.T) {
 			wantMovieFolderEvidence: false,
 		},
 		{
+			// The folder 24 is a show, not season 24.
+			name:                    "episode in its own folder under a numeric show stays without a season",
+			path:                    "/tv/24/E01/E01.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/24/E01",
+			wantTitle:               "E01",
+			wantEpisode:             1,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     false,
+			wantMovieFolderEvidence: false,
+		},
+		{
 			// A trailer beside the episode must stay an extra.
 			name:                    "trailer in an episode's own folder stays without a season",
 			path:                    "/tv/Show/S02/Show.E05.720p/Show.E05-trailer.mkv",

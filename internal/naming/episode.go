@@ -206,6 +206,8 @@ func episodeFolderToken(name string, directories []string, rootRelative, allowNu
 		return episodeToken{}, false
 	}
 	if !token.seasonKnown {
+		// Directly in a library folder a number is the show: 24/E01/E01.
+		allowNumericSeason = allowNumericSeason && (!rootRelative || last > 1)
 		token.season, token.seasonKnown, _ = folderSeason(name, directories[:last], rootRelative, allowNumericSeason)
 	}
 	return token, token.seasonKnown
