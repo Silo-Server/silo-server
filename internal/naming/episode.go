@@ -165,6 +165,44 @@ type episodeToken struct {
 // rootRelative reports that directories start directly in a configured library
 // folder, so the first one may be the show itself.
 func parseEpisodeToken(name string, directories []string, rootRelative, allowNumericSeason bool, allowUnseasoned ...bool) (episodeToken, bool) {
+	token, ok := parseFileEpisodeToken(name, directories, rootRelative, allowNumericSeason, allowUnseasoned...)
+	if (ok && token.seasonKnown) || len(directories) < 2 {
+		return token, ok
+	}
+	season, episode, found := episodeFolderSeason(name, directories, rootRelative, allowNumericSeason)
+	if !found {
+		return token, ok
+	}
+	if !ok {
+		// Outside a series library an unlabeled number needs a season folder.
+		token, ok = parseFileEpisodeToken(name, directories, rootRelative, allowNumericSeason, true)
+	}
+	if !ok || token.seasonKnown || token.episode != episode {
+		return parseFileEpisodeToken(name, directories, rootRelative, allowNumericSeason, allowUnseasoned...)
+	}
+	token.season, token.seasonKnown = season, true
+	return token, true
+}
+
+// episodeFolderSeason reads the season of a file in a folder of its own from
+// that folder (Show.S01E01.720p/grp-show.e01) or the season folder above it
+// (S01/Show.E01.720p/grp-show.e01), and the episode the folder names.
+func episodeFolderSeason(name string, directories []string, rootRelative, allowNumericSeason bool) (season, episode int, ok bool) {
+	last := len(directories) - 1
+	folder, ok := parseFileEpisodeToken(directories[last], nil, false, false, true)
+	if !ok || folder.episode == 0 || folder.compact {
+		return 0, 0, false
+	}
+	if folder.seasonKnown {
+		return folder.season, folder.episode, true
+	}
+	season, ok, _ = folderSeason(name, directories[:last], rootRelative, allowNumericSeason)
+	return season, folder.episode, ok
+}
+
+// parseFileEpisodeToken is parseEpisodeToken without the season of a folder
+// that holds just this episode.
+func parseFileEpisodeToken(name string, directories []string, rootRelative, allowNumericSeason bool, allowUnseasoned ...bool) (episodeToken, bool) {
 	bracketWeighed := false
 	// Every episode form below reads digits.
 	if !hasASCIIDigit(name) {

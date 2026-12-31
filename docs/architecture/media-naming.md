@@ -88,6 +88,10 @@ title, not a season, and so is a folder the file's own title names (`Drama/Seaso
   reading: `Season 3/301.mkv` is S3E1. A season in the file name beats the folder.
   `TestEpisodeNamingCompactCodeRespectsContainingSeason` holds these cases.
 
+- A file in a folder of its own takes its season from that folder, or from the season folder above
+  it: `S01/Show.E05.720p-GRP/grp-show.e05.mkv` is S1E5. Both names must give the same episode
+  number (`episodeFolderSeason`).
+
 ## Linking files that have no season
 
 `linkSeriesFilesToEpisodesWithOptions` (`internal/metadata/service.go`) resolves a file with an
