@@ -332,6 +332,7 @@ func releaseWhenQuietLoop(
 	last := sample().allocated
 	inQuiet := false
 	tightenedByQuiet := false
+	quietHookPending := false
 	var lastQuietHook time.Time
 	defer func() {
 		if tightenedByQuiet {
@@ -349,22 +350,26 @@ func releaseWhenQuietLoop(
 			burst := consumeBurst != nil && consumeBurst()
 			enteredQuiet := !inQuiet || burst
 			inQuiet = true
+			if enteredQuiet {
+				quietHookPending = true
+			}
 			if enteredQuiet && !tightenedByQuiet && os.Getenv("GOGC") == "" {
 				enterTightGC(false, quietGCPercent, setGCPercent)
 				tightenedByQuiet = true
 			}
 			runHooks := false
-			if enteredQuiet && onEnterQuiet != nil {
+			if quietHookPending && onEnterQuiet != nil {
 				ts := now()
 				if burst || lastQuietHook.IsZero() || ts.Sub(lastQuietHook) >= quietHookPassiveCooldown {
 					runHooks = true
 					lastQuietHook = ts
+					quietHookPending = false
 				}
 			}
 			if runHooks {
 				onEnterQuiet()
 			}
-			if enteredQuiet || heap.releasable >= minReleaseBytes {
+			if enteredQuiet || runHooks || heap.releasable >= minReleaseBytes {
 				freeOSMemory()
 				trimNative()
 				slog.DebugContext(ctx, "returned unused memory to the operating system", "component", "procmem", "bytes", heap.releasable)

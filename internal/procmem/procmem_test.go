@@ -119,12 +119,13 @@ func TestReleaseWhenQuietDynamicGOGCTrimAndQuietHooks(t *testing.T) {
 		{allocated: 2 << 20, releasable: 2 << 20},                       // tick 2 (t=60s): still quiet, < 4 MiB -> no release
 		{allocated: 3 << 20, releasable: 4 << 20},                       // tick 3 (t=90s): still quiet, >= 4 MiB -> release, no quiet hook
 		{allocated: 3<<20 + quietAllocBytes + 1, releasable: 8 << 20},   // tick 4 (t=120s): busy -> restore GOGC
-		{allocated: 4<<20 + quietAllocBytes + 1, releasable: 1 << 20},   // tick 5 (t=140s): passive re-entry within cooldown -> no quiet hook, still releases
-		{allocated: 4<<20 + 2*quietAllocBytes + 2, releasable: 8 << 20}, // tick 6 (t=240s): busy
-		{allocated: 5<<20 + 2*quietAllocBytes + 2, releasable: 1 << 20}, // tick 7 (t=270s): passive re-entry after cooldown -> quiet hook + release
-		{allocated: 6<<20 + 2*quietAllocBytes + 2, releasable: 1 << 20}, // tick 8 (t=300s): still quiet + NoteBurst -> quiet hook + release immediately
-		{allocated: 6<<20 + 3*quietAllocBytes + 3, releasable: 8 << 20}, // tick 9 (t=330s): busy right after NoteBurst -> must NOT drop burst flag
-		{allocated: 7<<20 + 3*quietAllocBytes + 3, releasable: 1 << 20}, // tick 10 (t=360s): quiet within cooldown -> deferred NoteBurst still triggers quiet hook
+		{allocated: 4<<20 + quietAllocBytes + 1, releasable: 1 << 20},   // tick 5 (t=140s): passive re-entry within cooldown -> suppressed, stays pending
+		{allocated: 4<<20 + quietAllocBytes + 2, releasable: 1 << 20},   // tick 5b (t=160s): still quiet after cooldown expires -> pending quiet hook retries
+		{allocated: 4<<20 + 2*quietAllocBytes + 3, releasable: 8 << 20}, // tick 6 (t=300s): busy
+		{allocated: 5<<20 + 2*quietAllocBytes + 3, releasable: 1 << 20}, // tick 7 (t=330s): passive re-entry after cooldown -> quiet hook + release
+		{allocated: 6<<20 + 2*quietAllocBytes + 3, releasable: 1 << 20}, // tick 8 (t=360s): still quiet + NoteBurst -> quiet hook + release immediately
+		{allocated: 6<<20 + 3*quietAllocBytes + 4, releasable: 8 << 20}, // tick 9 (t=390s): busy right after NoteBurst -> must NOT drop burst flag
+		{allocated: 7<<20 + 3*quietAllocBytes + 4, releasable: 1 << 20}, // tick 10 (t=420s): quiet within cooldown -> deferred NoteBurst still triggers quiet hook
 	}
 	var idx atomic.Int32
 	sample := func() heapState {
@@ -186,7 +187,7 @@ func TestReleaseWhenQuietDynamicGOGCTrimAndQuietHooks(t *testing.T) {
 	// Tick 4 (t=120s): busy -> restores GC to 100, no release.
 	nowNano.Store(baseTime.Add(120 * time.Second).UnixNano())
 	ticks <- time.Now()
-	// Tick 5 (t=150s): passive re-entry inside 2m cooldown (120s since t=30s is at 150s -> use 140s so delta=110s < 2m).
+	// Tick 5 (t=140s): passive re-entry inside 2m cooldown (110s < 2m) -> suppressed, stays pending.
 	nowNano.Store(baseTime.Add(140 * time.Second).UnixNano())
 	ticks <- time.Now()
 	<-trimDone
@@ -194,36 +195,44 @@ func TestReleaseWhenQuietDynamicGOGCTrimAndQuietHooks(t *testing.T) {
 		t.Fatalf("tick 5 (within passive cooldown) frees=%d trims=%d quietHooks=%d, want 3/3/1", frees.Load(), trims.Load(), quietHooks.Load())
 	}
 
-	// Tick 6 (t=240s): busy.
-	nowNano.Store(baseTime.Add(240 * time.Second).UnixNano())
-	ticks <- time.Now()
-	// Tick 7 (t=270s): passive re-entry after 2m cooldown -> runs quiet hook.
-	nowNano.Store(baseTime.Add(270 * time.Second).UnixNano())
+	// Tick 5b (t=160s): still quiet once cooldown expires (130s >= 2m) -> deferred quiet hook retries.
+	nowNano.Store(baseTime.Add(160 * time.Second).UnixNano())
 	ticks <- time.Now()
 	<-trimDone
 	if frees.Load() != 4 || trims.Load() != 4 || quietHooks.Load() != 2 {
-		t.Fatalf("tick 7 (after cooldown) frees=%d trims=%d quietHooks=%d, want 4/4/2", frees.Load(), trims.Load(), quietHooks.Load())
+		t.Fatalf("tick 5b (deferred hook retry after cooldown) frees=%d trims=%d quietHooks=%d, want 4/4/2", frees.Load(), trims.Load(), quietHooks.Load())
 	}
 
-	// Tick 8 (t=300s): already quiet, explicit NoteBurst bypasses passive cooldown -> runs quiet hook & releases.
+	// Tick 6 (t=300s): busy.
 	nowNano.Store(baseTime.Add(300 * time.Second).UnixNano())
-	NoteBurst()
+	ticks <- time.Now()
+	// Tick 7 (t=330s): passive re-entry after 2m cooldown (170s >= 2m) -> runs quiet hook.
+	nowNano.Store(baseTime.Add(330 * time.Second).UnixNano())
 	ticks <- time.Now()
 	<-trimDone
 	if frees.Load() != 5 || trims.Load() != 5 || quietHooks.Load() != 3 {
-		t.Fatalf("tick 8 (NoteBurst) frees=%d trims=%d quietHooks=%d, want 5/5/3", frees.Load(), trims.Load(), quietHooks.Load())
+		t.Fatalf("tick 7 (after cooldown) frees=%d trims=%d quietHooks=%d, want 5/5/3", frees.Load(), trims.Load(), quietHooks.Load())
 	}
 
-	// Tick 9 (t=330s): NoteBurst followed by a busy tick must preserve the burst flag.
-	nowNano.Store(baseTime.Add(330 * time.Second).UnixNano())
-	NoteBurst()
-	ticks <- time.Now()
-	// Tick 10 (t=360s): returns quiet inside the 2m passive cooldown (60s after tick 8) -> preserved burst runs quiet hook.
+	// Tick 8 (t=360s): already quiet, explicit NoteBurst bypasses passive cooldown -> runs quiet hook & releases.
 	nowNano.Store(baseTime.Add(360 * time.Second).UnixNano())
+	NoteBurst()
 	ticks <- time.Now()
 	<-trimDone
 	if frees.Load() != 6 || trims.Load() != 6 || quietHooks.Load() != 4 {
-		t.Fatalf("tick 10 (NoteBurst preserved across busy tick) frees=%d trims=%d quietHooks=%d, want 6/6/4", frees.Load(), trims.Load(), quietHooks.Load())
+		t.Fatalf("tick 8 (NoteBurst) frees=%d trims=%d quietHooks=%d, want 6/6/4", frees.Load(), trims.Load(), quietHooks.Load())
+	}
+
+	// Tick 9 (t=390s): NoteBurst followed by a busy tick must preserve the burst flag.
+	nowNano.Store(baseTime.Add(390 * time.Second).UnixNano())
+	NoteBurst()
+	ticks <- time.Now()
+	// Tick 10 (t=420s): returns quiet inside the 2m passive cooldown (60s after tick 8) -> preserved burst runs quiet hook.
+	nowNano.Store(baseTime.Add(420 * time.Second).UnixNano())
+	ticks <- time.Now()
+	<-trimDone
+	if frees.Load() != 7 || trims.Load() != 7 || quietHooks.Load() != 5 {
+		t.Fatalf("tick 10 (NoteBurst preserved across busy tick) frees=%d trims=%d quietHooks=%d, want 7/7/5", frees.Load(), trims.Load(), quietHooks.Load())
 	}
 
 	// Cancel restores GC to 100.
