@@ -2939,6 +2939,18 @@
       "value": "ब्राइटनेस सिर्फ़ इस डिवाइस पर सेव की जाती है। दूसरे डिवाइस प्रोफ़ाइल की सेटिंग इस्तेमाल करते हैं।"
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "सबटाइटल की कोई पसंदीदा भाषा चुनें। भाषा चुने बिना सिर्फ़ फ़ोर्स्ड सबटाइटल दिख सकते हैं।"
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "सबटाइटल की भाषा चुनें"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3483,6 +3495,24 @@
     {
       "type": 0,
       "value": "सबटाइटल की ब्राइटनेस"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "जब किसी टाइटल में आपकी पसंदीदा भाषा में सबटाइटल न हों, तब इसका इस्तेमाल होता है।"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "फ़ॉलबैक सबटाइटल भाषा"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "कोई नहीं"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -172180,6 +172210,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "फ़ॉलबैक सबटाइटल: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

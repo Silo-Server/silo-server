@@ -2887,6 +2887,18 @@
       "value": "亮度仅保存在此设备上。其他设备使用个人资料的设置。"
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "请选择首选字幕语言。未选择时，只有强制字幕可能会显示。"
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "选择字幕语言"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3431,6 +3443,24 @@
     {
       "type": 0,
       "value": "字幕亮度"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "当作品没有你首选语言的字幕时使用。"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "备用字幕语言"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "无"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -159512,6 +159542,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "备用字幕："
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

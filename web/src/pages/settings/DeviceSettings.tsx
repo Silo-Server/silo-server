@@ -44,6 +44,7 @@ import {
   useClearSettingValue,
   useEffectiveSettings,
   useSetSettingValue,
+  useSetSettingValues,
   useStoredSettingValues,
 } from "@/hooks/queries/settingValues";
 import { useAutosavedDraft } from "@/hooks/useAutosavedDraft";
@@ -334,6 +335,7 @@ function DeviceDetail({
 
   const queryClient = useQueryClient();
   const setValue = useSetSettingValue();
+  const setValues = useSetSettingValues();
   const clearValue = useClearSettingValue();
   const clearDevice = useClearDeviceSettings();
   const forgetDevice = useForgetDevice();
@@ -621,7 +623,24 @@ function DeviceDetail({
           owner={owner}
           devicePlatform={device.device_platform}
           storedOnDevice={storedOnDevice}
-          disabled={setValue.isPending || clearValue.isPending || clearDevice.isPending}
+          settingsKnown={settingsQuery.isSuccess}
+          disabled={
+            setValue.isPending ||
+            setValues.isPending ||
+            clearValue.isPending ||
+            clearDevice.isPending
+          }
+          onChooseAlwaysOn={(language) =>
+            setValues
+              .mutateAsync([
+                { key: SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE, value: language, identity },
+                { key: SETTING_KEYS.PLAYBACK_SUBTITLE_MODE, value: "always", identity },
+              ])
+              .catch((error) => {
+                toast.error(v2ErrorText(error, t("web.settings.device.saveFailed")));
+                throw error;
+              })
+          }
           onChange={(key: SettingKey, value: unknown) =>
             setValue.mutate(
               { key, value, identity },

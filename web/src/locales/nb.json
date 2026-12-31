@@ -2919,6 +2919,18 @@
       "value": "Lysstyrken lagres bare på denne enheten. Andre enheter bruker profilens innstillinger."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Velg et foretrukket undertekstspråk. Uten et språk kan bare tvungne undertekster vises."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Velg et undertekstspråk"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3463,6 +3475,24 @@
     {
       "type": 0,
       "value": "Lysstyrke for undertekster"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Brukes når en tittel ikke har undertekster på det foretrukne språket ditt."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Reservespråk for undertekster"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Ingen"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -173016,6 +173046,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Reserveundertekster: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

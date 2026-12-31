@@ -3071,6 +3071,18 @@
       "value": "Яркость сохраняется только на этом устройстве. На других устройствах используются настройки профиля."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Выберите предпочитаемый язык субтитров. Без него могут показываться только принудительные субтитры."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Выберите язык субтитров"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3615,6 +3627,24 @@
     {
       "type": 0,
       "value": "Яркость субтитров"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Используется, если у фильма или сериала нет субтитров на предпочитаемом языке."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Запасной язык субтитров"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Нет"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -204889,6 +204919,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Запасные субтитры: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

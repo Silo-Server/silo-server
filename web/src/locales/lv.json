@@ -2979,6 +2979,18 @@
       "value": "Spilgtums tiek saglabāts tikai šajā ierīcē. Citās ierīcēs tiek izmantoti profila iestatījumi."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Izvēlieties vēlamo subtitru valodu. Ja tā nav izvēlēta, var tikt rādīti tikai piespiedu subtitri."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Izvēlieties subtitru valodu"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3523,6 +3535,24 @@
     {
       "type": 0,
       "value": "Subtitru spilgtums"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Tiek izmantota, ja vienumam nav subtitru jūsu vēlamajā valodā."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Rezerves subtitru valoda"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Nav"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -190856,6 +190886,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Rezerves subtitri: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

@@ -2951,6 +2951,18 @@
       "value": "הבהירות נשמרת רק במכשיר הזה. מכשירים אחרים משתמשים בהגדרות הפרופיל."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "יש לבחור שפת כתוביות מועדפת. בלי שפה כזו, רק כתוביות מאולצות יכולות להופיע."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "בחירת שפת כתוביות"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3495,6 +3507,24 @@
     {
       "type": 0,
       "value": "בהירות הכתוביות"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "משמשת כשאין לפריט כתוביות בשפה המועדפת שלך."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "שפת כתוביות חלופית"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "ללא"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -186520,6 +186550,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "כתוביות חלופיות: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

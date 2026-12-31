@@ -114,7 +114,9 @@ so a large library drains without waiting for the next scheduled task:
    passes on whichever servers run them, at a bounded cost per pass. Rows
    checked do not continue a pass; only a full batch of requeues does.
    `tone_map_source` records the conversion the published sheets were made with
-   (`toneMapKey`: `none`, `best_effort`, or the `tonemap.SourceKind`). A row
+   (`toneMapKey`: `none`, `best_effort`, or the `tonemap.SourceKind`). It does
+   not say whether a Profile 8.1 RPU was applied, so sheets made from the base
+   layer are kept. A row
    whose file's catalog facts now call for another one is requeued: a rescan or
    backfill rewrote its color facts without changing the file, such as an HDR10
    file first recorded as limited range and later as full range. Requeuing,

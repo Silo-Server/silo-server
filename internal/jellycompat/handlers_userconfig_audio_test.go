@@ -11,6 +11,9 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/settingscontract"
+	"github.com/Silo-Server/silo-server/internal/settingskeys"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // An unset audio language plays each item's original language, so Jellyfin
@@ -73,5 +76,28 @@ func TestDetailStreamsFlagTheEffectiveAudioTrack(t *testing.T) {
 	}
 	if len(defaults) != 1 || defaults[0] != 2 || *defaultAudioStreamIndex(version) != 2 {
 		t.Fatalf("default audio streams = %v, DefaultAudioStreamIndex = %d; want only stream 2", defaults, *defaultAudioStreamIndex(version))
+	}
+}
+
+// Jellyfin's configuration has one subtitle language. Saving it, or clearing
+// it, must leave the fallback the viewer set in Silo.
+func TestConfigurationKeepsFallbackSubtitleLanguage(t *testing.T) {
+	store := newJellycompatUserStore(t)
+	h := NewAuthHandler(func() *config.Config { return &config.Config{} }, nil, nil).WithUserStore(compatTestUserStoreProvider{store: store})
+	session := &Session{StreamAppUserID: 1, ProfileID: "profile-1", PseudoUserID: uuid.New()}
+	fallback := userstore.SettingIdentity{Key: settingskeys.PlaybackSubtitleFallbackLanguage, Scope: settingscontract.ScopeProfile, ProfileID: "profile-1"}
+	if _, err := store.UpsertSettingValue(t.Context(), fallback, json.RawMessage(`"en"`)); err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []string{`{"SubtitleLanguagePreference":"dut"}`, `{"SubtitleLanguagePreference":""}`} {
+		rec := httptest.NewRecorder()
+		h.HandleUpdateConfiguration(rec, viewerRequest("POST", "/", body, "", "", session))
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("update %s: %d %s", body, rec.Code, rec.Body.String())
+		}
+		stored, err := store.GetSettingValue(t.Context(), fallback)
+		if err != nil || stored == nil || string(stored.Value) != `"en"` {
+			t.Fatalf("after %s the fallback is %+v (err %v), want en", body, stored, err)
+		}
 	}
 }

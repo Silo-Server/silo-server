@@ -3043,6 +3043,18 @@
       "value": "Яскравість збережено лише на цьому пристрої. Інші пристрої використовують налаштування профілю."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Виберіть бажану мову субтитрів. Без неї можуть з’являтися лише примусові субтитри."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Виберіть мову субтитрів"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3587,6 +3599,24 @@
     {
       "type": 0,
       "value": "Яскравість субтитрів"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Використовується, якщо для вмісту немає субтитрів бажаною мовою."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Резервна мова субтитрів"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Немає"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -203286,6 +203316,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Резервні субтитри: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

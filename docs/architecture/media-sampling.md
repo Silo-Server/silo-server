@@ -341,6 +341,16 @@ handing HDR frames to software tone mapping (`hwdownload,format=p010le`).
   converting in software with `tonemap.SoftwareConversionFilter` (no HDR
   side-data deletion, since MJPEG writes no HDR side data and stock FFmpeg 6.1
   lacks `DOVI_RPU_BUFFER` in `sidedata`).
+- `ToneMap.Profile81RPU` marks a `SourcePQ` input that carries a Dolby Vision
+  Profile 8.1 RPU. The `silo_tonemap` filters then apply it, for images and
+  sheets; every other filter converts the base layer. Sheets, and software and
+  OpenCL images with a `Width`, scale frames down before the filter. CUDA and
+  VideoToolbox images, and images without a `Width`, convert at source size.
+  Scaled to 320x180 first, four scenes of Dolby's sample measured 46 to 53 dB
+  luma PSNR against a full-size conversion with the RPU, and 32 to 46 dB without
+  it. A node that predates the field ignores it and converts the base layer.
+  When a chapter image fails on the GPU and software tone mapping is off,
+  `chapterthumbs.ExtractFrame` tries the GPU once more on the base layer.
 - A hardware attempt with an empty `Source` treats the input as `SourcePQ`.
   An older core talking to a newer transcode node during a rolling upgrade
   sends no `Source`, and the current core sends none for an HDR file whose

@@ -37241,6 +37241,8 @@ export interface components {
       ebook?: components["schemas"]["EbookDetailExtension"];
       /** @description Whether forced subtitles show for this item under the viewer's preferences */
       effective_show_forced_subtitles?: boolean;
+      /** @description The fallback subtitle language the viewer's preferences resolve to for this item, used when effective_subtitle_language has no playable track, or only forced ones: BCP 47 tag; absent when no fallback is stored, empty when the stored choice is None */
+      effective_subtitle_fallback_language?: string;
       /** @description The subtitle language the viewer's preferences resolve to for this item: BCP 47 tag; empty when the preference is None */
       effective_subtitle_language?: string;
       /** @description The subtitle mode the viewer's preferences resolve to for this item */
@@ -52929,6 +52931,8 @@ export interface components {
       content_id: string;
       credits?: components["schemas"]["WatchMarker"];
       effective_show_forced_subtitles?: boolean;
+      /** @description The fallback subtitle language the profile's preferences resolve to, used when effective_subtitle_language has no playable track, or only forced ones: BCP 47 tag; absent when no fallback is stored, empty when the stored choice is None */
+      effective_subtitle_fallback_language?: string;
       /** @description The subtitle language the profile's preferences resolve to: BCP 47 tag; empty when the preference is None */
       effective_subtitle_language?: string;
       effective_subtitle_mode?: string;
