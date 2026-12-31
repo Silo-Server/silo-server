@@ -189489,13 +189489,7 @@
   "web.settings.notifications.webhooks.discordFormat": [
     {
       "type": 0,
-      "value": "⟦Đîšçöŕđ ƒöŕɱåţ~~~~~~⟧"
-    }
-  ],
-  "web.settings.notifications.webhooks.discordFormatHelp": [
-    {
-      "type": 0,
-      "value": "⟦Šéñđš Đîšçöŕđ éɱƀéđš îñšţéåđ öƒ šîĝñéđ ĴŠÖÑ. Ţûŕñ ţĥîš öñ ƒöŕ šéŕṽîçéš ţĥåţ åççéþţ Đîšçöŕđ ŵéƀĥööķš åţ ţĥéîŕ öŵñ åđđŕéšš, šûçĥ åš Ƒļûẋéŕ. Đîšçöŕđ ÛŔĻš åļŵåýš ûšé îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+      "value": "⟦Đîšçöŕđ-çöɱþåţîƀļé ŵéƀĥööķ~~~~~~~~~~~⟧"
     }
   ],
   "web.settings.notifications.webhooks.edit": [

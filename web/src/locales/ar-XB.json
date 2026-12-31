@@ -183133,13 +183133,7 @@
   "web.settings.notifications.webhooks.discordFormat": [
     {
       "type": 0,
-      "value": "\u200F\u202EDiscord format\u202C"
-    }
-  ],
-  "web.settings.notifications.webhooks.discordFormatHelp": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ESends Discord embeds instead of signed JSON. Turn this on for services that accept Discord webhooks at their own address, such as Fluxer. Discord URLs always use it.\u202C"
+      "value": "\u200F\u202EDiscord-compatible webhook\u202C"
     }
   ],
   "web.settings.notifications.webhooks.edit": [

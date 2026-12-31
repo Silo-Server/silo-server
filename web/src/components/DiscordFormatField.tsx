@@ -19,18 +19,8 @@ export function DiscordFormatField({
   const t = useT();
   return (
     <div className="flex items-center justify-between gap-3">
-      <div className="space-y-1">
-        <Label htmlFor={id}>{t("web.settings.notifications.webhooks.discordFormat")}</Label>
-        <p id={`${id}-help`} className="text-muted-foreground text-xs">
-          {t("web.settings.notifications.webhooks.discordFormatHelp")}
-        </p>
-      </div>
-      <Switch
-        id={id}
-        aria-describedby={`${id}-help`}
-        checked={checked}
-        onCheckedChange={onCheckedChange}
-      />
+      <Label htmlFor={id}>{t("web.settings.notifications.webhooks.discordFormat")}</Label>
+      <Switch id={id} checked={checked} onCheckedChange={onCheckedChange} />
     </div>
   );
 }
