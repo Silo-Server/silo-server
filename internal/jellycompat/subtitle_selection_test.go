@@ -189,6 +189,8 @@ func TestFallbackSubtitleHonorsRememberedTrack(t *testing.T) {
 	}
 	english, forcedEnglish, forcedDutch := track(2, "eng", false), track(5, "eng", true), track(4, "dut", true)
 	fullDutch := track(0, "dut", false)
+	reencoded := forcedDutch
+	reencoded.Codec = "ass"
 	for name, tc := range map[string]struct {
 		mode, fallback string
 		showForced     bool
@@ -201,6 +203,8 @@ func TestFallbackSubtitleHonorsRememberedTrack(t *testing.T) {
 		"default":                      {"", "en", true, english, []catalog.VersionSubtitleTrack{english}, 0},
 		"smart: only a forced sibling": {"auto", "en", true, fullDutch, []catalog.VersionSubtitleTrack{forcedDutch, english}, 2},
 		"always: a forced sibling":     {"always", "en", true, fullDutch, []catalog.VersionSubtitleTrack{forcedDutch, english}, 2},
+		"always: forced, other codec":  {"always", "en", true, reencoded, []catalog.VersionSubtitleTrack{forcedDutch, english}, 2},
+		"smart: forced, other codec":   {"auto", "en", true, reencoded, []catalog.VersionSubtitleTrack{forcedDutch, english}, 2},
 		"no fallback set":              {"always", "", true, fullDutch, []catalog.VersionSubtitleTrack{forcedDutch, english}, 4},
 	} {
 		t.Run(name, func(t *testing.T) {
