@@ -39,6 +39,8 @@ import { WarningNote } from "./WarningNote";
 /** What turning an app on answered; no codes when the answer was lost. */
 type ConfirmedApp = { recovery_codes: string[]; sign_ins_ended: boolean };
 
+type ReviewedKeys = { shown: ReadonlySet<string>; remove: string[] };
+
 /** The key in groups of four, as it is typed by hand. */
 const grouped = (secret: string) => secret.match(/.{1,4}/g)?.join(" ") ?? secret;
 
@@ -72,7 +74,15 @@ export function SetUpDialog({
   const [finishing, setFinishing] = useState(false);
   const keys = useAccountApiKeys(!replacing);
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
-  const removed = (keys.data ?? []).filter((key) => !kept.has(key.id)).map((key) => key.id);
+  // The keys as they were on the list when the person went on from it.
+  const [reviewed, setReviewed] = useState<ReviewedKeys>({ shown: new Set(), remove: [] });
+
+  /** The keys the person chose to remove, or null when there is one they haven't seen. */
+  async function reviewedKeysToRemove(): Promise<string[] | null> {
+    if (replacing) return [];
+    const { data = [] } = await keys.refetch({ throwOnError: true });
+    return data.every((key) => reviewed.shown.has(key.id)) ? reviewed.remove : null;
+  }
 
   function startAgain(text: string) {
     setEnrollment(null);
@@ -119,7 +129,7 @@ export function SetUpDialog({
             key={enrollment.enrollment_id}
             enrollment={enrollment}
             before={before}
-            revokeKeys={replacing ? [] : removed}
+            keysToRemove={reviewedKeysToRemove}
             onBusy={setFinishing}
             onStartAgain={startAgain}
             onFinished={finished}
@@ -148,6 +158,11 @@ export function SetUpDialog({
               disabled={!replacing && !keys.isSuccess}
               onCancel={onClose}
               run={async (proof) => {
+                const shown = (keys.data ?? []).map((key) => key.id);
+                setReviewed({
+                  shown: new Set(shown),
+                  remove: shown.filter((keyId) => !kept.has(keyId)),
+                });
                 setEnrollment(await begin.mutateAsync(proof));
                 setNotice(null);
               }}
@@ -292,7 +307,7 @@ function KeysToRemove({
 function ConnectApp({
   enrollment,
   before,
-  revokeKeys,
+  keysToRemove,
   onBusy,
   onStartAgain,
   onFinished,
@@ -300,7 +315,8 @@ function ConnectApp({
 }: {
   enrollment: TOTPEnrollment;
   before: AccountSecondFactor;
-  revokeKeys: string[];
+  /** The API keys to remove with it, or null when their list has to be shown again. */
+  keysToRemove: () => Promise<string[] | null>;
   onBusy: (busy: boolean) => void;
   onStartAgain: (notice: string) => void;
   onFinished: (result: ConfirmedApp) => void;
@@ -341,6 +357,11 @@ function ConnectApp({
     onBusy(true);
     setError(null);
     try {
+      const revokeKeys = await keysToRemove();
+      if (!revokeKeys) {
+        onKeysChanged();
+        return;
+      }
       onFinished(
         await confirm.mutateAsync({
           enrollment_id: enrollment.enrollment_id,

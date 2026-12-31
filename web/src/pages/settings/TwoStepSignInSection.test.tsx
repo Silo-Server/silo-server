@@ -249,6 +249,68 @@ describe("setting it up", () => {
     );
   });
 
+  describe("when the API keys change after the person went on from the list", () => {
+    const list = (...items: ReturnType<typeof key>[]) => {
+      answers["GET /api/v2/api-keys"] = () => ({ items, page: {} });
+    };
+
+    it.each([
+      ["was checked", false],
+      ["was unchecked", true],
+    ])("shows a new key first; the other one %s", async (_, keep) => {
+      list(key("k-1", "Backup"));
+      mount();
+      fireEvent.click(await screen.findByRole("button", { name: "Set up two-step sign-in" }));
+      const backup = await screen.findByRole("checkbox", { name: "Remove Backup" });
+      if (keep) fireEvent.click(backup);
+      await givePassword();
+      await screen.findByLabelText("6-digit code from the app");
+      list(key("k-1", "Backup"), key("k-2", "Added since"));
+      confirmCode();
+
+      expect(await screen.findByRole("checkbox", { name: "Remove Added since" })).toBeChecked();
+      expect(screen.getByRole("alert")).toHaveTextContent("Your API keys changed in the meantime");
+      expect(bodies(CONFIRM)).toEqual([]);
+
+      // Seen now, so it goes on with exactly what the list shows.
+      await givePassword();
+      await screen.findByLabelText("6-digit code from the app");
+      confirmCode();
+      await screen.findByRole("dialog", { name: "Save your recovery codes" });
+      expect(bodies(CONFIRM)).toEqual([
+        {
+          enrollment_id: "en-1",
+          code: "123456",
+          revoke_api_keys: keep ? ["k-2"] : ["k-1", "k-2"],
+        },
+      ]);
+    });
+
+    it("shows the list again when a key to remove is gone", async () => {
+      list(key("k-1", "Backup"), key("k-2", "Dashboard"));
+      answers[CONFIRM] = refuse(refusedMember("body.revoke_api_keys"));
+      await reachScan();
+      list(key("k-1", "Backup"));
+      confirmCode();
+      expect(await screen.findByRole("checkbox", { name: "Remove Backup" })).toBeChecked();
+      expect(bodies(CONFIRM)).toMatchObject([{ revoke_api_keys: ["k-1", "k-2"] }]);
+      await waitFor(() =>
+        expect(screen.queryByRole("checkbox", { name: "Remove Dashboard" })).toBeNull(),
+      );
+    });
+
+    it("turns nothing on while the keys can't be read again", async () => {
+      await reachScan();
+      answers["GET /api/v2/api-keys"] = refuse(new Error("down"));
+      confirmCode();
+      expect(await screen.findByRole("alert")).toHaveTextContent("Silo couldn’t finish that.");
+      expect(bodies(CONFIRM)).toEqual([]);
+      list();
+      confirmCode();
+      await screen.findByRole("dialog", { name: "Save your recovery codes" });
+    });
+  });
+
   it("doesn't go on without knowing the API keys", async () => {
     answers["GET /api/v2/api-keys"] = refuse(new Error("down"));
     mount();
