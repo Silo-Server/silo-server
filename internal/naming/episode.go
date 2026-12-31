@@ -169,35 +169,44 @@ func parseEpisodeToken(name string, directories []string, rootRelative, allowNum
 	if (ok && token.seasonKnown) || len(directories) < 2 {
 		return token, ok
 	}
-	season, episode, found := episodeFolderSeason(name, directories, rootRelative, allowNumericSeason)
+	folder, found := episodeFolderToken(name, directories, rootRelative, allowNumericSeason)
 	if !found {
 		return token, ok
 	}
-	if !ok {
+	own, found := token, ok
+	if !found {
 		// Outside a series library an unlabeled number needs a season folder.
-		token, ok = parseFileEpisodeToken(name, directories, rootRelative, allowNumericSeason, true)
+		own, found = parseFileEpisodeToken(name, directories, rootRelative, allowNumericSeason, true)
 	}
-	if !ok || token.seasonKnown || token.episode != episode {
-		return parseFileEpisodeToken(name, directories, rootRelative, allowNumericSeason, allowUnseasoned...)
+	if !found || own.seasonKnown || own.episode != folder.episode || own.episodeEnd != folder.episodeEnd {
+		return token, ok
 	}
-	token.season, token.seasonKnown = season, true
-	return token, true
+	own.season, own.seasonKnown = folder.season, true
+	return own, true
 }
 
-// episodeFolderSeason reads the season of a file in a folder of its own from
-// that folder (Show.S01E01.720p/grp-show.e01) or the season folder above it
-// (S01/Show.E01.720p/grp-show.e01), and the episode the folder names.
-func episodeFolderSeason(name string, directories []string, rootRelative, allowNumericSeason bool) (season, episode int, ok bool) {
+// episodeFolderToken reads the folder of a file that has one of its own, with
+// the season from its name (Show.S01E01.720p/grp-show.e01) or from the season
+// folder above it (S01/Show.E01.720p/grp-show.e01). The folder needs an episode
+// label: the numbers of Disc 1 and Part 1 count something else. A trailer beside
+// the episode is an extra, not the episode.
+func episodeFolderToken(name string, directories []string, rootRelative, allowNumericSeason bool) (episodeToken, bool) {
 	last := len(directories) - 1
-	folder, ok := parseFileEpisodeToken(directories[last], nil, false, false, true)
-	if !ok || folder.episode == 0 || folder.compact {
-		return 0, 0, false
+	folder := directories[last]
+	if !episodeOnlyRe.MatchString(folder) && !labeledEpisodeRe.MatchString(folder) && !xEpisodeRe.MatchString(folder) {
+		return episodeToken{}, false
 	}
-	if folder.seasonKnown {
-		return folder.season, folder.episode, true
+	if _, extra := ParseExtraSuffix(name + ".mkv"); extra {
+		return episodeToken{}, false
 	}
-	season, ok, _ = folderSeason(name, directories[:last], rootRelative, allowNumericSeason)
-	return season, folder.episode, ok
+	token, ok := parseFileEpisodeToken(folder, nil, false, false, true)
+	if !ok || token.episode == 0 {
+		return episodeToken{}, false
+	}
+	if !token.seasonKnown {
+		token.season, token.seasonKnown, _ = folderSeason(name, directories[:last], rootRelative, allowNumericSeason)
+	}
+	return token, token.seasonKnown
 }
 
 // parseFileEpisodeToken is parseEpisodeToken without the season of a folder
