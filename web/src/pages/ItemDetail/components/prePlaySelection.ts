@@ -236,6 +236,7 @@ export function buildPrePlaySubtitleCandidates(
 export function resolveAutoSubtitleSelection(options: {
   candidates: PrePlaySubtitleCandidate[];
   preferredSubtitleLanguage?: string | null;
+  fallbackSubtitleLanguage?: string | null;
   preferredSubtitleTrackSignature?: PlayerSubtitleTrackSignature | null;
   subtitleMode?: SubtitleMode;
   showForcedSubtitles?: boolean;
@@ -244,6 +245,7 @@ export function resolveAutoSubtitleSelection(options: {
   const {
     candidates,
     preferredSubtitleLanguage,
+    fallbackSubtitleLanguage,
     preferredSubtitleTrackSignature,
     subtitleMode,
     showForcedSubtitles = true,
@@ -268,20 +270,19 @@ export function resolveAutoSubtitleSelection(options: {
     url: "",
   }));
 
-  // Display order can put a default track first. Restore a saved choice in
-  // catalog order, as the watch route does, without moving the visible rows.
-  if (preferredSubtitleTrackSignature && !preferredSubtitleTrackSignature.label) {
-    tracks.sort(
-      (a, b) =>
-        (candidates[a.index]?.catalogPosition ?? candidates.length) -
-        (candidates[b.index]?.catalogPosition ?? candidates.length),
-    );
-  }
+  // Display order can put a default track first. Break ties in catalog order,
+  // as the watch route does, without moving the visible rows.
+  tracks.sort(
+    (a, b) =>
+      (candidates[a.index]?.catalogPosition ?? candidates.length) -
+      (candidates[b.index]?.catalogPosition ?? candidates.length),
+  );
 
   const matchIndex = resolveSubtitleAutoSelect({
     mode: normalizeSubtitleMode(subtitleMode),
     tracks,
     preferredLanguage: preferredSubtitleLanguage ?? null,
+    fallbackLanguage: fallbackSubtitleLanguage,
     preferredTrackSignature: preferredSubtitleTrackSignature ?? null,
     audioLanguage: audioLanguage ?? null,
     showForcedSubtitles,

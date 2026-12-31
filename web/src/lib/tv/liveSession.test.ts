@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { v2Problem } from "@/api/v2/problems.test-support";
 import type { TVLiveSession, TVLiveSessionStart } from "@/api/v2/tvLive";
 
-import { START_GIVE_UP_MS } from "./liveSessionRules";
+import { START_GIVE_UP_MS, START_WAIT_SECONDS } from "./liveSessionRules";
 import { flush, limitProblem, session, setup } from "./liveSession.test-support";
 
 beforeEach(() => {
@@ -46,6 +46,73 @@ describe("starting a live channel", () => {
     await vi.advanceTimersByTimeAsync(1_000);
     expect(controller.getState().status).toBe("playing");
     expect(seen.filter((state) => state.status === "playing")).toHaveLength(1);
+  });
+
+  it("asks a server that holds its answer once, and plays as soon as it comes", async () => {
+    let answer = (_: TVLiveSession) => {};
+    const { controller, deps } = setup({
+      start: async () => session({ state: "starting" }),
+      holdsReads: () => true,
+      read: vi.fn(() => new Promise<TVLiveSession>((resolve) => (answer = resolve))),
+    });
+    controller.watch("ch-a");
+    await flush();
+    await vi.advanceTimersByTimeAsync(4_300);
+    expect(deps.read).toHaveBeenCalledExactlyOnceWith(
+      "session-1",
+      START_WAIT_SECONDS,
+      expect.any(AbortSignal),
+    );
+    answer(session({ state: "ready" }));
+    await flush();
+    expect(controller.getState().status).toBe("playing");
+  });
+
+  it("ends a held read when the viewer goes on to another channel, or leaves", async () => {
+    const signals: AbortSignal[] = [];
+    const { controller } = setup({
+      start: async () => session({ state: "starting" }),
+      holdsReads: () => true,
+      read: (_id, _wait, signal) => {
+        signals.push(signal!);
+        return new Promise(() => {});
+      },
+    });
+    controller.watch("ch-a");
+    await vi.advanceTimersByTimeAsync(100);
+    controller.watch("ch-b");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, false]);
+    controller.leave();
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
+  });
+
+  it("does not ask in a loop when the answer is not held after all", async () => {
+    const read = vi.fn(async () => session({ state: "starting" }));
+    const { controller } = setup({
+      start: async () => session({ state: "starting" }),
+      holdsReads: () => true,
+      read,
+    });
+    controller.watch("ch-a");
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(read.mock.calls.length).toBeLessThanOrEqual(6);
+  });
+
+  it("reads as before once a server has refused a read that is to be held", async () => {
+    const read = vi.fn(async (_id: string, waitSeconds?: number) => {
+      if (waitSeconds) throw v2Problem(422, "validation_failed", "Unknown query parameter.");
+      return session({ state: "ready" });
+    });
+    const { controller } = setup({
+      start: async () => session({ state: "starting" }),
+      holdsReads: () => true,
+      read,
+    });
+    controller.watch("ch-a");
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(controller.getState().status).toBe("playing");
+    expect(read.mock.calls.map(([, wait]) => wait)).toEqual([START_WAIT_SECONDS, undefined]);
   });
 
   it("gives up a channel that never becomes ready, stops it, and tries again later", async () => {

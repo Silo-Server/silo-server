@@ -1,7 +1,13 @@
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { ChevronRight } from "lucide-react";
 
 import { numberText, useT } from "@/i18n";
+import {
+  isSearchingForSetting,
+  SETTING_REVEALED_EVENT,
+  subscribeSettingReveal,
+} from "@/lib/settingReveal";
 import { cn } from "@/lib/utils";
 import "@/styles/admin-settings.css";
 
@@ -51,7 +57,8 @@ export interface AdvancedSectionProps {
  * The single disclosure primitive for advanced admin settings: an inline row at
  * the end of a group rather than a nested card. Collapsed by default, remembers
  * the admin's choice per section in localStorage, and auto-expands while
- * `forceOpen` is set.
+ * `forceOpen` is set. It also opens while search looks for a setting to show,
+ * and stays open for this visit when the setting is inside.
  */
 export function AdvancedSection({
   id,
@@ -81,7 +88,23 @@ export function AdvancedSection({
     if (forceOpen) setOverride(null);
   }
 
-  const open = override ?? (persistedOpen || forceOpen);
+  const searching = useSyncExternalStore(subscribeSettingReveal, isSearchingForSetting);
+  const open = searching || (override ?? (persistedOpen || forceOpen));
+
+  const contentRef = useRef<HTMLDivElement>(null);
+  // A layout effect: a page that opens during the search finds the row as soon
+  // as it is in the document, before passive effects run.
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+    if (!open || !content) return;
+    // Written at once: the search ends right after this event, and the section
+    // would close and drop the row it just found.
+    const keepOpen = () => {
+      if (isSearchingForSetting()) flushSync(() => setOverride(true));
+    };
+    content.addEventListener(SETTING_REVEALED_EVENT, keepOpen);
+    return () => content.removeEventListener(SETTING_REVEALED_EVENT, keepOpen);
+  }, [open]);
 
   function toggle() {
     const next = !open;
@@ -132,6 +155,7 @@ export function AdvancedSection({
       </button>
       {open ? (
         <div
+          ref={contentRef}
           className={cn(
             "ms-[6px] border-s-2 border-[var(--settings-accent-line)] ps-[15px]",
             "settings-field-list",

@@ -1724,11 +1724,32 @@ func PersonRefreshDue(person models.Person, now time.Time) bool {
 		person.UpdatedAt.Before(now.Add(-PersonMetadataStaleAfter))
 }
 
+// personNeverLookedUp is the SQL for a person a provider could look up, whom no
+// lookup or claim has reached, and whose metadata is incomplete or was last
+// updated before $3. A claim not yet looked up has a due time and comes back as
+// due again once its lease runs out.
+const personNeverLookedUp = `metadata_refresh_attempted_at IS NULL
+	AND metadata_refresh_due_at IS NULL
+	AND (tmdb_id <> '' OR imdb_id <> '' OR tvdb_id <> '')
+	AND (
+		COALESCE(bio, '') = ''
+		OR COALESCE(photo_path, '') = ''
+		OR birth_date IS NULL
+		OR updated_at < $3
+	)`
+
 // ClaimRefreshCandidates claims up to limit people due for a background
-// provider lookup and returns them in lookup order: first people never looked
-// up whose metadata is incomplete or stale, newest first, so the cast of a new
-// scan goes next; then people whose recorded outcome made their next lookup
-// due, earliest due first.
+// provider lookup and returns them in lookup order. Most of a batch goes to
+// people never looked up whose metadata is incomplete or stale, newest first,
+// so the cast of a new scan goes next. What they leave goes to people whose
+// recorded outcome made their next lookup due, earliest due first.
+//
+// A scan can bring new people faster than they are looked up for as long as it
+// runs. So each group that would wait behind them gets a fifth of the batch
+// first, longest waiting first: people due again, attempts without an outcome,
+// and the oldest never looked up. How long someone waits then depends on how
+// many of their own group are ahead of them, not on how many new people arrive.
+// These lead the batch, because a provider's rate limit can end it early.
 //
 // Claiming stamps a PersonRefreshAttemptLease due time in the same statement
 // that selects the rows, skipping rows another node holds, so API nodes
@@ -1765,17 +1786,7 @@ func (r *PersonRepository) ClaimRefreshCandidates(ctx context.Context, limit int
 				WITH window_candidates AS (
 					SELECT id
 					FROM people
-					WHERE metadata_refresh_attempted_at IS NULL
-						-- A claim not yet looked up has a due time and comes back
-						-- through the next step once its lease runs out.
-						AND metadata_refresh_due_at IS NULL
-						AND (tmdb_id <> '' OR imdb_id <> '' OR tvdb_id <> '')
-						AND (
-							COALESCE(bio, '') = ''
-							OR COALESCE(photo_path, '') = ''
-							OR birth_date IS NULL
-							OR updated_at < $3
-						)
+					WHERE ` + personNeverLookedUp + `
 					ORDER BY id DESC
 					LIMIT GREATEST($1 * 25, 250)
 				)
@@ -1829,15 +1840,36 @@ func (r *PersonRepository) ClaimRefreshCandidates(ctx context.Context, limit int
 				return []any{remaining, PersonRefreshAttemptLease.Seconds(), time.Now().Add(-PersonRefreshRetryAfter)}
 			},
 		},
+		{
+			// Only for the reserved places: the first step takes the same
+			// people from the other end.
+			name: "oldest never looked up",
+			pick: `
+				SELECT id, id::double precision AS sort_key
+				FROM people
+				WHERE ` + personNeverLookedUp + `
+				ORDER BY id
+				LIMIT $1
+				FOR UPDATE SKIP LOCKED`,
+			args: func(remaining int) []any {
+				return []any{remaining, PersonRefreshAttemptLease.Seconds(), time.Now().Add(-PersonMetadataStaleAfter)}
+			},
+		},
 	}
+	// Everyone but the newest has reserved places; only then does the batch
+	// fill up in the steps' order.
+	reserved, rest := steps[1:], steps[:3]
 	type claimed struct {
 		id      int64
 		sortKey float64
 	}
-	for _, step := range steps {
+	for i, step := range slices.Concat(reserved, rest) {
 		remaining := limit - len(ids)
+		if i < len(reserved) {
+			remaining = limit / 5
+		}
 		if remaining <= 0 {
-			break
+			continue
 		}
 		rows, err := r.pool.Query(ctx, `
 			WITH picked AS (`+step.pick+`)

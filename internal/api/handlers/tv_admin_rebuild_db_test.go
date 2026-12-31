@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -74,6 +75,127 @@ func TestTVAdminRebuildLeftToTheBackgroundDB(t *testing.T) {
 	// is the handler's moved on by its wait for the channel's lock.
 	if at := written.Rule.BuiltAt; at == nil || at.Before(f.clock) || at.Sub(f.clock) > time.Minute || *written.Rule.BuiltCandidates != 1 || written.HorizonAt == nil {
 		t.Fatalf("the answer reports built_at %v, candidates %v, horizon %v", written.Rule.BuiltAt, written.Rule.BuiltCandidates, written.HorizonAt)
+	}
+}
+
+// TestTVAdminReplaceOnAirDB pins a rule write that replaces the program on
+// air: it ends then, the new rule's first program starts in its place, and
+// only the plays of it on this channel are ended: not a library play of the
+// title, and not one of another channel that has it on at another position. A
+// rule that matches nothing, a rebuild that did not run, a program that is no
+// longer on and a rule another write replaced leave the program and its
+// viewers alone.
+func TestTVAdminReplaceOnAirDB(t *testing.T) {
+	f := newTVAdminFixture(t)
+	f.backgroundBuilds()
+	old, oldFiles := f.library("old", "Drama", 120)
+	next, nextFiles := f.library("next", "Drama", 60)
+	empty, _ := f.library("empty", "Drama")
+	other, channel := f.channel("other"), f.channel("main")
+	f.rule(other.ID, tv.Selector{LibraryIDs: []int{old}})
+	f.clock = f.clock.Add(4 * time.Minute)
+	f.rule(channel.ID, tv.Selector{LibraryIDs: []int{old}})
+	f.clock = f.clock.Add(10 * time.Minute)
+
+	account := f.account()
+	play := func(name, origin string, file int, position, reported time.Duration) string {
+		id := f.prefix + name
+		f.exec(`INSERT INTO playback_sessions_sync (session_id, user_id, media_file_id, origin, position_seconds, started_at, updated_at, last_sync_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $7)`, id, account, file, origin, position.Seconds(), f.clock.Add(-min(position, 10*time.Minute)), f.clock.Add(-reported))
+		return id
+	}
+	// Another version of the title, half an hour longer: it ends with the slot
+	// too, so its viewers are half an hour further in.
+	var longer int
+	if err := f.pool.QueryRow(t.Context(), `INSERT INTO media_files (content_id, media_folder_id, file_path, duration, created_at)
+		SELECT content_id, media_folder_id, file_path || '-long', duration + 1800, created_at + interval '1 day' FROM media_files WHERE id = $1 RETURNING id`,
+		oldFiles[0]).Scan(&longer); err != nil {
+		t.Fatal(err)
+	}
+	watching := []string{play("here", "tv", oldFiles[0], 10*time.Minute, 0), play("here-long", "tv", longer, 40*time.Minute, 0)}
+	play("elsewhere", "tv", oldFiles[0], 14*time.Minute, 0)
+	// Reported six minutes ago, when the other channel was at 8 minutes
+	// and this one at 4.
+	play("elsewhere-earlier", "tv", oldFiles[0], 8*time.Minute, 6*time.Minute)
+	// Began before this program did, so it is another channel's, now ended or not.
+	f.exec(`UPDATE playback_sessions_sync SET started_at = started_at - interval '1 hour' WHERE session_id = $1`,
+		play("ended-elsewhere", "tv", oldFiles[0], 9*time.Minute, 0))
+	play("elsewhere-long", "tv", longer, 44*time.Minute, 0)
+	play("library", "library", oldFiles[0], 10*time.Minute, 0)
+	// Buffering near the beginning as another channel is about to start the title.
+	watching = append(watching, play("here-buffering", "tv", oldFiles[0], 0, 0))
+	soon := f.channel("soon")
+	f.exec(`UPDATE playback_sessions_sync SET started_at = $2 WHERE session_id = $1`, watching[2], f.clock.Add(-time.Minute))
+	f.exec(`INSERT INTO tv_epg_programs (id, channel_id, start_at, end_at, title, origin, file_id) VALUES ($1, $1, $2, $3, 'soon', 'scheduled', $4)`,
+		soon.ID, f.clock.Add(2*time.Second), f.clock.Add(2*time.Hour), oldFiles[0])
+	slices.Sort(watching)
+	var (
+		mu    sync.Mutex
+		ended []string
+	)
+	f.h.lateViewersAfter = time.Hour
+	f.h.endPlay = func(_ context.Context, id string, actor int) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if actor != account {
+			t.Errorf("ended by %d, want %d", actor, account)
+		}
+		ended = append(ended, id)
+		return nil
+	}
+	replace := func(library int, program string) []tv.ScheduleWarning {
+		t.Helper()
+		current, err := f.h.GetAdminTVChannel(t.Context(), channel.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, warnings, err := f.h.PutAdminTVScheduleRule(t.Context(), channel.ID, current.Revision, tv.RuleEdit{
+			Selector: tv.Selector{LibraryIDs: []int{library}}, Ordering: tv.RuleOrderingShuffle, ReplaceProgramID: program, ActorID: account})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return warnings
+	}
+
+	before, err := f.h.AdminTVChannelOnAir(t.Context(), channel.ID)
+	if err != nil || before.Program == nil || *before.Program.FileID != oldFiles[0] || before.Viewers != 3 {
+		t.Fatalf("on air before = %+v, %v; want the old file with 3 viewers", before, err)
+	}
+	if warnings := replace(empty, before.Program.ID); !slices.Contains(warnings, tv.WarningOnAirKept) {
+		t.Errorf("a rule that matches nothing: warnings %v, want %s", warnings, tv.WarningOnAirKept)
+	}
+	budget := f.h.rebuildBudget
+	f.h.rebuildBudget = time.Nanosecond
+	if warnings := replace(next, before.Program.ID); !slices.Contains(warnings, tv.WarningOnAirKept) {
+		t.Errorf("a rebuild that did not run: warnings %v, want %s", warnings, tv.WarningOnAirKept)
+	}
+	f.h.rebuildBudget = budget
+	if warnings := replace(next, "a program that ended"); !slices.Contains(warnings, tv.WarningOnAirKept) {
+		t.Errorf("another program than the one on air: warnings %v, want %s", warnings, tv.WarningOnAirKept)
+	}
+	stale := tv.OnAirReplacement{ProgramID: before.Program.ID, RuleRevision: 1}
+	if result, err := f.h.materializer.ReplaceOnAir(t.Context(), channel.ID, stale, f.clock); err != nil || result.Replaced != nil || !result.OnAirKept {
+		t.Errorf("a rule written since: %+v, %v; want the program kept", result, err)
+	}
+	if kept, err := f.onAir(channel.ID, f.clock); err != nil || kept.ID != before.Program.ID || !kept.EndAt.Equal(before.Program.EndAt) || len(ended) != 0 {
+		t.Fatalf("on air after all = %+v, %v, ended %v; want the program untouched and nobody ended", kept, err, ended)
+	}
+
+	if warnings := replace(next, before.Program.ID); len(warnings) != 0 {
+		t.Errorf("replacing: warnings %v", warnings)
+	}
+	slots := f.slots(channel.ID)
+	i := slices.IndexFunc(slots, func(p tv.Program) bool { return p.ID == before.Program.ID })
+	if i < 0 || i+1 >= len(slots) {
+		t.Fatalf("the replaced program is slot %d of %d", i, len(slots))
+	}
+	was, now := slots[i], slots[i+1]
+	if was.EndAt.Before(f.clock) || was.EndAt.Sub(f.clock) > time.Minute || !now.StartAt.Equal(was.EndAt) || *now.FileID != nextFiles[0] || now.EndAt.Sub(now.StartAt) != time.Hour {
+		t.Errorf("replaced at %v by file %d from %v to %v; want at %v by file %d, whole", was.EndAt, *now.FileID, now.StartAt, now.EndAt, f.clock, nextFiles[0])
+	}
+	slices.Sort(ended)
+	if !slices.Equal(ended, watching) {
+		t.Errorf("ended %v, want only %v", ended, watching)
 	}
 }
 

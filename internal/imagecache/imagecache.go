@@ -73,6 +73,9 @@ type CacheRequest struct {
 	// content ID and the image type (local sidecar art uses the file's 8-hex
 	// content hash) so re-cached art rotates to a fresh key.
 	KeyDiscriminator string
+	// Background encodes the image on the calling goroutine's thread alone
+	// (metadata.CacheImageRequest).
+	Background bool
 }
 
 // CacheResult is returned by Cache on success.
@@ -180,6 +183,7 @@ func byteCacheRequest(req metadata.CacheImageRequest) CacheRequest {
 		EpisodeNumber:    req.EpisodeNumber,
 		Language:         req.Language,
 		KeyDiscriminator: req.KeyDiscriminator,
+		Background:       req.Background,
 	}
 }
 
@@ -310,11 +314,15 @@ func encodeBytes(data []byte, req CacheRequest) (*imageutil.VariantResult, strin
 	if len(data) == 0 {
 		return nil, "", errors.New("imagecache: image data is empty")
 	}
-	data, err := rasterizeOperatorSource(data)
+	rasterize, generate := rasterizeOperatorSource, imageutil.GenerateVariantsWithThumbhash
+	if req.Background {
+		rasterize, generate = rasterizeOffThread, imageutil.GenerateVariantsOnThread
+	}
+	data, err := rasterize(data)
 	if err != nil {
 		return nil, "", fmt.Errorf("imagecache: rasterize: %w", err)
 	}
-	result, thumbhash, err := imageutil.GenerateVariantsWithThumbhash(data, variantWidths(req.ImageType))
+	result, thumbhash, err := generate(data, variantWidths(req.ImageType))
 	if err != nil {
 		return nil, "", fmt.Errorf("imagecache: generate variants: %w", err)
 	}
@@ -364,6 +372,27 @@ func rasterizeOperatorSource(data []byte) ([]byte, error) {
 		return data, nil
 	}
 	return imageutil.Rasterize(data)
+}
+
+// rasterizeOffThread is rasterizeOperatorSource on another goroutine's thread.
+// It uses libvips' thread pool, which keeps its threads for later images. One
+// started from a thread with a lowered priority would take that priority to the
+// images of a manual refresh.
+func rasterizeOffThread(data []byte) ([]byte, error) {
+	if !imageutil.NeedsRasterizing(data) {
+		return data, nil
+	}
+	type result struct {
+		data []byte
+		err  error
+	}
+	done := make(chan result, 1)
+	go func() {
+		out, err := rasterizeOperatorSource(data)
+		done <- result{out, err}
+	}()
+	r := <-done
+	return r.data, r.err
 }
 
 // Cache downloads the image at req.SourceURL and stores it through the same

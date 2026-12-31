@@ -229,7 +229,8 @@ type RenditionStats struct {
 	// GapSure says that Gap was measured for minutes: it holds even where a
 	// longer one was known before.
 	GapSure bool
-	// GapFalls is how often a player had to last UnevenGap or longer.
+	// GapFalls is how often there was a gap to last: UnevenGap or longer between
+	// whole segments, or a little less between the parts of them.
 	GapFalls int
 }
 

@@ -10,7 +10,7 @@
     release_notes.py check-summary < summary.md
         Check bullets somebody else wrote.
     release_notes.py compose --version X.Y.Z --image NAME --generated FILE
-        [--summary FILE] [--usage FILE]
+        [--summary FILE]
         The whole release body.
 
 A summary is published without review, and pull request text can come from
@@ -250,7 +250,7 @@ def summary_text(response):
     return check_summary("".join(b["text"] for b in response["content"] if b["type"] == "text"))
 
 
-def compose(version, image, generated, summary="", usage=""):
+def compose(version, image, generated, summary=""):
     listed = entries(generated)
     if not listed:
         raise NotesError("GitHub's generated notes list no pull requests.")
@@ -281,9 +281,6 @@ def compose(version, image, generated, summary="", usage=""):
         tail = generated[contributors.start():].strip().split("\n")
     else:
         tail = [line for line in generated.split("\n") if line.startswith("**Full Changelog**")]
-    if usage:
-        # A lasting record of what the summary cost: run logs expire.
-        tail += ["", f"<!-- What's new {'written by' if summary else 'was refused, from'} {usage} -->"]
     budget = MAX_BODY - len("\n".join(tail)) - 200
     body, size = [], 0
     for index, line in enumerate(out):
@@ -313,7 +310,6 @@ def main(argv):
     for name in ("--version", "--image", "--generated"):
         build.add_argument(name, required=True)
     build.add_argument("--summary")
-    build.add_argument("--usage")
     args = parser.parse_args(argv)
     try:
         if args.command == "numbers":
@@ -332,8 +328,7 @@ def main(argv):
             print(summarize(prompt(read(args.generated), json.loads(read(args.bodies))), key, record))
         else:
             print(compose(args.version, args.image, read(args.generated),
-                          read(args.summary).strip() if args.summary else "",
-                          read(args.usage).strip() if args.usage else ""), end="")
+                          read(args.summary).strip() if args.summary else ""), end="")
     except NotesError as error:
         print(error, file=sys.stderr)
         return 1

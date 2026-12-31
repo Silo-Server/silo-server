@@ -114,8 +114,7 @@ without one and the run shows a warning.
 
 **Key and cost.** The repository secret `ANTHROPIC_API_KEY` is optional. Without
 it, weekly notes have no summary. Each run's page shows the model, tokens and
-cost. The same line is kept in an HTML comment at the end of the release's
-notes, because run logs expire.
+cost. None of that goes in the notes.
 
 Maintainers should review the notes and add any important upgrade guidance
 before announcing a release.

@@ -19,7 +19,9 @@ type stoppableStreams struct {
 
 func (s *stoppableStreams) Streams(context.Context) ([]livetv.IngestStatus, []livetv.Session, livetv.ScratchUsage, error) {
 	return []livetv.IngestStatus{{IngestID: "in-1", ChannelID: "ch-a", SourceID: "src-1", State: livetv.IngestStarting, Viewers: 2,
-		StartedAt: time.Date(2026, 12, 10, 8, 0, 0, 0, time.UTC)}}, nil, livetv.ScratchUsage{}, nil
+			StartedAt: time.Date(2026, 12, 10, 8, 0, 0, 0, time.UTC)}},
+		[]livetv.Session{{ID: "s-1", ChannelID: "ch-a", IngestID: "in-1", State: livetv.SessionStarting, ChannelName: "News", CreatedAt: time.Date(2026, 12, 10, 8, 0, 0, 0, time.UTC),
+			Viewer: livetv.Viewer{Client: livetv.ClientInfo{Name: "Player"}}}}, livetv.ScratchUsage{BudgetBytes: 4096}, nil
 }
 
 func (s *stoppableStreams) StopStream(_ context.Context, ingestID string) (livetv.IngestStatus, error) {

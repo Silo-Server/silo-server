@@ -115,7 +115,10 @@ export type LiveState =
 
 export interface LiveSessionDeps {
   start(channelId: string, body: TVLiveSessionStart, signal?: AbortSignal): Promise<TVLiveSession>;
-  read(sessionId: string): Promise<TVLiveSession>;
+  /** Reads a session. While it is starting, the answer may take as long as `waitSeconds`. */
+  read(sessionId: string, waitSeconds?: number, signal?: AbortSignal): Promise<TVLiveSession>;
+  /** The server answers a read of a starting session once there is something to tell. */
+  holdsReads?(): boolean;
   heartbeat(
     sessionId: string,
     paused: boolean,
@@ -152,8 +155,12 @@ export interface LiveSessionDeps {
   onLineupChanged?(): void;
 }
 
-/** How often a starting session is read. */
+/** How often a starting session is read, by a server that answers at once. */
 export const START_POLL_MS = 1_000;
+/** How long a server that holds a read of a starting session is asked to. */
+export const START_WAIT_SECONDS = 10;
+/** A read that was to be held and came back sooner than this was not held. */
+export const HELD_READ_MS = 500;
 /** A channel may take this long to become ready before the start is given up. */
 export const START_GIVE_UP_MS = 45_000;
 /**
@@ -339,6 +346,12 @@ export interface Held {
   stalls?: LiveStalls;
   /** Its reads so far: only the answer of the last one is heard. */
   reads: number;
+  /** Ends the last one, which can wait for its answer for seconds. */
+  reading?: AbortController;
+  /** The last read of it was to be held until there was something to tell, and was not. */
+  notHeld?: boolean;
+  /** One that was to be held failed: it is read as from any other server from then on. */
+  refusesHeld?: boolean;
   /** It may have ended, or its player failed, since it was last read: read before it is loaded again. */
   suspect?: boolean;
   /**
