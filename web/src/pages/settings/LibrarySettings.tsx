@@ -303,15 +303,17 @@ function LibraryCard({
   }, [effective]);
 
   const playbackPending = setValue.isPending || clearValue.isPending || setValues.isPending;
+  // Inherited values come from this library's own read: the profile's can still
+  // be loading, or have failed, and would then look like no language.
   const appliedLanguage =
     editorState.subtitleLanguage === INHERIT_VALUE
-      ? profileDefaults.subtitleLanguage
+      ? effective?.[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]?.value
       : editorState.subtitleLanguage === NONE_VALUE
         ? null
         : editorState.subtitleLanguage;
   const appliedMode =
     editorState.subtitleMode === INHERIT_VALUE
-      ? profileDefaults.subtitleMode
+      ? effective?.[SETTING_KEYS.PLAYBACK_SUBTITLE_MODE]?.value
       : editorState.subtitleMode;
   const summaryText = buildLibraryPlaybackSummaryFromState(editorState);
   const hasOverride = hasLibraryPlaybackOverride(editorState);

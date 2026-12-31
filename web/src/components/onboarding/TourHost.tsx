@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { onlineManager } from "@tanstack/react-query";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { onlineManager, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import {
   Bell,
@@ -20,14 +20,20 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import type { OnboardingFlow, OnboardingStep, OnboardingStepLink } from "@/api/v2/onboarding";
 import { getProfileToken } from "@/api/client";
 import type { Profile } from "@/api/types";
+import {
+  ChooseSubtitleLanguageDialog,
+  ChooseSubtitleLanguageNote,
+} from "@/components/settings/ChooseSubtitleLanguageDialog";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useOnboardingProgress } from "@/hooks/queries/onboarding";
 import { usePrefetchTasteSeedItems } from "@/hooks/queries/tasteSeed";
-import { useUpdateProfile } from "@/hooks/queries/profiles";
+import { useUpdateProfile, type ProfileUpdate } from "@/hooks/queries/profiles";
 import { settingValueFromString } from "@/hooks/queries/admin/users";
 import {
+  invalidateSettingValueQueries,
   isDefinitiveSettingMutationRejection,
+  useEffectiveSettings,
   useSetSettingValue,
   type SettingIdentity,
 } from "@/hooks/queries/settingValues";
@@ -36,7 +42,8 @@ import {
   SettingWriteOfflineError,
   useShowThenSave,
 } from "@/hooks/queries/settingWriteOffline";
-import type { SettingKey } from "@/lib/settingsContract";
+import { SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
+import { alwaysOnNeedsLanguage } from "@/lib/subtitleBehavior";
 import { cn } from "@/lib/utils";
 import { storage } from "@/utils/storage";
 import { useT } from "@/i18n";
@@ -431,6 +438,74 @@ function SettingControl({
   const [value, setValue] = useState<string>(currentValue || spec.default || "");
   const showThenSave = useShowThenSave(null);
 
+  const queryClient = useQueryClient();
+  const noteId = useId();
+  const [choosingLanguage, setChoosingLanguage] = useState(false);
+  const setsSubtitleMode = spec.target === "profile_field" && spec.key === "subtitle_mode";
+  // Read from settings: the signed-in profile can predate a change made there.
+  const subtitleLanguage = useEffectiveSettings({
+    keys: [SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE],
+    enabled: setsSubtitleMode,
+  });
+  const appliedLanguage = subtitleLanguage.data
+    ? subtitleLanguage.data[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]?.value
+    : profile?.subtitle_language;
+  // Until it loads, whether Always on needs a language is unknown.
+  const disabled = setsSubtitleMode && subtitleLanguage.isLoading;
+  const needsLanguage =
+    setsSubtitleMode &&
+    !choosingLanguage &&
+    !disabled &&
+    alwaysOnNeedsLanguage(value, appliedLanguage);
+
+  /** Saves profile fields in one request, refused unsent while offline. */
+  function saveProfileFields(id: string, body: ProfileUpdate) {
+    // Refused like a setting write, so the choice can't be replayed later or
+    // land after a failure was shown.
+    if (!onlineManager.isOnline()) return Promise.reject(new SettingWriteOfflineError());
+    const sync = Object.keys(body).map(syncProfileField);
+    return updateProfile
+      .mutateAsync({ id, body })
+      .then((updated) => sync.forEach((apply) => apply(updated)));
+  }
+
+  /** Rejects when nothing was saved, which keeps the language list open. */
+  async function chooseAlwaysOn(language: string) {
+    if (!profile) return;
+    const saving = saveProfileFields(profile.id, {
+      subtitle_language: language,
+      subtitle_mode: "always",
+    }).then(() =>
+      invalidateSettingValueQueries(
+        queryClient,
+        { scope: "profile" },
+        SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE,
+      ),
+    );
+    showThenSave({
+      key: spec.key,
+      value: "always",
+      previous: value,
+      show: setValue,
+      save: () => saving,
+      // The list stays open to try again, so the choice behind it goes back
+      // after any failure.
+      unsaved: (error) => {
+        reportOfflineSettingFailure(error);
+        return true;
+      },
+    });
+    await saving;
+  }
+
+  function choose(next: string) {
+    if (profile && setsSubtitleMode && alwaysOnNeedsLanguage(next, appliedLanguage)) {
+      setChoosingLanguage(true);
+    } else {
+      save(next);
+    }
+  }
+
   function save(next: string) {
     if (spec.target === "profile_field") {
       if (!profile) {
@@ -442,14 +517,7 @@ function SettingControl({
         value: next,
         previous: value,
         show: setValue,
-        // Refused unsent while offline, like a setting write, so the choice
-        // can't be replayed later or land after a failure was shown.
-        save: (v) =>
-          onlineManager.isOnline()
-            ? updateProfile
-                .mutateAsync({ id: profile.id, body: { [spec.key]: v } })
-                .then(syncProfileField(spec.key))
-            : Promise.reject(new SettingWriteOfflineError()),
+        save: (v) => saveProfileFields(profile.id, { [spec.key]: v }),
         // The mutation reports its own errors; a refusal never reached it.
         unsaved: (error) =>
           reportOfflineSettingFailure(error) || isDefinitiveSettingMutationRejection(error),
@@ -503,11 +571,21 @@ function SettingControl({
   // full labels matter more than compactness inside the tour.
   return (
     <div className="grid gap-1.5">
+      <ChooseSubtitleLanguageDialog
+        open={choosingLanguage}
+        suggestedLanguages={
+          subtitleLanguage.data?.[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]?.suggested_values
+        }
+        onChoose={chooseAlwaysOn}
+        onClose={() => setChoosingLanguage(false)}
+      />
       {(spec.options ?? []).map((opt) => (
         <button
           key={opt.value}
           type="button"
-          onClick={() => save(opt.value)}
+          disabled={disabled}
+          aria-describedby={needsLanguage && opt.value === value ? noteId : undefined}
+          onClick={() => choose(opt.value)}
           className={cn(
             "flex items-center gap-3 rounded-lg px-3 py-2 text-start text-sm transition-colors",
             value === opt.value ? "bg-secondary font-medium" : "hover:bg-secondary/50",
@@ -525,6 +603,7 @@ function SettingControl({
           {opt.label}
         </button>
       ))}
+      {needsLanguage && <ChooseSubtitleLanguageNote id={noteId} />}
     </div>
   );
 }

@@ -63,7 +63,9 @@ export function ChooseSubtitleLanguageDialog({
   return (
     <Dialog open={open && settled} onOpenChange={(next) => !next && !saving && close()}>
       <DialogContent
-        className="sm:max-w-sm"
+        // Above the welcome tour, which also asks.
+        className="z-[80] sm:max-w-sm"
+        overlayClassName="z-[80]"
         aria-describedby={undefined}
         onOpenAutoFocus={() => {
           control.current = document.activeElement;

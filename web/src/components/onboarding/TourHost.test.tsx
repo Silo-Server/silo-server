@@ -1,0 +1,142 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { beforeEach, expect, it, vi } from "vitest";
+import type { OnboardingFlow } from "@/api/v2/onboarding";
+import { v2Problem } from "@/api/v2/problems.test-support";
+import { createHarness } from "@/hooks/queries/settingsServer.test-support";
+import { SETTING_KEYS } from "@/lib/settingsContract";
+import { TourHost } from "./TourHost";
+
+const v2Mock = vi.hoisted(() => vi.fn());
+vi.mock("@/api/v2/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/v2/request")>()),
+  v2: v2Mock,
+}));
+vi.mock("@/hooks/useAuth", () => {
+  const auth = {
+    profile: { id: "profile-1", subtitle_mode: "auto", subtitle_language: "" },
+    selectProfile: () => {},
+  };
+  return { useAuth: () => auth, useOptionalAuth: () => auth };
+});
+
+const flow = {
+  tour_id: "tour",
+  steps: [
+    {
+      id: "subtitles",
+      kind: "setting_choice",
+      title: "Subtitles",
+      setting: {
+        target: "profile_field",
+        key: "subtitle_mode",
+        control: "select",
+        default: "auto",
+        options: [
+          { value: "auto", label: "Only for foreign audio" },
+          { value: "always", label: "Always on" },
+        ],
+      },
+    },
+  ],
+} as unknown as OnboardingFlow;
+
+let storedLanguage: string | null;
+let saves: (() => Promise<unknown>)[];
+const writes = () => v2Mock.mock.calls.filter(([operation]) => operation.startsWith("PATCH "));
+
+beforeEach(() => {
+  storedLanguage = null;
+  saves = [];
+  v2Mock.mockReset();
+  v2Mock.mockImplementation((operation: string) => {
+    if (operation === "GET /api/v2/settings/values/effective") {
+      return Promise.resolve({
+        revision: 1,
+        items: [
+          {
+            key: SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE,
+            value: storedLanguage,
+            source: storedLanguage ? "profile" : "default",
+            definition_revision: 1,
+          },
+        ],
+      });
+    }
+    if (operation.startsWith("PATCH ")) return saves.shift()!();
+    return Promise.resolve({ items: [] });
+  });
+});
+
+function renderTour() {
+  const { wrapper: Wrapper } = createHarness();
+  render(
+    <Wrapper>
+      <MemoryRouter>
+        <TourHost flow={flow} onDone={() => {}} />
+      </MemoryRouter>
+    </Wrapper>,
+  );
+  return userEvent.setup();
+}
+
+async function pickAlwaysOn(user: ReturnType<typeof userEvent.setup>) {
+  const option = await screen.findByRole("button", { name: "Always on" });
+  await waitFor(() => expect(option).toBeEnabled());
+  await user.click(option);
+}
+
+// A new profile usually has no language, so Always on saved alone here would
+// start it off with no subtitles at all.
+it("asks for a language before Always on and saves both in one request", async () => {
+  const user = renderTour();
+  const list = () => screen.findByRole("dialog", { name: "Choose a subtitle language" });
+
+  await pickAlwaysOn(user);
+  await list();
+  await user.keyboard("{Escape}");
+  await waitFor(() =>
+    expect(screen.queryByText("Choose a subtitle language")).not.toBeInTheDocument(),
+  );
+  // Escape closed the list, not the tour behind it, and nothing was saved.
+  expect(screen.getByRole("button", { name: "Always on" })).toBeInTheDocument();
+  expect(v2Mock.mock.calls.every(([operation]) => operation.startsWith("GET "))).toBe(true);
+
+  saves = [
+    () => Promise.reject(v2Problem(500, "internal_error", "Failed")),
+    () => {
+      storedLanguage = "nl";
+      return Promise.resolve({
+        id: "profile-1",
+        subtitle_mode: "always",
+        subtitle_language: "nl",
+        allowed_library_ids: [],
+      });
+    },
+  ];
+  await pickAlwaysOn(user);
+  const dutch = within(await list()).getByRole("button", { name: "Dutch" });
+  await user.click(dutch);
+  await waitFor(() => expect(writes()).toHaveLength(1));
+  // The failed save leaves the list open to try again.
+  await waitFor(() => expect(dutch).toBeEnabled());
+  await user.click(dutch);
+  await waitFor(() =>
+    expect(screen.queryByText("Choose a subtitle language")).not.toBeInTheDocument(),
+  );
+  const both = { subtitle_language: "nl", subtitle_mode: "always" };
+  expect(writes().map(([, options]) => options.body)).toEqual([both, both]);
+  expect(screen.queryByText(/Without one, no subtitles are shown/)).not.toBeInTheDocument();
+});
+
+// The signed-in profile can predate a language chosen in Settings.
+it("doesn't ask when settings already hold a language", async () => {
+  storedLanguage = "nl";
+  saves = [() => new Promise(() => {})];
+  const user = renderTour();
+  await pickAlwaysOn(user);
+  await waitFor(() => expect(writes()).toHaveLength(1));
+  expect(writes()[0]![1].body).toEqual({ subtitle_mode: "always" });
+  expect(screen.queryByText("Choose a subtitle language")).not.toBeInTheDocument();
+});
