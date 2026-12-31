@@ -511,10 +511,10 @@ device plays next for the rest of the 30-minute paused grace. The lifecycle
 sweep (`playback_left_behind.go`) ends it when `playback.LeftBehindSQL` holds:
 
 - its last accepted sample and its lifecycle row are paused, and no report,
-  confirmed pause or saved media progress is newer than
+  replan, confirmed pause or saved media progress is newer than
   `PausedStreamSlotGrace` (2 minutes);
 - the same account and declared device started another native session after its
-  last report, by the database's clock. That session may have ended since. A
+  last report, replan or confirmed pause, by the database's clock. That session may have ended since. A
   session that named no device is never matched;
 - the device runs one player at a time: the iOS, tvOS, Android, Android TV and
   Roku apps, by declared platform. A browser's tabs share one device, and a tab
@@ -523,7 +523,9 @@ sweep (`playback_left_behind.go`) ends it when `playback.LeftBehindSQL` holds:
 
 The sweep also leaves a session whose media this server or a node sent within
 the two minutes: an AirPlay TV can fetch it while the phone that started it is
-silent. When the node records can't be read, it ends nothing.
+silent. When the node records can't be read, it ends nothing. Media that
+restarts between that check and the claim can lose to the end, as it can to the
+no-progress end above.
 
 The rule runs in the sweep and not at the start because a viewer can reopen the
 app and play within the two minutes. It does not read the paused timeout's
