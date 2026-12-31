@@ -179,9 +179,9 @@ function InheritedChoice({ value }: { value: string | undefined }) {
   const t = useT();
   return (
     <>
-      {value !== undefined && <span className="min-w-0 truncate">{value}</span>}{" "}
-      {/* Gives way first where both don't fit. */}
-      <span className="text-muted-foreground min-w-0 shrink-[99] truncate text-xs">
+      {value !== undefined && <span className="max-w-full shrink-0 truncate">{value}</span>}{" "}
+      {/* Gives way where both don't fit. */}
+      <span className="text-muted-foreground min-w-0 truncate text-xs">
         {t("web.settings.library.profileDefault")}
       </span>
     </>
