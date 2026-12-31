@@ -519,7 +519,13 @@ export function DeviceDetailPanel({
                     language,
                   })
                 }
-                updatePending={updateSetting.isPending || chooseAlwaysOn.isPending}
+                // A reset still in flight can be removing the subtitle language.
+                updatePending={
+                  updateSetting.isPending ||
+                  chooseAlwaysOn.isPending ||
+                  deleteSetting.isPending ||
+                  deleteProfileOverrides.isPending
+                }
                 resetPending={deleteProfileOverrides.isPending}
                 isEditPending={isEditPending}
               />

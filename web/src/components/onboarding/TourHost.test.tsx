@@ -141,3 +141,25 @@ it("doesn't ask when settings already hold a language", async () => {
   expect(writes()[0]![1].body).toEqual({ subtitle_mode: "always" });
   expect(screen.queryByText("Choose a subtitle language")).not.toBeInTheDocument();
 });
+
+// Putting the old choice back here would hide a change that did save.
+it("shows what the server kept when a save lands but its answer is lost", async () => {
+  saves = [
+    () => {
+      stored = {
+        [SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]: "nl",
+        [SETTING_KEYS.PLAYBACK_SUBTITLE_MODE]: "always",
+      };
+      return Promise.reject(new TypeError("Failed to fetch"));
+    },
+  ];
+  const user = renderTour();
+  await pickAlwaysOn(user);
+  await user.click(await screen.findByRole("button", { name: "Dutch" }));
+  await waitFor(() => expect(writes()).toHaveLength(1));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Dutch" })).toBeEnabled());
+  await user.keyboard("{Escape}");
+  await screen.findByRole("button", { name: "Always on" });
+  expect(selected()).toBe("Always on");
+  expect(screen.queryByText(/Without one, no subtitles are shown/)).not.toBeInTheDocument();
+});

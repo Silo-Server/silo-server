@@ -454,9 +454,11 @@ function SettingControl({
     identity: PROFILE_SCOPE,
     enabled: setsSubtitleMode && profile !== null,
   });
-  const storedValue = setsSubtitleMode
-    ? (stored.data?.[SETTING_KEYS.PLAYBACK_SUBTITLE_MODE] as string | undefined)
-    : undefined;
+  // Other steps skip this read, but could still see its cached answer. After a
+  // failed read, the signed-in profile has the newest save made here.
+  const saved = setsSubtitleMode && !stored.isError ? stored.data : undefined;
+  const storedValue =
+    saved && ((saved[SETTING_KEYS.PLAYBACK_SUBTITLE_MODE] as string | undefined) ?? spec.default);
   // What was picked here, or null to show what is stored.
   const [picked, setPicked] = useState<string | null>(null);
   const value = picked ?? storedValue ?? (currentValue || spec.default || "");
@@ -465,8 +467,8 @@ function SettingControl({
   const queryClient = useQueryClient();
   const noteId = useId();
   const [choosingLanguage, setChoosingLanguage] = useState(false);
-  const subtitleLanguage = stored.data
-    ? stored.data[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]
+  const subtitleLanguage = saved
+    ? saved[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]
     : profile?.subtitle_language;
   // Until it loads, whether Always on needs a language is unknown.
   const disabled = stored.isLoading;

@@ -108,11 +108,9 @@ export function useSubtitleLanguageBeyondDevice(effective: EffectiveSettingsMap 
     enabled: onlyHere,
   });
   return {
-    /** Null when no language applies there. */
+    /** Null when no language applies there, or it couldn't be read. */
     language:
-      (onlyHere && profile.data
-        ? profile.data[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]
-        : applied?.value) ?? null,
+      (onlyHere ? profile.data?.[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE] : applied?.value) ?? null,
     isLoading: profile.isLoading,
   };
 }
