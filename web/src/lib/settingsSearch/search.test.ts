@@ -59,6 +59,9 @@ describe("settings search", () => {
   it.each([
     ["separate account for partner", "/admin/users"],
     ["how do I change my password", "/settings/account"],
+    ["How to change  my password?", "/settings/account"],
+    ["active sign-ins", "/settings/sessions"],
+    ["token for a script", "/admin/api-keys"],
   ])("distinguishes personal and server requests in the admin palette: %s", (query, href) => {
     const search = createSettingsSearch([
       ...admin,

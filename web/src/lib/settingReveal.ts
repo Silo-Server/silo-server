@@ -168,18 +168,16 @@ export function revealSetting(root: Element, labels: readonly string[]): () => v
   let exact = false;
   let clearRow: (() => void) | undefined;
 
-  function stopLooking() {
+  function removeListeners() {
+    for (const type of TAKEOVER_EVENTS) window.removeEventListener(type, stop, true);
+  }
+  function stop() {
     observer.disconnect();
     window.clearTimeout(giveUpTimer);
     window.clearTimeout(settleTimer);
-    for (const type of TAKEOVER_EVENTS) {
-      window.removeEventListener(type, stop, true);
-    }
-    setSearching(false);
-  }
-  function stop() {
-    stopLooking();
+    removeListeners();
     clearRow?.();
+    setSearching(false);
   }
   function show(found: Element, isExact: boolean) {
     window.clearTimeout(settleTimer);
@@ -223,8 +221,13 @@ export function revealSetting(root: Element, labels: readonly string[]): () => v
 
   const observer = new MutationObserver(look);
   const giveUpTimer = window.setTimeout(() => {
-    stopLooking();
+    observer.disconnect();
+    window.clearTimeout(settleTimer);
+    // A final fallback still schedules a frame. Input must be able to
+    // cancel it before it moves focus.
+    requestAnimationFrame(removeListeners);
     if ((shown && root.contains(shown)) || showNearest()) return;
+    setSearching(false);
     // The search dialog that had the focus is gone, so the page takes it.
     if (root instanceof HTMLElement && document.activeElement === document.body) {
       root.focus({ preventScroll: true });
@@ -233,7 +236,12 @@ export function revealSetting(root: Element, labels: readonly string[]): () => v
   for (const type of TAKEOVER_EVENTS) {
     window.addEventListener(type, stop, { capture: true, passive: true });
   }
-  observer.observe(root, { childList: true, subtree: true, characterData: true });
+  observer.observe(root, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+    attributeFilter: ["aria-busy"],
+  });
   if (!look()) setSearching(true);
   return stop;
 }

@@ -216,6 +216,21 @@ describe("revealSetting", () => {
     return waitFor(() => expect(marked()).toContainElement(screen.getByLabelText("Request limit")));
   });
 
+  it("cancels pending focus even when the lookup deadline just elapsed", async () => {
+    vi.useFakeTimers();
+    const { container } = render(
+      <>
+        {row("Section")}
+        <Skeleton />
+      </>,
+    );
+    revealSetting(container, ["Missing", "Section"]);
+    await vi.advanceTimersByTimeAsync(8000);
+    window.dispatchEvent(new Event("pointerdown"));
+    await vi.advanceTimersByTimeAsync(50);
+    expect(scrolledTo).not.toHaveBeenCalled();
+  });
+
   it("goes to the heading when a page never finishes loading", () => {
     vi.useFakeTimers();
     const { container } = render(

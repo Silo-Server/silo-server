@@ -3,6 +3,7 @@ import type {
   SettingsSearchGroup,
   SettingsSearchItem,
 } from "@/components/settings/settingsSearch";
+import { searchWords } from "./words";
 import { SETTINGS_SEARCH_PHRASES } from "./phrases";
 import { buildSearchIndex, scoreDocuments, type SearchDocument } from "./rank";
 
@@ -29,6 +30,12 @@ const MIN_SCORE = 0.08;
 /** Results far behind the best one are noise under a good answer. */
 const MIN_SHARE_OF_BEST = 0.45;
 const SECONDARY_SHARE = 0.75;
+
+function requestKey(text: string) {
+  return searchWords(text)
+    .join(" ")
+    .replace(/^(?:(?:please|how|where|do|can|could|would|i|to) )+/, "");
+}
 
 function indexGroups<T extends SearchableSettingsItem>(groups: readonly SettingsSearchGroup<T>[]) {
   const results: SettingsSearchResult<T>[] = [];
@@ -64,18 +71,22 @@ function indexGroups<T extends SearchableSettingsItem>(groups: readonly Settings
     }
   }
   // A specific personal request ("change my password") should compete on
-  // its own merits even when typed in the admin palette.
-  const personalMatches = new Map<string, Set<number>>();
-  documents.forEach(({ title, englishTitle, phrases }, i) => {
-    if (!results[i]!.group.secondary) return;
-    for (const text of [title, englishTitle, ...phrases]) {
-      if (!text?.includes(" ")) continue;
-      const key = text.toLowerCase();
-      const matches = personalMatches.get(key) ?? new Set<number>();
-      matches.add(i);
-      personalMatches.set(key, matches);
+  // its own merits. Shared phrases ("token for a script") still prefer admin.
+  const personalMatches = new Map<string, number>();
+  if (groups.some((group) => group.secondary)) {
+    documents.forEach(({ title, englishTitle, phrases }, i) => {
+      for (const text of [title, englishTitle, ...phrases]) {
+        if (!text) continue;
+        const key = requestKey(text);
+        if (!key.includes(" ")) continue;
+        const previous = personalMatches.get(key) ?? i;
+        personalMatches.set(key, previous === i ? i : -1);
+      }
+    });
+    for (const [key, i] of personalMatches) {
+      if (!results[i]?.group.secondary) personalMatches.delete(key);
     }
-  });
+  }
   return { results, index: buildSearchIndex(documents), personalMatches };
 }
 
@@ -93,17 +104,12 @@ export function createSettingsSearch<T extends SearchableSettingsItem>(
     indexed ??= indexGroups(groups);
     if (!query.trim()) return [];
     const { results, index, personalMatches } = indexed;
-    const request = query
-      .trim()
-      .toLowerCase()
-      .replace(/^(?:how|where) (?:do|can) i\s+/, "")
-      .replace(/[?.!]+$/, "");
-    const exact = personalMatches.get(request);
+    const exact = personalMatches.get(requestKey(query));
     const ranked = Array.from(scoreDocuments(index, query), (score, i) => {
       const result = results[i]!;
       return {
         result,
-        score: result.group.secondary && !exact?.has(i) ? score * SECONDARY_SHARE : score,
+        score: result.group.secondary && exact !== i ? score * SECONDARY_SHARE : score,
       };
     }).sort((a, b) => b.score - a.score);
     const cutoff = Math.max(MIN_SCORE, (ranked[0]?.score ?? 0) * MIN_SHARE_OF_BEST);

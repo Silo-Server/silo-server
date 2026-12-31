@@ -5408,6 +5408,7 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
       "authorized devices",
       "logged in browsers",
       "left logged in at hotel",
+      "active sign-ins",
       "list of current logins",
       "open logins",
       "who is logged in",
