@@ -21,6 +21,7 @@ import { bitrateSelectChoices } from "@/lib/bitrateOptions";
 import { languagePickerValue, namedLanguageOptionsFor } from "@/lib/languageOptions";
 import { controlKindFor, formatSettingValue, optionsFor } from "@/lib/settingsDisplay";
 import { settingDescription, settingLabel, settingUnsetLabel } from "@/lib/settingsText";
+import { isSubtitleSettingUnused } from "@/lib/subtitleSettings";
 import { cn } from "@/lib/utils";
 import { normalizeQualityPreferenceV3 } from "@/player/protocol-v3";
 
@@ -103,11 +104,10 @@ export function DeviceSettingGroups({
               nextUp={key === SETTING_KEYS.PLAYBACK_NEXT_UP_PROMPT_SECONDS ? nextUp : undefined}
               nextUpEnabled={settings[SETTING_KEYS.PLAYBACK_NEXT_UP_ENABLED]}
               storedOnDevice={storedOnDevice}
-              // Without a subtitle language, nothing uses the fallback.
-              unused={
-                key === SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE &&
-                !settings[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]?.value
-              }
+              unused={isSubtitleSettingUnused(key, {
+                mode: settings[SETTING_KEYS.PLAYBACK_SUBTITLE_MODE]?.value,
+                language: settings[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]?.value ?? null,
+              })}
               owner={owner}
               disabled={disabled}
               onChange={onChange}

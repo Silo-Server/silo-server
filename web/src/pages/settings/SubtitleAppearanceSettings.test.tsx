@@ -113,3 +113,40 @@ it("grays out the fallback language until a subtitle language is set, and keeps 
   expect(screen.getByLabelText(FALLBACK_LABEL)).toHaveTextContent("English");
   expect(v2Mock.mock.calls.filter(([operation]) => !operation.startsWith("GET "))).toEqual([]);
 });
+
+it("grays out both languages while subtitles are Off, and keeps their values", async () => {
+  const mode = SETTING_KEYS.PLAYBACK_SUBTITLE_MODE;
+  const values: Record<string, string | null> = {
+    [mode]: "off",
+    [LANGUAGE]: "nl",
+    [FALLBACK]: "en",
+  };
+  serveProfileValues(values, 40);
+  const { queryClient, wrapper } = createHarness();
+  render(<SubtitleAppearanceSettings />, { wrapper });
+
+  await screen.findByLabelText(FALLBACK_LABEL, {}, { timeout: 10_000 });
+  const rows = () =>
+    ["Subtitle behavior", "Subtitle language", FALLBACK_LABEL, "Show forced subtitles"].map(
+      (label) => screen.getByLabelText(label),
+    );
+  const isDisabled = () => rows().map((row) => (row as HTMLButtonElement).disabled);
+  expect(isDisabled()).toEqual([false, true, true, false]);
+  expect(rows()[1]).toHaveTextContent("Dutch");
+  expect(rows()[2]).toHaveTextContent("English");
+  const [behavior, language, fallback, forced] = rows();
+  for (const [above, below] of [
+    [behavior, language],
+    [language, fallback],
+    [fallback, forced],
+  ]) {
+    expect(above!.compareDocumentPosition(below!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  }
+
+  values[mode] = "auto";
+  await act(() => queryClient.invalidateQueries());
+  await waitFor(() => expect(isDisabled()).toEqual([false, false, false, false]));
+  expect(rows()[1]).toHaveTextContent("Dutch");
+  expect(rows()[2]).toHaveTextContent("English");
+  expect(v2Mock.mock.calls.filter(([operation]) => !operation.startsWith("GET "))).toEqual([]);
+});

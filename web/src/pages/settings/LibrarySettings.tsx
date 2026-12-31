@@ -31,26 +31,20 @@ import {
   useResetLibraryPlayback,
   useSetSettingValue,
 } from "@/hooks/queries/settingValues";
-import type { SettingIdentity } from "@/hooks/queries/settingValues";
+import type { EffectiveSettingsMap, SettingIdentity } from "@/hooks/queries/settingValues";
 import { useWithFallbackSubtitleLanguage } from "@/hooks/useFallbackSubtitleLanguage";
 import { libraryTypeLabel } from "@/components/admin/libraries/libraryTypes";
 import { useSortableAccessibility } from "@/hooks/useSortableAccessibility";
 import { useT } from "@/i18n";
 import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { settingLabel, settingUnsetLabel } from "@/lib/settingsText";
+import { isSubtitleSettingUnused } from "@/lib/subtitleSettings";
 import {
-  buildInheritedLanguageLabel,
-  buildInheritedShowForcedSubtitlesLabel,
-  buildInheritedSubtitleLanguageLabel,
-  buildInheritedSubtitleModeLabel,
   buildLibraryPlaybackMutations,
   buildLibraryPlaybackSummaryFromState,
   createLibraryPlaybackEditorState,
-  getProfileDefaultForcedSubtitlesHint,
-  getProfileDefaultLanguageHint,
-  getProfileDefaultSubtitleLanguageHint,
-  getProfileDefaultSubtitleModeHint,
   hasLibraryPlaybackOverride,
+  inheritedValueLabel,
   INHERIT_VALUE,
   LIBRARY_PLAYBACK_KEYS,
   libraryScope,
@@ -154,14 +148,12 @@ function PlaybackField({
   label,
   value,
   disabled,
-  hint,
   onChange,
   children,
 }: {
   label: string;
   value: string;
   disabled?: boolean;
-  hint?: string;
   onChange: (value: string) => void;
   children: ReactNode;
 }) {
@@ -178,8 +170,21 @@ function PlaybackField({
         </SelectTrigger>
         <SelectContent>{children}</SelectContent>
       </Select>
-      {hint && <p className="text-muted-foreground text-xs leading-tight">{hint}</p>}
     </div>
+  );
+}
+
+/** The choice that follows the profile: the value it gives, then "Profile default". */
+function InheritedChoice({ value }: { value: string | undefined }) {
+  const t = useT();
+  return (
+    <>
+      {value !== undefined && <span className="min-w-0 truncate">{value}</span>}{" "}
+      {/* Gives way first where both don't fit. */}
+      <span className="text-muted-foreground min-w-0 shrink-[99] truncate text-xs">
+        {t("web.settings.library.profileDefault")}
+      </span>
+    </>
   );
 }
 
@@ -189,7 +194,6 @@ function LanguageField({
   value,
   options,
   disabled,
-  hint,
   onChange,
   children,
 }: {
@@ -197,7 +201,6 @@ function LanguageField({
   value: string;
   options: readonly SettingOption[];
   disabled?: boolean;
-  hint?: string;
   onChange: (value: string) => void;
   children: ReactNode;
 }) {
@@ -218,7 +221,6 @@ function LanguageField({
       >
         {children}
       </LanguageSelect>
-      {hint && <p className="text-muted-foreground text-xs leading-tight">{hint}</p>}
     </div>
   );
 }
@@ -262,14 +264,8 @@ function LibraryCard({
   library: UserLibrary;
   enabled: boolean;
   visibilityDisabled?: boolean;
-  /** The values this library falls back to, for the "Profile default" hints. */
-  profileDefaults: {
-    audioLanguage: string | null;
-    subtitleLanguage: string | null;
-    fallbackSubtitleLanguage: string | null;
-    subtitleMode: string;
-    showForcedSubtitles: boolean;
-  };
+  /** The values a library without overrides follows. */
+  profileDefaults: EffectiveSettingsMap | undefined;
   onToggleVisibility: (checked: boolean) => void;
 }) {
   const t = useT();
@@ -313,17 +309,31 @@ function LibraryCard({
   const fallbackDefinition = SETTING_DEFINITIONS[SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE];
   const fallbackSupported =
     effective?.[SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE] !== undefined;
-  // Without a subtitle language, nothing uses the fallback. The library's own
-  // answer names the one it inherits, except while its override is being cleared.
-  const resolvedLanguage = effective?.[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE];
-  const inheritedLanguage =
-    resolvedLanguage && resolvedLanguage.source !== "profile_library"
-      ? resolvedLanguage.value
-      : profileDefaults.subtitleLanguage;
-  const hasSubtitleLanguage =
-    editorState.subtitleLanguage === INHERIT_VALUE
-      ? !!inheritedLanguage
-      : editorState.subtitleLanguage !== NONE_VALUE;
+  // The library's own answer names what it inherits, except where its override
+  // hides that.
+  const inheritedValue = (key: SettingKey) => {
+    const resolved = effective?.[key];
+    return resolved && resolved.source !== "profile_library"
+      ? resolved.value
+      : profileDefaults?.[key]?.value;
+  };
+  const inheritItem = (key: SettingKey) => (
+    <SelectItem value={INHERIT_VALUE}>
+      <InheritedChoice value={inheritedValueLabel(key, inheritedValue(key))} />
+    </SelectItem>
+  );
+  const subtitlesInEffect = {
+    mode:
+      editorState.subtitleMode === INHERIT_VALUE
+        ? inheritedValue(SETTING_KEYS.PLAYBACK_SUBTITLE_MODE)
+        : editorState.subtitleMode,
+    language:
+      editorState.subtitleLanguage === INHERIT_VALUE
+        ? (inheritedValue(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE) ?? null)
+        : editorState.subtitleLanguage === NONE_VALUE
+          ? null
+          : editorState.subtitleLanguage,
+  };
   const fallbackLanguageOptions = namedLanguageOptionsFor(
     SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE,
     editorState.fallbackSubtitleLanguage === INHERIT_VALUE ||
@@ -451,28 +461,39 @@ function LibraryCard({
               value={editorState.audioLanguage}
               options={audioLanguageOptions}
               disabled={playbackPending}
-              hint={getProfileDefaultLanguageHint(profileDefaults.audioLanguage)}
               onChange={(value) => handlePlaybackChange("audioLanguage", value)}
             >
-              <SelectItem value={INHERIT_VALUE}>
-                {buildInheritedLanguageLabel(profileDefaults.audioLanguage ?? "")}
-              </SelectItem>
+              {inheritItem(SETTING_KEYS.PLAYBACK_AUDIO_LANGUAGE)}
               <SelectItem value={NONE_VALUE}>
                 {settingUnsetLabel(SETTING_DEFINITIONS[SETTING_KEYS.PLAYBACK_AUDIO_LANGUAGE])}
               </SelectItem>
             </LanguageField>
 
+            <PlaybackField
+              label={t("web.settings.library.subtitleBehavior")}
+              value={editorState.subtitleMode}
+              disabled={playbackPending}
+              onChange={(value) => handlePlaybackChange("subtitleMode", value)}
+            >
+              {inheritItem(SETTING_KEYS.PLAYBACK_SUBTITLE_MODE)}
+              {subtitleModeOptions().map((mode) => (
+                <SelectItem key={mode.value} value={mode.value}>
+                  {mode.label}
+                </SelectItem>
+              ))}
+            </PlaybackField>
+
             <LanguageField
               label={t("web.settings.library.subtitleLanguage")}
               value={editorState.subtitleLanguage}
               options={subtitleLanguageOptions}
-              disabled={playbackPending}
-              hint={getProfileDefaultSubtitleLanguageHint(profileDefaults.subtitleLanguage)}
+              disabled={
+                playbackPending ||
+                isSubtitleSettingUnused(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE, subtitlesInEffect)
+              }
               onChange={(value) => handlePlaybackChange("subtitleLanguage", value)}
             >
-              <SelectItem value={INHERIT_VALUE}>
-                {buildInheritedSubtitleLanguageLabel(profileDefaults.subtitleLanguage ?? "")}
-              </SelectItem>
+              {inheritItem(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE)}
               <SelectItem value={NONE_VALUE}>
                 {settingUnsetLabel(SETTING_DEFINITIONS[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE])}
               </SelectItem>
@@ -483,48 +504,27 @@ function LibraryCard({
                 label={settingLabel(fallbackDefinition)}
                 value={editorState.fallbackSubtitleLanguage}
                 options={fallbackLanguageOptions}
-                disabled={playbackPending || !hasSubtitleLanguage}
-                hint={getProfileDefaultSubtitleLanguageHint(
-                  profileDefaults.fallbackSubtitleLanguage,
-                )}
+                disabled={
+                  playbackPending ||
+                  isSubtitleSettingUnused(
+                    SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE,
+                    subtitlesInEffect,
+                  )
+                }
                 onChange={(value) => handlePlaybackChange("fallbackSubtitleLanguage", value)}
               >
-                <SelectItem value={INHERIT_VALUE}>
-                  {buildInheritedSubtitleLanguageLabel(
-                    profileDefaults.fallbackSubtitleLanguage ?? "",
-                  )}
-                </SelectItem>
+                {inheritItem(SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE)}
                 <SelectItem value={NONE_VALUE}>{settingUnsetLabel(fallbackDefinition)}</SelectItem>
               </LanguageField>
             )}
 
             <PlaybackField
-              label={t("web.settings.library.subtitleBehavior")}
-              value={editorState.subtitleMode}
-              disabled={playbackPending}
-              hint={getProfileDefaultSubtitleModeHint(profileDefaults.subtitleMode)}
-              onChange={(value) => handlePlaybackChange("subtitleMode", value)}
-            >
-              <SelectItem value={INHERIT_VALUE}>
-                {buildInheritedSubtitleModeLabel(profileDefaults.subtitleMode)}
-              </SelectItem>
-              {subtitleModeOptions().map((mode) => (
-                <SelectItem key={mode.value} value={mode.value}>
-                  {mode.label}
-                </SelectItem>
-              ))}
-            </PlaybackField>
-
-            <PlaybackField
               label={t("web.settings.library.forcedSubtitles")}
               value={editorState.showForcedSubtitles}
               disabled={playbackPending}
-              hint={getProfileDefaultForcedSubtitlesHint(profileDefaults.showForcedSubtitles)}
               onChange={(value) => handlePlaybackChange("showForcedSubtitles", value)}
             >
-              <SelectItem value={INHERIT_VALUE}>
-                {buildInheritedShowForcedSubtitlesLabel(profileDefaults.showForcedSubtitles)}
-              </SelectItem>
+              {inheritItem(SETTING_KEYS.PLAYBACK_SHOW_FORCED_SUBTITLES)}
               <SelectItem value="on">{t("web.settings.library.on")}</SelectItem>
               <SelectItem value="off">{t("web.settings.library.off")}</SelectItem>
             </PlaybackField>
@@ -565,12 +565,12 @@ export default function LibrarySettings() {
   const { profile: currentProfile, isLoading: profileLoading } = useCurrentProfile();
   // Resolved with no library in context, so these are exactly the values a
   // library inherits when it holds no override of its own — which is what the
-  // "Profile default" hints on each card have to name.
+  // "Profile default" choices on each card have to name.
   const { data: loadedDefaults, isLoading: playbackPrefsLoading } = useEffectiveSettings({
     keys: LIBRARY_PLAYBACK_KEYS,
     enabled: !!currentProfile,
   });
-  const profileDefaultSettings = useWithFallbackSubtitleLanguage(loadedDefaults);
+  const profileDefaults = useWithFallbackSubtitleLanguage(loadedDefaults);
   const setSetting = useSetSettingValue();
   const [disabledLibraryIDs, setDisabledLibraryIDs] = useState<number[]>([]);
   const [orderedLibraries, setOrderedLibraries] = useState<UserLibrary[]>([]);
@@ -701,26 +701,6 @@ export default function LibrarySettings() {
   const visibleCount = libraries.filter(
     (library) => !disabledLibraryIDs.includes(library.id),
   ).length;
-  const profileDefaults = {
-    audioLanguage:
-      (profileDefaultSettings?.[SETTING_KEYS.PLAYBACK_AUDIO_LANGUAGE]?.value as string | null) ??
-      null,
-    subtitleLanguage:
-      (profileDefaultSettings?.[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]?.value as string | null) ??
-      null,
-    fallbackSubtitleLanguage:
-      (profileDefaultSettings?.[SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE]?.value as
-        | string
-        | null) ?? null,
-    subtitleMode:
-      (profileDefaultSettings?.[SETTING_KEYS.PLAYBACK_SUBTITLE_MODE]?.value as
-        | string
-        | undefined) ?? "auto",
-    showForcedSubtitles:
-      (profileDefaultSettings?.[SETTING_KEYS.PLAYBACK_SHOW_FORCED_SUBTITLES]?.value as
-        | boolean
-        | undefined) ?? true,
-  };
 
   return (
     <div className="space-y-6">

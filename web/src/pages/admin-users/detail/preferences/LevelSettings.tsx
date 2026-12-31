@@ -30,7 +30,7 @@ import {
   categoryTitle,
   identityOf,
   levelPlace,
-  isUnusedFallback,
+  isUnusedSubtitleSetting,
   replacedValue,
   replacesText,
   type LevelKind,
@@ -356,7 +356,7 @@ export function LevelSettings({
               key={`${level.id}:${entry.key}`}
               entry={entry}
               replaces={replacesText(replacedFor(entry.key))}
-              unused={isUnusedFallback(entry.key, level, profileEntries, profileAllEntries)}
+              unused={isUnusedSubtitleSetting(entry.key, level, profileEntries, profileAllEntries)}
               busy={busy}
               onChange={(value) =>
                 updateSetting.mutate({ userId, key: entry.key, identity: identityOf(entry), value })

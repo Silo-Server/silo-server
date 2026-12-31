@@ -25,6 +25,7 @@ import {
   POSITION_OPTIONS,
 } from "@/lib/subtitleAppearance";
 import type { SubtitleAppearance } from "@/lib/subtitleAppearance";
+import { isSubtitleSettingUnused } from "@/lib/subtitleSettings";
 
 interface ColorPaletteProps {
   colors: { hex: string; label: string }[];
@@ -146,9 +147,37 @@ export function SubtitleBehaviorFields({
   const noSubtitleLanguage = settingUnsetLabel(
     SETTING_DEFINITIONS[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE],
   );
+  const isUnused = (key: SettingKey) =>
+    isSubtitleSettingUnused(key, { mode: subtitleMode, language: subtitleLanguage });
   return (
     <>
-      {" "}
+      <SettingRow
+        label={t("web.settings.subtitleAppearance.subtitles.behaviorLabel")}
+        description={t("web.settings.subtitleAppearance.subtitles.behaviorDescription")}
+      >
+        {({ id, descriptionId }) => (
+          <Select
+            value={subtitleMode}
+            onValueChange={(value) => onChange(SETTING_KEYS.PLAYBACK_SUBTITLE_MODE, value)}
+          >
+            <SelectTrigger
+              id={id}
+              aria-describedby={descriptionId}
+              className="w-full sm:w-[220px]"
+              disabled={disabled}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {subtitleModes.map((mode) => (
+                <SelectItem key={mode.value} value={mode.value}>
+                  {mode.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+      </SettingRow>
       <SettingRow
         label={t("web.settings.subtitleAppearance.subtitles.languageLabel")}
         description={t("web.settings.subtitleAppearance.subtitles.languageDescription")}
@@ -160,7 +189,7 @@ export function SubtitleBehaviorFields({
               aria-describedby={descriptionId}
               value={subtitleLanguage || "none"}
               options={subtitleLanguageOptions}
-              disabled={disabled}
+              disabled={disabled || isUnused(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE)}
               placeholder={noSubtitleLanguage}
               className="w-full"
               onValueChange={(value) =>
@@ -190,8 +219,7 @@ export function SubtitleBehaviorFields({
                   fallbackLanguage,
                   suggestedLanguages,
                 )}
-                // Without a subtitle language, nothing uses the fallback.
-                disabled={disabled || !subtitleLanguage}
+                disabled={disabled || isUnused(SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE)}
                 placeholder={noFallbackLanguage}
                 className="w-full"
                 onValueChange={(value) =>
@@ -207,33 +235,6 @@ export function SubtitleBehaviorFields({
           )}
         </SettingRow>
       )}
-      <SettingRow
-        label={t("web.settings.subtitleAppearance.subtitles.behaviorLabel")}
-        description={t("web.settings.subtitleAppearance.subtitles.behaviorDescription")}
-      >
-        {({ id, descriptionId }) => (
-          <Select
-            value={subtitleMode}
-            onValueChange={(value) => onChange(SETTING_KEYS.PLAYBACK_SUBTITLE_MODE, value)}
-          >
-            <SelectTrigger
-              id={id}
-              aria-describedby={descriptionId}
-              className="w-full sm:w-[220px]"
-              disabled={disabled}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {subtitleModes.map((mode) => (
-                <SelectItem key={mode.value} value={mode.value}>
-                  {mode.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-      </SettingRow>
       <SettingRow
         label={settingLabel(SETTING_DEFINITIONS[SETTING_KEYS.PLAYBACK_SHOW_FORCED_SUBTITLES])}
         description={t("web.settings.subtitleAppearance.subtitles.forcedDescription")}

@@ -22,6 +22,7 @@ import {
 } from "@/lib/settingsDisplay";
 import { SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { manifestPlatformFor, settingAppliesToPlatform } from "@/lib/deviceSettingGroups";
+import { isSubtitleSettingUnused, withSubtitleSettingsInOrder } from "@/lib/subtitleSettings";
 import { cn } from "@/lib/utils";
 import type { AdminDeviceSetting, AdminUserSettingEntry } from "@/hooks/queries/admin/users";
 import { deviceInheritedValue, type InheritedValue } from "@/lib/inheritedSettingValue";
@@ -413,10 +414,10 @@ function buildRenderedRows(
   device?: DeviceProfileTabsProps["device"],
   storedSettings: readonly AdminUserSettingEntry[] = [],
 ): RenderedRow[] {
-  const overridden: RenderedRow[] = profile.settings.map((setting) => ({
-    setting,
-    isOverride: true,
-  }));
+  const overridden: RenderedRow[] = withSubtitleSettingsInOrder(
+    profile.settings,
+    (setting) => setting.key,
+  ).map((setting) => ({ setting, isOverride: true }));
 
   if (!showAllSettings || !device) return overridden;
 
@@ -462,7 +463,7 @@ function buildRenderedRows(
       (order.get(a.setting.key) ?? Number.MAX_SAFE_INTEGER) -
       (order.get(b.setting.key) ?? Number.MAX_SAFE_INTEGER),
   );
-  return all;
+  return withSubtitleSettingsInOrder(all, (row) => row.setting.key);
 }
 
 export function DeviceProfileTabs({
@@ -495,19 +496,19 @@ export function DeviceProfileTabs({
         : [],
     [active, device, showAllSettings, manifestRevision, storedSettings],
   );
-  // Without a subtitle language, nothing uses the fallback.
-  const isFallbackUnused = useMemo(() => {
-    if (!active || !storedSettings) return false;
-    const preferred = SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE;
-    const stored = storedSettings.filter((entry) => entry.profile_id === active.profileId);
-    const applied =
-      active.settings.find((setting) => setting.key === preferred)?.value ??
-      deviceInheritedValue(
-        preferred,
-        active.profileName,
-        stored.filter((entry) => entry.scope === "profile"),
-      ).raw;
-    return applied === "";
+  const subtitlesInEffect = useMemo(() => {
+    const valueOf = (key: SettingKey) => {
+      const override = active?.settings.find((setting) => setting.key === key);
+      if (override || !active || !storedSettings) return override?.value;
+      const profileEntries = storedSettings.filter(
+        (entry) => entry.profile_id === active.profileId && entry.scope === "profile",
+      );
+      return deviceInheritedValue(key, active.profileName, profileEntries).raw;
+    };
+    return {
+      mode: valueOf(SETTING_KEYS.PLAYBACK_SUBTITLE_MODE),
+      language: valueOf(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE),
+    };
   }, [active, storedSettings]);
   // Conflicts depend on the active profile's settings as a whole. Memoize
   // by the active profile's reference + a content hash via the rendered
@@ -671,8 +672,7 @@ export function DeviceProfileTabs({
               disabled={
                 updatePending ||
                 isEditPending(setting) ||
-                (isFallbackUnused &&
-                  setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE)
+                isSubtitleSettingUnused(setting.key, subtitlesInEffect)
               }
               onChange={onChangeSetting}
               onEditJson={onEditJson}

@@ -179,3 +179,59 @@ it.each([
   else expect(control).toBeDisabled();
   expect(screen.getByRole("button", { name: "Reset to profile defaults" })).toBeEnabled();
 });
+
+// What counts is the behavior this library gets, not the profile's.
+it.each([
+  { name: "Off, inherited", library: undefined, profile: "off", isUsable: false },
+  { name: "Auto here, Off for the profile", library: "auto", profile: "off", isUsable: true },
+  { name: "Off here, Auto for the profile", library: "off", profile: "auto", isUsable: false },
+  { name: "not known", library: undefined, profile: undefined, isUsable: true },
+])("enables a library's subtitle languages by its behavior: $name", async (tc) => {
+  v2Mock.mockImplementation(
+    (operation: string, options?: { query?: { keys?: string[]; library_ids?: string[] } }) => {
+      if (operation === "GET /api/v2/settings/contract/capabilities") {
+        return Promise.resolve(CAPABILITIES);
+      }
+      if (operation !== "GET /api/v2/settings/values/effective") return Promise.resolve(undefined);
+      const forLibrary = !!options?.query?.library_ids?.length;
+      const mode = (forLibrary ? tc.library : undefined) ?? tc.profile;
+      const item = (key: string, value: unknown, source = "profile") => ({
+        key,
+        value,
+        source,
+        definition_revision: 1,
+      });
+      const items = [
+        item(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE, "nl"),
+        item(SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE, null),
+        ...(mode
+          ? [
+              item(
+                SETTING_KEYS.PLAYBACK_SUBTITLE_MODE,
+                mode,
+                forLibrary && tc.library ? "profile_library" : "profile",
+              ),
+            ]
+          : []),
+      ];
+      return Promise.resolve({
+        revision: 1,
+        items: items.filter(({ key }) => options?.query?.keys?.includes(key)),
+      });
+    },
+  );
+  const { wrapper } = createHarness();
+  render(<LibrarySettings />, { wrapper });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Edit playback overrides" }));
+  const fallback = await screen.findByLabelText("Fallback subtitle language");
+  const language = screen.getByLabelText("Subtitle language");
+  expect(language).toHaveTextContent("Dutch Profile default");
+  expect(fallback).toHaveTextContent("None Profile default");
+  for (const control of [language, fallback]) {
+    if (tc.isUsable) expect(control).toBeEnabled();
+    else expect(control).toBeDisabled();
+  }
+  expect(screen.getByLabelText("Subtitle behavior")).toBeEnabled();
+  expect(screen.getByLabelText("Forced subtitles")).toBeEnabled();
+});
