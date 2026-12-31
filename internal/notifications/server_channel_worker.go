@@ -390,7 +390,7 @@ func (w *serverChannelWorker) PostRequestEvent(ctx context.Context, event string
 		info.PosterPath = ""
 	}
 	now := time.Now()
-	mentionResolved := false
+	mentionResolved, mentionID := false, ""
 	for _, ch := range channels {
 		if ctx.Err() != nil {
 			return
@@ -403,12 +403,16 @@ func (w *serverChannelWorker) PostRequestEvent(ctx context.Context, event string
 		}
 		// Resolve the requester's Discord identity at most once per event,
 		// and only when a Discord channel is actually about to receive it —
-		// the common no-subscriber case must stay query-free.
-		if ch.Type == WebhookTypeDiscord && !mentionResolved {
-			mentionResolved = true
-			if w.requesterDiscordID != nil {
-				info.RequesterDiscordID = w.requesterDiscordID(ctx, info.RequesterUserID)
+		// the common no-subscriber case must stay query-free. Only Discord's
+		// own hosts get it: to another service that takes Discord-format
+		// posts, the ID is meaningless and names a Discord account.
+		info.RequesterDiscordID = ""
+		if ch.Type == WebhookTypeDiscord && discordHost(ch.URLHost) {
+			if !mentionResolved && w.requesterDiscordID != nil {
+				mentionResolved = true
+				mentionID = w.requesterDiscordID(ctx, info.RequesterUserID)
 			}
+			info.RequesterDiscordID = mentionID
 		}
 		result := w.sender.sendRequest(ctx, &ch, event, info)
 		if result.OK {

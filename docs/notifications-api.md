@@ -502,8 +502,11 @@ Discord-link callers, and Jellyfin compatibility has no equivalent operation.
 
 `POST /api/v2/notifications/webhooks` creates a webhook for the active profile.
 `POST /api/v2/admin/notifications/server-channels` creates a server channel for
-an acting administrator. Both require `name` and `url`; optional type and event
-flags retain the existing service defaults. A personal webhook's event flags
+an acting administrator. Both require `name` and `url`; optional event flags
+retain the existing service defaults. Without `type`, a Discord webhook URL
+becomes `discord` and any other URL `generic`. Send `type: "discord"` for another
+service that accepts Discord's webhook body on its own host; `generic` with a
+Discord URL returns `422`. A personal webhook's event flags
 are `notify_next_up` (new-episode notifications) and `notify_requests`
 (request notices), each on when omitted; the destination list returns the
 same two. A generic webhook's payload carries `reason_flags` as

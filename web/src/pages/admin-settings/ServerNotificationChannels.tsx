@@ -22,6 +22,7 @@ import type {
   ServerNotificationChannelInput,
 } from "@/api/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { DiscordFormatField } from "@/components/DiscordFormatField";
 import { SigningSecretDialog } from "@/components/SigningSecretDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -138,6 +139,7 @@ function ChannelFormDialog({
   const update = useUpdateServerNotificationChannel();
   const [name, setName] = useState(channel?.name ?? "");
   const [url, setUrl] = useState("");
+  const [discordFormat, setDiscordFormat] = useState(false);
   const [events, setEvents] = useState<Record<ChannelNotifyKey, boolean>>(
     () =>
       Object.fromEntries(
@@ -167,6 +169,9 @@ function ChannelFormDialog({
     if (!input.url) {
       toast.error(t("web.admin.settings.notifications.serverChannels.urlRequired"));
       return;
+    }
+    if (discordFormat) {
+      input.type = "discord";
     }
     const authority = captureNotificationAuthority();
     create.mutate(input, {
@@ -249,6 +254,13 @@ function ChannelFormDialog({
               onChange={(event) => setUrl(event.target.value)}
             />
           </div>
+          {!editing && (
+            <DiscordFormatField
+              id="server-channel-discord-format"
+              checked={discordFormat}
+              onCheckedChange={setDiscordFormat}
+            />
+          )}
           {EVENT_SECTIONS.map((section) => (
             <div key={section.label} className="space-y-2">
               <Label>{t(section.label)}</Label>
