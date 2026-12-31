@@ -53932,7 +53932,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Cerca e apri le sezioni di amministrazione."
+      "value": "Digita un nome o una domanda per aprire un’impostazione o una pagina."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -53981,25 +53981,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Nessuna sezione di amministrazione corrispondente"
+      "value": "Nessuna impostazione o pagina corrispondente"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Le tue impostazioni"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Sezioni di amministrazione"
+      "value": "Impostazioni e pagine di amministrazione"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Cerca sezioni di amministrazione"
+      "value": "Cerca impostazioni e pagine di amministrazione"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Cerca sezioni di amministrazione…"
+      "value": "Cerca impostazioni o scrivi una domanda…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -54048,7 +54054,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Cerca sezioni di amministrazione"
+      "value": "Cerca impostazioni e pagine di amministrazione"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -100058,13 +100064,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Cerca nelle sezioni di amministrazione"
+      "value": "Cerca impostazioni e pagine di amministrazione"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Cerca nelle sezioni di amministrazione ("
+      "value": "Cerca impostazioni e pagine di amministrazione ("
     },
     {
       "type": 1,
@@ -106310,7 +106316,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Dopo una modifica, ciò che è in onda prosegue fino alla fine."
+      "value": "Ciò che è in onda ora prosegue fino alla fine, a meno che tu non lo sostituisca al salvataggio."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -106805,6 +106811,110 @@
       "value": "Nuovo canale"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Lascialo terminare"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Nessuno sta guardando questo canale in questo momento."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” è in onda fino alle "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Lascialo terminare prima dell’inizio della nuova pianificazione, oppure sostituiscilo ora."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Sostituiscilo ora"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Sostituire il programma in onda ora?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se lo sostituisci ora, la riproduzione si interromperà per "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " persona che sta guardando. Potrà riaprire il canale."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se lo sostituisci ora, la riproduzione si interromperà per tutte le "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " di persone che stanno guardando. Potranno riaprire il canale."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se lo sostituisci ora, la riproduzione si interromperà per tutte le "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " persone che stanno guardando. Potranno riaprire il canale."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -106931,6 +107041,12 @@
       "value": "Scegli le sorgenti, filtra con le regole e scegli un ordine di riproduzione. L’anteprima si aggiorna in tempo reale."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Le librerie da cui questo canale riproduceva i contenuti sono state eliminate. Scegli da quali librerie deve riprodurre ora."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -106941,6 +107057,12 @@
     {
       "type": 0,
       "value": "Regole"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Una libreria da cui questo canale riproduceva i contenuti è stata eliminata. Il canale continua a riprodurre dalle altre."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -107743,6 +107865,12 @@
     {
       "type": 0,
       "value": "Inserisci una durata minima valida per la guida."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Non puoi ancora salvare: scegli una libreria."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -120606,6 +120734,12 @@
     {
       "type": 0,
       "value": "Si interromperebbe per primo"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Il programma in onda ora non è stato sostituito. Prosegue fino alla fine."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -178158,6 +178292,58 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " libreria non disponibile"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " di librerie non disponibili"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " librerie non disponibili"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Eliminate o nascoste"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -186991,7 +187177,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Prova con una categoria, una funzione o il nome di un’impostazione."
+      "value": "Prova con il nome di un’impostazione o descrivi cosa vuoi cambiare."
     }
   ],
   "web.settings.interface.addLink": [

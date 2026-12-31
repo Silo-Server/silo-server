@@ -48872,7 +48872,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Search and open admin sections."
+      "value": "Type a name or question to open a setting or page."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48910,25 +48910,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "No matching admin sections"
+      "value": "No matching settings or pages"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Your settings"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Admin sections"
+      "value": "Settings and admin pages"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Search admin sections"
+      "value": "Search settings and admin pages"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Search admin sections..."
+      "value": "Search settings or type a question…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48966,7 +48972,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Search admin sections"
+      "value": "Search settings and admin pages"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -92473,13 +92479,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Search admin sections"
+      "value": "Search settings and admin pages"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Search admin sections ("
+      "value": "Search settings and admin pages ("
     },
     {
       "type": 1,
@@ -98123,7 +98129,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "What’s on now still plays to its end after a change."
+      "value": "What’s on now plays to its end unless you replace it when you save."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -98606,6 +98612,94 @@
       "value": "New channel"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Let it finish"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Nobody is watching this channel right now."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” is on until "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Let it finish before the new schedule starts, or replace it now."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Replace it now"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Replace the program that’s on now?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Replacing it now will stop playback for "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " current viewer. They can open the channel again."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Replacing it now will stop playback for all "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " current viewers. They can open the channel again."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -98732,6 +98826,12 @@
       "value": "Pick sources, filter with rules, and choose a playback order. The preview updates live."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "The libraries this channel plays from were deleted. Choose which libraries it should play from now."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -98742,6 +98842,12 @@
     {
       "type": 0,
       "value": "Rules"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "A library this channel played from was deleted. It keeps playing from the others."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -99432,6 +99538,12 @@
     {
       "type": 0,
       "value": "Enter a valid minimum guide duration."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Can’t save yet: choose a library."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -110806,6 +110918,12 @@
     {
       "type": 0,
       "value": "Would stop first"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "The program that’s on now wasn’t replaced. It plays to its end."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -164500,6 +164618,46 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " unavailable library"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " unavailable libraries"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Deleted or hidden"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -172877,7 +173035,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Try a category, feature, or setting name."
+      "value": "Try a setting name or describe what you want to change."
     }
   ],
   "web.settings.interface.addLink": [

@@ -48584,7 +48584,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Sök efter och öppna adminsektioner."
+      "value": "Skriv ett namn eller en fråga för att öppna en inställning eller sida."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48622,25 +48622,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Inga matchande adminsektioner"
+      "value": "Inga matchande inställningar eller sidor"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Dina inställningar"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Adminsektioner"
+      "value": "Inställningar och adminsidor"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Sök i adminsektioner"
+      "value": "Sök i inställningar och adminsidor"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Sök i adminsektioner…"
+      "value": "Sök i inställningar eller ställ en fråga…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48678,7 +48684,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Sök i adminsektioner"
+      "value": "Sök i inställningar och adminsidor"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -92187,13 +92193,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Sök i adminsektioner"
+      "value": "Sök i inställningar och adminsidor"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Sök i adminsektioner ("
+      "value": "Sök i inställningar och adminsidor ("
     },
     {
       "type": 1,
@@ -97829,7 +97835,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Det som visas nu spelas till slut även efter en ändring."
+      "value": "Det som sänds nu spelas upp till slutet, om du inte ersätter det när du sparar."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -98308,6 +98314,94 @@
       "value": "Ny kanal"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Låt det spelas klart"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Ingen tittar på den här kanalen just nu."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” sänds till "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Låt programmet spelas klart innan det nya schemat börjar, eller ersätt det nu."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Ersätt det nu"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Vill du ersätta programmet som sänds nu?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Om du ersätter det nu stoppas uppspelningen för "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nuvarande tittare. Tittaren kan öppna kanalen igen."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Om du ersätter det nu stoppas uppspelningen för alla "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nuvarande tittare. De kan öppna kanalen igen."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -98434,6 +98528,12 @@
       "value": "Välj källor, filtrera med regler och välj en uppspelningsordning. Förhandsvisningen uppdateras direkt."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Biblioteken som den här kanalen spelar upp från har raderats. Välj vilka bibliotek kanalen ska spela upp från nu."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -98444,6 +98544,12 @@
     {
       "type": 0,
       "value": "Regler"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Ett bibliotek som den här kanalen spelade upp från har raderats. Kanalen fortsätter att spela upp från de andra."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -99142,6 +99248,12 @@
     {
       "type": 0,
       "value": "Ange en giltig minsta tablålängd."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Det går inte att spara än: välj ett bibliotek."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -110470,6 +110582,12 @@
     {
       "type": 0,
       "value": "Stoppas först"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Programmet som sänds nu ersattes inte. Det spelas upp till slutet."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -163794,6 +163912,46 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " otillgängligt bibliotek"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " otillgängliga bibliotek"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Raderade eller dolda"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -172191,7 +172349,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Prova en kategori, en funktion eller namnet på en inställning."
+      "value": "Prova namnet på en inställning eller beskriv vad du vill ändra."
     }
   ],
   "web.settings.interface.addLink": [

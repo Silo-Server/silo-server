@@ -59459,7 +59459,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Шукайте й відкривайте розділи адміністрування."
+      "value": "Введіть назву або запитання, щоб відкрити налаштування чи сторінку."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -59519,25 +59519,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Немає відповідних розділів адміністрування"
+      "value": "Немає відповідних налаштувань або сторінок"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Ваші налаштування"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Розділи адміністрування"
+      "value": "Налаштування й сторінки адміністрування"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Пошук розділів адміністрування"
+      "value": "Пошук налаштувань і сторінок адміністрування"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Пошук розділів адміністрування…"
+      "value": "Шукайте в налаштуваннях або поставте запитання…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -59597,7 +59603,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Пошук розділів адміністрування"
+      "value": "Пошук налаштувань і сторінок адміністрування"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -108306,13 +108312,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Шукати розділи адміністрування"
+      "value": "Шукати налаштування й сторінки адміністрування"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Шукати розділи адміністрування ("
+      "value": "Шукати налаштування й сторінки адміністрування ("
     },
     {
       "type": 1,
@@ -115048,7 +115054,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Те, що йде зараз, після зміни все одно відтворюється до кінця."
+      "value": "Те, що йде зараз, відтворюється до кінця, якщо ви не заміните це під час збереження."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -115559,6 +115565,126 @@
       "value": "Новий канал"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Дати завершитися"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Зараз цей канал ніхто не дивиться."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "«"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» триває до "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Дайте передачі завершитися, перш ніж почнеться новий розклад, або замініть її зараз."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Замінити зараз"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Замінити передачу, яка йде зараз?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Якщо замінити її зараз, відтворення зупиниться для "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " глядача. Канал можна відкрити знову."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Якщо замінити її зараз, відтворення зупиниться для всіх "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " глядачів. Канал можна відкрити знову."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Якщо замінити її зараз, відтворення зупиниться для всіх "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " глядачів. Канал можна відкрити знову."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Якщо замінити її зараз, відтворення зупиниться для всіх "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " глядача. Канал можна відкрити знову."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -115685,6 +115811,12 @@
       "value": "Виберіть джерела, відфільтруйте їх правилами та виберіть порядок відтворення. Попередній перегляд оновлюється одразу."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Бібліотеки, з яких відтворюється цей канал, видалено. Виберіть, з яких бібліотек він має відтворювати вміст тепер."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -115695,6 +115827,12 @@
     {
       "type": 0,
       "value": "Правила"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Одну з бібліотек, з яких відтворювався цей канал, видалено. Він і далі відтворює вміст з інших."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -116597,6 +116735,12 @@
     {
       "type": 0,
       "value": "Введіть правильну мінімальну тривалість у телепрограмі."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Зберегти ще не можна: виберіть бібліотеку."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -131021,6 +131165,12 @@
     {
       "type": 0,
       "value": "Зупиниться першим"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Передачу, яка йде зараз, не замінено. Вона відтворюється до кінця."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -193228,6 +193378,70 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " недоступна бібліотека"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " недоступні бібліотеки"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " недоступних бібліотек"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " недоступної бібліотеки"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Видалено або приховано"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -202499,7 +202713,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Спробуйте назву категорії, функції або параметра."
+      "value": "Спробуйте ввести назву параметра або опишіть, що хочете змінити."
     }
   ],
   "web.settings.interface.addLink": [

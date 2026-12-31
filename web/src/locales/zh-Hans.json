@@ -43595,7 +43595,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "搜索并打开管理版块。"
+      "value": "输入名称或问题，打开设置项或页面。"
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -43622,25 +43622,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "没有匹配的管理版块"
+      "value": "没有匹配的设置项或页面"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "你的设置"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "管理版块"
+      "value": "设置项和管理页面"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "搜索管理版块"
+      "value": "搜索设置项和管理页面"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "搜索管理版块……"
+      "value": "搜索设置项或输入问题……"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -43667,7 +43673,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "搜索管理版块"
+      "value": "搜索设置项和管理页面"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -85149,13 +85155,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "搜索管理版块"
+      "value": "搜索设置项和管理页面"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "搜索管理版块（"
+      "value": "搜索设置项和管理页面（"
     },
     {
       "type": 1,
@@ -90277,7 +90283,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "更改后，正在播放的节目仍会播放到结束。"
+      "value": "正在播放的节目会播放到结束，除非你在保存时替换它。"
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -90748,6 +90754,78 @@
       "value": "新频道"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "让它播完"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "目前没有人在观看此频道。"
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”将播放到"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "。你可以让它播完后再开始新的计划，或者立即替换它。"
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "立即替换"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "要替换正在播放的节目吗？"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "立即替换将停止"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "位当前观众的播放。他们可以重新打开此频道。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -90874,6 +90952,12 @@
       "value": "选择来源，用规则筛选，然后选择播放顺序。预览会实时更新。"
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "此频道播放内容所在的媒体库已被删除。请选择它现在应从哪些媒体库播放。"
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -90884,6 +90968,12 @@
     {
       "type": 0,
       "value": "规则"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "此频道播放内容所在的某个媒体库已被删除。它会继续从其他媒体库播放。"
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -91486,6 +91576,12 @@
     {
       "type": 0,
       "value": "请输入有效的最短节目指南时长。"
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "暂时无法保存：请选择一个媒体库。"
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -101529,6 +101625,12 @@
     {
       "type": 0,
       "value": "将最先停止"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "正在播放的节目未被替换，它会播放到结束。"
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -150778,6 +150880,34 @@
       "value": "："
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "个不可用的媒体库"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "已删除或已隐藏"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -158817,7 +158947,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "试试类别、功能或设置项名称。"
+      "value": "试试输入设置项名称，或描述你想更改的内容。"
     }
   ],
   "web.settings.interface.addLink": [

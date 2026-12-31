@@ -43275,7 +43275,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Cari dan buka bagian admin."
+      "value": "Ketik nama atau pertanyaan untuk membuka pengaturan atau halaman."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -43302,25 +43302,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Tidak ada bagian admin yang cocok"
+      "value": "Tidak ada pengaturan atau halaman yang cocok"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Pengaturan Anda"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Bagian admin"
+      "value": "Pengaturan dan halaman admin"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Cari bagian admin"
+      "value": "Cari pengaturan dan halaman admin"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Cari bagian admin…"
+      "value": "Cari pengaturan atau ketik pertanyaan…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -43347,7 +43353,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Cari bagian admin"
+      "value": "Cari pengaturan dan halaman admin"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -84501,13 +84507,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Cari bagian admin"
+      "value": "Cari pengaturan dan halaman admin"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Cari bagian admin ("
+      "value": "Cari pengaturan dan halaman admin ("
     },
     {
       "type": 1,
@@ -89605,7 +89611,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Acara yang sedang tayang tetap diputar sampai selesai setelah ada perubahan."
+      "value": "Acara yang sedang tayang tetap diputar sampai selesai, kecuali Anda menggantinya saat menyimpan."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -90072,6 +90078,78 @@
       "value": "Saluran baru"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Biarkan selesai"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Saat ini tidak ada yang menonton saluran ini."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” tayang sampai pukul "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Biarkan selesai sebelum jadwal baru dimulai, atau ganti sekarang."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Ganti sekarang"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Ganti acara yang sedang tayang?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mengganti acara sekarang akan menghentikan pemutaran untuk "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " penonton saat ini. Mereka dapat membuka saluran ini lagi."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -90198,6 +90276,12 @@
       "value": "Pilih sumber, filter dengan aturan, dan pilih urutan pemutaran. Pratinjau diperbarui secara real-time."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Perpustakaan yang menjadi sumber saluran ini telah dihapus. Pilih perpustakaan yang menjadi sumber saluran ini mulai sekarang."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -90208,6 +90292,12 @@
     {
       "type": 0,
       "value": "Aturan"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Salah satu perpustakaan yang menjadi sumber saluran ini telah dihapus. Saluran ini tetap memutar dari perpustakaan lainnya."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -90806,6 +90896,12 @@
     {
       "type": 0,
       "value": "Masukkan durasi minimum panduan acara yang valid."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Belum dapat menyimpan: pilih perpustakaan."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -100745,6 +100841,12 @@
     {
       "type": 0,
       "value": "Akan berhenti lebih dulu"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Acara yang sedang tayang tidak diganti. Acara itu tetap diputar sampai selesai."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -149662,6 +149764,34 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " perpustakaan tidak tersedia"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Dihapus atau disembunyikan"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -157629,7 +157759,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Coba nama kategori, fitur, atau pengaturan."
+      "value": "Coba nama pengaturan atau jelaskan apa yang ingin Anda ubah."
     }
   ],
   "web.settings.interface.addLink": [

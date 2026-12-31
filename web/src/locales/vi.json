@@ -48744,7 +48744,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Tìm kiếm và mở các mục quản trị."
+      "value": "Nhập tên hoặc câu hỏi để mở một cài đặt hoặc trang."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48782,25 +48782,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Không có mục quản trị nào khớp"
+      "value": "Không có cài đặt hoặc trang nào khớp"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Cài đặt của bạn"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Mục quản trị"
+      "value": "Cài đặt và trang quản trị"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Tìm kiếm mục quản trị"
+      "value": "Tìm kiếm cài đặt và trang quản trị"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Tìm kiếm mục quản trị…"
+      "value": "Tìm kiếm cài đặt hoặc nhập câu hỏi…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48838,7 +48844,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Tìm kiếm mục quản trị"
+      "value": "Tìm kiếm cài đặt và trang quản trị"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -92635,13 +92641,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Tìm kiếm mục quản trị"
+      "value": "Tìm kiếm cài đặt và trang quản trị"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Tìm kiếm mục quản trị ("
+      "value": "Tìm kiếm cài đặt và trang quản trị ("
     },
     {
       "type": 1,
@@ -98305,7 +98311,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Nội dung đang phát vẫn phát đến hết sau khi thay đổi."
+      "value": "Nội dung đang phát sẽ phát đến hết, trừ khi bạn thay thế nội dung đó khi lưu."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -98788,6 +98794,94 @@
       "value": "Kênh mới"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Để phát đến hết"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Hiện không có ai đang xem kênh này."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” đang phát đến "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Để chương trình phát đến hết trước khi lịch mới bắt đầu, hoặc thay thế ngay."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Thay thế ngay"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Thay thế chương trình đang phát?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Thay thế ngay sẽ dừng phát cho "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " người xem hiện tại. Họ có thể mở lại kênh."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Thay thế ngay sẽ dừng phát cho cả "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " người xem hiện tại. Họ có thể mở lại kênh."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -98914,6 +99008,12 @@
       "value": "Chọn nguồn, lọc bằng quy tắc và chọn thứ tự phát. Bản xem trước cập nhật theo thời gian thực."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Các thư viện mà kênh này dùng để phát đã bị xóa. Chọn những thư viện kênh sẽ phát từ bây giờ."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -98924,6 +99024,12 @@
     {
       "type": 0,
       "value": "Quy tắc"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Một thư viện mà kênh này dùng để phát đã bị xóa. Kênh vẫn tiếp tục phát từ các thư viện còn lại."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -99622,6 +99728,12 @@
     {
       "type": 0,
       "value": "Nhập thời lượng tối thiểu hợp lệ trong lịch phát sóng."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Chưa thể lưu: chọn một thư viện."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -111124,6 +111236,12 @@
     {
       "type": 0,
       "value": "Sẽ dừng trước tiên"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Chưa thay thế chương trình đang phát. Chương trình này sẽ phát đến hết."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -164482,6 +164600,46 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " thư viện không khả dụng"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " thư viện không khả dụng"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Đã bị xóa hoặc bị ẩn"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -172875,7 +173033,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Thử tên danh mục, tính năng hoặc cài đặt."
+      "value": "Thử nhập tên cài đặt hoặc mô tả điều bạn muốn thay đổi."
     }
   ],
   "web.settings.interface.addLink": [

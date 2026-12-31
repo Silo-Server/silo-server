@@ -59491,7 +59491,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Iščite in odprite skrbniške razdelke."
+      "value": "Vnesite ime ali vprašanje, da odprete nastavitev ali stran."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -59551,25 +59551,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Ni ustreznih skrbniških razdelkov"
+      "value": "Ni ustreznih nastavitev ali strani"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Vaše nastavitve"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Skrbniški razdelki"
+      "value": "Nastavitve in skrbniške strani"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Iskanje skrbniških razdelkov"
+      "value": "Iskanje nastavitev in skrbniških strani"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Iskanje skrbniških razdelkov …"
+      "value": "Iščite po nastavitvah ali vnesite vprašanje …"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -59629,7 +59635,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Iskanje skrbniških razdelkov"
+      "value": "Iskanje nastavitev in skrbniških strani"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -108349,13 +108355,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Išči po skrbniških razdelkih"
+      "value": "Išči po nastavitvah in skrbniških straneh"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Išči po skrbniških razdelkih ("
+      "value": "Išči po nastavitvah in skrbniških straneh ("
     },
     {
       "type": 1,
@@ -115119,7 +115125,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Kar se predvaja zdaj, se po spremembi še vedno predvaja do konca."
+      "value": "Oddaja, ki se predvaja zdaj, se predvaja do konca, razen če jo ob shranjevanju zamenjate."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -115630,6 +115636,126 @@
       "value": "Nov kanal"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Pusti, da se konča"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Tega kanala trenutno nihče ne gleda."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "Oddaja „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ se predvaja do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Pustite, da se konča, preden se začne nov urnik, ali jo zamenjajte zdaj."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Zamenjaj zdaj"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Želite zamenjati oddajo, ki se predvaja zdaj?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Če jo zamenjate zdaj, se bo predvajanje ustavilo za "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " trenutnega gledalca. Gledalec lahko kanal znova odpre."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Če jo zamenjate zdaj, se bo predvajanje ustavilo za "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " trenutna gledalca. Gledalca lahko kanal znova odpreta."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Če jo zamenjate zdaj, se bo predvajanje ustavilo za vse "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " trenutne gledalce. Gledalci lahko kanal znova odprejo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Če jo zamenjate zdaj, se bo predvajanje ustavilo za vseh "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " trenutnih gledalcev. Gledalci lahko kanal znova odprejo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -115756,6 +115882,12 @@
       "value": "Izberite vire, jih filtrirajte s pravili in izberite vrstni red predvajanja. Predogled se sproti posodablja."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Knjižnice, iz katerih ta kanal predvaja, so bile izbrisane. Izberite, iz katerih knjižnic naj predvaja zdaj."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -115766,6 +115898,12 @@
     {
       "type": 0,
       "value": "Pravila"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Ena od knjižnic, iz katerih je ta kanal predvajal, je bila izbrisana. Kanal še naprej predvaja iz preostalih."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -116664,6 +116802,12 @@
     {
       "type": 0,
       "value": "Vnesite veljavno najkrajše trajanje v programskem vodniku."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Shranjevanje še ni mogoče: izberite knjižnico."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -130968,6 +131112,12 @@
     {
       "type": 0,
       "value": "Ustavil bi se prvi"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Oddaja, ki se predvaja zdaj, ni bila zamenjana. Predvaja se do konca."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -193099,6 +193249,70 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostopna knjižnica"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostopni knjižnici"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostopne knjižnice"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostopnih knjižnic"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Izbrisano ali skrito"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -202466,7 +202680,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Poskusite z imenom kategorije, funkcije ali nastavitve."
+      "value": "Poskusite z imenom nastavitve ali opišite, kaj želite spremeniti."
     }
   ],
   "web.settings.interface.addLink": [

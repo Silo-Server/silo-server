@@ -41,6 +41,8 @@ export interface ChannelSavePlan {
   patch?: AdminTvChannelPatch;
   /** The rule to store, when what an existing channel plays changed. */
   rule?: AdminTvScheduleRuleBody;
+  /** The program on air to end for the new rule's first one, and whoever is watching it. */
+  replaceProgramId?: string;
   /**
    * What this admin changed of the TV collections an existing channel is in:
    * the ones ticked and the ones unticked since the page read them. The set
@@ -143,7 +145,7 @@ export async function saveChannel(
   const { patch, rule } = plan;
   const writeRule = (body: AdminTvScheduleRuleBody) =>
     run("rule", async () => {
-      landed(noted(await putAdminTvScheduleRule(current!, body)), "rule");
+      landed(noted(await putAdminTvScheduleRule(current!, body, plan.replaceProgramId)), "rule");
     });
   if (rule && patch?.enabled) await writeRule(rule);
   if (patch && Object.keys(patch).length > 0) {

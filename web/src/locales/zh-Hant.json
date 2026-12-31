@@ -43717,7 +43717,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "搜尋並開啟管理區塊。"
+      "value": "輸入名稱或問題，即可開啟設定項目或頁面。"
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -43744,25 +43744,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "沒有相符的管理區塊"
+      "value": "沒有相符的設定項目或頁面"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "你的設定"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "管理區塊"
+      "value": "設定項目與管理頁面"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "搜尋管理區塊"
+      "value": "搜尋設定項目與管理頁面"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "搜尋管理區塊……"
+      "value": "搜尋設定項目或輸入問題……"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -43789,7 +43795,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "搜尋管理區塊"
+      "value": "搜尋設定項目與管理頁面"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -85343,13 +85349,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "搜尋管理區塊"
+      "value": "搜尋設定項目與管理頁面"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "搜尋管理區塊（"
+      "value": "搜尋設定項目與管理頁面（"
     },
     {
       "type": 1,
@@ -90475,7 +90481,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "變更後，目前正在播放的節目仍會播完。"
+      "value": "目前正在播放的節目會播完，除非你在儲存時取代它。"
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -90946,6 +90952,78 @@
       "value": "新頻道"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "讓它播完"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "目前沒有人在觀看此頻道。"
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "」會播放到 "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "。你可以讓它播完再開始新排程，或立即取代它。"
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "立即取代"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "要取代目前正在播放的節目嗎？"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "立即取代會停止目前所有 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " 位觀眾的播放。觀眾可以再次開啟此頻道。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -91072,6 +91150,12 @@
       "value": "選擇來源、用規則篩選，再選擇播放順序。預覽會即時更新。"
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "此頻道播放來源的媒體庫已被刪除。請選擇此頻道現在要從哪些媒體庫播放。"
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -91082,6 +91166,12 @@
     {
       "type": 0,
       "value": "規則"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "此頻道播放來源的其中一個媒體庫已被刪除。此頻道會繼續從其他媒體庫播放。"
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -91676,6 +91766,12 @@
     {
       "type": 0,
       "value": "請輸入有效的節目表最短時間長度。"
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "還無法儲存：請選擇媒體庫。"
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -101747,6 +101843,12 @@
     {
       "type": 0,
       "value": "會最先停止"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "目前正在播放的節目未被取代，會播放到結束。"
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -151288,6 +151390,34 @@
       "value": "："
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " 個無法使用的媒體庫"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "已刪除或已隱藏"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -159347,7 +159477,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "請試試類別、功能或設定名稱。"
+      "value": "請試試設定項目名稱，或描述你想變更的內容。"
     }
   ],
   "web.settings.interface.addLink": [

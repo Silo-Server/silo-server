@@ -245,10 +245,11 @@ func scanPresenceRows(rows pgx.Rows) (*scanInventory, error) {
 }
 
 // unseenScanPresence consumes the snapshot, preserving its count, and returns
-// cataloged files the walk missed in query order.
+// cataloged files the walk missed in query order, and the walked paths with no
+// present cataloged file, sorted.
 // Both sides are sorted bytewise, so try the next entry first. Search the
 // entire walk on a mismatch, which a missing or a new file causes.
-func unseenScanPresence(existing *scanInventory, walkedPaths []string) []scanPresence {
+func unseenScanPresence(existing *scanInventory, walkedPaths []string) (unseen []scanPresence, added []string) {
 	if !slices.IsSorted(walkedPaths) {
 		// Multiple walk roots are sorted individually. Preserve their
 		// original ordering for file processing.
@@ -256,19 +257,28 @@ func unseenScanPresence(existing *scanInventory, walkedPaths []string) []scanPre
 		slices.Sort(walkedPaths)
 	}
 	var path []byte
-	unseen := make([]scanPresence, 0, max(0, existing.count-len(walkedPaths)))
+	unseen = make([]scanPresence, 0, max(0, existing.count-len(walkedPaths)))
 	next := 0
+	seen := func(i int, missing bool) {
+		if i > next {
+			added = append(added, walkedPaths[next:i]...)
+		}
+		if missing {
+			added = append(added, walkedPaths[i])
+		}
+		next = i + 1
+	}
 	for i, block := range existing.blocks {
 		start := 0
 		for _, row := range block.rows {
 			path = append(path[:row.shared], block.suffixes[start:row.end]...)
 			start = row.end
 			if next < len(walkedPaths) && walkedPaths[next] == string(path) {
-				next++
+				seen(next, row.missingSince != nil)
 				continue
 			}
 			if i, ok := slices.BinarySearchFunc(walkedPaths, path, compareWalkPath); ok {
-				next = i + 1
+				seen(i, row.missingSince != nil)
 				continue
 			}
 			unseen = append(unseen, scanPresence{ID: row.id, FilePath: string(path), MissingSince: row.missingSince})
@@ -278,7 +288,7 @@ func unseenScanPresence(existing *scanInventory, walkedPaths []string) []scanPre
 		existing.blocks[i] = presenceBlock{}
 	}
 	existing.blocks = nil
-	return unseen
+	return unseen, append(added, walkedPaths[next:]...)
 }
 
 // Compare directly so a mismatch doesn't allocate a string per row.

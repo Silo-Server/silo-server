@@ -69,6 +69,7 @@
 ./internal/api/handlers TestTVAdminCollectionDeleteCascadesDB
 ./internal/api/handlers TestTVAdminGrantShowsAChildExactlyThatCollectionDB
 ./internal/api/handlers TestTVAdminLineupLimitsDB
+./internal/api/handlers TestTVAdminReplaceOnAirDB
 ./internal/api/handlers TestTVAdminRuleEditKeepsTheSlotOnAirDB
 ./internal/api/handlers TestTVAdminRuleRefusesWhatTheCatalogLacksDB
 ./internal/api/handlers TestTVAdminTurningAChannelOnBuildsItsTimelineDB

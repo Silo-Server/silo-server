@@ -49056,7 +49056,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Otsige ja avage halduse jaotisi."
+      "value": "Sisestage nimi või küsimus, et avada seadistus või leht."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -49094,25 +49094,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Sobivaid halduse jaotisi pole"
+      "value": "Sobivaid seadistusi ega lehti pole"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Teie seaded"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Halduse jaotised"
+      "value": "Seadistused ja halduse lehed"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Otsi halduse jaotisi"
+      "value": "Otsi seadistusi ja halduse lehti"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Otsi halduse jaotisi…"
+      "value": "Otsige seadistusi või sisestage küsimus…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -49150,7 +49156,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Otsi halduse jaotisi"
+      "value": "Otsi seadistusi ja halduse lehti"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -93043,13 +93049,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Otsi haldusjaotisi"
+      "value": "Otsi seadistusi ja halduse lehti"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Otsi haldusjaotisi ("
+      "value": "Otsi seadistusi ja halduse lehti ("
     },
     {
       "type": 1,
@@ -98697,7 +98703,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Praegu eetris olev saade esitatakse ka pärast muudatust lõpuni."
+      "value": "Praegu eetris olev saade esitatakse lõpuni, kui te seda salvestamisel ei asenda."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -99184,6 +99190,94 @@
       "value": "Uus kanal"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Lase lõpuni esitada"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Seda kanalit ei vaata praegu keegi."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "Saade „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ on eetris kuni "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Laske sel lõpuni minna enne uue ajakava algust või asendage see kohe."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Asenda kohe"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Kas asendada praegu eetris olev saade?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kui asendate selle kohe, peatub esitus "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " praegusel vaatajal. Vaataja saab kanali uuesti avada."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kui asendate selle kohe, peatub esitus kõigil "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " praegusel vaatajal. Nad saavad kanali uuesti avada."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -99310,6 +99404,12 @@
       "value": "Valige allikad, filtreerige reeglitega ja valige esitusjärjekord. Eelvaade värskeneb kohe."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Meediakogud, millest see kanal esitab, on kustutatud. Valige, millistest meediakogudest see nüüd esitama peaks."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -99320,6 +99420,12 @@
     {
       "type": 0,
       "value": "Reeglid"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Üks meediakogu, millest see kanal esitas, on kustutatud. Kanal jätkab esitamist ülejäänud meediakogudest."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -100022,6 +100128,12 @@
     {
       "type": 0,
       "value": "Sisestage saatekava sobiv minimaalne kestus."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Salvestada ei saa veel: valige meediakogu."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -111574,6 +111686,12 @@
     {
       "type": 0,
       "value": "Peatuks esimesena"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Praegu eetris olevat saadet ei asendatud. See esitatakse lõpuni."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -165098,6 +165216,46 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kättesaamatu meediakogu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kättesaamatut meediakogu"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Kustutatud või peidetud"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -173575,7 +173733,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Proovige kategooria, funktsiooni või seadistuse nime."
+      "value": "Proovige seadistuse nime või kirjeldage, mida soovite muuta."
     }
   ],
   "web.settings.interface.addLink": [

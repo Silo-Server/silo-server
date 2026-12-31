@@ -43259,7 +43259,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Cari dan buka bahagian pentadbiran."
+      "value": "Taip nama atau soalan untuk membuka tetapan atau halaman."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -43286,25 +43286,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Tiada bahagian pentadbiran yang sepadan"
+      "value": "Tiada tetapan atau halaman yang sepadan"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Tetapan anda"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Bahagian pentadbiran"
+      "value": "Tetapan dan halaman pentadbiran"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Cari bahagian pentadbiran"
+      "value": "Cari tetapan dan halaman pentadbiran"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Cari bahagian pentadbiran…"
+      "value": "Cari tetapan atau taip soalan…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -43331,7 +43337,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Cari bahagian pentadbiran"
+      "value": "Cari tetapan dan halaman pentadbiran"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -84477,13 +84483,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Cari bahagian pentadbir"
+      "value": "Cari tetapan dan halaman pentadbiran"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Cari bahagian pentadbir ("
+      "value": "Cari tetapan dan halaman pentadbiran ("
     },
     {
       "type": 1,
@@ -89577,7 +89583,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Rancangan yang sedang disiarkan tetap dimainkan hingga tamat selepas perubahan."
+      "value": "Rancangan yang sedang disiarkan dimainkan hingga tamat melainkan anda menggantikannya semasa menyimpan."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -90044,6 +90050,78 @@
       "value": "Saluran baharu"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Biarkan hingga tamat"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Tiada sesiapa menonton saluran ini sekarang."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” disiarkan hingga "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Biarkan rancangan ini tamat sebelum jadual baharu bermula, atau gantikannya sekarang."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Gantikan sekarang"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Gantikan rancangan yang sedang disiarkan?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Menggantikannya sekarang akan menghentikan main balik untuk "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " penonton semasa. Mereka boleh membuka saluran ini semula."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -90170,6 +90248,12 @@
       "value": "Pilih sumber, tapis dengan peraturan dan pilih susunan main. Pratonton dikemas kini secara masa nyata."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Pustaka sumber saluran ini telah dipadam. Pilih pustaka yang menjadi sumber saluran ini mulai sekarang."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -90180,6 +90264,12 @@
     {
       "type": 0,
       "value": "Peraturan"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Satu pustaka sumber saluran ini telah dipadam. Saluran ini terus dimainkan daripada pustaka yang lain."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -90782,6 +90872,12 @@
     {
       "type": 0,
       "value": "Masukkan tempoh minimum panduan yang sah."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Belum boleh menyimpan: pilih pustaka."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -100709,6 +100805,12 @@
     {
       "type": 0,
       "value": "Akan berhenti dahulu"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Rancangan yang sedang disiarkan tidak digantikan. Rancangan itu dimainkan hingga tamat."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -149512,6 +149614,34 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pustaka tidak tersedia"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Dipadam atau disembunyikan"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -157479,7 +157609,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Cuba nama kategori, ciri atau tetapan."
+      "value": "Cuba nama tetapan atau terangkan perkara yang anda mahu ubah."
     }
   ],
   "web.settings.interface.addLink": [

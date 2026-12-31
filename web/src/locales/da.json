@@ -48612,7 +48612,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Søg i og åbn administrationssektioner."
+      "value": "Skriv et navn eller et spørgsmål for at åbne en indstilling eller side."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48650,25 +48650,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Ingen matchende administrationssektioner"
+      "value": "Ingen matchende indstillinger eller sider"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Dine indstillinger"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Administrationssektioner"
+      "value": "Indstillinger og administrationssider"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Søg i administrationssektioner"
+      "value": "Søg i indstillinger og administrationssider"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Søg i administrationssektioner…"
+      "value": "Søg i indstillinger, eller skriv et spørgsmål…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48706,7 +48712,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Søg i administrationssektioner"
+      "value": "Søg i indstillinger og administrationssider"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -92239,13 +92245,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Søg i administrationssektioner"
+      "value": "Søg i indstillinger og administrationssider"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Søg i administrationssektioner ("
+      "value": "Søg i indstillinger og administrationssider ("
     },
     {
       "type": 1,
@@ -97885,7 +97891,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Det, der vises nu, afspilles stadig færdigt efter en ændring."
+      "value": "Det, der vises nu, afspilles færdigt, medmindre du erstatter det, når du gemmer."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -98364,6 +98370,94 @@
       "value": "Ny kanal"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Lad det spille færdigt"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Ingen ser denne kanal lige nu."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” vises indtil "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Lad det spille færdigt, før den nye tidsplan starter, eller erstat det nu."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Erstat det nu"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Vil du erstatte det program, der vises nu?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Hvis du erstatter det nu, stopper afspilningen for "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nuværende seer. Seeren kan åbne kanalen igen."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Hvis du erstatter det nu, stopper afspilningen for alle "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nuværende seere. Seerne kan åbne kanalen igen."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -98490,6 +98584,12 @@
       "value": "Vælg kilder, filtrer med regler, og vælg en afspilningsrækkefølge. Forhåndsvisningen opdateres løbende."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "De biblioteker, som denne kanal afspiller fra, er slettet. Vælg, hvilke biblioteker den skal afspille fra nu."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -98500,6 +98600,12 @@
     {
       "type": 0,
       "value": "Regler"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Et bibliotek, som denne kanal afspillede fra, er slettet. Den afspiller fortsat fra de andre."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -99190,6 +99296,12 @@
     {
       "type": 0,
       "value": "Angiv en gyldig minimumsvarighed for programoversigten."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Kan ikke gemme endnu: vælg et bibliotek."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -110556,6 +110668,12 @@
     {
       "type": 0,
       "value": "Ville stoppe først"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Det program, der vises nu, blev ikke erstattet. Det afspilles færdigt."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -163754,6 +163872,46 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " utilgængeligt bibliotek"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " utilgængelige biblioteker"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Slettet eller skjult"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -172135,7 +172293,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Prøv navnet på en kategori, en funktion eller en indstilling."
+      "value": "Prøv navnet på en indstilling, eller beskriv, hvad du vil ændre."
     }
   ],
   "web.settings.interface.addLink": [

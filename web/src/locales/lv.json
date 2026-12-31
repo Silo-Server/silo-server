@@ -54963,7 +54963,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Meklējiet un atveriet administrēšanas sadaļas."
+      "value": "Ievadiet nosaukumu vai jautājumu, lai atvērtu iestatījumu vai lapu."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -55012,25 +55012,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Nav atbilstošu administrēšanas sadaļu"
+      "value": "Nav atbilstošu iestatījumu vai lapu"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Jūsu iestatījumi"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Administrēšanas sadaļas"
+      "value": "Iestatījumi un administrēšanas lapas"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Meklēt administrēšanas sadaļās"
+      "value": "Meklēt iestatījumos un administrēšanas lapās"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Meklēt administrēšanas sadaļās…"
+      "value": "Meklēt iestatījumos vai ievadīt jautājumu…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -55079,7 +55085,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Meklēt administrēšanas sadaļās"
+      "value": "Meklēt iestatījumos un administrēšanas lapās"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -101535,13 +101541,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Meklēt administrēšanas sadaļās"
+      "value": "Meklēt iestatījumos un administrēšanas lapās"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Meklēt administrēšanas sadaļās ("
+      "value": "Meklēt iestatījumos un administrēšanas lapās ("
     },
     {
       "type": 1,
@@ -107767,7 +107773,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Pēc izmaiņām pašlaik rādītais tiek atskaņots līdz beigām."
+      "value": "Pašlaik rādītais raidījums tiek atskaņots līdz beigām, ja vien saglabāšanas laikā to neaizstājat."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -108270,6 +108276,110 @@
       "value": "Jauns kanāls"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Ļaut pabeigt"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Pašlaik šo kanālu neviens neskatās."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "Raidījums „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” tiek rādīts līdz "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Ļaujiet tam beigties, pirms sākas jaunais grafiks, vai aizstājiet to tūlīt."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Aizstāt tūlīt"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Vai aizstāt pašlaik rādīto raidījumu?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ja aizstāsiet to tūlīt, atskaņošana tiks pārtraukta visiem "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pašreizējiem skatītājiem. Viņi var atkal atvērt kanālu."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ja aizstāsiet to tūlīt, atskaņošana tiks pārtraukta "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pašreizējam skatītājam. Skatītājs var atkal atvērt kanālu."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ja aizstāsiet to tūlīt, atskaņošana tiks pārtraukta visiem "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pašreizējiem skatītājiem. Viņi var atkal atvērt kanālu."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -108396,6 +108506,12 @@
       "value": "Izvēlieties avotus, filtrējiet ar noteikumiem un izvēlieties atskaņošanas secību. Priekšskatījums atjauninās uzreiz."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Bibliotēkas, no kurām šis kanāls atskaņo saturu, ir izdzēstas. Izvēlieties, no kurām bibliotēkām tam tagad jāatskaņo saturs."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -108406,6 +108522,12 @@
     {
       "type": 0,
       "value": "Noteikumi"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Viena no bibliotēkām, no kurām šis kanāls atskaņoja saturu, ir izdzēsta. Kanāls turpina atskaņot saturu no pārējām."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -109208,6 +109330,12 @@
     {
       "type": 0,
       "value": "Ievadiet derīgu minimālo TV programmas ilgumu."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Vēl nevar saglabāt: izvēlieties bibliotēku."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -122485,6 +122613,12 @@
     {
       "type": 0,
       "value": "Tiktu apturēts pirmais"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Pašlaik rādītais raidījums netika aizstāts. Tas tiek atskaņots līdz beigām."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -181080,6 +181214,58 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nepieejamas bibliotēkas"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nepieejama bibliotēka"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nepieejamas bibliotēkas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Izdzēšanas vai paslēpšanas dēļ"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -190093,7 +190279,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Mēģiniet ievadīt kategorijas, funkcijas vai iestatījuma nosaukumu."
+      "value": "Ievadiet iestatījuma nosaukumu vai aprakstiet, ko vēlaties mainīt."
     }
   ],
   "web.settings.interface.addLink": [

@@ -69459,7 +69459,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "ابحث في أقسام الإدارة وافتحها."
+      "value": "اكتب اسمًا أو سؤالًا لفتح إعداد أو صفحة."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -69532,25 +69532,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "لا توجد أقسام إدارة مطابقة"
+      "value": "لا توجد إعدادات أو صفحات مطابقة"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "إعداداتك"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "أقسام الإدارة"
+      "value": "الإعدادات وصفحات الإدارة"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "البحث في أقسام الإدارة"
+      "value": "البحث في الإعدادات وصفحات الإدارة"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "البحث في أقسام الإدارة..."
+      "value": "ابحث في الإعدادات أو اكتب سؤالًا…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -69623,7 +69629,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "البحث في أقسام الإدارة"
+      "value": "البحث في الإعدادات وصفحات الإدارة"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -121687,13 +121693,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "البحث في أقسام الإدارة"
+      "value": "البحث في الإعدادات وصفحات الإدارة"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "البحث في أقسام الإدارة ("
+      "value": "البحث في الإعدادات وصفحات الإدارة ("
     },
     {
       "type": 1,
@@ -129256,7 +129262,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "يستمر تشغيل ما يُعرض الآن حتى نهايته بعد أي تغيير."
+      "value": "يستمر تشغيل ما يُعرض الآن حتى نهايته ما لم تستبدله عند الحفظ."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -129779,6 +129785,134 @@
       "value": "قناة جديدة"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "السماح بإكماله"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "لا أحد يشاهد هذه القناة الآن."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "«"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» معروض حتى "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". اتركه يكتمل قبل بدء الجدولة الجديدة، أو استبدله الآن."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "الاستبدال الآن"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "استبدال البرنامج المعروض الآن؟"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لن يؤدي الاستبدال الآن إلى إيقاف التشغيل لدى أي مشاهد."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "سيؤدي الاستبدال الآن إلى إيقاف التشغيل لدى مشاهد حالي واحد. ويمكنه فتح القناة مرة أخرى."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "سيؤدي الاستبدال الآن إلى إيقاف التشغيل لدى مشاهدَين حاليَّين. ويمكنهما فتح القناة مرة أخرى."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "سيؤدي الاستبدال الآن إلى إيقاف التشغيل لدى جميع المشاهدين الحاليين ("
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " مشاهدين). ويمكنهم فتح القناة مرة أخرى."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "سيؤدي الاستبدال الآن إلى إيقاف التشغيل لدى جميع المشاهدين الحاليين ("
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " مشاهدًا). ويمكنهم فتح القناة مرة أخرى."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "سيؤدي الاستبدال الآن إلى إيقاف التشغيل لدى جميع المشاهدين الحاليين ("
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " مشاهد). ويمكنهم فتح القناة مرة أخرى."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -129905,6 +130039,12 @@
       "value": "اختر المصادر، وصفّها بالقواعد، واختر ترتيب التشغيل. تتحدّث المعاينة مباشرةً."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "حُذفت المكتبات التي تُشغّل منها هذه القناة. اختر المكتبات التي يجب أن تُشغّل منها الآن."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -129915,6 +130055,12 @@
     {
       "type": 0,
       "value": "القواعد"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "حُذفت مكتبة كانت هذه القناة تُشغّل منها. وستواصل التشغيل من المكتبات الأخرى."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -130917,6 +131063,12 @@
     {
       "type": 0,
       "value": "أدخل حدًا أدنى صالحًا لمدة الدليل."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "لا يمكن الحفظ بعد: اختر مكتبة."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -146997,6 +147149,12 @@
     {
       "type": 0,
       "value": "ستتوقف أولًا"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "لم يُستبدل البرنامج المعروض الآن. وسيستمر تشغيله حتى نهايته."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -216276,6 +216434,82 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "لا مكتبات غير متاحة"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "مكتبة واحدة غير متاحة"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "مكتبتان غير متاحتين"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " مكتبات غير متاحة"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " مكتبةً غير متاحة"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " مكتبة غير متاحة"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "محذوفة أو مخفية"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -226363,7 +226597,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "جرّب اسم فئة أو ميزة أو إعداد."
+      "value": "جرّب اسم إعداد أو اشرح ما تريد تغييره."
     }
   ],
   "web.settings.interface.addLink": [

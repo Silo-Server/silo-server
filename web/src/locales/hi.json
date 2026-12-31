@@ -48316,7 +48316,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "एडमिन सेक्शन खोजें और खोलें।"
+      "value": "कोई सेटिंग या पेज खोलने के लिए कोई नाम या सवाल टाइप करें।"
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48354,25 +48354,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "कोई मिलता-जुलता एडमिन सेक्शन नहीं"
+      "value": "मिलती-जुलती कोई सेटिंग या पेज नहीं"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "आपकी सेटिंग"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "एडमिन सेक्शन"
+      "value": "सेटिंग और एडमिन पेज"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "एडमिन सेक्शन खोजें"
+      "value": "सेटिंग और एडमिन पेज खोजें"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "एडमिन सेक्शन खोजें…"
+      "value": "सेटिंग खोजें या कोई सवाल टाइप करें…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48410,7 +48416,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "एडमिन सेक्शन खोजें"
+      "value": "सेटिंग और एडमिन पेज खोजें"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -91959,13 +91965,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "एडमिन सेक्शन खोजें"
+      "value": "सेटिंग और एडमिन पेज खोजें"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "एडमिन सेक्शन खोजें ("
+      "value": "सेटिंग और एडमिन पेज खोजें ("
     },
     {
       "type": 1,
@@ -97565,7 +97571,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "बदलाव के बाद भी अभी चल रहा प्रोग्राम अंत तक चलता है।"
+      "value": "अभी चल रहा प्रोग्राम अंत तक चलता है, जब तक कि सेव करते समय उसे बदला न जाए।"
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -98052,6 +98058,94 @@
       "value": "नया चैनल"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "इसे पूरा होने दें"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "अभी इस चैनल का कोई दर्शक नहीं है।"
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "प्रोग्राम “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक चलेगा। नया शेड्यूल शुरू होने से पहले इसे पूरा होने दें, या इसे अभी बदलें।"
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "इसे अभी बदलें"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "अभी चल रहा प्रोग्राम बदलें?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "इसे अभी बदलने पर "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " मौजूदा दर्शक के लिए प्लेबैक रुक जाएगा। वे चैनल फिर से खोल सकते हैं।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "इसे अभी बदलने पर सभी "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " मौजूदा दर्शकों के लिए प्लेबैक रुक जाएगा। वे चैनल फिर से खोल सकते हैं।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -98178,6 +98272,12 @@
       "value": "सोर्स चुनें, नियमों से फ़िल्टर करें और प्लेबैक का क्रम चुनें। प्रीव्यू तुरंत अपडेट होता है।"
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "यह चैनल जिन लाइब्रेरियों से चलता था, वे मिटा दी गई हैं। चुनें कि अब यह किन लाइब्रेरियों से चले।"
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -98188,6 +98288,12 @@
     {
       "type": 0,
       "value": "नियम"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "यह चैनल जिन लाइब्रेरियों से चलता था, उनमें से एक मिटा दी गई है। यह बाकी लाइब्रेरियों से चलता रहेगा।"
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -98882,6 +98988,12 @@
     {
       "type": 0,
       "value": "गाइड की सही न्यूनतम अवधि डालें।"
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "अभी सेव नहीं किया जा सकता: कोई लाइब्रेरी चुनें।"
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -110252,6 +110364,12 @@
     {
       "type": 0,
       "value": "सबसे पहले रुकेगा"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "अभी चल रहा प्रोग्राम बदला नहीं गया। यह अंत तक चलेगा।"
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -163092,6 +163210,46 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " अनुपलब्ध लाइब्रेरी"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " अनुपलब्ध लाइब्रेरी"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "मिटाई गई या छिपी हुई"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -171457,7 +171615,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "किसी कैटेगरी, सुविधा या सेटिंग का नाम आज़माएँ।"
+      "value": "किसी सेटिंग का नाम आज़माएँ या बताएँ कि क्या बदलना है।"
     }
   ],
   "web.settings.interface.addLink": [

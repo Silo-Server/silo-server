@@ -48464,7 +48464,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Adminisztrációs szakaszok keresése és megnyitása."
+      "value": "Egy beállítás vagy oldal megnyitásához írjon be egy nevet vagy egy kérdést."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48502,25 +48502,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Nincs egyező adminisztrációs szakasz"
+      "value": "Nincs egyező beállítás vagy oldal"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Saját beállítások"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Adminisztrációs szakaszok"
+      "value": "Beállítások és adminisztrációs oldalak"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Adminisztrációs szakaszok keresése"
+      "value": "Beállítások és adminisztrációs oldalak keresése"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Adminisztrációs szakaszok keresése…"
+      "value": "Keresés a beállításokban, vagy írjon be egy kérdést…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48558,7 +48564,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Adminisztrációs szakaszok keresése"
+      "value": "Beállítások és adminisztrációs oldalak keresése"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -92123,13 +92129,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Keresés az adminisztrációs szakaszokban"
+      "value": "Beállítások és adminisztrációs oldalak keresése"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Keresés az adminisztrációs szakaszokban ("
+      "value": "Beállítások és adminisztrációs oldalak keresése ("
     },
     {
       "type": 1,
@@ -97737,7 +97743,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Módosítás után is végig lejátszódik, ami éppen műsoron van."
+      "value": "Ami éppen műsoron van, az végig lejátszódik, hacsak mentéskor le nem cseréli."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -98224,6 +98230,94 @@
       "value": "Új csatorna"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Lejátszás a végéig"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Jelenleg senki sem nézi ezt a csatornát."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "Műsoron: „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”, vége: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Hagyja, hogy befejeződjön az új ütemezés indulása előtt, vagy cserélje le most."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Azonnali csere"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Lecseréli a most futó műsort?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Az azonnali csere "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " jelenlegi néző számára leállítja a lejátszást. Újra megnyithatja a csatornát."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Az azonnali csere mind a(z) "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " jelenlegi néző számára leállítja a lejátszást. Újra megnyithatják a csatornát."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -98350,6 +98444,12 @@
       "value": "Válasszon forrásokat, szűrjön szabályokkal, és adja meg a lejátszási sorrendet. Az előnézet azonnal frissül."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Azokat a könyvtárakat, amelyekből ez a csatorna játszik, törölték. Válassza ki, mely könyvtárakból játsszon mostantól."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -98360,6 +98460,12 @@
     {
       "type": 0,
       "value": "Szabályok"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Törölték az egyik könyvtárat, amelyből ez a csatorna játszott. A többiből továbbra is játszik."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -99058,6 +99164,12 @@
     {
       "type": 0,
       "value": "Adjon meg érvényes minimális műsorújság-időtartamot."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Még nem menthető: válasszon könyvtárat."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -110318,6 +110430,12 @@
     {
       "type": 0,
       "value": "Elsőként állna le"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "A most futó műsort a rendszer nem cserélte le. Végig lejátszódik."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -163416,6 +163534,46 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nem elérhető könyvtár"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nem elérhető könyvtár"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Törölve vagy elrejtve"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -171813,7 +171971,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Próbáljon kategória-, funkció- vagy beállításnevet."
+      "value": "Próbálkozzon egy beállítás nevével, vagy írja le, mit szeretne módosítani."
     }
   ],
   "web.settings.interface.addLink": [

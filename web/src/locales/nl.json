@@ -48368,7 +48368,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Beheersecties zoeken en openen."
+      "value": "Typ een naam of vraag om een instelling of pagina te openen."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48406,25 +48406,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Geen beheersecties gevonden"
+      "value": "Geen instellingen of pagina’s gevonden"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Je instellingen"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Beheersecties"
+      "value": "Instellingen en beheerpagina’s"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Beheersecties zoeken"
+      "value": "Instellingen en beheerpagina’s zoeken"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Beheersecties zoeken…"
+      "value": "Instellingen zoeken of een vraag typen…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48462,7 +48468,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Beheersecties zoeken"
+      "value": "Instellingen en beheerpagina’s zoeken"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -91939,13 +91945,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Beheersecties zoeken"
+      "value": "Instellingen en beheerpagina’s zoeken"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Beheersecties zoeken ("
+      "value": "Instellingen en beheerpagina’s zoeken ("
     },
     {
       "type": 1,
@@ -97573,7 +97579,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Wat nu wordt uitgezonden, speelt na een wijziging nog tot het einde door."
+      "value": "Wat nu wordt uitgezonden, speelt tot het einde door, tenzij je het vervangt wanneer je opslaat."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -98052,6 +98058,94 @@
       "value": "Nieuw kanaal"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Laten uitspelen"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Er kijkt nu niemand naar dit kanaal."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” loopt tot "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Laat het uitspelen voordat de nieuwe planning begint, of vervang het nu."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Nu vervangen"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Het programma dat nu wordt uitgezonden vervangen?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Als je het nu vervangt, stopt het afspelen voor "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " huidige kijker. De kijker kan het kanaal opnieuw openen."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Als je het nu vervangt, stopt het afspelen voor alle "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " huidige kijkers. Ze kunnen het kanaal opnieuw openen."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -98178,6 +98272,12 @@
       "value": "Kies bronnen, filter met regels en kies een afspeelvolgorde. Het voorbeeld wordt direct bijgewerkt."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "De bibliotheken waaruit dit kanaal afspeelt, zijn verwijderd. Kies uit welke bibliotheken het nu moet afspelen."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -98188,6 +98288,12 @@
     {
       "type": 0,
       "value": "Regels"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Een bibliotheek waaruit dit kanaal afspeelde, is verwijderd. Het blijft afspelen uit de andere."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -98886,6 +98992,12 @@
     {
       "type": 0,
       "value": "Voer een geldige minimale gidsduur in."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Kan nog niet opslaan: kies een bibliotheek."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -110134,6 +110246,12 @@
     {
       "type": 0,
       "value": "Zou als eerste stoppen"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Het programma dat nu wordt uitgezonden, is niet vervangen. Het speelt tot het einde door."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -162986,6 +163104,46 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " niet-beschikbare bibliotheek"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " niet-beschikbare bibliotheken"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Verwijderd of verborgen"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -171327,7 +171485,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Probeer een categorie, functie of naam van een instelling."
+      "value": "Probeer de naam van een instelling of beschrijf wat je wilt wijzigen."
     }
   ],
   "web.settings.interface.addLink": [

@@ -53446,7 +53446,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "חיפוש ופתיחה של אזורי ניהול."
+      "value": "יש להקליד שם או שאלה כדי לפתוח הגדרה או דף."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -53492,25 +53492,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "אין אזורי ניהול תואמים"
+      "value": "אין הגדרות או דפים תואמים"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "ההגדרות שלך"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "אזורי ניהול"
+      "value": "הגדרות ודפי ניהול"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "חיפוש אזורי ניהול"
+      "value": "חיפוש הגדרות ודפי ניהול"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "חיפוש אזורי ניהול…"
+      "value": "חיפוש הגדרות או הקלדת שאלה…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -53556,7 +53562,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "חיפוש אזורי ניהול"
+      "value": "חיפוש הגדרות ודפי ניהול"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -99459,13 +99465,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "חיפוש באזורי הניהול"
+      "value": "חיפוש הגדרות ודפי ניהול"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "חיפוש באזורי הניהול ("
+      "value": "חיפוש הגדרות ודפי ניהול ("
     },
     {
       "type": 1,
@@ -105640,7 +105646,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "מה שמשודר עכשיו ימשיך עד הסוף גם אחרי שינוי."
+      "value": "התוכנית שמשודרת עכשיו תמשיך עד הסוף, אלא אם מחליפים אותה בזמן השמירה."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -106139,6 +106145,110 @@
       "value": "ערוץ חדש"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "המשך עד הסוף"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "אין כרגע צופים בערוץ הזה."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "התוכנית ”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” משודרת עד "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". אפשר לתת לה להסתיים לפני שלוח הזמנים החדש יתחיל, או להחליף אותה עכשיו."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "החלפה עכשיו"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "להחליף את התוכנית שמשודרת עכשיו?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "החלפה עכשיו תעצור את ההפעלה אצל "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " צופה נוכחי. אפשר לפתוח את הערוץ שוב."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "החלפה עכשיו תעצור את ההפעלה אצל כל "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " הצופים הנוכחיים. אפשר לפתוח את הערוץ שוב."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "החלפה עכשיו תעצור את ההפעלה אצל כל "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " הצופים הנוכחיים. אפשר לפתוח את הערוץ שוב."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -106265,6 +106375,12 @@
       "value": "יש לבחור מקורות, לסנן בעזרת כללים ולבחור סדר הפעלה. התצוגה המקדימה מתעדכנת בזמן אמת."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "הספריות שמהן הערוץ הזה שידר נמחקו. יש לבחור מאילו ספריות הוא ישדר מעכשיו."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -106275,6 +106391,12 @@
     {
       "type": 0,
       "value": "כללים"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "אחת הספריות שמהן הערוץ הזה שידר נמחקה. הוא ממשיך לשדר מהספריות האחרות."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -107089,6 +107211,12 @@
     {
       "type": 0,
       "value": "יש להזין משך מינימלי תקין במדריך השידורים."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "עדיין אי אפשר לשמור: יש לבחור ספרייה."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -120119,6 +120247,12 @@
     {
       "type": 0,
       "value": "ייעצר ראשון"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "התוכנית שמשודרת עכשיו לא הוחלפה. היא תמשיך עד הסוף."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -177022,6 +177156,54 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ספרייה אחת לא זמינה"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ספריות לא זמינות"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ספריות לא זמינות"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "ספריות שנמחקו או שהוסתרו"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -185765,7 +185947,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "אפשר לנסות שם של קטגוריה, תכונה או הגדרה."
+      "value": "אפשר לנסות שם של הגדרה או לתאר את השינוי הרצוי."
     }
   ],
   "web.settings.interface.addLink": [

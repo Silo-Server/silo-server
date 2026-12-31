@@ -59720,7 +59720,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Vyhledávejte a otevírejte sekce správy."
+      "value": "Zadejte název nebo otázku a otevřete nastavení nebo stránku."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -59780,25 +59780,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Žádné odpovídající sekce správy"
+      "value": "Žádná odpovídající nastavení ani stránky"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Vaše nastavení"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Sekce správy"
+      "value": "Nastavení a stránky správy"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Hledat v sekcích správy"
+      "value": "Hledat v nastavení a na stránkách správy"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Hledat v sekcích správy…"
+      "value": "Prohledejte nastavení nebo zadejte otázku…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -59858,7 +59864,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Hledat v sekcích správy"
+      "value": "Hledat v nastavení a na stránkách správy"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -108521,13 +108527,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Hledat v sekcích správy"
+      "value": "Hledat v nastavení a na stránkách správy"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Hledat v sekcích správy ("
+      "value": "Hledat v nastavení a na stránkách správy ("
     },
     {
       "type": 1,
@@ -115295,7 +115301,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Co právě běží, se po změně dohraje do konce."
+      "value": "Co právě běží, se dohraje do konce, pokud to při uložení nenahradíte."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -115806,6 +115812,126 @@
       "value": "Nový kanál"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Nechat dohrát"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Tento kanál teď nikdo nesleduje."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "Pořad „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ běží do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Nechte ho dohrát, než začne nový plán vysílání, nebo ho nahraďte hned."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Nahradit hned"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Nahradit pořad, který právě běží?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pokud ho nahradíte hned, přehrávání se zastaví "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " aktuálnímu divákovi. Kanál může znovu otevřít."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pokud ho nahradíte hned, přehrávání se zastaví všem "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " aktuálním divákům. Kanál mohou znovu otevřít."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pokud ho nahradíte hned, přehrávání se zastaví všem "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " aktuálním divákům. Kanál mohou znovu otevřít."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pokud ho nahradíte hned, přehrávání se zastaví všem "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " aktuálním divákům. Kanál mohou znovu otevřít."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -115932,6 +116058,12 @@
       "value": "Vyberte zdroje, zužte je pravidly a zvolte pořadí přehrávání. Náhled se aktualizuje průběžně."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Knihovny, ze kterých tento kanál přehrává, byly smazány. Vyberte, ze kterých knihoven má přehrávat nyní."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -115942,6 +116074,12 @@
     {
       "type": 0,
       "value": "Pravidla"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Jedna z knihoven, ze kterých tento kanál přehrával, byla smazána. Kanál dál přehrává z ostatních."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -116844,6 +116982,12 @@
     {
       "type": 0,
       "value": "Zadejte platnou minimální délku v programovém průvodci."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Zatím nelze uložit: vyberte knihovnu."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -131256,6 +131400,12 @@
     {
       "type": 0,
       "value": "Zastaví se jako první"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Pořad, který právě běží, nebyl nahrazen. Dohraje se do konce."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -193556,6 +193706,70 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostupná knihovna"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostupné knihovny"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostupné knihovny"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostupných knihoven"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Smazáno nebo skryto"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -202947,7 +203161,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Zkuste název kategorie, funkce nebo nastavení."
+      "value": "Zkuste název nastavení nebo popište, co chcete změnit."
     }
   ],
   "web.settings.interface.addLink": [

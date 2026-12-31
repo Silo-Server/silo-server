@@ -43363,7 +43363,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "管理セクションを検索して開きます。"
+      "value": "名前や質問を入力して、設定やページを開きます。"
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -43390,25 +43390,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "一致する管理セクションはありません"
+      "value": "一致する設定やページはありません"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "自分の設定"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "管理セクション"
+      "value": "設定と管理ページ"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "管理セクションを検索"
+      "value": "設定と管理ページを検索"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "管理セクションを検索…"
+      "value": "設定を検索、または質問を入力…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -43435,7 +43441,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "管理セクションを検索"
+      "value": "設定と管理ページを検索"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -84657,13 +84663,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "管理セクションを検索"
+      "value": "設定と管理ページを検索"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "管理セクションを検索（"
+      "value": "設定と管理ページを検索（"
     },
     {
       "type": 1,
@@ -89677,7 +89683,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "変更後も、現在放送中の番組は最後まで再生されます。"
+      "value": "保存時に置き換えない限り、現在放送中の番組は最後まで再生されます。"
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -90140,6 +90146,78 @@
       "value": "新しいチャンネル"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "最後まで再生"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "現在このチャンネルを視聴している人はいません。"
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "」は"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "まで放送されます。新しいスケジュールの開始前に最後まで再生するか、今すぐ置き換えてください。"
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "今すぐ置き換え"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "現在放送中の番組を置き換えますか？"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "今すぐ置き換えると、現在の視聴者"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "人の再生が停止します。視聴者はチャンネルをもう一度開くことができます。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -90266,6 +90344,12 @@
       "value": "ソースを選び、ルールで絞り込み、再生順を選択します。プレビューはリアルタイムで更新されます。"
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "このチャンネルの再生元のライブラリは削除されました。今後の再生元にするライブラリを選択してください。"
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -90276,6 +90360,12 @@
     {
       "type": 0,
       "value": "ルール"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "このチャンネルの再生元のライブラリが削除されました。残りのライブラリから引き続き再生されます。"
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -90882,6 +90972,12 @@
     {
       "type": 0,
       "value": "有効な番組表の最短時間を入力してください。"
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "まだ保存できません：ライブラリを選択してください。"
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -100793,6 +100889,12 @@
     {
       "type": 0,
       "value": "最初に停止"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "現在放送中の番組は置き換えられませんでした。最後まで再生されます。"
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -149234,6 +149336,38 @@
       "value": "："
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "利用できないライブラリ"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "件"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "削除済みまたは非表示"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -157109,7 +157243,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "カテゴリ、機能、または設定の名前で検索してください。"
+      "value": "設定の名前を入力するか、変更したい内容を説明してください。"
     }
   ],
   "web.settings.interface.addLink": [

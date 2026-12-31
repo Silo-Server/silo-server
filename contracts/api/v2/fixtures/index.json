@@ -4739,6 +4739,26 @@
       "body_file": "admin_tv_channel_numbers.json"
     },
     {
+      "name": "admin_tv_channel_on_air",
+      "operation_id": "getAdminTVChannelOnAir",
+      "scenario": "What a scheduled channel has on now and how many are watching it, read before a rule is saved with replace_program_id.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/channels/ch-1/on-air",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVChannelOnAir",
+      "body_file": "admin_tv_channel_on_air.json"
+    },
+    {
       "name": "admin_tv_channel_read",
       "operation_id": "getAdminTVChannel",
       "scenario": "One channel with its schedule rule; the ETag header and the etag member are the same validator.",

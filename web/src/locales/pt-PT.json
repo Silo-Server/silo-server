@@ -54320,7 +54320,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Pesquisar e abrir secções de administração."
+      "value": "Escreva um nome ou uma pergunta para abrir uma definição ou uma página."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -54369,25 +54369,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Nenhuma secção de administração correspondente"
+      "value": "Nenhuma definição ou página correspondente"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "As suas definições"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Secções de administração"
+      "value": "Definições e páginas de administração"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Pesquisar secções de administração"
+      "value": "Pesquisar definições e páginas de administração"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Pesquisar secções de administração…"
+      "value": "Pesquise definições ou escreva uma pergunta…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -54436,7 +54442,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Pesquisar secções de administração"
+      "value": "Pesquisar definições e páginas de administração"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -100562,13 +100568,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Pesquisar secções de administração"
+      "value": "Pesquisar definições e páginas de administração"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Pesquisar secções de administração ("
+      "value": "Pesquisar definições e páginas de administração ("
     },
     {
       "type": 1,
@@ -106778,7 +106784,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "O que está a ser emitido continua até ao fim após uma alteração."
+      "value": "O programa que está no ar é reproduzido até ao fim, a menos que o substitua ao guardar."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -107277,6 +107283,110 @@
       "value": "Novo canal"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Deixar terminar"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Ninguém está a ver este canal neste momento."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "O programa «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» está no ar até "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Deixe-o terminar antes de o novo agendamento começar ou substitua-o agora."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Substituir agora"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Substituir o programa que está no ar?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se o substituir agora, a reprodução vai parar para "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pessoa que está a ver. Essa pessoa pode voltar a abrir o canal."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se o substituir agora, a reprodução vai parar para todas as "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " de pessoas que estão a ver. Podem voltar a abrir o canal."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se o substituir agora, a reprodução vai parar para todas as "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pessoas que estão a ver. Podem voltar a abrir o canal."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -107403,6 +107513,12 @@
       "value": "Escolha as origens, filtre com regras e escolha uma ordem de reprodução. A pré-visualização é atualizada em tempo real."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "As bibliotecas de onde este canal reproduz conteúdo foram eliminadas. Escolha de que bibliotecas deve reproduzir a partir de agora."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -107413,6 +107529,12 @@
     {
       "type": 0,
       "value": "Regras"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Uma biblioteca de onde este canal reproduzia conteúdo foi eliminada. O canal continua a reproduzir das restantes."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -108199,6 +108321,12 @@
     {
       "type": 0,
       "value": "Introduza uma duração mínima válida para o guia."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Ainda não é possível guardar: escolha uma biblioteca."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -121046,6 +121174,12 @@
     {
       "type": 0,
       "value": "Pararia primeiro"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "O programa que está no ar não foi substituído. Vai ser reproduzido até ao fim."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -178624,6 +178758,58 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " biblioteca indisponível"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " de bibliotecas indisponíveis"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " bibliotecas indisponíveis"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Eliminadas ou ocultas"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -187497,7 +187683,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Experimente o nome de uma categoria, funcionalidade ou definição."
+      "value": "Experimente o nome de uma definição ou descreva o que pretende alterar."
     }
   ],
   "web.settings.interface.addLink": [

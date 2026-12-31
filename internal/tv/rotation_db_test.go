@@ -234,7 +234,7 @@ func TestVersionChoiceKeepsThePlaceDB(t *testing.T) {
 			gone := *slots[3].FileID
 			f.exec(t, `UPDATE media_files SET missing_since = now() WHERE id = $1`, gone)
 			f.exec(t, `UPDATE tv_virtual_rules SET selector = $2 WHERE channel_id = $1`, channelID, selector(VersionsAny))
-			if _, err := f.materializer.materialize(ctx, channelID, func() time.Time { return fifth.Add(-time.Second) }); err != nil {
+			if _, err := f.materializer.materialize(ctx, channelID, OnAirReplacement{}, func() time.Time { return fifth.Add(-time.Second) }); err != nil {
 				t.Fatal(err)
 			}
 			for _, slot := range f.channelSlots(t, channelID) {

@@ -48656,7 +48656,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Hae ja avaa ylläpito-osioita."
+      "value": "Avaa asetus tai sivu kirjoittamalla nimi tai kysymys."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48694,25 +48694,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Ei vastaavia ylläpito-osioita"
+      "value": "Ei vastaavia asetuksia tai sivuja"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Omat asetuksesi"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Ylläpito-osiot"
+      "value": "Asetukset ja ylläpitosivut"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Hae ylläpito-osioita"
+      "value": "Hae asetuksia ja ylläpitosivuja"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Hae ylläpito-osioita…"
+      "value": "Hae asetuksia tai kirjoita kysymys…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48750,7 +48756,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Hae ylläpito-osioita"
+      "value": "Hae asetuksia ja ylläpitosivuja"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -92411,13 +92417,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Hae ylläpidon osioista"
+      "value": "Hae asetuksia ja ylläpitosivuja"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Hae ylläpidon osioista ("
+      "value": "Hae asetuksia ja ylläpitosivuja ("
     },
     {
       "type": 1,
@@ -97997,7 +98003,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Nyt menossa oleva ohjelma toistetaan loppuun muutoksen jälkeenkin."
+      "value": "Nyt menossa oleva ohjelma toistetaan loppuun, ellet korvaa sitä tallentaessasi."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -98484,6 +98490,94 @@
       "value": "Uusi kanava"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Anna ohjelman päättyä"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Kukaan ei katso tätä kanavaa juuri nyt."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” on menossa kello "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " asti. Anna sen päättyä ennen uuden aikataulun alkua tai korvaa se nyt."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Korvaa nyt"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Korvataanko nyt menossa oleva ohjelma?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jos korvaat ohjelman nyt, toisto keskeytyy "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nykyiseltä katsojalta. Katsoja voi avata kanavan uudelleen."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jos korvaat ohjelman nyt, toisto keskeytyy kaikilta "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nykyiseltä katsojalta. Katsojat voivat avata kanavan uudelleen."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -98610,6 +98704,12 @@
       "value": "Valitse lähteet, rajaa säännöillä ja valitse toistojärjestys. Esikatselu päivittyy reaaliajassa."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Kirjastot, joista tämä kanava toistaa sisältöä, on poistettu. Valitse, mistä kirjastoista kanava toistaa sisältöä nyt."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -98620,6 +98720,12 @@
     {
       "type": 0,
       "value": "Säännöt"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Yksi kirjastoista, joista tämä kanava toisti sisältöä, on poistettu. Kanava toistaa edelleen sisältöä muista kirjastoista."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -99322,6 +99428,12 @@
     {
       "type": 0,
       "value": "Anna kelvollinen ohjelmaoppaan vähimmäiskesto."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Tallentaminen ei vielä onnistu: valitse kirjasto."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -110722,6 +110834,12 @@
     {
       "type": 0,
       "value": "Pysähtyisi ensin"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Nyt menossa olevaa ohjelmaa ei korvattu. Se toistetaan loppuun."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -164320,6 +164438,46 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ei käytettävissä oleva kirjasto"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ei käytettävissä olevaa kirjastoa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Poistettu tai piilotettu"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -172777,7 +172935,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Kokeile luokan, ominaisuuden tai asetuksen nimeä."
+      "value": "Kokeile asetuksen nimeä tai kuvaile, mitä haluat muuttaa."
     }
   ],
   "web.settings.interface.addLink": [
