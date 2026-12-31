@@ -94,18 +94,20 @@ func InferGroupIdentity(filePath string, libraryType string, assignment RootAssi
 
 // startsWithReleaseGroup reports whether fileTitle is the folder's title behind
 // the group tag that scene file names start with (classicalhd-air.2023.1080p).
-// The word before the dash can also belong to the title, so a one-word title
-// needs the folder to name the same group: Man (2002)/Spider-Man.2002 is a
-// different movie. A season pack that a mixed library reads as a movie keeps its
+// The word before the dash can also belong to the title: Man (2002)/
+// Spider-Man.2002 is a different movie. So the folder has to name the same
+// group, or the title has several words and the file is in lower case, as those
+// scene names are. A season pack that a mixed library reads as a movie keeps its
 // warning.
 func startsWithReleaseGroup(fileTitle, folderTitle, folderName string) bool {
 	prefix, rest, found := strings.Cut(fileTitle, "-")
 	title := normalizeInferComparable(folderTitle)
 	if !found || prefix == "" || strings.Contains(prefix, " ") || normalizeInferComparable(rest) != title ||
-		seasonReleaseDirRe.MatchString(folderName) {
+		seasonDirectoryTokenRe.MatchString(folderName) {
 		return false
 	}
-	return strings.Contains(title, " ") || strings.EqualFold(folderName[strings.LastIndexByte(folderName, '-')+1:], prefix)
+	return strings.EqualFold(folderName[strings.LastIndexByte(folderName, '-')+1:], prefix) ||
+		(strings.Contains(title, " ") && strings.ToLower(fileTitle) == fileTitle)
 }
 
 // The evidence structs list their fields in the order PostgreSQL stores jsonb
