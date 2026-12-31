@@ -112,6 +112,33 @@ func TestVAAPIToneMapsHDROnVulkan(t *testing.T) {
 		t.Fatalf("Dolby Vision graph scales before the RPU is applied: %s", dolbyVision)
 	}
 
+	// VAAPI counts the rows a decoder crop hides in the surface size. Taken from
+	// there, Profile 8.1 comes out squashed when scaled and shows the rows when not.
+	// A setdar in front would give the encoded stream the wrong pixel shape.
+	visible := " " + tonemap.SourceParameters(tonemap.SourcePQ) + ",scale_vaapi="
+	for _, tt := range []struct {
+		name, resolution, subtitle string
+		softwareDecode             bool
+		want                       string
+	}{
+		{name: "scaled", resolution: "1080p", want: visible + "w=2580:h=1080:format=p010,"},
+		{name: "source size", want: visible + "w=3840:h=1608:format=p010,"},
+		{name: "scaled after a bitmap subtitle", resolution: "1080p", subtitle: "dvd_subtitle", want: " [0:V:0]" + tonemap.SourceParameters(tonemap.SourcePQ) + ",scale_vaapi=w=3840:h=1608:format=p010,"},
+		{name: "cropped by CPU decoding", resolution: "1080p", softwareDecode: true, want: tonemap.VAAPIDerivedUploadFilter + "," + tonemap.SourceParameters(tonemap.SourcePQ) + ",scale_vaapi=w=-2:h=1080:format=p010,"},
+	} {
+		cropped := strings.Join(buildFFmpegArgs(TranscodeOpts{
+			InputPath: "/media/hdr.mkv", OutputDir: t.TempDir(), TargetCodecVideo: "h264", TargetCodecAudio: "aac",
+			TargetResolution: tt.resolution, HWAccel: transcodeHWVAAPI, SoftwareVideoDecode: tt.softwareDecode,
+			SourceVideoBitDepth: 10, SourceVideoWidth: 3840, SourceVideoHeight: 1608,
+			ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware, ToneMapSourceKind: tonemap.SourcePQ,
+			ToneMapFilter: tonemap.HardwareFilterLibplacebo, ToneMapRecipeVersion: TransformationHDRToSDRToneMapRecipeVersionV3,
+			SubtitleBurnIn: tt.subtitle != "", SubtitleCodec: tt.subtitle, profile81RPU: true,
+		}), " ")
+		if !strings.Contains(cropped, tt.want) || !strings.Contains(cropped, "libplacebo=format=nv12:") || !strings.Contains(cropped, ":apply_dolbyvision=1") {
+			t.Fatalf("Profile 8.1 %s graph lacks %q ahead of the RPU: %s", tt.name, tt.want, cropped)
+		}
+	}
+
 	sdr := argsFor(tonemap.SourceSDRBT2020, false, "")
 	if strings.Contains(sdr, "vulkan") || strings.Contains(sdr, tonemap.HardwareFilterLibplacebo) || !strings.Contains(sdr, "-filter_hw_device hw") {
 		t.Fatalf("SDR base layer graph reaches Vulkan: %s", sdr)
