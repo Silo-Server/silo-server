@@ -265,3 +265,9 @@
 ./internal/tv TestTVAccessUpgradeCopiesPendingGrantDB
 ./internal/tv TestUnratedLiveChannelsAreCountedDB
 ./internal/tv TestWhoReachesASourceOrACollectionDB
+
+# Which versions a scheduled channel plays: judged per movie and episode, and a
+# channel that changes them keeps its place.
+./internal/tv TestVersionChoiceDB
+./internal/tv TestVersionChoiceKeepsThePlaceDB
+./internal/tv TestVersionChoiceLeavesTheNewGuideAloneDB

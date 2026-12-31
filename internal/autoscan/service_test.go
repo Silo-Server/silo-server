@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -561,4 +562,178 @@ func TestPollOnceDoesNotConfirmOnEnqueueFailure(t *testing.T) {
 	if event.ChangesReturned != 1 || event.ChangesResolved != 1 || event.TargetsClaimed != 1 {
 		t.Fatalf("event counts = %+v", event)
 	}
+}
+
+// endedContextStore fails writes made with an ended context, as the database
+// does. It can cancel the poll while its event is created or once its marker is
+// stored.
+type endedContextStore struct {
+	fakeStore
+	duringCreate  context.CancelFunc
+	advanceBlocks bool // AdvanceMarker waits until the poll's context ends
+	afterAdvance  context.CancelFunc
+}
+
+func (f *endedContextStore) CreateEvent(ctx context.Context, event EventCreate) (int64, error) {
+	if f.duringCreate != nil {
+		f.duringCreate()
+	}
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	return f.fakeStore.CreateEvent(ctx, event)
+}
+
+func (f *endedContextStore) AdvanceMarker(ctx context.Context, adv MarkerAdvance) (bool, error) {
+	if f.advanceBlocks {
+		<-ctx.Done()
+		return false, ctx.Err()
+	}
+	ok, err := f.fakeStore.AdvanceMarker(ctx, adv)
+	if f.afterAdvance != nil {
+		f.afterAdvance()
+	}
+	return ok, err
+}
+
+func (f *endedContextStore) RecordError(ctx context.Context, failure PollFailure) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	return f.fakeStore.RecordError(ctx, failure)
+}
+
+func (f *endedContextStore) FinishEvent(ctx context.Context, event EventFinish) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return f.fakeStore.FinishEvent(ctx, event)
+}
+
+// blockingQueuer holds an enqueue open until the poll's context ends.
+type blockingQueuer struct{ recordingQueuer }
+
+func (*blockingQueuer) EnqueueAutoscanScans(ctx context.Context, _ []scantrigger.Target, _ int64) ([]scantrigger.EnqueueOutcome, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// endedContextProvider has the poll's context end while the provider call is
+// open.
+type endedContextProvider struct {
+	end   func()
+	calls int
+}
+
+func (p *endedContextProvider) PollChanges(ctx context.Context, _, _, _ string, _ ResolvedConnection, _ map[string]string) ([]Change, string, error) {
+	p.calls++
+	p.end()
+	<-ctx.Done()
+	return nil, "", ctx.Err()
+}
+
+// An event left running makes every later poll of its source skip, so a poll
+// whose context ends must still store its outcome.
+func TestPollStoresOutcomeAfterContextEnds(t *testing.T) {
+	marker := "m1"
+	newStore := func() *endedContextStore {
+		return &endedContextStore{fakeStore: fakeStore{
+			settings: Settings{Enabled: true},
+			sources:  []Source{{ID: "s1", PluginID: "p", CapabilityID: "c", Enabled: true, Marker: &marker}},
+		}}
+	}
+
+	t.Run("canceled during the provider call", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		store := newStore()
+		svc := NewService(store, &endedContextProvider{end: cancel}, passthroughConnRes{}, fakeResolver{}, &recordingQueuer{}, allowSuppressor{}, nil)
+		if err := svc.PollNow(ctx); err != nil {
+			t.Fatalf("PollNow: %v", err)
+		}
+		if len(store.events) != 1 || store.events[0].Status != EventStatusError || store.events[0].MarkerAfter != marker {
+			t.Fatalf("finished events = %+v, want one error event holding marker %q", store.events, marker)
+		}
+		if len(store.failures) != 0 {
+			t.Fatalf("source errors = %+v, want none so the next cycle polls again", store.failures)
+		}
+		if len(store.advances) != 0 {
+			t.Fatalf("marker advances = %+v, want none", store.advances)
+		}
+	})
+
+	t.Run("deadline passed during the provider call", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			store := newStore()
+			svc := NewService(store, &endedContextProvider{end: func() {}}, passthroughConnRes{}, fakeResolver{}, &recordingQueuer{}, allowSuppressor{}, nil)
+			if err := svc.PollNow(ctx); err != nil {
+				t.Fatalf("PollNow: %v", err)
+			}
+			if len(store.events) != 1 || store.events[0].Status != EventStatusError {
+				t.Fatalf("finished events = %+v, want one error event", store.events)
+			}
+			if store.recorded["s1"] != pollTimedOutMessage {
+				t.Fatalf("source error = %q, want %q", store.recorded["s1"], pollTimedOutMessage)
+			}
+		})
+	})
+
+	for name, tc := range map[string]struct {
+		queue         Queuer
+		advanceBlocks bool
+	}{
+		"deadline passed while scans are queued":     {queue: &blockingQueuer{}},
+		"deadline passed while the marker is stored": {queue: &recordingQueuer{}, advanceBlocks: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+				defer cancel()
+				store := newStore()
+				store.advanceBlocks = tc.advanceBlocks
+				prov := &fakeProvider{paths: map[string][]string{"c": {"/mnt/media/Show/S01/E01.mkv"}}, nextMarker: "m2"}
+				svc := NewService(store, prov, passthroughConnRes{}, fakeResolver{}, tc.queue, allowSuppressor{}, nil)
+				if err := svc.PollNow(ctx); err != nil {
+					t.Fatalf("PollNow: %v", err)
+				}
+				if len(store.events) != 1 || store.events[0].Status != EventStatusError || store.events[0].MarkerAfter != marker {
+					t.Fatalf("finished events = %+v, want one error event holding marker %q", store.events, marker)
+				}
+				if store.recorded["s1"] == "" {
+					t.Fatal("the source has no recorded error, so it stays first in line")
+				}
+			})
+		})
+	}
+
+	t.Run("canceled while the event is created", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		store := newStore()
+		store.duringCreate = cancel
+		prov := &endedContextProvider{end: cancel}
+		svc := NewService(store, prov, passthroughConnRes{}, fakeResolver{}, &recordingQueuer{}, allowSuppressor{}, nil)
+		if err := svc.PollNow(ctx); err != nil {
+			t.Fatalf("PollNow: %v", err)
+		}
+		if prov.calls != 0 || len(store.failures) != 0 {
+			t.Fatalf("provider calls = %d, source errors = %+v, want neither", prov.calls, store.failures)
+		}
+	})
+
+	t.Run("canceled after the marker advanced", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		store := newStore()
+		store.afterAdvance = cancel
+		svc := NewService(store, &fakeProvider{nextMarker: "m2"}, passthroughConnRes{}, fakeResolver{}, &recordingQueuer{}, allowSuppressor{}, nil)
+		if err := svc.PollNow(ctx); err != nil {
+			t.Fatalf("PollNow: %v", err)
+		}
+		if len(store.events) != 1 || store.events[0].Status != EventStatusSuccess || store.events[0].MarkerAfter != "m2" {
+			t.Fatalf("finished events = %+v, want one success event at marker m2", store.events)
+		}
+	})
 }

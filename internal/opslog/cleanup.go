@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/database/pglock"
+	"github.com/Silo-Server/silo-server/internal/partman"
 )
 
 const (
@@ -64,6 +65,7 @@ type PartitionManager interface {
 	EnsureFuturePartitions(ctx context.Context) error
 	DropExpiredPartitions(ctx context.Context, cutoff time.Time) ([]string, error)
 	DeleteExpiredRowsFromDefault(ctx context.Context, cutoff time.Time) (int64, error)
+	ReplaceIndexes(ctx context.Context, indexes []partman.IndexReplacement) error
 }
 
 type RetentionLimit struct {

@@ -98,6 +98,13 @@ func (l *LiveStreams) Streams(ctx context.Context) ([]livetv.IngestStatus, []liv
 			if session.IngestID == "" && session.State == livetv.SessionStarting {
 				session.IngestID = byChannel[session.ChannelID]
 			}
+			// The record's report is as old as its last refresh. A stream that
+			// another server runs has only that.
+			if hub != nil {
+				if report, known := hub.SessionReport(session.ID); known {
+					session.Playback = &report
+				}
+			}
 			viewers = append(viewers, session)
 			counts[session.IngestID]++
 		}

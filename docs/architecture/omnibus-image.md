@@ -37,7 +37,9 @@ at the same time:
    without a tag. It passes the date as `DEPS_DATE`, so the first build of each day
    reinstalls the packages and picks up Debian security updates.
 3. `publish` waits for CI on the same commit, then tags the image `<full SHA>`,
-   `build-N` and `latest`.
+   `build-N` and `dev`, plus `latest` until the first release. A published
+   release adds its version tags and moves `latest`; see
+   [release versioning](../release-versioning.md#container-tags).
 
 A push never cancels a running build. When several commits land during one, the
 next run builds only the newest.

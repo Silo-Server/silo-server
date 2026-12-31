@@ -8,7 +8,7 @@ import (
 )
 
 func TestRequestSchemeTrustBoundary(t *testing.T) {
-	cidrs, err := ParseCIDRs("127.0.0.0/8,::1/128")
+	cidrs, err := ParseCIDRs("127.0.0.0/8,fe80::/10,::1/128")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -21,6 +21,7 @@ func TestRequestSchemeTrustBoundary(t *testing.T) {
 		upgrade    bool
 	}{
 		{"trusted", "127.0.0.1:80", []string{"https"}, false, "https", false},
+		{"trusted link-local with zone", "[fe80::1%eth0]:80", []string{"https"}, false, "https", false},
 		{"untrusted", "192.0.2.1:80", []string{"https"}, false, "http", false},
 		{"invalid peer", "invalid", []string{"https"}, false, "http", false},
 		{"direct tls", "192.0.2.1:80", nil, true, "https", false},

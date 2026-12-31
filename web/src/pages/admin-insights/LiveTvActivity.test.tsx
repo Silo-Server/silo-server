@@ -171,3 +171,69 @@ it("draws the channel's monogram when it has no logo, and leaves out a program t
   expect(within(card).getByText("NO")).toBeTruthy();
   expect(within(card).queryByText("No guide data")).toBeNull();
 });
+
+it("shows a stream given as it came by the viewer's own playback, with how it started", () => {
+  const base = ingest.playback!;
+  state.viewers = [
+    viewer({
+      delivery: "direct",
+      startup_ms: 920,
+      start_buffer_ms: 7300,
+      stall_count: 2,
+      stalled_ms: 1500,
+      playback: {
+        ...base,
+        method: "copy",
+        source: {
+          ...base.source,
+          video_codec: "hevc",
+          interlaced: false,
+          bit_depth: 10,
+          dynamic_range: "hlg",
+        },
+        video: { ...base.video, action: "copy", codec: "hevc" },
+        audio: { action: "copy", codec: "ac3", channels: 6 },
+        reasons: [],
+        health: { epochs: 0, redials: 0, replans: 0, segments: 0 },
+      },
+    }),
+  ];
+  render(ui());
+  const card = screen.getByTestId("live-tv-activity-card");
+  // The channel is converted for somebody else at the same time.
+  expect(within(card).getByLabelText("Playback method: Direct Play")).toBeTruthy();
+  expect(within(card).getByText("1080p HEVC")).toBeTruthy();
+  expect(within(card).getByText("8.0 Mbps")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
+  const panel = screen.getByRole("dialog");
+  const container = within(panel).getByRole("row", { name: /^Container/ });
+  expect(container.textContent).not.toContain("HLS");
+  expect(within(panel).getByRole("row", { name: /^Video/ }).textContent).toContain("HLG");
+  for (const [label, value] of [
+    ["Time to start", "0.9 s"],
+    ["Buffer at start", "7.3 s"],
+    ["Playback stalls", "2 times (1.5 s)"],
+  ] as const) {
+    expect(within(panel).getByText(label).nextElementSibling?.textContent).toBe(value);
+  }
+  expect(within(panel).queryByText("Stream setups")).toBeNull();
+});
+
+it("says HDR of the source alone when the picture was converted", () => {
+  const base = ingest.playback!;
+  state.viewers = [
+    viewer({
+      playback: {
+        ...base,
+        source: { ...base.source, video_codec: "hevc", bit_depth: 10, dynamic_range: "hdr10" },
+      },
+    }),
+  ];
+  render(ui());
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
+  const cells = within(screen.getByRole("dialog"))
+    .getByRole("row", { name: /^Video/ })
+    .querySelectorAll("td");
+  expect(cells[0]?.textContent).toContain("HDR10");
+  expect(cells[1]?.textContent).not.toContain("HDR10");
+});

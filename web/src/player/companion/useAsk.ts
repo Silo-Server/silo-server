@@ -22,8 +22,11 @@ const SETTLE_SECONDS = 1;
  * the playhead on screen by less than this, too, unless a seek back has not landed.
  */
 const SEEK_SECONDS = 2;
-/** While the server reads the file's subtitles the question is sent again, at most this often. */
-const MAX_POLLS = 10;
+/**
+ * While the server reads the file's subtitles the question is sent again, at most this often: about
+ * two minutes, as subtitles stored as pictures can take more than one.
+ */
+const MAX_POLLS = 40;
 /**
  * No poll is sent once the playhead is this far past the asked moment: the server takes a moment
  * no more than 30 s behind its last report.

@@ -1220,12 +1220,19 @@ func (s *PostgresUserStore) ListCompletedProgressSince(ctx context.Context, prof
 	return s.queryProgressRows(ctx, query, s.userID, profileID, nextSecond(since), nextSecond(until), limit)
 }
 
+// progressPageSecond is updated_at at the whole-second precision a progress
+// cursor carries. idx_uwp_profile_page_order indexes this expression; change
+// both together or every page sorts the whole profile. UTC is spelled out
+// because truncating a timestamptz depends on the session's time zone, which
+// an index expression cannot.
+const progressPageSecond = "date_trunc('second', updated_at AT TIME ZONE 'UTC')"
+
 // ListProgressPage pages by keyset. The column keeps microseconds but the
 // WatchProgress.UpdatedAt string the key is built from is whole seconds
 // (timeToString), so both the sort and the comparison run on
-// date_trunc('second', updated_at): the key then round-trips exactly and a
-// sub-second neighbor is never skipped or repeated. Ties within a second are
-// broken by media_item_id, which the primary key makes unique per profile.
+// progressPageSecond: the key then round-trips exactly and a sub-second
+// neighbor is never skipped or repeated. Ties within a second are broken by
+// media_item_id, which the primary key makes unique per profile.
 func (s *PostgresUserStore) ListProgressPage(ctx context.Context, profileID, status string, after *userstore.ProgressKey, limit int) ([]userstore.WatchProgress, error) {
 	args := []any{s.userID, profileID}
 	query := progressListSelect + progressStatusPredicate(status)
@@ -1236,12 +1243,12 @@ func (s *PostgresUserStore) ListProgressPage(ctx context.Context, profileID, sta
 		}
 		args = append(args, updatedAt, after.MediaItemID)
 		query += fmt.Sprintf(`
-		  AND (date_trunc('second', updated_at), media_item_id) < ($%d::timestamptz, $%d)`, len(args)-1, len(args))
+		  AND (%s, media_item_id) < ($%d::timestamptz AT TIME ZONE 'UTC', $%d)`, progressPageSecond, len(args)-1, len(args))
 	}
 	args = append(args, limit)
 	query += fmt.Sprintf(`
-		ORDER BY date_trunc('second', updated_at) DESC, media_item_id DESC
-		LIMIT $%d`, len(args))
+		ORDER BY %s DESC, media_item_id DESC
+		LIMIT $%d`, progressPageSecond, len(args))
 	return s.queryProgressRows(ctx, query, args...)
 }
 
@@ -2194,10 +2201,12 @@ func (s *PostgresUserStore) clearWatchedState(ctx context.Context, tx pgx.Tx, pr
 	return s.deleteClearedProgress(ctx, tx, profileID, mediaItemIDs)
 }
 
-// raiseHistoryCutoffs moves hidden_before to at, or past the newest play when
-// one is dated later, under the imported-history lock. A removal moves
-// removed_before with it. An unmark keeps the listing cutoff: a legacy NULL
-// becomes the old hidden_before it stood for, and a new row stores -infinity.
+// raiseHistoryCutoffs moves hidden_before to at, or past the newest play or
+// ebook position when one is dated later, under the imported-history lock. A
+// device whose clock runs ahead can date either one after at, and a removal
+// keeps the ebook position. A removal moves removed_before with it. An unmark
+// keeps the listing cutoff: a legacy NULL becomes the old hidden_before it
+// stood for, and a new row stores -infinity.
 // A removal returns each item's stored removed_before; an unmark returns nil.
 func (s *PostgresUserStore) raiseHistoryCutoffs(ctx context.Context, tx pgx.Tx, profileID string, mediaItemIDs []string, at time.Time, removal bool) (map[string]time.Time, error) {
 	if at.IsZero() {
@@ -2233,12 +2242,17 @@ func (s *PostgresUserStore) raiseHistoryCutoffs(ctx context.Context, tx pgx.Tx, 
 		watermark AS (
 			SELECT
 				t.media_item_id,
-				GREATEST($4::timestamptz, COALESCE(MAX(h.watched_at), $4::timestamptz)) AS hidden_before
+				GREATEST($4::timestamptz, COALESCE(MAX(h.watched_at), $4::timestamptz),
+					COALESCE(MAX(e.updated_at), $4::timestamptz)) AS hidden_before
 			FROM target t
 			LEFT JOIN user_watch_history h
 			  ON h.user_id = $1
 			 AND h.profile_id = $2
 			 AND h.media_item_id = t.media_item_id
+			LEFT JOIN ebook_reader_progress e
+			  ON e.user_id = $1
+			 AND e.profile_id = $2
+			 AND e.content_id = t.media_item_id
 			GROUP BY t.media_item_id
 		),
 		sessions AS MATERIALIZED (

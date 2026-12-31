@@ -21,12 +21,12 @@ import { notificationKeys } from "./keys";
 import { toast } from "sonner";
 import { t } from "@/i18n";
 
-export function useNotificationCapability() {
+export function useNotificationCapability(enabled = true) {
   const context = captureProfileRequestContext();
   return useQuery({
     queryKey: [...notificationKeys.capability(), notificationScope(context)],
     queryFn: () => notificationCapabilities(context ?? captureNotificationAuthority()),
-    enabled: context !== null,
+    enabled: enabled && context !== null,
     retry: false,
     staleTime: 5 * 60_000,
   });

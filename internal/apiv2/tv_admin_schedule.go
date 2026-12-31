@@ -104,6 +104,7 @@ type AdminTVScheduleRule struct {
 	Sources  AdminTVScheduleSourcesRead `json:"sources"`
 	Filter   AdminTVScheduleFilterRead  `json:"filter"`
 	Episodes *AdminTVScheduleEpisodes   `json:"episodes,omitempty" doc:"Which episodes play; absent, all"`
+	Versions string                     `json:"versions,omitempty" enum:"any,skip_4k_only,has_4k" doc:"Which movies and episodes play by the versions they have; absent, any"`
 	Rotation *AdminTVScheduleRotation   `json:"rotation,omitempty" doc:"How a shuffle takes turns. Absent from a rule that repeats one fixed order, as every rule stored before rotations does, and from one that is not shuffled"`
 	Selector AdminTVScheduleSelector    `json:"selector" doc:"Deprecated: the rule as it was written before sources and filter, for a rule stored that way; empty for any other. sources and filter say the same for every rule"`
 	Ordering string                     `json:"ordering" enum:"shuffle,shuffle_shows,oldest_first,newest_first,added,collection_order"`
@@ -116,18 +117,25 @@ type AdminTVScheduleRuleBody struct {
 	Sources  *AdminTVScheduleSources  `json:"sources,omitempty" doc:"Where the titles come from; omitted, the whole catalog"`
 	Filter   *AdminTVScheduleFilter   `json:"filter,omitempty" doc:"Which of them play; omitted, all"`
 	Episodes *AdminTVScheduleEpisodes `json:"episodes,omitempty" doc:"Which episodes of the series play; omitted, all"`
+	Versions string                   `json:"versions,omitempty" enum:"any,skip_4k_only,has_4k" doc:"Which movies and episodes play by the versions they have in the libraries kept, judged for each movie and each episode. any, the default: all. skip_4k_only: leave out those that exist only in 4K. has_4k: only those with a version in 4K. It chooses what is scheduled, not the version a viewer gets"`
 	Rotation *AdminTVScheduleRotation `json:"rotation,omitempty" doc:"Take turns: a new order each round, the parts of one story together, and each series going on from its last episode aired. Its members are for shuffle_shows; send an empty object with shuffle. Omitted, the shuffle repeats one fixed order. Refused with any other ordering"`
-	Selector *AdminTVScheduleSelector `json:"selector,omitempty" doc:"Deprecated: the earlier shape, still stored and played as it was. Refused together with sources or filter"`
+	Selector *AdminTVScheduleSelector `json:"selector,omitempty" doc:"Deprecated: the earlier shape, still stored and played as it was. Refused together with sources, filter, episodes, versions or rotation"`
 	Ordering string                   `json:"ordering" enum:"shuffle,shuffle_shows,oldest_first,newest_first,added,collection_order,aired" doc:"aired is the earlier name of oldest_first and is stored as it"`
 	Seed     *int64                   `json:"seed,omitempty" minimum:"0" maximum:"9007199254740991" doc:"Omitted, the rule keeps its seed; a channel's first rule gets a random one. A new seed reshuffles"`
 	AnchorAt *Instant                 `json:"anchor_at,omitempty" doc:"Omitted, the rule keeps its anchor; a channel's first rule is anchored at the time of the write"`
+}
+
+// AdminTVScheduleRulePutBody is a rule and what becomes of the program on air.
+type AdminTVScheduleRulePutBody struct {
+	AdminTVScheduleRuleBody
+	ReplaceProgramID ID `json:"replace_program_id,omitempty" doc:"The program on air, as getAdminTVChannelOnAir names it, to end now. The new rule's first program starts in its place, and the playback of everyone watching it is ended as by terminateAdminPlaybackSession; they can open the channel again. Omitted, the program on air plays to its end and the new rule follows it. So does one other than the program named: a request sent again, or answered after that program ended, ends nothing else"`
 }
 
 // AdminTVScheduleRuleResult is the channel after a rule write, and what the
 // write found that is not an error.
 type AdminTVScheduleRuleResult struct {
 	Channel  AdminTVChannel `json:"channel"`
-	Warnings []string       `json:"warnings" enum:"selector_matches_nothing,schedule_not_built,selector_truncated,schedule_capped" doc:"What the write found about the channel's timeline that is not an error; empty, never null. selector_matches_nothing: no file in the library matches the rule now, so the channel has nothing on air. schedule_not_built: the timeline was not rebuilt before the answer, because the rebuild failed, ran out of time, or the server was already rebuilding as many timelines as it does at once; a background run builds it once TV channels and the channel are turned on. selector_truncated: the rule matches more than 50,000 files, and the rest are left out. schedule_capped: the files are so short that the timeline stops 20,000 slots ahead, before the end of its 14-day window; later runs move it on"`
+	Warnings []string       `json:"warnings" enum:"selector_matches_nothing,schedule_not_built,selector_truncated,schedule_capped,on_air_kept" doc:"What the write found about the channel's timeline that is not an error; empty, never null. selector_matches_nothing: no file in the library matches the rule now, so the channel has nothing on air. schedule_not_built: the timeline was not rebuilt before the answer, because the rebuild failed, ran out of time, or the server was already rebuilding as many timelines as it does at once; a background run builds it once TV channels and the channel are turned on. selector_truncated: the rule matches more than 50,000 files, and the rest are left out. schedule_capped: the files are so short that the timeline stops 20,000 slots ahead, before the end of its 14-day window; later runs move it on. on_air_kept: replace_program_id was sent and the program on air stays until it ends, because the rule matches nothing to follow it, the timeline was not rebuilt, another program is on by now, or another administrator wrote the rule meanwhile; nobody's playback was ended"`
 }
 
 type AdminTVScheduleRuleInput struct {
@@ -135,7 +143,7 @@ type AdminTVScheduleRuleInput struct {
 	ChannelID   string `path:"channel_id" maxLength:"64" doc:"A channel id from the admin channel list"`
 	IfMatch     string `header:"If-Match"`
 	IfNoneMatch string `header:"If-None-Match"`
-	Body        AdminTVScheduleRuleBody
+	Body        AdminTVScheduleRulePutBody
 }
 type AdminTVScheduleRuleOutput struct {
 	ETag string `header:"ETag"`
@@ -156,6 +164,7 @@ func adminTVScheduleRuleOf(rule tv.Rule) *AdminTVScheduleRule {
 		out.Sources.Match = content.Sources.Match
 	}
 	out.Episodes = adminTVEpisodesOf(content.Episodes)
+	out.Versions = string(content.Versions)
 	if r := content.Rotation; r != nil {
 		out.Rotation = &AdminTVScheduleRotation{Balance: r.Balance, EpisodesPerTurn: r.EpisodesPerTurn, Start: r.Start}
 	}
@@ -212,13 +221,13 @@ func (b AdminTVScheduleRuleBody) edit(at string) (tv.RuleEdit, *Problem) {
 	if b.AnchorAt != nil {
 		edit.AnchorAt = &b.AnchorAt.Time
 	}
-	if b.Sources == nil && b.Filter == nil && b.Selector == nil && b.Episodes == nil && b.Rotation == nil {
+	if b.Sources == nil && b.Filter == nil && b.Selector == nil && b.Episodes == nil && b.Versions == "" && b.Rotation == nil {
 		// Neither shape: a rule of sources and a filter that names nothing,
 		// refused as one.
 		edit.Content = &tv.Content{}
 		return edit, nil
 	}
-	if b.Sources == nil && b.Filter == nil && b.Episodes == nil && b.Rotation == nil {
+	if b.Sources == nil && b.Filter == nil && b.Episodes == nil && b.Versions == "" && b.Rotation == nil {
 		edit.Selector = tv.Selector{Genres: b.Selector.Genres, SeriesID: string(b.Selector.SeriesID), LibraryCollectionID: string(b.Selector.LibraryCollectionID)}
 		var p *Problem
 		edit.Selector.LibraryIDs, p = adminTVLibraryNumbers(b.Selector.LibraryIDs, at+".selector.library_ids")
@@ -226,9 +235,9 @@ func (b AdminTVScheduleRuleBody) edit(at string) (tv.RuleEdit, *Problem) {
 	}
 	if b.Selector != nil {
 		return tv.RuleEdit{}, NewProblem(TypeValidationFailed, validationSummary).
-			WithErrors(ProblemError{Location: at + ".selector", Code: codeInvalid, Detail: "send sources, filter, episodes and rotation, or selector, not both"})
+			WithErrors(ProblemError{Location: at + ".selector", Code: codeInvalid, Detail: "send sources, filter, episodes, versions and rotation, or selector, not both"})
 	}
-	content := &tv.Content{Episodes: b.Episodes.choice()}
+	content := &tv.Content{Episodes: b.Episodes.choice(), Versions: tv.VersionChoice(b.Versions)}
 	if r := b.Rotation; r != nil {
 		content.Rotation = &tv.Rotation{Balance: r.Balance, EpisodesPerTurn: r.EpisodesPerTurn, Start: r.Start}
 	}
@@ -262,6 +271,9 @@ func (b AdminTVScheduleRuleBody) edit(at string) (tv.RuleEdit, *Problem) {
 
 // adminTVRuleNulls refuses a null where a rule body takes a value.
 func adminTVRuleNulls(raw []byte, at string) *Problem {
+	if p := rejectNullsAt(raw, at, nil); p != nil {
+		return p
+	}
 	var members map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &members) // the framework already judged the shape
 	for _, name := range []string{"selector", "sources", "filter", "episodes", "rotation"} {
@@ -288,7 +300,7 @@ type AdminTVChannelBulkInput struct {
 
 func registerAdminTVSchedule(reg *Registry) {
 	Register(reg, adminTVGuardedOperation(http.MethodPut, "/channels/{channel_id}/schedule-rule", "putAdminTVScheduleRule",
-		"Give a scheduled channel its schedule rule, replacing the one it has, and rebuild its timeline before the answer, within about 20 seconds. An enabled channel keeps programs that already started. Every later slot follows the new rule. A disabled channel starts a fresh timeline with the new rule. The channel plays the titles of its sources, or of the whole catalog when it names none, that its filter keeps. A rule that names no source, no library and no complete filter rule, or names a library, series or library collection that does not exist, is refused, as is a filter rule on a field that is different for each viewer. "+adminTVOrderingDoc+". A rule that matches no file is stored and reported in warnings, as is a rebuild left to a background run. A channel whose rule names a library collection synced from a list is rebuilt within about a minute of each sync; other changes to what a rule matches reach the channel with the hourly run. A channel deleted before its timeline was rebuilt answers 404. If-Match takes the channel's validator. Works while TV channels are turned off; previewAdminTVScheduleRule shows what a rule would schedule without storing it.", http.StatusNotFound),
+		"Give a scheduled channel its schedule rule, replacing the one it has, and rebuild its timeline before the answer, within about 20 seconds. An enabled channel keeps programs that already started, unless replace_program_id ends the one on air. Every later slot follows the new rule. A disabled channel starts a fresh timeline with the new rule. The channel plays the titles of its sources, or of the whole catalog when it names none, that its filter keeps. A rule that names no source, no library and no complete filter rule, or names a library, series or library collection that does not exist, is refused, as is a filter rule on a field that is different for each viewer. "+adminTVOrderingDoc+". A rule that matches no file is stored and reported in warnings, as is a rebuild left to a background run. A channel whose rule names a library collection synced from a list is rebuilt within about a minute of each sync; other changes to what a rule matches reach the channel with the hourly run. A channel deleted before its timeline was rebuilt answers 404. If-Match takes the channel's validator. Works while TV channels are turned off; previewAdminTVScheduleRule shows what a rule would schedule without storing it.", http.StatusNotFound),
 		func(ctx context.Context, in *AdminTVScheduleRuleInput) (*AdminTVScheduleRuleOutput, error) {
 			svc, p := reg.adminTV()
 			if p != nil {
@@ -304,6 +316,7 @@ func registerAdminTVSchedule(reg *Registry) {
 			if p != nil {
 				return nil, p
 			}
+			edit.ReplaceProgramID, edit.ActorID = string(in.Body.ReplaceProgramID), claimsFrom(ctx).UserID
 			type written struct {
 				channel  tv.AdminChannel
 				warnings []tv.ScheduleWarning
