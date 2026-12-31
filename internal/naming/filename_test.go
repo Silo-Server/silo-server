@@ -370,6 +370,21 @@ func TestResolvePathContext(t *testing.T) {
 			wantMovieFolderEvidence: false,
 		},
 		{
+			// Season 9 isn't in the pack, so 901 counts through the whole show.
+			name:                    "absolute episode number in a pack of several seasons",
+			path:                    "/tv/One Piece/One.Piece.S20-S21/One.Piece.901.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/One Piece",
+			wantTitle:               "One Piece",
+			wantSeason:              20,
+			wantEpisode:             901,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
 			// Specials/ is not evidence that the year belongs to the show.
 			name:                    "season named by its year holding a specials folder",
 			path:                    "/tv/MythBusters Season 2012/Specials/MythBusters.S00E30.mkv",
@@ -386,7 +401,7 @@ func TestResolvePathContext(t *testing.T) {
 		{
 			// The range in the folder name isn't the season of a compact number.
 			name:                    "compact episode number in a pack of several seasons",
-			path:                    "/tv/Undercover/Undercover.S01-S03.COMPLETE.720p-GRP/grp-undercover.201.720p.mkv",
+			path:                    "/tv/Undercover/Undercover.S01-03.COMPLETE.720p-GRP/grp-undercover.201.720p.mkv",
 			libraryRoots:            []string{"/tv"},
 			libraryType:             "series",
 			wantType:                "series",
