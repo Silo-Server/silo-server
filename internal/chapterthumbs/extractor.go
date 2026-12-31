@@ -22,6 +22,7 @@ type FrameExtractOptions struct {
 	HWDevice             string
 	ToneMap              bool
 	ToneMapSource        tonemap.SourceKind
+	Profile81RPU         bool // see mediasample.ToneMap
 	AllowSoftwareToneMap bool
 	// Width caps the output JPEG's display width, keeping aspect ratio and
 	// leaving narrower sources un-upscaled. Zero keeps the full display size.
@@ -87,6 +88,7 @@ func ExtractFrame(ctx context.Context, opts FrameExtractOptions) ([]byte, string
 		req.Images.ToneMap = &mediasample.ToneMap{
 			AllowSoftware: opts.AllowSoftwareToneMap,
 			Source:        opts.ToneMapSource,
+			Profile81RPU:  opts.Profile81RPU,
 		}
 	}
 	runner := mediasample.Runner{

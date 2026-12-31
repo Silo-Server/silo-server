@@ -536,11 +536,13 @@ func sheetsToneMap(file *models.MediaFile) *mediasample.ToneMap {
 	if !tonemap.NeedsToneMap(file) {
 		return nil
 	}
-	return &mediasample.ToneMap{AllowSoftware: true, Source: tonemap.SampledFrameSource(file)}
+	return &mediasample.ToneMap{AllowSoftware: true, Source: tonemap.SampledFrameSource(file), Profile81RPU: tonemap.FileHasProfile81RPU(file)}
 }
 
 // toneMapKey names the HDR conversion of sheets made with toneMap, as
-// media_file_trickplay.tone_map_source records it.
+// media_file_trickplay.tone_map_source records it. It leaves out whether the
+// Profile 8.1 RPU was applied, which depends on the node's filter, so sheets
+// made from the base layer stay rather than being made again.
 func toneMapKey(toneMap *mediasample.ToneMap) string {
 	switch {
 	case toneMap == nil:

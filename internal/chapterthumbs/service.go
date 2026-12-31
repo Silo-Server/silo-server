@@ -805,10 +805,11 @@ func (s *Service) extractFrameAtWidth(
 		toneMapSource = tonemap.SampledFrameSource(file)
 	}
 	allowSoftwareToneMap := toneMap && s.chapterThumbnailSoftwareToneMapEnabled(ctx)
+	profile81RPU := toneMap && tonemap.FileHasProfile81RPU(file)
 	bitDepth := primaryVideoBitDepth(file)
 	mode := s.chapterThumbnailExecutionMode(ctx)
 	if mode == chapterThumbnailExecutionLocal {
-		return s.extractFrameLocal(ctx, file.FilePath, seekSeconds, toneMap, toneMapSource, allowSoftwareToneMap, width, bitDepth)
+		return s.extractFrameLocal(ctx, file.FilePath, seekSeconds, toneMap, toneMapSource, profile81RPU, allowSoftwareToneMap, width, bitDepth)
 	}
 
 	node, release, nodeReason := s.reserveRemoteNode(ctx, file.FilePath, mode == chapterThumbnailExecutionPreferTranscode)
@@ -826,13 +827,13 @@ func (s *Service) extractFrameAtWidth(
 				"reason",
 				nodeReason,
 			)
-			return s.extractFrameLocal(ctx, file.FilePath, seekSeconds, toneMap, toneMapSource, allowSoftwareToneMap, width, bitDepth)
+			return s.extractFrameLocal(ctx, file.FilePath, seekSeconds, toneMap, toneMapSource, profile81RPU, allowSoftwareToneMap, width, bitDepth)
 		}
 		return nil, nodeReason, wrapReason(nodeReason, fmt.Errorf("%w for chapter thumbnail extraction", errNoTranscodeNode))
 	}
 	defer release()
 
-	data, reason, err := s.extractFrameRemote(ctx, node, file, seekSeconds, toneMap, toneMapSource, allowSoftwareToneMap, width, bitDepth)
+	data, reason, err := s.extractFrameRemote(ctx, node, file, seekSeconds, toneMap, toneMapSource, profile81RPU, allowSoftwareToneMap, width, bitDepth)
 	if err == nil {
 		return data, "", nil
 	}
@@ -852,7 +853,7 @@ func (s *Service) extractFrameAtWidth(
 			"error",
 			err,
 		)
-		return s.extractFrameLocal(ctx, file.FilePath, seekSeconds, toneMap, toneMapSource, allowSoftwareToneMap, width, bitDepth)
+		return s.extractFrameLocal(ctx, file.FilePath, seekSeconds, toneMap, toneMapSource, profile81RPU, allowSoftwareToneMap, width, bitDepth)
 	}
 
 	return nil, reason, err
@@ -903,6 +904,7 @@ func (s *Service) extractFrameRemote(
 	seekSeconds float64,
 	toneMap bool,
 	toneMapSource tonemap.SourceKind,
+	profile81RPU bool,
 	allowSoftwareToneMap bool,
 	width int,
 	bitDepth int,
@@ -917,6 +919,7 @@ func (s *Service) extractFrameRemote(
 		SeekSeconds:          seekSeconds,
 		ToneMap:              toneMap,
 		ToneMapSource:        toneMapSource,
+		Profile81RPU:         profile81RPU,
 		AllowSoftwareToneMap: allowSoftwareToneMap,
 		Width:                width,
 		VideoBitDepth:        bitDepth,
@@ -929,6 +932,7 @@ func (s *Service) extractFrameLocal(
 	seekSeconds float64,
 	toneMap bool,
 	toneMapSource tonemap.SourceKind,
+	profile81RPU bool,
 	allowSoftwareToneMap bool,
 	width int,
 	bitDepth int,
@@ -942,6 +946,7 @@ func (s *Service) extractFrameLocal(
 		HWDevice:             resolvedDevice,
 		ToneMap:              toneMap,
 		ToneMapSource:        toneMapSource,
+		Profile81RPU:         profile81RPU,
 		AllowSoftwareToneMap: allowSoftwareToneMap,
 		Width:                width,
 		VideoBitDepth:        bitDepth,
