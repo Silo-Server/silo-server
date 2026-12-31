@@ -37,9 +37,10 @@ function deferred() {
 // a reset can land before that read answers. It must clear the fallback anyway,
 // and an answer from before the reset must not bring it back.
 it.each([
-  ["confirmed", false],
-  ["applied, but its answer is lost", true],
-])("resets a library whose fallback language is still loading (%s)", async (_, isAnswerLost) => {
+  { name: "confirmed" },
+  { name: "applied, but its answer is lost", isAnswerLost: true },
+  { name: "confirmed, but reading the settings again fails", isRereadFailing: true },
+])("resets a library whose fallback is still loading ($name)", async (outcome) => {
   const fallback = SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE;
   const capabilities = deferred();
   const staleFallback = deferred();
@@ -55,9 +56,12 @@ it.each([
     if (operation === "GET /api/v2/settings/contract/capabilities") return capabilities.promise;
     if (operation === "DELETE /api/v2/library-playback-prefs/{library_id}") {
       isReset = true;
-      return isAnswerLost ? Promise.reject(new TypeError("network")) : Promise.resolve(undefined);
+      return outcome.isAnswerLost
+        ? Promise.reject(new TypeError("network"))
+        : Promise.resolve(undefined);
     }
     if (operation !== "GET /api/v2/settings/values/effective") return Promise.resolve(undefined);
+    if (isReset && outcome.isRereadFailing) return Promise.reject(new TypeError("network"));
     const keys = options?.query?.keys ?? [];
     const items = [];
     if (keys.includes(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE)) {
@@ -75,6 +79,7 @@ it.each([
 
   fireEvent.click(await screen.findByRole("button", { name: "Edit playback overrides" }));
   const reset = await screen.findByRole("button", { name: "Reset to profile defaults" });
+  expect(screen.getByText("Custom")).toBeInTheDocument();
   capabilities.resolve({
     api_version: SETTINGS_API_VERSION,
     manifest_revision: SETTINGS_REVISION,
@@ -93,8 +98,6 @@ it.each([
     items: [{ key: fallback, value: "en", source: "profile_library", definition_revision: 1 }],
   });
 
-  await waitFor(() =>
-    expect(screen.queryByRole("button", { name: "Reset to profile defaults" })).toBeNull(),
-  );
+  await waitFor(() => expect(screen.queryByText("Custom")).toBeNull());
   expect(screen.queryByText(/Fallback subtitles/)).toBeNull();
 });

@@ -361,9 +361,15 @@ function LibraryCard({
   }
 
   function handleReset() {
-    // The editor follows the settings read back once the reset lands.
+    // The editor follows the settings read back once the reset lands. If that
+    // read fails it still shows the overrides from the click, which are gone.
     resetPlayback.mutate(library.id, {
-      onSuccess: () => setExpanded(false),
+      onSuccess: () => {
+        setEditorState((shown) =>
+          shown === editorState ? createLibraryPlaybackEditorState(undefined) : shown,
+        );
+        setExpanded(false);
+      },
       onError: () => toast.error(t("web.settings.library.playbackSaveFailed")),
     });
   }
