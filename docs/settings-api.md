@@ -1298,6 +1298,9 @@ separately: a library can override one and inherit the other. The default `null`
 - When the preferred language has only forced tracks, a full track in the fallback language replaces
   them; an SDH track counts as full. Without one, or in `auto` with audio already in the fallback
   language, the preferred language's forced track stays.
+- With no preferred language, whether never set or set to None, `auto` and `always` start only a
+  forced track in the audio's language, and only when `playback.show_forced_subtitles` is on, as
+  `off` does.
 - In `off`, the fallback does nothing. Forced subtitles follow `playback.show_forced_subtitles` as
   before.
 

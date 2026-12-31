@@ -205,7 +205,7 @@ function findPreferredSubtitleIndexWithSignature(
 export interface SubtitleAutoSelectOptions {
   mode: SubtitleMode;
   tracks: PlayerSubtitleInfo[];
-  /** Effective subtitle language: null for none set, "" for "no subtitles". */
+  /** Effective subtitle language: null when never set, "" when None was picked. */
   preferredLanguage: string | null;
   /**
    * Effective fallback subtitle language, used when no playable track is in the
@@ -240,8 +240,9 @@ function findForcedSubtitleIndex(
  * Android and Apple players and the server's Jellyfin mapping do: audio
  * already in the subtitle language needs no full subtitles (only its forced
  * track, when forced subtitles are on); any other audio gets the subtitle
- * language's best full track. With no subtitle language set, Auto shows no full
- * subtitles. Unknown audio never counts as a match.
+ * language's best full track. With no subtitle language set, neither Auto nor
+ * Always shows full subtitles, only that forced track. Unknown audio never
+ * counts as a match.
  *
  * A fallback language is tried when the preferred language has no playable
  * track. In Auto, audio already in the fallback language needs no full
@@ -290,7 +291,7 @@ export function resolveSubtitleAutoSelect(options: SubtitleAutoSelectOptions): n
     case "always": {
       const exactMatch = findExactSubtitleSignatureMatch(playable, signature, currentTrackIndex);
       if (exactMatch !== null) return exactMatch;
-      if (!preferredLanguage) return null;
+      if (!preferredLanguage) return forcedForAudio();
       const match = matchLanguages(preferredLanguage, fallbackLang);
       return match >= 0 ? match : null;
     }
@@ -298,7 +299,6 @@ export function resolveSubtitleAutoSelect(options: SubtitleAutoSelectOptions): n
     case "auto": {
       const exactMatch = findExactSubtitleSignatureMatch(playable, signature, currentTrackIndex);
       if (exactMatch !== null) return exactMatch;
-      if (preferredLanguage === "") return null;
       if (!preferredSubtitleLang || sameLanguageCode(audioLang, preferredSubtitleLang)) {
         return forcedForAudio();
       }
