@@ -60,6 +60,8 @@ type Tables struct {
 	others         bool
 	pat, pmt       section
 	head           []byte
+	// program is the section Current was read from.
+	program []byte
 }
 
 // Read consumes a PAT or PMT packet and returns true for those PIDs, even
@@ -149,6 +151,7 @@ func (t *Tables) readPMT(sec, packets []byte) {
 		i = next
 	}
 	t.Current = p
+	t.program = append(t.program[:0], sec...)
 	if t.pmt.keep(packets) {
 		t.head = nil
 	}

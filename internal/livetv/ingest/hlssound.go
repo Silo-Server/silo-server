@@ -40,6 +40,9 @@ const (
 	// maxStraySound is how many segments of sound may turn out to be of
 	// another time before the search for a picture's is given up.
 	maxStraySound = 3
+	// maxSoundBytes bounds the sound fetched for one of the picture's segments:
+	// a minute of any that is worth hearing.
+	maxSoundBytes = 8 << 20
 	// soundPID is the sound's PID, or the next that is free.
 	soundPID = 0x1d00
 )
@@ -56,11 +59,16 @@ type hlsSound struct {
 	next, follows int64
 	placed        bool
 	// held is sound that was fetched and not passed on. It ends at ends, and
-	// was last taken from segment taken.
+	// was last taken from segment taken, or that one was passed over.
 	held   []soundUnit
 	stream mpegts.Stream
 	ends   int64
 	taken  int64
+	// passed is set while the last was passed over.
+	passed bool
+	// sent is when the last unit passed on is heard, once any was (sounded).
+	sent    int64
+	sounded bool
 	// missed counts the picture's segments in a row that had to go without.
 	missed int
 
@@ -110,10 +118,15 @@ func (s *hlsSound) mix(ctx context.Context, in *hlsInput, seg hlsSegment, target
 	shown, ok := s.shown(data)
 	if ok {
 		err := s.gather(ctx, in, seg, target, shown)
+		none := !s.sounded && len(s.held) == 0
+		if err == nil && none {
+			// Its playlist begins with a gap.
+			err = livetv.ErrUpstreamUnavailable
+		}
 		switch {
 		case err == nil:
 			s.missed = 0
-		case errors.Is(err, errReaderGone), errors.Is(err, errSessionOver), endsReading(err), s.stream.Type == 0:
+		case errors.Is(err, errReaderGone), errors.Is(err, errSessionOver), endsReading(err), none:
 			return segmentData{}, err
 		default:
 			if s.missed++; s.missed > maxSkippedSegments {
@@ -126,7 +139,7 @@ func (s *hlsSound) mix(ctx context.Context, in *hlsInput, seg hlsSegment, target
 		// what it is.
 		return data, nil
 	}
-	return s.join(data, shown), nil
+	return s.join(data, shown, ok), nil
 }
 
 // endsReading reports a failure that no other segment cures.
@@ -178,7 +191,37 @@ func (s *hlsSound) shown(data segmentData) (span, bool) {
 
 // covers reports that what is held lasts until the end of what is shown.
 func (s *hlsSound) covers(shown span) bool {
-	return len(s.held) > 0 && after(shown.ends, s.ends) >= -ticks(soundSlack)
+	return len(s.held) > 0 && s.reaches(shown)
+}
+
+// reaches reports that what was read, or passed over, lasts until then.
+func (s *hlsSound) reaches(shown span) bool {
+	return after(shown.ends, s.ends) >= -ticks(soundSlack)
+}
+
+// pass goes past a segment that cannot be had, by the length it is listed with,
+// when it is the one behind the last.
+func (s *hlsSound) pass(from hlsSegment) bool {
+	if s.stream.Type == 0 || from.seq != s.taken+1 {
+		return false
+	}
+	s.ends = (s.ends + ticks(segmentDuration(from, s.media.target))) & (clockWrap - 1)
+	s.taken, s.passed = from.seq, true
+	return true
+}
+
+// trim lets go of held sound that is not of a segment shown from begins on: what
+// is heard before it, or was passed on already and fetched again.
+func (s *hlsSound) trim(begins int64) {
+	slack, far := ticks(soundSlack), ticks(soundFar)
+	for len(s.held) > 0 {
+		at := s.held[0].at
+		early, since := after(at, begins), after(at, s.sent)
+		if repeated := s.sounded && since >= 0 && since <= 2*slack; !repeated && early <= slack && early >= -far {
+			return
+		}
+		s.held = s.held[1:]
+	}
 }
 
 // gather fetches sound until there is enough for seg, which is shown for shown.
@@ -188,12 +231,7 @@ func (s *hlsSound) gather(ctx context.Context, in *hlsInput, seg hlsSegment, tar
 	}
 	s.follows = seg.seq + 1
 	slack, far := ticks(soundSlack), ticks(soundFar)
-	for len(s.held) > 0 {
-		if early := after(s.held[0].at, shown.begins); early <= slack && early >= -far {
-			break
-		}
-		s.held = s.held[1:]
-	}
+	s.trim(shown.begins)
 	if len(s.held) > 0 && after(shown.begins, s.held[0].at) > slack {
 		// The clock went back, or sound is missing.
 		s.lose()
@@ -204,6 +242,7 @@ func (s *hlsSound) gather(ctx context.Context, in *hlsInput, seg hlsSegment, tar
 		back   = 0
 		stray  = 0
 		found  = len(s.held) > 0
+		size   = 0
 	)
 	if s.missed > 0 {
 		// The pictures wait for the sound once, not each time.
@@ -215,17 +254,25 @@ func (s *hlsSound) gather(ctx context.Context, in *hlsInput, seg hlsSegment, tar
 		if err != nil {
 			return err
 		}
-		if from.gap {
-			s.next = from.seq + 1
-			return nil
+		var data segmentData
+		if !from.gap {
+			data, err = in.get(ctx, from, s.media.target)
 		}
-		data, err := in.get(ctx, from, s.media.target)
 		if errors.Is(err, errSessionOver) || errors.Is(err, errReaderGone) {
 			return err
 		}
 		s.next = from.seq + 1
-		if err != nil {
-			return err
+		if from.gap || err != nil {
+			// What is behind it may be of this segment too.
+			if !s.pass(from) || endsReading(err) || len(s.held) == 0 && s.reaches(shown) || in.now().After(until) {
+				return err
+			}
+			continue
+		}
+		if size += data.size; size > maxSoundBytes {
+			// It goes on without getting anywhere.
+			s.lose()
+			return livetv.ErrStreamUnreadable
 		}
 		got, err := readSound(data, segmentDuration(from, s.media.target))
 		if err != nil {
@@ -260,16 +307,23 @@ func (s *hlsSound) gather(ctx context.Context, in *hlsInput, seg hlsSegment, tar
 			s.stream, s.held = got.stream, nil
 		}
 		s.held, s.ends, s.taken = append(s.held, got.units...), got.ends, from.seq
+		s.passed = false
+		s.trim(shown.begins)
 	}
 	return nil
 }
 
 // begins is when a segment of sound that does not say so begins: where the one
 // before it ended, unless the picture has moved away from there, or else as far
-// from the beginning of the picture's segment as the playlists say.
+// from the beginning of the picture's segment as the playlists say. After sound
+// that could not be had, the two are apart without the picture having moved.
 func (s *hlsSound) begins(from, seg hlsSegment, shown span, found bool) int64 {
 	if from.seq == s.taken+1 && s.stream.Type != 0 {
-		if off := after(shown.begins, s.ends); found || max(off, -off) <= ticks(2*soundSlack) {
+		near := ticks(2 * soundSlack)
+		if s.passed || s.missed > 0 {
+			near = ticks(soundFar)
+		}
+		if off := after(shown.begins, s.ends); found || max(off, -off) <= near {
 			return s.ends
 		}
 	}
@@ -380,17 +434,21 @@ func (s *hlsSound) place(seg hlsSegment) int64 {
 
 // join is a picture's segment with its sound among the pictures: each unit ahead
 // of the first picture that is decoded no sooner than it is heard, as a muxer has
-// it. What is heard after the segment stays held.
-func (s *hlsSound) join(data segmentData, shown span) segmentData {
+// it. What is heard after the segment stays held, as all does that no picture says
+// the time of (timed).
+func (s *hlsSound) join(data segmentData, shown span, timed bool) segmentData {
 	var (
-		out    segmentBuilder
-		mapped bool
-		buf    []byte
+		out segmentBuilder
+		buf []byte
 	)
+	// A segment without tables goes on with those of the one before.
+	given, mapped := s.tables.WithAudio(s.stream, soundPID)
+	mapped = mapped && bytes.Equal(given.Section, s.given.Section)
 	sound := func(until int64, end int64) {
 		for mapped && len(s.held) > 0 && after(until, s.held[0].at) < end {
 			buf = mpegts.AppendPackets(buf[:0], s.given.PID, &s.soundCount, s.held[0].pes)
 			out.write(buf)
+			s.sent, s.sounded = s.held[0].at, true
 			s.held = s.held[1:]
 		}
 	}
@@ -428,7 +486,9 @@ func (s *hlsSound) join(data segmentData, shown span) segmentData {
 		}
 		out.write(pkt)
 	}
-	sound(shown.ends, 0)
+	if timed {
+		sound(shown.ends, 0)
+	}
 	return out.done()
 }
 
@@ -504,6 +564,7 @@ func readSound(data segmentData, duration time.Duration) (soundSegment, error) {
 	if len(data.parts) > 0 {
 		head := data.parts[0]
 		switch {
+		case len(head) == 0: // encrypted, and nothing but padding
 		case isDocument(head):
 			return got, errDocument
 		case head[0] == tsSync:

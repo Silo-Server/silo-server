@@ -49,6 +49,22 @@ func TestTablesPassOverDamage(t *testing.T) {
 	}
 }
 
+// A map is given audio from the section that was read, not from a broken one that
+// came behind it in the same packet.
+func TestAudioMapPassesOverABrokenSection(t *testing.T) {
+	const pmtPID = 0x1000
+	pmt := tablePacket(pmtPID, []byte{2, 0xB0, 18, 0, 1, 0xC1, 0, 0, 0xE1, 0, 0xF0, 0, 0x1B, 0xE1, 0, 0xF0, 0})
+	copy(pmt[5+21:], []byte{2, 0xB0, 3, 0, 1, 0xC1})
+	var tables Tables
+	for _, pkt := range [][]byte{tablePacket(0, []byte{0, 0xB0, 13, 0, 1, 0xC1, 0, 0, 0, 1, 0xE0 | pmtPID>>8, pmtPID & 0xFF}), pmt} {
+		tables.Read(uint16(pkt[1]&0x1F)<<8|uint16(pkt[2]), true, pkt, pkt[4:])
+	}
+	given, ok := tables.WithAudio(Stream{Type: ADTS}, 0x100)
+	if _, list := entries(Seal(given.Section, 1)); !ok || given.PID != 0x101 || len(list) != 2 || list[1].pid != 0x101 {
+		t.Errorf("map %+v, %v, streams %+v", given, ok, list)
+	}
+}
+
 func TestClassifyPrivateStreamsByDescriptor(t *testing.T) {
 	for _, tc := range []struct {
 		descriptors []byte

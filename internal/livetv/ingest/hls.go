@@ -528,7 +528,7 @@ func namesHEVC(codecs string) bool {
 // that is given the stream as it came plays.
 func chooseVariant(p *hlsPlaylist) (hlsVariant, bool) {
 	var best hlsVariant
-	found := false
+	var usable []hlsVariant
 	for _, v := range p.variants {
 		playable, _, audioOnly := codecSupport(v.codecs)
 		if !playable || audioOnly {
@@ -539,11 +539,19 @@ func chooseVariant(p *hlsPlaylist) (hlsVariant, bool) {
 				continue
 			}
 		}
-		if !found || v.betterThan(best) {
-			best, found = v, true
+		if len(usable) == 0 || v.betterThan(best) {
+			best = v
+		}
+		usable = append(usable, v)
+	}
+	if best.sound != nil && !namesAAC(best.codecs) {
+		for _, v := range usable {
+			if v.sound != nil && namesAAC(v.codecs) && *v.uri == *best.uri {
+				return v, true
+			}
 		}
 	}
-	return best, found
+	return best, len(usable) > 0
 }
 
 func (v hlsVariant) betterThan(best hlsVariant) bool {
@@ -552,8 +560,6 @@ func (v hlsVariant) betterThan(best hlsVariant) bool {
 		return v.sound == nil
 	case hevc != bestHEVC:
 		return bestHEVC
-	case v.sound != nil && *v.uri == *best.uri && namesAAC(v.codecs) != namesAAC(best.codecs):
-		return namesAAC(v.codecs)
 	}
 	return v.bandwidth > best.bandwidth
 }

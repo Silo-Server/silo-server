@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,12 +28,18 @@ type apartHLS struct {
 	// soundEvery is how long a segment of sound is, numbered from soundFrom.
 	soundEvery time.Duration
 	soundFrom  int64
-	// lost are segments of sound that are not there.
-	lost func(n int64) bool
+	// encrypted has the sound's segments encrypted, each with a key of its own.
+	encrypted bool
+	// lost are segments of sound that are not there, and gaps those listed as
+	// missing.
+	lost, gaps func(n int64) bool
+	// answer, when set, is what a segment is answered with in place of body,
+	// nothing for not found.
+	answer func(w http.ResponseWriter, kind string, n int64, body []byte) []byte
 }
 
 func newApartHLS(t *testing.T, clock *fakeClock) *apartHLS {
-	a := &apartHLS{liveHLS: newLiveHLS(t, clock), origin: clockWrap - ticks(14*time.Second), soundEvery: 2 * time.Second, lost: func(int64) bool { return false }}
+	a := &apartHLS{liveHLS: newLiveHLS(t, clock), origin: clockWrap - ticks(14*time.Second), soundEvery: 2 * time.Second, lost: func(int64) bool { return false }, gaps: func(int64) bool { return false }}
 	// The picture's segments listed first are 0 to 5.
 	a.mux.HandleFunc("/master.m3u8", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, `#EXTM3U
@@ -61,6 +68,12 @@ func (a *apartHLS) serve(w http.ResponseWriter, r *http.Request) {
 			_, _ = fmt.Fprintf(w, "#EXT-X-PROGRAM-DATE-TIME:%s\n", a.start.Add(time.Duration(first)*every).Format("2006-01-02T15:04:05.000Z"))
 		}
 		for n := first; n <= last; n++ {
+			if kind == "a" && a.gaps(n) {
+				_, _ = io.WriteString(w, "#EXT-X-GAP\n")
+			}
+			if kind == "a" && a.encrypted {
+				_, _ = fmt.Fprintf(w, "#EXT-X-KEY:METHOD=AES-128,URI=\"../key/%d.bin\"\n", n)
+			}
 			_, _ = fmt.Fprintf(w, "#EXTINF:%.3f,\n%s%d\n", every.Seconds(), kind, n)
 		}
 		return
@@ -69,6 +82,19 @@ func (a *apartHLS) serve(w http.ResponseWriter, r *http.Request) {
 	if err != nil || kind == "a" && a.lost(n) {
 		http.NotFound(w, r)
 		return
+	}
+	send := func(body []byte) {
+		if a.answer != nil {
+			if body = a.answer(w, kind, n, body); body == nil {
+				return
+			}
+		}
+		if kind == "a" && a.encrypted {
+			var iv [16]byte
+			binary.BigEndian.PutUint64(iv[8:], uint64(n+a.soundFrom))
+			body = encryptSegment(body, testKey(n), iv)
+		}
+		_, _ = w.Write(body)
 	}
 	begins := a.origin + n*ticks(every)
 	pw := &packetWriter{cc: map[uint16]byte{}}
@@ -82,7 +108,7 @@ func (a *apartHLS) serve(w http.ResponseWriter, r *http.Request) {
 		for i := range int(every / (40 * time.Millisecond)) {
 			pw.packet(testVideoPID, true, false, timedPES(0xe0, begins+int64(i)*3600, videoES(spec)))
 		}
-		_, _ = w.Write(append(pw.out, markerPacket(n)...))
+		send(append(pw.out, markerPacket(n)...))
 		return
 	}
 	// Frames of 1024 samples at 48 kHz, as many as fit.
@@ -96,7 +122,7 @@ func (a *apartHLS) serve(w http.ResponseWriter, r *http.Request) {
 		for i := range frames {
 			pw.packet(testVideoPID, true, false, timedPES(0xc0, begins+int64(i)*1920, frame))
 		}
-		_, _ = w.Write(pw.out)
+		send(pw.out)
 		return
 	}
 	if a.tagged {
@@ -104,7 +130,7 @@ func (a *apartHLS) serve(w http.ResponseWriter, r *http.Request) {
 		body = binary.BigEndian.AppendUint64(body, uint64(begins&(clockWrap-1)))
 		es = append([]byte{'I', 'D', '3', 4, 0, 0, 0, 0, 0, byte(len(body))}, body...)
 	}
-	_, _ = w.Write(append(es, bytes.Repeat(frame, frames)...))
+	send(append(es, bytes.Repeat(frame, frames)...))
 }
 
 func timedPES(id byte, at int64, es []byte) []byte {
@@ -150,9 +176,19 @@ func TestHLSPlaysSoundOfItsOwnPlaylist(t *testing.T) {
 	for name, set := range map[string]func(a *apartHLS){
 		"stream":                    func(*apartHLS) {},
 		"other lengths and numbers": func(a *apartHLS) { a.soundEvery, a.soundFrom = 3*time.Second, 700 },
-		"bare frames":               func(a *apartHLS) { a.bare, a.tagged, a.soundFrom = true, true, 1 },
-		"untimed":                   func(a *apartHLS) { a.bare = true },
-		"untimed with dates":        func(a *apartHLS) { a.bare, a.dated, a.soundFrom = true, true, 40 },
+		"pictures from the middle":  func(a *apartHLS) { a.soundEvery = 5 * time.Second },
+		"encrypted":                 func(a *apartHLS) { a.encrypted = true },
+		"tables once": func(a *apartHLS) {
+			a.answer = func(_ http.ResponseWriter, kind string, n int64, body []byte) []byte {
+				if kind == "v" && n > 3 {
+					return body[2*tsBytes:]
+				}
+				return body
+			}
+		},
+		"bare frames":        func(a *apartHLS) { a.bare, a.tagged, a.soundFrom = true, true, 1 },
+		"untimed":            func(a *apartHLS) { a.bare = true },
+		"untimed with dates": func(a *apartHLS) { a.bare, a.dated, a.soundFrom = true, true, 40 },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -236,9 +272,117 @@ func TestHLSLosesSoundOfItsOwnPlaylist(t *testing.T) {
 		t.Errorf("segments %v went on without sound, want %d", n, maxSkippedSegments)
 	}
 
+	// What is around a short segment that is lost keeps its place, and so does
+	// sound that does not say when it is heard.
+	for _, bare := range []bool{false, true} {
+		for _, n := range []int64{18, 20} {
+			a = newApartHLS(t, clock)
+			a.target, a.soundEvery, a.bare = 6*time.Second, time.Second, bare
+			a.lost = func(k int64) bool { return k == n }
+			if s, err = openHLSChannel(t, hlsAdapter(clock), a.url("/master.m3u8")); err != nil {
+				t.Fatalf("open: %v", err)
+			}
+			_, sound := a.heard(t, s, 6)
+			for i := 1; i < len(sound); i++ {
+				want := int64(2 * 1920)
+				if from := n * ticks(time.Second); sound[i-1] < from && sound[i] > from {
+					want += ticks(time.Second)
+				}
+				if gap := sound[i] - sound[i-1]; gap <= 0 || gap > want {
+					t.Fatalf("bare %v, %d lost: unit %d at %d comes %d ticks after the one before it", bare, n, i, sound[i], gap)
+				}
+			}
+			if last := sound[len(sound)-1]; last < ticks(35*time.Second) {
+				t.Errorf("bare %v, %d lost: the sound ends at %d", bare, n, last)
+			}
+		}
+	}
+
+	// Sound that never gets anywhere is not gathered without end.
+	a = newApartHLS(t, clock)
+	a.answer = func(_ http.ResponseWriter, kind string, _ int64, body []byte) []byte {
+		if kind == "a" {
+			return append(body[:3*tsBytes:3*tsBytes], bytes.Repeat(nullPacket(), maxSoundBytes/2/tsBytes)...)
+		}
+		return body
+	}
+	a.origin, a.soundEvery = 0, time.Second
+	if _, err := openHLSChannel(t, hlsAdapter(clock), a.url("/master.m3u8")); !errors.Is(err, livetv.ErrStreamUnreadable) {
+		t.Errorf("open with sound that stands still: %v", err)
+	}
+
 	a = newApartHLS(t, clock)
 	a.lost = func(int64) bool { return true }
 	if _, err := openHLSChannel(t, hlsAdapter(clock), a.url("/master.m3u8")); !errors.Is(err, livetv.ErrUpstreamUnavailable) {
 		t.Errorf("open without any sound: %v", err)
+	}
+}
+
+// Sound that was passed on is not passed on again when it is looked for anew,
+// after a segment of the picture was lost or the session renewed.
+func TestHLSDoesNotRepeatSound(t *testing.T) {
+	for name, status := range map[string]int{"lost picture": http.StatusNotFound, "renewed session": http.StatusForbidden} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			clock := newFakeClock()
+			a := newApartHLS(t, clock)
+			a.soundEvery = 5 * time.Second
+			var refused atomic.Bool
+			a.answer = func(w http.ResponseWriter, kind string, n int64, body []byte) []byte {
+				if kind == "v" && n == 8 && !refused.Swap(true) {
+					w.WriteHeader(status)
+					return nil
+				}
+				return body
+			}
+			s, err := openHLSChannel(t, hlsAdapter(clock), a.url("/master.m3u8"))
+			if err != nil {
+				t.Fatalf("open: %v", err)
+			}
+			_, sound := a.heard(t, s, 14)
+			longest := int64(2 * 1920)
+			if status == http.StatusNotFound {
+				longest += ticks(a.target)
+			}
+			for i := 1; i < len(sound); i++ {
+				if gap := sound[i] - sound[i-1]; gap <= 0 || gap > longest {
+					t.Fatalf("unit %d of the sound comes %d ticks after the one before it", i, gap)
+				}
+			}
+			if !refused.Load() {
+				t.Error("nothing was refused")
+			}
+		})
+	}
+}
+
+// A channel does not begin without its sound when that begins with a gap, or
+// with an encrypted segment that has nothing in it.
+func TestHLSWaitsForTheFirstSound(t *testing.T) {
+	for name, set := range map[string]func(a *apartHLS){
+		"gap": func(a *apartHLS) { a.gaps = func(n int64) bool { return n <= 3 } },
+		"empty": func(a *apartHLS) {
+			a.encrypted = true
+			a.answer = func(_ http.ResponseWriter, kind string, n int64, body []byte) []byte {
+				if kind == "a" && n <= 3 {
+					return []byte{}
+				}
+				return body
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			clock := newFakeClock()
+			a := newApartHLS(t, clock)
+			set(a)
+			s, err := openHLSChannel(t, hlsAdapter(clock), a.url("/master.m3u8"))
+			if err != nil {
+				t.Fatalf("open: %v", err)
+			}
+			if info := s.Info(); info.AudioCodec != codecAAC {
+				t.Errorf("began without sound: %+v", info)
+			}
+		})
 	}
 }

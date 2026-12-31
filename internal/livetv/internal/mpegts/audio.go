@@ -19,8 +19,8 @@ type entry struct {
 	kind esKind
 }
 
-// entries reads a program map's section: what comes before its streams, and the
-// streams.
+// entries reads a program map's section, one that readPMT found whole: what comes
+// before its streams, and the streams.
 func entries(sec []byte) (head []byte, list []entry) {
 	end := len(sec) - 4 // CRC
 	at := 12 + int(binary.BigEndian.Uint16(sec[10:])&0xfff)
@@ -34,33 +34,15 @@ func entries(sec []byte) (head []byte, list []entry) {
 	return head, list
 }
 
-// currentMap is the section of the current program map, which readPMT found
-// whole, nil before there is one.
-func (t *Tables) currentMap() (sec []byte) {
-	if t.Current.Number == 0 {
-		return nil
-	}
-	var s section
-	for pkt := range slices.Chunk(t.pmt.last, 188) {
-		s.read(pkt[1]&0x40 != 0, pkt, Payload(pkt), func(b, _ []byte) {
-			if b[0] == 2 && binary.BigEndian.Uint16(b[3:]) == t.number {
-				sec = bytes.Clone(b)
-			}
-		})
-	}
-	return sec
-}
-
 // AudioStream is the current program's audio as its map lists it.
 func (t *Tables) AudioStream() (Stream, bool) {
-	sec := t.currentMap()
-	if sec == nil || t.Current.Audio.Codec == "" {
+	if t.Current.Number == 0 || t.Current.Audio.Codec == "" {
 		return Stream{}, false
 	}
-	_, list := entries(sec)
+	_, list := entries(t.program)
 	for _, e := range list {
 		if e.pid == t.Current.Audio.PID {
-			return Stream{Type: e.raw[0], Descriptors: e.raw[5:]}, true
+			return Stream{Type: e.raw[0], Descriptors: bytes.Clone(e.raw[5:])}, true
 		}
 	}
 	return Stream{}, false
@@ -73,23 +55,25 @@ type AudioMap struct {
 	Section []byte
 	// PID is the audio's: the wanted one, or the next no other stream has.
 	PID uint16
-	// Replaced are the PIDs of the program's own audio.
+	// Replaced are the PIDs of the program's own audio, but for one that carries
+	// the program's clock: its packets stay, on a PID the map lists for that alone.
 	Replaced []uint16
 }
 
 // WithAudio is the current program's map with audio in place of its own, false
 // before there is a program.
 func (t *Tables) WithAudio(audio Stream, pid uint16) (AudioMap, bool) {
-	sec := t.currentMap()
-	if sec == nil {
+	if t.Current.Number == 0 {
 		return AudioMap{}, false
 	}
-	head, list := entries(sec)
+	head, list := entries(t.program)
 	out := AudioMap{Section: bytes.Clone(head), PID: pid}
 	taken := []uint16{t.pmtPID, t.Current.PCRPID}
 	for _, e := range list {
 		if e.kind == esAudio {
-			out.Replaced = append(out.Replaced, e.pid)
+			if e.pid != t.Current.PCRPID {
+				out.Replaced = append(out.Replaced, e.pid)
+			}
 			continue
 		}
 		taken = append(taken, e.pid)

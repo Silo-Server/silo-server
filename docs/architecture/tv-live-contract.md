@@ -762,8 +762,9 @@ at a time. The media's clock decides what belongs together. Sound without a
 timestamp is placed by the playlists' program dates, or else by sequence number and
 arrival. A segment waits for its sound for about a target duration. Then it goes on
 without, and the packager fills the hole with silence. After three such segments in a
-row the next ends the stream and the feeder redials. A stream never begins without
-its sound. There is no choice of tracks.
+row the next ends the stream and the feeder redials. Sound that its playlist lists as a
+gap is silence for as long as the gap lasts, and does not count. A stream never begins
+without its sound. There is no choice of tracks.
 
 A refused answer either says what the channel is or may pass. Only the first
 kind marks the channel for a day (`ErrUnsupportedSource`): AC-4, named
