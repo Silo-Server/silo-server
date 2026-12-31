@@ -54,3 +54,5 @@
 
 # A show mixed from different releases ignores its NFO and stays unmatched.
 ./internal/metadata TestMixedEpisodeYearsMatchDB
+# Each scan searches again for a show mixed from different releases.
+./internal/metadata TestMixedEpisodeYearsWaitDB

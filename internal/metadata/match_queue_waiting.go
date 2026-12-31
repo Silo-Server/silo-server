@@ -81,13 +81,16 @@ func (q matchQueue) waiting(ctx context.Context, folderID int, scope, pathPrefix
 		return nil, errors.New("path prefix is required")
 	}
 	pathPrefix = filepath.Clean(pathPrefix)
+	// Whether a folder is split by year takes reading all its files, so only the
+	// title's first file in the folder asks. The loop below keeps the folder then.
 	rows, err := q.pool.Query(ctx, `
 		SELECT q.`+q.key+`::text, `+matchQueueOverdueSQL+`,
 		       COALESCE(q.failure_detail->>'local_digest', ''),
 		       COALESCE(ids.stored, '{}'), mf.file_path, COALESCE(l.observed_root_path, ''),
 		       COALESCE(mf.group_key_version, 0), COALESCE(mf.content_group_key, ''),
 		       COALESCE(l.content_group_count, 0), COALESCE(l.primary_group_key_version, 0), COALESCE(l.primary_content_group_key, ''),
-		       `+scanner.SplitByYearOnlySQL+`
+		       CASE WHEN row_number() OVER (PARTITION BY q.`+q.key+`, l.observed_root_path ORDER BY mf.file_path) = 1
+		            THEN `+scanner.SplitByYearOnlySQL+` ELSE false END
 		FROM `+q.table+` q
 		JOIN media_files mf ON `+q.filesSQL+` AND mf.missing_since IS NULL
 		LEFT JOIN observed_media_locations l ON l.media_folder_id = mf.media_folder_id AND l.observed_root_path = mf.observed_root_path
