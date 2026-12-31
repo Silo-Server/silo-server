@@ -252,10 +252,11 @@ func (f *pausedTimeoutSweepFixture) device(t *testing.T, session, id, platform s
 // its player has been silent for PausedStreamSlotGrace and its device has
 // started another since, held here or by no server, even with the paused
 // timeout off. It ends as expired. A session that is only silent, whose
-// device's other session is older than its last report, whose media is still
-// sent, or that a browser plays keeps the paused grace, as do the paused
-// timeout's exemptions. A copy another server still holds goes on its next
-// sweep.
+// device's other session is older than its last report or comes from another
+// app, whose media is still sent, or that a browser plays keeps the paused
+// grace, as do the paused timeout's exemptions. A session whose attempt is busy
+// waits for a later sweep without holding this one up. A copy another server
+// still holds goes on its next sweep.
 func TestLeftBehindSweepEndsPausedSessionsDB(t *testing.T) {
 	f := newPausedTimeoutSweepFixture(t)
 	silent := playback.PausedStreamSlotGrace + time.Minute
@@ -290,6 +291,22 @@ func TestLeftBehindSweepEndsPausedSessionsDB(t *testing.T) {
 		"media saved":      paused(f.video, silent, time.Minute, `{}`),
 		"media from node":  paused(f.video, silent, time.Minute, `{}`),
 		"held elsewhere":   paused(f.video, silent, time.Minute, `{}`),
+		"copied device id": paused(f.video, silent, time.Minute, `{}`),
+		"busy attempt":     paused(f.video, silent, time.Minute, `{}`),
+	}
+	f.exec(t, `UPDATE playback_session_lifecycle SET start_facts = start_facts || '{"client_name":"Silo iPhone"}' WHERE session_id = $1`, kept["copied device id"])
+	busy, err := f.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = busy.Rollback(context.WithoutCancel(t.Context())) }()
+	if _, err := busy.Exec(t.Context(), `SELECT 1 FROM playback_v3_attempts WHERE session_id = $1 FOR UPDATE`, kept["busy attempt"]); err != nil {
+		t.Fatal(err)
+	}
+	claimCtx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if ended, err := planstore.NewPostgres(f.pool).ExpireLeftBehindAttempt(claimCtx, kept["busy attempt"], leftBehindStopID(kept["busy attempt"]), f.video); ended || err != nil {
+		t.Fatalf("claim on a busy attempt = %v, %v; want it skipped", ended, err)
 	}
 	f.exec(t, `UPDATE playback_session_lifecycle SET activity_at = NOW() WHERE session_id = $1`, kept["media saved"])
 	f.sessions.SetDeliveryActivityReader(func(context.Context, []playback.Session) (map[string]playback.NodeDelivery, error) {

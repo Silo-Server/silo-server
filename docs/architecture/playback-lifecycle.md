@@ -515,7 +515,10 @@ sweep (`playback_left_behind.go`) ends it when `playback.LeftBehindSQL` holds:
   `PausedStreamSlotGrace` (2 minutes);
 - the same account and declared device started another native session after its
   last report, replan or confirmed pause, by the database's clock. That session may have ended since. A
-  session that named no device is never matched;
+  session that named no device is never matched. Both must name the same client
+  (`X-Silo-Client`): an iPad set up from an iPhone's backup can carry its device
+  ID, and the name tells them apart. Two iPhones, or two iPads, that share an ID
+  this way still count as one device;
 - the device runs one player at a time: the iOS, tvOS, Android, Android TV and
   Roku apps, by declared platform. A browser's tabs share one device, and a tab
   the browser froze is silent while its viewer may still return to it, so web
@@ -525,7 +528,8 @@ The sweep also leaves a session whose media this server or a node sent within
 the two minutes: an AirPlay TV can fetch it while the phone that started it is
 silent. When the node records can't be read, it ends nothing. Media that
 restarts between that check and the claim can lose to the end, as it can to the
-no-progress end above.
+no-progress end above. So can media that restarts on another API server, until
+that server's next save (within about 15 seconds) or the player's next report.
 
 The rule runs in the sweep and not at the start because a viewer can reopen the
 app and play within the two minutes. It does not read the paused timeout's
@@ -535,7 +539,8 @@ taking the next page.
 
 `ExpireLeftBehindAttempt` locks the attempt row, then the lifecycle row, and
 checks the rule again before stopping the attempt, so a report or saved
-progress that lands first keeps the session. The stop id (`leftBehindStopID`)
+progress that lands first keeps the session. A session whose rows are busy waits
+for a later sweep. The stop id (`leftBehindStopID`)
 has other servers drop stale copies, as for the paused timeout. A player that
 was only suspended gets the same `404` as after the paused grace and starts
 over.

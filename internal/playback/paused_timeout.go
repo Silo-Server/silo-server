@@ -36,7 +36,9 @@ const NotInOpenWatchTogetherRoomSQL = `NOT EXISTS (SELECT 1 FROM watch_together_
 // its player or sent to it for $1 seconds, and its device has started another
 // native session since that last report. Only the apps that run one player per
 // device count: a browser's tabs share a device, and one it froze is silent but
-// not gone. A Cast receiver's play and a member of an open Watch Together room
+// not gone. The other session must come from the same app too: an iPad set up
+// from an iPhone's backup can carry its device id, but names itself Silo iPad.
+// A Cast receiver's play and a member of an open Watch Together room
 // are exempt, as from the paused timeout. The lifecycle sweep and its claim
 // both use it.
 //
@@ -52,7 +54,8 @@ const LeftBehindSQL = `lc.frontend = 'native' AND lc.state = 'paused'
 		JOIN playback_session_lifecycle nl ON nl.session_id = newer.session_id AND nl.frontend = 'native'
 		WHERE newer.user_id = lc.user_id AND newer.session_id <> lc.session_id
 		  AND newer.created_at > GREATEST(a.updated_at, lc.updated_at)
-		  AND nl.start_facts->>'device_id' = NULLIF(lc.start_facts->>'device_id', ''))
+		  AND nl.start_facts->>'device_id' = NULLIF(lc.start_facts->>'device_id', '')
+		  AND nl.start_facts->>'client_name' IS NOT DISTINCT FROM lc.start_facts->>'client_name')
 	AND ` + NotInOpenWatchTogetherRoomSQL
 
 // ParsePausedSessionTimeout resolves a stored paused-session timeout. An
