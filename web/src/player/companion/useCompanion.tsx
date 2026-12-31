@@ -181,7 +181,7 @@ export function useCompanion({
   );
   // A recap asked for that will not be written: the server refused it, or its writer is gone.
   const unwritable = (kind: RecapKind) => {
-    const key = recapStartKey(attemptId, fileId, kind);
+    const key = recapStartKey(attemptId, fileId, kind, sections.data?.[kind]?.language);
     return (
       refused.has(key) ||
       writerLost(sections.data?.[kind], sections.dataUpdatedAt, accepted.get(key))

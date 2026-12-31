@@ -63,8 +63,20 @@ a profile switch.
   live channel ([HEVC channels](#hevc-channels)). It is false without `live`
   in `supported_modes`, and absent on an older server. It does not say that any
   channel is HEVC.
+- `live_direct` tells the client that it may declare `direct` when it starts a
+  live channel ([The stream as it came](#the-stream-as-it-came)).
 - `live_stall_reports` tells the client that a heartbeat takes `stall_count` and
   `stalled_ms` ([heartbeat](#heartbeat-state-and-the-end)).
+- `live_quick_start` tells the client that it may declare `quick_start` and pass
+  `wait_seconds` ([Starting on parts](#starting-on-parts)). Send neither when it
+  is false or absent: a server without this capability refuses them with
+  `422 validation_failed`. During a rolling upgrade of a cluster, the server
+  that answered the capability can be newer than the one that holds the stream
+  and handles the start; that older server refuses `quick_start` with
+  `422 validation_failed` at `body.client_capabilities.quick_start`, and a
+  client then starts again without `quick_start` (the web player does so
+  itself). A held read with `wait_seconds` can be refused the same way; read
+  again without it.
 - `live_buffer_default_seconds` is the administrator's default of the
   `tv.live_buffer_seconds` setting. Offer that setting only when this is present.
 - `home_rows` tells the client whether the profile has any visible
@@ -1334,9 +1346,11 @@ and session lifetime.
   live edge only.
 - `client_capabilities` says what the player takes beyond what every client
   plays (H.264 8-bit video, AAC-LC stereo, HLS with transport stream
-  segments). It may be empty. It decides one thing: whether a channel whose
+  segments). It may be empty. It decides two things: whether a channel whose
   source sends HEVC is given to this player as it came
-  ([HEVC channels](#hevc-channels)). Audio is always AAC-LC stereo.
+  ([HEVC channels](#hevc-channels)), and whether the player starts on parts of a
+  segment ([Starting on parts](#starting-on-parts)). Audio is always AAC-LC
+  stereo.
 
 It answers `201` with the session and a `Location`:
 
@@ -1356,11 +1370,17 @@ It answers `201` with the session and a `Location`:
 
 The answer comes within about 3 seconds, whatever the source does: a session
 that is `ready`, one that is `starting`, or a refusal. A channel nobody is
-watching usually takes two to four seconds to become `ready`, and longer on a
-slow source; one already running is ready at once. While `state` is `starting`, read the session every second or so
-until it is `ready` or `ended`; the master playlist answers `503` with
-`Retry-After` until then. A source that refuses the channel outright ends the
-start after one quick retry; one that is only slow may take up to 30 seconds.
+watching usually takes four to seven seconds to become `ready` when its source
+streams at playback speed, or one to two seconds when the source sends a burst
+of recent media at once; a channel already running is ready at once. A player
+that [starts on parts](#starting-on-parts) waits half a second after the
+source's first keyframe instead. While `state` is `starting`, read the session
+every second or so until it is `ready` or `ended`. When the server reports
+`live_quick_start`, pass `wait_seconds` (10 at most) instead: the server holds
+the response until the session is no longer `starting` or the wait expires. The
+master playlist answers `503` with `Retry-After` until then. A source that
+refuses the channel outright ends the start after one quick retry; one that is
+only slow may take up to 30 seconds.
 A new start from the same `player_instance_id` ends that player's unfinished
 start, and any other session the player left behind, and frees their streams at
 once. Only the session the player shows goes on until it has the new one.
@@ -1377,18 +1397,64 @@ in the ordinary way.
 `reconnecting` (the source dropped and is being redialed) or `ended`.
 `window_start` is present once the first segment exists.
 Start where the playlist says. `live_offset_seconds` is the same distance from
-live as a whole number of seconds, for a player that sets its own start
+live rounded up to whole seconds (a `quick_start` playlist can name thousandths,
+such as `7.007` where the field says `8`), for a player that sets its own start
 position: read it once `state` is `ready`, before loading the playlist. It is
-absent when the source sends evenly and nothing else was asked for. An
-administrator can fix a channel's distance from live, and a viewer can add 5 or 10
-seconds with the `tv.live_buffer_seconds` setting (0 is Automatic). The server
-applies both when a session starts, which may then stay `starting` up to five
-seconds longer. A client sends neither and computes nothing from them. Load the media playlist at the address the
-master gives, its query included: `behind` keeps the hold-back there from
-changing, which would end playback in AVPlayer.
+absent when the source sends evenly and nothing else was asked for, except for a
+`quick_start` session joining in a channel's first seconds: only the first piece
+of the first segment begins with a keyframe, so a start that would fall later in
+that segment is moved back to its beginning. An administrator can fix a
+channel's distance from live, and a viewer can add 5 or 10 seconds with the
+`tv.live_buffer_seconds` setting (0 is Automatic). The server applies both when
+a session starts, which may then stay `starting` up to five seconds longer. A
+client sends neither and computes nothing from them. Load the media playlist at
+the address the master gives, its query included: `behind` keeps the hold-back
+there from changing, which would end playback in AVPlayer.
 `timeshift_window_seconds` is the smallest of the server's window, the
 profile's (0 for a child profile and one with a maturity limit) and what was
 asked for.
+
+#### Starting on parts
+
+When the [capability](#capability) reports `live_quick_start`, a player that
+supports low-latency HLS can declare `quick_start: true` in
+`client_capabilities`. Its session becomes `ready` on the first part of the
+first segment, and its media playlist lists new media in parts as it is written:
+`EXT-X-PART`, `EXT-X-PRELOAD-HINT`, and `CAN-BLOCK-RELOAD=YES`, as defined in
+RFC 8216bis. The session's `quick_start` field reports whether the session uses
+parts. It is `false` when the viewer or administrator has set a distance from
+live, and for a session with `delivery: "direct"`, which comes first when a
+player declares both.
+
+Declare `quick_start: true` only for a player that:
+
+- Loads parts and requests media playlists with `_HLS_msn` and `_HLS_part`. The
+  server holds those playlist requests for up to three fifths of the target
+  duration (up to six seconds for passed-on HEVC, which uses whole segments). It
+  also holds requests for the hinted part, and for the master playlist once a
+  `quick_start` session has been `ready` and the channel is being set up anew,
+  for up to six seconds.
+- Accepts non-final parts shorter than 85% of `PART-TARGET` (typically 0.25 to
+  0.35 seconds against a 0.5-second `PART-TARGET`, departing from RFC 8216bis
+  section 4.4.4.9).
+- Copes with a fraction of a second buffered at start: it holds the first
+  picture briefly or plays slightly slower until it reaches the playlist's
+  target distance behind live.
+
+A channel can start as a copy and be converted within about eight seconds, when
+its keyframes turn out to be too far apart or its pictures cannot be copied
+safely. The media playlist then answers `410 tv_epoch_retired`, and the player
+reloads the master playlist as after any other epoch change.
+
+HEVC that is passed on as it came has whole segments only. A player that
+declared `quick_start` starts on the first whole segment (waiting until the
+channel's bitrate is known if it set `max_bitrate`) and still has its playlist
+requests held; other players wait for about four seconds of media, two to four
+segments. A channel packaged on another node also has whole segments only and
+starts the same as for any other player. The session reports
+`quick_start: false` in both cases. A stream change can move a session between
+parts and whole segments: follow what the current playlist serves rather than
+assuming parts will always be present.
 
 #### HEVC channels
 
@@ -1429,10 +1495,12 @@ in `.m4s` and hold only the picture. The master names the sound's playlist in
 stream segments, or the reverse, on the same session. If a player fails on
 the HEVC of a channel, start the channel once more without `hevc`.
 
-A channel's HEVC and its H.264 rest apart from each other after a failure. A start with
-`hevc` that is answered `503` `dependency_unavailable` may still play without it, so ask
-once more without `hevc` before waiting for `Retry-After`. Where that is refused with
-`conversion_off`, the HEVC is the only way: ask for it again after `Retry-After`.
+A channel's HEVC and its H.264 rest apart from each other after a failure. The start
+that meets the failure is answered `503`. Try it again as after any `503`: while the HEVC
+rests, a start with `hevc` is given the H.264, so a client never leaves `hevc` out for a
+refusal. Where neither can be had, because the server or the account does not convert or
+the H.264 rests as well, the answer is `503` `dependency_unavailable`, and its
+`Retry-After` is that of the form that comes back first.
 
 A session carries one rendition and the primary audio stream.
 `inventory.captions` lists the captions carried in the video (CEA-608 and
@@ -1463,6 +1531,61 @@ A translated interface shows `error.tv_stream_limit_reached`,
 `error.tv_session_ended`, `error.tv_unsupported_source`,
 `error.tv_source_refused` and `error.tv_stream_stopped` for the five problem
 types of their own.
+
+#### The stream as it came
+
+A player that decodes a transport stream itself need not wait for a playlist. It
+sends `client_capabilities.direct` and is given the source's own stream when the
+channel fits: no conversion, no packaging, and the first picture as soon as one
+arrives. MPEG-2, interlaced H.264 and AC-3 channels play this way without costing
+the server a conversion.
+
+| Member of `direct` | What it says |
+| --- | --- |
+| `video_codecs` | `h264` (8-bit 4:2:0), `hevc` (Main and Main 10), `mpeg2video`. |
+| `audio_codecs` | `aac` (ADTS), `aac_latm`, `ac3`, `eac3`, `mp2`. |
+| `dynamic_ranges` | The HDR it shows in this form: `hdr10`, `hlg`. Left out, only SDR is given, whatever the player shows in playlists. An HDR channel is given this way only with 10-bit video. |
+| `interlaced` | The player deinterlaces H.264 and MPEG-2. |
+
+A list that is left out is empty: without `audio_codecs` only a channel without sound
+fits. A codec the server does not know is ignored.
+
+`max_width` and `max_height` apply as for HEVC. A start with
+`max_bitrate` is never given the stream as it came. Neither is a channel whose
+format the server does not know yet, or whose stream carries several programs. Send
+`direct` only to a server with `live_direct`. An older one answers `422`
+`validation_failed`, which can happen while a cluster is updated: start once more
+without `direct`, and read the capability again before the next channel. A server of the
+cluster that is still older answers `404` for `stream_url`: do the same then. Leave `direct` out while the player needs what
+only HLS gives it, such as video over AirPlay.
+
+Once the session is `ready`, `delivery` says what it was given, and that never
+changes. With `direct`, play `stream_url`, and `master_url` is empty:
+
+- Play the first video and the first audio of the program map.
+- The stream begins at a picture. The server chooses how far back, by what the source
+  has sent, how evenly it sends and the viewer's extra buffer: usually about eight
+  seconds, and nothing for the first viewer of a source that sends no more than live.
+  What comes at once is the player's buffer. Show the first picture and let the rest
+  load. Do not skip ahead.
+- The answer has no length, and `Range` is ignored. A second request ends the first.
+- When the body ends, ask for `stream_url` again and begin anew with what comes: its
+  clock and its tables need not go on from before. It ends where the source breaks off
+  and when the player reads too slowly. `503` means that there is no picture yet, or that
+  the session could not be checked; `410` that the session is over. When it ends three
+  times within a minute, treat the channel as one that shows no picture.
+- Send heartbeats. A request extends the session, but reading on does not.
+- Rewind and pause are the player's own. Keep what came, at most
+  `timeshift_window_seconds` of it, and nothing when that is 0. Keep reading while
+  paused, to play on from there. The server ends the answer of a player that has read
+  nothing for 15 seconds, and it then plays on at live. To go to live, ask for the
+  stream again.
+- `inventory.captions` is empty: look for captions in the video. `window_start` and
+  `live_offset_seconds` are absent.
+- A channel that becomes one the player does not take ends the session as
+  `source_changed`. Start it again.
+- If the player shows no picture, start the channel again without `direct`, naming the
+  session in `replace_session_id`, until the viewer picks the channel again.
 
 ### Switching channels
 
@@ -1510,14 +1633,15 @@ log it.**
 GET /api/v2/tv/live/s/{token}/master.m3u8
 GET /api/v2/tv/live/s/{token}/e/{epoch}/index.m3u8
 GET /api/v2/tv/live/s/{token}/e/{epoch}/seg_000001.ts
+GET /api/v2/tv/live/s/{token}/e/{epoch}/part_000002_01.ts
 ```
 
 | Answer | Meaning | What the player does |
 | --- | --- | --- |
-| 503 with `Retry-After: 1` on the master playlist | The channel is still starting | Ask again |
+| 503 with `Retry-After: 1` on the master playlist | The channel is still starting (answered at once before the session is `ready`; once a `quick_start` session has been ready and the channel is set up anew, held for up to six seconds first) | Ask again |
 | 410 `tv_epoch_retired` on a media playlist or a segment | The epoch was retired: the channel's stream changed its shape. The session is fine | Load the master playlist again and go on from the live point |
 | 410 on the master playlist | The session ended | Read `getTVLiveSession` for `end_reason` |
-| 404 | The grant or the segment name is unknown | Stop |
+| 404 | The grant or the segment name is unknown, or a hinted part (`EXT-X-PRELOAD-HINT`) was withdrawn (for example, the segment ended first) | Stop; for a withdrawn hint, reload the media playlist and go on |
 
 When the source drops and comes back as it was, the same media playlist goes
 on after `#EXT-X-DISCONTINUITY`, and what the viewer could rewind to is still
@@ -1593,6 +1717,14 @@ also for one already gone. Call it when the player closes, and **before a
 profile switch**: the web app switches profile without ending the login
 session, and a session belongs to the profile that started it. Signing out
 ends the login session's live sessions on the server (`signed_out`).
+
+With `?release=true` the channel's connection to its source is closed at once when
+nobody else watches, instead of being kept a few seconds for a viewer who comes back.
+A player whose picture is gone anyway, as with `direct`, sends it the moment the viewer
+changes channel. The provider then has the time it needs to notice while the player
+still waits for the next press. Send it for a session whose `delivery` is `direct`. For any
+other, send it only to a server with `live_direct`: an older one answers `422`
+`validation_failed` and the session goes on, so stop it again without `release`.
 
 A live session writes no watch progress, history or Continue Watching entry.
 
@@ -1879,6 +2011,7 @@ server, except the preview.
 | `bulkCreateAdminTVChannels` | POST `/api/v2/admin/tv/channels/bulk-create` |
 | `replaceAdminTVChannelCollections` | PUT `/api/v2/admin/tv/channels/{channel_id}/collections` |
 | `getAdminTVChannelNumbers` | GET `/api/v2/admin/tv/channel-numbers` |
+| `getAdminTVChannelOnAir` | GET `/api/v2/admin/tv/channels/{channel_id}/on-air` |
 | `putAdminTVScheduleRule` | PUT `/api/v2/admin/tv/channels/{channel_id}/schedule-rule` |
 | `previewAdminTVScheduleRule` | POST `/api/v2/admin/tv/schedule-rule-preview` |
 | `listAdminTVCollections`, `createAdminTVCollection` | GET, POST `/api/v2/admin/tv/collections` |
@@ -2658,7 +2791,21 @@ A rule write rebuilds the channel's timeline before it answers, within about
 including the one on air. Later programs follow the new rule. Writing a
 rule while the channel is off replaces any earlier draft's timeline.
 Turning a channel on also rebuilds it, with about 45 seconds in all for a
-bulk edit. The response can include these `warnings` values.
+bulk edit.
+
+Send the id of the program on air as `replace_program_id` with the rule to end it
+instead: it stops at that moment, the new rule's first program starts in its place, and the
+playback of everyone watching it is ended as by an administrator's terminate.
+Their players close and say so, and they can open the channel again.
+`getAdminTVChannelOnAir` answers the `program` on air (absent when nothing is)
+and its `viewer_count`, to say beforehand how many that is. A play does not
+name its channel, so when two channels have the same title on, a viewer counts
+for the one nearer to where they are in it, and for both at the same position.
+Any program but the one named plays to its end, so a request sent again, or
+answered after that program ended, ends nothing else. A server without
+`getAdminTVChannelOnAir` does not take `replace_program_id`.
+
+The response can include these `warnings` values.
 
 | Warning | Meaning |
 | --- | --- |
@@ -2666,12 +2813,13 @@ bulk edit. The response can include these `warnings` values.
 | `schedule_not_built` | The rebuild failed, ran out of time, or the server was busy. A background run builds it once TV channels and the channel are on. |
 | `selector_truncated` | The rule matches more than 50,000 files; the rest are left out: the titles the catalog has had longest are kept. |
 | `schedule_capped` | The files are so short that the timeline stops 20,000 slots ahead, before the end of its 14 days. Later runs move it on. |
+| `on_air_kept` | `replace_program_id` was sent and the program on air stays until it ends: no file matches, the timeline was not rebuilt, another program is on by now, or another administrator wrote the rule meanwhile. Nobody's playback was ended. |
 
 `AdminTVChannel.schedule` reports `built_at`, `candidate_count` and
 `horizon_at`, each absent until known.
 
 **Preview.** `previewAdminTVScheduleRule` takes a draft rule (the body of a
-rule write) and stores nothing. With `channel_id` it lays the rule out for
+rule write without `replace_program_id`) and stores nothing. With `channel_id` it lays the rule out for
 that channel, whose program on air stays and whose series go on from their
 last episode aired, as a rule write would; without it, for a channel that has
 aired nothing. It answers:
@@ -2788,7 +2936,10 @@ need `allow_private` for private networks, while loopback, link-local and
 metadata addresses stay refused. A manual tuner, or a URL playlist or guide
 with `allow_private`, may connect to this server only on its configured host
 and explicit port across all fetches, excluding Silo, database and cache
-ports. File sources have no exception.
+ports. File sources have no exception. A playlist channel whose HTTPS address
+redirects to HTTP plays, but from there on, including what an HLS playlist
+lists, only public addresses are reached, even with `allow_private`. Other
+requests refuse that redirect.
 
 A guide source read from a file or URL accepts plain XML or gzip (`.xml.gz`)
 and needs no compression setting. The server detects gzip from the content

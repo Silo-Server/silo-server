@@ -1,7 +1,9 @@
 package dialogue
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -95,7 +97,7 @@ func TestEnsureLeavesALiveLeaseOfASkippedSourceAloneDB(t *testing.T) {
 	}
 	const holder = "node-a/holder"
 	key := Key{MediaFileID: ids[0], Language: describeLanguage}
-	if won, err := store.Claim(ctx, key, holder, IdentityOf(w.file), Describe(refs, refs[:1])); err != nil || !won {
+	if won, err := store.Claim(ctx, key, holder, IdentityOf(w.file), Describe(refs, refs[:1]), time.Time{}); err != nil || !won {
 		t.Fatalf("seed claim: won %v, error %v", won, err)
 	}
 
@@ -114,5 +116,55 @@ func TestEnsureLeavesALiveLeaseOfASkippedSourceAloneDB(t *testing.T) {
 	}
 	if claimedBy != holder {
 		t.Fatalf("the row is held by %q, want %q to keep it", claimedBy, holder)
+	}
+}
+
+// statusThen runs then once, after a build has read the file's row and before
+// it claims it.
+type statusThen struct {
+	*Store
+	then func()
+}
+
+func (s *statusThen) Status(ctx context.Context, ids []int, language string) (map[int]Row, time.Time, error) {
+	rows, now, err := s.Store.Status(ctx, ids, language)
+	if s.then != nil {
+		s.then()
+		s.then = nil
+	}
+	return rows, now, err
+}
+
+// TestEnsureLeavesARowWrittenSinceItLookedDB: two servers build a file at once,
+// whose only text cannot be read. The one with Tesseract stores what it read
+// from the pictures; the one without, which looked before that, must not
+// replace it with its own failure.
+func TestEnsureLeavesARowWrittenSinceItLookedDB(t *testing.T) {
+	pool := openTestPool(t)
+	ctx := t.Context()
+	ids := seedMediaFiles(t, pool, 1)
+	w := newWorld(t)
+	w.file.ID, w.file.Container = ids[0], "mkv"
+	w.file.SubtitleTracks = []models.SubtitleTrack{
+		{Index: 0, ContainerTrackID: "1", Language: "eng", Codec: "subrip"}, pgs(1, "eng"),
+	}
+	store := NewStore(pool)
+	pictures := fakePictures{"2": 400}
+	reads := NewBuilder(BuilderConfig{Node: "reads", Store: store, Lister: pictureLister(w, nil), Index: &fakeIndex{}, Pictures: pictures, PictureText: pictures})
+	seen := &statusThen{Store: store, then: func() {
+		if err := reads.Ensure(ctx, w.file, "en"); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	bare := NewBuilder(BuilderConfig{Node: "bare", Store: seen, Lister: w.lister(), Index: &fakeIndex{}})
+	if err := bare.Ensure(ctx, w.file, "en"); err != nil {
+		t.Fatal(err)
+	}
+	rows, _, err := store.Status(ctx, ids, "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row := rows[ids[0]]; row.State != StateComplete || row.Source.Chosen == nil || row.Source.Chosen.Kind != KindPicture {
+		t.Fatalf("row = %s from %+v, want the transcript read from pictures", row.State, row.Source)
 	}
 }

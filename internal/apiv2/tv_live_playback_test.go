@@ -210,3 +210,39 @@ func TestALateRefusalReadsAsTheProblemItWas(t *testing.T) {
 		t.Errorf("an ordinary end carries a refusal: %v", got["refusal"])
 	}
 }
+
+// A player that is told to start a fraction of a second further back than whole seconds say
+// would begin after the only keyframe there is.
+func TestALiveOffsetIsNeverLessThanThePlaylists(t *testing.T) {
+	for offset, want := range map[time.Duration]any{0: nil, 6 * time.Second: 6.0, 6500 * time.Millisecond: 7.0} {
+		if got := asMap(t, tvLiveSessionOf(livetv.Session{ID: "s", State: livetv.SessionReady, StartOffset: offset, ExpiresAt: time.Now()}))["live_offset_seconds"]; got != want {
+			t.Errorf("%v is said to be %v, want %v", offset, got, want)
+		}
+	}
+}
+
+// Each viewer on the stream list has what they themselves are given, how soon the
+// channel was ready and how far ahead a direct player got.
+func TestAStreamListViewerHasTheirOwnPlayback(t *testing.T) {
+	at := time.Now()
+	report := &livetv.PlaybackReport{At: at, Lead: 7300 * time.Millisecond, Decision: livetv.Decision{
+		Source: livetv.StreamInfo{VideoCodec: "hevc", AudioCodec: "aac"}, Plan: livetv.RenditionPlan{VideoCopy: true, AudioCopy: true, VideoCodec: "hevc", AudioCodec: "aac"}}}
+	session := livetv.Session{ID: "s1", CreatedAt: at, Playback: report}
+	if got := adminTVLiveViewerOf(session, at); got.Delivery != "" || got.StartupMS != nil {
+		t.Errorf("before it is ready: %+v", got)
+	}
+	session.ReadyAt = at.Add(300 * time.Microsecond)
+	if got := adminTVLiveViewerOf(session, at); got.StartupMS == nil || *got.StartupMS != 0 {
+		t.Errorf("ready at once: %+v", got)
+	}
+	session.ReadyAt, session.Direct = at.Add(620*time.Millisecond), true
+	got := adminTVLiveViewerOf(session, at)
+	if got.Delivery != "direct" || got.StartupMS == nil || *got.StartupMS != 620 || got.StartBufferMS != 7300 || got.Playback == nil || got.Playback.Method != "copy" {
+		t.Errorf("direct: %+v", got)
+	}
+	session.Direct, session.NotGivenHEVC = false, livetv.NotDeclared
+	got = adminTVLiveViewerOf(session, at)
+	if got.Delivery != "hls" || got.StartBufferMS != 0 || len(got.Playback.Reasons) != 1 || got.Playback.Reasons[0].Code != "hevc_not_given" {
+		t.Errorf("packaged: %+v", got)
+	}
+}

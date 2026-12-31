@@ -1,14 +1,74 @@
 package handlers
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 )
+
+// A request can load the file before the library loses its root. The old
+// library's storage check must not hide the new owner's file or notify clients.
+func TestPlaybackPreflightKeepsTransferredFileDB(t *testing.T) {
+	ctx := t.Context()
+	pool := connectionTestPool(t)
+	folder := func(name string) int {
+		t.Helper()
+		var id int
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name) VALUES ('movies', $1) RETURNING id`, name).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, id) })
+		return id
+	}
+	file := &models.MediaFile{MediaFolderID: folder("Kids"), FilePath: filepath.Join(t.TempDir(), "missing.mkv"), ContentID: "transferred-movie"}
+	if err := pool.QueryRow(ctx, `INSERT INTO media_files (media_folder_id, file_path, content_id, file_size)
+		VALUES ($1, $2, $3, 1024) RETURNING id`, file.MediaFolderID, file.FilePath, file.ContentID).Scan(&file.ID); err != nil {
+		t.Fatal(err)
+	}
+	owner := folder("Movies")
+	if _, err := pool.Exec(ctx, `UPDATE media_files SET media_folder_id = $1 WHERE id = $2`, owner, file.ID); err != nil {
+		t.Fatal(err)
+	}
+	repo := scanner.NewFileRepository(pool)
+	hub := events.NewHub("test", nil)
+	updates, unsubscribe := hub.Subscribe()
+	defer unsubscribe()
+	if err := preflightPlaybackFile(ctx, file, repo, hub); !isPlaybackFileMissing(err) {
+		t.Fatalf("preflight error = %v, want missing", err)
+	}
+	current, err := repo.GetByID(ctx, file.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if current.MediaFolderID != owner || current.MissingSince != nil {
+		t.Errorf("transferred file in library %d, missing since %v, want present in %d", current.MediaFolderID, current.MissingSince, owner)
+	}
+	select {
+	case <-updates:
+		t.Error("stale playback request published a catalog update")
+	default:
+	}
+
+	// A fresh check by the current owner can still mark the same path missing.
+	if err := preflightPlaybackFile(ctx, current, repo, hub); !isPlaybackFileMissing(err) {
+		t.Fatalf("current owner's preflight error = %v, want missing", err)
+	}
+	if stored, err := repo.GetByID(ctx, file.ID); err != nil || stored.MissingSince == nil {
+		t.Fatalf("current owner did not mark the file missing: %v", err)
+	}
+	select {
+	case <-updates:
+	default:
+		t.Error("current owner's playback request did not publish a catalog update")
+	}
+}
 
 // Under a healthy library root, a symlink into a lost mount says nothing about
 // the file, as for the scanner. A file deleted from a linked folder that is

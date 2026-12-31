@@ -25005,7 +25005,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "当有人开始播放一集、暂停一集或一部电影，或打开前情提要时，Silo会将该作品及其回顾的之前各集的字幕文本，连同这些集的简介，发送到AI服务中设置的文本提供商（当前为"
+      "value": "允许为此媒体库提供AI回顾和回答。当观看者观看视频或使用Understory时，Silo会将字幕文本、各集简介以及观看者的提问发送给"
     },
     {
       "type": 1,
@@ -25013,39 +25013,19 @@
     },
     {
       "type": 0,
-      "value": "）。它会撰写回顾，将其翻译成观看者的应用语言，并存储在此服务器上。当观看者在提问中提出问题时，Silo会将问题，以及该作品和之前各集中截至观看者当前位置的字幕文本，发送给同一提供商。Silo不会存储问题或回答。刚才的台词无需此功能即可使用。"
+      "value": "。"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "当有人开始播放一集、暂停一集或一部电影，或打开前情提要时，Silo会将该作品及其回顾的之前各集的字幕文本，连同这些集的简介，发送到AI服务中设置的文本提供商。它会撰写回顾，将其翻译成观看者的应用语言，并存储在此服务器上。当观看者在提问中提出问题时，Silo会将问题，以及该作品和之前各集中截至观看者当前位置的字幕文本，发送给同一提供商。Silo不会存储问题或回答。刚才的台词无需此功能即可使用。"
+      "value": "允许为此媒体库提供AI回顾和回答。当观看者观看视频或使用Understory时，Silo会将字幕文本、各集简介以及观看者的提问发送给AI服务中设置的文本提供商。"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "处理对白"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "当有人开始播放一集、暂停一集或一部电影，或打开快速回顾时，Silo会将该影片及其回顾的之前各集的字幕文本，连同这些集的简介，发送给AI服务中设置的文本提供商（当前为"
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "）。它会撰写回顾，将其翻译成观看者的应用语言，并存储在此服务器上。“刚才说了什么”无需开启此项即可使用。"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "当有人开始播放一集、暂停一集或一部电影，或打开快速回顾时，Silo会将该影片及其回顾的之前各集的字幕文本，连同这些集的简介，发送给AI服务中设置的文本提供商。它会撰写回顾，将其翻译成观看者的应用语言，并存储在此服务器上。“刚才说了什么”无需开启此项即可使用。"
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -43627,7 +43607,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "搜索并打开管理版块。"
+      "value": "输入名称或问题，打开设置项或页面。"
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -43654,25 +43634,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "没有匹配的管理版块"
+      "value": "没有匹配的设置项或页面"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "你的设置"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "管理版块"
+      "value": "设置项和管理页面"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "搜索管理版块"
+      "value": "搜索设置项和管理页面"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "搜索管理版块……"
+      "value": "搜索设置项或输入问题……"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -43699,7 +43685,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "搜索管理版块"
+      "value": "搜索设置项和管理页面"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -44795,13 +44781,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion提问"
+      "value": "Understory提问"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companion回顾"
+      "value": "Understory回顾"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -63768,6 +63754,44 @@
       "value": "正被文本模型使用。仅支持聊天，不支持语音或嵌入。"
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "用于回顾和回答。默认使用文本模型。"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "文本模型（"
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": "）"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "测试模型"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "正在测试模型……"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Understory模型"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -63856,6 +63880,12 @@
       "value": "按请求将现有字幕轨道翻译为其他语言。"
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -63889,7 +63919,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "在播放器中为观众提供“刚才的台词”，显示最近说出的几句台词，无需AI。要在“提问”中使用回顾和问答，还需要文本模型，并在每个媒体库的设置中开启“处理对白”。"
+      "value": "显示剧情回顾、刚才的台词以及问题的回答。仅在同样开启了Understory的媒体库中使用AI。"
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -72246,6 +72276,20 @@
     {
       "type": 0,
       "value": "）。"
+    }
+  ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "发现了"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "显卡，但Silo无法使用它。"
     }
   ],
   "web.admin.settings.playback.hwAccel.software": [
@@ -85123,13 +85167,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "搜索管理版块"
+      "value": "搜索设置项和管理页面"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "搜索管理版块（"
+      "value": "搜索设置项和管理页面（"
     },
     {
       "type": 1,
@@ -90251,7 +90295,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "更改后，正在播放的节目仍会播放到结束。"
+      "value": "正在播放的节目会播放到结束，除非你在保存时替换它。"
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -90722,6 +90766,78 @@
       "value": "新频道"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "让它播完"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "目前没有人在观看此频道。"
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”将播放到"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "。你可以让它播完后再开始新的计划，或者立即替换它。"
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "立即替换"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "要替换正在播放的节目吗？"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "立即替换将停止"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "位当前观众的播放。他们可以重新打开此频道。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -90848,6 +90964,12 @@
       "value": "选择来源，用规则筛选，然后选择播放顺序。预览会实时更新。"
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "此频道播放内容所在的媒体库已被删除。请选择它现在应从哪些媒体库播放。"
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -90858,6 +90980,12 @@
     {
       "type": 0,
       "value": "规则"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "此频道播放内容所在的某个媒体库已被删除。它会继续从其他媒体库播放。"
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -91460,6 +91588,12 @@
     {
       "type": 0,
       "value": "请输入有效的最短节目指南时长。"
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "暂时无法保存：请选择一个媒体库。"
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -95559,6 +95693,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "起始缓冲"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "启动用时"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -101491,6 +101637,12 @@
     {
       "type": 0,
       "value": "将最先停止"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "正在播放的节目未被替换，它会播放到结束。"
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -147886,6 +148038,26 @@
       "value": "转码"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "磁盘缓冲"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": "，预先缓冲"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -150718,6 +150890,34 @@
     {
       "type": 0,
       "value": "："
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "个不可用的媒体库"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "已删除或已隐藏"
     }
   ],
   "web.profiles.noLibraries": [
@@ -158759,7 +158959,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "试试类别、功能或设置项名称。"
+      "value": "试试输入设置项名称，或描述你想更改的内容。"
     }
   ],
   "web.settings.interface.addLink": [
@@ -162234,6 +162434,24 @@
     {
       "type": 0,
       "value": "仅保存在此浏览器中。其他浏览器和应用保留各自的选择。"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "在磁盘上保留视频缓冲，以便在已缓冲的范围内更快地跳转，并在网络连接变慢或中断时继续播放。播放结束时会清除缓冲；部分文件缓冲较少或不使用磁盘缓冲。从你开始播放的下一个视频起生效。"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "磁盘缓冲"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "关闭"
     }
   ],
   "web.settings.playback.browser.title": [
@@ -167191,10 +167409,164 @@
       "value": "创建管理员账户"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "当简介不是观看者的语言时，在作品页面上添加“翻译”按钮。"
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "不等待，直接完成"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "连接OpenAI、Gemini或你自己运行的提供商（例如Ollama），然后选择Silo将其用于哪些功能。此步骤是可选的；你可以现在设置，也可以之后在管理中设置或更改。"
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "请选择一个模型。"
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "要使用的模型"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "未连接提供商。没有提供商也可以完成设置。"
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "AI提供商"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "根据每个人观看的内容推荐作品，推荐会在夜间准备好。提供商会收到每部作品的名称、类型、演员表和简介，但不会知道谁看了什么。"
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "移除"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "设置完成后，Silo会重启几秒钟。正在进行的扫描会自动继续。"
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo正在重启以应用你的设置。重启完成后，设置即告完成。"
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "正在应用你的设置"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "AI功能"
+    }
+  ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "在服务器所在时区的04:00运行，保留7份副本，并在升级前进行备份。"
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo会备份数据库以及上传的图片、头像和字幕，但不会备份你的媒体文件。你之后可以在管理中更改计划。"
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载服务器的备份设置。"
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "正在使用存储桶"
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "让你的服务器始终有备份"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "用于邀请、电子邮件和通知中的链接；如果只在家中使用，可以留空。这不会让Silo对互联网开放，开放访问由你的域名或反向代理负责。"
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "请输入完整地址，例如https://silo.example.com。"
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "在外使用的网址"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "使用"
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "完成设置"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "为Jellyfin开发的应用（例如Infuse和Swiftfin）可以登录Silo并播放内容。默认开启；Silo自己的应用不需要此选项。"
     }
   ],
   "web.setup.choices.lede": [
@@ -167209,6 +167581,12 @@
       "value": "无法加载服务器的设置。"
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "请输入完整地址，例如http://192.168.1.20:8080，不要包含路径。"
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -167221,16 +167599,34 @@
       "value": "跳过片头和片尾"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "允许"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "不允许"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "通过Silo的中继服务向iOS和Android应用发送通知。"
+      "value": "使用Silo Push Relay服务"
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "移动设备通知"
+      "value": "请选择是否允许手机和平板电脑通知。"
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "开启推送通知"
     }
   ],
   "web.setup.choices.reload": [
@@ -167681,10 +168077,40 @@
       "value": "你的媒体库"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "标题和图片"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Silo向哪些提供商获取信息、按什么顺序，以及是否读取保存在媒体旁的文件。"
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "新建媒体库"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "无法监视更改"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "预览和跳过检测"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "章节缩略图、进度条预览，以及查找可跳过的片段。这些任务在后台使用处理器运行。"
     }
   ],
   "web.setup.library.rowDetail": [
@@ -167741,29 +168167,10 @@
       "value": "添加你的媒体"
     }
   ],
-  "web.setup.media.add": [
+  "web.setup.library.watched": [
     {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "添加"
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": "个媒体库"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      "type": 0,
+      "value": "正在监视更改"
     }
   ],
   "web.setup.media.addFailed": [
@@ -167872,6 +168279,18 @@
       "value": "未找到媒体文件夹"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "其他语言"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "作品缺少标题时使用的备用语言，以及首次扫描时额外保存的语言。"
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -167970,6 +168389,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "大多数文件都能直接播放。当设备无法播放某个文件时，Silo会在你观看时对其转码。有显卡时，转码会快得多。"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -168006,6 +168431,12 @@
       "value": "正在检测硬件……"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "用户可以保存电影和剧集以便离线观看。当设备需要时，Silo会制作一个更小或兼容性更好的副本。"
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -168032,6 +168463,252 @@
       "value": "更多选项见管理 › 设置 › 播放。"
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "并非所有设备都能播放4K文件。在观看时对其转码是Silo最繁重的工作。"
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "允许"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "不允许"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "如果不允许，4K文件只能在支持它的设备上播放，除非你还有较低画质的版本。"
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "请选择是否允许Silo转码4K视频。"
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "允许Silo转码4K视频吗？"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "有你的显卡，这样做切实可行，因此建议允许。"
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "没有显卡时，大多数服务器都跟不上，播放可能会暂停。"
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo暂时无法使用你的"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "显卡"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "正在检查显卡……"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Silo如何转码视频由你的播放设置或转码节点决定。设置完成后，你可以在管理中更改。"
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "视频转码已设置"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "隐藏错误"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "显示错误"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo能识别到显卡，但测试转码失败。在问题解决之前，Silo会使用处理器转码视频。"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "你的"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "显卡未通过测试"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "你的显卡未通过测试"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "阅读完整指南"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "显卡在此服务器中，但其驱动程序未运行。请在服务器上安装"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "驱动程序，然后重启Silo。"
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "显卡在此服务器中，但运行Silo的账户无权使用它。"
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo会使用处理器转码视频。这样也能正常工作，但4K可能会吃力。如果此服务器有显卡，请"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "授予Silo访问权限"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "未找到显卡"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "显卡在此服务器中，但Silo的容器无权访问它。"
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo已完成测试转码，将在转码视频时使用这张显卡。"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "你的"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "显卡已就绪"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "你的显卡已就绪"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "在docker-compose.yml中，删除这些行前面的#。如果没有这些行，请将它们添加到Silo的服务下："
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "在同一文件夹中运行："
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "在服务器上安装"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo会重启，此页面会自动更新。"
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo无法检查显卡"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -168054,6 +168731,12 @@
     {
       "type": 0,
       "value": "尚未找到经过验证的硬件色调映射器；在此开启不会有任何影响。"
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "设置播放"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -168154,6 +168837,18 @@
       "value": "账户"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "备份"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -168170,6 +168865,12 @@
     {
       "type": 0,
       "value": "媒体"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "播放"
     }
   ],
   "web.setup.rail.account": [
@@ -168238,6 +168939,18 @@
       "value": "添加媒体库"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "在外"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "在家"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -168254,6 +168967,12 @@
     {
       "type": 0,
       "value": "安装Silo应用，输入此地址，然后使用你刚创建的账户登录。"
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "安装Silo应用，输入以下任一地址，然后使用你刚创建的账户登录。"
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -168280,6 +168999,12 @@
     {
       "type": 0,
       "value": "前往首页"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Silo正在获取海报，作品正陆续出现。你现在就可以开始观看。"
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -168312,6 +169037,30 @@
       "value": "你的媒体库"
     }
   ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "正在查找你的作品……"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "设置Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "让Sonarr、Radarr和其他应用在有新文件时通知Silo"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "确认你的备份密钥"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -168336,6 +169085,12 @@
       "value": "Silo未找到显卡，因此使用处理器转换视频"
     }
   ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "在显卡设置好之前，Silo会使用处理器转码视频"
+    }
+  ],
   "web.setup.ready.nextHistory": [
     {
       "type": 0,
@@ -168358,6 +169113,18 @@
     {
       "type": 0,
       "value": "为每个人提供各自的账户"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "设置通知"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "电子邮件、Discord、Webhook和浏览器通知"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -168430,16 +169197,80 @@
       "value": "正在扫描……"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Silo找到你的作品后，海报会显示在这里。"
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "开始观看"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo会测试存储桶、保存这些设置并自动重启，然后继续设置。如果你想使用S3，请现在选择；之后再迁移需要复制文件。"
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "请保持公开访问关闭。Silo默认会在此存放私有文件，并提供会过期的链接。"
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "手机、电视和浏览器会直接从此地址下载海报。请勿使用只有此服务器才能访问的地址。"
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "可选。Silo会在其中创建一个存放图片的文件夹和一个存放私有文件的文件夹；如果留空，则创建在存储桶的顶层。"
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "请输入访问密钥和秘密密钥。"
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "更多选项"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "私有文件存储桶"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "用于个人资料图片和问题报告；如果任何人都能读取主存储桶，则需要设置此项。留空则将它们保存在同一存储桶内的单独文件夹中。"
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "私有文件存储桶测试失败："
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "测试并使用S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "将图片保存到S3"
     }
   ],
   "web.setup.server.footnote": [
@@ -169036,6 +169867,172 @@
     {
       "type": 0,
       "value": "留空则保留已保存的用户名。"
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "正在检查Silo能否监视这些文件夹……"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "添加、重命名或移除文件后，Silo会在几秒内更新此媒体库。"
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo无法监视"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "每晚的扫描仍会找到新文件。如需更快发现新文件，请在设置完成后设置Autoscan，让Sonarr、Radarr和其他应用在有新文件时通知Silo。"
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "此服务器监视的文件夹数量已达上限，因此Silo无法监视"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "位于网络驱动器（"
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "）上，该驱动器不会向Silo通知更改，因此Silo无法监视它。"
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "已过去一分钟，Silo未在"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "中发现任何更改。"
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "只有每晚的扫描、Autoscan或“立即扫描”才会找到新文件。"
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "此服务器允许Silo监视这些文件夹。请测试一下，确保能收到更改。"
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "监视更改"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "测试监视"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "再次测试"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "直接在该文件夹中进行的任何更改都算数。Silo会等待一分钟，一旦发现更改就会在此处更新。"
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo无法运行测试。"
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "在"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "中新建一个文件夹"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "位于合并或共享驱动器（"
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "）上。在此挂载点之外进行的更改可能无法通知到Silo，请测试一下以确认。"
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo发现了"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "中的更改，说明监视功能正常。如果你创建了测试文件夹，现在可以将其删除。"
     }
   ],
   "web.setup.wizard.brandSubtitle": [

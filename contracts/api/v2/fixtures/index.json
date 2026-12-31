@@ -4739,6 +4739,26 @@
       "body_file": "admin_tv_channel_numbers.json"
     },
     {
+      "name": "admin_tv_channel_on_air",
+      "operation_id": "getAdminTVChannelOnAir",
+      "scenario": "What a scheduled channel has on now and how many are watching it, read before a rule is saved with replace_program_id.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/channels/ch-1/on-air",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVChannelOnAir",
+      "body_file": "admin_tv_channel_on_air.json"
+    },
+    {
       "name": "admin_tv_channel_read",
       "operation_id": "getAdminTVChannel",
       "scenario": "One channel with its schedule rule; the ETag header and the etag member are the same validator.",
@@ -6582,6 +6602,26 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/LibraryMountCheck",
       "body_file": "check_library_mount_ok.json"
+    },
+    {
+      "name": "check_realtime_monitoring_folder_missing",
+      "operation_id": "checkRealtimeMonitoringFolder",
+      "scenario": "The folder is not on the answering server.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/libraries/realtime-monitoring/check?path=/silo-fixture-missing",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/RealtimeMonitoringCheck",
+      "body_file": "check_realtime_monitoring_folder_missing.json"
     },
     {
       "name": "clear_device_settings_ok",
@@ -14987,6 +15027,26 @@
       "body_file": "list_taste_seed_items_profile_header_required.json"
     },
     {
+      "name": "list_unlinked_episode_files_ok",
+      "operation_id": "listUnlinkedEpisodeFiles",
+      "scenario": "The first page of files that belong to a series but to no episode.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/libraries/unlinked-episode-files?limit=1",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/UnlinkedEpisodeFileCollection",
+      "body_file": "list_unlinked_episode_files_ok.json"
+    },
+    {
       "name": "list_unmatched_items_ok",
       "operation_id": "listUnmatchedItems",
       "scenario": "The first page of items awaiting a metadata match, filtered by a search term.",
@@ -19025,7 +19085,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"d754da69fcbd084ef642a5406282942bff1f8a4ab4481d24677f286b566d6661\""
+        "ETag": "W/\"6d4700d08c0734eab421739a45bc35e70243d9acf3e0a16de77915acb6c352c3\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/TVCapabilities",
@@ -19047,7 +19107,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"a1b52ada2d10aac79aa446eb81d0b5802168c56128b42209506f98e119fb6086\""
+        "ETag": "W/\"f7c2050be44b9238a92cf90d208964c1b9500794907a99361be6f0d212804319\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/TVCapabilities",
@@ -19674,6 +19734,26 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "tv_live_session_channel_not_found.json"
+    },
+    {
+      "name": "tv_live_session_direct",
+      "operation_id": "getTVLiveSession",
+      "scenario": "A session that is ready and was given the channel as its source sends it: the stream to play, no master playlist, and nothing changed about the stream.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/sessions/session-7",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVLiveSession",
+      "body_file": "tv_live_session_direct.json"
     },
     {
       "name": "tv_live_session_heartbeat_unknown",

@@ -12,6 +12,7 @@ type Episode struct {
 	Title                   string
 	DefaultMetadataLanguage string
 	Overview                string
+	OverviewLanguage        string // see OverviewTextLanguage
 	AirDate                 *time.Time
 	Runtime                 int // minutes
 	RatingIMDB              *float64

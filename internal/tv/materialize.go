@@ -84,6 +84,13 @@ type MaterializeResult struct {
 	// Capped reports a timeline that stops at the slot limit, before the
 	// window's end.
 	Capped bool
+	// Replaced is the program a ReplaceOnAir run took off the air, as it was
+	// before, and OnAirKept reports one it left on: the rule matches nothing
+	// to put in its place, or what was asked for no longer stands
+	// (OnAirReplacement).
+	Replaced   *Program
+	ReplacedAt time.Time
+	OnAirKept  bool
 
 	changed bool
 }
@@ -123,13 +130,31 @@ func (r MaterializeResult) Changed() bool { return r.changed }
 // materializeAttempts it answers ErrScheduleInterrupted. It answers
 // ErrNotFound for a channel without a rule.
 func (m *Materializer) Materialize(ctx context.Context, channelID string, now time.Time) (MaterializeResult, error) {
-	called := time.Now()
-	return m.materialize(ctx, channelID, func() time.Time { return now.Add(time.Since(called)) })
+	return m.ReplaceOnAir(ctx, channelID, OnAirReplacement{}, now)
 }
 
-func (m *Materializer) materialize(ctx context.Context, channelID string, clock func() time.Time) (MaterializeResult, error) {
+// OnAirReplacement names what an administrator chose to replace: one program,
+// for one write of the channel's rule. A program that ended since, or a rule
+// another administrator wrote since, is not what they were asked about, and
+// nothing is cut for it. Its zero value replaces nothing.
+type OnAirReplacement struct {
+	ProgramID    string
+	RuleRevision int64
+}
+
+// ReplaceOnAir is Materialize, but the slot on air ends now and the rule's
+// next file starts in its place, when it is the one replacement names. All of
+// it is one transaction: a run that fails leaves the slot on air as it was,
+// and so does a rule that matches no file. It does not end the plays of the
+// replaced slot.
+func (m *Materializer) ReplaceOnAir(ctx context.Context, channelID string, replacement OnAirReplacement, now time.Time) (MaterializeResult, error) {
+	called := time.Now()
+	return m.materialize(ctx, channelID, replacement, func() time.Time { return now.Add(time.Since(called)) })
+}
+
+func (m *Materializer) materialize(ctx context.Context, channelID string, replacement OnAirReplacement, clock func() time.Time) (MaterializeResult, error) {
 	for attempt := 1; ; attempt++ {
-		result, err := m.materializeOnce(ctx, channelID, clock)
+		result, err := m.materializeOnce(ctx, channelID, replacement, clock)
 		if !retryable(err) {
 			return result, err
 		}
@@ -146,7 +171,7 @@ func retryable(err error) bool {
 	return errors.Is(err, errSlotStarted) || errors.Is(err, errFilesChanged) || errors.As(err, &pgErr) && pgErr.Code == "40P01" // deadlock_detected
 }
 
-func (m *Materializer) materializeOnce(ctx context.Context, channelID string, clock func() time.Time) (MaterializeResult, error) {
+func (m *Materializer) materializeOnce(ctx context.Context, channelID string, replacement OnAirReplacement, clock func() time.Time) (MaterializeResult, error) {
 	var result MaterializeResult
 	err := m.repo.inTx(ctx, func(tx *Repository) error {
 		if err := tx.lockSchedule(ctx, channelID); err != nil {
@@ -178,7 +203,7 @@ func (m *Materializer) materializeOnce(ctx context.Context, channelID string, cl
 				return err
 			}
 		}
-		written, firstChange, err := tx.writeSchedule(ctx, rule, content.Content, candidates, now)
+		written, firstChange, err := tx.writeSchedule(ctx, rule, content.Content, candidates, now, replacement)
 		if err != nil {
 			return err
 		}
@@ -249,8 +274,9 @@ func (r *Repository) copyScheduleHistory(ctx context.Context, rule Rule, now tim
 }
 
 // writeSchedule makes the stored timeline match the rule at now and
-// returns the first future start whose existing slot it changes.
-func (r *Repository) writeSchedule(ctx context.Context, rule Rule, content Content, candidates []Candidate, now time.Time) (result MaterializeResult, firstChange time.Time, err error) {
+// returns the first future start whose existing slot it changes. The slot
+// on air ends at now when it is the one replacement names.
+func (r *Repository) writeSchedule(ctx context.Context, rule Rule, content Content, candidates []Candidate, now time.Time, replacement OnAirReplacement) (result MaterializeResult, firstChange time.Time, err error) {
 	byFile := make(map[int]*Candidate, len(candidates))
 	for i := range candidates {
 		byFile[candidates[i].FileID] = &candidates[i]
@@ -266,6 +292,18 @@ func (r *Repository) writeSchedule(ctx context.Context, rule Rule, content Conte
 		if stored[n-1].EndAt.After(window.End) {
 			window.End = stored[n-1].EndAt
 		}
+	}
+	if replacement.ProgramID != "" {
+		stands := replacement.RuleRevision == rule.Revision && len(candidates) > 0
+		if stands {
+			if stands, err = r.stillOnAir(ctx, replacement.ProgramID); err != nil {
+				return result, firstChange, err
+			}
+		}
+		if !stands {
+			replacement.ProgramID = "" // no slot has it: the one on air is kept
+		}
+		endSlotOnAir(stored, replacement.ProgramID, now, &result)
 	}
 	slots, err := r.playableSlots(ctx, stored, byFile, now)
 	if err != nil {
@@ -300,6 +338,16 @@ func (r *Repository) writeSchedule(ctx context.Context, rule Rule, content Conte
 	if err := r.lockPresentFiles(ctx, add); err != nil {
 		return result, firstChange, err
 	}
+	if result.Replaced != nil {
+		tag, err := r.db.Exec(ctx, `UPDATE tv_epg_programs SET end_at = $2 WHERE id = $1 AND end_at > clock_timestamp()`,
+			result.Replaced.ID, result.ReplacedAt)
+		if err != nil {
+			return result, firstChange, storeError(err)
+		}
+		if tag.RowsAffected() == 0 {
+			return result, firstChange, errSlotStarted // it ended meanwhile: the next attempt keeps what follows it
+		}
+	}
 	if len(remove) > 0 {
 		if result.Deleted, err = r.deleteScheduledProgramsFrom(ctx, rule.ChannelID, remove[0].StartAt); err != nil {
 			return result, firstChange, err
@@ -320,9 +368,56 @@ func (r *Repository) writeSchedule(ctx context.Context, rule Rule, content Conte
 		}
 	}
 	result.Inserted, result.Relabeled = len(add), len(relabel)
-	result.changed = result.Deleted > 0 || result.Relabeled > 0 || result.Inserted > 0 && !shownFromNow
+	result.changed = result.Replaced != nil || result.Deleted > 0 || result.Relabeled > 0 || result.Inserted > 0 && !shownFromNow
 	result.Capped = capped
 	return result, firstChange, nil
+}
+
+// endSlotOnAir ends the slot on air at now in stored when it is programID,
+// and names it in result as it was. It ends on a whole second, as every slot
+// does, and has aired for one at least. Another slot stays on.
+func endSlotOnAir(stored []Program, programID string, now time.Time, result *MaterializeResult) {
+	i := slices.IndexFunc(stored, func(p Program) bool { return p.Slot().OnAir(now) })
+	if i < 0 {
+		return
+	}
+	if stored[i].ID != programID {
+		result.OnAirKept = true
+		return
+	}
+	replaced := stored[i]
+	result.Replaced, result.ReplacedAt = &replaced, now.UTC().Truncate(time.Second)
+	if first := replaced.StartAt.Add(time.Second); result.ReplacedAt.Before(first) {
+		result.ReplacedAt = first
+	}
+	stored[i].EndAt = result.ReplacedAt
+}
+
+// stillOnAir reports whether a program's channel is on and the program has
+// not ended by the database's clock, which every server shares: one whose own
+// clock is behind must not cut a program others have moved on from. The
+// channel then stays on until the transaction ends.
+func (r *Repository) stillOnAir(ctx context.Context, programID string) (bool, error) {
+	_, err := queryOne(ctx, r.db, pgx.RowTo[string], `SELECT c.id FROM tv_channels c
+		JOIN tv_epg_programs p ON p.channel_id = c.id
+		WHERE p.id = $1 AND c.enabled AND p.end_at > clock_timestamp() FOR SHARE OF c`, programID)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// ProgramOnAir is the scheduled slot a channel has on air at now, or
+// ErrNotFound.
+func (r *Repository) ProgramOnAir(ctx context.Context, channelID string, now time.Time) (Program, error) {
+	slots, err := r.listSlotsAround(ctx, []string{channelID}, now, 0)
+	if err != nil {
+		return Program{}, err
+	}
+	if len(slots) == 0 || slots[0].Origin != ProgramOriginScheduled || !slots[0].Slot().OnAir(now) {
+		return Program{}, ErrNotFound
+	}
+	return slots[0], nil
 }
 
 // playableSlots is the slots of stored programs, without one on air whose

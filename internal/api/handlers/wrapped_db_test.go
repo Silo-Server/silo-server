@@ -306,6 +306,7 @@ func checkWrappedEpisodeLink(t *testing.T, svc *WrappedService) {
 	exec(`
 		CREATE TABLE user_watch_history (LIKE public.user_watch_history INCLUDING ALL);
 		CREATE TABLE user_watch_progress (LIKE public.user_watch_progress INCLUDING ALL);
+		CREATE TABLE ebook_reader_progress (LIKE public.ebook_reader_progress INCLUDING ALL);
 		CREATE TABLE watch_together_history (LIKE public.watch_together_history INCLUDING ALL);
 		CREATE TABLE watch_together_dismissals (LIKE public.watch_together_dismissals INCLUDING ALL);
 		INSERT INTO media_items (content_id, type, title) VALUES ('split', 'series', 'Split');

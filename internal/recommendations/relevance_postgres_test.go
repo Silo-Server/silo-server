@@ -204,7 +204,7 @@ func TestRelevanceRubricLeakagePostgres(t *testing.T) {
 	// kid finished and an open one.
 	for i := range minSimilarUsersPeerAccounts {
 		peerID, peer := newTasteTestAccount(t, f.pool, fmt.Sprintf("%speer-%d-", f.prefix, i))
-		if err := f.repo.UpsertTasteProfile(ctx, peerID, peer, axisVector(axis, nil), map[string]int{"rated_5": 3}, "", time.Now()); err != nil {
+		if err := f.repo.UpsertTasteProfile(ctx, peerID, peer, axisVector(axis, nil), tasteTerms{}, map[string]int{"rated_5": 3}, "", time.Now()); err != nil {
 			t.Fatal(err)
 		}
 		for _, item := range []string{adult[0], finished[0], kids[12]} {

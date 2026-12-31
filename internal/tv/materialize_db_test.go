@@ -641,7 +641,7 @@ func TestSlotStartingDuringABuildStaysOnAirDB(t *testing.T) {
 				}
 				return at
 			}
-			if _, err := NewMaterializer(f.repo, source, nil).materialize(ctx, f.channelID, clock); err != nil {
+			if _, err := NewMaterializer(f.repo, source, nil).materialize(ctx, f.channelID, OnAirReplacement{}, clock); err != nil {
 				t.Fatal(err)
 			}
 			got, err := f.repo.SlotAt(ctx, f.channelID, next.StartAt)

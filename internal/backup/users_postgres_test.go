@@ -1030,6 +1030,53 @@ func TestUserRestoreSameServerDB(t *testing.T) {
 	}
 }
 
+// Both profile transfers and account restores must accept the text the
+// collection editor stored, even when its UTF-8 encoding is much longer.
+func TestProfileExportCollectionRoundTripDB(t *testing.T) {
+	pool, _ := testDB(t)
+	ctx := t.Context()
+	sfx := randomHex(t, 4)
+	user := testAccount(t, pool, "collections-"+sfx, "h", nil, nil)
+	src, dst := "src-"+sfx, "dst-"+sfx
+	testProfile(t, pool, user, src, "Source", true, "")
+	testProfile(t, pool, user, dst, "Destination", false, "")
+	name, description := strings.Repeat("影", 350), strings.Repeat("画", 2800)
+	dbExec(t, pool, `INSERT INTO user_personal_collections (id, user_id, profile_id, creator_profile_id, name, description, native)
+		VALUES ($1, $2, $3, $3, $4, $5, true)`, "pc-"+sfx, user, src, name, description)
+	transfer := NewProfileTransfer(pool, func(context.Context) (string, error) { return "pt-server-" + sfx, nil })
+	scope := ProfileImportScope{UserID: user, ProfileID: src}
+	t.Run("import the original text", func(t *testing.T) {
+		data, err := transfer.Export(ctx, scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := transfer.Import(ctx, ProfileImportScope{UserID: user, ProfileID: dst}, data); err != nil {
+			t.Fatal(err)
+		}
+		if n := countRows(t, pool, `SELECT count(*) FROM user_personal_collections
+			WHERE user_id = $1 AND creator_profile_id = $2 AND name = $3 AND description = $4`, user, dst, name, description); n != 1 {
+			t.Fatalf("imported %d collections with the original name and description, want 1", n)
+		}
+		// Restore reports store these notes, so they must not repeat a long name.
+		dbExec(t, pool, `INSERT INTO user_personal_collections (id, user_id, profile_id, creator_profile_id, name, native)
+			VALUES ($1, $2, $3, $3, $4, true)`, "again-"+sfx, user, dst, name)
+		res, err := transfer.Import(ctx, ProfileImportScope{UserID: user, ProfileID: dst}, data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range res.Data {
+			if d.Type == userdata.Collections && (len(d.Notes) != 1 || strings.Contains(d.Notes[0], name)) {
+				t.Fatalf("notes for an ambiguous name = %q, want one with the name shortened", d.Notes)
+			}
+		}
+	})
+	// A stale sort that the importer refuses must not produce an unusable file.
+	dbExec(t, pool, `UPDATE user_personal_collections SET name = 'Short', description = '', sort_config = '{"field":"title","order":"asc","unknown":true}' WHERE id = $1`, "pc-"+sfx)
+	if data, err := transfer.Export(ctx, scope); err == nil || len(data) != 0 {
+		t.Fatalf("export with an unsupported collection sort returned %d bytes, %v", len(data), err)
+	}
+}
+
 // TestEpisodeRefsUseProviderNumbersDB: a restore set numbers an episode in
 // its provider's default order, and restore matches it by those numbers, so
 // state follows the episode whichever order each server shows the series in.

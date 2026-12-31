@@ -1,4 +1,4 @@
-import { codeNumber, t } from "@/i18n";
+import { codeNumber, t, type MessageKey, type TextValues } from "@/i18n";
 
 import { formatDate, parseCalendarDate } from "@/lib/datetime";
 
@@ -30,14 +30,32 @@ export function formatEpisodeCode(seasonNumber: number, episodeNumber: number): 
 /**
  * An episode's own title, or undefined when it has none or only the English
  * default the server stores for an untitled episode ("Episode N"). Callers
- * then show the episode code or a translated label instead.
+ * then show the episode code or `episodeName` instead. Anything without an
+ * episode number, such as a movie, keeps its title.
  */
-export function episodeOwnTitle(episodeNumber: number, title?: string): string | undefined {
+export function episodeOwnTitle(
+  episodeNumber: number | null | undefined,
+  title: string | null | undefined,
+): string | undefined {
   const trimmed = title?.trim();
-  if (!trimmed || trimmed === `Episode ${episodeNumber}`) {
+  if (!trimmed || (episodeNumber != null && trimmed === `Episode ${episodeNumber}`)) {
     return undefined;
   }
   return trimmed;
+}
+
+/** An episode's own title, or "Episode 2" in the viewer's language when it has none. */
+export function episodeName(
+  translate: (id: MessageKey, values?: TextValues) => string,
+  episodeNumber: number | null | undefined,
+  title: string | null | undefined,
+): string {
+  return (
+    episodeOwnTitle(episodeNumber, title) ??
+    (episodeNumber != null
+      ? translate("web.detail.episodes.numbered", { episode: episodeNumber })
+      : "")
+  );
 }
 
 /**
@@ -121,8 +139,10 @@ export function buildEpisodeCardLabels(item: EpisodeCardLabelItem): EpisodeCardL
   const hasSeriesTitle = Boolean(item.series_title && item.series_title !== item.title);
 
   return {
-    seriesTitle: hasSeriesTitle ? item.series_title! : item.title,
-    episodeTitle: hasSeriesTitle ? item.title : undefined,
+    seriesTitle: hasSeriesTitle
+      ? item.series_title!
+      : episodeName(t, item.episode_number, item.title),
+    episodeTitle: hasSeriesTitle ? episodeOwnTitle(item.episode_number, item.title) : undefined,
     episodeCode: formatEpisodeLabel({
       season_number: item.season_number,
       episode_number: item.episode_number,

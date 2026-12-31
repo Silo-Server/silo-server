@@ -45,11 +45,21 @@ func (h *Hub) rememberLocked(in *ingest) {
 	if held.at.IsZero() && len(h.known) >= maxKnown {
 		clear(h.known)
 	}
-	if held.info != in.latest {
+	if !sameVideo(held.info, in.latest) {
 		held.hevcBitrate, held.tooLarge = 0, time.Time{}
 	}
 	held.info, held.at, held.revision = in.latest, h.cfg.Now(), in.source.Revision
 	h.known[in.channelID] = held
+}
+
+// sameVideo reports two finds of a channel with the same video, which is what a
+// copy's rate and a conversion's size are about. The audio's details are not
+// always waited for (livetv.FeedTarget.Enough).
+func sameVideo(a, b livetv.StreamInfo) bool {
+	for _, info := range []*livetv.StreamInfo{&a, &b} {
+		info.AudioChannels, info.AudioSampleRate, info.AudioProfile, info.AudioCoreProfile = 0, 0, "", ""
+	}
+	return a == b
 }
 
 func (h *Hub) rememberRateLocked(in *ingest, bitrate int64) {
@@ -68,12 +78,15 @@ func (h *Hub) rememberTooLarge(in *ingest) {
 
 // expectedLocked is the output a join would be given, by what its channel's
 // stream was last: the common one for a channel not seen yet.
-func (h *Hub) expectedLocked(req livetv.JoinRequest) livetv.Output {
+func (h *Hub) expectedLocked(req livetv.JoinRequest, source livetv.Source) livetv.Output {
 	known, held := h.known[req.ChannelID]
 	if !held {
 		return livetv.OutputCommon
 	}
 	kind, _ := h.wants(known.info, req.Capabilities, known.hevcBitrate)
+	if kind == livetv.OutputHEVC && h.hevcRestLocked(req.ChannelID, source) != nil {
+		return livetv.OutputCommon
+	}
 	return kind
 }
 
@@ -87,16 +100,40 @@ func (h *Hub) notGivenHEVC(req livetv.JoinRequest) string {
 	return why
 }
 
+// hevcRest is the rest of the channel's H.265 copy, for a join that would be given
+// it but for that; nil for any other. A join that is given nothing else comes back
+// for it.
+func (h *Hub) hevcRest(ctx context.Context, req livetv.JoinRequest) *CooldownError {
+	h.mu.Lock()
+	known := h.known[req.ChannelID]
+	kind, _ := h.wants(known.info, req.Capabilities, known.hevcBitrate)
+	h.mu.Unlock()
+	if kind != livetv.OutputHEVC {
+		return nil
+	}
+	source, err := h.cfg.Parts.Sources.GetPlaybackSource(ctx, req.SourceID)
+	if err != nil {
+		return nil // the refusal stands
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	rest := h.hevcRestLocked(req.ChannelID, source)
+	if whole := h.restOfLocked(restKey{req.ChannelID, wholeChannel}, source); rest != nil && whole != nil && whole.Until.After(rest.Until) {
+		return whole
+	}
+	return rest
+}
+
 // mayTranscode refuses a join whose channel is known to need a transcode
 // that the server or the account may not start now.
 func (h *Hub) mayTranscode(ctx context.Context, req livetv.JoinRequest, source livetv.Source) error {
 	h.mu.Lock()
 	known, held := h.known[req.ChannelID]
-	expected := h.expectedLocked(req)
+	expected := h.expectedLocked(req, source)
 	h.mu.Unlock()
 	stale := h.cfg.Now().Sub(known.at) > knownFor || known.revision != source.Revision ||
 		(source.LastRefreshAt != nil && source.LastRefreshAt.After(known.at))
-	if !held || stale || expected != livetv.OutputCommon {
+	if !held || stale || expected != livetv.OutputCommon || req.Capabilities.TakesDirect(known.info) {
 		return nil
 	}
 	plan, err := h.cfg.Parts.Planner.Plan(known.info)

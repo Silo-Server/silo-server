@@ -10,7 +10,7 @@ import MediaItemMenu from "@/components/MediaItemMenu";
 import CardOverlays from "@/components/overlays/CardOverlays";
 import { overlayDataFromSectionItem, type CardOverlayPrefs } from "@/lib/overlays";
 import type { CardQuickActionMode } from "@/lib/cardQuickActions";
-import { buildEpisodeCardLabels } from "@/lib/episodeCardLabels";
+import { buildEpisodeCardLabels, episodeName } from "@/lib/episodeCardLabels";
 import {
   formatUpcomingDate,
   formatUpcomingSubtitle,
@@ -82,7 +82,9 @@ export default memo(function SectionItemCard({
         >
           <MediaCardArtwork
             src={item.poster_url}
-            alt={item.title}
+            alt={
+              item.type === "episode" ? episodeName(t, item.episode_number, item.title) : item.title
+            }
             mediaType={item.type}
             thumbhash={item.poster_thumbhash}
             square={item.type === "audiobook"}

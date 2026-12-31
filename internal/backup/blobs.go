@@ -554,8 +554,8 @@ func parseBlobEntry(h *tar.Header) (blobEntry, error) {
 // entries may land on the same object. physical names where a store's
 // objects live, so two store names sharing one root count as one place, and
 // reports false for a store the target does not have; nil compares by store
-// name.
-func validateBlobArchive(ctx context.Context, path string, physical func(store string) (string, bool)) (int, error) {
+// name. When supplied, subtitleKeys records which tracks will be restored.
+func validateBlobArchive(ctx context.Context, path string, physical func(store string) (string, bool), subtitleKeys map[string]bool) (int, error) {
 	f, err := os.Open(path) //nolint:gosec // G304: an object of the backup folder the operator named
 	if err != nil {
 		return 0, err
@@ -594,6 +594,9 @@ func validateBlobArchive(ctx context.Context, path string, physical func(store s
 			return count, fmt.Errorf("blobs.tar: %q and %q write the same object", first, h.Name)
 		}
 		seen[destination] = h.Name
+		if subtitleKeys != nil && entry.store == storeAssets && strings.HasPrefix(entry.key, "subtitles/") {
+			subtitleKeys[entry.key] = true
+		}
 		if _, err := io.CopyN(io.Discard, tr, h.Size); err != nil {
 			return count, fmt.Errorf("reading blobs.tar: %w", err)
 		}

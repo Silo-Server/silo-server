@@ -62,6 +62,37 @@
   }
 }
 
+@keyframes hud-sweep {
+  from {
+    mask-position: 100% 0;
+  }
+  to {
+    mask-position: 0 0;
+  }
+}
+
+@keyframes hud-wait-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* A row still to come takes no click, and one that is focused shows at once. */
+@keyframes hud-arrive-in {
+  from {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+@keyframes hud-rise-in {
+  from {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(0.5rem);
+  }
+}
+
 @layer components {
   .hud {
     color: var(--hud-paper);
@@ -848,6 +879,93 @@
   .hud-spinner--float {
     background: rgb(0 0 0 / 0.55);
     box-shadow: 0 0 1rem rgb(0 0 0 / 0.35);
+  }
+
+  /* ── Waiting for a recap, and its arrival ───────────────────
+     RecapArrival.tsx draws the placeholder rows. A dimmer band crosses the
+     line of status and the rows pulse one after another; then they fade out
+     while the recap's rows rise in where they stood. With reduced motion the
+     wait holds still and the two only cross-fade. Drawn in the text's own
+     color, which on the title page is the page's.                        */
+  .hud-appear {
+    animation: hud-fade-in 300ms var(--hud-ease) backwards;
+  }
+  /* A read that answers at once never shows its wait. */
+  .hud-wait {
+    padding-bottom: 0.5rem;
+    transition: opacity 240ms 120ms var(--hud-ease);
+    @starting-style {
+      opacity: 0;
+    }
+  }
+  /* From whatever the fade-in had reached. */
+  .hud-wait-leaving {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 200ms ease-out;
+  }
+  /* The line is gone before the recap's first row shows in its place. */
+  .hud-wait-leaving > :first-child {
+    opacity: 0;
+    transition: opacity 90ms ease-out;
+  }
+  /* Room for the line that says what the recap covers, before it is known. */
+  .hud-wait-scope {
+    min-height: calc(1lh + 0.5rem);
+  }
+  .hud-wait-bar {
+    display: block;
+    height: 0.625rem;
+    border-radius: 9999px;
+    background: currentColor;
+    opacity: 0.12;
+  }
+  @media (forced-colors: active) {
+    .hud-wait-bar {
+      forced-color-adjust: none;
+      background: GrayText;
+    }
+  }
+  .hud-arrive > [data-arrives],
+  .hud-arrive li:not([data-standing], [data-standing] *) {
+    animation: hud-arrive-in 300ms 110ms var(--hud-ease) backwards;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hud-wait-line {
+      mask-image: linear-gradient(100deg, #000 36%, rgb(0 0 0 / 0.35) 50%, #000 64%);
+      mask-size: 300% 100%;
+      animation: hud-sweep 1.8s linear infinite;
+    }
+    .hud-wait-bar {
+      animation: hud-wait-pulse 1.8s ease-in-out infinite;
+    }
+    .hud-wait-row:nth-child(2) .hud-wait-bar {
+      animation-delay: 180ms;
+    }
+    .hud-wait-row:nth-child(3) .hud-wait-bar {
+      animation-delay: 360ms;
+    }
+    .hud-arrive > [data-arrives],
+    .hud-arrive li:not([data-standing], [data-standing] *) {
+      animation-name: hud-rise-in;
+      animation-duration: 420ms;
+    }
+    .hud-arrive li:nth-child(2) {
+      animation-delay: 160ms;
+    }
+    .hud-arrive li:nth-child(3) {
+      animation-delay: 210ms;
+    }
+    .hud-arrive li:nth-child(4) {
+      animation-delay: 260ms;
+    }
+    .hud-arrive li:nth-child(n + 5) {
+      animation-delay: 310ms;
+    }
+  }
+  .hud-arrive > [data-arrives]:focus-within,
+  .hud-arrive li:not([data-standing], [data-standing] *):focus-within {
+    animation: none;
   }
 
   /* ── Keyboard focus ─────────────────────────────────────────
