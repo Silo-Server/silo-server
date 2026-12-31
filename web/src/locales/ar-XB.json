@@ -188361,7 +188361,7 @@
   "web.settings.twoStep.noPassword": [
     {
       "type": 0,
-      "value": "\u200F\u202EThis account no longer signs in with a password, so two-step sign-in does nothing right now. You can turn it off.\u202C"
+      "value": "\u200F\u202ENo password signs you in to this account right now, so Silo doesn’t ask for a code when you sign in. It still asks for one before changes like making an API key.\u202C"
     }
   ],
   "web.settings.twoStep.off": [
@@ -188373,7 +188373,7 @@
   "web.settings.twoStep.offNoPasswordSignIn": [
     {
       "type": 0,
-      "value": "\u200F\u202ETwo-step sign-in is off. Signing in with a password is turned off on this server, so two-step sign-in does nothing until that is turned back on.\u202C"
+      "value": "\u200F\u202ETwo-step sign-in is off. No password signs you in to this account right now, so if you turn it on, Silo asks for a code only before changes like making an API key.\u202C"
     }
   ],
   "web.settings.twoStep.on": [

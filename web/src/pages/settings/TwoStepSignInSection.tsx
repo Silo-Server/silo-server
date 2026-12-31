@@ -58,7 +58,7 @@ export function TwoStepSignInSection() {
   useEffect(() => {
     if (setUpAsked && loaded) section.current?.scrollIntoView?.({ block: "center" });
   }, [setUpAsked, loaded]);
-  const usable = status.data?.enrolled && status.data.password_sign_in && canReplace;
+  const usable = status.data?.enrolled && status.data.can_set_up && canReplace;
   const shownDialog = dialog ?? (setUpAsked && usable ? "app" : null);
   const close = () => {
     dropSecondTap();
@@ -192,13 +192,15 @@ function TurnedOn({
   const t = useT();
   const left = status.recovery_codes_remaining;
   const lastUsed = formatRelativeTime(status.totp?.last_used_at, { absoluteAfterDays: 30 });
-  const usesPassword = status.password_sign_in;
+  // New codes and a new app need a password the server can check, which it can
+  // also while it takes none at sign-in.
+  const canConfirm = status.can_set_up;
   // A code was just accepted: until then the server asks for no other one.
   const freshUntil = stepEndText(status.fresh_until);
-  const warning: MessageKey | null = !usesPassword
-    ? "web.settings.twoStep.noPassword"
-    : codesLost
-      ? "web.settings.twoStep.done.noCodes"
+  const warning: MessageKey | null = codesLost
+    ? "web.settings.twoStep.done.noCodes"
+    : !status.password_sign_in
+      ? "web.settings.twoStep.noPassword"
       : left === 0
         ? freshUntil
           ? "web.settings.twoStep.codesNoneFresh"
@@ -228,7 +230,7 @@ function TurnedOn({
       {warning ? (
         <WarningNote role={codesLost ? "alert" : undefined}>{t(warning)}</WarningNote>
       ) : null}
-      {freshUntil && usesPassword ? (
+      {freshUntil && canConfirm ? (
         <p className="text-muted-foreground text-sm">
           {t("web.settings.twoStep.freshUntil", { time: freshUntil })}
         </p>
@@ -239,7 +241,7 @@ function TurnedOn({
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        {usesPassword ? (
+        {canConfirm ? (
           <Button
             type="button"
             variant={warning ? "default" : "outline"}
@@ -248,7 +250,7 @@ function TurnedOn({
             {t("web.settings.twoStep.newCodes")}
           </Button>
         ) : null}
-        {usesPassword && canReplace ? (
+        {canConfirm && canReplace ? (
           <Button type="button" variant="outline" onClick={() => onOpen("app")}>
             {t("web.settings.twoStep.replace")}
           </Button>

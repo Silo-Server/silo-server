@@ -604,27 +604,84 @@ describe("after a recovery code", () => {
   });
 });
 
+// What the server answers for each kind of account: password_sign_in is whether
+// a password signs it in now, can_set_up whether it has one the server can check.
+describe.each([
+  { kind: "a password account", password_sign_in: true, can_set_up: true },
+  { kind: "a directory account", password_sign_in: true, can_set_up: true },
+  {
+    kind: "an administrator who may still use a password while they are off",
+    password_sign_in: true,
+    can_set_up: true,
+  },
+  {
+    kind: "a password account while passwords are off",
+    password_sign_in: false,
+    can_set_up: true,
+  },
+  {
+    kind: "an account that only uses a sign-in provider",
+    password_sign_in: false,
+    can_set_up: false,
+  },
+])("what it does for $kind", ({ password_sign_in, can_set_up }) => {
+  const onlyChanges = /asks? for (a code|one) (only )?before changes like making an API key/;
+
+  it("while it is on", async () => {
+    answers["GET /api/v2/account/second-factor"] = () => ({ ...ON, password_sign_in, can_set_up });
+    mount();
+    expect(await screen.findByRole("button", { name: "Turn off" })).toBeVisible();
+    expect(screen.queryAllByText(onlyChanges)).toHaveLength(password_sign_in ? 0 : 1);
+    expect(screen.queryByText(/does nothing/)).toBeNull();
+    // Both need a password the server can check.
+    for (const name of ["Make new recovery codes", "Use a different app"]) {
+      expect(screen.queryAllByRole("button", { name })).toHaveLength(can_set_up ? 1 : 0);
+    }
+  });
+
+  if (!can_set_up) return;
+  it("while it is off", async () => {
+    answers["GET /api/v2/account/second-factor"] = () => ({ ...OFF, password_sign_in, can_set_up });
+    mount();
+    expect(await screen.findByRole("button", { name: "Set up two-step sign-in" })).toBeVisible();
+    expect(screen.queryAllByText(onlyChanges)).toHaveLength(password_sign_in ? 0 : 1);
+    expect(screen.queryAllByText(/Your password alone signs you in/)).toHaveLength(
+      password_sign_in ? 1 : 0,
+    );
+    expect(screen.queryByText(/does nothing/)).toBeNull();
+  });
+});
+
+it("asks for new codes after a lost answer also while the server takes no passwords", async () => {
+  let turnedOn = false;
+  answers["GET /api/v2/account/second-factor"] = () => ({
+    ...(turnedOn ? ON : OFF),
+    password_sign_in: false,
+  });
+  answers[CONFIRM] = () => {
+    turnedOn = true;
+    throw new Error("connection lost");
+  };
+  await reachScan();
+  confirmCode();
+  expect(await screen.findByText(/your recovery codes didn’t reach this page/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Make new recovery codes" })).toBeEnabled();
+});
+
 it("lets an account that no longer uses a password turn it off without one", async () => {
-  answers["GET /api/v2/account/second-factor"] = () => ({ ...ON, password_sign_in: false });
+  answers["GET /api/v2/account/second-factor"] = () => ({
+    ...ON,
+    can_set_up: false,
+    password_sign_in: false,
+  });
   answers[REMOVE] = () => undefined;
   mount();
-  expect(await screen.findByText(/two-step sign-in does nothing right now/)).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Make new recovery codes" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Use a different app" })).toBeNull();
-  press("Turn off");
+  fireEvent.click(await screen.findByRole("button", { name: "Turn off" }));
   const dialog = screen.getByRole("dialog");
   expect(within(dialog).queryByLabelText("Current password")).toBeNull();
   fireEvent.click(within(dialog).getByRole("button", { name: "Turn off" }));
   await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Two-step sign-in is off"));
   expect(bodies(REMOVE)).toEqual([{}]);
-});
-
-it("says that it does nothing while the server takes no passwords", async () => {
-  answers["GET /api/v2/account/second-factor"] = () => ({ ...OFF, password_sign_in: false });
-  mount();
-  expect(await screen.findByRole("button", { name: "Set up two-step sign-in" })).toBeVisible();
-  expect(screen.queryByText(/Your password alone signs you in/)).toBeNull();
-  expect(screen.getByText(/two-step sign-in does nothing until/)).toBeInTheDocument();
 });
 
 describe("what the setup warns about", () => {
