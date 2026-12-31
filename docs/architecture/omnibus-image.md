@@ -116,6 +116,14 @@ order:
    collation-dependent indexes after a C library change. `svc-redis` and
    `svc-meilisearch` start alongside. A service that is off reports ready and
    sleeps, so the dependency graph stays fixed.
+   s6 repeats each service's `data/check` until it passes, pausing after a
+   failed check: 100 ms for PostgreSQL, which has the longer chain of steps
+   around it (`init-postgres` before, `init-postgres-db` after), and 250 ms for
+   Redis and Meilisearch. PostgreSQL logs a `FATAL` line for each connection it
+   refuses during crash recovery, so while `postmaster.pid` says `starting` the
+   check connects only once in each 10-second window. It never stops asking,
+   because PostgreSQL runs on when it cannot update that file: a status stuck at
+   `starting` delays Silo by about 10 seconds at most.
 5. `svc-silo` runs Silo once the database exists and the enabled services
    are ready. It passes a granted NET_ADMIN to `silo` as an ambient capability
    through `setpriv`, so Silo's startup helper can configure client sockets.
