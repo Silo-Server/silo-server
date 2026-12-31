@@ -70,6 +70,7 @@
 ./internal/api/handlers TestTVAdminCollectionAndGrantWritesAreAuditedDB
 ./internal/api/handlers TestTVAdminCollectionChannelsDB
 ./internal/api/handlers TestTVAdminCollectionDeleteCascadesDB
+./internal/api/handlers TestTVAdminCollectionOrderDB
 ./internal/api/handlers TestTVAdminGrantShowsAChildExactlyThatCollectionDB
 ./internal/api/handlers TestTVAdminLineupLimitsDB
 ./internal/api/handlers TestTVAdminReplaceOnAirDB
