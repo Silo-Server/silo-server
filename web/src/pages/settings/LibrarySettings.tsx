@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import type { UserLibrary } from "@/api/types";
 import { PageHeader } from "@/components/page/PageHeader";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +24,7 @@ import {
   useLibraryDisplayPreferences,
 } from "@/hooks/queries/libraries";
 import {
+  effectiveSettingsQueryKey,
   isSettingValueMissing,
   useClearSettingValue,
   useEffectiveSettings,
@@ -274,14 +276,13 @@ function LibraryCard({
   const controlId = useId();
   // Resolved with this library in context, so each key reports whether the
   // answer came from the library's own row or from a wider scope.
-  const { data: loadedSettings } = useEffectiveSettings({
-    keys: LIBRARY_PLAYBACK_KEYS,
-    libraryIds: [library.id],
-  });
+  const playbackSettings = { keys: LIBRARY_PLAYBACK_KEYS, libraryIds: [library.id] };
+  const { data: loadedSettings } = useEffectiveSettings(playbackSettings);
   const effective = useWithFallbackSubtitleLanguage(loadedSettings, { libraryIds: [library.id] });
   const setValue = useSetSettingValue();
   const clearValue = useClearSettingValue();
   const resetPlayback = useResetLibraryPlayback();
+  const queryClient = useQueryClient();
   const [expanded, setExpanded] = useState(false);
   const [editorState, setEditorState] = useState(() => createLibraryPlaybackEditorState(effective));
 
@@ -362,12 +363,13 @@ function LibraryCard({
 
   function handleReset() {
     // The editor follows the settings read back once the reset lands. If that
-    // read fails it still shows the overrides from the click, which are gone.
+    // read failed, it still shows the overrides, which are gone.
     resetPlayback.mutate(library.id, {
       onSuccess: () => {
-        setEditorState((shown) =>
-          shown === editorState ? createLibraryPlaybackEditorState(undefined) : shown,
-        );
+        const reread = queryClient.getQueryState(effectiveSettingsQueryKey(playbackSettings));
+        if (reread?.status === "error") {
+          setEditorState(createLibraryPlaybackEditorState(undefined));
+        }
         setExpanded(false);
       },
       onError: () => toast.error(t("web.settings.library.playbackSaveFailed")),

@@ -25,6 +25,13 @@ vi.mock("@/hooks/useCurrentProfile", () => ({
 
 afterEach(() => v2Mock.mockReset());
 
+const CAPABILITIES = {
+  api_version: SETTINGS_API_VERSION,
+  manifest_revision: SETTINGS_REVISION,
+  contract_etag: "etag",
+  supports_batched_effective: true,
+};
+
 function deferred() {
   let resolve!: (value: unknown) => void;
   const promise = new Promise<unknown>((done) => {
@@ -80,12 +87,7 @@ it.each([
   fireEvent.click(await screen.findByRole("button", { name: "Edit playback overrides" }));
   const reset = await screen.findByRole("button", { name: "Reset to profile defaults" });
   expect(screen.getByText("Custom")).toBeInTheDocument();
-  capabilities.resolve({
-    api_version: SETTINGS_API_VERSION,
-    manifest_revision: SETTINGS_REVISION,
-    contract_etag: "etag",
-    supports_batched_effective: true,
-  });
+  capabilities.resolve(CAPABILITIES);
   await waitFor(() => expect(fallbackReads).toBeGreaterThan(0));
   fireEvent.click(reset);
   await waitFor(() =>
@@ -100,4 +102,32 @@ it.each([
 
   await waitFor(() => expect(screen.queryByText("Custom")).toBeNull());
   expect(screen.queryByText(/Fallback subtitles/)).toBeNull();
+});
+
+// During a rolling upgrade, a server without the fallback setting can answer the
+// reset and leave the fallback stored. The page must go on showing it.
+it("keeps showing a fallback that the reset left stored", async () => {
+  let readsAfterReset = 0;
+  let isReset = false;
+  v2Mock.mockImplementation((operation: string) => {
+    if (operation === "GET /api/v2/settings/contract/capabilities") {
+      return Promise.resolve(CAPABILITIES);
+    }
+    if (operation === "DELETE /api/v2/library-playback-prefs/{library_id}") isReset = true;
+    if (operation !== "GET /api/v2/settings/values/effective") return Promise.resolve(undefined);
+    if (isReset) readsAfterReset += 1;
+    const key = SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE;
+    const items = [{ key, value: "en", source: "profile_library", definition_revision: 1 }];
+    return Promise.resolve({ revision: 1, items });
+  });
+  const { wrapper } = createHarness();
+  render(<LibrarySettings />, { wrapper });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Edit playback overrides" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Reset to profile defaults" }));
+
+  // The editor closes once the reset and the read after it are done.
+  await screen.findByRole("button", { name: "Edit playback overrides" });
+  expect(readsAfterReset).toBeGreaterThan(0);
+  expect(screen.getByText("Custom")).toBeInTheDocument();
 });
