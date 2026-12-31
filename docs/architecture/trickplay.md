@@ -154,6 +154,10 @@ and runs each file at idle CPU and I/O priority:
   (`Samples`); see [media sampling](media-sampling.md#sheets). AVI files,
   whose index seeks poorly, are read in one pass (`ReadThrough`), and
   containers without a keyframe index (MPEG-TS) always are.
+- A run uses two threads. For a software list run over an indexed Matroska
+  file, they go to two ffmpeg readers that split its samples (`Request.Readers`;
+  see [parallel readers](media-sampling.md#parallel-readers)). A node that
+  predates the option ignores it and uses one.
 - A list run's missing and repeated cells are read again before the sheets
   are encoded ([repairs](media-sampling.md#repairs)): samples a container
   without keyframe flags (VC-1 in Matroska) or an HEVC picture-order
