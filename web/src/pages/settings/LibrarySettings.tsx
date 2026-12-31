@@ -319,6 +319,15 @@ function LibraryCard({
     editorState.subtitleMode === INHERIT_VALUE
       ? effective?.[SETTING_KEYS.PLAYBACK_SUBTITLE_MODE]?.value
       : editorState.subtitleMode;
+  // Switching a field back to the profile's shows at once, while `effective`
+  // still holds the library's own value, so what applies isn't known yet.
+  const inheritsOwnValue = (value: string, key: SettingKey) =>
+    value === INHERIT_VALUE && effective?.[key]?.source === "profile_library";
+  const lacksLanguage =
+    effectiveKnown &&
+    !inheritsOwnValue(editorState.subtitleMode, SETTING_KEYS.PLAYBACK_SUBTITLE_MODE) &&
+    !inheritsOwnValue(editorState.subtitleLanguage, SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE) &&
+    lacksSubtitleLanguage(appliedMode, appliedLanguage);
   const summaryText = buildLibraryPlaybackSummaryFromState(editorState);
   const hasOverride = hasLibraryPlaybackOverride(editorState);
   const audioLanguageOptions = namedLanguageOptionsFor(
@@ -481,7 +490,7 @@ function LibraryCard({
               options={subtitleLanguageOptions}
               disabled={playbackPending}
               hint={getProfileDefaultSubtitleLanguageHint(profileDefaults.subtitleLanguage)}
-              needsLanguage={effectiveKnown && lacksSubtitleLanguage(appliedMode, appliedLanguage)}
+              needsLanguage={lacksLanguage}
               onChange={(value) => handlePlaybackChange("subtitleLanguage", value)}
             >
               <SelectItem value={INHERIT_VALUE}>
