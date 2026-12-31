@@ -109,7 +109,7 @@ account, its configuration revision and the events socket, and the response
 carries `max_connection_seconds` (14400). The handshake is the same as for a
 login session.
 
-A key connection may subscribe to `sessions`, `catalog` and `downloads` only; the
+A key connection may subscribe to `sessions`, `catalog`, `downloads` and `tv_admin` only; the
 hello frame's `available_channels` lists exactly those, and other declared
 channels come back rejected. Jobs and scans carry artifact URLs, request payloads
 and library paths, which the monitoring scope never reads. The admin log stream,
@@ -504,15 +504,17 @@ event learns the same from its next fetch or heartbeat. It is sent with TV
 channels turned off too, since turning them off is one of its causes.
 
 `tv_admin` is admin-only, as `downloads` is, and refused to every other
-connection as `forbidden`. Its subscribe snapshot is `null`. It carries three
-events, none of which holds an address, a credential or an error's text:
+connection as `forbidden`. A [monitoring key](#api-key-handshake) may subscribe to
+it. Its subscribe snapshot is `null`. It carries three events, none of which holds an address, a credential or an error's text:
 
 - `tv.source_updated`: a live source or a guide source was created, edited or
   deleted, or a refresh of it finished. The body is
   `{"kind": "source" | "guide_source", "id": "…"}`, with `"deleted": true`
-  for one that no longer exists. Read the source again.
-- `tv.capacity_changed`: the streams in use changed. The body is `null`; read
-  `GET /api/v2/admin/tv/streams`. At most one is sent a second.
+  for one that no longer exists. Read the source again; a monitoring key cannot
+  read sources and ignores this event.
+- `tv.capacity_changed`: a stream started or ended, or a viewer joined or left.
+  The body is `null`; read `GET /api/v2/admin/tv/streams`. At most one is sent a
+  second.
 - `tv.admin_lineup_changed`: a channel or a collection changed while TV
   channels are turned off. No viewer is told of anything then; this tells the
   other servers that their copy of the admin channel list is behind. The body

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -88,6 +89,31 @@ func TestAMissingObjectStopsBeingHandedOut(t *testing.T) {
 	}
 	if u := b.svc.URLs(context.Background(), []string{"ch"})["ch"]; strings.HasPrefix(u, assetBase) {
 		t.Errorf("a list read still hands out the missing object: %q", u)
+	}
+}
+
+// A monitoring tool may reach only this server: a stored image's URL is the
+// route's for it, where a viewer's is the store's, and any server of the
+// deployment serves the image there.
+func TestServerLogosNeverNameTheSharedStore(t *testing.T) {
+	host := tinyLogoHost(t)
+	d := newDeployment()
+	a, b := d.server(t, nil), d.server(t, nil)
+	address := host.URL + "/l/a.png"
+	b.candidates.set("ch", playlistLogo(address))
+	storeOne(t, d, a, address)
+	if u := b.svc.URLs(context.Background(), []string{"ch"})["ch"]; !strings.HasPrefix(u, assetBase) {
+		t.Fatalf("a viewer's URL is not the store's: %q", u)
+	}
+	urls, _ := b.svc.ServerLogos(context.Background(), []string{"ch"})
+	if u := urls["ch"]; !strings.HasPrefix(u, "/") {
+		t.Fatalf("a monitoring tool's URL %q, want a path on this server", u)
+	}
+	if rec, err := b.get(urls["ch"], "", nil); err != nil || rec.Code != http.StatusOK || rec.Body.Len() == 0 {
+		t.Errorf("the route for it: %v", err)
+	}
+	if n := host.requests.Load(); n != 1 {
+		t.Errorf("the source was asked %d times, want once: the image is in the store", n)
 	}
 }
 
@@ -219,10 +245,17 @@ func TestAStoredImageBeatsAnotherServersFailure(t *testing.T) {
 // image is shown, also once it is due to be fetched again, and the provider is not
 // asked for every request.
 func TestAStaleStoredImageIsShownWhileItsProviderFails(t *testing.T) {
+	t.Run("on the server refreshing the logo", func(t *testing.T) { checkStaleLogo(t, true) })
+	t.Run("on a different server", func(t *testing.T) { checkStaleLogo(t, false) })
+}
+
+func checkStaleLogo(t *testing.T, sameServer bool) {
 	var failing atomic.Bool
+	release := make(chan struct{})
 	tiny := pngOf(t, 8, 8)
 	host := newLogoHost(t, func(w http.ResponseWriter, _ *http.Request) {
 		if failing.Load() {
+			<-release
 			w.WriteHeader(http.StatusBadGateway)
 			return
 		}
@@ -240,11 +273,36 @@ func TestAStaleStoredImageIsShownWhileItsProviderFails(t *testing.T) {
 	h.urlOf("ch")
 	h.advance(2 * time.Hour)
 	digest := h.svc.signer.digest(c.Address.Reveal())
-	route := h.svc.signer.url("ch", digest, *h.now.Load())
-	_, _ = h.get(route, "", nil) // it finds out
-	if !h.svc.fetcher.failedNow(digest, c) {
-		t.Fatal("the provider's failure is not remembered")
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	urls, _ := h.svc.ServerLogos(t.Context(), []string{"ch"})
+	route := urls["ch"]
+	waitFor(t, "the refresh to reach the provider", func() bool { return host.requests.Load() == 2 })
+	if !sameServer {
+		nowAtIssue := h.now.Load()
+		h = d.server(t, nil)
+		h.now.Store(nowAtIssue)
+		h.candidates.set("ch", c)
+		// Other logos already occupy the provider's fetch slots here.
+		for i := range maxPerHost {
+			other := playlistLogo(fmt.Sprintf("%s/other-%d.png", host.URL, i))
+			if _, err := h.svc.fetcher.enqueue(h.svc.signer.digest(other.Address.Reveal()), other, false); err != nil {
+				t.Fatal(err)
+			}
+		}
+		waitFor(t, "the provider's slots to fill", func() bool { return host.requests.Load() == 2+maxPerHost })
 	}
+	if rec, err := h.get(route, "", nil); err != nil || rec.Code != http.StatusOK || rec.Body.Len() == 0 {
+		t.Fatalf("first read on a cold server during refresh: %v, %d bytes", err, rec.Body.Len())
+	}
+	unblock()
+	waitFor(t, "the provider's failure", func() bool { return h.svc.fetcher.failedNow(digest, c) })
+	// The other server's failure may arrive while our own refresh is queued.
+	waitFor(t, "the local refresh to finish", func() bool {
+		h.svc.fetcher.mu.Lock()
+		defer h.svc.fetcher.mu.Unlock()
+		return len(h.svc.fetcher.jobs[digest]) == 0
+	})
 	asked := host.requests.Load()
 	for range 3 {
 		if rec, err := h.get(route, "", nil); err != nil || rec.Code != http.StatusOK {
