@@ -104,6 +104,7 @@ function AdminCommandPalette({
   const t = useT();
   const navigate = useNavigate();
   const language = useAppLanguage();
+  const scrollerRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
 
@@ -179,6 +180,8 @@ function AdminCommandPalette({
           onChange={(event) => {
             setQuery(event.target.value);
             setSelectedIndex(0);
+            // The best result is the first one, so show the list from the top.
+            if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
           }}
           onKeyDown={handleInputKeyDown}
           placeholder={t("web.admin.homeRows.commandDialog.searchPlaceholder")}
@@ -193,7 +196,10 @@ function AdminCommandPalette({
         </kbd>
       </div>
 
-      <div className="overlay-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
+      <div
+        ref={scrollerRef}
+        className="overlay-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain p-2"
+      >
         <div
           id={LISTBOX_ID}
           role="listbox"

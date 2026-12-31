@@ -679,7 +679,6 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
           "web.settings.sessions.admin.groupTitle",
           "web.settings.sessions.current.title",
           "web.settings.sessions.others.title",
-          "web.settings.sessions.signOutEverywhere",
           "web.settings.appKeys.title",
         ],
       },
