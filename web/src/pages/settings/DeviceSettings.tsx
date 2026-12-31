@@ -623,6 +623,7 @@ function DeviceDetail({
           owner={owner}
           devicePlatform={device.device_platform}
           storedOnDevice={storedOnDevice}
+          settingsKnown={settingsQuery.isSuccess}
           disabled={
             setValue.isPending ||
             setValues.isPending ||

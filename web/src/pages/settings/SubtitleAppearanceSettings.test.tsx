@@ -154,7 +154,7 @@ it("says no language applies in any mode, but only once that is known", async ()
         })
       : Promise.resolve({ items: [] }),
   );
-  const { wrapper } = createHarness();
+  const { wrapper, queryClient } = createHarness();
   render(<SubtitleAppearanceSettings />, { wrapper });
   const note = /Choose a preferred subtitle language/;
   const language = await screen.findByLabelText("Subtitle language", {}, { timeout: 10_000 });
@@ -163,4 +163,8 @@ it("says no language applies in any mode, but only once that is known", async ()
   answer!(undefined);
   // The behavior is Auto here, and the note belongs to the language control.
   await waitFor(() => expect(language).toHaveAccessibleDescription(note));
+
+  v2Mock.mockRejectedValue(new TypeError("Failed to fetch"));
+  await queryClient.invalidateQueries();
+  await waitFor(() => expect(screen.queryByText(note)).not.toBeInTheDocument());
 });

@@ -275,10 +275,16 @@ export function LevelSettings({
   const subtitleLanguage = languageHere ?? languageBehind.raw;
   // Not known when a device's own language can apply instead, nor for a series,
   // which can store a track that plays without a language.
-  const noLanguageApplies =
-    !subtitleLanguage &&
-    level.kind !== "series" &&
-    (languageHere !== undefined || !languageBehind.orVaries);
+  const deviceLanguageMayApply =
+    languageHere === undefined &&
+    languageBehind.orVaries === "device" &&
+    profileAllEntries.some(
+      (entry) =>
+        entry.key === SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE &&
+        entry.scope === "profile_device" &&
+        entry.value !== "",
+    );
+  const noLanguageApplies = !subtitleLanguage && level.kind !== "series" && !deviceLanguageMayApply;
   const noteKey = subtitleLanguageNoteKey(level.entries.map((entry) => entry.key));
   const asksForLanguage = (key: string, value: string) =>
     key === SETTING_KEYS.PLAYBACK_SUBTITLE_MODE && alwaysOnNeedsLanguage(value, subtitleLanguage);

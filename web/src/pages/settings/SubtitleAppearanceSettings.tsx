@@ -86,9 +86,11 @@ function ProfileSubtitleAppearanceSettings() {
   const [pending, setPending] = useState(false);
   const saving = pending || isSaving || brightnessSetting.isSaving;
   const subtitleSync = useSubtitleSyncSetting();
-  const { data: profileValues, isLoading: profileValuesLoading } = useEffectiveSettings({
-    keys: PROFILE_KEYS,
-  });
+  const {
+    data: profileValues,
+    isLoading: profileValuesLoading,
+    isSuccess: profileValuesKnown,
+  } = useEffectiveSettings({ keys: PROFILE_KEYS });
   const savedLanguage = useSubtitleLanguageBeyondDevice(profileValues);
   const {
     save: saveProfileDefault,
@@ -300,7 +302,7 @@ function ProfileSubtitleAppearanceSettings() {
       >
         <SubtitleBehaviorFields
           subtitleLanguage={subtitleLanguage}
-          languageKnown={profileValues !== undefined}
+          languageKnown={profileValuesKnown}
           savedLanguage={savedLanguage.language}
           subtitleMode={subtitleMode}
           showForcedSubtitles={showForcedSubtitles}

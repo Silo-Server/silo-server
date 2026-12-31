@@ -67,6 +67,8 @@ export interface DeviceSettingGroupsProps {
    * stay visible and resettable.
    */
   storedOnDevice?: Partial<Record<SettingKey, unknown>>;
+  /** False when the last read of [settings] failed, so an empty language may not be None. */
+  settingsKnown?: boolean;
   disabled?: boolean;
   onChange: (key: SettingKey, value: unknown) => void;
   /** Saves Always on and its subtitle language together on this device. */
@@ -83,6 +85,7 @@ export function DeviceSettingGroups({
   owner,
   devicePlatform,
   storedOnDevice,
+  settingsKnown = true,
   disabled = false,
   onChange,
   onChooseAlwaysOn,
@@ -133,6 +136,7 @@ export function DeviceSettingGroups({
               storedOnDevice={storedOnDevice}
               owner={owner}
               needsLanguage={
+                settingsKnown &&
                 key === SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE &&
                 language !== undefined &&
                 !language.value

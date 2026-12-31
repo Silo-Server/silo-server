@@ -141,7 +141,7 @@ export function SubtitleBehaviorFields({
   onChooseAlwaysOn,
 }: {
   subtitleLanguage: string;
-  /** False until the language has been read, when an empty one may not be None. */
+  /** False when the last read of the language failed or isn't back, so an empty one may not be None. */
   languageKnown?: boolean;
   /** The language Always on would use where it is saved, when that can differ from the one shown. */
   savedLanguage?: unknown;

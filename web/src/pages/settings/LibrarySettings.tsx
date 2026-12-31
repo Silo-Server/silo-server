@@ -284,7 +284,11 @@ function LibraryCard({
   const controlId = useId();
   // Resolved with this library in context, so each key reports whether the
   // answer came from the library's own row or from a wider scope.
-  const { data: effective, isLoading: effectiveLoading } = useEffectiveSettings({
+  const {
+    data: effective,
+    isLoading: effectiveLoading,
+    isSuccess: effectiveKnown,
+  } = useEffectiveSettings({
     keys: LIBRARY_PLAYBACK_KEYS,
     libraryIds: [library.id],
   });
@@ -473,7 +477,7 @@ function LibraryCard({
               options={subtitleLanguageOptions}
               disabled={playbackPending}
               hint={getProfileDefaultSubtitleLanguageHint(profileDefaults.subtitleLanguage)}
-              needsLanguage={effective !== undefined && !appliedLanguage}
+              needsLanguage={effectiveKnown && !appliedLanguage}
               onChange={(value) => handlePlaybackChange("subtitleLanguage", value)}
             >
               <SelectItem value={INHERIT_VALUE}>
