@@ -689,6 +689,27 @@ export function useClearSettingValue() {
 }
 
 /**
+ * Clears every playback override a library holds for the profile. The server
+ * drops them in one transaction, whichever of the settings this client could
+ * read, so a reset either fully happens or reports that it did not.
+ */
+export function useResetLibraryPlayback() {
+  const qc = useQueryClient();
+
+  return useMutation({
+    ...settingWriteOptions,
+    mutationFn: (libraryId: number) =>
+      v2("DELETE /api/v2/library-playback-prefs/{library_id}", {
+        path: { library_id: String(libraryId) },
+      }),
+    onSuccess: () => refreshForSettingChange(qc),
+    onError: (error) => {
+      if (shouldReconcileAfterMutationError(error)) return refreshForSettingChange(qc);
+    },
+  });
+}
+
+/**
  * The server's contract revision, for the server-upgrade-required case: a
  * client built against a newer manifest hides definitions the connected server
  * does not know rather than offering a choice it will refuse.

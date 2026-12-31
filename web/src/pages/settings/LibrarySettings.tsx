@@ -26,6 +26,7 @@ import {
   isSettingValueMissing,
   useClearSettingValue,
   useEffectiveSettings,
+  useResetLibraryPlayback,
   useSetSettingValue,
 } from "@/hooks/queries/settingValues";
 import type { SettingIdentity } from "@/hooks/queries/settingValues";
@@ -280,6 +281,7 @@ function LibraryCard({
   const effective = useWithFallbackSubtitleLanguage(loadedSettings, { libraryIds: [library.id] });
   const setValue = useSetSettingValue();
   const clearValue = useClearSettingValue();
+  const resetPlayback = useResetLibraryPlayback();
   const [expanded, setExpanded] = useState(false);
   const [editorState, setEditorState] = useState(() => createLibraryPlaybackEditorState(effective));
 
@@ -289,7 +291,7 @@ function LibraryCard({
     setEditorState(createLibraryPlaybackEditorState(effective));
   }, [effective]);
 
-  const playbackPending = setValue.isPending || clearValue.isPending;
+  const playbackPending = setValue.isPending || clearValue.isPending || resetPlayback.isPending;
   const summaryText = buildLibraryPlaybackSummaryFromState(editorState);
   const hasOverride = hasLibraryPlaybackOverride(editorState);
   const audioLanguageOptions = namedLanguageOptionsFor(
@@ -359,14 +361,14 @@ function LibraryCard({
   }
 
   function handleReset() {
-    // Another client may have added overrides since this card loaded.
-    void savePlaybackState(
-      createLibraryPlaybackEditorState(undefined),
-      [
-        ...LIBRARY_PLAYBACK_KEYS,
-        ...(fallbackSupported ? [SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE] : []),
-      ].map((key) => ({ key })),
-    );
+    setEditorState(createLibraryPlaybackEditorState(undefined));
+    resetPlayback.mutate(library.id, {
+      onSuccess: () => setExpanded(false),
+      onError: () => {
+        setEditorState(editorState);
+        toast.error(t("web.settings.library.playbackSaveFailed"));
+      },
+    });
   }
 
   return (
