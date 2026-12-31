@@ -201,15 +201,28 @@ func (r *SkippedRootRepository) ListAll(ctx context.Context) ([]*models.SkippedM
 	return scanSkippedRoots(rows)
 }
 
-// skippedRootSearchWhere is the search ListPage and Count share, so a page
-// and its total always agree on which rows match.
-const skippedRootSearchWhere = `$1 = '' OR strpos(lower(root_path), lower($1)) > 0 OR strpos(lower(reason), lower($1)) > 0
- OR media_folder_id IN (SELECT id FROM media_folders WHERE strpos(lower(name), lower($1)) > 0)`
+// skippedRootListWhere is the filter ListPage and Count share, so a page and its
+// total always agree on which rows match. A name without provider IDs is only
+// worth reporting while something under the root has no match: a title can also
+// be identified by its NFO, its name or an admin. A scan records a file's
+// canonical root and the matcher its observed one; for a movie directly in the
+// library folder those differ.
+const skippedRootListWhere = `($1 = '' OR strpos(lower(s.root_path), lower($1)) > 0 OR strpos(lower(s.reason), lower($1)) > 0
+ OR s.media_folder_id IN (SELECT id FROM media_folders WHERE strpos(lower(name), lower($1)) > 0))
+ AND (s.reason <> '` + skippedReasonMissingFolderIDs + `'
+  OR NOT EXISTS (
+	SELECT 1 FROM media_files f
+	WHERE f.media_folder_id = s.media_folder_id AND (f.canonical_root_path = s.root_path OR f.observed_root_path = s.root_path) AND f.missing_since IS NULL)
+  OR EXISTS (
+	SELECT 1 FROM media_files f
+	LEFT JOIN media_items i ON i.content_id = f.content_id
+	WHERE f.media_folder_id = s.media_folder_id AND (f.canonical_root_path = s.root_path OR f.observed_root_path = s.root_path) AND f.missing_since IS NULL
+	  AND lower(trim(COALESCE(i.status, ''))) <> 'matched'))`
 
 // ListPage bounds diagnostics in the database and searches before pagination.
 func (r *SkippedRootRepository) ListPage(ctx context.Context, search string, limit, offset int) ([]*models.SkippedMediaRoot, error) {
-	rows, err := r.pool.Query(ctx, `SELECT `+skippedRootColumns+` FROM skipped_media_roots
- WHERE `+skippedRootSearchWhere+`
+	rows, err := r.pool.Query(ctx, `SELECT `+skippedRootColumns+` FROM skipped_media_roots s
+ WHERE `+skippedRootListWhere+`
  ORDER BY last_seen_at DESC, media_folder_id ASC, root_path ASC LIMIT $2 OFFSET $3`, search, limit, max(offset, 0))
 	if err != nil {
 		return nil, fmt.Errorf("listing skipped root page: %w", err)
@@ -218,10 +231,10 @@ func (r *SkippedRootRepository) ListPage(ctx context.Context, search string, lim
 	return scanSkippedRoots(rows)
 }
 
-// Count answers how many skipped roots match the search across every page.
+// Count answers how many skipped roots ListPage lists for the search across every page.
 func (r *SkippedRootRepository) Count(ctx context.Context, search string) (int, error) {
 	var total int
-	if err := r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM skipped_media_roots WHERE `+skippedRootSearchWhere, search).Scan(&total); err != nil {
+	if err := r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM skipped_media_roots s WHERE `+skippedRootListWhere, search).Scan(&total); err != nil {
 		return 0, fmt.Errorf("counting skipped roots: %w", err)
 	}
 	return total, nil

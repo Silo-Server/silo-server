@@ -51,3 +51,6 @@
 
 # A live TV image missing from storage is fetched again.
 ./internal/metadata TestArtworkReconcileClearsAMissingTVImageDB
+
+# Thousands of matched folders bury the ones an admin has to fix.
+./internal/metadata TestSkippedRootsLeaveOutMatchedDB
