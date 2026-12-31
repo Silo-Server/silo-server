@@ -153,6 +153,7 @@ func (h *AdminHandler) logLevelCounts24h(ctx context.Context) adminLogLevelCount
 			COUNT(*) FILTER (WHERE level = 'warn')::bigint
 		FROM operational_logs
 		WHERE timestamp >= now() - interval '24 hours'
+		  AND level IN ('error', 'warn')
 	`).Scan(&counts[0], &counts[1])
 	if err != nil {
 		slog.WarnContext(ctx, "failed to count recent operational logs for server status",
