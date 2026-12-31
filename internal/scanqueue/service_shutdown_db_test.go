@@ -558,6 +558,42 @@ func TestCoalesceReadsOnlyActiveScopeDB(t *testing.T) {
 	}
 }
 
+// TestScanProgressIsStoredByTheClockDB pins that reporting a phase does not
+// store it. A scan of one folder passes all its phases in a fraction of a
+// second, and its result replaces the progress anyway.
+func TestScanProgressIsStoredByTheClockDB(t *testing.T) {
+	ctx, _, repo, folderID := openDirectRunTestRepository(t)
+	run := startShutdownTestRun(t, ctx, repo, folderID)
+	reporter := newScanProgressReporter(NewService(repo, nil, nil, nil, ctx, 1, 1), run)
+	storedPhase := func() string {
+		t.Helper()
+		got, err := repo.GetByID(ctx, run.ID)
+		if err != nil {
+			t.Fatalf("load run: %v", err)
+		}
+		var result evt.ScanRunResult
+		if err := json.Unmarshal(got.ResultPayload, &result); err != nil {
+			t.Fatalf("decode progress %s: %v", got.ResultPayload, err)
+		}
+		return result.Phase
+	}
+
+	for _, phase := range []string{"preparing", "walking", "processing"} {
+		reporter.Report(libraryingest.ProgressUpdate{Phase: phase})
+		if got := storedPhase(); got != "" {
+			t.Fatalf("phase %q was stored at once as %q, want it to wait for the clock", phase, got)
+		}
+	}
+	stop := reporter.start()
+	defer stop()
+	for deadline := time.Now().Add(10 * progressInterval); storedPhase() != "processing"; {
+		if time.Now().After(deadline) {
+			t.Fatalf("stored phase = %q, want the newest one", storedPhase())
+		}
+		time.Sleep(progressInterval / 20) //nolint:forbidigo // polls the stored row; the write follows a real clock
+	}
+}
+
 func activeLibraryRun(t *testing.T, repo *Repository, folderID int) *models.ScanRun {
 	t.Helper()
 	runs, err := repo.ListActive(t.Context())

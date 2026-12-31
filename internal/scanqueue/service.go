@@ -29,6 +29,9 @@ const (
 	defaultHeartbeatInterval   = 10 * time.Second
 	defaultStaleCheckInterval  = 30 * time.Second
 	defaultStaleAfter          = 2 * time.Minute
+	// progressInterval is how often a running scan stores its progress. A scan
+	// of one folder passes all its phases in a fraction of it.
+	progressInterval = time.Second
 )
 
 type folderLoader interface {
@@ -489,6 +492,8 @@ func (s *Service) process(run *models.ScanRun) {
 	defer s.untrackRunning(run.ID)
 	progressReporter := newScanProgressReporter(s, run)
 	ctx = libraryingest.WithProgressReporter(ctx, progressReporter.Report)
+	stopProgress := progressReporter.start()
+	defer stopProgress()
 
 	heartbeatStop := make(chan struct{})
 	go s.heartbeatLoop(ctx, run, cancel, heartbeatStop)
@@ -529,6 +534,12 @@ func (s *Service) process(run *models.ScanRun) {
 		err = fmt.Errorf("unsupported scan mode %q", run.Mode)
 	}
 	stopHeartbeat()
+	stopProgress()
+	if err != nil && !s.shuttingDown() {
+		// A failed run keeps its last progress. A requeued one starts anew.
+		progressReporter.write()
+	}
+	progressReporter.logEnd(err)
 	switch {
 	case err != nil && s.shuttingDown():
 		observation.Finish(s.requeueRun(run))
@@ -541,11 +552,15 @@ func (s *Service) process(run *models.ScanRun) {
 	}
 }
 
+// scanProgressReporter holds a running scan's newest progress and stores it
+// once per progressInterval, so the writes follow the clock and not the number
+// of phases the scan passes.
 type scanProgressReporter struct {
 	service *Service
 	run     *models.ScanRun
 	mu      sync.Mutex
 	last    evt.ScanRunResult
+	unsaved bool
 }
 
 func newScanProgressReporter(service *Service, run *models.ScanRun) *scanProgressReporter {
@@ -555,6 +570,31 @@ func newScanProgressReporter(service *Service, run *models.ScanRun) *scanProgres
 	}
 }
 
+// start begins storing the reported progress. stop waits for a write already in
+// flight, so that write cannot follow the scan's result.
+func (r *scanProgressReporter) start() (stop func()) {
+	stopCh := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(progressInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stopCh:
+				return
+			case <-ticker.C:
+				r.write()
+			}
+		}
+	}()
+	return sync.OnceFunc(func() {
+		close(stopCh)
+		<-done
+	})
+}
+
+// Report keeps the newest progress for the next write.
 func (r *scanProgressReporter) Report(update libraryingest.ProgressUpdate) {
 	if r == nil || r.service == nil || r.service.repo == nil || r.run == nil {
 		return
@@ -573,29 +613,60 @@ func (r *scanProgressReporter) Report(update libraryingest.ProgressUpdate) {
 	r.last.TotalFiles = update.TotalFiles
 	r.last.FilesDiscovered = update.FilesDiscovered
 	r.last.FilesProcessed = update.FilesProcessed
-	current := r.last
+	r.unsaved = true
 	r.mu.Unlock()
+}
+
+// write stores the newest progress unless it is stored already.
+func (r *scanProgressReporter) write() {
+	r.mu.Lock()
+	current, unsaved := r.last, r.unsaved
+	r.unsaved = false
+	r.mu.Unlock()
+	if !unsaved {
+		return
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	run, err := r.service.repo.UpdateProgress(ctx, r.run.ID, r.run.StartedAt, &current)
 	cancel()
 	if err != nil && !errors.Is(err, ErrScanRunNotFound) {
 		slog.Warn("scan queue: failed to persist scan progress", "scan_id", r.run.ID, "error", err)
+		r.mu.Lock()
+		r.unsaved = true
+		r.mu.Unlock()
 		return
 	}
 	if run != nil {
 		workmetrics.Progress("scan")
-		slog.Info("scan queue: progress",
-			"scan_id", run.ID,
-			"library_id", run.MediaFolderID,
-			"phase", current.Phase,
-			"message", current.Message,
-			"processed_files", current.FilesProcessed,
-			"total_files", current.TotalFiles,
-			"matched_files", current.MatchedFiles,
-			"retried_items", current.RetriedItems,
-		)
+		slog.Info("scan queue: progress", r.logAttrs(current)...)
 		r.service.publish(context.Background(), "scan.progress", run)
+	}
+}
+
+// logEnd logs the last progress once. A short scan stores none, and this line
+// keeps its scan_id and last phase in the log.
+func (r *scanProgressReporter) logEnd(err error) {
+	r.mu.Lock()
+	last := r.last
+	r.mu.Unlock()
+	attrs := r.logAttrs(last)
+	if err != nil {
+		attrs = append(attrs, "error", err)
+	}
+	slog.Info("scan queue: scan ended", attrs...)
+}
+
+func (r *scanProgressReporter) logAttrs(progress evt.ScanRunResult) []any {
+	return []any{
+		"scan_id", r.run.ID,
+		"library_id", r.run.MediaFolderID,
+		"phase", progress.Phase,
+		"message", progress.Message,
+		"processed_files", progress.FilesProcessed,
+		"total_files", progress.TotalFiles,
+		"matched_files", progress.MatchedFiles,
+		"retried_items", progress.RetriedItems,
 	}
 }
 
