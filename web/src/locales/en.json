@@ -179851,7 +179851,7 @@
   "web.settings.twoStep.setup.effectTv": [
     {
       "type": 0,
-      "value": "To connect a TV later, you may have to approve it in a web browser instead of the phone app."
+      "value": "If the Silo app on your phone hasn’t been updated yet, you may have to approve a new TV in a web browser instead."
     }
   ],
   "web.settings.twoStep.setup.effects": [
@@ -179869,13 +179869,13 @@
   "web.settings.twoStep.setup.phoneApps": [
     {
       "type": 0,
-      "value": "The Silo app on your phone won’t be able to sign in with your password, because this server has no public address. Ask an administrator of this server to set one first."
+      "value": "Silo apps that haven’t been updated yet won’t be able to sign in with your password, because this server has no public address. Update them first, or ask an administrator of this server to set one."
     }
   ],
   "web.settings.twoStep.setup.phoneAppsCode": [
     {
       "type": 0,
-      "value": "The Silo app on your phone won’t be able to sign in with your password, because this server has no public address. Use “"
+      "value": "Silo apps that haven’t been updated yet won’t be able to sign in with your password, because this server has no public address. Update them first, or use “"
     },
     {
       "type": 1,

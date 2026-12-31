@@ -203,8 +203,9 @@ function SetUpEffects({ appBrowserSignIn }: { appBrowserSignIn: boolean }) {
 }
 
 /**
- * The phone app can't sign in on the server's own page: the server has no public address, or it
- * turned password sign-in off. A break-glass account still has its password here, not in the apps.
+ * An app from before two-step sign-in can't ask for the code, and can't sign in on the server's own
+ * page either while the server has no public address. With password sign-in turned off no app takes
+ * a password: a break-glass account still has it here, not in the apps.
  */
 function PhoneAppsWarning({ passwordSignIn }: { passwordSignIn: boolean }) {
   const t = useT();

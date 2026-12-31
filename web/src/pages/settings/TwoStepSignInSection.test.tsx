@@ -569,7 +569,9 @@ describe("what the setup warns about", () => {
   const openSetUp = async () => {
     mount();
     fireEvent.click(await screen.findByRole("button", { name: "Set up two-step sign-in" }));
-    return screen.findByText(/approve it in a web browser instead of the phone app/);
+    return screen.findByText(
+      /hasn’t been updated yet, you may have to approve a new TV in a web browser/,
+    );
   };
 
   it("promises the browser to older apps only where it works", async () => {
@@ -579,8 +581,16 @@ describe("what the setup warns about", () => {
   });
 
   it.each([
-    ["the code this page makes", true, /Use “Get a code for the Silo app” on this page/],
-    ["an administrator without app codes", false, /Ask an administrator of this server to set one/],
+    [
+      "the code this page makes",
+      true,
+      /^Silo apps that haven’t been updated yet won’t .* or use “Get a code for the Silo app” on this page/,
+    ],
+    [
+      "an administrator without app codes",
+      false,
+      /^Silo apps that haven’t been updated yet won’t .* or ask an administrator of this server to set one/,
+    ],
   ])("without a public address it names %s", async (_, codes, text) => {
     answers["GET /api/v2/auth/second-factor/capability"] = () => ({
       sign_in: true,
