@@ -25,7 +25,7 @@ func (s *Scanner) scanThemeSongs(ctx context.Context, folder *models.MediaFolder
 		return nil
 	}
 	listings := scanWalkListings(ctx)
-	discovery := themeDiscovery{roots: compactScanRoots(folder.Paths), offline: offline, ffprobe: s.ffprobePath, ancestors: make(map[themeIgnoreKey]themeIgnoreState), readDir: listings.readAndRemember, themeless: listings.listedWithoutTheme, probe: ProbeFile}
+	discovery := themeDiscovery{roots: compactScanRoots(folder.Paths), offline: offline, ffprobe: s.ffprobePath, ancestors: make(map[themeIgnoreKey]themeIgnoreState), readDir: listings.readAndRemember, readAncestor: listings.readAncestor, themeless: listings.listedWithoutTheme, probe: ProbeFile}
 	return discovery.scan(ctx, themesongs.NewRepository(s.fileRepo.Pool()), folder.ID, scope, exact)
 }
 
@@ -123,6 +123,8 @@ type themeDiscovery struct {
 	ffprobe   string
 	ancestors map[themeIgnoreKey]themeIgnoreState
 	readDir   func(string) ([]os.DirEntry, error)
+	// readAncestor lists a directory only for its ignore files.
+	readAncestor func(string) ([]os.DirEntry, error)
 	// themeless reports whether this scan already listed a directory and
 	// found no theme in it. Nil when nothing was listed.
 	themeless func(string) bool
@@ -149,7 +151,7 @@ func (d *themeDiscovery) ancestorRules(directory, root string) themeIgnoreState 
 			state.ignored = true
 		} else {
 			var entries []os.DirEntry
-			entries, state.err = d.readDir(directory)
+			entries, state.err = d.readAncestor(directory)
 			if state.err == nil {
 				inherited := append([]ignoreRules(nil), state.rules...)
 				state.rules, state.ignored, state.err = dirIgnoreRules(inherited, directory, directory, entries)

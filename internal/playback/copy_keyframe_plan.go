@@ -19,6 +19,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/mediaprobe"
 	"github.com/Silo-Server/silo-server/internal/playback/keyframes"
@@ -207,6 +209,57 @@ func planCopySegments(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan
 		return nil, nil
 	}
 	return planFromKeyframeIndex(ctx, opts)
+}
+
+const (
+	// plannedCopyWait is how long a start waits to learn whether its source
+	// can be planned. An index usually reads in well under a second.
+	plannedCopyWait = 5 * time.Second
+	// maxPlannedCopyReads bounds the reads a stalled mount can hold, since a
+	// blocked file system call outlives its context.
+	maxPlannedCopyReads = 8
+)
+
+var (
+	plannedCopyReads singleflight.Group
+	plannedCopySlots = make(chan struct{}, maxPlannedCopyReads)
+)
+
+// PlannedCopySeconds is how long the planned playlist of a copy with opts
+// would run, or 0 when it would serve none. An index that cannot be read, or
+// not soon enough, counts as none.
+func PlannedCopySeconds(ctx context.Context, opts TranscodeOpts) float64 {
+	return plannedCopySeconds(ctx, opts, plannedCopyWait, planCopySegments)
+}
+
+func plannedCopySeconds(ctx context.Context, opts TranscodeOpts, wait time.Duration, plan func(context.Context, TranscodeOpts) (*copySegmentPlan, error)) float64 {
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	key := fmt.Sprintf("%s\x00%s\x00%t\x00%g", opts.InputPath, opts.SourceVideoCodec, opts.CopyVideoMPEGTS, opts.TotalDuration)
+	answer := plannedCopyReads.DoChan(key, func() (any, error) {
+		select {
+		case plannedCopySlots <- struct{}{}:
+			defer func() { <-plannedCopySlots }()
+		default:
+			return 0.0, nil
+		}
+		// Shared by every start waiting on this source, so one leaving does
+		// not end the read for the others.
+		readCtx, cancelRead := context.WithTimeout(context.WithoutCancel(ctx), wait)
+		defer cancelRead()
+		planned, err := plan(readCtx, opts)
+		if err != nil || planned == nil {
+			return 0.0, nil
+		}
+		return planned.seconds(), nil
+	})
+	select {
+	case result := <-answer:
+		seconds, _ := result.Val.(float64)
+		return seconds
+	case <-ctx.Done():
+		return 0
+	}
 }
 
 // copyContainerPlannable reports whether a copy's packaging can be assembled
@@ -876,8 +929,13 @@ func (s *TranscodeSession) KeyframePlanSeconds() float64 {
 	if s.copyPlan == nil {
 		return 0
 	}
+	return s.copyPlan.seconds()
+}
+
+// seconds is how long the plan's playlist runs.
+func (p *copySegmentPlan) seconds() float64 {
 	var total float64
-	for _, d := range s.copyPlan.durations {
+	for _, d := range p.durations {
 		total += d
 	}
 	return total

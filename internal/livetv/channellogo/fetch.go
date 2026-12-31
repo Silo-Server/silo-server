@@ -572,7 +572,9 @@ func (f *fetcher) get(ctx context.Context, j *job) error {
 		}
 		return errSourceOff
 	}
-	if f.load != nil {
+	// Foreground requests already checked the store before queueing.
+	// Only warming needs a lookup here. A refresh asks the source.
+	if j.warm && f.load != nil {
 		if data, from, ok := f.load(ctx, j); ok {
 			if variants, err := f.render(ctx, data); err == nil {
 				j.from = from
@@ -732,7 +734,7 @@ func (f *fetcher) download(ctx context.Context, u *url.URL, r Request) ([]byte, 
 // as the source's own requests leave it: the client asks for compression
 // itself and decodes only what it asked for.
 func setHeaders(req *http.Request, u *url.URL, r Request) {
-	sameOrigin := r.Origin != nil && strings.EqualFold(r.Origin.Scheme, u.Scheme) && livetv.SameHost(r.Origin, u)
+	sameOrigin := livetv.SameOrigin(r.Origin, u)
 	for name, value := range r.Headers {
 		switch canonical := http.CanonicalHeaderKey(name); {
 		case canonical == "Accept-Encoding":

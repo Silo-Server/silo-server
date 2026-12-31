@@ -719,7 +719,7 @@ func applyCustomLayout(seasons []SeasonResult, episodes []EpisodeResult, structu
 			season.Title = fallbackSeasonTitle(custom.Number)
 		}
 		if custom.Overview != "" {
-			season.Overview = custom.Overview
+			season.Overview, season.OverviewLanguage = custom.Overview, ""
 		}
 		if custom.Poster.Path != "" {
 			poster := custom.Poster

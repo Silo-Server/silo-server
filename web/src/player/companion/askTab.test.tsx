@@ -410,39 +410,39 @@ describe("a question in the Ask tab", () => {
     const props = { reportCurrentProgress: playingAt(30.4) };
     const { update } = renderCompanion(props);
     await openAsk(user);
-    // The video plays on while a poll waits, as it does in the player.
+    // The video creeps on while a poll waits, less than the 20 seconds that end the polls too.
     let playhead = 30;
     const wait = async () => {
       await act(() => vi.advanceTimersByTimeAsync(2_500));
-      update({ ...props, currentTime: (playhead += 0.5) });
+      update({ ...props, currentTime: (playhead += 0.1) });
       await act(() => vi.advanceTimersByTimeAsync(2_500));
     };
     const stopped = () => screen.queryByText("Subtitles are still being prepared");
 
-    // Ten polls after the question, each about the moment first named.
+    // Forty polls after the question, each about the moment first named.
     await send(user);
-    for (let poll = 0; poll < 12; poll++) await wait();
-    expect(calls(ASK), "requests after the tenth poll").toHaveLength(11);
+    for (let poll = 0; poll < 43; poll++) await wait();
+    expect(calls(ASK), "requests after the last poll").toHaveLength(41);
     const moments = calls(ASK).map(([, args]) => args.body?.at_seconds);
-    expect(moments, "polls about another moment").toEqual(Array(11).fill(moments[0]));
+    expect(moments, "polls about another moment").toEqual(Array(41).fill(moments[0]));
     expect(stopped()).not.toBeNull();
 
     // Send again, then play on until the moment is more than 20 s behind.
     update({ reportCurrentProgress: playingAt(playhead), currentTime: playhead });
     await user.click(screen.getByRole("button", { name: "Send question" }));
-    await waitFor(() => expect(calls(ASK)).toHaveLength(12));
+    await waitFor(() => expect(calls(ASK)).toHaveLength(42));
     update({ ...props, currentTime: playhead + 21 });
     await wait();
-    expect(calls(ASK), "polls past the asked moment").toHaveLength(12);
+    expect(calls(ASK), "polls past the asked moment").toHaveLength(42);
     expect(stopped()).not.toBeNull();
 
     // Send again, then leave the tab.
     update(props);
     await user.click(screen.getByRole("button", { name: "Send question" }));
-    await waitFor(() => expect(calls(ASK)).toHaveLength(13));
+    await waitFor(() => expect(calls(ASK)).toHaveLength(43));
     await user.click(screen.getByRole("tab", { name: "Just said" }));
     await wait();
-    expect(calls(ASK), "polls with the tab closed").toHaveLength(13);
+    expect(calls(ASK), "polls with the tab closed").toHaveLength(43);
     await user.click(screen.getByRole("tab", ASK_TAB));
     expect(stopped()).not.toBeNull();
   });

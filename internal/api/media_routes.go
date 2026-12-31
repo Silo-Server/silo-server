@@ -10,7 +10,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
 )
 
-const liveSegmentPattern = "/api/v2/tv/live/s/{token}/e/{epoch}/{segment}"
+const (
+	liveSegmentPattern = "/api/v2/tv/live/s/{token}/e/{epoch}/{segment}"
+	liveStreamPattern  = "/api/v2/tv/live/s/{token}/stream.ts"
+)
 
 var nativeMediaRoutes = []streamtelemetry.MediaRoute{
 	nativeRoute(http.MethodGet, "/api/v2/catalog/items/{id}/themes/{theme_id}/audio", streamtelemetry.ClassTransfer, false),
@@ -26,6 +29,7 @@ var nativeMediaRoutes = []streamtelemetry.MediaRoute{
 	nativeRoute(http.MethodGet, "/api/v2/direct-download-proxy", streamtelemetry.ClassTransfer, false),
 	nativeRoute(http.MethodHead, "/api/v2/direct-download-proxy", streamtelemetry.ClassTransfer, false),
 	nativeRoute(http.MethodGet, liveSegmentPattern, streamtelemetry.ClassPlayback, true),
+	nativeRoute(http.MethodGet, liveStreamPattern, streamtelemetry.ClassPlayback, true),
 }
 
 func nativeRoute(method, pattern string, class streamtelemetry.Class, capRelevant bool) streamtelemetry.MediaRoute {

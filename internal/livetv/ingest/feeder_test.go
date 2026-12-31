@@ -48,12 +48,15 @@ type scriptAdapter struct {
 	results []func() (livetv.Stream, error)
 	opens   int
 	at      []time.Time
+	// hurried tells of each open whether it may leave the audio's details.
+	hurried []bool
 }
 
-func (a *scriptAdapter) Open(context.Context, livetv.SourceRef, livetv.SourceConfig, livetv.Secret) (livetv.Stream, error) {
+func (a *scriptAdapter) Open(ctx context.Context, _ livetv.SourceRef, _ livetv.SourceConfig, _ livetv.Secret) (livetv.Stream, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.opens++
+	a.hurried = append(a.hurried, enoughAtFirst(ctx) != nil)
 	a.at = append(a.at, time.Now())
 	if len(a.results) == 0 {
 		return nil, livetv.ErrUpstreamUnavailable
@@ -476,6 +479,21 @@ func TestFeederDialsNothingPastItsBudget(t *testing.T) {
 			if at.Sub(start) >= livetv.RedialBudget {
 				t.Errorf("dial %d at %v, past the %v budget", i, at.Sub(start), livetv.RedialBudget)
 			}
+		}
+	})
+}
+
+// Only the first open may leave the audio's details: the outputs that run by a
+// redial are planned again from what it finds.
+func TestOnlyTheFirstOpenLeavesTheAudio(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, adapter, target := feedFixture(t, good(5, true), good(5, false))
+		target.Enough = func(livetv.StreamInfo) bool { return true }
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		defer cancel()
+		_ = f.Feed(ctx, target, &blockSink{}, func(livetv.FeedState, livetv.StreamInfo) {})
+		if opens := adapter.hurried; len(opens) < 2 || !opens[0] || slices.Contains(opens[1:], true) {
+			t.Errorf("hurried %v, want the first alone", opens)
 		}
 	})
 }

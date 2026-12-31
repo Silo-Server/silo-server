@@ -643,6 +643,7 @@ type MetadataService struct {
 
 	dedupLocks         keyedDedupLocks
 	onDemandRefresh    keyedRefreshSet
+	lastMatchStart     atomic.Int64 // Unix nanoseconds; see Matching
 	seriesWorkMu       sync.Mutex
 	seriesWork         map[string]*seriesEpisodeWork
 	providerRPCSemOnce sync.Once
@@ -886,6 +887,20 @@ func (s *MetadataService) InvalidateChainCache() {
 	s.chainCacheMu.Unlock()
 }
 
+// matchingWindow is how long after the start of a match Matching still counts
+// the server as matching. It covers the gaps between titles and most slow
+// ones, and it lets go of a match that hangs, such as on a dead network share.
+const matchingWindow = time.Minute
+
+// Matching reports whether this server is working through its match queues: an
+// initial match, or a rerun of one, started within matchingWindow. The
+// plugins' request limits are per server, so background work that would take
+// requests from its own matching can wait. Refreshes don't count, and neither
+// does a scan's retry of titles that stayed unmatched.
+func (s *MetadataService) Matching() bool {
+	return time.Since(time.Unix(0, s.lastMatchStart.Load())) < matchingWindow
+}
+
 // Process runs the unified metadata pipeline with per-level chain resolution.
 //
 // When a pass fails after the item was written, Process returns a partial
@@ -896,6 +911,9 @@ func (s *MetadataService) InvalidateChainCache() {
 func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*ProcessResult, error) {
 	if s != nil && s.hooks.process != nil {
 		return s.hooks.process(ctx, req)
+	}
+	if req.Mode == ModeInitialMatch {
+		s.lastMatchStart.Store(time.Now().UnixNano())
 	}
 	// The passes below share one catalog search provider lookup.
 	ctx = catalog.WithSearchIndexProviderMemo(ctx)
@@ -1007,13 +1025,14 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 	return &final, nil
 }
 
-// maybeAutoTranslate queues an AI translation for libraries that opted in,
-// when the item's default metadata language differs from the library's. The
-// translation service itself checks whether anything is actually missing, so
-// this fires cheaply on every refresh. Runs in the background — a refresh
-// never waits on (or fails because of) the translation seam.
+// maybeAutoTranslate queues an AI translation for libraries that opted in. The
+// translation service itself checks whether any text is missing in the library's
+// language, so this fires cheaply on every refresh. An item in that language can
+// need it too, since its text may be the fallback language's. Runs in the
+// background — a refresh never waits on (or fails because of) the translation
+// seam.
 func (s *MetadataService) maybeAutoTranslate(ctx context.Context, folderID int, contentID string) {
-	if s.autoTranslator == nil || contentID == "" || folderID <= 0 || s.folderRepo == nil || s.itemRepo == nil {
+	if s.autoTranslator == nil || contentID == "" || folderID <= 0 || s.folderRepo == nil {
 		return
 	}
 	folder, err := s.folderRepo.GetByID(ctx, folderID)
@@ -1022,13 +1041,6 @@ func (s *MetadataService) maybeAutoTranslate(ctx context.Context, folderID int, 
 	}
 	library := strings.TrimSpace(folder.MetadataLanguage)
 	if library == "" {
-		return
-	}
-	item, err := s.itemRepo.GetByID(ctx, contentID)
-	if err != nil || item == nil {
-		return
-	}
-	if strings.EqualFold(strings.TrimSpace(item.DefaultMetadataLanguage), library) {
 		return
 	}
 	go s.autoTranslator.AutoEnqueue(queryattr.Detach(context.WithoutCancel(ctx)), contentID, library)
@@ -1786,6 +1798,16 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	// item-level phase: an Identify, and a refresh whose local files conflict
 	// with an admin's Identify choice.
 	skipLocalProvider := req.Mode == ModeIdentify
+	var early map[*PluginProvider]*earlyDetails
+	defer func() {
+		for _, lookup := range early { // A run can end before it uses one.
+			lookup.stop()
+			<-lookup.done
+		}
+	}()
+	// confirmedTMDBID is the TMDB ID of an initial match that TMDB itself
+	// returned in this run, so its details are unlikely to reject it.
+	var confirmedTMDBID string
 
 	switch req.Mode {
 	case ModeInitialMatch:
@@ -1851,7 +1873,8 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		// The files the match is about to read, fingerprinted now and again once
 		// it has read them (settle), so the record it stores describes what it
 		// read and not what a later edit left.
-		req.sidecarMatch = s.snapshotMatchSidecars(ctx, req, contentType, scopeFolderID, libraryRoots)
+		var sidecarsSeen *matchSidecars
+		req.sidecarMatch, sidecarsSeen = s.snapshotMatchSidecars(ctx, req, contentType, scopeFolderID, libraryRoots)
 		localHints := collectLocalIdentityHints(ctx, itemChain, searchQuery, req.recordedStaleProviderIDs)
 		if len(req.durableProviderIDs) > 0 {
 			// A stored item keeps its durable identity; local metadata for
@@ -1891,11 +1914,13 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			selectionHints = &hintsCopy
 		}
 		searchQuery = suppressTitleYearFallbackForTrustedIDs(searchQuery)
+		searchChain := itemChain
+		failedSearches := make(map[string]bool)
 		searchProviders := func(query SearchQuery, skipLocal bool) ([]SearchResult, bool) {
 			resultsForQuery := make([]SearchResult, 0)
 			remoteTransientError := false
-			prefetched, sentIDs := prefetchSearches(ctx, s.providerRPCLimiter(), itemChain, skipLocal, query)
-			for i, p := range itemChain {
+			prefetched, sentIDs := prefetchSearches(ctx, s.providerRPCLimiter(), searchChain, skipLocal, query)
+			for i, p := range searchChain {
 				sp, ok := eligibleSearchProvider(p, skipLocal)
 				if !ok {
 					continue
@@ -1917,6 +1942,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 					continue
 				}
 				if searchErr != nil {
+					failedSearches[p.Slug()] = !isProvider404(searchErr)
 					if !local && hasTransientMatchError([]error{searchErr}) {
 						remoteTransientError = true
 					}
@@ -1959,6 +1985,16 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			return resultsForQuery, remoteTransientError
 		}
 
+		// Nothing but the TMDB ID identifies this movie, so this match goes on with
+		// it or fails, and a rejected ID wastes one lookup: the next try is by name.
+		// TMDB's own details come with this search. An ID in the file name that an
+		// NFO replaced would come back if TMDB rejects the NFO's.
+		replacedTagID := len(tagIDs) > 1 || len(tagIDs) == 1 && tagIDs["tmdb"] != accumulatedIDs["tmdb"]
+		if contentType == matchContentTypeMovie && onlyTMDBID(accumulatedIDs) && !replacedTagID {
+			early = startEarlyDetails(ctx, itemChain, MetadataRequest{
+				ProviderIDs: accumulatedIDs, ContentType: contentType, Language: req.Language, FilePath: req.Hints.FilePath,
+			})
+		}
 		allResults, remoteTransientErr := searchProviders(searchQuery, skipLocalProvider)
 		// A dead NFO identity leaves the tag ids alone: when a provider
 		// rejected every id the NFO named, search again with the ids it
@@ -2151,6 +2187,33 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				tryEnglishTitles(attempt)
 			}
 		}
+		// Every search so far sent the file's path and hash with the IDs. A
+		// provider that takes any of them for an ID to look up never gets to the
+		// title, so ask once more by title alone. Providers that just failed are
+		// left for the item's retry; one that doesn't know the file has not.
+		if titleIDs := withoutEphemeralProviderIDs(accumulatedIDs); !matched && titleSearchFallback && len(titleIDs) < len(accumulatedIDs) {
+			fileIDs := accumulatedIDs
+			accumulatedIDs = titleIDs
+			titleQuery := searchQuery
+			titleQuery.ProviderIDs = accumulatedIDs
+			searchChain = slices.DeleteFunc(slices.Clone(itemChain), func(p Provider) bool { return failedSearches[p.Slug()] })
+			titleResults, titleTransientErr := searchProviders(titleQuery, true)
+			remoteTransientErr = remoteTransientErr || titleTransientErr
+			if len(titleResults) > 0 {
+				tryAttempt(&matchAttempt{
+					hints: selectionHints, results: titleResults,
+					candidates: NormalizeCandidatesForLanguage(titleResults, contentType, searchQuery.Language),
+				}, searchQuery.Language)
+			}
+			if !matched {
+				// A provider may still look details up by the file.
+				for key, value := range fileIDs {
+					if isEphemeralProviderIDKey(key) {
+						accumulatedIDs[key] = value
+					}
+				}
+			}
+		}
 		// Retry when the episodes of such a result could not be checked, or when a
 		// provider that failed may have the preferred match. Any error but a 404
 		// counts: plugins can report an outage in words hasTransientMatchError
@@ -2177,15 +2240,14 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if retryProviderOnly {
 			matchDecision.Outcome = MatchOutcomeProviderTransient
 		}
-		if contentType == matchContentTypeMovie {
-			matchDecision.localMovieDigest = movieIdentityDigest(allResults)
-		}
+		matchDecision.storedIDs, matchDecision.sidecars = req.durableProviderIDs, sidecarsSeen
 		if trustedIDTypeMismatch {
 			matchDecision.Outcome = MatchOutcomeTrustedIDTypeMismatch
 		}
 		if matched && winner != nil {
 			maps.Copy(replacedProviderIDKeys,
 				applyCandidateProviderIDConsensus(accumulatedIDs, winner, quarantinedProviderIDKeys))
+			confirmedTMDBID = winner.ConfirmedProviderIDs["tmdb"]
 		}
 
 	case ModeIdentify:
@@ -2415,7 +2477,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	// localMetadataUnreadable marks the levels where a fill-empty pass went on
 	// without a local sidecar it could not read (withLocalMetadataUnreadable).
 	var localMetadataUnreadable localArtworkLevel
-	for _, p := range itemChain {
+	for i, p := range itemChain {
 		mp, ok := p.(MetadataProvider)
 		if !ok {
 			continue
@@ -2428,7 +2490,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if isIdentityHinter && skipLocalProvider {
 			continue
 		}
-		result, err := mp.GetMetadata(ctx, MetadataRequest{
+		metadataReq := MetadataRequest{
 			ProviderIDs:               accumulatedIDs,
 			ContentType:               contentType,
 			Language:                  req.Language,
@@ -2439,7 +2501,13 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			PrimarySidecarSearchPaths: primarySidecarSearchPaths,
 			GroupTitle:                groupTitle,
 			GroupYear:                 groupYear,
-		})
+		}
+		plugin, isPlugin := p.(*PluginProvider)
+		// Local providers come first in the chain and can still change the IDs.
+		if isPlugin && early == nil && confirmedTMDBID != "" && contentType == matchContentTypeMovie && onlyTMDBID(accumulatedIDs) {
+			early = startEarlyDetails(ctx, itemChain[i+1:], metadataReq)
+		}
+		result, err := early[plugin].orAsk(ctx, mp, metadataReq)
 		if keepStoredValuesOnLocalReadError(req.Mode, err) {
 			return nil, fmt.Errorf("metadata: %s: %w", p.Slug(), err)
 		}
@@ -3029,6 +3097,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 
 func buildMatchDecision(hints *MatchHints, candidates []MatchCandidate, winner *MatchCandidate, matched bool, providerErrors []error) *MatchDecision {
 	decision := &MatchDecision{CandidateCount: len(candidates), Threshold: automaticMatchAcceptanceFloor}
+	scored := rankMatchCandidates(hints, candidates)
 	switch {
 	case matched && winner != nil:
 		decision.Outcome = MatchOutcomeMatched
@@ -3046,22 +3115,14 @@ func buildMatchDecision(hints *MatchHints, candidates []MatchCandidate, winner *
 		// and the fallbacks after selection (episode or title-alias validation)
 		// only accept, so selecting again names the rule that rejected them.
 		// Outcomes a caller reclassifies afterwards drop the rule when bounded.
-		if _, ok, rejection := selectInitialMatch(hints, candidates, nil); !ok {
+		if _, ok, rejection := selectFromScored(hints, scored, nil); !ok {
 			decision.Rejection = rejection.rule
 			decision.RequiredScore = rejection.requiredScore
 		}
 	}
 
-	scored := make([]MatchCandidate, len(candidates))
-	copy(scored, candidates)
-	for i := range scored {
-		annotateCandidateMatch(&scored[i], hints)
-	}
-	sort.SliceStable(scored, func(i, j int) bool { return scored[i].MatchScore > scored[j].MatchScore })
-	if len(scored) > 3 {
-		scored = scored[:3]
-	}
-	for _, candidate := range scored {
+	for _, item := range scored[:min(3, len(scored))] {
+		candidate := item.candidate
 		reasons := append([]string(nil), candidate.MatchReasons...)
 		if matched && winner != nil && sameMatchCandidate(candidate, *winner) {
 			for _, reason := range winner.MatchReasons {
@@ -3728,6 +3789,7 @@ func (s *MetadataService) mergeAndPersist(
 	item := metadataResultToItem(accumulator, contentType)
 	carryItemOnlyArtwork(item, storedArtwork)
 	item.DefaultMetadataLanguage = canonicalLanguage
+	labelItemText(item)
 	item.MatchedAt = &now
 	item.LastRefreshed = &now
 	item.RefreshFailures = 0
@@ -6916,6 +6978,7 @@ func seasonResultFromModel(season *models.Season) SeasonResult {
 		SeasonNumber:     season.SeasonNumber,
 		Title:            season.Title,
 		Overview:         season.Overview,
+		OverviewLanguage: season.OverviewTextLanguage(),
 		PosterPath:       season.PosterPath,
 		PosterSourcePath: season.PosterSourcePath,
 		PosterThumbhash:  season.PosterThumbhash,
@@ -6932,14 +6995,15 @@ func episodeResultFromModel(episode *models.Episode) EpisodeResult {
 	}
 
 	result := EpisodeResult{
-		SeasonNumber:    episode.SeasonNumber,
-		EpisodeNumber:   episode.EpisodeNumber,
-		Title:           episode.Title,
-		Overview:        episode.Overview,
-		Runtime:         episode.Runtime,
-		StillPath:       episode.StillPath,
-		StillSourcePath: episode.StillSourcePath,
-		StillThumbhash:  episode.StillThumbhash,
+		SeasonNumber:     episode.SeasonNumber,
+		EpisodeNumber:    episode.EpisodeNumber,
+		Title:            episode.Title,
+		Overview:         episode.Overview,
+		OverviewLanguage: episode.OverviewTextLanguage(),
+		Runtime:          episode.Runtime,
+		StillPath:        episode.StillPath,
+		StillSourcePath:  episode.StillSourcePath,
+		StillThumbhash:   episode.StillThumbhash,
 		ProviderIDs: map[string]string{
 			"imdb": episode.ImdbID,
 			"tmdb": episode.TmdbID,
@@ -7505,6 +7569,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			Title:                   providerSeason.Title,
 			DefaultMetadataLanguage: baseLanguage,
 			Overview:                providerSeason.Overview,
+			OverviewLanguage:        storedTextLanguage(providerSeason.Overview, providerSeason.OverviewLanguage, baseLanguage),
 			PosterPath:              providerSeason.PosterPath,
 			PosterSourcePath:        providerSeason.PosterSourcePath,
 			PosterThumbhash:         providerSeason.PosterThumbhash,
@@ -7531,7 +7596,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			}
 			if !writesBase {
 				dbSeason.Title = existingSeason.Title
-				dbSeason.Overview = existingSeason.Overview
+				dbSeason.Overview, dbSeason.OverviewLanguage = existingSeason.Overview, existingSeason.OverviewLanguage
 				dbSeason.DefaultMetadataLanguage = existingSeason.DefaultMetadataLanguage
 			}
 			if !writesBase || (!isCanonicalWrite && !replaceableArtworkSource(existingSeason.PosterSourcePath)) ||
@@ -7552,6 +7617,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			case isCanonicalWrite:
 			case lendsBase():
 				dbSeason.DefaultMetadataLanguage = language
+				dbSeason.OverviewLanguage = storedTextLanguage(providerSeason.Overview, providerSeason.OverviewLanguage, language)
 			default:
 				clearSeasonBase(dbSeason)
 			}
@@ -7843,13 +7909,13 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 						"",
 					)
 					seasonModel.Title = mergedSeason.Title
-					seasonModel.Overview = mergedSeason.Overview
+					seasonModel.Overview, seasonModel.OverviewLanguage = mergedSeason.Overview, existingSeason.OverviewLanguage
 					seasonModel.PosterPath = mergedSeason.PosterPath
 					seasonModel.PosterSourcePath = mergedSeason.PosterSourcePath
 					seasonModel.PosterThumbhash = mergedSeason.PosterThumbhash
 				} else {
 					seasonModel.Title = existingSeason.Title
-					seasonModel.Overview = existingSeason.Overview
+					seasonModel.Overview, seasonModel.OverviewLanguage = existingSeason.Overview, existingSeason.OverviewLanguage
 					seasonModel.PosterPath = existingSeason.PosterPath
 					seasonModel.PosterSourcePath = existingSeason.PosterSourcePath
 					seasonModel.PosterThumbhash = existingSeason.PosterThumbhash
@@ -8085,6 +8151,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				Title:                   providerEpisode.Title,
 				DefaultMetadataLanguage: baseLanguage,
 				Overview:                providerEpisode.Overview,
+				OverviewLanguage:        storedTextLanguage(providerEpisode.Overview, providerEpisode.OverviewLanguage, baseLanguage),
 				Runtime:                 providerEpisode.Runtime,
 				ImdbID:                  providerEpisode.ProviderIDs["imdb"],
 				TmdbID:                  providerEpisode.ProviderIDs["tmdb"],
@@ -8103,7 +8170,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				}
 				if !writesBase {
 					dbEp.Title = existingEpisode.Title
-					dbEp.Overview = existingEpisode.Overview
+					dbEp.Overview, dbEp.OverviewLanguage = existingEpisode.Overview, existingEpisode.OverviewLanguage
 					dbEp.DefaultMetadataLanguage = existingEpisode.DefaultMetadataLanguage
 				}
 				if !writesBase || (!isCanonicalWrite && !replaceableArtworkSource(existingEpisode.StillSourcePath)) ||
@@ -8125,6 +8192,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				case isCanonicalWrite:
 				case lendsBase():
 					dbEp.DefaultMetadataLanguage = language
+					dbEp.OverviewLanguage = storedTextLanguage(providerEpisode.Overview, providerEpisode.OverviewLanguage, language)
 				default:
 					clearEpisodeBase(dbEp)
 				}
@@ -9935,7 +10003,7 @@ func scannedGroupIdentityChanged(group *models.ScannedMediaGroup, file *models.M
 			map[string]string{"tmdb": group.TmdbID, "imdb": group.ImdbID, "tvdb": group.TvdbID},
 			map[string]string{"tmdb": currentIDs.TmdbID, "imdb": currentIDs.ImdbID, "tvdb": currentIDs.TvdbID},
 		)
-		return len(conflicts) > 0
+		return conflicts
 	}
 	// Some callers rely entirely on the scanned group and supply no parsed
 	// identity. Punctuation differences are not identity changes.
@@ -11388,6 +11456,13 @@ func isEphemeralProviderIDKey(key string) bool {
 	return ok
 }
 
+// withoutEphemeralProviderIDs returns a copy of ids without the query-only keys.
+func withoutEphemeralProviderIDs(ids map[string]string) map[string]string {
+	external := copyMap(ids)
+	maps.DeleteFunc(external, func(key, _ string) bool { return isEphemeralProviderIDKey(key) })
+	return external
+}
+
 func copyMap(m map[string]string) map[string]string {
 	out := make(map[string]string, len(m))
 	maps.Copy(out, m)
@@ -11568,7 +11643,9 @@ func itemToMetadataResult(item *models.MediaItem) *MetadataResult {
 		OriginalTitle:     item.OriginalTitle,
 		SortTitle:         item.SortTitle,
 		Overview:          item.Overview,
+		OverviewLanguage:  item.OverviewTextLanguage(),
 		Tagline:           item.Tagline,
+		taglineLanguage:   item.TaglineTextLanguage(),
 		Year:              item.Year,
 		Runtime:           item.Runtime,
 		ContentRating:     item.ContentRating,
@@ -11649,7 +11726,9 @@ func metadataResultToItem(r *MetadataResult, contentType string) *models.MediaIt
 		OriginalTitle:     r.OriginalTitle,
 		SortTitle:         r.SortTitle,
 		Overview:          r.Overview,
+		OverviewLanguage:  r.OverviewLanguage,
 		Tagline:           r.Tagline,
+		TaglineLanguage:   r.taglineLanguage,
 		Year:              r.Year,
 		Runtime:           r.Runtime,
 		ContentRating:     r.ContentRating,

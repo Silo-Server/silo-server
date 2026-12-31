@@ -19,6 +19,11 @@ probes. `/Branding/Css` and `/Branding/Css.css` return 200 with an empty
 Jellyfin Web custom CSS: its own custom CSS styles Silo's web client, so it is
 not served here.
 
+`GET` and `HEAD` on `/` and `/web` redirect to `/web/` with a 302, as Jellyfin
+does. The Jellyfin Xbox app sends `HEAD` to the address a person types and
+strips `/web/` from the final URL to get the API base; without the redirect, a
+bare address leads it to request `//System/Info/Public` and reject the server.
+
 Authenticated `GET /System/Configuration/encoding` returns
 `{"EnableFallbackFont":false,"EnableSubtitleExtraction":true}`. Jellyfin Web
 loads it before drawing ASS/SSA subtitles and draws nothing when the request

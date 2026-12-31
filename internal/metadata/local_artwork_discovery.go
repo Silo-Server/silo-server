@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -46,7 +47,9 @@ func (s *MetadataService) copyLocalArtwork(ctx context.Context, targetKind, targ
 	if len(seen) == 0 {
 		return inputs
 	}
-	if err := s.localArtwork.CopyLocalArtwork(ctx, seen); err != nil {
+	if err := s.localArtwork.CopyLocalArtwork(ctx, seen); blobstore.NeedsRestart(err) {
+		return inputs // Every title waits for the same restart; the admin pages say so.
+	} else if err != nil {
 		slog.WarnContext(ctx, "metadata: failed to start copying local artwork, leaving it to the queue", "component", "metadata",
 			"target_kind", targetKind, "target_id", targetID, "count", len(seen), "error", err)
 		return inputs

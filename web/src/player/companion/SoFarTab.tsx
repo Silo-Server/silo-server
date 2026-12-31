@@ -4,6 +4,7 @@ import { useT } from "@/i18n";
 
 import { formatTime } from "../utils/formatTime";
 import { Notice } from "./Notice";
+import { RecapArrival } from "./RecapArrival";
 import { ScrollFade } from "./ScrollFade";
 import { SoFarEvents } from "./SoFarEvents";
 import { TranslationRow } from "./TranslationRow";
@@ -62,16 +63,14 @@ export function SoFarTab({
   const movie = read?.previously.state === "empty" && read.previously.reason === "not_an_episode";
 
   let scope: string | null = null;
-  let body: React.ReactNode;
+  let waiting = false;
+  let notice: string | null = null;
+  let body: React.ReactNode = null;
   if (point === null || point < SO_FAR_FLOOR_SECONDS) {
     const early = (point ?? openedAt) < SO_FAR_FLOOR_SECONDS;
-    body = (
-      <Notice>
-        {early
-          ? t("web.player.companion.soFar.tooEarly")
-          : t("web.player.companion.soFar.notStarted")}
-      </Notice>
-    );
+    notice = early
+      ? t("web.player.companion.soFar.tooEarly")
+      : t("web.player.companion.soFar.notStarted");
   } else if (events.length > 0) {
     const time = formatTime(section?.up_to_seconds ?? point);
     if (!movie) scope = t("web.player.companion.soFar.scopeEpisode", { time });
@@ -95,31 +94,37 @@ export function SoFarTab({
     if (!movie) scope = t("web.player.companion.soFar.writingEpisode");
     else if (splitFilm) scope = t("web.player.companion.soFar.writingPart");
     else scope = t("web.player.companion.soFar.writingMovie");
-    body = <Notice busy>{t("web.player.companion.state.preparingSoFar")}</Notice>;
+    waiting = true;
   } else if (soFar.loading) {
-    body = <Notice busy>{t("web.player.companion.state.preparingSoFar")}</Notice>;
+    waiting = true;
   } else if (soFar.failed || soFar.refused || section?.state === "failed") {
-    body = <Notice>{t("web.player.companion.state.failed")}</Notice>;
+    notice = t("web.player.companion.state.failed");
   } else if (section?.state === "off") {
-    body = <Notice>{t("web.player.companion.state.off")}</Notice>;
+    notice = t("web.player.companion.state.off");
   } else if (section?.state === "empty") {
-    body = (
-      <Notice>
-        {section.reason === "no_subtitles"
-          ? t("web.player.companion.justSaid.noSubtitles")
-          : t("web.player.companion.state.nothingSoFar")}
-      </Notice>
-    );
+    notice =
+      section.reason === "no_subtitles"
+        ? t("web.player.companion.justSaid.noSubtitles")
+        : t("web.player.companion.state.nothingSoFar");
   } else {
-    body = <Notice>{t("web.player.companion.soFar.notStarted")}</Notice>;
+    notice = t("web.player.companion.soFar.notStarted");
   }
 
   return (
     <>
-      <p className="hud-item-secondary px-4 pb-2">{scope}</p>
-      <ScrollFade className="min-h-0 flex-1">{body}</ScrollFade>
+      <p className={`hud-item-secondary px-4 pb-2 ${waiting ? "hud-wait-scope" : ""}`}>{scope}</p>
+      <ScrollFade className="min-h-0 flex-1">
+        <RecapArrival
+          busy={waiting}
+          label={t("web.player.companion.state.preparingSoFar")}
+          notice={notice}
+          version={events.length > 0 ? section?.up_to_seconds : undefined}
+        >
+          {body}
+        </RecapArrival>
+      </ScrollFade>
       {events.length > 0 ? (
-        <div className="hud-item-secondary border-t border-white/10 px-4 pt-2 pb-1">
+        <div className="hud-appear hud-item-secondary border-t border-white/10 px-4 pt-2 pb-1">
           <TranslationRow
             section={translated}
             asked={original}

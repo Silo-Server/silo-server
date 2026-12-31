@@ -12,11 +12,12 @@ import {
 } from "@/components/ui/dialog";
 import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
 import { codeNumber, useT } from "@/i18n";
-import { formatEpisodeCode, formatEpisodeLabel } from "@/lib/episodeCardLabels";
+import { episodeOwnTitle, formatEpisodeCode, formatEpisodeLabel } from "@/lib/episodeCardLabels";
 import type { BulletWording } from "@/player/companion/BulletList";
 import { LastSeasonGroup } from "@/player/companion/LastSeasonGroup";
 import { Notice } from "@/player/companion/Notice";
-import { RecapNotice } from "@/player/companion/RecapNotice";
+import { RecapArrival } from "@/player/companion/RecapArrival";
+import { recapNotice, recapWaiting } from "@/player/companion/recapStatus";
 import { ScrollFade } from "@/player/companion/ScrollFade";
 import { TranslationRow } from "@/player/companion/TranslationRow";
 import { useRequestRecord, useTranslationStart } from "@/player/companion/useTranslationStart";
@@ -163,15 +164,12 @@ export default function CatchMeUpDialog({
   };
 
   const isWriting = (section: RecapSection, kind: "so_far" | "previously") =>
-    section.state === "preparing" || (section.state === "not_started" && !refused.has(kind));
-  // What a row says while it has no text to show: writing, or that the request was refused.
-  const notice = (section: RecapSection, kind: "so_far" | "previously") => {
-    if (kind === "so_far" && isWriting(section, kind)) {
-      return <Notice busy>{t("web.player.companion.state.preparingSoFar")}</Notice>;
-    }
-    return <RecapNotice section={section} kind="previously" refused={refused.has(kind)} />;
-  };
+    recapWaiting(section, refused.has(kind));
+  // What a row says when it has no text to show and none is being written.
+  const notice = (section: RecapSection, kind: "so_far" | "previously") =>
+    recapNotice(t, section, "previously", refused.has(kind));
 
+  const episodeTitle = episodeOwnTitle(episode?.episode_number, episode?.title);
   let subtitle: string | null = null;
   if (target) {
     const time = formatTime(target.resume_seconds);
@@ -180,8 +178,8 @@ export default function CatchMeUpDialog({
     } else if (code) {
       subtitle = resuming
         ? t("web.detail.catchMeUp.subtitleResumeEpisode", { code, time })
-        : episode?.title
-          ? t("web.detail.catchMeUp.subtitleEpisodeWithTitle", { code, title: episode.title })
+        : episodeTitle
+          ? t("web.detail.catchMeUp.subtitleEpisodeWithTitle", { code, title: episodeTitle })
           : t("web.detail.catchMeUp.subtitleEpisode", { code });
     }
   }
@@ -214,6 +212,7 @@ export default function CatchMeUpDialog({
     (soFarRead?.reason === "no_subtitles" || soFar?.reason === "no_subtitles") &&
     previously.state === "empty" &&
     !hasRecap(lastSeason);
+  const previouslyShown = !lostSubtitles && hasRecap(previouslyRead);
   const premiere = previouslyRead?.state === "empty" && hasRecap(lastSeason);
   // The footer is about a recap, so it needs one that can be read.
   const summaryShown =
@@ -256,14 +255,25 @@ export default function CatchMeUpDialog({
     hasRecap(soFarRead) && soFar && soFar.state !== "empty" ? (
       <>
         <h3 className="mb-0.5 text-[0.8125rem] font-semibold">{soFarHeading()}</h3>
-        {events.length > 0 ? (
-          <>
-            <RecapRead sentences={events} />
-            <div className="-mx-4">{standInNotice()}</div>
-          </>
-        ) : (
-          <div className="-mx-4">{notice(soFar, "so_far")}</div>
-        )}
+        <div className="-mx-4">
+          <RecapArrival
+            busy={events.length === 0 && isWriting(soFar, "so_far")}
+            label={t("web.player.companion.state.preparingSoFar")}
+            notice={events.length === 0 ? notice(soFar, "so_far") : null}
+            rows={1}
+            timed={false}
+            version={events.length > 0 ? soFar.up_to_seconds : undefined}
+          >
+            {events.length > 0 ? (
+              <>
+                <div data-arrives="" className="px-4">
+                  <RecapRead sentences={events} />
+                </div>
+                {standInNotice()}
+              </>
+            ) : null}
+          </RecapArrival>
+        </div>
       </>
     ) : null;
 
@@ -329,17 +339,19 @@ export default function CatchMeUpDialog({
           {isMovie ? (
             <div className="px-5">{current}</div>
           ) : (
-            <>
-              {!lostSubtitles && hasRecap(previouslyRead) && previously.state !== "ready"
-                ? notice(previously, "previously")
-                : null}
+            <RecapArrival
+              busy={previouslyShown && isWriting(previously, "previously")}
+              label={t("web.player.companion.state.preparingPreviously")}
+              notice={previouslyShown ? notice(previously, "previously") : null}
+              timed={false}
+            >
               <RecapTimeline
                 bullets={previously.state === "ready" ? (previously.bullets ?? []) : []}
                 details={recapped.data?.items ?? []}
                 current={current}
                 onOpen={translateEpisode}
               />
-            </>
+            </RecapArrival>
           )}
         </ScrollFade>
 

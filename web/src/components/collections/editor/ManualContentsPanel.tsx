@@ -68,6 +68,7 @@ import { cn } from "@/lib/utils";
 
 import { OrderBlock } from "../fields/OrderBlock";
 import { numberText, useT, type Translate } from "@/i18n";
+import { episodeName } from "@/lib/episodeCardLabels";
 import { useMotionScrollBehavior } from "@/hooks/usePrefersReducedMotion";
 import { isImeComposing } from "@/lib/imeComposition";
 
@@ -91,10 +92,14 @@ interface TitleInfo {
 const TYPE_LABELS: ReadonlySet<string> = new Set(["movie", "series", "season", "episode"]);
 
 function infoOf(
-  item: Pick<BrowseItem, "title" | "type"> & { year?: number; poster_url?: string },
+  t: Translate,
+  item: Pick<BrowseItem, "title" | "type" | "episode_number"> & {
+    year?: number;
+    poster_url?: string;
+  },
 ): TitleInfo {
   return {
-    title: item.title,
+    title: episodeName(t, item.episode_number, item.title),
     year: item.year || undefined,
     type: item.type,
     posterUrl: item.poster_url || undefined,
@@ -305,9 +310,11 @@ function TitleSearch({
             >
               <Poster url={item.poster_url} />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[0.875rem] font-semibold">{item.title}</span>
+                <span className="block truncate text-[0.875rem] font-semibold">
+                  {infoOf(t, item).title}
+                </span>
                 <span className="text-muted-foreground block truncate text-[0.78125rem]">
-                  {metaOf(t, infoOf(item))}
+                  {metaOf(t, infoOf(t, item))}
                 </span>
               </span>
               <span
@@ -582,10 +589,10 @@ export function ManualContentsPanel({
       Object.fromEntries(
         [...(catalogTitles.data ?? []), ...(hiddenTitles.data ?? [])].map((item) => [
           item.content_id,
-          infoOf(item),
+          infoOf(t, item),
         ]),
       ),
-    [catalogTitles.data, hiddenTitles.data],
+    [catalogTitles.data, hiddenTitles.data, t],
   );
   const infoFor = useCallback(
     (id: string, title?: string): TitleInfo | undefined => {
@@ -647,7 +654,7 @@ export function ManualContentsPanel({
   }
 
   async function add(item: BrowseItem) {
-    setKnown((current) => ({ ...current, [item.content_id]: infoOf(item) }));
+    setKnown((current) => ({ ...current, [item.content_id]: infoOf(t, item) }));
     setProblem(null);
     if (!collectionId) {
       if (!staged.includes(item.content_id)) onStagedChange([...staged, item.content_id]);
@@ -665,7 +672,7 @@ export function ManualContentsPanel({
         failedWrite();
         setProblem(
           t("web.collections.manual.addFailed", {
-            title: item.title,
+            title: infoOf(t, item).title,
             detail:
               error instanceof Error ? error.message : t("web.collections.manual.tryAgainSentence"),
           }),

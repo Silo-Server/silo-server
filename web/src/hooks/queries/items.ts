@@ -50,6 +50,7 @@ import {
   cancelItemDetailQueries,
   dropInactiveWatchDetail,
   invalidateMediaSurfaceQueries,
+  refreshUnlinkedEpisodeFiles,
   scheduleMediaSurfaceInvalidation,
   updateCatalogItemDetail,
 } from "./mediaSurfaceRefresh";
@@ -182,6 +183,17 @@ async function reloadItemEpisodeLists(queryClient: QueryClient, seriesId: string
   await queryClient.invalidateQueries(filters);
 }
 
+// Invalidation alone would reuse a first read that started before the
+// metadata changed. The batch's IDs can stay the same through a match: a split
+// keeps the old title on deck, and a series change keeps its episodes'. Older
+// servers still have one query per On Deck card.
+async function cancelOnDeckReads(queryClient: QueryClient, contentId: string) {
+  await Promise.all([
+    queryClient.cancelQueries({ queryKey: catalogKeys.onDeck }),
+    queryClient.cancelQueries({ queryKey: catalogKeys.onDeckDetail(contentId) }),
+  ]);
+}
+
 export function useRefreshItemMetadata() {
   const queryClient = useQueryClient();
   const { awaitAdminJob } = useRealtimeEventsActions();
@@ -236,12 +248,15 @@ export function useRefreshItemMetadata() {
         toast.success(t("web.item.toast.refreshed"), { id: context?.toastID });
       }
 
+      await cancelOnDeckReads(queryClient, item.content_id);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["items", "detail", item.content_id] }),
         queryClient.invalidateQueries({
           queryKey: ["catalog", "items", item.content_id, "detail"],
         }),
         queryClient.invalidateQueries({ queryKey: ["items", "watchDetail", item.content_id] }),
+        queryClient.invalidateQueries({ queryKey: catalogKeys.onDeck }),
+        refreshUnlinkedEpisodeFiles(queryClient),
       ]);
 
       if (refreshContentID && refreshContentID !== item.content_id) {
@@ -714,6 +729,7 @@ export function useApplyItemMatch() {
       const adminLists = Promise.all([
         queryClient.invalidateQueries({ queryKey: adminKeys.staleMediaIDs() }),
         queryClient.invalidateQueries({ queryKey: adminKeys.unmatchedItems() }),
+        refreshUnlinkedEpisodeFiles(queryClient),
       ]);
 
       if (result.content_id && result.content_id !== item.content_id) {
@@ -732,6 +748,11 @@ export function useApplyItemMatch() {
         try {
           await onReplaced?.(result.content_id);
         } finally {
+          await cancelOnDeckReads(queryClient, result.content_id);
+          // The list refresh below only targets details for the old ID.
+          void queryClient.invalidateQueries({
+            queryKey: catalogKeys.onDeckDetail(result.content_id),
+          });
           // The lists still link to the old ID even if following it failed.
           // Home reads its rows through one-shot fetches, so it re-reads them
           // only when the refresh signal changes.
@@ -747,12 +768,14 @@ export function useApplyItemMatch() {
         return;
       }
 
+      await cancelOnDeckReads(queryClient, item.content_id);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["items", "detail", item.content_id] }),
         queryClient.invalidateQueries({
           queryKey: ["catalog", "items", item.content_id, "detail"],
         }),
         queryClient.invalidateQueries({ queryKey: ["items", "watchDetail", item.content_id] }),
+        queryClient.invalidateQueries({ queryKey: catalogKeys.onDeck }),
         adminLists,
       ]);
 
@@ -820,6 +843,7 @@ export function useSplitItem() {
         queryClient.invalidateQueries({ queryKey: ["items", "watchDetail", contentId] }),
         queryClient.invalidateQueries({ queryKey: ["items", "files", contentId] }),
         queryClient.invalidateQueries({ queryKey: adminKeys.unmatchedItems() }),
+        refreshUnlinkedEpisodeFiles(queryClient),
       ]);
     },
     onError: (err) => {

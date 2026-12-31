@@ -27255,7 +27255,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Når noen starter en episode, setter en episode eller film på pause eller åpner Catch me up, sender Silo underteksttekst fra tittelen og de tidligere episodene som oppsummeres, sammen med beskrivelsene av disse episodene, til leverandøren av tekst-AI som er angitt i AI-tjenester (nå "
+      "value": "Tillater AI-oppsummeringer og svar for dette biblioteket. Når seerne ser på noe eller bruker Understory, sender Silo underteksttekst, episodebeskrivelser og spørsmålene deres til "
     },
     {
       "type": 1,
@@ -27263,39 +27263,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo skriver oppsummeringer, oversetter dem til appspråket til seeren og lagrer dem på denne serveren. Når en seer stiller et spørsmål i Ask, sender Silo spørsmålet og underteksttekst frem til der seeren er i tittelen og de tidligere episodene, til den samme leverandøren. Silo lagrer ikke spørsmålet eller svaret. Just said fungerer uten dette."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Når noen starter en episode, setter en episode eller film på pause eller åpner Catch me up, sender Silo underteksttekst fra tittelen og de tidligere episodene som oppsummeres, sammen med beskrivelsene av disse episodene, til leverandøren av tekst-AI som er angitt i AI-tjenester. Silo skriver oppsummeringer, oversetter dem til appspråket til seeren og lagrer dem på denne serveren. Når en seer stiller et spørsmål i Ask, sender Silo spørsmålet og underteksttekst frem til der seeren er i tittelen og de tidligere episodene, til den samme leverandøren. Silo lagrer ikke spørsmålet eller svaret. Just said fungerer uten dette."
+      "value": "Tillater AI-oppsummeringer og svar for dette biblioteket. Når seerne ser på noe eller bruker Understory, sender Silo underteksttekst, episodebeskrivelser og spørsmålene deres til leverandøren av tekst-AI som er angitt i AI-tjenester."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Behandle dialog"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Når noen starter en episode, setter en episode eller film på pause eller åpner Oppsummer for meg, sender Silo underteksttekst fra den tittelen og fra de tidligere episodene som oppsummeres, samt beskrivelsene av disse episodene, til tekstleverandøren som er angitt i AI-tjenester (nå "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo skriver oppsummeringer, oversetter dem til seerens appspråk og lagrer dem på denne serveren. Nettopp sagt fungerer uten dette."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Når noen starter en episode, setter en episode eller film på pause eller åpner Oppsummer for meg, sender Silo underteksttekst fra den tittelen og fra de tidligere episodene som oppsummeres, samt beskrivelsene av disse episodene, til tekstleverandøren som er angitt i AI-tjenester. Silo skriver oppsummeringer, oversetter dem til seerens appspråk og lagrer dem på denne serveren. Nettopp sagt fungerer uten dette."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -48680,7 +48660,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Søk i og åpne administrasjonsseksjoner."
+      "value": "Skriv inn et navn eller et spørsmål for å åpne en innstilling eller side."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48718,25 +48698,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Ingen administrasjonsseksjoner samsvarer"
+      "value": "Ingen samsvarende innstillinger eller sider"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Dine innstillinger"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Administrasjonsseksjoner"
+      "value": "Innstillinger og adminsider"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Søk i administrasjonsseksjoner"
+      "value": "Søk i innstillinger og adminsider"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Søk i administrasjonsseksjoner …"
+      "value": "Søk i innstillinger eller skriv et spørsmål …"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48774,7 +48760,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Søk i administrasjonsseksjoner"
+      "value": "Søk i innstillinger og adminsider"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -50102,13 +50088,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion Ask"
+      "value": "Understory Spør"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companion-oppsummeringer"
+      "value": "Understory-oppsummeringer"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -70517,7 +70503,7 @@
   "web.admin.settings.ai.companionModel.description": [
     {
       "type": 0,
-      "value": "Brukes til sammendrag og svar. Bruker tekstmodellen som standard."
+      "value": "Brukes til oppsummeringer og svar. Bruker tekstmodellen som standard."
     }
   ],
   "web.admin.settings.ai.companionModel.shared": [
@@ -70537,19 +70523,19 @@
   "web.admin.settings.ai.companionModel.test": [
     {
       "type": 0,
-      "value": "Test modell"
+      "value": "Test modellen"
     }
   ],
   "web.admin.settings.ai.companionModel.testing": [
     {
       "type": 0,
-      "value": "Tester modell …"
+      "value": "Tester modellen …"
     }
   ],
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Watch Companion-modell"
+      "value": "Understory-modell"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -70640,6 +70626,12 @@
       "value": "Gjør et eksisterende underteksttspor om til et annet språk, på forespørsel."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -70673,7 +70665,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Gir seerne «Nettopp sagt» i avspilleren for de siste replikkene, uten AI. Sammendrag og spørsmål i «Spør» krever i tillegg tekstmodellen og at «Behandle dialog» er slått på i innstillingene for hvert bibliotek."
+      "value": "Viser oppsummeringer av handlingen, de siste replikkene og svar på spørsmål. Bruker AI bare i biblioteker der Understory også er slått på."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -79176,6 +79168,20 @@
     {
       "type": 0,
       "value": ")."
+    }
+  ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Fant et "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-grafikkort, men Silo kan ikke bruke det."
     }
   ],
   "web.admin.settings.playback.hwAccel.software": [
@@ -92291,13 +92297,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Søk i adminseksjoner"
+      "value": "Søk i innstillinger og adminsider"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Søk i adminseksjoner ("
+      "value": "Søk i innstillinger og adminsider ("
     },
     {
       "type": 1,
@@ -97945,7 +97951,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Det som går nå, spilles ferdig etter en endring."
+      "value": "Det som går nå, spilles ferdig med mindre du erstatter det når du lagrer."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -98428,6 +98434,94 @@
       "value": "Ny kanal"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "La det spilles ferdig"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Ingen ser på denne kanalen akkurat nå."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "«"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» går til "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". La det spilles ferdig før den nye tidsplanen starter, eller erstatt det nå."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Erstatt det nå"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Vil du erstatte programmet som går nå?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Hvis du erstatter det nå, stoppes avspillingen for "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nåværende seer. Seeren kan åpne kanalen igjen."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Hvis du erstatter det nå, stoppes avspillingen for alle "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nåværende seere. De kan åpne kanalen igjen."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -98554,6 +98648,12 @@
       "value": "Velg kilder, filtrer med regler, og velg en avspillingsrekkefølge. Forhåndsvisningen oppdateres fortløpende."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Bibliotekene denne kanalen spiller fra, er slettet. Velg hvilke biblioteker den skal spille fra nå."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -98564,6 +98664,12 @@
     {
       "type": 0,
       "value": "Regler"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Et bibliotek denne kanalen spilte fra, er slettet. Den fortsetter å spille fra de andre."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -99254,6 +99360,12 @@
     {
       "type": 0,
       "value": "Angi en gyldig minimumsvarighet for programguiden."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Kan ikke lagre ennå: velg et bibliotek."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -110608,6 +110720,12 @@
     {
       "type": 0,
       "value": "Stoppes først"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Programmet som går nå, ble ikke erstattet. Det spilles ferdig."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -160778,6 +160896,30 @@
       "value": "Transkoding"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Diskbuffer"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " fremover"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -163874,6 +164016,46 @@
     {
       "type": 0,
       "value": ": "
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " utilgjengelig bibliotek"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " utilgjengelige biblioteker"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Slettet eller skjult"
     }
   ],
   "web.profiles.noLibraries": [
@@ -172261,7 +172443,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Prøv navnet på en kategori, en funksjon eller en innstilling."
+      "value": "Prøv navnet på en innstilling, eller beskriv hva du vil endre."
     }
   ],
   "web.settings.interface.addLink": [
@@ -175810,6 +175992,24 @@
     {
       "type": 0,
       "value": "Lagres bare i denne nettleseren. Andre nettlesere og apper beholder sitt eget valg."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Behold en videobuffer på disken, slik at spoling innenfor den går raskere og avspillingen fortsetter hvis tilkoblingen blir tregere eller faller ut. Bufferen tømmes når avspillingen avsluttes, og noen filer bufrer mindre eller bruker den ikke. Gjelder fra neste video du starter."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Diskbuffer"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Av"
     }
   ],
   "web.settings.playback.browser.title": [
@@ -180998,10 +181198,164 @@
       "value": "Opprett administratorkontoen"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Legger til en Oversett-knapp på tittelsider når en beskrivelse ikke er på seerens språk."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Fullfør uten å vente"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Koble til OpenAI, Gemini eller en leverandør du kjører selv, for eksempel Ollama, og velg deretter hva Silo skal bruke den til. Dette trinnet er valgfritt; du kan sette det opp eller endre det senere i Admin."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Velg en modell."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Modeller som skal brukes"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Ingen leverandør er tilkoblet. Du kan fullføre oppsettet uten."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "AI-leverandør"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Foreslår titler basert på hva hver person ser på, klargjort i løpet av natten. Leverandøren får navnet, sjangrene, rollelisten og beskrivelsen til hver tittel, ikke hvem som så hva."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Fjern "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Silo starter på nytt i noen sekunder når oppsettet er fullført. En skanning som pågår, fortsetter etterpå."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo starter på nytt for å ta i bruk innstillingene dine. Oppsettet fullføres når den er tilbake."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Tar i bruk innstillingene dine"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "AI-funksjoner"
+    }
+  ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Kjører kl. 04:00 i serverens tidssone, beholder 7 kopier og tar sikkerhetskopi før oppgraderinger."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo sikkerhetskopierer databasen og opplastede bilder, avatarer og undertekster, men ikke mediefilene dine. Endre tidsplanen senere i Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke laste inn serverens innstillinger for sikkerhetskopi."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Bruker bøtten "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Sørg for at serveren din sikkerhetskopieres"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "For lenker i invitasjoner, e-poster og varsler. La feltet stå tomt hvis Silo bare skal brukes hjemme. Dette åpner ikke Silo mot internett; det gjør domenet ditt eller den omvendte proxyen din."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Skriv inn en fullstendig adresse, for eksempel https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Nettadresse utenfor hjemmet"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Bruk "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Fullfør oppsettet"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Apper laget for Jellyfin, som Infuse og Swiftfin, kan logge på og spille av fra Silo. På som standard; Silos egne apper trenger det ikke."
     }
   ],
   "web.setup.choices.lede": [
@@ -181016,6 +181370,12 @@
       "value": "Kunne ikke laste inn serverens innstillinger."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Skriv inn en fullstendig adresse, for eksempel http://192.168.1.20:8080, uten bane."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -181028,16 +181388,34 @@
       "value": "Hopp over intro og rulletekster"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Tillat"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Ikke tillat"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Sender varsler til iOS- og Android-appene via Silos relé."
+      "value": "Bruker tjenesten Silo Push Relay"
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "Mobilvarsler"
+      "value": "Velg om du vil tillate varsler på telefon og nettbrett."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Aktiver push-varsler"
     }
   ],
   "web.setup.choices.reload": [
@@ -181488,10 +181866,40 @@
       "value": "Bibliotekene dine"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Titler og bilder"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Hvilke leverandører Silo spør, i hvilken rekkefølge, og om filer som er lagret ved siden av mediene dine, skal leses."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Nytt bibliotek"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Kan ikke overvåke endringer"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Forhåndsvisninger og hoppdeteksjon"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Kapittelminiatyrer, spoleforhåndsvisninger og gjenkjenning av deler du kan hoppe over. Dette kjører på prosessoren i bakgrunnen."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -181560,44 +181968,10 @@
       "value": "Legg til mediene dine"
     }
   ],
-  "web.setup.media.add": [
+  "web.setup.library.watched": [
     {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Legg til "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " bibliotek"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Legg til "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " biblioteker"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      "type": 0,
+      "value": "Overvåker endringer"
     }
   ],
   "web.setup.media.addFailed": [
@@ -181706,6 +182080,18 @@
       "value": "Fant ingen mediemappe"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Andre språk"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Reservespråk når en tittel mangler, og flere språk som skal lagres under den første skanningen."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -181804,6 +182190,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "De fleste filer spilles av som de er. Når en enhet ikke kan spille av en fil, konverterer Silo den mens du ser. Et grafikkort gjør dette mye raskere."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -181840,6 +182232,12 @@
       "value": "Oppdager maskinvare …"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Folk kan lagre filmer og serier for å se dem uten nett. Silo lager en mindre eller mer kompatibel kopi når en enhet trenger det."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -181866,6 +182264,244 @@
       "value": "Mer under Admin › Innstillinger › Avspilling."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Ikke alle enheter kan spille av 4K-filer. Å konvertere dem mens du ser, er den tyngste jobben Silo gjør."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Tillat"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Ikke tillat"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Hvis du ikke tillater det, spilles en 4K-fil bare av på enheter som støtter den, med mindre du også har en versjon i lavere kvalitet."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Velg om Silo kan konvertere 4K-video."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Vil du la Silo konvertere 4K-video?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Grafikkortet ditt gjør dette praktisk mulig, så vi anbefaler å tillate det."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Uten et grafikkort klarer de fleste servere ikke å henge med, så avspillingen kan stoppe opp."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo kan ikke bruke "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-grafikkortet ditt ennå"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Ser etter et grafikkort …"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Avspillingsinnstillingene eller transkodingsnodene dine bestemmer hvordan Silo konverterer video. Du kan endre dem i Admin etter oppsettet."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Videokonvertering er allerede konfigurert"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Skjul feil"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Vis feil"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo ser det, men en testkonvertering mislyktes. Til det er løst, konverterer Silo video med prosessoren."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-grafikkortet ditt besto ikke testen"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Grafikkortet ditt besto ikke testen"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Les hele veiledningen"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Det sitter i denne serveren, men driveren kjører ikke. Installer "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-driveren på serveren, og start deretter Silo på nytt."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Det sitter i denne serveren, men kontoen Silo kjører som, har ikke tillatelse til å bruke det."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo konverterer video med prosessoren. Det fungerer, men 4K kan gå tregt. Hvis denne serveren har et grafikkort, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "gi Silo tilgang til det"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Fant ikke noe grafikkort"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Det sitter i denne serveren, men Silo-containeren har ikke tilgang til det."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo har kjørt en testkonvertering og bruker det når video skal konverteres."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-grafikkortet ditt er klart"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Grafikkortet ditt er klart"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Fjern # foran disse linjene i docker-compose.yml. Hvis de ikke finnes, legger du dem til under Silos tjeneste:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Kjør dette i samme mappe:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Installer "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " på serveren."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo starter på nytt, og denne siden oppdateres av seg selv."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo kunne ikke se etter et grafikkort"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -181888,6 +182524,12 @@
     {
       "type": 0,
       "value": "Ingen validert maskinvarebasert tonekartlegger er funnet ennå. Det skader ikke å slå det på her."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Konfigurer avspilling"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -181988,6 +182630,18 @@
       "value": "Konto"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Sikkerhetskopier"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -182004,6 +182658,12 @@
     {
       "type": 0,
       "value": "Medier"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Avspilling"
     }
   ],
   "web.setup.rail.account": [
@@ -182072,6 +182732,18 @@
       "value": "Legg til et bibliotek"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Utenfor hjemmet"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Hjemme"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -182088,6 +182760,12 @@
     {
       "type": 0,
       "value": "Installer Silo-appen, skriv inn denne adressen, og logg på med kontoen du nettopp opprettet."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Installer Silo-appen, skriv inn én av disse adressene, og logg på med kontoen du nettopp opprettet."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -182114,6 +182792,12 @@
     {
       "type": 0,
       "value": "Gå til Hjem"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Titlene dukker opp mens Silo henter plakater. Du kan begynne å se nå."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -182146,6 +182830,30 @@
       "value": "Bibliotekene dine"
     }
   ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Ser etter titlene dine …"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Sett opp Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "La Sonarr, Radarr og andre apper si fra til Silo når nye filer kommer"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Bekreft sikkerhetskopinøkkelen din"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -182170,6 +182878,12 @@
       "value": "Silo fant ikke noe grafikkort, så video konverteres med prosessoren"
     }
   ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Til det er konfigurert, konverterer Silo video med prosessoren"
+    }
+  ],
   "web.setup.ready.nextHistory": [
     {
       "type": 0,
@@ -182192,6 +182906,18 @@
     {
       "type": 0,
       "value": "Gi alle sin egen konto"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Sett opp varsler"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "E-post, Discord, webhooker og nettleservarsler"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -182264,16 +182990,80 @@
       "value": "Skanner …"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Plakater vises her etter hvert som Silo finner titlene dine."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Begynn å se"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo tester bøtten, lagrer disse innstillingene og starter på nytt av seg selv, og så fortsetter oppsettet. Velg S3 nå hvis du vil bruke det; bytter du senere, må filene kopieres."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "La offentlig tilgang være av. Silo lagrer private filer her som standard og deler ut lenker som utløper."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Telefoner, TV-er og nettlesere laster ned plakater direkte fra denne adressen. Ikke bruk en adresse som bare denne serveren kan nå."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Valgfritt. Silo oppretter en mappe for bilder og én for private filer i denne mappen, eller øverst i bøtten hvis feltet står tomt."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Skriv inn tilgangsnøkkelen og den hemmelige nøkkelen."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Flere alternativer"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bøtte for private filer"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "For profilbilder og problemrapporter. Nødvendig hvis hvem som helst kan lese hovedbøtten. La feltet stå tomt for å ha dem i en egen mappe i samme bøtte."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Testen av bøtten for private filer mislyktes: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Test og bruk S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Lagre bilder i S3"
     }
   ],
   "web.setup.server.footnote": [
@@ -182882,6 +183672,168 @@
     {
       "type": 0,
       "value": "La stå tomt for å beholde det lagrede brukernavnet."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Sjekker om Silo kan overvåke disse mappene …"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo oppdaterer dette biblioteket i løpet av sekunder når filer legges til, får nytt navn eller fjernes."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo kan ikke overvåke "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Den nattlige skanningen finner fortsatt nye filer. For å fange dem opp raskere kan du sette opp Autoscan etter oppsettet, slik at Sonarr, Radarr og andre apper sier fra til Silo når filer kommer."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Denne serveren har nådd grensen for overvåkede mapper, så Silo kan ikke overvåke "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ligger på en nettverksstasjon ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ") som ikke varsler Silo om endringer, så Silo kan ikke overvåke den."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Det gikk ett minutt uten at Silo så noen endring i "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Bare den nattlige skanningen, Autoscan eller «Skann nå» finner nye filer."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Denne serveren lar Silo overvåke disse mappene. Test det for å være sikker på at endringene kommer frem."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Overvåk endringer"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Test overvåkingen"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Test igjen"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Alle endringer direkte i den mappen teller. Silo venter i ett minutt og oppdaterer her så snart den ser en."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo kunne ikke kjøre testen."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Lag en ny mappe i "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ligger på en samlet eller delt stasjon ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Endringer som gjøres utenfor dette monteringspunktet, når kanskje ikke frem til Silo, så test det for å være sikker."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo så endringen i "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", så overvåkingen fungerer. Hvis du laget en testmappe, kan du slette den nå."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
