@@ -174,7 +174,8 @@ it("asks for no reload when the person closed the code dialog, since nothing was
   fireEvent.click(screen.getByRole("button", { name: "Invite someone" }));
   fireEvent.change(screen.getByLabelText("Email address"), { target: { value: row.email } });
   fireEvent.click(screen.getByRole("button", { name: "Send invitation" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent(/^Nothing was changed/);
+  expect(await screen.findByText(/^Nothing was changed/)).toHaveAttribute("role", "status");
+  expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByRole("button", { name: "Reload history" })).toBeNull();
   expect(screen.getByRole("button", { name: "Send invitation" })).toBeEnabled();
 });

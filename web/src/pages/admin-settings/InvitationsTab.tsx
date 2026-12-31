@@ -16,6 +16,7 @@ import {
 } from "@/hooks/queries/admin/invitations";
 import { useViewerIsOwner } from "@/hooks/queries/admin/users";
 import { useAdminServerSettings } from "@/hooks/queries/admin/settings";
+import { ActionError } from "@/components/ActionError";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -170,7 +171,7 @@ function InvitationManager() {
                   })}
             </DialogDescription>
           </DialogHeader>
-          {revokeError && <p role="alert">{revokeError}</p>}
+          {revokeError && <ActionError>{revokeError}</ActionError>}
           <Button
             variant="outline"
             className={TOUCH_FIELD_CLASS}

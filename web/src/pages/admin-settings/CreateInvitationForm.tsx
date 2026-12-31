@@ -7,6 +7,7 @@ import {
   type InvitationDelivery,
   type InvitationDeliveryChoice,
 } from "@/api/v2/invitations";
+import { ActionError } from "@/components/ActionError";
 import { ChoiceOption } from "@/components/ChoiceOption";
 import { LibraryAccessSelector } from "@/components/LibraryAccessSelector";
 import { effectiveAccessGroupID } from "@/components/UserPolicyFields";
@@ -152,35 +153,32 @@ export function CreateInvitationForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      {error && (
+      {error && !needsReload ? <ActionError>{error}</ActionError> : null}
+      {error && needsReload ? (
         <div role="alert">
           <p>{error}</p>
-          {needsReload ? (
-            <>
-              <p>{t("web.admin.settings.invitations.create.reloadBeforeRetry")}</p>
-              <Button
-                type="button"
-                className={TOUCH_FIELD_CLASS}
-                onClick={async () => {
-                  try {
-                    await onReload();
-                  } catch {
-                    if (mounted.current)
-                      setError(t("web.admin.settings.invitations.create.reloadFailed"));
-                    return;
-                  }
-                  if (mounted.current) {
-                    setNeedsReload(false);
-                    setError("");
-                  }
-                }}
-              >
-                {t("web.admin.settings.invitations.reloadHistory")}
-              </Button>
-            </>
-          ) : null}
+          <p>{t("web.admin.settings.invitations.create.reloadBeforeRetry")}</p>
+          <Button
+            type="button"
+            className={TOUCH_FIELD_CLASS}
+            onClick={async () => {
+              try {
+                await onReload();
+              } catch {
+                if (mounted.current)
+                  setError(t("web.admin.settings.invitations.create.reloadFailed"));
+                return;
+              }
+              if (mounted.current) {
+                setNeedsReload(false);
+                setError("");
+              }
+            }}
+          >
+            {t("web.admin.settings.invitations.reloadHistory")}
+          </Button>
         </div>
-      )}
+      ) : null}
       {!defaultProfile && (
         <p role="status">{t("web.admin.settings.invitations.create.noDefaultProfile")}</p>
       )}
