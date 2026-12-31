@@ -1532,7 +1532,12 @@ func (s *MetadataService) observedRootUsableForDirectorySidecars(
 	return usableSidecarLocation(location, groupKeyVersion, contentGroupKey), nil
 }
 
+// usableSidecarLocation reports whether a folder's tvshow.nfo or movie.nfo and
+// artwork belong to the group: the folder must hold a single title.
 func usableSidecarLocation(location *models.ObservedMediaLocation, groupKeyVersion int, contentGroupKey string) bool {
+	if location != nil && location.SplitByYearOnly {
+		return true
+	}
 	return location != nil && location.ContentGroupCount <= 1 &&
 		(groupKeyVersion == 0 || location.PrimaryGroupKeyVersion == 0 || location.PrimaryGroupKeyVersion == groupKeyVersion) &&
 		(contentGroupKey == "" || location.PrimaryContentGroupKey == "" || location.PrimaryContentGroupKey == contentGroupKey)

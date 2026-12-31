@@ -353,6 +353,16 @@ func (w *MatchWorker) buildProcessRequestForGroup(ctx context.Context, represent
 		safeObservedRootPath = skeleton.ObservedRootPath
 	}
 
+	alternates := queuedMatchIdentityAlternates(representative, skeleton, libraryRoots...)
+	if skeleton.Type == matchContentTypeSeries && skeleton.Year == 0 && safeObservedRootPath != "" {
+		// The representative doesn't name the show's year, but another episode
+		// may (Lupin/S03/Lupin.2021.S03E01). It tells remakes apart. The folder
+		// has to hold this show alone, as for its NFO.
+		if year := onlyFileYear(groupFilesForSidecars, skeleton.Title); year != 0 {
+			alternates = append(alternates, MatchIdentityHint{Title: skeleton.Title, Year: year, Source: "sibling_file"})
+		}
+	}
+
 	hints := &MatchHints{
 		FileHash:                  representative.FileHash,
 		FilePath:                  representative.FilePath,
@@ -368,7 +378,7 @@ func (w *MatchWorker) buildProcessRequestForGroup(ctx context.Context, represent
 		ImdbID:                    skeleton.ImdbID,
 		TvdbID:                    skeleton.TvdbID,
 		HintSource:                "scanner",
-		AlternateIdentities:       queuedMatchIdentityAlternates(representative, skeleton, libraryRoots...),
+		AlternateIdentities:       alternates,
 	}
 	if skeleton.Type == matchContentTypeMovie {
 		hints.DurationSeconds = movieFileDuration(representative)
@@ -380,6 +390,22 @@ func (w *MatchWorker) buildProcessRequestForGroup(ctx context.Context, represent
 		FolderID:  formatFolderID(representative.MediaFolderID),
 		Mode:      ModeInitialMatch,
 	}
+}
+
+// onlyFileYear returns the year the files titled title name, or 0 when none
+// does or they disagree.
+func onlyFileYear(files []*models.MediaFile, title string) int {
+	year := 0
+	for _, file := range files {
+		if file == nil || file.BaseYear == 0 || !strings.EqualFold(file.BaseTitle, title) {
+			continue
+		}
+		if year != 0 && file.BaseYear != year {
+			return 0
+		}
+		year = file.BaseYear
+	}
+	return year
 }
 
 const maxAlternateMatchIdentities = 3

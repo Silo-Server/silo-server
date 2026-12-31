@@ -125,8 +125,12 @@ it rejects silently counts as "no NFO".
   `PrimarySidecarSearchPaths`, which upstream restricts to single-content
   observed roots (`canUseObservedRootForDirectorySidecars`, the
   same guard sidecar artwork uses), so a stray `movie.nfo` in a flat
-  multi-movie folder applies to none of its movies. A show's NFO is only ever
-  `tvshow.nfo`, so episode files are not probed for it.
+  multi-movie folder applies to none of its movies. A show folder without a year
+  whose files name it only sometimes (`lupin.s01e01`, `Lupin.2021.S03E01`) holds
+  two content groups but one show, so it counts as single-content
+  (`scanner.SplitByYearOnlySQL`). Files that name two years don't, and neither do
+  files an admin corrected or split. A show's NFO
+  is only ever `tvshow.nfo`, so episode files are not probed for it.
 - **Limits:** files over 4 MiB, symlinked leaves, and non-regular files are
   skipped with a warning, as for sidecar artwork. A file replaced between the
   check and the read (an editor's atomic save) is read if it is still a
