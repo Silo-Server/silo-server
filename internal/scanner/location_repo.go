@@ -26,15 +26,19 @@ func NewObservedLocationRepository(pool *pgxpool.Pool) *ObservedLocationReposito
 // show in two groups, because its folder has no year and only some of its files
 // name one (Lupin/S01/lupin.s01e01, Lupin/S03/Lupin.2021.S03E01). A group key
 // ends in the year, 0000 without one. It reads the files' keys, and is false
-// while a scan has not yet written both.
+// while a scan has not yet written both, when an identity correction placed a
+// file, and when the files already belong to different items: an admin may have
+// split them on purpose.
 const SplitByYearOnlySQL = `CASE WHEN l.content_group_count = 2 THEN (
-	SELECT COUNT(*) = 2 AND COUNT(DISTINCT left(k.key, -5)) = 1
-	   AND COUNT(*) FILTER (WHERE k.key LIKE '%|0000') = 1
-	   AND bool_and(k.key ~ '^v[0-9]+[|]series[|].+[|][0-9]{4}$')
-	FROM (
-		SELECT DISTINCT f.content_group_key AS key FROM media_files f
-		WHERE f.media_folder_id = l.media_folder_id AND f.observed_root_path = l.observed_root_path AND f.missing_since IS NULL
-	) k) ELSE false END`
+	SELECT COUNT(DISTINCT f.content_group_key) = 2
+	   AND COUNT(DISTINCT left(f.content_group_key, -5)) = 1
+	   AND COUNT(DISTINCT f.content_group_key) FILTER (WHERE f.content_group_key LIKE '%|0000') = 1
+	   AND bool_and(f.content_group_key ~ '^v[0-9]+[|]series[|].+[|][0-9]{4}$')
+	   AND COUNT(DISTINCT NULLIF(f.content_id, '')) <= 1
+	   AND NOT bool_or(f.identity_json ? 'identity_override')
+	FROM media_files f
+	WHERE f.media_folder_id = l.media_folder_id AND f.observed_root_path = l.observed_root_path AND f.missing_since IS NULL
+	) ELSE false END`
 
 func (r *ObservedLocationRepository) Get(
 	ctx context.Context,

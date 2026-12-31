@@ -354,9 +354,10 @@ func (w *MatchWorker) buildProcessRequestForGroup(ctx context.Context, represent
 	}
 
 	alternates := queuedMatchIdentityAlternates(representative, skeleton, libraryRoots...)
-	if skeleton.Type == matchContentTypeSeries && skeleton.Year == 0 {
+	if skeleton.Type == matchContentTypeSeries && skeleton.Year == 0 && safeObservedRootPath != "" {
 		// The representative doesn't name the show's year, but another episode
-		// may (Lupin/S03/Lupin.2021.S03E01). It tells remakes apart.
+		// may (Lupin/S03/Lupin.2021.S03E01). It tells remakes apart. The folder
+		// has to hold this show alone, as for its NFO.
 		if year := onlyFileYear(groupFilesForSidecars, skeleton.Title); year != 0 {
 			alternates = append(alternates, MatchIdentityHint{Title: skeleton.Title, Year: year, Source: "sibling_file"})
 		}

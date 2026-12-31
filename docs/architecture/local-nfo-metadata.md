@@ -128,7 +128,8 @@ it rejects silently counts as "no NFO".
   multi-movie folder applies to none of its movies. A show folder without a year
   whose files name it only sometimes (`lupin.s01e01`, `Lupin.2021.S03E01`) holds
   two content groups but one show, so it counts as single-content
-  (`scanner.SplitByYearOnlySQL`); files that name two years don't. A show's NFO
+  (`scanner.SplitByYearOnlySQL`). Files that name two years don't, and neither do
+  files an admin corrected or split. A show's NFO
   is only ever `tvshow.nfo`, so episode files are not probed for it.
 - **Limits:** files over 4 MiB, symlinked leaves, and non-regular files are
   skipped with a warning, as for sidecar artwork. A file replaced between the

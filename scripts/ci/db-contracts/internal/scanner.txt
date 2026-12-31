@@ -69,4 +69,5 @@
 ./internal/scanner TestScanSavesLocationsBeforeMatchingDB
 # A failed scan leaves half of a large library's snapshots updated.
 ./internal/scanner TestSnapshotPartsCommitTogetherDB
-
+# A season an admin split off by hand gets the other show's NFO and artwork again.
+./internal/scanner TestSplitByYearOnlyDB

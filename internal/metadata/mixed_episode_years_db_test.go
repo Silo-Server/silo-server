@@ -88,9 +88,9 @@ func TestMixedEpisodeYearsMatchDB(t *testing.T) {
 			if _, err := h.worker.ProcessAllByFolderAndPathPrefix(ctx, folder.ID, root, started); err != nil {
 				t.Fatal(err)
 			}
-			var ids string
+			var ids string // of each file's match, empty for a file without one
 			if err := h.pool.QueryRow(ctx, `
-				SELECT COALESCE(string_agg(DISTINCT p.provider_id, ','), '') FROM media_files f
+				SELECT string_agg(DISTINCT COALESCE(p.provider_id, ''), ',') FROM media_files f
 				LEFT JOIN media_item_provider_ids p ON p.content_id = f.content_id AND p.provider = 'tmdb'
 				WHERE f.media_folder_id = $1`, folder.ID).Scan(&ids); err != nil {
 				t.Fatal(err)
