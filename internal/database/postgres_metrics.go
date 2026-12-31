@@ -161,6 +161,29 @@ func ClosePool(pool *pgxpool.Pool) {
 	pool.Close()
 }
 
+// ResetOpenPools resets every live pool tracked by NewPoolForRole so idle
+// PostgreSQL backends whose private relcache, catcache, PL/pgSQL trigger plan
+// caches, and glibc heaps grew during a scan or burst close promptly without
+// disrupting in-flight queries (which close on release).
+func ResetOpenPools() {
+	postgresPools.mu.Lock()
+	live := make([]*pgxpool.Pool, 0, len(postgresPools.pools))
+	for ref := range postgresPools.pools {
+		pool := ref.Value()
+		if pool == nil {
+			delete(postgresPools.pools, ref)
+			continue
+		}
+		live = append(live, pool)
+	}
+	postgresPools.mu.Unlock()
+	for _, pool := range live {
+		if pool.Stat().TotalConns() > 0 {
+			pool.Reset()
+		}
+	}
+}
+
 // Collect reads only pgx's in-memory pool statistics. Weak references ensure
 // instrumentation cannot keep retired pools/connections alive.
 func (c *postgresPoolCollector) Collect(ch chan<- prometheus.Metric) {
