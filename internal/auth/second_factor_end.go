@@ -129,7 +129,7 @@ func resetSecondFactorsTx(ctx context.Context, tx pgx.Tx, userID int) ([]string,
 	if err := clearSecondFactors(ctx, tx, userID); err != nil {
 		return nil, nil, err
 	}
-	entry, err := recordSecondFactorChange(ctx, tx, userID, auditmutation.ActionSecondFactorReset, http.StatusNoContent, auditFieldTOTP)
+	entry, err := recordSecondFactorChange(ctx, tx, userID, auditmutation.ActionSecondFactorReset, http.StatusOK, auditFieldTOTP)
 	return ended, entry, err
 }
 

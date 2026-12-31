@@ -631,6 +631,10 @@ func TestResetSecondFactorDB(t *testing.T) {
 		[]string{strconv.Itoa(user.ID), strconv.Itoa(owner.ID)}); n != 2 {
 		t.Errorf("%d resets audited, want 2", n)
 	}
+	if n := env.count(t, `SELECT COALESCE(max(status_code), 0) FROM activity_log WHERE action = 'user.second_factor_reset' AND target_id = $1`,
+		strconv.Itoa(user.ID)); n != http.StatusOK {
+		t.Errorf("the reset is audited with status %d, want the 200 it answers", n)
+	}
 }
 
 // The ways around the password that never ask for the second step: a matching
