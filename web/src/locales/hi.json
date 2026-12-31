@@ -3494,7 +3494,7 @@
   "settingsManifest.playback.subtitle_fallback_language.label": [
     {
       "type": 0,
-      "value": "वैकल्पिक सबटाइटल की भाषा"
+      "value": "फ़ॉलबैक सबटाइटल भाषा"
     }
   ],
   "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
@@ -172203,7 +172203,7 @@
   "web.settings.library.summary.fallbackSubtitles": [
     {
       "type": 0,
-      "value": "वैकल्पिक सबटाइटल: "
+      "value": "फ़ॉलबैक सबटाइटल: "
     },
     {
       "type": 1,

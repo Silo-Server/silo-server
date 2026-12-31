@@ -3556,7 +3556,7 @@
   "settingsManifest.playback.subtitle_fallback_language.description": [
     {
       "type": 0,
-      "value": "Uporablja se, kadar naslov nima podnapisov v vašem želenem jeziku."
+      "value": "Uporablja se, kadar naslov nima podnapisov v vašem prednostnem jeziku."
     }
   ],
   "settingsManifest.playback.subtitle_fallback_language.label": [
