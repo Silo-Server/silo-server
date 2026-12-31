@@ -167,6 +167,87 @@ func TestHandlePlaybackReport_StopViaUniqueRouteDoesNotTearDown(t *testing.T) {
 	}
 }
 
+// Infuse reports under the PlaySessionId of its latest PlaybackInfo while its
+// ID-less stream stays on a play that started before it (#7540).
+func TestReportsUnderAnUnstreamedNegotiationReachTheStreamingPlay(t *testing.T) {
+	const device = "device-1"
+	newHandler := func(t *testing.T, streamingDevice, reportingDevice string, age time.Duration) (*PlaybackHandler, *testCompatSessionManager, func(string)) {
+		t.Helper()
+		handler, mgr, itemID, sourceID := newReportLivenessHandler("upstream-1", true)
+		if err := handler.playbackStore.Update("play-1", func(play *PlaybackSession) error {
+			play.ClientDeviceID = streamingDevice
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		streaming, _ := handler.playbackStore.Get("play-1")
+		if err := handler.playbackStore.PutNegotiated(PlaybackSession{
+			ID: "play-2", CompatToken: "token-1", ClientDeviceID: reportingDevice, ItemID: "movie-1",
+			RouteItemID: itemID, UserID: "user-1", MediaSources: streaming.MediaSources,
+			CreatedAt: streaming.CreatedAt.Add(-age),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return handler, mgr, func(event string) {
+			t.Helper()
+			req := httptest.NewRequest(http.MethodPost, "/Sessions/Playing"+event, strings.NewReader(
+				`{"PlaySessionId":"play-2","ItemId":"`+itemID+`","MediaSourceId":"`+sourceID+`","PositionTicks":600000000}`))
+			req = req.WithContext(context.WithValue(req.Context(), compatSessionKey,
+				&Session{Token: "token-1", StreamAppUserID: 1, ProfileID: "profile-1"}))
+			rec := httptest.NewRecorder()
+			handler.handlePlaybackReport(rec, req, event == "/Stopped")
+			if rec.Code != http.StatusNoContent {
+				t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+			}
+		}
+	}
+
+	for name, streamingDevice := range map[string]string{
+		"negotiated twice": device,
+		// A stream opened without PlaybackInfo records no device.
+		"stream opened without PlaybackInfo": "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			handler, mgr, report := newHandler(t, streamingDevice, device, 0)
+			report("/Progress")
+			if len(mgr.progressUpdates) != 1 || mgr.progressUpdates[0].sessionID != "upstream-1" || mgr.progressUpdates[0].position != 60 {
+				t.Fatalf("progress updates = %+v, want 60s on upstream-1", mgr.progressUpdates)
+			}
+			report("/Stopped")
+			if _, ok := handler.playbackStore.Get("play-1"); ok || !slices.Contains(mgr.stopCalls, "upstream-1") {
+				t.Fatalf("StopSession calls = %v, play still stored = %t, want upstream-1 stopped", mgr.stopCalls, ok)
+			}
+		})
+	}
+
+	// The stop may be a late one from an earlier play of the same item.
+	t.Run("stop without an earlier report", func(t *testing.T) {
+		handler, _, report := newHandler(t, device, device, 0)
+		report("/Stopped")
+		if _, ok := handler.playbackStore.Get("play-1"); !ok {
+			t.Fatal("a stop that never reported on the streaming play ended it")
+		}
+	})
+
+	for name, negotiation := range map[string]struct {
+		device string
+		age    time.Duration
+	}{
+		// Clients that share an API key share the token.
+		"another device": {device: "device-2"},
+		// A late report from the previous play of the same item.
+		"an earlier play": {device: device, age: time.Minute},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, mgr, report := newHandler(t, device, negotiation.device, negotiation.age)
+			report("/Progress")
+			if len(mgr.progressUpdates) != 0 {
+				t.Fatalf("progress updates = %+v, want none", mgr.progressUpdates)
+			}
+		})
+	}
+}
+
 // racingStartSessionManager simulates a concurrent request winning the
 // upstream-attach race: while this caller is inside StartSession, the store's
 // play session is re-pointed at a different upstream id/method/file. winnerLocal

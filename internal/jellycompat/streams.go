@@ -2682,6 +2682,9 @@ func (h *PlaybackHandler) handlePlaybackReport(w http.ResponseWriter, r *http.Re
 			playSession, ok = nil, false
 		}
 	}
+	if ok && playSession.UpstreamSessionID == "" {
+		playSession, ok = h.streamedPlayForReport(playSession, req, stop)
+	}
 	if !ok || playSession.UpstreamSessionID == "" {
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -2879,6 +2882,47 @@ func reportMatchesPlaySession(playSession *PlaybackSession, req sessionReportReq
 		return false
 	}
 	return true
+}
+
+// streamedPlayForReport returns the direct play a client is streaming when its
+// report names a negotiation that never opened a stream. Infuse reports under
+// the PlaySessionId of its latest PlaybackInfo, but its stream URL carries no
+// id, so the stream stays on a play that started before: one it negotiated a
+// few seconds earlier, or one it opened without PlaybackInfo to make artwork.
+//
+// A Start or Progress report records the new id as the streaming play's alias,
+// as for a client's own generated id. A Stopped report ends the play only
+// through that alias, because one matched by item alone may belong to an
+// earlier play.
+func (h *PlaybackHandler) streamedPlayForReport(negotiated *PlaybackSession, req sessionReportRequest, stop bool) (*PlaybackSession, bool) {
+	if stop {
+		return h.playbackStore.FindFinalizableByClientPlaySessionID(
+			negotiated.CompatToken, negotiated.ID, req.ItemID, req.MediaSourceID,
+		)
+	}
+	if play, ok := h.playbackStore.FindByClientPlaySessionID(negotiated.CompatToken, negotiated.ID); ok {
+		return play, reportMatchesPlaySession(play, req)
+	}
+	play, err := h.playbackStore.FindUnidentifiedPlayback(negotiated.CompatToken, negotiated.RouteItemID, req.MediaSourceID)
+	if err != nil || play == nil || !reportMatchesPlaySession(play, req) {
+		return nil, false
+	}
+	// HLS and remux URLs carry their PlaySessionId, so only a direct play can
+	// stream under another negotiation. One older than the play is left over
+	// from an earlier play, whose late report must not take this one over.
+	// Callers sharing one API key also share a token, so a known device must
+	// match.
+	if play.UpstreamPlayMethod != string(playback.PlayDirect) || negotiated.CreatedAt.Before(play.CreatedAt) ||
+		(play.ClientDeviceID != "" && negotiated.ClientDeviceID != "" && play.ClientDeviceID != negotiated.ClientDeviceID) {
+		return nil, false
+	}
+	if err := h.playbackStore.Update(play.ID, func(current *PlaybackSession) error {
+		current.ClientPlaySessionID = negotiated.ID
+		return nil
+	}); err == nil {
+		play.ClientPlaySessionID = negotiated.ID
+	}
+	return play, true
 }
 
 // reviveUpstreamForReport recreates the upstream playback session backing a

@@ -58,6 +58,8 @@ type PlaybackSession struct {
 	// when it differs from ours (Static=true direct play skips PlaybackInfo,
 	// so the client never learns the server id). Playback reports carrying
 	// that id resolve to this session directly instead of by ambiguous route.
+	// An ID-less stream can stay on an earlier play than the one its client
+	// reports under; that newer negotiation's id is recorded here too.
 	ClientPlaySessionID string
 	// PreferenceKey is the series (or movie) id the play's remembered audio
 	// and subtitle tracks are saved under; empty saves none. Only PlaybackInfo
