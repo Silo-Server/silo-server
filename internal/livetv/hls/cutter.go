@@ -276,11 +276,11 @@ func (c *cutter) packet(pkt []byte) (keyed bool, unit []byte) {
 // stamps are when the picture, or the sound, that begins with a packet unit is shown and
 // when it is decoded.
 func (c *cutter) stamps(unit []byte) (shown, decoded int64, ok bool) {
-	pts := pesTime(unit)
+	pts := mpegts.PESTime(unit)
 	if pts < 0 {
 		return 0, 0, false
 	}
-	dts := decodeTime(unit)
+	dts := mpegts.PESDecodeTime(unit)
 	c.clock += clockDelta(c.clock%pcrWrap, dts)
 	return c.clock + (pts-dts)&(pcrWrap-1), c.clock, true
 }

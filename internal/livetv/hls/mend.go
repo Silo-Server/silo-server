@@ -365,7 +365,7 @@ func (m *mender) flush(out []byte) []byte {
 		}
 		return m.send(out, held)
 	}
-	at, decoded, set := pesTime(head), decodeTime(head), slice.Set
+	at, decoded, set := mpegts.PESTime(head), mpegts.PESDecodeTime(head), slice.Set
 	took := clockDelta(m.decodedAt, decoded)
 	if strange := m.decodedAt >= 0 && decoded >= 0 && (took <= 0 || took > longestLoss); strange && damaged {
 		ok = false // so is its time
@@ -621,7 +621,7 @@ func (m *mender) standIn(out, held, head []byte, at int64, ofKey bool) []byte {
 	if !ofKey && at >= 0 {
 		// It is put in the place of a picture behind it, and others that follow can be shown
 		// before that one. A segment begins with it, no sooner than when it was due.
-		decoded := decodeTime(head)
+		decoded := mpegts.PESDecodeTime(head)
 		due := (m.keyAt + m.gap) % pcrWrap
 		if clockDelta(due, at) < 0 {
 			due = at
@@ -886,13 +886,6 @@ func (m *mender) replaced(out, held, head, picture []byte) []byte {
 func isShort(head, es []byte) bool {
 	says := int(head[4])<<8 | int(head[5])
 	return says > 0 && len(head)-6+len(es) < says
-}
-
-func decodeTime(head []byte) int64 {
-	if len(head) >= 19 && head[7]&0xC0 == 0xC0 {
-		return pesTime(slices.Concat(head[:9], head[14:19]))
-	}
-	return pesTime(head)
 }
 
 // timed is a PES header with other times.

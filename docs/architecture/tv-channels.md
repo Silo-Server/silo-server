@@ -553,10 +553,10 @@ from HTTPS to HTTP, after which they reach public addresses only. See
 - **HLS.** The adapter follows one variant, deduplicates segments and feeds
   transport packets into the same probe and ring. It accepts clear TS and
   AES-128 TS with an identity key. It picks the highest bandwidth compatible
-  variant with no separate audio requirement, and H.264 before HEVC when a
-  master lists both. A master that requires a
-  second playlist for audio, fragmented MP4, byte ranges and DRM are
-  unsupported. FFmpeg receives no upstream URLs.
+  variant, one that carries its own audio before one that does not, and H.264
+  before HEVC when a master lists both. Audio with a playlist of its own is
+  read too, one track of it, and put into the video's segments. Fragmented MP4,
+  byte ranges and DRM are unsupported. FFmpeg receives no upstream URLs.
 - **Pacing.** Provider rate limits apply to requests made during playback
   as well as the initial open. A 429, or a 503 with `Retry-After`, pauses
   the source. The feeder bounds that delay to 15 seconds through five

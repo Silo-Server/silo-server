@@ -189,7 +189,7 @@ func (g *soundGap) astray(pts int64) bool {
 // time is that of a packet of sound, -1 when nothing says it. One without a time, or
 // with one that can't be, follows those before it.
 func (g *soundGap) time(pes []byte, clock int64) int64 {
-	pts := pesTime(pes)
+	pts := mpegts.PESTime(pes)
 	if !g.heard || g.at < 0 || clock < 0 {
 		return pts
 	}
@@ -208,7 +208,7 @@ func (g *soundGap) time(pes []byte, clock int64) int64 {
 // came. If it is, the silence is not where the sound is, and a run can't go on with
 // both.
 func (g *soundGap) late(pes []byte, clock int64) (late, astray bool) {
-	pts := pesTime(pes)
+	pts := mpegts.PESTime(pes)
 	if !g.silent || pts < 0 || clockDelta(pts, (g.pts+g.length+silenceApart)%pcrWrap) <= 0 {
 		return false, false
 	}
@@ -258,7 +258,7 @@ func (g *soundGap) due(clock int64) bool {
 // unlike it as far as we know, and the hole would stay. A new run begins with it then,
 // which guesses no more: it could meet the same sound in the same way, again and again.
 func (g *soundGap) beginsLate(pes []byte, fillStart bool) (late, unlike bool) {
-	pts := pesTime(pes)
+	pts := mpegts.PESTime(pes)
 	after := clockDelta((g.pts+g.length)%pcrWrap, pts)
 	if pts < 0 || g.at < 0 || after < silenceApart || after >= dtsDeltaThreshold*pcrHz || !g.known() {
 		return false, false
@@ -289,14 +289,4 @@ func (g *soundGap) silence(pid uint16) []byte {
 	pts := g.pts + g.length
 	g.at, g.pts = (g.at+g.packetLength())%pcrWrap, (g.pts+g.packetLength())%pcrWrap
 	return g.like.packets(pid, g.counter, pts, g.like.frames())
-}
-
-// pesTime is the presentation time in the header of a PES packet, in ticks of the
-// program's clock, -1 for none.
-func pesTime(pes []byte) int64 {
-	if len(pes) < 14 || pes[0] != 0 || pes[1] != 0 || pes[2] != 1 || pes[7]&0x80 == 0 {
-		return -1
-	}
-	ts := pes[9:]
-	return int64(ts[0]>>1&0x07)<<30 | int64(ts[1])<<22 | int64(ts[2]>>1)<<15 | int64(ts[3])<<7 | int64(ts[4]>>1)
 }

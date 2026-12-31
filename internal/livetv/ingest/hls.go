@@ -20,7 +20,8 @@ import (
 // stream. The playlist adapter decides by what the address answers
 // (looksLikeHLS), follows a master playlist to one variant, and reads the
 // media playlist's live window into one continuous transport stream
-// (hlsInput), which is validated and handed to the feeder as any other.
+// (hlsInput), which is validated and handed to the feeder as any other. Sound
+// with a playlist of its own is put into it on the way (hlsSound).
 //
 // Segments encrypted with AES-128 whose key is the key itself are fetched
 // and decrypted (hlsKey). What a live playlist says of its channel can be a
@@ -109,6 +110,10 @@ type hlsSegment struct {
 	gap      bool
 	// key is the segment's encryption, nil when it is in the clear.
 	key *hlsKey
+	// date is the wall clock at its beginning, by the playlist's program dates,
+	// zero without one. came is about when it began to come: as long before
+	// the playlist did as the window is from there on.
+	date, came time.Time
 }
 
 // hlsKey is a key tag's AES-128 encryption: where its key is, and its
@@ -141,6 +146,9 @@ type hlsVariant struct {
 	codecs    string
 	// audioGroup names the variant's alternative audio, when it has one.
 	audioGroup string
+	// sound is that audio's playlist, where the variant is without
+	// (chooseVariant).
+	sound *url.URL
 }
 
 // hlsPlaylist is a parsed playlist: a master (variants set) or a media
@@ -148,9 +156,30 @@ type hlsVariant struct {
 type hlsPlaylist struct {
 	variants []hlsVariant
 	// muxedAudio identifies groups with at least one rendition carried
-	// in the variant. A URI on every member would require a second input.
+	// in the variant, and sounds the playlist to read of each other group: its
+	// default rendition, or its first.
 	muxedAudio map[string]bool
+	sounds     map[string]hlsRendition
 	media      *hlsMedia
+}
+
+// hlsRendition is audio with a playlist of its own.
+type hlsRendition struct {
+	uri       *url.URL
+	isDefault bool
+}
+
+// stamp says of a media playlist's segments when they came, of one that came at
+// now.
+func (p *hlsPlaylist) stamp(now time.Time) {
+	if p.media == nil {
+		return
+	}
+	for i := len(p.media.segments) - 1; i >= 0; i-- {
+		seg := &p.media.segments[i]
+		now = now.Add(-segmentDuration(*seg, p.media.target))
+		seg.came = now
+	}
 }
 
 // parseHLS reads an HLS playlist whose addresses resolve against base, the
@@ -160,7 +189,7 @@ type hlsPlaylist struct {
 func parseHLS(r io.Reader, base *url.URL) (*hlsPlaylist, error) {
 	limited := &countingReader{r: io.LimitReader(r, maxHLSPlaylistBytes+1)}
 	lines := newLineReader(limited, livetv.MaxPlaylistLineBytes)
-	h := &hlsParse{base: base, p: &hlsPlaylist{muxedAudio: map[string]bool{}}, m: &hlsMedia{}}
+	h := &hlsParse{base: base, p: &hlsPlaylist{muxedAudio: map[string]bool{}, sounds: map[string]hlsRendition{}}, m: &hlsMedia{}}
 	header := false
 	for n := 1; ; n++ {
 		line, tooLong, err := lines.next()
@@ -206,6 +235,8 @@ type hlsParse struct {
 	duration time.Duration
 	gap      bool
 	variant  *hlsVariant
+	// date is the next segment's, zero before the first the playlist gives.
+	date time.Time
 	// key is the encryption of the segments from here on.
 	key *hlsKey
 	// unsupported is set once a tag named a kind of segment or encryption the
@@ -231,15 +262,18 @@ func (h *hlsParse) line(text string) error {
 		if len(h.m.segments) == hlsKeptSegments {
 			h.m.segments = append(h.m.segments[:0], h.m.segments[1:]...)
 		}
-		h.m.segments = append(h.m.segments, hlsSegment{uri: resolveHLS(h.base, text), duration: h.duration, gap: h.gap, key: h.key})
+		h.m.segments = append(h.m.segments, hlsSegment{uri: resolveHLS(h.base, text), duration: h.duration, gap: h.gap, key: h.key, date: h.date})
+		if !h.date.IsZero() {
+			h.date = h.date.Add(h.duration)
+		}
 		h.duration, h.gap = 0, false
 	}
 	return nil
 }
 
 // tag reads one tag. Tags not named here (discontinuities, which the
-// packager finds in the stream itself, program dates, partial segments,
-// server controls, comments) change nothing.
+// packager finds in the stream itself, partial segments, server controls,
+// comments) change nothing.
 func (h *hlsParse) tag(name, value string) error {
 	switch name {
 	case "#EXT-X-TARGETDURATION":
@@ -257,6 +291,8 @@ func (h *hlsParse) tag(name, value string) error {
 	case "#EXTINF":
 		d, _, _ := strings.Cut(value, ",")
 		h.duration, _ = parseSeconds(d)
+	case "#EXT-X-PROGRAM-DATE-TIME":
+		h.date = parseDate(value)
 	case "#EXT-X-GAP":
 		h.gap = true
 	case "#EXT-X-KEY":
@@ -283,8 +319,18 @@ func (h *hlsParse) tag(name, value string) error {
 		bw, _ := strconv.ParseInt(attrs["BANDWIDTH"], 10, 64)
 		h.variant = &hlsVariant{bandwidth: bw, codecs: attrs["CODECS"], audioGroup: attrs["AUDIO"]}
 	case "#EXT-X-MEDIA":
-		if attrs := hlsAttributes(value); attrs["TYPE"] == "AUDIO" && attrs["URI"] == "" {
-			h.p.muxedAudio[attrs["GROUP-ID"]] = true
+		attrs := hlsAttributes(value)
+		if attrs["TYPE"] != "AUDIO" {
+			break
+		}
+		group := attrs["GROUP-ID"]
+		if attrs["URI"] == "" {
+			h.p.muxedAudio[group] = true
+			break
+		}
+		sound := hlsRendition{uri: resolveHLS(h.base, attrs["URI"]), isDefault: attrs["DEFAULT"] == "YES"}
+		if had, ok := h.p.sounds[group]; sound.uri != nil && (!ok || sound.isDefault && !had.isDefault) {
+			h.p.sounds[group] = sound
 		}
 	}
 	return nil
@@ -363,6 +409,18 @@ func parseKey(base *url.URL, value string) (*hlsKey, error) {
 		key.hasIV = true
 	}
 	return key, nil
+}
+
+// parseDate reads a program date, zero for one it cannot read. Some sources
+// write the zone without its colon.
+func parseDate(value string) time.Time {
+	value = strings.TrimSpace(value)
+	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05Z0700"} {
+		if at, err := time.Parse(layout, value); err == nil {
+			return at
+		}
+	}
+	return time.Time{}
 }
 
 const (
@@ -462,21 +520,43 @@ func namesHEVC(codecs string) bool {
 }
 
 // chooseVariant picks the highest bandwidth compatible variant, with
-// ties going to the first listed. An H.265 variant is taken only when no
-// other has a picture: every player shows the others without a conversion. Only one playlist is read, so a variant
-// requiring a separate audio playlist would leave the viewer without sound.
+// ties going to the first listed. One whose sound is in a playlist of its own is
+// taken only when no other has any: it takes twice the requests, and its sound
+// has to be put to its picture. An H.265 variant is taken only when no
+// other has a picture: every player shows the others without a conversion. Of one
+// picture listed with several kinds of sound, AAC is taken, which every player
+// that is given the stream as it came plays.
 func chooseVariant(p *hlsPlaylist) (hlsVariant, bool) {
 	var best hlsVariant
-	found, bestHEVC := false, false
+	found := false
 	for _, v := range p.variants {
 		playable, _, audioOnly := codecSupport(v.codecs)
-		if !playable || audioOnly || (v.audioGroup != "" && !p.muxedAudio[v.audioGroup]) {
+		if !playable || audioOnly {
 			continue
 		}
-		hevc := namesHEVC(v.codecs)
-		if !found || (bestHEVC && !hevc) || (bestHEVC == hevc && v.bandwidth > best.bandwidth) {
-			best, bestHEVC, found = v, hevc, true
+		if v.audioGroup != "" && !p.muxedAudio[v.audioGroup] {
+			if v.sound = p.sounds[v.audioGroup].uri; v.sound == nil {
+				continue
+			}
+		}
+		if !found || v.betterThan(best) {
+			best, found = v, true
 		}
 	}
 	return best, found
 }
+
+func (v hlsVariant) betterThan(best hlsVariant) bool {
+	switch hevc, bestHEVC := namesHEVC(v.codecs), namesHEVC(best.codecs); {
+	case (v.sound == nil) != (best.sound == nil):
+		return v.sound == nil
+	case hevc != bestHEVC:
+		return bestHEVC
+	case v.sound != nil && *v.uri == *best.uri && namesAAC(v.codecs) != namesAAC(best.codecs):
+		return namesAAC(v.codecs)
+	}
+	return v.bandwidth > best.bandwidth
+}
+
+// namesAAC reports a variant whose codecs attribute names AAC.
+func namesAAC(codecs string) bool { return strings.Contains(strings.ToLower(codecs), "mp4a.40") }

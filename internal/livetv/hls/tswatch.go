@@ -287,7 +287,7 @@ func (w *tsWatcher) beforeSound(pusi bool, payload []byte) tsEvent {
 // comes within that. And if we know no picture for a keyframe, sound is passed on
 // after about as long as FFmpeg waits for it.
 func (w *tsWatcher) soundEarly(pes []byte) bool {
-	pts := pesTime(pes)
+	pts := mpegts.PESTime(pes)
 	if pts >= 0 && w.firstPicture >= 0 {
 		early := clockDelta(pts, w.firstPicture)
 		return early > 0 && early < dtsDeltaThreshold*pcrHz
@@ -389,7 +389,7 @@ func (w *tsWatcher) payload(pkt []byte, pid uint16, pusi bool, payload int) tsEv
 				w.skipUntil = (w.lastPCR + pcrHz) % pcrWrap
 			}
 		case !noPicture && pusi:
-			pts = pesTime(pkt[payload:])
+			pts = mpegts.PESTime(pkt[payload:])
 		}
 		w.sound.picture(pts, w.lastPCR)
 		return ev
@@ -692,7 +692,7 @@ func (h *videoWatch) payload(pusi bool, data []byte) string {
 		if len(h.header) < 14 {
 			return ""
 		}
-		h.pts = pesTime(h.header)
+		h.pts = mpegts.PESTime(h.header)
 	}
 	for _, b := range data {
 		if h.skip > 0 {

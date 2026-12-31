@@ -73,11 +73,11 @@ func requireNoHole(t *testing.T, stream []byte) {
 	last := int64(-1)
 	for i := range len(at) - 1 {
 		head, es := elementary(nil, stream[at[i]*188:at[i+1]*188], 0x100)
-		decoded := decodeTime(head)
+		decoded := mpegts.PESDecodeTime(head)
 		if took := clockDelta(last, decoded); last >= 0 && (took <= 0 || took >= 2*pcrHz/mendRate) && !bytes.Contains(es, []byte{0, 0, 1, 0x65}) {
 			t.Errorf("picture %d is decoded %.3f s after the one before", i, float64(took)/pcrHz)
 		}
-		if shownAt := pesTime(head); clockDelta(decoded, shownAt) < 0 {
+		if shownAt := mpegts.PESTime(head); clockDelta(decoded, shownAt) < 0 {
 			t.Errorf("picture %d is shown before it is decoded", i)
 		}
 		last = decoded

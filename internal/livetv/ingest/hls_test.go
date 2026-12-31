@@ -559,6 +559,10 @@ func TestChooseVariant(t *testing.T) {
 		{"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=3\na.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=3\nb.m3u8\n", "a.m3u8"},
 		// An audio group without its own playlist is in the variant's segments.
 		{"#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"x\"\n#EXT-X-STREAM-INF:BANDWIDTH=9,AUDIO=\"a\"\nin.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow.m3u8\n", "in.m3u8"},
+		// Audio with a playlist of its own only where no variant carries its own, and
+		// never audio that is listed nowhere.
+		{"#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",URI=\"a.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=9,AUDIO=\"a\"\napart.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow.m3u8\n", "low.m3u8"},
+		{"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8,CODECS=\"avc1.64001f,mp4a.40.2\",AUDIO=\"a\"\nv.m3u8?aac\n#EXT-X-STREAM-INF:BANDWIDTH=9,CODECS=\"avc1.64001f,ec-3\",AUDIO=\"none\"\nw.m3u8\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",URI=\"a.m3u8\"\n", "v.m3u8?aac"},
 		// H.265 only where nothing else has a picture: every player shows the others as they are.
 		{"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=9,CODECS=\"hvc1.2.4.L150.B0\"\nhevc.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2,CODECS=\"avc1.64001f\"\navc.m3u8\n", "avc.m3u8"},
 		{"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2,CODECS=\"avc1.64001f\"\navc.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=9,CODECS=\"hev1.1.6.L93.B0\"\nhevc.m3u8\n", "avc.m3u8"},

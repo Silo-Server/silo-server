@@ -748,8 +748,22 @@ It decides from the response, resolves child paths relative to the final
 playlist URL, skips duplicate segments and supplies a continuous stream
 of whole 188 byte packets. The highest bandwidth compatible variant wins,
 with ties going to the first. A master that lists H.264 and HEVC variants
-gives the H.264 one, which every client plays without a conversion. An audio
-group needs a rendition in the selected variant. A master requiring a separate audio playlist is refused.
+gives the H.264 one, which every client plays without a conversion. A variant
+that carries its own audio wins over one whose audio group has playlists of its own.
+
+When only variants of the second kind are left, the adapter follows the picture's
+playlist and one of the sound's: the group's default rendition, or its first. Where
+the same picture is listed with several audio groups, it takes AAC. The sound may be
+transport stream segments, or AAC, AC-3 or E-AC-3 frames with or without the
+timestamp of RFC 8216 section 3.4. It is put into the picture's segments, so the
+stream that leaves the adapter has both and everything behind it works as for any
+other channel, passing it on as it came included. Requests for the two are made one
+at a time. The media's clock decides what belongs together. Sound without a
+timestamp is placed by the playlists' program dates, or else by sequence number and
+arrival. A segment waits for its sound for about a target duration. Then it goes on
+without, and the packager fills the hole with silence. After three such segments in a
+row the next ends the stream and the feeder redials. A stream never begins without
+its sound. There is no choice of tracks.
 
 A refused answer either says what the channel is or may pass. Only the first
 kind marks the channel for a day (`ErrUnsupportedSource`): AC-4, named
