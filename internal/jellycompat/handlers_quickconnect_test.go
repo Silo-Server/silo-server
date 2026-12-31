@@ -118,6 +118,18 @@ func decodeQuickConnectResult(t *testing.T, rec *httptest.ResponseRecorder) quic
 	return out
 }
 
+// TestQuickConnectEnabledAnswersABareBoolean: Symfonium gives up on Quick
+// Connect when a newline follows the boolean.
+func TestQuickConnectEnabledAnswersABareBoolean(t *testing.T) {
+	for want, service := range map[string]*fakeQuickConnect{"true": {}, "false": nil} {
+		router, _ := quickConnectRouter(t, service)
+		rec := serveQuickConnect(router, http.MethodGet, "/QuickConnect/Enabled", "", nil)
+		if rec.Code != http.StatusOK || rec.Body.String() != want {
+			t.Errorf("Enabled = %d %q, want 200 %q", rec.Code, rec.Body.String(), want)
+		}
+	}
+}
+
 // TestQuickConnectAuthorizeApprovesAsTheSession: a signed-in Jellyfin app
 // approves for its own account and profile with its login session's token.
 // It must be signed in, may not name another user, and a spent budget is 429
