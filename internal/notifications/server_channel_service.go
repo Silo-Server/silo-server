@@ -274,7 +274,7 @@ func (s *ServerChannelService) applyChannelInput(ctx context.Context, ch *Server
 		if err != nil {
 			return false, fmt.Errorf("%w: %s", ErrServerChannelInvalid, err.Error())
 		}
-		if err := validateReplacementURL(ch.Type, rawURL, ErrServerChannelInvalid); err != nil {
+		if err := validateWebhookTypeURL(ch.Type, rawURL, ErrServerChannelInvalid); err != nil {
 			return false, err
 		}
 		ch.URLCiphertext, err = s.cipher.Encrypt(rawURL, serverChannelURLAAD(ch.ID))
