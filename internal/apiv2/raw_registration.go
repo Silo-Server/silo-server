@@ -29,8 +29,9 @@ type RawOperation struct {
 	TimingAllowOrigin bool
 	// QuietLog writes the request's access line at debug level unless the
 	// answer is a refusal for the rate limit (429) or a server fault (5xx
-	// other than 503). For images a page asks for by the dozen, which the
-	// request metrics still count.
+	// other than 503) or its body was cut short (cutShort). For images a page
+	// asks for by the dozen, which the request metrics still count. A handler
+	// keeps the line of another refusal at info level with unquiet.
 	QuietLog bool
 }
 

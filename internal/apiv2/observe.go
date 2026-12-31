@@ -137,6 +137,14 @@ func observationFrom(ctx context.Context) *observation {
 	return o
 }
 
+// unquiet keeps the access line of a RawOperation.QuietLog request at info
+// level. It does nothing on a listener that keeps no observation.
+func unquiet(r *http.Request) {
+	if o := observationFrom(r.Context()); o != nil {
+		o.quiet = false
+	}
+}
+
 // observe is the outermost v2 chi middleware after requestID: it records the
 // request once, whatever answered it (an operation, a gate, the 404/405
 // fallbacks, the panic recovery inside bufferResponse, or recoverRaw for a
@@ -180,6 +188,9 @@ func observe(next http.Handler) http.Handler {
 				case status >= 500:
 					span.SetStatus(codes.Error, "server_error")
 				}
+			}
+			if o.quiet && sw.cutShort(r) {
+				o.quiet = false
 			}
 			report(r, o, status, aborted, sw.hijacked, sw.bytes, time.Since(start))
 		})
@@ -287,6 +298,19 @@ func (s *statusRecorder) ReadFrom(src io.Reader) (int64, error) {
 		}
 		s.bytes += n
 	})
+}
+
+// cutShort reports a body that ended before its declared length on a request
+// that is still live: its source failed after the status was sent, which
+// nothing else records. It is a best effort. net/http cancels the request of
+// a client that left, over HTTP/2 sometimes too late to tell the two apart,
+// and it cancels one that ran into the write timeout as well.
+func (s *statusRecorder) cutShort(r *http.Request) bool {
+	if r.Method == http.MethodHead || r.Context().Err() != nil {
+		return false
+	}
+	declared, err := strconv.ParseInt(s.Header().Get("Content-Length"), 10, 64)
+	return err == nil && s.bytes < declared
 }
 
 // FlushError commits the headers like the writer it wraps would, and passes
