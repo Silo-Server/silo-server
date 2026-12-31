@@ -14,6 +14,7 @@ import (
 
 var (
 	labeledEpisodeRe         = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])s(?:eason)?[ ._-]*(\d{1,4})[ ._-]*(?:e(?:p(?:isode)?)?[ ._-]*|x[ ._-]*e?[ ._-]*)(\d+)`)
+	attachedEpisodeRe        = regexp.MustCompile(`(?i)(?:\p{L}s(\d{2})e(\d{2,3})(?:$|\D)|(?:^|[^\p{L}\p{N}])s(\d{2})e(\d{2,3})\p{L})`)
 	xEpisodeRe               = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])(\d{1,4})x(?:e)?(\d+)`)
 	episodeOnlyRe            = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])e(?:p(?:isode)?)?[ ._-]*(\d+)`)
 	leadingEpisodeRe         = regexp.MustCompile(`^\s*(\d+)(?:[ ._-]+|$)`)
@@ -165,6 +166,35 @@ type episodeToken struct {
 // rootRelative reports that directories start directly in a configured library
 // folder, so the first one may be the show itself.
 func parseEpisodeToken(name string, directories []string, rootRelative, allowNumericSeason bool, allowUnseasoned ...bool) (episodeToken, bool) {
+	token, ok := parseSeparatedEpisodeToken(name, directories, rootRelative, allowNumericSeason, allowUnseasoned...)
+	if ok {
+		return token, true
+	}
+	return attachedEpisodeToken(name, directories, rootRelative, allowNumericSeason, allowUnseasoned...)
+}
+
+// attachedEpisodeToken reads a code written against a word, as in
+// nflx-gormitis01e01-1080p and Show.S01E11German. It is weaker than every other
+// form: it needs a series library or a season folder, whose season it can't
+// contradict.
+func attachedEpisodeToken(name string, directories []string, rootRelative, allowNumericSeason bool, allowUnseasoned ...bool) (episodeToken, bool) {
+	match := attachedEpisodeRe.FindStringSubmatchIndex(name)
+	if match == nil || !hasSeriesContext(name, directories, rootRelative, allowNumericSeason, allowUnseasoned...) {
+		return episodeToken{}, false
+	}
+	if match[2] < 0 {
+		match = []int{match[0], match[1], match[6], match[7], match[8], match[9]}
+	}
+	season, _ := strconv.Atoi(name[match[2]:match[3]])
+	if folder, ok, _ := folderSeason(name, directories, rootRelative, allowNumericSeason); ok && folder != season {
+		return episodeToken{}, false
+	}
+	return finishEpisodeToken(name, episodeToken{season: season, seasonKnown: true, episode: parseEpisodeNumber(name[match[4]:match[5]]), start: match[2] - 1, end: match[5]}), true
+}
+
+// parseSeparatedEpisodeToken is parseEpisodeToken for numbers that stand apart
+// from the words around them.
+func parseSeparatedEpisodeToken(name string, directories []string, rootRelative, allowNumericSeason bool, allowUnseasoned ...bool) (episodeToken, bool) {
 	bracketWeighed := false
 	// Every episode form below reads digits.
 	if !hasASCIIDigit(name) {

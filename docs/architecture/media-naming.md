@@ -88,6 +88,10 @@ title, not a season, and so is a folder the file's own title names (`Drama/Seaso
   reading: `Season 3/301.mkv` is S3E1. A season in the file name beats the folder.
   `TestEpisodeNamingCompactCodeRespectsContainingSeason` holds these cases.
 
+- A code written against a word (`nflx-gormitis01e07-1080p`, `Show.S01E11German`) counts only when
+  no other form matches, in a series library or a season folder that doesn't contradict its season
+  (`attachedEpisodeToken`).
+
 ## Linking files that have no season
 
 `linkSeriesFilesToEpisodesWithOptions` (`internal/metadata/service.go`) resolves a file with an
