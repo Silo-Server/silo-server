@@ -29,8 +29,9 @@ const (
 	maxPersonTypoWords = 5
 
 	// maxPersonTypoCandidates bounds the names one query's typo pass scores.
-	// Among 1.2 million people the widest query found so far reads 46,000.
-	maxPersonTypoCandidates = 100000
+	// Among 1.2 million people only contrived queries read more, such as one
+	// that repeats a word starting with "mar" and ending with "son".
+	maxPersonTypoCandidates = 50000
 )
 
 // normalizedPersonNameSQL is the expression idx_people_name_normalized_trgm
@@ -273,9 +274,8 @@ func (r *PersonRepository) peopleInNameOrder(ctx context.Context, query string, 
 	argIdx := 2
 	match := strings.Join(personNameConditions(query, &args, &argIdx), " AND ")
 	exact, tier := personExactSQL(argIdx, argIdx+1)
-	if slices.ContainsFunc(strings.Fields(query), func(word string) bool { return utf8.RuneCountInString(word) >= 4 }) {
-		// A word this long starts at most about one name in a hundred, so
-		// sort the matches. Walking the names in order can pass hundreds of
+	if matchesFewNames(query) {
+		// Sort the matches. Walking the names in order can pass hundreds of
 		// thousands before it finds the first few.
 		return r.firstVisiblePeople(ctx, `SELECT id, name, `+tier+` AS rank FROM people WHERE `+match,
 			append(args, query, collapseSearchWhitespace(query)), audience)
@@ -299,6 +299,27 @@ func (r *PersonRepository) peopleInNameOrder(ctx context.Context, query string, 
 			UNION
 			(SELECT `+personSearchColumns+`, `+tier+` FROM people WHERE `+where+` ORDER BY name, id LIMIT $1)
 		) ranked ORDER BY tier, name, id LIMIT $1`, args)
+}
+
+// matchesFewNames reports whether query matches at most a few names in a
+// hundred: it has a word of four letters, or two words that each narrow it.
+func matchesFewNames(query string) bool {
+	words := strings.FieldsFunc(strings.ToLower(foldSearchDiacritics(query)), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+	slices.Sort(words)
+	narrowing := 0
+	for i, word := range words {
+		if utf8.RuneCountInString(word) >= 4 {
+			return true
+		}
+		// "a al" matches every name "al" does. Sorting puts a word that starts
+		// others right before one of them.
+		if i+1 == len(words) || !strings.HasPrefix(words[i+1], word) {
+			narrowing++
+		}
+	}
+	return narrowing > 1
 }
 
 // personNameConditions matches people whose normalized name has, for every
@@ -560,14 +581,15 @@ func personWordTypos(a, b []rune, limit int) int {
 	if absInt(len(a)-len(b)) > limit {
 		return limit + 1
 	}
-	// Row i holds the distances between a[:i] and each b[:j].
-	var beforeLast []int
-	last := make([]int, len(b)+1)
-	for j := range last {
+	// Row i holds the distances between a[:i] and each b[:j]. Only the last
+	// three are kept, in an array because this runs for every word of every
+	// candidate name: canMisspell caps a, and b is at most two letters longer.
+	var rows [3][fuzzyRerankMaxTokenRunes + 3]int
+	beforeLast, last, row := &rows[0], &rows[1], &rows[2]
+	for j := range len(b) + 1 {
 		last[j] = j
 	}
 	for i := 1; i <= len(a); i++ {
-		row := make([]int, len(b)+1)
 		row[0] = i
 		for j := 1; j <= len(b); j++ {
 			replace := last[j-1]
@@ -579,7 +601,7 @@ func personWordTypos(a, b []rune, limit int) int {
 				row[j] = min(row[j], beforeLast[j-2]+1)
 			}
 		}
-		beforeLast, last = last, row
+		beforeLast, last, row = last, row, beforeLast
 	}
 	return min(last[len(b)], limit+1)
 }
