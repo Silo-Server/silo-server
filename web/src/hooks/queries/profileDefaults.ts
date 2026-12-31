@@ -97,7 +97,8 @@ const SUBTITLE_LANGUAGE_KEYS = [SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE] as cons
 /**
  * The subtitle language behind a save that reaches the profile's other devices,
  * given values resolved on this one. A language set only on this device doesn't
- * answer for them, so the profile's own is read instead.
+ * answer for them, so the profile's own is read instead. Pass no values after a
+ * failed read: an older language may have been cleared since.
  */
 export function useSubtitleLanguageBeyondDevice(effective: EffectiveSettingsMap | undefined) {
   const applied = effective?.[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE];
@@ -110,7 +111,9 @@ export function useSubtitleLanguageBeyondDevice(effective: EffectiveSettingsMap 
   return {
     /** Null when no language applies there, or it couldn't be read. */
     language:
-      (onlyHere ? profile.data?.[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE] : applied?.value) ?? null,
+      (onlyHere
+        ? !profile.isError && profile.data?.[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]
+        : applied?.value) || null,
     isLoading: profile.isLoading,
   };
 }

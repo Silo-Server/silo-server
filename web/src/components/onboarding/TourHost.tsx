@@ -518,6 +518,8 @@ function SettingControl({
   }
 
   function choose(next: string) {
+    // Already chosen, and whether it needs a language is being read again.
+    if (setsSubtitleMode && stored.isFetching && next === value) return;
     if (profile && setsSubtitleMode && alwaysOnNeedsLanguage(next, subtitleLanguage)) {
       setChoosingLanguage(true);
     } else {

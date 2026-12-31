@@ -46,18 +46,20 @@ const flow = {
 /** What the profile holds on the server. */
 let stored: Record<string, string> | null;
 let saves: (() => Promise<unknown>)[];
+/** Holds reads of the stored settings open until it resolves. */
+let readHeld: Promise<void> | undefined;
 const writes = () => v2Mock.mock.calls.filter(([operation]) => operation.startsWith("PATCH "));
 
 beforeEach(() => {
   stored = {};
   saves = [];
+  readHeld = undefined;
   v2Mock.mockReset();
   v2Mock.mockImplementation((operation: string) => {
     if (operation === "GET /api/v2/settings/values") {
       if (!stored) return Promise.reject(v2Problem(503, "unavailable", "Unavailable"));
-      return Promise.resolve({
-        items: Object.entries(stored).map(([key, value]) => ({ key, value, is_set: true })),
-      });
+      const items = Object.entries(stored).map(([key, value]) => ({ key, value, is_set: true }));
+      return Promise.resolve(readHeld).then(() => ({ items }));
     }
     if (operation.startsWith("PATCH ")) return saves.shift()!();
     return Promise.resolve({ items: [] });
@@ -194,4 +196,28 @@ it("holds Always on until an outdated answer has been read again", async () => {
     await screen.findByRole("dialog", { name: "Choose a subtitle language" }),
   ).toBeInTheDocument();
   expect(writes()).toEqual([]);
+});
+
+it("ignores the selected Always on while its language is read again", async () => {
+  stored = {
+    [SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]: "nl",
+    [SETTING_KEYS.PLAYBACK_SUBTITLE_MODE]: "always",
+  };
+  const harness = createHarness();
+  const user = renderTour(harness);
+  await waitFor(() => expect(selected()).toBe("Always on"));
+
+  stored = { [SETTING_KEYS.PLAYBACK_SUBTITLE_MODE]: "always" };
+  let finishRead = () => {};
+  readHeld = new Promise((resolve) => (finishRead = resolve));
+  const reread = harness.queryClient.invalidateQueries();
+  await user.click(screen.getByRole("button", { name: "Always on" }));
+  expect(writes()).toEqual([]);
+  finishRead();
+  await reread;
+  await screen.findByText(/Choose a preferred subtitle language/);
+  await user.click(screen.getByRole("button", { name: "Always on" }));
+  expect(
+    await screen.findByRole("dialog", { name: "Choose a subtitle language" }),
+  ).toBeInTheDocument();
 });

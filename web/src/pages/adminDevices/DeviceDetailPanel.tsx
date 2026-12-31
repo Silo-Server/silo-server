@@ -96,9 +96,17 @@ export function DeviceDetailPanel({
     deviceId,
     SETTING_KEYS.PLAYBACK_SUBTITLE_BRIGHTNESS,
   );
+  const pendingLanguageResets = useProfilesWithPendingDeviceSettingDelete(
+    userId,
+    deviceId,
+    SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE,
+  );
   const isEditPending = (setting: AdminDeviceSetting) =>
-    setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_BRIGHTNESS &&
-    pendingBrightnessResets.includes(setting.profile_id);
+    (setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_BRIGHTNESS &&
+      pendingBrightnessResets.includes(setting.profile_id)) ||
+    // Whether Always on needs a language is unknown until the reset is done.
+    (setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_MODE &&
+      pendingLanguageResets.includes(setting.profile_id));
   const settingTarget = (setting: AdminDeviceSetting) => ({
     userId,
     profileId: setting.profile_id,
@@ -519,13 +527,7 @@ export function DeviceDetailPanel({
                     language,
                   })
                 }
-                // A reset still in flight can be removing the subtitle language.
-                updatePending={
-                  updateSetting.isPending ||
-                  chooseAlwaysOn.isPending ||
-                  deleteSetting.isPending ||
-                  deleteProfileOverrides.isPending
-                }
+                updatePending={updateSetting.isPending || chooseAlwaysOn.isPending}
                 resetPending={deleteProfileOverrides.isPending}
                 isEditPending={isEditPending}
               />

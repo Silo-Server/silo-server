@@ -91,7 +91,9 @@ function ProfileSubtitleAppearanceSettings() {
     isLoading: profileValuesLoading,
     isSuccess: profileValuesKnown,
   } = useEffectiveSettings({ keys: PROFILE_KEYS });
-  const savedLanguage = useSubtitleLanguageBeyondDevice(profileValues);
+  const savedLanguage = useSubtitleLanguageBeyondDevice(
+    profileValuesKnown ? profileValues : undefined,
+  );
   const {
     save: saveProfileDefault,
     reset: resetProfileDefault,

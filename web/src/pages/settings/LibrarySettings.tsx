@@ -292,7 +292,7 @@ function LibraryCard({
     keys: LIBRARY_PLAYBACK_KEYS,
     libraryIds: [library.id],
   });
-  const savedLanguage = useSubtitleLanguageBeyondDevice(effective);
+  const savedLanguage = useSubtitleLanguageBeyondDevice(effectiveKnown ? effective : undefined);
   const setValue = useSetSettingValue();
   const clearValue = useClearSettingValue();
   const setValues = useSetSettingValues();

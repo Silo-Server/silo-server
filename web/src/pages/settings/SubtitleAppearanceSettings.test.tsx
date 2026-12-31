@@ -168,3 +168,38 @@ it("says no language applies in any mode, but only once that is known", async ()
   await queryClient.invalidateQueries();
   await waitFor(() => expect(screen.queryByText(note)).not.toBeInTheDocument());
 });
+
+// The language can have been cleared since the last read that worked.
+it("asks when the settings couldn't be read again", async () => {
+  v2Mock.mockImplementation((operation: string, options?: { query: { keys: SettingKey[] } }) =>
+    Promise.resolve(
+      operation === "GET /api/v2/settings/values/effective"
+        ? {
+            revision: 1,
+            items: options!.query.keys.map((key) => ({
+              key,
+              definition_revision: 1,
+              source: "profile",
+              value:
+                key === SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE
+                  ? "nl"
+                  : SETTING_DEFINITIONS[key].defaultValue,
+            })),
+          }
+        : { items: [] },
+    ),
+  );
+  const { wrapper, queryClient } = createHarness();
+  render(<SubtitleAppearanceSettings />, { wrapper });
+  const behavior = await screen.findByLabelText("Subtitle behavior", {}, { timeout: 10_000 });
+  await waitFor(() => expect(behavior).toBeEnabled());
+  v2Mock.mockRejectedValue(new TypeError("Failed to fetch"));
+  await queryClient.invalidateQueries();
+
+  const user = userEvent.setup();
+  await user.click(behavior);
+  await user.click(await screen.findByRole("option", { name: "Always on" }));
+  expect(
+    await screen.findByRole("dialog", { name: "Choose a subtitle language" }),
+  ).toBeInTheDocument();
+});

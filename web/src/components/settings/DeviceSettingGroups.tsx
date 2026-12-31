@@ -100,7 +100,7 @@ export function DeviceSettingGroups({
     if (
       key === SETTING_KEYS.PLAYBACK_SUBTITLE_MODE &&
       language &&
-      alwaysOnNeedsLanguage(value, language.value)
+      alwaysOnNeedsLanguage(value, settingsKnown && language.value)
     ) {
       setChoosingLanguage(true);
       return;
