@@ -2159,6 +2159,13 @@ func needsWideInputProbe(path string) bool {
 	}
 }
 
+// transcodeCPUs returns how many CPUs a software transcode can use. FFmpeg sees
+// every CPU of the host, and so does NumCPU. GOMAXPROCS also follows the CPU
+// limit of a container.
+func transcodeCPUs() int {
+	return min(runtime.NumCPU(), runtime.GOMAXPROCS(0))
+}
+
 // softwareDecodeThreadLimit bounds FFmpeg's input decoder thread count for
 // live CPU-decoded starts. On speed preset for libx264, returning 0 leaves
 // FFmpeg's auto decoder threading active for maximum throughput; balanced and
@@ -2174,10 +2181,7 @@ func softwareDecodeThreadLimit(opts TranscodeOpts, isVideoCopy, isAudioCopy bool
 	if !opts.SoftwareVideoDecode && isHardwareTranscodeBackend(opts.HWAccel) {
 		return 0
 	}
-	cpus := runtime.NumCPU()
-	if cpus <= 0 {
-		return 0
-	}
+	cpus := transcodeCPUs()
 	if opts.ToneMapMode != "" {
 		capThreads := 4
 		if opts.ToneMapMode == tonemap.ModeSoftware {
@@ -2199,13 +2203,10 @@ func softwareDecodeThreadLimit(opts TranscodeOpts, isVideoCopy, isAudioCopy bool
 // softwareEncodeThreadLimit bounds FFmpeg's software encoder and filter thread
 // pool on high-core servers while preserving throughput on multi-core hosts:
 // speed caps at 20, balanced/quality cap at 16, targeting 75% of logical CPUs
-// with a floor of 8 (clamped to NumCPU). HDR tone-map encodes retain their
-// dedicated caps (16 software tone-map, 12 >1080p, 8 otherwise).
+// with a floor of 8 (clamped to transcodeCPUs). HDR tone-map encodes retain
+// their dedicated caps (16 software tone-map, 12 >1080p, 8 otherwise).
 func softwareEncodeThreadLimit(opts TranscodeOpts) int {
-	cpus := runtime.NumCPU()
-	if cpus <= 0 {
-		return 0
-	}
+	cpus := transcodeCPUs()
 	if opts.ToneMapMode != "" {
 		capThreads := 8
 		if opts.ToneMapMode == tonemap.ModeSoftware {
