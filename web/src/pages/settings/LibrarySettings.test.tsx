@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { createHarness } from "@/hooks/queries/settingsServer.test-support";
-import { SETTING_KEYS } from "@/lib/settingsContract";
+import { SETTING_KEYS, SETTINGS_API_VERSION, SETTINGS_REVISION } from "@/lib/settingsContract";
 import LibrarySettings from "./LibrarySettings";
 
 const v2Mock = vi.hoisted(() => vi.fn());
@@ -25,37 +25,73 @@ vi.mock("@/hooks/useCurrentProfile", () => ({
 
 afterEach(() => v2Mock.mockReset());
 
-// The page offers the fallback only once the server's capabilities are known.
-// Resetting just the settings it has loaded would leave a stored fallback in force.
-it("resets every library override in one request before the server's capabilities are known", async () => {
-  v2Mock.mockImplementation((operation: string) => {
-    if (operation === "GET /api/v2/settings/contract/capabilities") {
-      return Promise.reject(new Error("unavailable"));
+function deferred() {
+  let resolve!: (value: unknown) => void;
+  const promise = new Promise<unknown>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+// The page reads the fallback only once the server's capabilities are known, so
+// a reset can land before that read answers. It must clear the fallback anyway,
+// and an answer from before the reset must not bring it back.
+it("resets a library whose fallback language is still loading", async () => {
+  const fallback = SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE;
+  const capabilities = deferred();
+  const staleFallback = deferred();
+  let isReset = false;
+  let fallbackReads = 0;
+  const item = (key: string, value: string | null) => ({
+    key,
+    value,
+    source: isReset ? "default" : "profile_library",
+    definition_revision: 1,
+  });
+  v2Mock.mockImplementation((operation: string, options?: { query?: { keys?: string[] } }) => {
+    if (operation === "GET /api/v2/settings/contract/capabilities") return capabilities.promise;
+    if (operation === "DELETE /api/v2/library-playback-prefs/{library_id}") {
+      isReset = true;
+      return Promise.resolve(undefined);
     }
-    if (operation === "GET /api/v2/settings/values/effective") {
-      return Promise.resolve({
-        revision: 1,
-        items: [
-          {
-            key: SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE,
-            value: "nl",
-            source: "profile_library",
-            definition_revision: 1,
-          },
-        ],
-      });
+    if (operation !== "GET /api/v2/settings/values/effective") return Promise.resolve(undefined);
+    const keys = options?.query?.keys ?? [];
+    const items = [];
+    if (keys.includes(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE)) {
+      items.push(item(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE, isReset ? null : "nl"));
     }
-    return Promise.resolve(undefined);
+    if (keys.includes(fallback)) {
+      fallbackReads += 1;
+      if (!isReset) return staleFallback.promise;
+      items.push(item(fallback, null));
+    }
+    return Promise.resolve({ revision: 1, items });
   });
   const { wrapper } = createHarness();
   render(<LibrarySettings />, { wrapper });
 
   fireEvent.click(await screen.findByRole("button", { name: "Edit playback overrides" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Reset to profile defaults" }));
-
+  const reset = await screen.findByRole("button", { name: "Reset to profile defaults" });
+  capabilities.resolve({
+    api_version: SETTINGS_API_VERSION,
+    manifest_revision: SETTINGS_REVISION,
+    contract_etag: "etag",
+    supports_batched_effective: true,
+  });
+  await waitFor(() => expect(fallbackReads).toBeGreaterThan(0));
+  fireEvent.click(reset);
   await waitFor(() =>
     expect(v2Mock).toHaveBeenCalledWith("DELETE /api/v2/library-playback-prefs/{library_id}", {
       path: { library_id: "7" },
     }),
   );
+  staleFallback.resolve({
+    revision: 1,
+    items: [{ key: fallback, value: "en", source: "profile_library", definition_revision: 1 }],
+  });
+
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Reset to profile defaults" })).toBeNull(),
+  );
+  expect(screen.queryByText(/Fallback subtitles/)).toBeNull();
 });

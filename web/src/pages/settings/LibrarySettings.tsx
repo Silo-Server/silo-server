@@ -361,13 +361,10 @@ function LibraryCard({
   }
 
   function handleReset() {
-    setEditorState(createLibraryPlaybackEditorState(undefined));
+    // The editor follows the settings read back once the reset lands.
     resetPlayback.mutate(library.id, {
       onSuccess: () => setExpanded(false),
-      onError: () => {
-        setEditorState(editorState);
-        toast.error(t("web.settings.library.playbackSaveFailed"));
-      },
+      onError: () => toast.error(t("web.settings.library.playbackSaveFailed")),
     });
   }
 

@@ -702,7 +702,12 @@ export function useResetLibraryPlayback() {
       v2("DELETE /api/v2/library-playback-prefs/{library_id}", {
         path: { library_id: String(libraryId) },
       }),
-    onSuccess: () => refreshForSettingChange(qc),
+    onSuccess: async () => {
+      // A first read still in flight can predate the reset, and
+      // invalidateQueries would wait for it instead of reading again.
+      await qc.cancelQueries({ queryKey: [...settingsKeys.all, "values"] });
+      await refreshForSettingChange(qc);
+    },
     onError: (error) => {
       if (shouldReconcileAfterMutationError(error)) return refreshForSettingChange(qc);
     },
