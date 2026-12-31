@@ -370,6 +370,20 @@ func TestResolvePathContext(t *testing.T) {
 			wantMovieFolderEvidence: false,
 		},
 		{
+			// Specials/ is not evidence that the year belongs to the show.
+			name:                    "season named by its year holding a specials folder",
+			path:                    "/tv/MythBusters Season 2012/Specials/MythBusters.S00E30.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/MythBusters Season 2012",
+			wantTitle:               "MythBusters",
+			wantEpisode:             30,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
 			// The range in the folder name isn't the season of a compact number.
 			name:                    "compact episode number in a pack of several seasons",
 			path:                    "/tv/Undercover/Undercover.S01-S03.COMPLETE.720p-GRP/grp-undercover.201.720p.mkv",
@@ -607,6 +621,7 @@ func TestDatedSeriesRootsStayDistinct(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct{ name, path, wantRoot, wantTitle string }{
 		{"remake in a franchise folder", "/tv/Doctor Who/Doctor Who 1963/Doctor.Who.S01.1080p/Doctor.Who.S01E01.mkv", "/tv/Doctor Who/Doctor Who 1963", "Doctor Who 1963"},
+		{"dated folder in a tagged show folder", "/tv/Undercover {tvdb-361549}/Undercover 2011/Undercover.S01.1080p/Undercover.S01E01.mkv", "/tv/Undercover {tvdb-361549}", "Undercover 2011"},
 		{"dated season pack in the library folder", "/tv/Undercover.2011.S01.1080p.BluRay-GRP/Undercover.2011.S01E01.mkv", "/tv/Undercover.2011.S01.1080p.BluRay-GRP", "Undercover 2011"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

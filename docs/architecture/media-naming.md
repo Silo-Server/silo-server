@@ -51,16 +51,16 @@ differences are allowed:
 - **The release year** (`titlesDifferByReleaseYear`). The season folder may repeat a bracketed year
   without brackets (`Castle (2009)/Castle.2009.S01.1080p`) or leave out a bare one
   (`Undercover 2011/Undercover.S01.720p`), unless it carries its own provider ID. A year only on
-  the season folder doesn't match, because a franchise folder can hold remakes.
+  the season folder doesn't match: it may be a remake of the show the folder is named after.
 - **Any title, under a show folder with a provider ID**, when the season folder is named `S01` with
   only release details after it, or like a release of that season
   (`Haus.des.Geldes.S01.German.1080p`, `namesSeasonPack`).
 
 A bare year stays in the show's title, as in `Space 1999`, and that title is searched first. When
-it finds no match, the matcher tries the title and year apart if the season folder or the file name
-leaves the year out (`ParseShowFolderReleaseYear`). For a loose episode or a season pack with no
-show folder nothing confirms the year, so the matcher tries them apart only when the first search
-returned no candidates (`ParseSeriesReleaseYear`).
+it finds no match, and the show's season folder or a file in it leaves the year out, the matcher
+tries the title with the year and then without it (`ParseShowFolderReleaseYear`). For a loose
+episode or a season pack with no show folder nothing confirms the year, so the matcher tries them
+apart only when the first search returned no candidates (`ParseSeriesReleaseYear`).
 
 ### Extras folders in a series library
 

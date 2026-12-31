@@ -361,13 +361,13 @@ func TestQueuedMatchIdentityAlternatesSplitBareYear(t *testing.T) {
 			name:  "season folder leaves the year out",
 			title: "Undercover 2011",
 			path:  "/tv/Undercover 2011/Undercover.S01.German.720p.BluRay.x264-THEORY/Undercover.S01E01.mkv",
-			want:  []MatchIdentityHint{{Title: "Undercover", Year: 2011, Source: "show_folder"}},
+			want:  []MatchIdentityHint{{Title: "Undercover", Year: 2011, Source: "show_folder"}, {Title: "Undercover", Source: "show_folder"}},
 		},
 		{
 			name:  "file name leaves the year out",
 			title: "Undercover 2011",
 			path:  "/tv/Undercover 2011/S01/Undercover.S01E01.mkv",
-			want:  []MatchIdentityHint{{Title: "Undercover", Year: 2011, Source: "show_folder"}},
+			want:  []MatchIdentityHint{{Title: "Undercover", Year: 2011, Source: "show_folder"}, {Title: "Undercover", Source: "show_folder"}},
 		},
 		{
 			name:  "dated season pack in the library folder",

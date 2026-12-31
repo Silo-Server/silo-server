@@ -36,22 +36,34 @@ func ParseShowFolderReleaseYear(filePath string, libraryRoots ...string) (string
 	if !ok {
 		return "", 0, false
 	}
-	relative, err := filepath.Rel(ctx.RootPath, filePath)
-	if err != nil {
-		return "", 0, false
-	}
 	comparable := normalizeInferComparable(title)
-	for _, name := range strings.Split(fspath.Display(filepath.ToSlash(relative)), "/") {
-		for _, match := range seasonDirectoryTokenRe.FindAllStringIndex(name, -1) {
-			if normalizeInferComparable(name[:match[0]]) == comparable {
-				return title, year, true
-			}
-		}
-		if episode, ok := parseEpisodeToken(name, nil, false, false); ok && normalizeInferComparable(episode.seriesTitle) == comparable {
-			return title, year, true
-		}
+	if seasonFolderNamesTitle(ctx.RootPath, filePath, comparable) {
+		return title, year, true
+	}
+	stem := fspath.Display(strings.TrimSuffix(filepath.Base(filePath), filepath.Ext(filePath)))
+	if episode, ok := parseEpisodeToken(stem, nil, false, false); ok && normalizeInferComparable(episode.seriesTitle) == comparable {
+		return title, year, true
 	}
 	return "", 0, false
+}
+
+// seasonFolderNamesTitle reports whether the folder directly under root that
+// holds filePath has title, normalized for comparison, before a season label.
+func seasonFolderNamesTitle(root, filePath, title string) bool {
+	relative, err := filepath.Rel(root, filePath)
+	if err != nil {
+		return false
+	}
+	folder, _, nested := strings.Cut(fspath.Display(filepath.ToSlash(relative)), "/")
+	if !nested {
+		return false
+	}
+	for _, match := range seasonDirectoryTokenRe.FindAllStringIndex(folder, -1) {
+		if normalizeInferComparable(folder[:match[0]]) == title {
+			return true
+		}
+	}
+	return false
 }
 
 // splitBareReleaseYear splits a title that ends in an unbracketed year. The

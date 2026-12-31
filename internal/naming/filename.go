@@ -115,7 +115,7 @@ func resolvePathContext(filePath string, libraryType string, libraryRoots ...str
 				}
 				// With a season folder inside, a year after a season word dates the
 				// show (Hunting Season 2012/Season 01); it is not a season number.
-				if rootSeasonKnown && hasStructure && isReleaseYear(rootSeason) {
+				if rootSeasonKnown && seasonNum > 0 && isReleaseYear(rootSeason) {
 					ctx.Title, ctx.Year = parseTitleYearCandidate(root.FolderName)
 					rootSeason, rootSeasonKnown = 0, false
 				}

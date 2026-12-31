@@ -253,12 +253,13 @@ func parseEpisodeToken(name string, directories []string, rootRelative, allowNum
 		season, hasSeason, showDirectory = folderSeason(name, directories, rootRelative, allowNumericSeason)
 	}
 	unseasoned := len(allowUnseasoned) > 0 && allowUnseasoned[0]
-	// A pack of several seasons (Show.S01-S03) doesn't name the file's season.
-	if hasSeason && unseasoned && seasonRangeRe.MatchString(directories[len(directories)-1]) {
-		season, hasSeason = 0, false
-	}
 	if !hasSeason && !unseasoned {
 		return episodeToken{}, false
+	}
+	// The first season of a pack (Show.S01-S03) isn't the season of a compact
+	// number such as 201.
+	if hasSeason && compactEpisodeMatch(name) != nil && seasonRangeRe.MatchString(directories[len(directories)-1]) {
+		season, hasSeason = 0, false
 	}
 	if date, _ := parseAirDate(name); date != "" || (mayHaveDayFirstDate(name) && dayFirstDateRe.MatchString(name)) {
 		return episodeToken{}, false
