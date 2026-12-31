@@ -420,7 +420,10 @@ export function isUnusedFallback(
   const storedHere = level.entries.find((entry) => entry.key === preferred);
   if (storedHere) return storedHere.value === "";
   const inherited = replacedValue(level, preferred, profileEntries, profileAllEntries);
-  return inherited.raw === "" && !inherited.orVaries;
+  const mayInherit =
+    inherited.orVaries &&
+    profileAllEntries.some((entry) => entry.key === preferred && entry.value !== "");
+  return inherited.raw === "" && !mayInherit;
 }
 
 export interface AddableSetting {

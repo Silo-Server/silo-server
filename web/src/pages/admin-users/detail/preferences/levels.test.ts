@@ -45,6 +45,13 @@ it.each([
     other: [entry("profile_library", "nl")],
     isUnused: false,
   },
+  {
+    name: "a series whose library is set to None",
+    at: series,
+    profile: [],
+    other: [entry("profile_library", "")],
+    isUnused: true,
+  },
 ])("knows whether a level has a language to fall back from: $name", (tc) => {
   const here = tc.here ?? [];
   const level: PreferenceLevel = {
