@@ -15,6 +15,7 @@ import (
 var (
 	labeledEpisodeRe         = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])s(?:eason)?[ ._-]*(\d{1,4})[ ._-]*(?:e(?:p(?:isode)?)?[ ._-]*|x[ ._-]*e?[ ._-]*)(\d+)`)
 	attachedEpisodeRe        = regexp.MustCompile(`(?i)(?:\p{L}s(\d{2})e(\d{2,3})(?:$|\D)|(?:^|[^\p{L}\p{N}])s(\d{2})e(\d{2,3})\p{L})`)
+	continuedEpisodeRe       = regexp.MustCompile(`(?i)^[ ._-]*(?:s\d{1,4}[ ._-]*)?ep?\d`)
 	xEpisodeRe               = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])(\d{1,4})x(?:e)?(\d+)`)
 	episodeOnlyRe            = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])e(?:p(?:isode)?)?[ ._-]*(\d+)`)
 	leadingEpisodeRe         = regexp.MustCompile(`^\s*(\d+)(?:[ ._-]+|$)`)
@@ -177,8 +178,9 @@ func parseEpisodeToken(name string, directories []string, rootRelative, allowNum
 // nflx-gormitis01e01-1080p and Show.S01E11German. It is weaker than every other
 // form: it needs a series library or a season folder, and can't contradict the
 // season folder the file is in. It isn't read from an extra's name, from the
-// episode title of a dated name, or from a name with two codes
-// (Show.S01E01S01E02), where reading one would hide the other.
+// episode title of a dated name, or from a name with a second episode
+// (Show.S01E01S01E02, Show.S01E01E02German), where reading one would hide the
+// other.
 func attachedEpisodeToken(name string, directories []string, rootRelative, allowNumericSeason bool, allowUnseasoned ...bool) (episodeToken, bool) {
 	if countEpisodeCodes(name) != 1 {
 		return episodeToken{}, false
@@ -190,14 +192,20 @@ func attachedEpisodeToken(name string, directories []string, rootRelative, allow
 	if match[2] < 0 {
 		match = []int{match[0], match[1], match[6], match[7], match[8], match[9]}
 	}
-	if _, extra := ParseExtraSuffix(name + ".mkv"); extra || inDatedEpisodeTitle(name, match[2]) {
+	// Only a date before the code counts: DD5.1.1080p looks like one too.
+	dated := inDatedEpisodeTitle(name, match[2]) || dayFirstDateRe.MatchString(name[:match[2]-1])
+	if _, extra := ParseExtraSuffix(name + ".mkv"); extra || dated {
 		return episodeToken{}, false
 	}
 	season, _ := strconv.Atoi(name[match[2]:match[3]])
 	if _, folder, numbered := scanSeasonStructure(directories, name, "", allowNumericSeason, rootRelative); numbered && folder != season {
 		return episodeToken{}, false
 	}
-	return finishEpisodeToken(name, episodeToken{season: season, seasonKnown: true, episode: parseEpisodeNumber(name[match[4]:match[5]]), start: match[2] - 1, end: match[5]}), true
+	token := finishEpisodeToken(name, episodeToken{season: season, seasonKnown: true, episode: parseEpisodeNumber(name[match[4]:match[5]]), start: match[2] - 1, end: match[5]})
+	if continuedEpisodeRe.MatchString(name[token.end:]) {
+		return episodeToken{}, false
+	}
+	return token, true
 }
 
 // countEpisodeCodes counts s, two digits, e and two digits, which every
@@ -267,7 +275,7 @@ func parseSeparatedEpisodeToken(name string, directories []string, rootRelative,
 				// A bracketed code after an episode number belongs to the
 				// episode title: Show - 03 - Title (2x14). A number that is the
 				// show folder's title is not one: 24/Season 1/24 [1x02].
-				if earlier, found := parseEpisodeToken(name[:open], directories, rootRelative, allowNumericSeason, true); found && earlier.episode > 0 && !namesShowFolder(name[:open], name, directories, rootRelative, allowNumericSeason) {
+				if earlier, found := parseSeparatedEpisodeToken(name[:open], directories, rootRelative, allowNumericSeason, true); found && earlier.episode > 0 && !namesShowFolder(name[:open], name, directories, rootRelative, allowNumericSeason) {
 					continue
 				}
 			}
