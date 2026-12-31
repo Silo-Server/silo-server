@@ -7068,6 +7068,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/tv/channels/{channel_id}/on-air": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read what a scheduled channel has on now and how many are watching it: what replace_program_id of putAdminTVScheduleRule would end. A server without this operation does not take that member. A live channel answers without a program; listAdminTVStreams has its viewers. */
+    get: operations["getAdminTVChannelOnAir"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/tv/channels/{channel_id}/on-screen-logo": {
     parameters: {
       query?: never;
@@ -7094,7 +7111,7 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** Give a scheduled channel its schedule rule, replacing the one it has, and rebuild its timeline before the answer, within about 20 seconds. An enabled channel keeps programs that already started. Every later slot follows the new rule. A disabled channel starts a fresh timeline with the new rule. The channel plays the titles of its sources, or of the whole catalog when it names none, that its filter keeps. A rule that names no source, no library and no complete filter rule, or names a library, series or library collection that does not exist, is refused, as is a filter rule on a field that is different for each viewer. shuffle: every file in one fixed order per seed, repeated. shuffle_shows: movies and series shuffled per seed, each series' episodes in order and spread evenly through one pass, so a series comes up one episode at a time; every file plays once a pass. oldest_first: oldest release or air date first. newest_first: newest first. added: newest file first. collection_order: the order of the one manual or synced library collection that is the rule's only source. A rule that matches no file is stored and reported in warnings, as is a rebuild left to a background run. A channel whose rule names a library collection synced from a list is rebuilt within about a minute of each sync; other changes to what a rule matches reach the channel with the hourly run. A channel deleted before its timeline was rebuilt answers 404. If-Match takes the channel's validator. Works while TV channels are turned off; previewAdminTVScheduleRule shows what a rule would schedule without storing it. */
+    /** Give a scheduled channel its schedule rule, replacing the one it has, and rebuild its timeline before the answer, within about 20 seconds. An enabled channel keeps programs that already started, unless replace_program_id ends the one on air. Every later slot follows the new rule. A disabled channel starts a fresh timeline with the new rule. The channel plays the titles of its sources, or of the whole catalog when it names none, that its filter keeps. A rule that names no source, no library and no complete filter rule, or names a library, series or library collection that does not exist, is refused, as is a filter rule on a field that is different for each viewer. shuffle: every file in one fixed order per seed, repeated. shuffle_shows: movies and series shuffled per seed, each series' episodes in order and spread evenly through one pass, so a series comes up one episode at a time; every file plays once a pass. oldest_first: oldest release or air date first. newest_first: newest first. added: newest file first. collection_order: the order of the one manual or synced library collection that is the rule's only source. A rule that matches no file is stored and reported in warnings, as is a rebuild left to a background run. A channel whose rule names a library collection synced from a list is rebuilt within about a minute of each sync; other changes to what a rule matches reach the channel with the hourly run. A channel deleted before its timeline was rebuilt answers 404. If-Match takes the channel's validator. Works while TV channels are turned off; previewAdminTVScheduleRule shows what a rule would schedule without storing it. */
     put: operations["putAdminTVScheduleRule"];
     post?: never;
     delete?: never;
@@ -32685,7 +32702,7 @@ export interface components {
         | "documentary"
         | "shopping"
         | "none";
-      /** @description What the channel plays, as putAdminTVScheduleRule takes it. Omitted, the channel has no rule and nothing on air */
+      /** @description What the channel plays, as putAdminTVScheduleRule takes it, without replace_program_id. Omitted, the channel has no rule and nothing on air */
       schedule_rule?: components["schemas"]["AdminTVScheduleRuleBody"];
       /** @description At most 20 distinct tags of at most 50 characters */
       tags?: string[];
@@ -32833,6 +32850,15 @@ export interface components {
       number?: string;
       /** @description The channels that have it, oldest first, at most 20; empty, never null */
       used_by: components["schemas"]["AdminTVChannelRef"][];
+    };
+    AdminTVChannelOnAir: {
+      /** @description The program on air; absent when nothing is */
+      program?: components["schemas"]["AdminTVOnAirProgram"];
+      /**
+       * Format: int64
+       * @description How many playback sessions are playing the program on this channel, on every server. A play does not name its channel: with the same title on another channel at the same time it counts for the one whose position is nearer, and for both when they are at the same position
+       */
+      viewer_count: number;
     };
     AdminTVChannelOnScreenLogoForm: {
       /** Format: binary */
@@ -34019,6 +34045,26 @@ export interface components {
       /** @description The number to give it, one an administrator may write or the one its source gives it; empty for none */
       number: string;
     };
+    AdminTVOnAirProgram: {
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      end_at: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      id: string;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       */
+      start_at: string;
+      /** @description An episode's own title */
+      subtitle?: string;
+      title: string;
+    };
     AdminTVOutput: {
       /**
        * @description common: H.264, which every client plays. hevc: the source's HEVC as it came. Ignore a value the client does not know
@@ -34440,14 +34486,59 @@ export interface components {
        */
       versions?: "any" | "skip_4k_only" | "has_4k";
     };
+    AdminTVScheduleRulePutBody: {
+      /**
+       * Format: date-time
+       * @description Omitted, the rule keeps its anchor; a channel's first rule is anchored at the time of the write
+       */
+      anchor_at?: string;
+      /** @description Which episodes of the series play; omitted, all */
+      episodes?: components["schemas"]["AdminTVScheduleEpisodes"];
+      /** @description Which of them play; omitted, all */
+      filter?: components["schemas"]["AdminTVScheduleFilter"];
+      /**
+       * @description aired is the earlier name of oldest_first and is stored as it
+       * @enum {string}
+       */
+      ordering:
+        | "shuffle"
+        | "shuffle_shows"
+        | "oldest_first"
+        | "newest_first"
+        | "added"
+        | "collection_order"
+        | "aired";
+      /**
+       * @description The program on air, as getAdminTVChannelOnAir names it, to end now. The new rule's first program starts in its place, and the playback of everyone watching it is ended as by terminateAdminPlaybackSession; they can open the channel again. Omitted, the program on air plays to its end and the new rule follows it. So does one other than the program named: a request sent again, or answered after that program ended, ends nothing else
+       * @example 1
+       */
+      replace_program_id?: string;
+      /** @description Take turns: a new order each round, the parts of one story together, and each series going on from its last episode aired. Its members are for shuffle_shows; send an empty object with shuffle. Omitted, the shuffle repeats one fixed order. Refused with any other ordering */
+      rotation?: components["schemas"]["AdminTVScheduleRotation"];
+      /**
+       * Format: int64
+       * @description Omitted, the rule keeps its seed; a channel's first rule gets a random one. A new seed reshuffles
+       */
+      seed?: number;
+      /** @description Deprecated: the earlier shape, still stored and played as it was. Refused together with sources, filter, episodes, versions or rotation */
+      selector?: components["schemas"]["AdminTVScheduleSelector"];
+      /** @description Where the titles come from; omitted, the whole catalog */
+      sources?: components["schemas"]["AdminTVScheduleSources"];
+      /**
+       * @description Which movies and episodes play by the versions they have in the libraries kept, judged for each movie and each episode. any, the default: all. skip_4k_only: leave out those that exist only in 4K. has_4k: only those with a version in 4K. It chooses what is scheduled, not the version a viewer gets
+       * @enum {string}
+       */
+      versions?: "any" | "skip_4k_only" | "has_4k";
+    };
     AdminTVScheduleRuleResult: {
       channel: components["schemas"]["AdminTVChannel"];
-      /** @description What the write found about the channel's timeline that is not an error; empty, never null. selector_matches_nothing: no file in the library matches the rule now, so the channel has nothing on air. schedule_not_built: the timeline was not rebuilt before the answer, because the rebuild failed, ran out of time, or the server was already rebuilding as many timelines as it does at once; a background run builds it once TV channels and the channel are turned on. selector_truncated: the rule matches more than 50,000 files, and the rest are left out. schedule_capped: the files are so short that the timeline stops 20,000 slots ahead, before the end of its 14-day window; later runs move it on */
+      /** @description What the write found about the channel's timeline that is not an error; empty, never null. selector_matches_nothing: no file in the library matches the rule now, so the channel has nothing on air. schedule_not_built: the timeline was not rebuilt before the answer, because the rebuild failed, ran out of time, or the server was already rebuilding as many timelines as it does at once; a background run builds it once TV channels and the channel are turned on. selector_truncated: the rule matches more than 50,000 files, and the rest are left out. schedule_capped: the files are so short that the timeline stops 20,000 slots ahead, before the end of its 14-day window; later runs move it on. on_air_kept: replace_program_id was sent and the program on air stays until it ends, because the rule matches nothing to follow it, the timeline was not rebuilt, another program is on by now, or another administrator wrote the rule meanwhile; nobody's playback was ended */
       warnings: (
         | "selector_matches_nothing"
         | "schedule_not_built"
         | "selector_truncated"
         | "schedule_capped"
+        | "on_air_kept"
       )[];
     };
     AdminTVScheduleSeasons: {
@@ -120195,6 +120286,115 @@ export interface operations {
       };
     };
   };
+  getAdminTVChannelOnAir: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description A channel id from the admin channel list */
+        channel_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVChannelOnAir"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   putAdminTVChannelOnScreenLogo: {
     parameters: {
       query?: never;
@@ -120513,7 +120713,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["AdminTVScheduleRuleBody"];
+        "application/json": components["schemas"]["AdminTVScheduleRulePutBody"];
       };
     };
     responses: {
@@ -170071,6 +170271,7 @@ export interface operations {
       /** @description OK */
       200: {
         headers: {
+          "X-Silo-User-State-Marker"?: string;
           [name: string]: unknown;
         };
         content: {

@@ -545,8 +545,19 @@ func (f *fakeAdminTV) PutAdminTVScheduleRule(_ context.Context, channelID string
 		rule.AnchorAt = *edit.AnchorAt
 	}
 	stored.Rule, stored.Revision = &rule, stored.Revision+1
-	f.writes = append(f.writes, "put rule "+channelID+" "+string(raw))
+	write := "put rule " + channelID + " " + string(raw)
+	if edit.ReplaceProgramID != "" {
+		write += fmt.Sprintf(" replacing %s by %d", edit.ReplaceProgramID, edit.ActorID)
+	}
+	f.writes = append(f.writes, write)
 	return *stored, f.warnings, nil
+}
+
+func (f *fakeAdminTV) AdminTVChannelOnAir(_ context.Context, channelID string) (tv.ChannelOnAir, error) {
+	if _, err := f.channel(channelID); err != nil {
+		return tv.ChannelOnAir{}, err
+	}
+	return tv.ChannelOnAir{Program: &tv.Program{ID: "prog-1", Title: "The Long Voyage", StartAt: fakeTVTime, EndAt: fakeTVTime.Add(time.Hour)}, Viewers: 3}, nil
 }
 
 func (f *fakeAdminTV) ListAdminTVCollections(_ context.Context, after *tv.CollectionPageKey, limit int, summary bool) ([]tv.AdminCollection, bool, error) {
@@ -747,8 +758,8 @@ func TestAdminTVRoutesRefuseNonAdministrators(t *testing.T) {
 	}
 	// An operation removed from the declaration table would otherwise
 	// also disappear from this check. Includes source group lookup.
-	if walked != 74 {
-		t.Errorf("walked %d admin TV operations, want 74", walked)
+	if walked != 75 {
+		t.Errorf("walked %d admin TV operations, want 75", walked)
 	}
 	if after, _ := json.Marshal(lineup.channels); string(after) != string(before) || len(lineup.writes) != 0 {
 		t.Errorf("a refused request reached the lineup: writes %q", lineup.writes)
@@ -983,6 +994,11 @@ func TestAdminTVScheduleRuleBody(t *testing.T) {
 	}
 	if want := `put rule ch-2 {"library_ids":[3,4],"series_id":"series-9"}`; !slices.Equal(lineup.writes, []string{want}) {
 		t.Fatalf("the service was given %q, want %q", lineup.writes, want)
+	}
+	lineup.writes = nil
+	put(`{"selector":{"series_id":"series-9"},"ordering":"aired","replace_program_id":"prog-1"}`)
+	if want := `put rule ch-2 {"series_id":"series-9"} replacing prog-1 by 2`; !slices.Equal(lineup.writes, []string{want}) {
+		t.Fatalf("replacing what is on, the service was given %q, want %q", lineup.writes, want)
 	}
 
 	for name, body := range map[string]string{
@@ -1625,6 +1641,8 @@ func adminTVFixtureCases() []fixtureCase {
 			"The server's lineup as an administrator edits it, read while TV channels are turned off: a channel with a schedule rule, one without, and one turned off."),
 		c("admin_tv_channel_read", "getAdminTVChannel", http.MethodGet, "/tv/channels/ch-1", "", actingRequestAdmin, http.StatusOK, "AdminTVChannel",
 			"One channel with its schedule rule; the ETag header and the etag member are the same validator."),
+		c("admin_tv_channel_on_air", "getAdminTVChannelOnAir", http.MethodGet, "/tv/channels/ch-1/on-air", "", actingRequestAdmin, http.StatusOK, "AdminTVChannelOnAir",
+			"What a scheduled channel has on now and how many are watching it, read before a rule is saved with replace_program_id."),
 		c("admin_tv_channel_created", "createAdminTVChannel", http.MethodPost, "/tv/channels", `{"name":"News","number":"9","tags":["live"]}`, actingRequestAdmin, http.StatusCreated, "AdminTVChannelWritten",
 			"A new scheduled channel: enabled, with no schedule rule and so nothing on air yet."),
 		c("admin_tv_channel_updated", "updateAdminTVChannel", http.MethodPatch, "/tv/channels/ch-1", `{"name":"Comedy Gold","number":null}`, star, http.StatusOK, "AdminTVChannelWritten",

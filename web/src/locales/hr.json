@@ -106589,7 +106589,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Ono što se trenutačno prikazuje reproducira se do kraja i nakon promjene."
+      "value": "Ono što se trenutačno prikazuje reproducira se do kraja, osim ako to ne zamijenite pri spremanju."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -107088,6 +107088,110 @@
       "value": "Novi kanal"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Pusti do kraja"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Trenutačno nitko ne gleda ovaj kanal."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "„"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ traje do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Pustite da završi prije početka novog rasporeda ili ga odmah zamijenite."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Zamijeni odmah"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Zamijeniti program koji se trenutačno prikazuje?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ako ga sada zamijenite, reprodukcija će se zaustaviti za "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " trenutačnog gledatelja. Kanal se može ponovno otvoriti."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ako ga sada zamijenite, reprodukcija će se zaustaviti za sva "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " trenutačna gledatelja. Kanal se može ponovno otvoriti."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ako ga sada zamijenite, reprodukcija će se zaustaviti za svih "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " trenutačnih gledatelja. Kanal se može ponovno otvoriti."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -107214,6 +107318,12 @@
       "value": "Odaberite izvore, filtrirajte ih pravilima i odaberite redoslijed reprodukcije. Pregled se odmah ažurira."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Medijateke iz kojih ovaj kanal reproducira sadržaj izbrisane su. Odaberite iz kojih medijateka kanal sada treba reproducirati sadržaj."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -107224,6 +107334,12 @@
     {
       "type": 0,
       "value": "Pravila"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Izbrisana je medijateka iz koje je ovaj kanal reproducirao sadržaj. Kanal nastavlja reproducirati sadržaj iz ostalih."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -108022,6 +108138,12 @@
     {
       "type": 0,
       "value": "Unesite valjano najmanje trajanje u vodiču."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Još nije moguće spremiti: odaberite medijateku."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -120990,6 +121112,12 @@
     {
       "type": 0,
       "value": "Prvi bi se zaustavio"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Program koji se trenutačno prikazuje nije zamijenjen. Reproducira se do kraja."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -178769,6 +178897,58 @@
     {
       "type": 0,
       "value": ": "
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostupna medijateka"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostupne medijateke"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostupnih medijateka"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Izbrisano ili skriveno"
     }
   ],
   "web.profiles.noLibraries": [

@@ -90859,7 +90859,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "รายการที่กำลังออกอากาศจะยังเล่นจนจบหลังมีการเปลี่ยนแปลง"
+      "value": "รายการที่กำลังออกอากาศจะเล่นจนจบ เว้นแต่คุณแทนที่รายการนั้นเมื่อบันทึก"
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -91334,6 +91334,78 @@
       "value": "ช่องใหม่"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "ให้เล่นจนจบ"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "ขณะนี้ไม่มีผู้ชมช่องนี้"
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” ออกอากาศจนถึง "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " ให้เล่นจนจบก่อนกำหนดการใหม่จะเริ่ม หรือแทนที่ทันที"
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "แทนที่ทันที"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "แทนที่รายการที่กำลังออกอากาศใช่ไหม"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "การแทนที่ทันทีจะหยุดการเล่นของผู้ชมปัจจุบัน "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " คน ผู้ชมเปิดช่องนี้อีกครั้งได้"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -91460,6 +91532,12 @@
       "value": "เลือกแหล่งที่มา กรองด้วยกฎ และเลือกลำดับการเล่น ตัวอย่างจะอัปเดตทันที"
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "มีการลบคลังที่ช่องนี้ใช้เล่นแล้ว โปรดเลือกคลังที่ช่องนี้จะใช้เล่นต่อจากนี้"
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -91470,6 +91548,12 @@
     {
       "type": 0,
       "value": "กฎ"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "มีการลบคลังหนึ่งที่ช่องนี้เคยใช้เล่นแล้ว ช่องนี้จะยังเล่นจากคลังอื่นต่อไป"
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -92088,6 +92172,12 @@
     {
       "type": 0,
       "value": "ป้อนระยะเวลาขั้นต่ำของผังรายการที่ถูกต้อง"
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "ยังบันทึกไม่ได้: เลือกคลัง"
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -102281,6 +102371,12 @@
     {
       "type": 0,
       "value": "จะหยุดก่อน"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "ไม่ได้แทนที่รายการที่กำลังออกอากาศ รายการนี้จะเล่นจนจบ"
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -151512,6 +151608,38 @@
     {
       "type": 0,
       "value": ": "
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "คลังที่ไม่พร้อมใช้งาน "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " คลัง"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "ลบแล้วหรือซ่อนไว้"
     }
   ],
   "web.profiles.noLibraries": [

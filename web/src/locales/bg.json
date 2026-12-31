@@ -98315,7 +98315,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Текущото предаване продължава до края си и след промяна."
+      "value": "Текущото предаване продължава до края си, освен ако не го замените при запазване."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -98802,6 +98802,94 @@
       "value": "Нов канал"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Изчакване до края"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "В момента никой не гледа този канал."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "Предаването „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ се излъчва до "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Оставете го да завърши, преди да започне новият график, или го заменете сега."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Замяна сега"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Да се замени ли предаването, което се излъчва сега?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ако го замените сега, възпроизвеждането ще спре за "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " текущ зрител. Зрителят може да отвори канала отново."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ако го замените сега, възпроизвеждането ще спре за всички "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " текущи зрители. Те могат да отворят канала отново."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -98928,6 +99016,12 @@
       "value": "Изберете източници, филтрирайте с правила и изберете ред на възпроизвеждане. Прегледът се обновява веднага."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Библиотеките, от които се излъчва този канал, са изтрити. Изберете от кои библиотеки да се излъчва отсега нататък."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -98938,6 +99032,12 @@
     {
       "type": 0,
       "value": "Правила"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Библиотека, от която се излъчваше този канал, е изтрита. Каналът продължава да се излъчва от останалите."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -99636,6 +99736,12 @@
     {
       "type": 0,
       "value": "Въведете валидна минимална продължителност в програмата."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Все още не може да се запази: изберете библиотека."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -111106,6 +111212,12 @@
     {
       "type": 0,
       "value": "Ще спре първи"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Предаването, което се излъчва сега, не е заменено. То продължава до края си."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -164614,6 +164726,46 @@
     {
       "type": 0,
       "value": ": "
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " недостъпна библиотека"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " недостъпни библиотеки"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Изтрити или скрити"
     }
   ],
   "web.profiles.noLibraries": [

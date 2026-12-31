@@ -62,6 +62,16 @@ row is drawn again. A client that shows a capped row reporting `has_more` and
 wants the rest of it in place reads the row again at its own limit
 (`getHomeSectionItems` without `item_limit`) and keeps the cards it already shows.
 
+For a signed-in viewer, `GET /api/v2/home/layout` with `include_items > 0` may return an
+optional `X-Silo-User-State-Marker` header. The server records this opaque value before
+reading Home. It is tied to the server process, account, profile, and viewer access. Compare
+it for equality only. When the profile's first `user_state` `subscribed` frame returns the
+same nonempty `user_state_marker`, that process saw no `user_state` event for the profile,
+no `catalog` event, and no change to the viewer's access (libraries, maturity limits)
+between the two reads. Clients, including Web, can then keep their fresh opening layout and
+row requests. This additive hint needs no new credentials or parameters. Keep ordinary Home
+catch-up when either value is missing or differs.
+
 ## Rows of collections
 
 A row of collections (`section_type: collection_posters`, recipe `collection_posters`, preset

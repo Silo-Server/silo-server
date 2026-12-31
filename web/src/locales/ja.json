@@ -89683,7 +89683,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "変更後も、現在放送中の番組は最後まで再生されます。"
+      "value": "保存時に置き換えない限り、現在放送中の番組は最後まで再生されます。"
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -90146,6 +90146,78 @@
       "value": "新しいチャンネル"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "最後まで再生"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "現在このチャンネルを視聴している人はいません。"
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "」は"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "まで放送されます。新しいスケジュールの開始前に最後まで再生するか、今すぐ置き換えてください。"
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "今すぐ置き換え"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "現在放送中の番組を置き換えますか？"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "今すぐ置き換えると、現在の視聴者"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "人の再生が停止します。視聴者はチャンネルをもう一度開くことができます。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -90272,6 +90344,12 @@
       "value": "ソースを選び、ルールで絞り込み、再生順を選択します。プレビューはリアルタイムで更新されます。"
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "このチャンネルの再生元のライブラリは削除されました。今後の再生元にするライブラリを選択してください。"
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -90282,6 +90360,12 @@
     {
       "type": 0,
       "value": "ルール"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "このチャンネルの再生元のライブラリが削除されました。残りのライブラリから引き続き再生されます。"
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -90888,6 +90972,12 @@
     {
       "type": 0,
       "value": "有効な番組表の最短時間を入力してください。"
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "まだ保存できません：ライブラリを選択してください。"
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -100799,6 +100889,12 @@
     {
       "type": 0,
       "value": "最初に停止"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "現在放送中の番組は置き換えられませんでした。最後まで再生されます。"
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -149238,6 +149334,38 @@
     {
       "type": 0,
       "value": "："
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "利用できないライブラリ"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "件"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "削除済みまたは非表示"
     }
   ],
   "web.profiles.noLibraries": [
