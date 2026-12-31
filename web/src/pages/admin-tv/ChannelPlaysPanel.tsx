@@ -80,7 +80,7 @@ export function ChannelPlaysPanel({
   channel: PreviewChannel;
   /** The libraries that hold video, and any the rule already names. */
   libraries: Array<{ id: number; name: string; type: string }>;
-  /** Libraries the rule names that were deleted. The picker cannot show them. */
+  /** Libraries the rule names that were deleted. The picker counts them but has no names for them. */
   goneLibraries: readonly number[];
   /** They are all it names: it plays nothing until another is chosen. */
   allLibrariesGone: boolean;
