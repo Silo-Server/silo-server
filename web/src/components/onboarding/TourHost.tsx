@@ -469,8 +469,8 @@ function SettingControl({
   const [choosingLanguage, setChoosingLanguage] = useState(false);
   // Always on asks when this couldn't be read; the note needs to know.
   const subtitleLanguage = saved?.[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE];
-  // A re-read can bring a language that was cleared since, so Always on waits
-  // for it. The current choice stays enabled, which keeps focus on it.
+  // The cached language can have been cleared since, so Always on waits for the
+  // re-read. The current choice stays enabled, which keeps focus on it.
   const waits = (option: string) =>
     stored.isLoading ||
     (setsSubtitleMode && stored.isFetching && option === "always" && option !== value);
