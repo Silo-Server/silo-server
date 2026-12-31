@@ -396,6 +396,9 @@ type PlaybackHandler struct {
 	// starts; nil starts from the oldest pause.
 	pausedTimeoutCursorMu sync.Mutex
 	pausedTimeoutCursor   *pausedTimeoutCursor
+	// leftBehindCursor is the session id the left-behind sweep's next page
+	// starts after; "" starts over. Only the sweep uses it.
+	leftBehindCursor string
 }
 
 type PlaybackWatchScrobbler interface {

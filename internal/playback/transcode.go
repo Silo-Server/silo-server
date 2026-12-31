@@ -1889,7 +1889,12 @@ func appendToneMapSegmentBoundaryArgs(args []string, opts TranscodeOpts, expr st
 	args = append(args, "-sc_threshold", "0", "-force_key_frames", expr)
 	if opts.HWAccel == transcodeHWQSV || opts.HWAccel == transcodeHWVAAPI ||
 		opts.HWAccel == transcodeHWNVENC || opts.HWAccel == transcodeHWVideoToolbox {
-		gopSize := strconv.Itoa(segmentGOPFrames(opts))
+		gop := segmentGOPFrames(opts)
+		if toneMapVTSpeedTier(opts) {
+			// The speed tier turns B-frames on; see appendSegmentBoundaryArgs.
+			gop += 12
+		}
+		gopSize := strconv.Itoa(gop)
 		args = append(args, "-g", gopSize, "-keyint_min", gopSize)
 	}
 	// As in appendSegmentBoundaryArgs, promote forced keyframes to IDRs on QSV
@@ -2207,7 +2212,21 @@ func appendToneMapCappedVBRArgs(args []string, capKbps int) []string {
 		"-bufsize", fmt.Sprintf("%dk", capKbps*2))
 }
 
+// toneMapVTSpeedTier reports whether a tone-mapped VideoToolbox stream encodes
+// with the SDR speed tier's rate control. Like every tone-map recipe it ignores
+// the transcode preset, which covers SDR sources only.
+func toneMapVTSpeedTier(opts TranscodeOpts) bool {
+	return opts.HWAccel == transcodeHWVideoToolbox && !opts.preparedFileEncode && vtVBRActive(opts)
+}
+
+// appendToneMapVideoToolboxRateControl uses the speed tier for streams, because
+// -maxrate with -bufsize alone holds VideoToolbox to about three quarters of
+// the bitrate asked for. Prepared files, and an FFmpeg without -vbr, keep them.
 func appendToneMapVideoToolboxRateControl(args []string, opts TranscodeOpts) []string {
+	if toneMapVTSpeedTier(opts) {
+		opts.TranscodePreset = TranscodePresetSpeed
+		return appendVideoToolboxRateControl(args, opts)
+	}
 	bitrateKbps := videoToolboxTargetBitrateKbps(opts)
 	return append(args,
 		"-b:v", fmt.Sprintf("%dk", bitrateKbps),
@@ -2815,6 +2834,13 @@ func appendVideoToolboxRateControl(args []string, opts TranscodeOpts) []string {
 			"-maxrate", fmt.Sprintf("%dk", bitrateKbps),
 			"-bufsize", fmt.Sprintf("%dk", bitrateKbps*2),
 		)
+	}
+	if effectiveTargetVideoCodec(opts) == transcodeCodecHEVC {
+		// With B-frames, hevc_videotoolbox lets the pictures shown just before a
+		// keyframe depend on it. A segment then opens with pictures that belong
+		// to the one before, its fMP4 keyframe takes their timestamp, and
+		// AVPlayer drops a frame at every segment boundary.
+		args = append(args, "-flags", "+cgop")
 	}
 	preset := NormalizeTranscodePreset(opts.TranscodePreset)
 	if vtVBRActive(opts) {
