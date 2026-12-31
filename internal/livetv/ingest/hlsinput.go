@@ -654,10 +654,21 @@ func stopsHLSRequests(err error) bool {
 	return wait > 0
 }
 
+// startSegments is how far from the live edge reading starts: liveStartSegments,
+// or more where the sound comes in longer segments of its own. The picture waits
+// for each of those, and what it has in hand has to last meanwhile.
+func (in *hlsInput) startSegments(m *hlsMedia) int64 {
+	if in.sound == nil {
+		return liveStartSegments
+	}
+	lasts := (liveStartSegments*in.sound.target() + m.target - 1) / m.target
+	return min(max(int64(lasts), liveStartSegments), maxBehindSegments-1)
+}
+
 // pending is the segments of a window to pass on, in order, from in.next,
 // after placing in.next in the window:
 //
-//   - at the start, liveStartSegments from the live edge;
+//   - at the start, startSegments from the live edge;
 //   - when the window has left in.next behind (segments lost), or is more
 //     than maxBehindSegments ahead of it, at the same place: near the edge
 //     rather than replaying the window;
@@ -679,7 +690,7 @@ func (in *hlsInput) pending(m *hlsMedia) []hlsSegment {
 		}
 	}()
 	kept := m.segments[0].seq
-	edge := max(kept, m.last()+1-liveStartSegments)
+	edge := max(kept, m.last()+1-in.startSegments(m))
 	renumbered := false
 	switch {
 	case !in.started:

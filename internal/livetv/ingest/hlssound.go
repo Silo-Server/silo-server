@@ -370,6 +370,9 @@ func (s *hlsSound) listed(ctx context.Context, in *hlsInput, seg hlsSegment, unt
 			}
 		}
 		due := s.loaded.Add(again)
+		if due.After(until) && in.now().Before(until) && until.Sub(s.loaded) >= minReloadGap {
+			due = until // once more, before it is given up
+		}
 		if due.After(until) {
 			// Its numbers may have begun again.
 			s.lose()

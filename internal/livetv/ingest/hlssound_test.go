@@ -360,6 +360,21 @@ func TestHLSDoesNotRepeatSound(t *testing.T) {
 	}
 }
 
+// Reading starts as far back as sound in longer segments needs, or its pictures
+// run out while they wait for it.
+func TestHLSStartsAsFarBackAsItsSound(t *testing.T) {
+	m := &hlsMedia{target: 4 * time.Second, first: 20, count: 8}
+	for n := range m.count {
+		m.segments = append(m.segments, hlsSegment{seq: m.first + n, duration: m.target})
+	}
+	for sound, want := range map[time.Duration]int64{2 * time.Second: 25, 4 * time.Second: 25, 6 * time.Second: 23, 30 * time.Second: 20} {
+		in := &hlsInput{sound: &hlsSound{media: &hlsMedia{target: sound}}, recent: newRecentSet(1), seen: newRecentSet(1)}
+		if got := in.pending(m); got[0].seq != want {
+			t.Errorf("sound of %v: starts at %d, want %d", sound, got[0].seq, want)
+		}
+	}
+}
+
 // A channel does not begin without its sound when that begins with a gap, or
 // with an encrypted segment that has nothing in it.
 func TestHLSWaitsForTheFirstSound(t *testing.T) {
