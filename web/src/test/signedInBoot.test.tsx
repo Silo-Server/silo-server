@@ -19,6 +19,7 @@ import { profileFromV2 } from "@/hooks/queries/profiles";
 import { useHomeLayout } from "@/hooks/queries/sections";
 import { useAuth } from "@/hooks/useAuth";
 import { queryClient } from "@/lib/query-client";
+import { markCriticalContentLoaded } from "@/lib/startupPriority";
 import { storage } from "@/utils/storage";
 import {
   advanceClock,
@@ -62,12 +63,17 @@ function HomeLayoutProbe() {
     homeAuth = auth;
   }, [auth]);
   const { data } = useHomeLayout();
+  // This stand-in has no rows. Release background reads as Home would
+  // once the first cards are ready, so the budget still counts them.
+  useEffect(() => {
+    if (data) markCriticalContentLoaded();
+  }, [data]);
   return <div data-testid="home">{data ? `${data.sections.length} sections` : "loading"}</div>;
 }
 
 vi.mock("@/pages/Home", () => ({ default: HomeLayoutProbe }));
 vi.mock("@/lib/routeChunkPrefetch", () => ({
-  prefetchRouteChunks: () => () => {},
+  prefetchRoutes: () => () => {},
   scheduleWhenIdle: () => () => {},
 }));
 vi.mock("@/player/hooks/useCodecDetection", async () => {

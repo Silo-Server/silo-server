@@ -10,13 +10,16 @@ connection has used, a third the statements prepared on it. Every connection
 builds both for itself, so a request on a new connection is slower than one on a
 warm connection.
 
-The spare connections of a burst close one to two minutes after it, also while
-other requests keep coming. That needs a health check no more often than the
-idle limit: pgxpool hands out the most recently used connection first, but each
-check puts the idle ones back in reverse, so a spare one is used next and its
-idle time starts over. An operator who sets `pool_max_conn_idle_time` in
-`DATABASE_URL` should set `pool_health_check_period` to at least the same.
-Bursts more than two minutes apart open their connections again each time.
+The spare connections of a burst close 30 to 60 seconds after it while other
+requests keep coming, and `procmem` resets open pools when the server settles
+into a quiet window after a scan or image-cache burst so trigger- and
+catalog-cached backend memory is returned promptly. That idle close still needs
+a health check no more often than the idle limit: pgxpool hands out the most
+recently used connection first, but each check puts the idle ones back in
+reverse, so a spare one is used next and its idle time starts over. An operator
+who sets `pool_max_conn_idle_time` in `DATABASE_URL` should set
+`pool_health_check_period` to at least the same. Bursts more than a minute apart
+open their connections again each time.
 
 A narrower pool saves memory while a server is busy. It is slower during a
 library scan and whenever the disk stalls, because a request that writes holds

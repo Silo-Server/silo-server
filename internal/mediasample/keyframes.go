@@ -186,6 +186,8 @@ type listPlan struct {
 	inputStart float64
 	entries    []listEntry
 	entry      []int
+	// byKeyframe reports that every entry starts at a keyframe.
+	byKeyframe bool
 }
 
 // samplePlan starts every sample's entry at its own time.
@@ -202,7 +204,7 @@ func samplePlan(seconds []float64, inputStart float64) listPlan {
 // previous sample's. A sample before the first keyframe starts at its own
 // time.
 func keyframePlan(seconds []float64, inputStart float64, keyframes []float64) listPlan {
-	plan := listPlan{inputStart: inputStart, entry: make([]int, len(seconds))}
+	plan := listPlan{inputStart: inputStart, entry: make([]int, len(seconds)), byKeyframe: true}
 	previous := -1
 	for i, at := range seconds {
 		inpoint := math.Max(0, at+inputStart)
@@ -215,6 +217,8 @@ func keyframePlan(seconds []float64, inputStart float64, keyframes []float64) li
 		}
 		if k >= 0 {
 			inpoint = math.Max(0, ceilMicroseconds(keyframes[k]))
+		} else {
+			plan.byKeyframe = false
 		}
 		previous = k
 		plan.entry[i] = len(plan.entries)
