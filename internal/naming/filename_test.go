@@ -469,6 +469,20 @@ func TestResolvePathContext(t *testing.T) {
 			wantMovieFolderEvidence: false,
 		},
 		{
+			// A picture size is not an episode label.
+			name:                    "number in a disc folder with a picture size stays without a season",
+			path:                    "/tv/Show/S02/Disc 1 [1920x1080]/E01.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/Show",
+			wantTitle:               "Show",
+			wantEpisode:             1,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
 			// A trailer beside the episode must stay an extra.
 			name:                    "trailer in an episode's own folder stays without a season",
 			path:                    "/tv/Show/S02/Show.E05.720p/Show.E05-trailer.mkv",

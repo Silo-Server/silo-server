@@ -193,14 +193,16 @@ func parseEpisodeToken(name string, directories []string, rootRelative, allowNum
 func episodeFolderToken(name string, directories []string, rootRelative, allowNumericSeason bool) (episodeToken, bool) {
 	last := len(directories) - 1
 	folder := directories[last]
-	if !episodeOnlyRe.MatchString(folder) && !labeledEpisodeRe.MatchString(folder) && !xEpisodeRe.MatchString(folder) {
-		return episodeToken{}, false
-	}
 	if _, extra := ParseExtraSuffix(name + ".mkv"); extra {
 		return episodeToken{}, false
 	}
 	token, ok := parseFileEpisodeToken(folder, nil, false, false, true)
 	if !ok || token.episode == 0 {
+		return episodeToken{}, false
+	}
+	// Only the number that was read counts: Disc 1 [1920x1080] has no label.
+	number := folder[token.start:token.end]
+	if !episodeOnlyRe.MatchString(number) && !labeledEpisodeRe.MatchString(number) && !xEpisodeRe.MatchString(number) {
 		return episodeToken{}, false
 	}
 	if !token.seasonKnown {
