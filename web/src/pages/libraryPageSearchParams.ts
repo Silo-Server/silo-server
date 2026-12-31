@@ -29,6 +29,34 @@ export function audiobookBrowseAxisFromBrowseType(
     : "books";
 }
 
+const AXIS_FILTER_FIELD: Record<Exclude<AudiobookBrowseAxis, "books">, string> = {
+  series: "series",
+  authors: "author",
+  narrators: "narrator",
+};
+
+/**
+ * The Books grid filtered to one series, author or narrator. The name
+ * round-trips through the matching filter field, which the backend matches
+ * case-insensitively. A series opens in its own order. An author or narrator
+ * keeps the chosen sort, but not the series order a series left behind.
+ */
+export function audiobookGroupQuery(
+  current: QueryDefinition,
+  axis: Exclude<AudiobookBrowseAxis, "books">,
+  name: string,
+): QueryDefinition {
+  let sort = current.sort;
+  if (axis === "series") sort = { field: "series", order: "asc" };
+  else if (sort.field === "series") sort = { field: "title", order: "asc" };
+  return {
+    ...current,
+    library_ids: [],
+    groups: [{ match: "all", rules: [{ field: AXIS_FILTER_FIELD[axis], op: "is", value: name }] }],
+    sort,
+  };
+}
+
 export interface LibraryPageState {
   activeTab: LibraryPageTab;
   browseType: LibraryBrowseType;

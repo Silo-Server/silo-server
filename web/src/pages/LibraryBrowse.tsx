@@ -39,6 +39,7 @@ import {
   isAudiobookLibraryType,
   isEbookLibraryType,
   isMangaLibraryType,
+  audiobookGroupQuery,
   type AudiobookBrowseAxis,
   type LibraryBrowseType,
 } from "./libraryPageSearchParams";
@@ -63,12 +64,6 @@ const AXIS_LABELS: Record<AudiobookBrowseAxis, MessageKey> = {
 };
 
 const AXIS_GROUP_BY: Record<Exclude<AudiobookBrowseAxis, "books">, AudiobookGroupBy> = {
-  series: "series",
-  authors: "author",
-  narrators: "narrator",
-};
-
-const AXIS_FILTER_FIELD: Record<Exclude<AudiobookBrowseAxis, "books">, string> = {
   series: "series",
   authors: "author",
   narrators: "narrator",
@@ -387,19 +382,7 @@ export default function LibraryBrowse({
           libraryId={libraryId}
           groupBy={AXIS_GROUP_BY[groupedAxis]}
           onSelectGroup={(name) =>
-            // Drop into the Books grid filtered to the selected group. The
-            // group name round-trips through the matching filter field, which
-            // the backend matches case-insensitively.
-            onBrowseTypeChange("books", {
-              ...queryDefinition,
-              library_ids: [],
-              groups: [
-                {
-                  match: "all",
-                  rules: [{ field: AXIS_FILTER_FIELD[groupedAxis], op: "is", value: name }],
-                },
-              ],
-            })
+            onBrowseTypeChange("books", audiobookGroupQuery(queryDefinition, groupedAxis, name))
           }
         />
         <ScrollToTopButton />
