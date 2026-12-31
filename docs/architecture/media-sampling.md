@@ -349,6 +349,8 @@ handing HDR frames to software tone mapping (`hwdownload,format=p010le`).
   Scaled to 320x180 first, four scenes of Dolby's sample measured 46 to 53 dB
   luma PSNR against a full-size conversion with the RPU, and 32 to 46 dB without
   it. A node that predates the field ignores it and converts the base layer.
+  When a chapter image fails on the GPU and software tone mapping is off,
+  `chapterthumbs.ExtractFrame` tries the GPU once more on the base layer.
 - A hardware attempt with an empty `Source` treats the input as `SourcePQ`.
   An older core talking to a newer transcode node during a rolling upgrade
   sends no `Source`, and the current core sends none for an HDR file whose

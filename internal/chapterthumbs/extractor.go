@@ -104,6 +104,12 @@ func ExtractFrame(ctx context.Context, opts FrameExtractOptions) ([]byte, string
 		runner.Exec = execRunFunc(opts.RunFunc)
 	}
 	result, err := runner.Run(ctx, req)
+	if err != nil && ctx.Err() == nil && opts.ToneMap && opts.Profile81RPU && plan.gpuFailed(err) {
+		// Some GPUs convert HDR10 but not the RPU. The base layer still gives
+		// an image where no software attempt could.
+		req.Images.ToneMap.Profile81RPU = false
+		result, err = runner.Run(ctx, req)
+	}
 	if err != nil {
 		reason, err := plan.failure(err)
 		return nil, reason, err
@@ -179,6 +185,14 @@ func (p extractPlan) fallback(attempt mediasample.Attempt, failure mediasample.A
 		return false
 	}
 	return p.reason(attempt, failure, true) != reasonDecodeInvalidData
+}
+
+// gpuFailed reports whether ffmpeg failed on the plan's only attempt, on a GPU,
+// in a way that another filter graph could avoid.
+func (p extractPlan) gpuFailed(err error) bool {
+	var runErr *mediasample.Error
+	return errors.As(err, &runErr) && len(p.attempts) == 1 && len(runErr.Attempts) == 1 && p.attempts[0].Hardware &&
+		runErr.Reason == mediasample.ReasonExit && p.fallback(p.attempts[0], runErr.Attempts[0])
 }
 
 // failure turns a failed run into the persisted reason and error. The reason
