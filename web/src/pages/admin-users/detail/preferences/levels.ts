@@ -405,7 +405,10 @@ export function replacedShort(replaced: ReplacedValue): string {
     : t("web.admin.users.detail.preferences.short.appDefaultValue", { value });
 }
 
-/** Whether [key] is the fallback subtitle language where nothing would use it. */
+/**
+ * Whether [key] is the fallback subtitle language where nothing would use it.
+ * A level that may inherit a language from another one keeps its fallback usable.
+ */
 export function isUnusedFallback(
   key: string,
   level: PreferenceLevel,
@@ -414,10 +417,10 @@ export function isUnusedFallback(
 ): boolean {
   if (key !== SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE) return false;
   const preferred = SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE;
-  const applied =
-    level.entries.find((entry) => entry.key === preferred)?.value ??
-    replacedValue(level, preferred, profileEntries, profileAllEntries).raw;
-  return applied === "";
+  const storedHere = level.entries.find((entry) => entry.key === preferred);
+  if (storedHere) return storedHere.value === "";
+  const inherited = replacedValue(level, preferred, profileEntries, profileAllEntries);
+  return inherited.raw === "" && !inherited.orVaries;
 }
 
 export interface AddableSetting {

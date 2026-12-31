@@ -10,25 +10,50 @@ function entry(scope: AdminUserSettingEntry["scope"], value: string): AdminUserS
   return { key: SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE, scope, profile_id: "p1", value };
 }
 
+const device = {
+  id: "device.p1.d1",
+  kind: "device",
+  identity: { scope: "profile_device", profileId: "p1", deviceId: "d1" },
+} as const;
+const series = {
+  id: "series.p1.s1",
+  kind: "series",
+  identity: { scope: "profile_series", profileId: "p1", seriesId: "s1" },
+} as const;
+
 it.each([
-  { name: "no language", profile: [], here: [], isUnused: true },
-  { name: "the profile's language", profile: [entry("profile", "nl")], here: [], isUnused: false },
+  { name: "no language", at: device, profile: [], other: [], isUnused: true },
+  {
+    name: "the profile's language",
+    at: device,
+    profile: [entry("profile", "nl")],
+    other: [],
+    isUnused: false,
+  },
   {
     name: "None on the device",
+    at: device,
     profile: [entry("profile", "nl")],
     here: [entry("profile_device", "")],
+    other: [],
     isUnused: true,
   },
-])("knows when a device has no language to fall back from: $name", (tc) => {
+  {
+    name: "a series whose library may set one",
+    at: series,
+    profile: [],
+    other: [entry("profile_library", "nl")],
+    isUnused: false,
+  },
+])("knows whether a level has a language to fall back from: $name", (tc) => {
+  const here = tc.here ?? [];
   const level: PreferenceLevel = {
-    id: "device.p1.d1",
-    kind: "device",
-    identity: { scope: "profile_device", profileId: "p1", deviceId: "d1" },
+    ...tc.at,
     profileId: "p1",
     profileName: "Main",
-    name: "TV",
-    entries: tc.here,
+    name: "Level",
+    entries: here,
   };
-  const all = [...tc.profile, ...tc.here];
+  const all = [...tc.profile, ...here, ...tc.other];
   expect(isUnusedFallback(FALLBACK, level, tc.profile, all)).toBe(tc.isUnused);
 });

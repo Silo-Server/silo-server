@@ -136,6 +136,13 @@ it("keeps showing a fallback that the reset left stored", async () => {
 // doesn't say whether a fallback would be used.
 it.each([
   { name: "inherits one", language: "nl", source: "profile", isUsable: true },
+  {
+    name: "inherits one, but the profile's own settings can't be read",
+    language: "nl",
+    source: "profile",
+    isProfileUnreadable: true,
+    isUsable: true,
+  },
   { name: "has none anywhere", language: null, source: "default", isUsable: false },
   { name: "turns it off", language: null, source: "profile_library", isUsable: false },
 ])("enables the fallback only where a subtitle language applies: $name", async (tc) => {
@@ -146,6 +153,7 @@ it.each([
       }
       if (operation !== "GET /api/v2/settings/values/effective") return Promise.resolve(undefined);
       const forLibrary = !!options?.query?.library_ids?.length;
+      if (!forLibrary && tc.isProfileUnreadable) return Promise.reject(new TypeError("network"));
       const language = {
         key: SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE,
         value: forLibrary || tc.source !== "profile_library" ? tc.language : "nl",

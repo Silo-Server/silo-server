@@ -313,10 +313,16 @@ function LibraryCard({
   const fallbackDefinition = SETTING_DEFINITIONS[SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE];
   const fallbackSupported =
     effective?.[SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE] !== undefined;
-  // Without a subtitle language, nothing uses the fallback.
+  // Without a subtitle language, nothing uses the fallback. The library's own
+  // answer names the one it inherits, except while its override is being cleared.
+  const resolvedLanguage = effective?.[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE];
+  const inheritedLanguage =
+    resolvedLanguage && resolvedLanguage.source !== "profile_library"
+      ? resolvedLanguage.value
+      : profileDefaults.subtitleLanguage;
   const hasSubtitleLanguage =
     editorState.subtitleLanguage === INHERIT_VALUE
-      ? !!profileDefaults.subtitleLanguage
+      ? !!inheritedLanguage
       : editorState.subtitleLanguage !== NONE_VALUE;
   const fallbackLanguageOptions = namedLanguageOptionsFor(
     SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE,
