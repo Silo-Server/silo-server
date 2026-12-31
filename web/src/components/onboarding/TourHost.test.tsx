@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -64,8 +64,7 @@ beforeEach(() => {
   });
 });
 
-function renderTour() {
-  const { wrapper: Wrapper } = createHarness();
+function renderTour({ wrapper: Wrapper } = createHarness()) {
   render(
     <Wrapper>
       <MemoryRouter>
@@ -170,6 +169,26 @@ it("shows what the server kept when a save lands but its answer is lost", async 
 it("asks when the stored language can't be read", async () => {
   stored = null;
   const user = renderTour();
+  await pickAlwaysOn(user);
+  expect(
+    await screen.findByRole("dialog", { name: "Choose a subtitle language" }),
+  ).toBeInTheDocument();
+  expect(writes()).toEqual([]);
+});
+
+// A replayed tour can start from a language that was cleared in Settings since.
+it("holds Always on until an outdated answer has been read again", async () => {
+  stored = { [SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]: "nl" };
+  const harness = createHarness();
+  renderTour(harness);
+  const always = () => screen.findByRole("button", { name: "Always on" });
+  await waitFor(async () => expect(await always()).toBeEnabled());
+  cleanup();
+
+  stored = {};
+  await harness.queryClient.invalidateQueries();
+  const user = renderTour(harness);
+  expect(await always()).toBeDisabled();
   await pickAlwaysOn(user);
   expect(
     await screen.findByRole("dialog", { name: "Choose a subtitle language" }),
