@@ -282,10 +282,8 @@ func TestReportsUnderAnUnstreamedNegotiationReachTheStreamingPlay(t *testing.T) 
 
 	t.Run("a session that no longer exists", func(t *testing.T) {
 		handler, _, report := newHandler(t, device, device, 0)
-		// The route lookup picks either session, in map order.
-		for range 20 {
-			report("replaced", "/Progress")
-		}
+		handler.playbackStore = unstreamedRouteStore{handler.playbackStore}
+		report("replaced", "/Progress")
 		if play, _ := handler.playbackStore.Get("play-1"); play.ClientPlaySessionID != "" {
 			t.Fatalf("alias = %q, want none", play.ClientPlaySessionID)
 		}
@@ -299,6 +297,15 @@ func TestReportsUnderAnUnstreamedNegotiationReachTheStreamingPlay(t *testing.T) 
 			t.Fatalf("alias = %q, progress updates = %+v, want play-3 and none", play.ClientPlaySessionID, mgr.progressUpdates)
 		}
 	})
+}
+
+// unstreamedRouteStore finds play-2 by route. The real lookup picks any session
+// for the item.
+type unstreamedRouteStore struct{ CompatPlaybackStore }
+
+func (s unstreamedRouteStore) FindByRoute(_, _ string) (*PlaybackSession, *PlaybackMediaSource, bool) {
+	play, ok := s.Get("play-2")
+	return play, nil, ok
 }
 
 // racingAliasStore links play-1 to play-3 right after a report has read it.
