@@ -2982,7 +2982,7 @@
   "settings.subtitles.chooseLanguageNote": [
     {
       "type": 0,
-      "value": "Izvēlieties vēlamo subtitru valodu. Ja tā nav izvēlēta, subtitri netiek rādīti."
+      "value": "Izvēlieties vēlamo subtitru valodu. Ja tā nav izvēlēta, var tikt rādīti tikai piespiedu subtitri."
     }
   ],
   "settings.subtitles.chooseLanguageTitle": [

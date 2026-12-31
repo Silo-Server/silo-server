@@ -2886,7 +2886,7 @@
   "settings.subtitles.chooseLanguageNote": [
     {
       "type": 0,
-      "value": "優先する字幕の言語を選択してください。選択しない場合、字幕は表示されません。"
+      "value": "優先する字幕の言語を選択してください。選択しない場合、表示されるのは強制字幕のみです。"
     }
   ],
   "settings.subtitles.chooseLanguageTitle": [

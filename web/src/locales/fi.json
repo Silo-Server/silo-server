@@ -2922,7 +2922,7 @@
   "settings.subtitles.chooseLanguageNote": [
     {
       "type": 0,
-      "value": "Valitse ensisijainen tekstityskieli. Ilman sitä tekstityksiä ei näytetä."
+      "value": "Valitse ensisijainen tekstityskieli. Ilman sitä vain pakotetut tekstitykset voivat näkyä."
     }
   ],
   "settings.subtitles.chooseLanguageTitle": [

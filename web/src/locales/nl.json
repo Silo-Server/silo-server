@@ -2930,7 +2930,7 @@
   "settings.subtitles.chooseLanguageNote": [
     {
       "type": 0,
-      "value": "Kies een voorkeurstaal voor ondertitels. Zonder voorkeurstaal worden er geen ondertitels getoond."
+      "value": "Kies een voorkeurstaal voor ondertitels. Zonder voorkeurstaal kunnen alleen geforceerde ondertitels verschijnen."
     }
   ],
   "settings.subtitles.chooseLanguageTitle": [

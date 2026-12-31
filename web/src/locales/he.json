@@ -2954,7 +2954,7 @@
   "settings.subtitles.chooseLanguageNote": [
     {
       "type": 0,
-      "value": "יש לבחור שפת כתוביות מועדפת. בלי שפה מועדפת, לא מוצגות כתוביות."
+      "value": "יש לבחור שפת כתוביות מועדפת. בלי שפה כזו, רק כתוביות מאולצות יכולות להופיע."
     }
   ],
   "settings.subtitles.chooseLanguageTitle": [

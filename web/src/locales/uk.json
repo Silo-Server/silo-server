@@ -3046,7 +3046,7 @@
   "settings.subtitles.chooseLanguageNote": [
     {
       "type": 0,
-      "value": "Виберіть бажану мову субтитрів. Якщо її не вибрано, субтитри не відображатимуться."
+      "value": "Виберіть бажану мову субтитрів. Без неї можуть з’являтися лише примусові субтитри."
     }
   ],
   "settings.subtitles.chooseLanguageTitle": [

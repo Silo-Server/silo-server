@@ -2922,7 +2922,7 @@
   "settings.subtitles.chooseLanguageNote": [
     {
       "type": 0,
-      "value": "Välj ett önskat undertextspråk. Utan ett sådant visas inga undertexter."
+      "value": "Välj ett önskat undertextspråk. Utan det kan bara tvingade undertexter visas."
     }
   ],
   "settings.subtitles.chooseLanguageTitle": [

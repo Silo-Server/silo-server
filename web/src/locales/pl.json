@@ -3010,7 +3010,7 @@
   "settings.subtitles.chooseLanguageNote": [
     {
       "type": 0,
-      "value": "Wybierz preferowany język napisów. Bez niego napisy nie będą wyświetlane."
+      "value": "Wybierz preferowany język napisów. Bez niego mogą się wyświetlać tylko napisy wymuszone."
     }
   ],
   "settings.subtitles.chooseLanguageTitle": [

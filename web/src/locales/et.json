@@ -2922,7 +2922,7 @@
   "settings.subtitles.chooseLanguageNote": [
     {
       "type": 0,
-      "value": "Valige eelistatud subtiitrite keel. Kui keelt pole valitud, subtiitreid ei kuvata."
+      "value": "Valige eelistatud subtiitrite keel. Kui keelt pole valitud, saab kuvada ainult sunnitud subtiitreid."
     }
   ],
   "settings.subtitles.chooseLanguageTitle": [

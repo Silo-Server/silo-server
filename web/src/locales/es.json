@@ -2966,7 +2966,7 @@
   "settings.subtitles.chooseLanguageNote": [
     {
       "type": 0,
-      "value": "Elige un idioma de subtítulos preferido. Si no hay ninguno, no se muestran subtítulos."
+      "value": "Elige un idioma de subtítulos preferido. Si no hay ninguno, solo pueden aparecer subtítulos forzados."
     }
   ],
   "settings.subtitles.chooseLanguageTitle": [

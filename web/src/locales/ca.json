@@ -2966,7 +2966,7 @@
   "settings.subtitles.chooseLanguageNote": [
     {
       "type": 0,
-      "value": "Tria un idioma preferit per als subtítols. Si no n’hi ha cap, no es mostren subtítols."
+      "value": "Tria un idioma preferit per als subtítols. Si no n’hi ha cap, només poden aparèixer subtítols forçats."
     }
   ],
   "settings.subtitles.chooseLanguageTitle": [

@@ -2882,7 +2882,7 @@
   "settings.subtitles.chooseLanguageNote": [
     {
       "type": 0,
-      "value": "เลือกภาษาคำบรรยายที่ต้องการ หากไม่เลือก จะไม่มีการแสดงคำบรรยาย"
+      "value": "เลือกภาษาคำบรรยายที่ต้องการ หากไม่เลือก จะแสดงได้เฉพาะคำบรรยายบังคับเท่านั้น"
     }
   ],
   "settings.subtitles.chooseLanguageTitle": [

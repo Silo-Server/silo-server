@@ -3010,7 +3010,7 @@
   "settings.subtitles.chooseLanguageNote": [
     {
       "type": 0,
-      "value": "Vyberte preferovaný jazyk titulků. Bez něj se titulky nezobrazí."
+      "value": "Vyberte preferovaný jazyk titulků. Bez něj se mohou zobrazit jen vynucené titulky."
     }
   ],
   "settings.subtitles.chooseLanguageTitle": [

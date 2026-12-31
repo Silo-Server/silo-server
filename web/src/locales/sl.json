@@ -3010,7 +3010,7 @@
   "settings.subtitles.chooseLanguageNote": [
     {
       "type": 0,
-      "value": "Izberite prednostni jezik podnapisov. Brez njega podnapisi niso prikazani."
+      "value": "Izberite prednostni jezik podnapisov. Brez njega so lahko prikazani samo prisilni podnapisi."
     }
   ],
   "settings.subtitles.chooseLanguageTitle": [

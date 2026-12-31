@@ -2882,7 +2882,7 @@
   "settings.subtitles.chooseLanguageNote": [
     {
       "type": 0,
-      "value": "Pilih bahasa subtitel pilihan. Tanpa bahasa pilihan, subtitel tidak ditampilkan."
+      "value": "Pilih bahasa subtitel pilihan. Tanpa bahasa pilihan, hanya subtitel paksa yang dapat muncul."
     }
   ],
   "settings.subtitles.chooseLanguageTitle": [

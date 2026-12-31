@@ -2942,7 +2942,7 @@
   "settings.subtitles.chooseLanguageNote": [
     {
       "type": 0,
-      "value": "Tercih ettiğiniz bir altyazı dili seçin. Dil seçilmezse altyazı gösterilmez."
+      "value": "Tercih edilen bir altyazı dili seçin. Dil seçilmezse yalnızca zorunlu altyazılar görünebilir."
     }
   ],
   "settings.subtitles.chooseLanguageTitle": [

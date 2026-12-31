@@ -2966,7 +2966,7 @@
   "settings.subtitles.chooseLanguageNote": [
     {
       "type": 0,
-      "value": "Odaberite željeni jezik titlova. Bez njega se titlovi ne prikazuju."
+      "value": "Odaberite željeni jezik titlova. Bez njega se mogu prikazati samo prisilni titlovi."
     }
   ],
   "settings.subtitles.chooseLanguageTitle": [

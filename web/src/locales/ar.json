@@ -3071,7 +3071,7 @@
   "settings.subtitles.chooseLanguageNote": [
     {
       "type": 0,
-      "value": "اختر لغة مفضّلة للترجمة. بدونها، لن تُعرض أي ترجمة."
+      "value": "اختر لغة الترجمة المفضّلة. بدونها، لا تظهر إلا الترجمة الإجبارية."
     }
   ],
   "settings.subtitles.chooseLanguageTitle": [

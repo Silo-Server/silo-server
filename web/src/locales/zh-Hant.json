@@ -2890,7 +2890,7 @@
   "settings.subtitles.chooseLanguageNote": [
     {
       "type": 0,
-      "value": "請選擇偏好的字幕語言。若未選擇，將不會顯示字幕。"
+      "value": "選擇偏好的字幕語言。若未選擇，只會顯示強制字幕。"
     }
   ],
   "settings.subtitles.chooseLanguageTitle": [

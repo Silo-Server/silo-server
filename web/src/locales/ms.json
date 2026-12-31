@@ -2878,7 +2878,7 @@
   "settings.subtitles.chooseLanguageNote": [
     {
       "type": 0,
-      "value": "Pilih bahasa sari kata pilihan. Tanpanya, tiada sari kata dipaparkan."
+      "value": "Pilih bahasa sari kata pilihan. Tanpanya, hanya sari kata paksa boleh dipaparkan."
     }
   ],
   "settings.subtitles.chooseLanguageTitle": [

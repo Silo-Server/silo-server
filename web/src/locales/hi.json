@@ -2942,7 +2942,7 @@
   "settings.subtitles.chooseLanguageNote": [
     {
       "type": 0,
-      "value": "सबटाइटल की कोई पसंदीदा भाषा चुनें। भाषा चुने बिना कोई सबटाइटल नहीं दिखेगा।"
+      "value": "सबटाइटल की कोई पसंदीदा भाषा चुनें। भाषा चुने बिना सिर्फ़ फ़ोर्स्ड सबटाइटल दिख सकते हैं।"
     }
   ],
   "settings.subtitles.chooseLanguageTitle": [

@@ -3026,7 +3026,7 @@
   "settings.subtitles.chooseLanguageNote": [
     {
       "type": 0,
-      "value": "Pasirinkite pageidaujamą subtitrų kalbą. Jei kalba nepasirinkta, subtitrai nerodomi."
+      "value": "Pasirinkite pageidaujamą subtitrų kalbą. Jei jos nepasirinksite, gali būti rodomi tik priverstiniai subtitrai."
     }
   ],
   "settings.subtitles.chooseLanguageTitle": [
