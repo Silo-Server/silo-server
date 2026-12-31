@@ -160,7 +160,7 @@ func seasonDirectoryNumberUnder(segment, parent string, allowNumeric, topLevel, 
 		label := segment[match[2]:match[3]]
 		number, _ := strconv.Atoi(segment[match[4]:match[5]])
 		prefix := normalizeInferComparable(segment[:match[0]])
-		if prefix != "" && (parentTitle == "" || prefix != parentTitle) {
+		if prefix != "" && !seasonTitleMatchesShow(prefix, parentTitle) {
 			if parentTagged && !hasFallback && strings.EqualFold(label, "s") && match[3] == match[4] &&
 				onlyReleaseDetailsFollow(segment[match[5]:]) && !matchTechnicalSuffix(segment[:match[0]]) {
 				fallback, hasFallback = number, true
@@ -173,6 +173,22 @@ func seasonDirectoryNumberUnder(segment, parent string, allowNumeric, topLevel, 
 		return number, true
 	}
 	return fallback, hasFallback
+}
+
+// seasonTitleMatchesShow reports whether prefix, the title before a season
+// label, names the show folder titled showTitle. Both are normalized for
+// comparison. The show folder may end in a bare release year that its season
+// folders leave out (Undercover 2011/Undercover.S01). The reverse isn't
+// accepted: a franchise folder can hold remakes told apart only by their year.
+func seasonTitleMatchesShow(prefix, showTitle string) bool {
+	if showTitle == "" {
+		return false
+	}
+	if prefix == showTitle {
+		return true
+	}
+	title, _, ok := splitBareReleaseYear(showTitle)
+	return ok && prefix == title
 }
 
 // mayHaveSeasonLabel is a necessary condition for seasonDirectoryTokenRe on

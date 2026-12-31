@@ -416,6 +416,9 @@ func queuedMatchIdentityAlternates(file *models.MediaFile, skeleton *skeletonRes
 		add(parsed.Title, parsed.Year, "current_path")
 	}
 	if itemType == matchContentTypeSeries {
+		if title, year, ok := naming.ParseSeasonFolderReleaseYear(file.FilePath, libraryRoots...); ok {
+			add(title, year, "season_folder")
+		}
 		if title, year, ok := naming.ParseSeriesReleaseYear(file.FilePath, libraryRoots...); ok {
 			add(title, year, seriesReleaseYearHintSource)
 		}

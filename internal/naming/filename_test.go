@@ -292,6 +292,37 @@ func TestResolvePathContext(t *testing.T) {
 			wantMovieFolderEvidence: false,
 		},
 		{
+			// The show folder's year has no brackets and its season folders
+			// leave it out.
+			name:                    "release season folder under a show folder ending in a bare year",
+			path:                    "/tv/Undercover 2011/Undercover.S05.German.720p.WebHD.x264-AIDA/Undercover.S05E01.German.720p.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/Undercover 2011",
+			wantTitle:               "Undercover 2011",
+			wantSeason:              5,
+			wantEpisode:             1,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
+			// A year only on the season folder can tell remakes apart.
+			name:                    "dated release season folder under an undated franchise folder keeps its own root",
+			path:                    "/tv/Battlestar Galactica/Battlestar.Galactica.2003.S01.1080p/Battlestar.Galactica.2003.S01E01.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/Battlestar Galactica/Battlestar.Galactica.2003.S01.1080p",
+			wantTitle:               "Battlestar Galactica 2003",
+			wantSeason:              1,
+			wantEpisode:             1,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     false,
+			wantMovieFolderEvidence: false,
+		},
+		{
 			// A trailing bare IMDb id tags a show folder as well. The title keeps
 			// the id, as it does under a Season 01 folder; matching uses the id.
 			name:                    "season folder titled differently from a show folder with a bare IMDb id",

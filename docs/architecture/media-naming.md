@@ -45,6 +45,13 @@ one show). Deeper folders, and names that start with the show title, keep the UK
 (`La Série 2/La Série 2 S01E03.mkv`) keeps the label as part of the title. `TestSeasonDirectoryWordLabelsAtTheLibraryTop`
 and `TestWordSeasonLabelsKeepShowContext` hold these cases.
 
+A title before the season label must match the show folder's title (`Show/Show.S02.1080p`) unless
+the show folder carries a provider ID. A show folder may end in a bare year that its season folders
+leave out (`Undercover 2011/Undercover.S01.720p`). A year only on the season folder doesn't match,
+because a franchise folder can hold remakes. The bare year stays in the show's title, as in
+`Space 1999`; when a search for that title finds no match, the matcher tries the season folder's
+title with the year (`ParseSeasonFolderReleaseYear`).
+
 ### Extras folders in a series library
 
 The scanner's extras classifier (`internal/scanner/extras.go`) decides whether a folder named
