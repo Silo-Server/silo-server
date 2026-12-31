@@ -11,8 +11,9 @@ import {
   resolveInheritedValue,
   type InheritedValue,
 } from "@/lib/inheritedSettingValue";
-import { SETTING_DEFINITIONS, type SettingKey } from "@/lib/settingsContract";
+import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { settingDescription, settingLabel } from "@/lib/settingsText";
+import { lacksSubtitleLanguage } from "@/lib/subtitleBehavior";
 
 /**
  * The Preferences tab's "levels": the places a setting can be stored for an
@@ -358,6 +359,40 @@ export function replacedValue(
     profileEntries,
     profileAllEntries,
   });
+}
+
+/**
+ * Whether a level needs a preferred subtitle language and has none. False when
+ * the page can't know: a device's own language or Off can apply instead of an
+ * inherited value, and a series can store a track that plays without a language.
+ */
+export function levelLacksSubtitleLanguage(
+  level: PreferenceLevel,
+  profileEntries: readonly AdminUserSettingEntry[],
+  profileAllEntries: readonly AdminUserSettingEntry[],
+): boolean {
+  if (level.kind === "series") return false;
+  const resolve = (key: SettingKey) => {
+    const here = level.entries.find((entry) => entry.key === key);
+    if (here) return { value: here.value, onDevices: [] };
+    const inherited = replacedValue(level, key, profileEntries, profileAllEntries);
+    return {
+      value: inherited.raw,
+      onDevices:
+        inherited.orVaries === "device"
+          ? profileAllEntries
+              .filter((entry) => entry.key === key && entry.scope === "profile_device")
+              .map((entry) => entry.value)
+          : [],
+    };
+  };
+  const mode = resolve(SETTING_KEYS.PLAYBACK_SUBTITLE_MODE);
+  const language = resolve(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE);
+  return (
+    lacksSubtitleLanguage(mode.value, language.value) &&
+    !mode.onDevices.includes("off") &&
+    language.onDevices.every((value) => value === "")
+  );
 }
 
 /** The `scope` select value of a varying layer ("appFamily" for an app family). */

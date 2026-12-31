@@ -127,7 +127,7 @@ export function ChooseSubtitleLanguageDialog({
   );
 }
 
-/** Says that no preferred subtitle language applies. */
+/** Says that no preferred subtitle language applies. Off doesn't use one, so it isn't shown there. */
 export function ChooseSubtitleLanguageNote({ id }: { id?: string }) {
   const t = useT();
   return (

@@ -36,7 +36,7 @@ import { useSortableAccessibility } from "@/hooks/useSortableAccessibility";
 import { useT } from "@/i18n";
 import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { settingUnsetLabel } from "@/lib/settingsText";
-import { alwaysOnNeedsLanguage } from "@/lib/subtitleBehavior";
+import { alwaysOnNeedsLanguage, lacksSubtitleLanguage } from "@/lib/subtitleBehavior";
 import {
   ChooseSubtitleLanguageDialog,
   ChooseSubtitleLanguageNote,
@@ -315,6 +315,10 @@ function LibraryCard({
       : editorState.subtitleLanguage === NONE_VALUE
         ? null
         : editorState.subtitleLanguage;
+  const appliedMode =
+    editorState.subtitleMode === INHERIT_VALUE
+      ? effective?.[SETTING_KEYS.PLAYBACK_SUBTITLE_MODE]?.value
+      : editorState.subtitleMode;
   const summaryText = buildLibraryPlaybackSummaryFromState(editorState);
   const hasOverride = hasLibraryPlaybackOverride(editorState);
   const audioLanguageOptions = namedLanguageOptionsFor(
@@ -477,7 +481,7 @@ function LibraryCard({
               options={subtitleLanguageOptions}
               disabled={playbackPending}
               hint={getProfileDefaultSubtitleLanguageHint(profileDefaults.subtitleLanguage)}
-              needsLanguage={effectiveKnown && !appliedLanguage}
+              needsLanguage={effectiveKnown && lacksSubtitleLanguage(appliedMode, appliedLanguage)}
               onChange={(value) => handlePlaybackChange("subtitleLanguage", value)}
             >
               <SelectItem value={INHERIT_VALUE}>

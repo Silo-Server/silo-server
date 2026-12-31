@@ -37,6 +37,7 @@ import {
   categoryTitle,
   identityOf,
   levelPlace,
+  levelLacksSubtitleLanguage,
   replacedValue,
   replacesText,
   type LevelKind,
@@ -268,23 +269,10 @@ export function LevelSettings({
   const addLabel = t(ADD_LABEL[level.kind]);
   const replacedFor = (key: string) => replacedValue(level, key, profileEntries, profileAllEntries);
 
-  const languageHere = level.entries.find(
-    (entry) => entry.key === SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE,
-  )?.value;
-  const languageBehind = replacedFor(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE);
-  const subtitleLanguage = languageHere ?? languageBehind.raw;
-  // Not known when a device's own language can apply instead, nor for a series,
-  // which can store a track that plays without a language.
-  const deviceLanguageMayApply =
-    languageHere === undefined &&
-    languageBehind.orVaries === "device" &&
-    profileAllEntries.some(
-      (entry) =>
-        entry.key === SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE &&
-        entry.scope === "profile_device" &&
-        entry.value !== "",
-    );
-  const noLanguageApplies = !subtitleLanguage && level.kind !== "series" && !deviceLanguageMayApply;
+  const subtitleLanguage =
+    level.entries.find((entry) => entry.key === SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE)?.value ??
+    replacedFor(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE).raw;
+  const needsLanguage = levelLacksSubtitleLanguage(level, profileEntries, profileAllEntries);
   const noteKey = subtitleLanguageNoteKey(level.entries.map((entry) => entry.key));
   const asksForLanguage = (key: string, value: string) =>
     key === SETTING_KEYS.PLAYBACK_SUBTITLE_MODE && alwaysOnNeedsLanguage(value, subtitleLanguage);
@@ -393,7 +381,7 @@ export function LevelSettings({
               key={`${level.id}:${entry.key}`}
               entry={entry}
               replaces={replacesText(replacedFor(entry.key))}
-              needsLanguage={noLanguageApplies && entry.key === noteKey}
+              needsLanguage={needsLanguage && entry.key === noteKey}
               busy={busy}
               onChange={(value) => {
                 if (asksForLanguage(entry.key, value)) setLanguageFor(entry);

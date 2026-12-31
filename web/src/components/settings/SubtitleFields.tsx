@@ -19,7 +19,7 @@ import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settin
 import { useT } from "@/i18n";
 import { optionsFor } from "@/lib/settingsDisplay";
 import { settingLabel, settingUnsetLabel } from "@/lib/settingsText";
-import { alwaysOnNeedsLanguage } from "@/lib/subtitleBehavior";
+import { alwaysOnNeedsLanguage, lacksSubtitleLanguage } from "@/lib/subtitleBehavior";
 import {
   BACKGROUND_STYLE_OPTIONS,
   BG_COLOR_PALETTE,
@@ -170,7 +170,10 @@ export function SubtitleBehaviorFields({
       <SettingRow
         label={t("web.settings.subtitleAppearance.subtitles.languageLabel")}
         description={t("web.settings.subtitleAppearance.subtitles.languageDescription")}
-        note={languageKnown && !subtitleLanguage && <ChooseSubtitleLanguageNote />}
+        note={
+          languageKnown &&
+          lacksSubtitleLanguage(subtitleMode, subtitleLanguage) && <ChooseSubtitleLanguageNote />
+        }
       >
         {({ id, descriptionId }) => (
           <div className="w-full sm:w-[220px]">

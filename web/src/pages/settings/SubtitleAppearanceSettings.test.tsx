@@ -136,7 +136,7 @@ it("asks when only this browser has a subtitle language", async () => {
 });
 
 // An empty value while loading, or after a failed read, may hide a language.
-it("says no language applies in any mode, but only once that is known", async () => {
+it("says no language applies, but only once that is known", async () => {
   let answer: ((value: unknown) => void) | undefined;
   v2Mock.mockImplementation((operation: string, options?: { query: { keys: SettingKey[] } }) =>
     operation === "GET /api/v2/settings/values/effective"
@@ -202,4 +202,40 @@ it("asks when the settings couldn't be read again", async () => {
   expect(
     await screen.findByRole("dialog", { name: "Choose a subtitle language" }),
   ).toBeInTheDocument();
+});
+
+// Off uses no language, so nothing is missing, but Always on still needs one.
+it("says nothing about the language in Off, and keeps Off when the list is closed", async () => {
+  v2Mock.mockImplementation((operation: string, options?: { query: { keys: SettingKey[] } }) =>
+    Promise.resolve(
+      operation === "GET /api/v2/settings/values/effective"
+        ? {
+            revision: 1,
+            items: options!.query.keys.map((key) => ({
+              key,
+              value:
+                key === SETTING_KEYS.PLAYBACK_SUBTITLE_MODE
+                  ? "off"
+                  : SETTING_DEFINITIONS[key].defaultValue,
+              source: "profile",
+              definition_revision: 1,
+            })),
+          }
+        : { items: [] },
+    ),
+  );
+  const { wrapper } = createHarness();
+  render(<SubtitleAppearanceSettings />, { wrapper });
+  const user = userEvent.setup();
+  const behavior = await screen.findByLabelText("Subtitle behavior", {}, { timeout: 10_000 });
+  await waitFor(() => expect(behavior).toHaveTextContent("Off"));
+  expect(screen.queryByText(/Choose a preferred subtitle language/)).not.toBeInTheDocument();
+
+  await user.click(behavior);
+  await user.click(await screen.findByRole("option", { name: "Always on" }));
+  await screen.findByRole("dialog", { name: "Choose a subtitle language" });
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(behavior).toHaveTextContent("Off");
+  expect(v2Mock.mock.calls.every(([operation]) => operation.startsWith("GET "))).toBe(true);
 });

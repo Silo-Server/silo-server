@@ -26,7 +26,7 @@ import { bitrateSelectChoices } from "@/lib/bitrateOptions";
 import { languagePickerValue, namedLanguageOptionsFor } from "@/lib/languageOptions";
 import { controlKindFor, formatSettingValue, optionsFor } from "@/lib/settingsDisplay";
 import { settingDescription, settingLabel, settingUnsetLabel } from "@/lib/settingsText";
-import { alwaysOnNeedsLanguage } from "@/lib/subtitleBehavior";
+import { alwaysOnNeedsLanguage, lacksSubtitleLanguage } from "@/lib/subtitleBehavior";
 import { cn } from "@/lib/utils";
 import { normalizeQualityPreferenceV3 } from "@/player/protocol-v3";
 
@@ -96,6 +96,7 @@ export function DeviceSettingGroups({
   // Group titles come from groupDeviceSettings; re-render when the language changes.
   useAppLanguage();
   const language = settings[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE];
+  const mode = settings[SETTING_KEYS.PLAYBACK_SUBTITLE_MODE];
   function change(key: SettingKey, value: unknown) {
     if (
       key === SETTING_KEYS.PLAYBACK_SUBTITLE_MODE &&
@@ -139,7 +140,7 @@ export function DeviceSettingGroups({
                 settingsKnown &&
                 key === SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE &&
                 language !== undefined &&
-                !language.value
+                lacksSubtitleLanguage(mode?.value, language.value)
               }
               disabled={disabled}
               onChange={change}
@@ -160,7 +161,7 @@ interface DeviceSettingRowProps {
   effective: EffectiveSetting | undefined;
   storedOnDevice: Partial<Record<SettingKey, unknown>> | undefined;
   owner: DeviceSettingsOwner;
-  /** The subtitle language row while no language applies. */
+  /** The subtitle language row while the behavior needs a language and none applies. */
   needsLanguage: boolean;
   disabled: boolean;
   onChange: (key: SettingKey, value: unknown) => void;

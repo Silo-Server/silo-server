@@ -6,6 +6,14 @@ export function alwaysOnNeedsLanguage(mode: unknown, language: unknown): boolean
 }
 
 /**
+ * Whether to say that no preferred subtitle language applies. Off doesn't use
+ * one, and an unknown behavior may be Off.
+ */
+export function lacksSubtitleLanguage(mode: unknown, language: unknown): boolean {
+  return (mode === "auto" || mode === "always") && !language;
+}
+
+/**
  * The row that says no preferred subtitle language applies, in a list that may
  * hold only stored settings: the language's own, or else the behavior's.
  */
