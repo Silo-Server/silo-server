@@ -367,7 +367,7 @@ func TestPersonSearchForgivesAccentsAndTyposPostgres(t *testing.T) {
 		{"Marlo Di Vennick", visible, 1},
 		{"Leandro DiKoprio", visible, 1},
 		{"Quill Schorvenegger", visible, 1},
-		{"Emmet Storna", visible, 1},
+		{"Émmet Storna", visible, 1},
 		{"Emmet Storne", visible, 3},
 		{"Ingmar Veltrust", visible, 1},
 		{"Ingmar Veltrusk", hidden, 3},
@@ -376,6 +376,9 @@ func TestPersonSearchForgivesAccentsAndTyposPostgres(t *testing.T) {
 		{"Robrechd Vane", visible, 1},
 		{"Robrecht Ansel", hidden, 3},
 		{"Robrécht Ild", hidden, 1},
+		{"Róbrecht", hidden, 1},
+		{"Abel Vaq", hidden, 1},
+		{"Váq", hidden, 1},
 	} {
 		id := baseID + int64(i)*10
 		names[id] = person.name
@@ -389,7 +392,7 @@ func TestPersonSearchForgivesAccentsAndTyposPostgres(t *testing.T) {
 	for i := range int64(maxRankedPersonMatches + 1) {
 		names[baseID+1000+i] = "Robrecht"
 	}
-	exec(`INSERT INTO people(id,name) SELECT id, 'Robrecht ' || id FROM generate_series($1::bigint, $2::bigint) id`, baseID+1000, baseID+1000+maxRankedPersonMatches)
+	exec(`INSERT INTO people(id,name) SELECT id, 'Robrecht Vaq ' || id FROM generate_series($1::bigint, $2::bigint) id`, baseID+1000, baseID+1000+maxRankedPersonMatches)
 
 	repo := NewPersonRepository(pool)
 	viewer := AccessFilter{AllowedLibraryIDs: []int{visible}}
@@ -413,7 +416,7 @@ func TestPersonSearchForgivesAccentsAndTyposPostgres(t *testing.T) {
 		{"swap and another typo in a long word", "leandro dikorpia", viewer, []string{"Leandro DiKoprio"}},
 		{"name with Thai tone marks", "ก้อง dravenhlot", viewer, []string{"ก้อง Dravenholt"}},
 		{"last name alone", "schorvenneger", viewer, []string{"Quill Schorvenegger"}},
-		{"most credits first", "emmet stornx", viewer, []string{"Emmet Storne", "Emmet Storna"}},
+		{"most credits first, whatever the accents", "émmet stornx", viewer, []string{"Emmet Storne", "Émmet Storna"}},
 		{"typed right", "emmet storne", viewer, []string{"Emmet Storne"}},
 		{"words in another order", "stornx emmet", viewer, nil},
 		{"nonsense", "zxqvw krtplm", viewer, nil},
@@ -421,7 +424,9 @@ func TestPersonSearchForgivesAccentsAndTyposPostgres(t *testing.T) {
 		{"hidden person for an admin", "osric plomvaen", AccessFilter{}, []string{"Osric Plomvane"}},
 		{"hidden person typed right", "ingmar veltrusk", viewer, []string{"Ingmar Veltrust"}},
 		{"many hidden people typed right", "robrecht", viewer, []string{"Robrechd Vane"}},
-		{"accents typed in a broad query", "robrécht", AccessFilter{}, []string{"Robrécht Ild", "Robrecht Ansel"}},
+		{"accents typed in a broad query", "robrécht", AccessFilter{}, []string{"Robrécht Ild", "Róbrecht", "Robrecht Ansel"}},
+		{"exact name with an accent in a broad query", "robrecht", AccessFilter{}, []string{"Róbrecht", "Robrecht Ansel", "Robrécht Ild"}},
+		{"exact name with an accent in a short broad query", "vaq", AccessFilter{}, []string{"Váq", "Abel Vaq"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			native, err := repo.SearchScoped(ctx, tc.query, 20, "video", tc.filter)
@@ -450,7 +455,7 @@ func TestPersonSearchForgivesAccentsAndTyposPostgres(t *testing.T) {
 			total     int
 		}{
 			{0, true, []string{"Emmet Storne"}, 2},
-			{1, true, []string{"Emmet Storna"}, 2},
+			{1, true, []string{"Émmet Storna"}, 2},
 			{2, true, nil, 2},
 			{0, false, []string{"Emmet Storne"}, 0},
 			{math.MaxInt, true, nil, math.MaxInt},

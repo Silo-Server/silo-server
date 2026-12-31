@@ -207,9 +207,19 @@ func (r *PersonRepository) readPersonNames(ctx context.Context, sql string, args
 	return nil
 }
 
+// personExactSQL renders the test for a name equal to the query apart from
+// accents, and a tier that ranks one with the query's accents 0, any other equal
+// name 1 and the rest 2. The arguments hold the query as typed and with its
+// whitespace collapsed; a name spaced either way is equal.
+func personExactSQL(typedArg, collapsedArg int) (exact, tier string) {
+	exact = fmt.Sprintf(`LOWER(public.fold_search_diacritics(name)) IN (LOWER(public.fold_search_diacritics($%d)), LOWER(public.fold_search_diacritics($%d)))`, typedArg, collapsedArg)
+	tier = fmt.Sprintf(`CASE WHEN LOWER(name) IN (LOWER($%d), LOWER($%d)) THEN 0 WHEN %s THEN 1 ELSE 2 END`, typedArg, collapsedArg, exact)
+	return exact, tier
+}
+
 // rankPeople loads the matches the viewer can see: fewest typos first, then
-// names equal to query, then names with the accents and punctuation the query
-// has, then the most credits. Only credits the viewer can see in the media
+// names equal to query, then, when nothing is misspelled, names with the
+// accents and punctuation the query has, then the most credits. Only credits the viewer can see in the media
 // scope count, so the order says nothing about titles hidden from them. More
 // than maxRankedPersonMatches come by typos, then name.
 func (r *PersonRepository) rankPeople(ctx context.Context, query string, matches []personMatch, limit int, audience personAudience) ([]models.Person, error) {
@@ -226,6 +236,7 @@ func (r *PersonRepository) rankPeople(ctx context.Context, query string, matches
 			FROM unnest($2::bigint[], $3::bigint[]) AS match(id, typos) JOIN people USING (id)`, []any{limit, ids, typos}, audience)
 	}
 	args := []any{limit, ids, typos, query, collapseSearchWhitespace(query), typedSpellings(query)}
+	_, tier := personExactSQL(4, 5)
 	argIdx := len(args) + 1
 	credits := personVisibleCreditsSQL("match.id", audience.types, audience.scope, audience.filter, &args, &argIdx)
 	return r.queryPeople(ctx, `SELECT `+personSearchColumns+` FROM (
@@ -233,9 +244,8 @@ func (r *PersonRepository) rankPeople(ctx context.Context, query string, matches
 			FROM unnest($2::bigint[], $3::bigint[]) AS match(id, typos)
 		) ranked JOIN people ON people.id = ranked.match_id
 		WHERE ranked.credits > 0
-		ORDER BY ranked.typos, LOWER(name) IN (LOWER($4), LOWER($5)) DESC,
-			LOWER(public.fold_search_diacritics(name)) = LOWER(public.fold_search_diacritics($5)) DESC,
-			name ILIKE ALL($6::text[]) DESC,
+		ORDER BY ranked.typos, `+tier+`,
+			(ranked.typos > 0 OR name ILIKE ALL($6::text[])) DESC,
 			ranked.credits DESC, name, id
 		LIMIT $1`, args)
 }
@@ -262,12 +272,12 @@ func (r *PersonRepository) peopleInNameOrder(ctx context.Context, query string, 
 	args := []any{limit}
 	argIdx := 2
 	match := strings.Join(personNameConditions(query, &args, &argIdx), " AND ")
-	exact := fmt.Sprintf("LOWER(name) IN (LOWER($%d), LOWER($%d))", argIdx, argIdx+1)
+	exact, tier := personExactSQL(argIdx, argIdx+1)
 	if slices.ContainsFunc(strings.Fields(query), func(word string) bool { return utf8.RuneCountInString(word) >= 4 }) {
 		// A word this long starts at most about one name in a hundred, so
 		// sort the matches. Walking the names in order can pass hundreds of
 		// thousands before it finds the first few.
-		return r.firstVisiblePeople(ctx, `SELECT id, name, CASE WHEN `+exact+` THEN 0 ELSE 1 END AS rank FROM people WHERE `+match,
+		return r.firstVisiblePeople(ctx, `SELECT id, name, `+tier+` AS rank FROM people WHERE `+match,
 			append(args, query, collapseSearchWhitespace(query)), audience)
 	}
 	if query == "" {
@@ -275,17 +285,20 @@ func (r *PersonRepository) peopleInNameOrder(ctx context.Context, query string, 
 		return r.queryPeople(ctx, `SELECT `+personSearchColumns+` FROM people WHERE `+visible+` ORDER BY name, id LIMIT $1`, args)
 	}
 	args = append(args, query, collapseSearchWhitespace(query))
+	named := fmt.Sprintf("%s LIKE public.normalize_person_name($%d)", normalizedPersonNameSQL, argIdx)
 	argIdx += 2
-	// Exact names and the rest are separate branches, so the second can read
-	// idx_people_name in order and stop at the limit: one ORDER BY that ranks
-	// exact names first must sort every match, and a one-letter query matches
-	// a tenth of all names.
+	// One ORDER BY that ranks exact names first must sort every match, and a
+	// one-letter query matches a tenth of all names. So one branch finds the
+	// exact names through the trigram index, and the other reads
+	// idx_people_name in order and stops at the limit. UNION drops the exact
+	// names both return; excluding them in the second branch would test every
+	// name it passes.
 	where := match + " AND " + personCreditVisibleSQL("people.id", audience.types, audience.scope, audience.filter, &args, &argIdx)
 	return r.queryPeople(ctx, `SELECT `+personSearchColumns+` FROM (
-			(SELECT `+personSearchColumns+`, true AS exact FROM people WHERE `+where+` AND `+exact+` ORDER BY name, id LIMIT $1)
-			UNION ALL
-			(SELECT `+personSearchColumns+`, false FROM people WHERE `+where+` AND NOT `+exact+` ORDER BY name, id LIMIT $1)
-		) ranked ORDER BY exact DESC, name, id LIMIT $1`, args)
+			(SELECT `+personSearchColumns+`, `+tier+` AS tier FROM people WHERE `+where+` AND `+named+` AND `+exact+` ORDER BY tier, name, id LIMIT $1)
+			UNION
+			(SELECT `+personSearchColumns+`, `+tier+` FROM people WHERE `+where+` ORDER BY name, id LIMIT $1)
+		) ranked ORDER BY tier, name, id LIMIT $1`, args)
 }
 
 // personNameConditions matches people whose normalized name has, for every
