@@ -2816,6 +2816,13 @@ func appendVideoToolboxRateControl(args []string, opts TranscodeOpts) []string {
 			"-bufsize", fmt.Sprintf("%dk", bitrateKbps*2),
 		)
 	}
+	if effectiveTargetVideoCodec(opts) == transcodeCodecHEVC {
+		// With B-frames, hevc_videotoolbox lets the pictures shown just before a
+		// keyframe depend on it. A segment then opens with pictures that belong
+		// to the one before, its fMP4 keyframe takes their timestamp, and
+		// AVPlayer drops a frame at every segment boundary.
+		args = append(args, "-flags", "+cgop")
+	}
 	preset := NormalizeTranscodePreset(opts.TranscodePreset)
 	if vtVBRActive(opts) {
 		switch preset {
