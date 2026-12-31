@@ -186,19 +186,49 @@ How clients look up a `title_key` in the shared translation catalog is in
 ## People search
 
 `GET /api/v2/catalog/people` (`listPeople`) accepts a name query in `q` and
-`limit` from 1 to 100 (default 20). Each whitespace-separated word of `q` must
-start a word of the person's name, case-insensitively and in any order. A word
-starts the name or follows a character that is not a letter or digit, so `hacks`
-matches "Lark Hackshaw" but not "Chad Thackston", and `luc` matches "Jean-Luc".
-A partial last word still matches, which keeps typeahead working. A name
-written without separators, as many Chinese, Japanese, and Korean names are,
-matches only from its start. Only the first eight distinct words count, and a
-word repeated exactly, with the same case, counts once. `%` and `_` are literal. Case-insensitive exact name
-matches come first. Other matches sort by how many credits the person has that
-the viewer can see within `media_scope`, most first, then by name, with person
-ID breaking ties. A query that matches more names than the server ranks, such as
-a single letter, sorts its other matches by name only. Ranking happens before
-applying the limit.
+`limit` from 1 to 100 (default 20). Matching ignores accents, case, and
+punctuation on both sides: `penelope cruz` finds "Penélope Cruz" and
+`samuel l jackson` finds "Samuel L. Jackson". A query with no letter or digit,
+such as `%`, matches nobody. Every whitespace-separated word of `q` must start
+a word of the person's name, in any order. A word starts the name or follows a
+character that is not a letter or digit, so `hacks` matches "Lark Hackshaw" but
+not "Chad Thackston", and `luc` matches "Jean-Luc". A partial last word still
+matches, which keeps typeahead working. A name written without separators, as
+many Chinese, Japanese, and Korean names are, matches only from its start. Only
+the first eight distinct words count.
+
+Exact name matches come first (names with the query's own accents before the
+rest). Next, if `q` has accents or punctuation, names spelled that way come
+before other matches. The rest sort by how many credits the person has that the
+viewer can see within `media_scope`, most first, then by name, then by person
+ID. A query matching more than 1,000 names is not ranked by credits: exact
+names come first, then name order. If that query has accents or punctuation,
+people spelled that way still come first, ranked by credits when at most 1,000
+match. Ranking happens before applying `limit`.
+
+When nobody the viewer can see matches as typed, the server runs a typo pass.
+It never adds people to a list that already has someone, because a half-typed
+name would pick up strangers. Access rules and `media_scope` apply the same way
+as to other matches; people the viewer cannot see do not stop the typo pass, so
+its absence reveals nothing. A typo is one letter added, left out, or replaced,
+two neighboring letters swapped, or a space missing or added. Every query word
+must match its own word of the name in the same order; a word spelled right may
+be partial. Queries of more than five words get no typo pass. Otherwise:
+
+- Words of one or two letters, common words such as `the` and `of`, and words
+  with a digit take no typo.
+- Three or four letters take one typo only if the rest of the query is whole
+  words spelled right: `idris eba` finds "Idris Elba", while `eba` alone finds
+  nobody.
+- Five to seven letters take one typo; eight or more take two.
+- A one-word query needs six letters for one typo and twelve for two, and its
+  first letter must be right, because clients send title searches here too and
+  `alien` would list every Allen.
+
+Typo matches sort by fewest typos, then most visible credits, then name, with
+person ID breaking ties. When more than 1,000 people are a typo away, credits
+are not counted: they come by fewest typos, then name. Ranking happens before
+applying `limit`.
 
 The optional `media_scope` parameter limits results to people credited on items
 in that scope. It accepts `video` (movies and series), `video_with_episodes` (movies,

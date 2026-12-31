@@ -176,6 +176,34 @@ every word. At most 50 typo rows follow the FTS hits; the total is inexact when
 candidates or kept rows were capped. The offset and cursor paths share this
 scoring and admission.
 
+## People search
+
+People search always reads PostgreSQL, whichever title search provider is
+active (including Meilisearch). Matching rules are in `docs/catalog-api.md`.
+
+`public.normalize_person_name` folds accents (`public.fold_search_diacritics`),
+lowercases, collapses runs of other characters to one space, and pads both ends
+with a space. `idx_people_name_normalized_trgm` indexes that expression with
+GIN trigrams, avoiding a stored column and table rewrite. Padding turns
+word-start matching into `LIKE '% cruz%'`, which the index serves even for a
+two-letter word. Lookups disable sequential scans because PostgreSQL
+overestimates rare short words and would scan the whole table expecting to hit
+`LIMIT` early.
+
+Queries matching more than 1,000 names skip credit ranking. When a word has
+four or more letters, the query sorts matches by name and checks visible
+credits until the page is full; shorter words match too much of the table, so
+it walks names in index order instead.
+
+For typos, PostgreSQL normalizes both query and names, because which characters
+count as letters depends on the database locale; Go only compares the resulting
+words. One edit leaves parts of a word untouched, so `LIKE` patterns over those
+parts pull up to 100,000 candidates from the index, and Go computes the exact
+edit distance and applies the rules. Above 1,000 typo matches, the same
+sort-and-check query lists them by typos, then name. Trigram similarity was not
+used because short words share too few trigrams: "hakns" and "hanks" share only
+two. Two typos hitting both the first and last third of a long word are missed.
+
 ## Card enrichment
 
 Catalog and section badges select a file winner in SQL and decode only that
