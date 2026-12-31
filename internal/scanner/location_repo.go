@@ -22,6 +22,20 @@ func NewObservedLocationRepository(pool *pgxpool.Pool) *ObservedLocationReposito
 	return &ObservedLocationRepository{pool: pool}
 }
 
+// SplitByYearOnlySQL is true when the observed_media_locations row l holds one
+// show in two groups, because its folder has no year and only some of its files
+// name one (Lupin/S01/lupin.s01e01, Lupin/S03/Lupin.2021.S03E01). A group key
+// ends in the year, 0000 without one. It reads the files' keys, and is false
+// while a scan has not yet written both.
+const SplitByYearOnlySQL = `CASE WHEN l.content_group_count = 2 THEN (
+	SELECT COUNT(*) = 2 AND COUNT(DISTINCT left(k.key, -5)) = 1
+	   AND COUNT(*) FILTER (WHERE k.key LIKE '%|0000') = 1
+	   AND bool_and(k.key ~ '^v[0-9]+[|]series[|].+[|][0-9]{4}$')
+	FROM (
+		SELECT DISTINCT f.content_group_key AS key FROM media_files f
+		WHERE f.media_folder_id = l.media_folder_id AND f.observed_root_path = l.observed_root_path AND f.missing_since IS NULL
+	) k) ELSE false END`
+
 func (r *ObservedLocationRepository) Get(
 	ctx context.Context,
 	folderID int,
@@ -30,8 +44,8 @@ func (r *ObservedLocationRepository) Get(
 	row := r.pool.QueryRow(ctx, `
 		SELECT media_folder_id, observed_root_path, location_type, sample_file_path,
 		       observed_file_count, content_group_count, primary_group_key_version, primary_content_group_key,
-		       state, evidence_json, first_seen_at, last_seen_at
-		FROM observed_media_locations
+		       state, evidence_json, first_seen_at, last_seen_at, `+SplitByYearOnlySQL+`
+		FROM observed_media_locations l
 		WHERE media_folder_id = $1 AND observed_root_path = $2
 	`, folderID, observedRootPath)
 	var location models.ObservedMediaLocation
@@ -48,6 +62,7 @@ func (r *ObservedLocationRepository) Get(
 		&location.EvidenceJSON,
 		&location.FirstSeenAt,
 		&location.LastSeenAt,
+		&location.SplitByYearOnly,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil

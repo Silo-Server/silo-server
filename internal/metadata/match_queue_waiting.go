@@ -14,6 +14,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
 // A title that was searched without a match waits in its queue: an hour, then a
@@ -85,7 +86,8 @@ func (q matchQueue) waiting(ctx context.Context, folderID int, scope, pathPrefix
 		       COALESCE(q.failure_detail->>'local_digest', ''),
 		       COALESCE(ids.stored, '{}'), mf.file_path, COALESCE(l.observed_root_path, ''),
 		       COALESCE(mf.group_key_version, 0), COALESCE(mf.content_group_key, ''),
-		       COALESCE(l.content_group_count, 0), COALESCE(l.primary_group_key_version, 0), COALESCE(l.primary_content_group_key, '')
+		       COALESCE(l.content_group_count, 0), COALESCE(l.primary_group_key_version, 0), COALESCE(l.primary_content_group_key, ''),
+		       `+scanner.SplitByYearOnlySQL+`
 		FROM `+q.table+` q
 		JOIN media_files mf ON `+q.filesSQL+` AND mf.missing_since IS NULL
 		LEFT JOIN observed_media_locations l ON l.media_folder_id = mf.media_folder_id AND l.observed_root_path = mf.observed_root_path
@@ -113,7 +115,8 @@ func (q matchQueue) waiting(ctx context.Context, folderID int, scope, pathPrefix
 			groupKey     string
 		)
 		if err := rows.Scan(&row.key, &row.overdue, &row.inputDigest, &storedIDs, &file, &location.ObservedRootPath, &groupVersion, &groupKey,
-			&location.ContentGroupCount, &location.PrimaryGroupKeyVersion, &location.PrimaryContentGroupKey); err != nil {
+			&location.ContentGroupCount, &location.PrimaryGroupKeyVersion, &location.PrimaryContentGroupKey,
+			&location.SplitByYearOnly); err != nil {
 			return nil, fmt.Errorf("reading waiting titles in %s: %w", q.table, err)
 		}
 		if len(waiting) == 0 || waiting[len(waiting)-1].key != row.key {
