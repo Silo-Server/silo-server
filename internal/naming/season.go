@@ -205,23 +205,38 @@ func titlesDifferByReleaseYear(prefix, showTitle string, showYear int) bool {
 // to the title, unless the two form a range.
 func namesSeasonPack(segment string, start, end int) bool {
 	rest := segment[end:]
-	return end-start >= 2 && (!seasonDirectoryTokenRe.MatchString(rest) || seasonRangeRe.MatchString(segment)) &&
+	rangeStart, _, _, isRange := seasonRange(segment)
+	startsRange := isRange && rangeStart == start
+	return end-start >= 2 && (!seasonDirectoryTokenRe.MatchString(rest) || startsRange) &&
 		(!strings.Contains(segment, " ") || matchTechnicalSuffix(rest))
 }
 
-// seasonPackHolds reports whether folder names a pack of several seasons
-// (Show.S01-S03, Show.S01-03) that includes season. A compact number such as 201
-// can only name seasons 1 to 9, so a longer pack is left alone: its three-digit
-// numbers are as likely to count through the whole show (One Piece 901). S01-8.Bit
-// and S01-5.1 name a format after the season, not a range.
+// seasonPackHolds reports whether folder names a pack of several seasons that
+// includes season. A compact number such as 201 can only name seasons 1 to 9, so
+// a longer pack is left alone: its three-digit numbers are as likely to count
+// through the whole show (One Piece 901).
 func seasonPackHolds(folder string, season int) bool {
+	_, first, last, ok := seasonRange(folder)
+	return ok && first <= season && season <= last && last <= 9
+}
+
+// seasonRange reads the seasons of a pack (Show.S01-S03, Show.S01-03) and where
+// the first number starts. The range has to rise: Agent S07 - S03 is season 3 of
+// a show named Agent S07. A last number without a label can also belong to a
+// format, as in S01-8.Bit and S01-5.1.
+func seasonRange(folder string) (start, first, last int, ok bool) {
 	match := seasonRangeRe.FindStringSubmatchIndex(folder)
-	if match == nil || formatAfterRangeRe.MatchString(strings.TrimLeft(folder[match[1]:], " ._-[]")) {
-		return false
+	if match == nil {
+		return 0, 0, 0, false
 	}
-	first, _ := strconv.Atoi(folder[match[2]:match[3]])
-	last, _ := strconv.Atoi(folder[match[4]:match[5]])
-	return first <= season && season <= last && last <= 9
+	beforeLast := strings.TrimRight(folder[:match[4]], " ._-")
+	labeled := !isASCIIDigit(beforeLast[len(beforeLast)-1])
+	if !labeled && formatAfterRangeRe.MatchString(strings.TrimLeft(folder[match[1]:], " ._-[]")) {
+		return 0, 0, 0, false
+	}
+	first, _ = strconv.Atoi(folder[match[2]:match[3]])
+	last, _ = strconv.Atoi(folder[match[4]:match[5]])
+	return match[2], first, last, first < last
 }
 
 // mayHaveSeasonLabel is a necessary condition for seasonDirectoryTokenRe on

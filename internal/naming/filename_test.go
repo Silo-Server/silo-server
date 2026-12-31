@@ -385,6 +385,36 @@ func TestResolvePathContext(t *testing.T) {
 			wantMovieFolderEvidence: false,
 		},
 		{
+			// S07 belongs to the title: a range can't run backwards.
+			name:                    "padded S token in a title before the season token under a tagged show folder",
+			path:                    "/tv/別題 {tvdb-12345}/Agent S07 - S03.1080p/E01.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/別題 {tvdb-12345}",
+			wantTitle:               "別題",
+			wantSeason:              3,
+			wantEpisode:             1,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
+			// S03 is labeled, so the format after it can't make it a bit depth.
+			name:                    "compact episode number in a labeled range before a bit depth",
+			path:                    "/tv/Show/Show.S01-S03.[8bit].1080p/Show.201.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/Show",
+			wantTitle:               "Show",
+			wantSeason:              2,
+			wantEpisode:             1,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
 			// 8.Bit names a format, so the pack holds season 1 only.
 			name:                    "absolute episode number in a season folder naming its bit depth",
 			path:                    "/tv/Naruto/Naruto.S01-8. Bit.1080p/Naruto.201.mkv",
