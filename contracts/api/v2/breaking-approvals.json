@@ -1,3 +1,18 @@
 {
-  "approvals": []
+  "approvals": [
+    {
+      "operation_id": "listAdminUsers",
+      "change_id": "response-required-property-added",
+      "fingerprint": "7a4ca72213b3d1082fa0e529a762c43d4a8d07b0009425a01e7aeed771ecc76b",
+      "reason": "Pre-lock addition for two-step sign-in: the admin account reads always say whether the account uses it. Clients decode responses leniently and ignore the new member.",
+      "approved_in": "#7541"
+    },
+    {
+      "operation_id": "getAdminUser",
+      "change_id": "response-required-property-added",
+      "fingerprint": "4305d329b25e278383f7dacf265466839771a96f5d9e7b05951d6bcf7388b7d6",
+      "reason": "Pre-lock addition for two-step sign-in: the admin account reads always say whether the account uses it. Clients decode responses leniently and ignore the new member.",
+      "approved_in": "#7541"
+    }
+  ]
 }
