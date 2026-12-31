@@ -77,11 +77,16 @@ func discordWebhookURL(rawURL string) bool {
 	if err != nil {
 		return false
 	}
-	host := strings.ToLower(parsed.Hostname())
-	switch host {
+	return discordHost(parsed.Hostname()) && strings.HasPrefix(parsed.Path, "/api/webhooks/")
+}
+
+// discordHost reports whether host is Discord itself, rather than another
+// service that accepts Discord's webhook body.
+func discordHost(host string) bool {
+	switch strings.ToLower(host) {
 	case "discord.com", "discordapp.com", "ptb.discord.com", "canary.discord.com":
+		return true
 	default:
 		return false
 	}
-	return strings.HasPrefix(parsed.Path, "/api/webhooks/")
 }

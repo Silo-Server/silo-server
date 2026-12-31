@@ -33,6 +33,7 @@ import type {
   WebPushSubscriptionView,
 } from "@/api/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { DiscordFormatField } from "@/components/DiscordFormatField";
 import { SigningSecretDialog } from "@/components/SigningSecretDialog";
 import { SettingsGroup } from "@/components/settings/SettingsGroup";
 import { Badge } from "@/components/ui/badge";
@@ -813,6 +814,7 @@ function WebhookFormDialog({
   const update = useUpdateNotificationWebhook();
   const [name, setName] = useState(webhook?.name ?? "");
   const [url, setUrl] = useState("");
+  const [discordFormat, setDiscordFormat] = useState(false);
   const [reasons, setReasons] = useState<Record<WebhookNotifyKey, boolean>>({
     notify_next_up: webhook?.notify_next_up ?? true,
     notify_requests: webhook?.notify_requests ?? true,
@@ -837,6 +839,9 @@ function WebhookFormDialog({
     if (!input.url) {
       toast.error(t("web.settings.notifications.webhooks.urlRequired"));
       return;
+    }
+    if (discordFormat) {
+      input.type = "discord";
     }
     const authority = captureNotificationAuthority();
     create.mutate(input, {
@@ -909,6 +914,13 @@ function WebhookFormDialog({
               onChange={(event) => setUrl(event.target.value)}
             />
           </div>
+          {!editing && (
+            <DiscordFormatField
+              id="webhook-discord-format"
+              checked={discordFormat}
+              onCheckedChange={setDiscordFormat}
+            />
+          )}
           <div className="space-y-2">
             <Label>{t("web.settings.notifications.webhooks.sendFor")}</Label>
             {WEBHOOK_NOTIFY_FIELDS.map((field) => {

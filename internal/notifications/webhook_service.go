@@ -60,14 +60,14 @@ func validateChannelName(name string, invalid error) (string, error) {
 }
 
 // resolveWebhookType infers or validates a destination type against its URL.
-// An empty explicit type auto-detects; an explicit type must match the
-// destination, or the sender would apply the wrong payload/signing behavior
-// from the first delivery. Shared by profile webhooks and server channels.
+// An empty explicit type auto-detects. Type discord is accepted for any host,
+// because other services take Discord's webhook body on their own domains;
+// Discord itself never accepts the generic payload. Shared by profile webhooks
+// and server channels.
 func resolveWebhookType(rawURL, explicitType string, invalid error) (string, error) {
-	isDiscordURL := discordWebhookURL(rawURL)
 	switch explicitType {
 	case "":
-		if isDiscordURL {
+		if discordWebhookURL(rawURL) {
 			return WebhookTypeDiscord, nil
 		}
 		return WebhookTypeGeneric, nil
@@ -75,23 +75,16 @@ func resolveWebhookType(rawURL, explicitType string, invalid error) (string, err
 	default:
 		return "", fmt.Errorf("%w: type must be discord or generic", invalid)
 	}
-	if explicitType == WebhookTypeDiscord && !isDiscordURL {
-		return "", fmt.Errorf("%w: type discord requires a Discord webhook URL", invalid)
-	}
-	if explicitType == WebhookTypeGeneric && isDiscordURL {
-		return "", fmt.Errorf("%w: Discord webhook URLs must use type discord", invalid)
+	if err := validateWebhookTypeURL(explicitType, rawURL, invalid); err != nil {
+		return "", err
 	}
 	return explicitType, nil
 }
 
-// validateReplacementURL checks a replacement URL stays compatible with the
-// destination's fixed type, so existing receivers keep working.
-func validateReplacementURL(hookType, rawURL string, invalid error) error {
-	isDiscordURL := discordWebhookURL(rawURL)
-	if hookType == WebhookTypeDiscord && !isDiscordURL {
-		return fmt.Errorf("%w: a Discord webhook needs a Discord webhook URL", invalid)
-	}
-	if hookType == WebhookTypeGeneric && isDiscordURL {
+// validateWebhookTypeURL checks a new or replacement URL is compatible with the
+// destination's type, which stays fixed so existing receivers keep working.
+func validateWebhookTypeURL(hookType, rawURL string, invalid error) error {
+	if hookType == WebhookTypeGeneric && discordWebhookURL(rawURL) {
 		return fmt.Errorf("%w: Discord webhook URLs must use type discord", invalid)
 	}
 	return nil
@@ -310,7 +303,7 @@ func (s *WebhookService) applyWebhookInput(ctx context.Context, hook *Webhook, i
 		if err != nil {
 			return fmt.Errorf("%w: %s", ErrWebhookInvalid, err.Error())
 		}
-		if err := validateReplacementURL(hook.Type, rawURL, ErrWebhookInvalid); err != nil {
+		if err := validateWebhookTypeURL(hook.Type, rawURL, ErrWebhookInvalid); err != nil {
 			return err
 		}
 		hook.URLCiphertext, err = s.cipher.Encrypt(rawURL, webhookURLAAD(hook.ID))

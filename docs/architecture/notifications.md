@@ -546,6 +546,12 @@ and never the title. Embeds cannot ping: Discord only parses mentions from
 the top-level `content` field, which this payload never sets (the
 `allowed_mentions` field is omitted rather than sent).
 
+Type `discord` names the payload format, not the host. Discord's own webhook
+URLs are detected; for another service that accepts the same body on its own
+host, such as Fluxer, the creator picks the type. A request post on a server
+channel mentions the requester's linked Discord account only when the channel's
+host is Discord's, so that ID never reaches another service.
+
 Discord applies the 6000-char total to a whole message, not to each embed.
 Multi-embed messages (Discord DM digests and server-channel content posts, up
 to 10 embeds) count characters across all their embeds: overview teasers

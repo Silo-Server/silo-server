@@ -78121,7 +78121,7 @@
   "web.admin.settings.notifications.serverChannels.dialogDescription": [
     {
       "type": 0,
-      "value": "Posts server-wide events to a shared channel without filtering by account or library access. Discord webhook URLs post as embeds; other HTTPS URLs receive signed JSON."
+      "value": "Posts server-wide events to a shared channel without filtering by account or library access. Discord and Discord-compatible webhooks receive embeds; other HTTPS URLs receive signed JSON."
     }
   ],
   "web.admin.settings.notifications.serverChannels.dialogDescriptionEmail": [
@@ -174533,13 +174533,13 @@
   "web.settings.notifications.webhooks.description": [
     {
       "type": 0,
-      "value": "Send this profile's notifications to a webhook URL. Discord URLs render as native embeds; other URLs receive signed JSON."
+      "value": "Send this profile's notifications to a webhook URL. Discord and Discord-compatible webhooks receive embeds; other URLs receive signed JSON."
     }
   ],
   "web.settings.notifications.webhooks.dialogDescription": [
     {
       "type": 0,
-      "value": "Discord webhook URLs render as native embeds. Any other HTTPS endpoint receives signed JSON."
+      "value": "Discord and Discord-compatible webhooks receive embeds. Any other HTTPS endpoint receives signed JSON."
     }
   ],
   "web.settings.notifications.webhooks.disabledInProfile": [
@@ -174556,6 +174556,12 @@
     {
       "type": 1,
       "value": "reason"
+    }
+  ],
+  "web.settings.notifications.webhooks.discordFormat": [
+    {
+      "type": 0,
+      "value": "Discord-compatible webhook"
     }
   ],
   "web.settings.notifications.webhooks.edit": [
