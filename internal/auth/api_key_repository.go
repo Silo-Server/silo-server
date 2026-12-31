@@ -90,7 +90,7 @@ func (r *APIKeyRepository) Create(ctx context.Context, userID int, label string,
 		defer cancel()
 		_ = tx.Rollback(cleanupCtx)
 	}()
-	if err := requireFreshSecondFactor(ctx, tx, userID); err != nil {
+	if err := RequireFreshSecondFactor(ctx, tx, userID); err != nil {
 		return nil, err
 	}
 	return insertAPIKey(ctx, tx, userID, "", label, scopes)

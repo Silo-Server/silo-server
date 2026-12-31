@@ -69,13 +69,18 @@ func requestClaims(ctx context.Context) *Claims {
 // record, and has no session to prove the step in, so a path that forgets
 // the claims refuses instead of passing.
 //
-// db is the transaction that makes the change, holding the actor's account
-// row where the path locks it, so turning two-step sign-in on is wholly
-// before or after the check.
+// db is the transaction that makes the change. actorID's row is locked first
+// (as a foreign key to it would), so turning two-step sign-in on is wholly
+// before the check or after the change.
 func RequireFreshSecondFactor(ctx context.Context, db pgx.Tx, actorID int) error {
+	if _, err := db.Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR KEY SHARE`, actorID); err != nil {
+		return fmt.Errorf("locking the acting account: %w", err)
+	}
 	return requireFreshSecondFactor(ctx, db, actorID)
 }
 
+// requireFreshSecondFactor is RequireFreshSecondFactor for a caller that has
+// locked the actor's account already.
 func requireFreshSecondFactor(ctx context.Context, db rowQuerier, actorID int) error {
 	claims := requestClaims(ctx)
 	accounts := auditmutation.ActorIDs(ctx)

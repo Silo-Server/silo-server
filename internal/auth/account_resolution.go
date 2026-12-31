@@ -325,6 +325,15 @@ func (r *AccountResolver) resolve(ctx context.Context, tx pgx.Tx, in ResolveInpu
 				return err
 			}
 			if user != nil {
+				// The statement above may have waited for the account while
+				// its two-step sign-in was turned on, which it does not see.
+				user, err = scanUser(tx.QueryRow(ctx, `SELECT `+allColumns+` FROM users
+					WHERE id = $1 AND `+emailMatchCandidateSQL("users"), user.ID))
+				if err != nil && !IsNotFound(err) {
+					return err
+				}
+			}
+			if user != nil {
 				alreadyLinked, err := accountHasIdentityAt(ctx, tx, user.ID, in.InstallationID)
 				if err != nil {
 					return err
