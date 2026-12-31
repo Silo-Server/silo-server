@@ -45,12 +45,22 @@ one show). Deeper folders, and names that start with the show title, keep the UK
 (`La Série 2/La Série 2 S01E03.mkv`) keeps the label as part of the title. `TestSeasonDirectoryWordLabelsAtTheLibraryTop`
 and `TestWordSeasonLabelsKeepShowContext` hold these cases.
 
-A title before the season label must match the show folder's title (`Show/Show.S02.1080p`) unless
-the show folder carries a provider ID. A show folder may end in a bare year that its season folders
-leave out (`Undercover 2011/Undercover.S01.720p`). A year only on the season folder doesn't match,
-because a franchise folder can hold remakes. The bare year stays in the show's title, as in
-`Space 1999`; when a search for that title finds no match, the matcher tries the season folder's
-title with the year (`ParseSeasonFolderReleaseYear`).
+A title before the season label must match the show folder's title (`Show/Show.S02.1080p`). Two
+differences are allowed:
+
+- **The release year** (`titlesDifferByReleaseYear`). The season folder may repeat a bracketed year
+  without brackets (`Castle (2009)/Castle.2009.S01.1080p`) or leave out a bare one
+  (`Undercover 2011/Undercover.S01.720p`), unless it carries its own provider ID. A year only on
+  the season folder doesn't match, because a franchise folder can hold remakes.
+- **Any title, under a show folder with a provider ID**, when the season folder is named `S01` with
+  only release details after it, or like a release of that season
+  (`Haus.des.Geldes.S01.German.1080p`, `namesSeasonPack`).
+
+A bare year stays in the show's title, as in `Space 1999`, and that title is searched first. When
+it finds no match, the matcher tries the title and year apart if the season folder or the file name
+leaves the year out (`ParseShowFolderReleaseYear`). For a loose episode or a season pack with no
+show folder nothing confirms the year, so the matcher tries them apart only when the first search
+returned no candidates (`ParseSeriesReleaseYear`).
 
 ### Extras folders in a series library
 

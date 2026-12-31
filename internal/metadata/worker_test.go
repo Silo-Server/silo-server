@@ -349,10 +349,9 @@ func setWorkerFolder(h *testHarness, folderType string) {
 	}
 }
 
-// A show folder ending in a bare year keeps it in the title. The season folder
-// confirms the year isn't part of the title, so the matcher may try them apart
-// even when the full title returned other shows.
-func TestQueuedMatchIdentityAlternatesSplitShowFolderYear(t *testing.T) {
+// A title ending in a bare year is searched whole first. The source tells the
+// matcher whether another name confirmed that the year isn't part of the title.
+func TestQueuedMatchIdentityAlternatesSplitBareYear(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
 		name, title, path string
@@ -362,7 +361,19 @@ func TestQueuedMatchIdentityAlternatesSplitShowFolderYear(t *testing.T) {
 			name:  "season folder leaves the year out",
 			title: "Undercover 2011",
 			path:  "/tv/Undercover 2011/Undercover.S01.German.720p.BluRay.x264-THEORY/Undercover.S01E01.mkv",
-			want:  []MatchIdentityHint{{Title: "Undercover", Year: 2011, Source: "season_folder"}},
+			want:  []MatchIdentityHint{{Title: "Undercover", Year: 2011, Source: "show_folder"}},
+		},
+		{
+			name:  "file name leaves the year out",
+			title: "Undercover 2011",
+			path:  "/tv/Undercover 2011/S01/Undercover.S01E01.mkv",
+			want:  []MatchIdentityHint{{Title: "Undercover", Year: 2011, Source: "show_folder"}},
+		},
+		{
+			name:  "dated season pack in the library folder",
+			title: "Undercover 2011",
+			path:  "/tv/Undercover.2011.S01.1080p.BluRay-GRP/Undercover.2011.S01E01.mkv",
+			want:  []MatchIdentityHint{{Title: "Undercover", Year: 2011, Source: seriesReleaseYearHintSource}},
 		},
 		{
 			name:  "season folder repeats a number in the title",

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
@@ -237,6 +238,12 @@ func populateSeriesGroupIdentity(filePath string, libraryType string, assignment
 	observedTitle, observedYear, observedTrusted := parseInferFolderTitleYear(filepath.Base(group.ObservedRootPath))
 	if filepath.Clean(group.ObservedRootPath) == filepath.Clean(filePath) || group.ObservedRootPath == assignment.LibraryRootPath {
 		observedTitle, observedYear, observedTrusted = "", 0, false
+	}
+	// The root is a dated season pack (Undercover.2011.S01.1080p). Whether the
+	// year belongs to the title is still open, but the two titles agree.
+	if year == 0 && observedYear != 0 &&
+		normalizeGroupComparable(title) == normalizeGroupComparable(observedTitle+" "+strconv.Itoa(observedYear)) {
+		observedTrusted = false
 	}
 	if observedTrusted && observedTitle != "" && title != "" {
 		switch classifyTitleRelation(observedTitle, title) {

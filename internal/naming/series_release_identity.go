@@ -7,23 +7,27 @@ import (
 	"github.com/Silo-Server/silo-server/internal/fspath"
 )
 
-// ParseSeriesReleaseYear supplies an alternate identity for loose episodes
-// whose title ends in a bare release year. The complete title stays primary:
-// a number in names such as Space 1999 must first be searched as part of the title.
+// ParseSeriesReleaseYear supplies an alternate identity for loose episodes and
+// season packs whose title ends in a bare release year. The complete title stays
+// primary: a number in names such as Space 1999 must first be searched as part of
+// the title.
 func ParseSeriesReleaseYear(filePath string, libraryRoots ...string) (string, int, bool) {
 	ctx := ResolvePathContext(filePath, seriesContentType, libraryRoots...)
-	if ctx.Year != 0 || !ctx.HasEpisodePattern || !ctx.SeasonKnown ||
-		filepath.Clean(ctx.RootPath) != filepath.Clean(filePath) {
+	if ctx.Year != 0 || !ctx.HasEpisodePattern || !ctx.SeasonKnown {
+		return "", 0, false
+	}
+	if filepath.Clean(ctx.RootPath) != filepath.Clean(filePath) &&
+		(ctx.HasSeasonStructure || !seasonReleaseDirRe.MatchString(filepath.Base(ctx.RootPath))) {
 		return "", 0, false
 	}
 	return splitBareReleaseYear(ctx.Title)
 }
 
-// ParseSeasonFolderReleaseYear supplies an alternate identity for a show folder
-// ending in a bare year that its season folder leaves out, as in
-// Undercover 2011/Undercover.S01.1080p. The season folder confirms where the
-// title ends, which ParseSeriesReleaseYear can only guess.
-func ParseSeasonFolderReleaseYear(filePath string, libraryRoots ...string) (string, int, bool) {
+// ParseShowFolderReleaseYear supplies an alternate identity for a show folder
+// ending in a bare year, as in Undercover 2011/Undercover.S01.1080p. Unlike
+// ParseSeriesReleaseYear it doesn't guess where the title ends: the season
+// folder or the file name has to give the title without the year.
+func ParseShowFolderReleaseYear(filePath string, libraryRoots ...string) (string, int, bool) {
 	ctx := ResolvePathContext(filePath, seriesContentType, libraryRoots...)
 	if ctx.Year != 0 || !ctx.HasSeasonStructure {
 		return "", 0, false
@@ -36,10 +40,14 @@ func ParseSeasonFolderReleaseYear(filePath string, libraryRoots ...string) (stri
 	if err != nil {
 		return "", 0, false
 	}
-	seasonFolder, _, _ := strings.Cut(fspath.Display(filepath.ToSlash(relative)), "/")
 	comparable := normalizeInferComparable(title)
-	for _, match := range seasonDirectoryTokenRe.FindAllStringIndex(seasonFolder, -1) {
-		if normalizeInferComparable(seasonFolder[:match[0]]) == comparable {
+	for _, name := range strings.Split(fspath.Display(filepath.ToSlash(relative)), "/") {
+		for _, match := range seasonDirectoryTokenRe.FindAllStringIndex(name, -1) {
+			if normalizeInferComparable(name[:match[0]]) == comparable {
+				return title, year, true
+			}
+		}
+		if episode, ok := parseEpisodeToken(name, nil, false, false); ok && normalizeInferComparable(episode.seriesTitle) == comparable {
 			return title, year, true
 		}
 	}
@@ -49,12 +57,12 @@ func ParseSeasonFolderReleaseYear(filePath string, libraryRoots ...string) (stri
 // splitBareReleaseYear splits a title that ends in an unbracketed year. The
 // year may belong to the title (Space 1999), so callers need other evidence.
 func splitBareReleaseYear(name string) (string, int, bool) {
-	separator := strings.LastIndexByte(name, ' ')
+	separator := strings.LastIndexAny(name, " -_")
 	if separator < 0 {
 		return "", 0, false
 	}
 	year, ok := parseInferYearToken(name[separator+1:])
-	title := strings.TrimRight(name[:separator], " -_")
+	title := strings.TrimRight(name[:separator], " ,-_")
 	if !ok || title == "" {
 		return "", 0, false
 	}

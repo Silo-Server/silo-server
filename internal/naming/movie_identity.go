@@ -575,8 +575,12 @@ func parseInferYearToken(token string) (int, bool) {
 	if err != nil {
 		return 0, false
 	}
-	if year < 1900 || year > 2099 {
+	if !isReleaseYear(year) {
 		return 0, false
 	}
 	return year, true
+}
+
+func isReleaseYear(number int) bool {
+	return number >= 1900 && number <= 2099
 }

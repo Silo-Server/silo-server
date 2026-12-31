@@ -308,18 +308,80 @@ func TestResolvePathContext(t *testing.T) {
 			wantMovieFolderEvidence: false,
 		},
 		{
-			// A year only on the season folder can tell remakes apart.
-			name:                    "dated release season folder under an undated franchise folder keeps its own root",
-			path:                    "/tv/Battlestar Galactica/Battlestar.Galactica.2003.S01.1080p/Battlestar.Galactica.2003.S01E01.mkv",
+			// The season folder repeats the show folder's year without brackets.
+			name:                    "release season folder repeating a bracketed show year",
+			path:                    "/tv/Castle (2009)/Castle.2009.S01.1080p.BluRay-GRP/Castle.2009.S01E01.1080p.mkv",
 			libraryRoots:            []string{"/tv"},
 			libraryType:             "series",
 			wantType:                "series",
-			wantRoot:                "/tv/Battlestar Galactica/Battlestar.Galactica.2003.S01.1080p",
-			wantTitle:               "Battlestar Galactica 2003",
+			wantRoot:                "/tv/Castle (2009)",
+			wantTitle:               "Castle",
+			wantYear:                2009,
+			wantSeason:              1,
+			wantEpisode:             1,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
+			// A year after a season word dates the show when a season folder is inside.
+			name:                    "show title ending in a season word before its year",
+			path:                    "/tv/Hunting Season 2012/Hunting.Season.S01.1080p/Hunting.Season.S01E01.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/Hunting Season 2012",
+			wantTitle:               "Hunting Season 2012",
+			wantSeason:              1,
+			wantEpisode:             1,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
+			// Releases name a language, COMPLETE or PROPER before the format.
+			name:                    "release season folder with a language under a tagged show folder",
+			path:                    "/tv/Money Heist (2017) {tvdb-327417}/Haus.des.Geldes.S01.German.1080p.WEB-GRP/Haus.des.Geldes.S01E01.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/Money Heist (2017) {tvdb-327417}",
+			wantTitle:               "Money Heist",
+			wantYear:                2017,
+			wantSeason:              1,
+			wantEpisode:             1,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
+			// The season folder's own provider tag would be lost under the show folder.
+			name:                    "tagged release season folder under a show folder ending in a bare year keeps its own root",
+			path:                    "/tv/Undercover 2011/Undercover.S01.1080p {tvdb-12345}/Undercover.S01E01.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/Undercover 2011/Undercover.S01.1080p {tvdb-12345}",
+			wantTitle:               "Undercover",
 			wantSeason:              1,
 			wantEpisode:             1,
 			wantEpisodePattern:      true,
 			wantSeasonStructure:     false,
+			wantMovieFolderEvidence: false,
+		},
+		{
+			// The range in the folder name isn't the season of a compact number.
+			name:                    "compact episode number in a pack of several seasons",
+			path:                    "/tv/Undercover/Undercover.S01-S03.COMPLETE.720p-GRP/grp-undercover.201.720p.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/Undercover",
+			wantTitle:               "Undercover",
+			wantSeason:              2,
+			wantEpisode:             1,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
 			wantMovieFolderEvidence: false,
 		},
 		{
@@ -536,6 +598,24 @@ func TestMixedLibraryTVDBTaggedShowFolderIsSeries(t *testing.T) {
 	}
 	if len(keys) != 1 {
 		t.Fatalf("episodes landed in %d groups %v, want one series group", len(keys), keys)
+	}
+}
+
+// TestDatedSeriesRootsStayDistinct covers years that only the scanner's root
+// promotion and group identity see.
+func TestDatedSeriesRootsStayDistinct(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ name, path, wantRoot, wantTitle string }{
+		{"remake in a franchise folder", "/tv/Doctor Who/Doctor Who 1963/Doctor.Who.S01.1080p/Doctor.Who.S01E01.mkv", "/tv/Doctor Who/Doctor Who 1963", "Doctor Who 1963"},
+		{"dated season pack in the library folder", "/tv/Undercover.2011.S01.1080p.BluRay-GRP/Undercover.2011.S01E01.mkv", "/tv/Undercover.2011.S01.1080p.BluRay-GRP", "Undercover 2011"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			group := InferGroupIdentity(tt.path, "series", inferTestRoots([]string{tt.path}, "series", "/tv")[tt.path])
+			if group.ObservedRootPath != tt.wantRoot || group.BaseTitle != tt.wantTitle || group.BaseYear != 0 || group.State != "resolved" {
+				t.Fatalf("group = %q %q %d %s, want %q %q 0 resolved", group.ObservedRootPath, group.BaseTitle, group.BaseYear, group.State, tt.wantRoot, tt.wantTitle)
+			}
+		})
 	}
 }
 

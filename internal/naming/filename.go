@@ -113,6 +113,12 @@ func resolvePathContext(filePath string, libraryType string, libraryRoots ...str
 					ctx.Title, ctx.Year = parseTitleYearCandidate(root.FolderName)
 					rootSeason, rootSeasonKnown = 0, false
 				}
+				// With a season folder inside, a year after a season word dates the
+				// show (Hunting Season 2012/Season 01); it is not a season number.
+				if rootSeasonKnown && hasStructure && isReleaseYear(rootSeason) {
+					ctx.Title, ctx.Year = parseTitleYearCandidate(root.FolderName)
+					rootSeason, rootSeasonKnown = 0, false
+				}
 			}
 		} else if parentDir != "." && parentDir != "/" && parentDir != "" {
 			ctx.RootPath = parentDir

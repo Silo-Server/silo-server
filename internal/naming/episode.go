@@ -253,6 +253,10 @@ func parseEpisodeToken(name string, directories []string, rootRelative, allowNum
 		season, hasSeason, showDirectory = folderSeason(name, directories, rootRelative, allowNumericSeason)
 	}
 	unseasoned := len(allowUnseasoned) > 0 && allowUnseasoned[0]
+	// A pack of several seasons (Show.S01-S03) doesn't name the file's season.
+	if hasSeason && unseasoned && seasonRangeRe.MatchString(directories[len(directories)-1]) {
+		season, hasSeason = 0, false
+	}
 	if !hasSeason && !unseasoned {
 		return episodeToken{}, false
 	}
