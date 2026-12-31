@@ -96,11 +96,13 @@ func InferGroupIdentity(filePath string, libraryType string, assignment RootAssi
 // the group tag that scene file names start with (classicalhd-air.2023.1080p).
 // The word before the dash can also belong to the title, so a one-word title
 // needs the folder to name the same group: Man (2002)/Spider-Man.2002 is a
-// different movie.
+// different movie. A season pack that a mixed library reads as a movie keeps its
+// warning.
 func startsWithReleaseGroup(fileTitle, folderTitle, folderName string) bool {
 	prefix, rest, found := strings.Cut(fileTitle, "-")
 	title := normalizeInferComparable(folderTitle)
-	if !found || prefix == "" || strings.Contains(prefix, " ") || normalizeInferComparable(rest) != title {
+	if !found || prefix == "" || strings.Contains(prefix, " ") || normalizeInferComparable(rest) != title ||
+		seasonReleaseDirRe.MatchString(folderName) {
 		return false
 	}
 	return strings.Contains(title, " ") || strings.EqualFold(folderName[strings.LastIndexByte(folderName, '-')+1:], prefix)
