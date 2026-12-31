@@ -103,6 +103,11 @@ export function DeviceSettingGroups({
               nextUp={key === SETTING_KEYS.PLAYBACK_NEXT_UP_PROMPT_SECONDS ? nextUp : undefined}
               nextUpEnabled={settings[SETTING_KEYS.PLAYBACK_NEXT_UP_ENABLED]}
               storedOnDevice={storedOnDevice}
+              // Without a subtitle language, nothing uses the fallback.
+              unused={
+                key === SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE &&
+                !settings[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]?.value
+              }
               owner={owner}
               disabled={disabled}
               onChange={onChange}
@@ -122,6 +127,8 @@ interface DeviceSettingRowProps {
   settingKey: SettingKey;
   effective: EffectiveSetting | undefined;
   storedOnDevice: Partial<Record<SettingKey, unknown>> | undefined;
+  /** Grays out the control but not the reset: a value stored here stays clearable. */
+  unused: boolean;
   owner: DeviceSettingsOwner;
   disabled: boolean;
   onChange: (key: SettingKey, value: unknown) => void;
@@ -135,6 +142,7 @@ function DeviceSettingRow({
   settingKey,
   effective,
   storedOnDevice,
+  unused,
   owner,
   disabled,
   onChange,
@@ -263,7 +271,7 @@ function DeviceSettingRow({
               settingKey={settingKey}
               effective={effective}
               value={value}
-              disabled={disabled || locked || profileWide}
+              disabled={disabled || locked || profileWide || unused}
               onChange={onChange}
               onOpenPanel={onOpenPanel}
             />

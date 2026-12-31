@@ -30,6 +30,7 @@ import {
   categoryTitle,
   identityOf,
   levelPlace,
+  isUnusedFallback,
   replacedValue,
   replacesText,
   type LevelKind,
@@ -121,6 +122,7 @@ function emptyText(t: Translate, level: PreferenceLevel): { title: string; detai
 function SettingRow({
   entry,
   replaces,
+  unused,
   busy,
   onChange,
   onEditJson,
@@ -128,6 +130,8 @@ function SettingRow({
 }: {
   entry: AdminUserSettingEntry;
   replaces: string;
+  /** Grays out the control but not Remove. */
+  unused: boolean;
   busy: boolean;
   onChange: (value: string) => void;
   onEditJson: () => void;
@@ -194,7 +198,7 @@ function SettingRow({
           <RegistrySettingControl
             definition={definition}
             value={entry.value}
-            disabled={busy}
+            disabled={busy || unused}
             onChange={onChange}
           />
         )}
@@ -352,6 +356,7 @@ export function LevelSettings({
               key={`${level.id}:${entry.key}`}
               entry={entry}
               replaces={replacesText(replacedFor(entry.key))}
+              unused={isUnusedFallback(entry.key, level, profileEntries, profileAllEntries)}
               busy={busy}
               onChange={(value) =>
                 updateSetting.mutate({ userId, key: entry.key, identity: identityOf(entry), value })

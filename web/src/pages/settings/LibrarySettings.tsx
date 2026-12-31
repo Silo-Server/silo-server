@@ -313,6 +313,11 @@ function LibraryCard({
   const fallbackDefinition = SETTING_DEFINITIONS[SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE];
   const fallbackSupported =
     effective?.[SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE] !== undefined;
+  // Without a subtitle language, nothing uses the fallback.
+  const hasSubtitleLanguage =
+    editorState.subtitleLanguage === INHERIT_VALUE
+      ? !!profileDefaults.subtitleLanguage
+      : editorState.subtitleLanguage !== NONE_VALUE;
   const fallbackLanguageOptions = namedLanguageOptionsFor(
     SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE,
     editorState.fallbackSubtitleLanguage === INHERIT_VALUE ||
@@ -472,7 +477,7 @@ function LibraryCard({
                 label={settingLabel(fallbackDefinition)}
                 value={editorState.fallbackSubtitleLanguage}
                 options={fallbackLanguageOptions}
-                disabled={playbackPending}
+                disabled={playbackPending || !hasSubtitleLanguage}
                 hint={getProfileDefaultSubtitleLanguageHint(
                   profileDefaults.fallbackSubtitleLanguage,
                 )}

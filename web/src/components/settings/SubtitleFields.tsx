@@ -190,7 +190,8 @@ export function SubtitleBehaviorFields({
                   fallbackLanguage,
                   suggestedLanguages,
                 )}
-                disabled={disabled}
+                // Without a subtitle language, nothing uses the fallback.
+                disabled={disabled || !subtitleLanguage}
                 placeholder={noFallbackLanguage}
                 className="w-full"
                 onValueChange={(value) =>

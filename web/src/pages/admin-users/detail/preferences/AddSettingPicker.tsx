@@ -137,7 +137,7 @@ export function AddSettingPicker({
                       type="button"
                       role="checkbox"
                       aria-checked={selected}
-                      disabled={setting.setHere}
+                      disabled={setting.setHere || setting.unused}
                       title={setting.description}
                       onClick={() => toggle(setting.key)}
                       className={cn(

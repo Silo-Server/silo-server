@@ -495,6 +495,20 @@ export function DeviceProfileTabs({
         : [],
     [active, device, showAllSettings, manifestRevision, storedSettings],
   );
+  // Without a subtitle language, nothing uses the fallback.
+  const isFallbackUnused = useMemo(() => {
+    if (!active || !storedSettings) return false;
+    const preferred = SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE;
+    const stored = storedSettings.filter((entry) => entry.profile_id === active.profileId);
+    const applied =
+      active.settings.find((setting) => setting.key === preferred)?.value ??
+      deviceInheritedValue(
+        preferred,
+        active.profileName,
+        stored.filter((entry) => entry.scope === "profile"),
+      ).raw;
+    return applied === "";
+  }, [active, storedSettings]);
   // Conflicts depend on the active profile's settings as a whole. Memoize
   // by the active profile's reference + a content hash via the rendered
   // row keys/values — recomputes on profile switch and on save.
@@ -654,7 +668,12 @@ export function DeviceProfileTabs({
               isOverride={isOverride}
               inherited={inherited}
               anomaly={anomaliesByKey.get(setting.key) ?? null}
-              disabled={updatePending || isEditPending(setting)}
+              disabled={
+                updatePending ||
+                isEditPending(setting) ||
+                (isFallbackUnused &&
+                  setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE)
+              }
               onChange={onChangeSetting}
               onEditJson={onEditJson}
               onReset={onResetSetting}

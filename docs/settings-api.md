@@ -1288,7 +1288,8 @@ separately: a library can override one and inherit the other. The default `null`
 
 - A saved track that matches exactly still wins over both languages.
 - With no preferred language, or the same language in both settings, the fallback is ignored. A
-  regional variant counts as the same language.
+  regional variant counts as the same language. Settings screens gray the fallback out while no
+  preferred language applies at the level being edited, and keep its stored value.
 - In `auto`, audio in the preferred language needs no full subtitles. Otherwise the client tries
   the preferred language and then the fallback. When the preferred language is missing and the
   audio is already in the fallback language, it shows no full subtitles.

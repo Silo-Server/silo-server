@@ -131,3 +131,43 @@ it("keeps showing a fallback that the reset left stored", async () => {
   expect(readsAfterReset).toBeGreaterThan(0);
   expect(screen.getByText("Custom")).toBeInTheDocument();
 });
+
+// The language can come from the profile, so the library's own row alone
+// doesn't say whether a fallback would be used.
+it.each([
+  { name: "inherits one", language: "nl", source: "profile", isUsable: true },
+  { name: "has none anywhere", language: null, source: "default", isUsable: false },
+  { name: "turns it off", language: null, source: "profile_library", isUsable: false },
+])("enables the fallback only where a subtitle language applies: $name", async (tc) => {
+  v2Mock.mockImplementation(
+    (operation: string, options?: { query?: { library_ids?: string[] } }) => {
+      if (operation === "GET /api/v2/settings/contract/capabilities") {
+        return Promise.resolve(CAPABILITIES);
+      }
+      if (operation !== "GET /api/v2/settings/values/effective") return Promise.resolve(undefined);
+      const forLibrary = !!options?.query?.library_ids?.length;
+      const language = {
+        key: SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE,
+        value: forLibrary || tc.source !== "profile_library" ? tc.language : "nl",
+        source: forLibrary || tc.source !== "profile_library" ? tc.source : "profile",
+        definition_revision: 1,
+      };
+      const fallback = {
+        key: SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE,
+        value: "en",
+        source: "profile_library",
+        definition_revision: 1,
+      };
+      return Promise.resolve({ revision: 1, items: [language, fallback] });
+    },
+  );
+  const { wrapper } = createHarness();
+  render(<LibrarySettings />, { wrapper });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Edit playback overrides" }));
+  const control = await screen.findByLabelText("Fallback subtitle language");
+  expect(control).toHaveTextContent("English");
+  if (tc.isUsable) expect(control).toBeEnabled();
+  else expect(control).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Reset to profile defaults" })).toBeEnabled();
+});

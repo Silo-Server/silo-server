@@ -11,7 +11,7 @@ import {
   resolveInheritedValue,
   type InheritedValue,
 } from "@/lib/inheritedSettingValue";
-import { SETTING_DEFINITIONS, type SettingKey } from "@/lib/settingsContract";
+import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { settingDescription, settingLabel } from "@/lib/settingsText";
 
 /**
@@ -405,6 +405,21 @@ export function replacedShort(replaced: ReplacedValue): string {
     : t("web.admin.users.detail.preferences.short.appDefaultValue", { value });
 }
 
+/** Whether [key] is the fallback subtitle language where nothing would use it. */
+export function isUnusedFallback(
+  key: string,
+  level: PreferenceLevel,
+  profileEntries: readonly AdminUserSettingEntry[],
+  profileAllEntries: readonly AdminUserSettingEntry[] = profileEntries,
+): boolean {
+  if (key !== SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE) return false;
+  const preferred = SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE;
+  const applied =
+    level.entries.find((entry) => entry.key === preferred)?.value ??
+    replacedValue(level, preferred, profileEntries, profileAllEntries).raw;
+  return applied === "";
+}
+
 export interface AddableSetting {
   key: string;
   label: string;
@@ -412,6 +427,8 @@ export interface AddableSetting {
   category: string;
   /** Already stored on this level; listed but not selectable. */
   setHere: boolean;
+  /** Would do nothing on this level; listed but not selectable. */
+  unused: boolean;
   replaced: ReplacedValue;
 }
 
@@ -449,6 +466,7 @@ export function addableSettings(
       description: settingDescription(definition),
       category,
       setHere: stored.has(key),
+      unused: isUnusedFallback(key, level, profileEntries, profileAllEntries),
       replaced: replacedValue(level, key, profileEntries, profileAllEntries),
     });
     categories.set(category, list);
