@@ -349,29 +349,39 @@ func TestInitialMatchFollowsTitleMovedByAnotherDB(t *testing.T) {
 // would hide the new match from the next pass.
 func TestBulkEnrichmentLeavesTitleCorrectedMeanwhileDB(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
-	f := newOverlapFixture(t, pool, "overlap")
-	f.identifyDuring(t, "item en")
-	var report BulkEnrichmentProviderReport
-	f.service.enrichmentState = newEnrichmentStateRepository(pool)
-	f.service.enrichBulkPage(t.Context(), bulkEnrichmentTarget{provider: f.provider, limit: 1}, []enrichmentCandidate{{
-		ContentID: f.seriesID, Type: "series", Language: "en", ProviderIDs: map[string]string{"tvdb": f.wrong},
-	}}, &report)
-	if report.Found != 0 || report.Failed != 0 {
-		t.Errorf("report = %+v, want no outcome", report)
+	for _, tc := range []struct {
+		name  string
+		empty bool
+	}{{"found", false}, {"empty answer", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newOverlapFixture(t, pool, "overlap")
+			if tc.empty {
+				f.provider.unknown = f.wrong
+			}
+			f.identifyDuring(t, "item en")
+			var report BulkEnrichmentProviderReport
+			f.service.enrichmentState = newEnrichmentStateRepository(pool)
+			f.service.enrichBulkPage(t.Context(), bulkEnrichmentTarget{provider: f.provider, limit: 1}, []enrichmentCandidate{{
+				ContentID: f.seriesID, Type: "series", Language: "en", ProviderIDs: map[string]string{"tvdb": f.wrong},
+			}}, &report)
+			if report.Found != 0 || report.Failed != 0 {
+				t.Errorf("report = %+v, want nothing found or failed", report)
+			}
+			var recorded bool
+			if err := pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM metadata_enrichment_state WHERE content_id = $1 AND outcome <> 'found')`, f.seriesID).Scan(&recorded); err != nil {
+				t.Fatal(err)
+			}
+			if recorded {
+				t.Error("the previous match's answer was recorded for the corrected title")
+			}
+			f.assertRightShow(t, f.seriesID)
+		})
 	}
-	var recorded bool
-	if err := pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM metadata_enrichment_state WHERE content_id = $1 AND outcome <> 'found')`, f.seriesID).Scan(&recorded); err != nil {
-		t.Fatal(err)
-	}
-	if recorded {
-		t.Error("a failed lookup was recorded for the corrected title")
-	}
-	f.assertRightShow(t, f.seriesID)
 }
 
 // A refresh that merges its title with another one would then write what it
-// fetched there. It must not when an Identify corrected that other title since
-// the refresh began.
+// fetched there. It must not when an Identify corrected that other title after
+// the refresh chose it, even one that began before the refresh did.
 func TestRefreshMergeKeepsCorrectionOfOtherTitleDB(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	service := newIdentifyLockFixture(pool).service
@@ -391,14 +401,25 @@ func TestRefreshMergeKeepsCorrectionOfOtherTitleDB(t *testing.T) {
 		for _, corrected := range []bool{true, false} {
 			t.Run(name+" corrected="+strconv.FormatBool(corrected), func(t *testing.T) {
 				source, target, _ := seedProviderMergeHistory(t, pool)
+				identify, err := pool.Begin(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = identify.Rollback(context.Background()) }()
+				if corrected {
+					if err := catalog.MarkIdentityChosenTx(t.Context(), identify, target); err != nil {
+						t.Fatal(err)
+					}
+				}
 				ctx, err := catalog.WithMatchFence(t.Context(), pool, source)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if corrected {
-					if _, err := pool.Exec(ctx, `UPDATE media_items SET identity_chosen_at = NOW() WHERE content_id = $1`, target); err != nil {
-						t.Fatal(err)
-					}
+				if err := catalog.NoteMergeTarget(ctx, pool, target); err != nil {
+					t.Fatal(err)
+				}
+				if err := identify.Commit(ctx); err != nil {
+					t.Fatal(err)
 				}
 				if err := merge(ctx, source, target); (err != nil) != corrected {
 					t.Errorf("merge error = %v, want one only for a corrected title", err)

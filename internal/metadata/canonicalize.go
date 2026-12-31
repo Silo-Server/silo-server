@@ -101,6 +101,9 @@ func (s *MetadataService) reanchorContentID(
 	// failure. Treating a real error as "target free" would fall through to the
 	// rename path and surface as a misleading unique-constraint conflict instead
 	// of a retryable error.
+	if err := catalog.NoteMergeTarget(ctx, s.dbPool, target); err != nil {
+		return "", false, err
+	}
 	existing, err := s.itemRepo.GetByID(ctx, target)
 	switch {
 	case err == nil && existing != nil:

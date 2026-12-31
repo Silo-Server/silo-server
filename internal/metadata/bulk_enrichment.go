@@ -338,10 +338,11 @@ func (s *MetadataService) enrichBulkPage(ctx context.Context, target bulkEnrichm
 	persist.Wait()
 
 	recorded := make([]enrichmentOutcome, 0, len(outcomes))
-	for _, outcome := range outcomes {
+	for i, outcome := range outcomes {
 		if outcome.ContentID == "" {
 			continue
 		}
+		outcome.IdentityChosenAt = page[i].IdentityChosenAt
 		recorded = append(recorded, outcome)
 		switch outcome.Outcome {
 		case enrichmentOutcomeFound:

@@ -49,6 +49,8 @@ type enrichmentOutcome struct {
 	ContentID   string
 	Outcome     string
 	NextCheckAt *time.Time
+	// IdentityChosenAt is the candidate's.
+	IdentityChosenAt *time.Time
 }
 
 // enrichmentStateStore keeps the bulk enrichment pass's record of which items
@@ -140,7 +142,9 @@ func (r *enrichmentStateRepository) CountCandidates(ctx context.Context, query e
 }
 
 // RecordOutcomes stores what the provider answered for each item. An item
-// deleted since it was selected is skipped rather than failing the batch.
+// deleted since it was selected is skipped rather than failing the batch, and
+// so is one whose match an Identify chose since: the answer is about the
+// previous match.
 func (r *enrichmentStateRepository) RecordOutcomes(ctx context.Context, provider string, outcomes []enrichmentOutcome) error {
 	if len(outcomes) == 0 {
 		return nil
@@ -148,21 +152,25 @@ func (r *enrichmentStateRepository) RecordOutcomes(ctx context.Context, provider
 	contentIDs := make([]string, 0, len(outcomes))
 	results := make([]string, 0, len(outcomes))
 	nextChecks := make([]*time.Time, 0, len(outcomes))
+	chosenAts := make([]*time.Time, 0, len(outcomes))
 	for _, outcome := range outcomes {
 		contentIDs = append(contentIDs, outcome.ContentID)
 		results = append(results, outcome.Outcome)
 		nextChecks = append(nextChecks, outcome.NextCheckAt)
+		chosenAts = append(chosenAts, outcome.IdentityChosenAt)
 	}
 	_, err := r.pool.Exec(ctx, `
 		INSERT INTO metadata_enrichment_state (content_id, provider, outcome, checked_at, next_check_at)
 		SELECT o.content_id, $1, o.outcome, now(), o.next_check_at
-		FROM unnest($2::text[], $3::text[], $4::timestamptz[]) AS o(content_id, outcome, next_check_at)
-		WHERE EXISTS (SELECT 1 FROM media_items mi WHERE mi.content_id = o.content_id)
+		FROM unnest($2::text[], $3::text[], $4::timestamptz[], $5::timestamptz[]) AS o(content_id, outcome, next_check_at, chosen_at)
+		JOIN media_items mi ON mi.content_id = o.content_id AND mi.identity_chosen_at IS NOT DISTINCT FROM o.chosen_at
+		ORDER BY o.content_id
+		FOR SHARE OF mi
 		ON CONFLICT (content_id, provider) DO UPDATE SET
 			outcome = EXCLUDED.outcome,
 			checked_at = EXCLUDED.checked_at,
 			next_check_at = EXCLUDED.next_check_at`,
-		provider, contentIDs, results, nextChecks)
+		provider, contentIDs, results, nextChecks, chosenAts)
 	if err != nil {
 		return fmt.Errorf("record enrichment outcomes: %w", err)
 	}

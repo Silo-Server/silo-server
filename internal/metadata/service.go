@@ -9810,6 +9810,12 @@ func (s *MetadataService) findProviderIDOwner(
 			if excludeContentID != "" && item.ContentID == excludeContentID {
 				return nil, contested, nil
 			}
+			if err := catalog.NoteMergeTarget(ctx, s.dbPool, item.ContentID); err != nil {
+				return nil, contested, err
+			}
+			if item, err = s.itemRepo.GetByID(ctx, item.ContentID); err != nil {
+				return nil, contested, err
+			}
 			if identityProviderIDsContradict(itemType, ids, itemIdentityProviderIDs(item, nil)) {
 				return nil, contested, nil
 			}
@@ -9845,6 +9851,9 @@ func (s *MetadataService) findDurableProviderIDOwner(
 		if owner := refused[contentID]; owner != nil {
 			contested[key] = owner
 			continue
+		}
+		if err := catalog.NoteMergeTarget(ctx, s.dbPool, contentID); err != nil {
+			return nil, err
 		}
 		item, err := s.itemRepo.GetByID(ctx, contentID)
 		if err != nil {

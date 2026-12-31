@@ -26,7 +26,7 @@ type matchFence struct {
 	mu         sync.Mutex
 	contentID  string // "" while the refresh has no stored title
 	chosenAt   *time.Time
-	since      time.Time // when the refresh began, by the database's clock
+	others     map[string]*time.Time // see NoteMergeTarget
 	superseded error
 }
 
@@ -37,14 +37,7 @@ type matchFenceKey struct{}
 // based on. An ID with no stored title fences nothing until FenceMatch or a
 // merge names one.
 func WithMatchFence(ctx context.Context, pool *pgxpool.Pool, contentID string) (context.Context, error) {
-	fence := &matchFence{}
-	ctx = context.WithValue(ctx, matchFenceKey{}, fence)
-	if pool == nil {
-		return ctx, nil
-	}
-	if err := pool.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&fence.since); err != nil {
-		return ctx, fmt.Errorf("reading the time a refresh began: %w", err)
-	}
+	ctx = context.WithValue(ctx, matchFenceKey{}, &matchFence{})
 	return ctx, FenceMatch(ctx, pool, contentID)
 }
 
@@ -128,28 +121,54 @@ func GuardMatchMoveTx(ctx context.Context, tx pgx.Tx) error {
 	return checkMatch(ctx, tx, ` FOR UPDATE`)
 }
 
-// GuardMergeTx fails when an Identify chose the match of one of ids, other than
-// the fenced title, since the refresh began. The refresh is about to merge its
-// title with that one, and would then write what it fetched over the
-// correction. The error is not ErrMatchSuperseded: the refresh's own title
-// still needs its match, which another try finds.
-func GuardMergeTx(ctx context.Context, tx pgx.Tx, ids ...string) error {
+// NoteMergeTarget remembers the match contentID holds now, for GuardMergeTx.
+// Call it before reading the match that makes contentID the title to merge
+// with: a correction is then either seen by that read or found by the guard.
+func NoteMergeTarget(ctx context.Context, pool *pgxpool.Pool, contentID string) error {
 	fence := matchFenceOf(ctx)
-	if fence == nil || fence.since.IsZero() {
+	if fence == nil || pool == nil {
 		return nil
 	}
-	var corrected string
-	err := tx.QueryRow(ctx, `
-		SELECT COALESCE(string_agg(content_id, ', ') FILTER (WHERE identity_chosen_at > $3), '') FROM (
-			SELECT content_id, identity_chosen_at FROM media_items
-			WHERE content_id = ANY($1) AND content_id <> $2
-			ORDER BY content_id FOR NO KEY UPDATE
-		) others`, ids, FencedContentID(ctx), fence.since).Scan(&corrected)
-	if err != nil {
-		return fmt.Errorf("checking the match of a title to merge with: %w", err)
+	var chosenAt *time.Time
+	err := pool.QueryRow(ctx, `SELECT identity_chosen_at FROM media_items WHERE content_id = $1`, contentID).Scan(&chosenAt)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("reading the match of %s: %w", contentID, err)
 	}
-	if corrected != "" {
-		return fmt.Errorf("not merging with %s: its match was corrected meanwhile", corrected)
+	fence.mu.Lock()
+	defer fence.mu.Unlock()
+	if fence.others == nil {
+		fence.others = make(map[string]*time.Time)
+	}
+	fence.others[contentID] = chosenAt
+	return nil
+}
+
+// GuardMergeTx fails when an Identify chose the match of one of ids since
+// NoteMergeTarget. The refresh is about to merge its title with that one, and
+// would then write what it fetched over the correction. The error is not
+// ErrMatchSuperseded: the refresh's own title still needs its match, which
+// another try finds.
+func GuardMergeTx(ctx context.Context, tx pgx.Tx, ids ...string) error {
+	fence := matchFenceOf(ctx)
+	if fence == nil {
+		return nil
+	}
+	for _, id := range ids {
+		fence.mu.Lock()
+		notedAt, noted := fence.others[id]
+		own := fence.contentID == id
+		fence.mu.Unlock()
+		if !noted || own {
+			continue
+		}
+		var chosenAt *time.Time
+		err := tx.QueryRow(ctx, `SELECT identity_chosen_at FROM media_items WHERE content_id = $1 FOR NO KEY UPDATE`, id).Scan(&chosenAt)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("checking the match of %s: %w", id, err)
+		}
+		if err == nil && !sameInstant(chosenAt, notedAt) {
+			return fmt.Errorf("not merging with %s: its match was corrected meanwhile", id)
+		}
 	}
 	return nil
 }
