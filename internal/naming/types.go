@@ -24,6 +24,7 @@ type PathContext struct {
 	EpisodeNum             int
 	AirDate                string // ISO date for daily/by-date episodes, e.g. 2026-04-24
 	HasEpisodePattern      bool
+	IdentifiesEpisode      bool // A positive episode number with an episode code or the series folder's title.
 	HasAirDatePattern      bool
 	HasSeasonStructure     bool
 	HasMovieFolderEvidence bool

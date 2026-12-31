@@ -148,10 +148,10 @@ func (c *extrasClassifier) classify(path string) (extraCandidate, bool) {
 	} else if !librarykind.IsMovie(c.folderType) {
 		// A folder named like an extras folder that holds episodes in season
 		// folders (Kids/Shorts/Season 01/Shorts S01E01.mkv) is a show of its
-		// own. Without an episode code, a season-like folder inside a show's
-		// extras (Trailers/S01/Preview.mkv) holds extras.
+		// own. "Shorts - 01" names the show too. A number alone, as in
+		// "Extras/Season 01/Season 01 - Making Of.mkv", is ambiguous.
 		pathContext = c.pathContext(path)
-		if pathContext.HasEpisodePattern && pathContext.HasSeasonStructure && cleanRoot(pathContext) == candidate.SupplementalDir {
+		if pathContext.IdentifiesEpisode && pathContext.HasSeasonStructure && cleanRoot(pathContext) == candidate.SupplementalDir {
 			return extraCandidate{}, false
 		}
 	}

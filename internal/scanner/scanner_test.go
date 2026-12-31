@@ -8,6 +8,46 @@ import (
 	"testing"
 )
 
+func TestSeasonFoldersInsideShowExtras(t *testing.T) {
+	t.Parallel()
+
+	roots := []string{filepath.FromSlash("/tv")}
+	show := filepath.Join(roots[0], "Show")
+	paths := []string{
+		filepath.Join(show, "Season 01", "Show S01E01.mkv"),
+		// A loose episode makes a category look like an extras owner.
+		filepath.Join(roots[0], "Kids", "Other Show S01E01.mkv"),
+	}
+	for _, tc := range []struct {
+		path      string
+		wantExtra bool
+	}{
+		{"Show/Extras/Season 01/Season 01 - Behind the Scenes.mkv", true},
+		{"Show/Extras/Season 01/Season 01 - Extra 5.mkv", true},
+		{"Show/Extras/Season 01/100 - Anniversary Special.mkv", true},
+		{"Show/Extras/Season 01/S01E123456.mkv", true},
+		{"Show/Extras/Season 21/301.mkv", true},
+		{"Show/Extras/Season 21/301-E302junk.mkv", true},
+		{"Show/Extras/Season 01/Extras S01E01.mkv", false},
+		{"Show/Extras/Season 01/E02.mkv", false},
+		{"Kids/Shorts/Season 01/1-02.mkv", false},
+		{"Kids/Shorts/Season 01/102.mkv", false},
+		{"Kids/Shorts/Season 01/Shorts - 01 - Pilot.mkv", false},
+		{"Kids/Shorts/Season 21/Shorts (2020) - 01 - Pilot.mkv", false},
+		{"Kids/Shorts/Season 21/Shorts [tvdb-12345] - 01 - Pilot.mkv", false},
+		{"Kids/Shorts/Season 21/301-E302.mkv", false},
+	} {
+		path := filepath.Join(roots[0], tc.path)
+		classifier := newExtrasClassifier("series", roots, roots, append(paths, path))
+		extra, ok := classifier.classify(path)
+		if ok != tc.wantExtra {
+			t.Errorf("%s: classified as extra = %v, want %v", path, ok, tc.wantExtra)
+		} else if ok && extraParentLookupDir(extra) != show {
+			t.Errorf("%s: expected an extra owned by Show, got %q", path, extraParentLookupDir(extra))
+		}
+	}
+}
+
 func TestCollectLogicalFilePaths_PreservesLogicalSymlinkRootPaths(t *testing.T) {
 	t.Parallel()
 
