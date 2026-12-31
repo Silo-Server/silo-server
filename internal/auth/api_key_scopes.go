@@ -28,11 +28,11 @@ const (
 	ScopeLibrariesRead            = "libraries:read"
 
 	// ScopeAdminMonitorRead covers read-only server monitoring for an outside
-	// tool: live sessions, playback history, activity stats, accounts and their
-	// devices, downloads, node and host health, and the catalog listing. It
-	// never reaches filesystem paths, node addresses, storage keys, setting
-	// values or credentials; the few monitored operations that carry such
-	// details withhold them from scoped keys.
+	// tool: live sessions, live TV viewers, playback history, activity stats,
+	// accounts and their devices, downloads, node and host health, and the
+	// catalog listing. It never reaches filesystem paths, node addresses,
+	// storage keys, setting values or credentials; the few monitored
+	// operations that carry such details withhold them from scoped keys.
 	ScopeAdminMonitorRead = "admin:monitor:read"
 	// ScopeAdminCatalogPaths covers the catalog listing with each file's
 	// on-disk path, for a tool that mirrors the library and matches its files.
@@ -40,7 +40,8 @@ const (
 	// change events.
 	ScopeAdminCatalogPaths = "admin:catalog:paths"
 	// ScopeAdminSessionsControl covers the administrator playback commands:
-	// pause, resume, stop, message and terminate a live session.
+	// pause, resume, stop, message and terminate a live session, and stop a
+	// live TV stream, which ends it for everyone watching the channel.
 	ScopeAdminSessionsControl = "admin:sessions:control"
 	// ScopeAdminTVRefresh covers asking for a refresh of a live TV source or
 	// a guide source and reading the job it started, for a scheduler outside
@@ -135,7 +136,7 @@ func APIKeyScopeCatalog() []APIKeyScope {
 		},
 		{
 			Name: ScopeAdminMonitorRead, Audience: APIKeyScopeAudienceAdmin,
-			Description: "Monitor the server read-only: live sessions, playback history, activity stats, " +
+			Description: "Monitor the server read-only: live sessions, live TV viewers, playback history, activity stats, " +
 				"accounts, devices, downloads, node and host health, the catalog listing, and media requests. Never exposes filesystem paths, " +
 				"node addresses, storage keys, setting values or credentials.",
 		},
@@ -147,7 +148,7 @@ func APIKeyScopeCatalog() []APIKeyScope {
 		{
 			Name:        ScopeAdminSessionsControl,
 			Audience:    APIKeyScopeAudienceAdmin,
-			Description: "Pause, resume, stop, message and terminate live playback sessions.",
+			Description: "Pause, resume, stop, message and terminate live playback sessions, and stop live TV streams for everyone watching.",
 		},
 		{
 			Name:        ScopeAdminTVRefresh,

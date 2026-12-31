@@ -2046,6 +2046,12 @@ server, except the preview.
 | `getAdminTVLivePerformance` | GET `/api/v2/admin/tv/live/performance` |
 | `putAdminTVChannelDelay` | PUT `/api/v2/admin/tv/channels/{channel_id}/delay` |
 
+**Monitoring keys.** An API key with `admin:monitor:read` may call
+`listAdminTVStreams`, `listAdminTVLiveHistory`, `getAdminTVLiveInsights` and
+`getAdminTVLivePerformance`, and one with `admin:sessions:control` may call
+`stopAdminTVStream`. See
+[the scopes](api-keys-api.md#monitoring-and-session-control-scopes).
+
 **Streams.** `listAdminTVStreams` lists what the server ingests, who watches
 it, and the channels resting after a failure (`resting`: `reason`
 `packager_failed`, `repeating_clip` or `too_slow`, `failures`, `since`,
