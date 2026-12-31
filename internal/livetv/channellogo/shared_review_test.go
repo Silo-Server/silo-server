@@ -111,6 +111,9 @@ func TestServerLogosNeverNameTheSharedStore(t *testing.T) {
 	if rec, err := b.get(urls["ch"], "", nil); err != nil || rec.Code != http.StatusOK || rec.Body.Len() == 0 {
 		t.Errorf("the route for it: %v", err)
 	}
+	if n := host.requests.Load(); n != 1 {
+		t.Errorf("the source was asked %d times, want once: the image is in the store", n)
+	}
 }
 
 // countingResolver gives each key a URL that expires after life, and counts
