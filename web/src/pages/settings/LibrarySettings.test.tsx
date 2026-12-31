@@ -245,6 +245,10 @@ it.each([
 
 it("offers the profile's value beside a library's own, and keeps them apart when typing", async () => {
   const mode = SETTING_KEYS.PLAYBACK_SUBTITLE_MODE;
+  const inherited = (key: string) => ({
+    value: key === SETTING_KEYS.PLAYBACK_SHOW_FORCED_SUBTITLES ? true : null,
+    source: "default",
+  });
   v2Mock.mockImplementation(
     (operation: string, options?: { query?: { keys?: string[]; library_ids?: string[] } }) => {
       if (operation === "GET /api/v2/settings/contract/capabilities") {
@@ -254,10 +258,11 @@ it("offers the profile's value beside a library's own, and keeps them apart when
       const own = options?.query?.library_ids?.length
         ? { value: "off", source: "profile_library" }
         : { value: "auto", source: "profile" };
-      const inherited = { value: null, source: "default" };
-      const items = (options?.query?.keys ?? [])
-        .filter((key) => key !== SETTING_KEYS.PLAYBACK_SHOW_FORCED_SUBTITLES)
-        .map((key) => ({ key, definition_revision: 1, ...(key === mode ? own : inherited) }));
+      const items = (options?.query?.keys ?? []).map((key) => ({
+        key,
+        definition_revision: 1,
+        ...(key === mode ? own : inherited(key)),
+      }));
       return Promise.resolve({ revision: 1, items });
     },
   );
@@ -278,6 +283,8 @@ it("offers the profile's value beside a library's own, and keeps them apart when
   ]);
   const behavior = controls[1]!;
   expect(behavior).toHaveTextContent(/^Off$/);
+  expect(controls[0]).toHaveTextContent("Original language Profile default");
+  expect(controls[4]).toHaveTextContent("On Profile default");
 
   fireEvent.keyDown(behavior, { key: "Enter" });
   expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
