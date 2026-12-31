@@ -10,6 +10,7 @@ import {
   Tablet,
   Tv,
 } from "lucide-react";
+import { BreakableKey } from "@/components/BreakableKey";
 import { Button } from "@/components/ui/button";
 import {
   ChooseSubtitleLanguageDialog,
@@ -211,7 +212,7 @@ export function DeviceOverrideRow({
       <div className="min-w-0 space-y-0.5">
         <div className="flex items-center gap-2">
           <span className="text-foreground text-[0.84375rem] leading-tight font-medium">
-            {definition ? settingLabel(definition) : setting.key}
+            {definition ? settingLabel(definition) : <BreakableKey value={setting.key} />}
           </span>
           {isOverride ? (
             <span
@@ -244,7 +245,7 @@ export function DeviceOverrideRow({
           )}
         </div>
         <div className="text-muted-foreground/80 font-mono text-[0.6875rem] leading-tight">
-          {setting.key}
+          <BreakableKey value={setting.key} />
         </div>
         {definition?.description && (
           <p className="text-muted-foreground pt-1 text-[0.78125rem] leading-relaxed">
