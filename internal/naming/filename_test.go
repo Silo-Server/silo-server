@@ -557,6 +557,10 @@ func TestResolvePathContext(t *testing.T) {
 			if ctx.SeasonNum != tt.wantSeason {
 				t.Errorf("SeasonNum = %d, want %d", ctx.SeasonNum, tt.wantSeason)
 			}
+			// Season 0 is Specials, and no case here is one.
+			if known := tt.wantSeason > 0; ctx.SeasonKnown != known {
+				t.Errorf("SeasonKnown = %v, want %v", ctx.SeasonKnown, known)
+			}
 			if ctx.EpisodeNum != tt.wantEpisode {
 				t.Errorf("EpisodeNum = %d, want %d", ctx.EpisodeNum, tt.wantEpisode)
 			}
