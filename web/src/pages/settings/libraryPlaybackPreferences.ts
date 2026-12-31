@@ -141,7 +141,7 @@ export function buildLibraryPlaybackSummaryFromState(state: LibraryPlaybackEdito
  * The distinction the editor needs — "this library overrides the value" versus
  * "it inherits" — is the resolved source, not the value: a library row holding
  * the same value as the profile is still an override, and a library row holding
- * null is an explicit "no subtitles" (or, for audio, "Original language")
+ * null is an explicit "no preferred language" (or, for audio, "Original language")
  * rather than an absent choice. Reading
  * source rather than comparing values is what keeps those three cases apart.
  */
