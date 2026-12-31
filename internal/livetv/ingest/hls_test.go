@@ -622,7 +622,7 @@ func TestHLSRefusals(t *testing.T) {
 	clock := newFakeClock()
 	l := newLiveHLS(t, clock)
 	// What the server has read of a live channel and cannot play.
-	lasting := []string{"fmp4", "drm", "key-scheme", "sample", "byterange", "ac4"}
+	lasting := []string{"fmp4", "drm", "key-scheme", "sample", "byterange", "ac4", "sound-fmp4"}
 	docs := map[string]string{
 		"fmp4":       "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:2,\n/seg/1.m4s\n",
 		"drm":        "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\",KEYFORMAT=\"com.example.drm\"\n#EXTINF:2,\n/seg/1.ts\n",
@@ -637,7 +637,9 @@ func TestHLSRefusals(t *testing.T) {
 		"ended-fmp4": "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:2,\n/seg/1.m4s\n#EXT-X-ENDLIST\n",
 		"ended-drm":  "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"k\"\n#EXTINF:2,\n/seg/1.ts\n#EXT-X-ENDLIST\n",
 		"channels":   "#EXTM3U\n#EXTINF:-1,One\nhttp://h.example/1.ts\n",
-		"separate":   "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",URI=\"x.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=9,AUDIO=\"a\"\n/live/media.m3u8\n",
+		// Audio that is listed nowhere, and audio in segments the server cannot play.
+		"no-sound":   "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=9,AUDIO=\"a\"\n/live/media.m3u8\n",
+		"sound-fmp4": "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",URI=\"fmp4\"\n#EXT-X-STREAM-INF:BANDWIDTH=9,AUDIO=\"a\"\n/live/media.m3u8\n",
 		"no-video":   "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS=\"mp4a.40.2\"\n/live/media.m3u8\n",
 		"ac4":        "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS=\"avc1.64001f,ac-4.02.01.01\"\n/live/media.m3u8\n",
 		"nested":     "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n/doc/no-video\n",
