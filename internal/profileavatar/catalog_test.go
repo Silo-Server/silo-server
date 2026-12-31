@@ -69,6 +69,7 @@ func TestAvatarLabels(t *testing.T) {
 }
 
 func TestCatalogServesPseudoLocalesOnlyByExactName(t *testing.T) {
+	labels := loadLabels().labels
 	for locale, want := range map[string]string{
 		"en-GB": labels["en"]["animals"],
 		"ar-SA": labels["ar"]["animals"],

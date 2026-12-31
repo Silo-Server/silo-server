@@ -254,18 +254,37 @@ func decodeDecision(name DecisionName, raw []byte, out any) error {
 }
 
 func (e *Engine) swap(ctx context.Context, modules []ModuleSource, decisions map[DecisionName]string, revision int64) error {
+	// Same sandbox as CompileCheck: a stored source must not gain builtins at
+	// runtime that save-time validation would reject. Compile the policy
+	// modules once and share the resulting *ast.Compiler across all prepared
+	// decision queries instead of keeping one full AST/rule index per query.
+	caps := LockedCapabilities()
+	parsed := make(map[string]*ast.Module, len(modules))
+	for _, module := range modules {
+		mod, err := parsePolicyModule(module.Path, module.Source, caps)
+		if err != nil {
+			return err
+		}
+		if mod != nil {
+			parsed[module.Path] = mod
+		}
+	}
+	compiler := ast.NewCompiler().
+		WithCapabilities(caps).
+		WithDefaultRegoVersion(ast.RegoV1).
+		WithUseTypeCheckAnnotations(true)
+	compiler.Compile(parsed)
+	if compiler.Failed() {
+		return compileErrorFromOPA(compiler.Errors)
+	}
+
 	queries := make(map[DecisionName]rego.PreparedEvalQuery, len(decisions))
 	for name, query := range decisions {
-		options := []func(*rego.Rego){
+		prepared, err := rego.New(
 			rego.Query(query),
-			// Same sandbox as CompileCheck: a stored source must not gain
-			// builtins at runtime that save-time validation would reject.
-			rego.Capabilities(LockedCapabilities()),
-		}
-		for _, module := range modules {
-			options = append(options, rego.Module(module.Path, module.Source))
-		}
-		prepared, err := rego.New(options...).PrepareForEval(ctx)
+			rego.Compiler(compiler),
+			rego.Capabilities(caps),
+		).PrepareForEval(ctx)
 		if err != nil {
 			return compileErrorFromOPA(err)
 		}

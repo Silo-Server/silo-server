@@ -111,33 +111,143 @@ func eachOperation(oapi *huma.OpenAPI, fn func(*huma.Operation)) {
 }
 
 // releaseDocs drops the documentation Huma keeps with every registered
-// operation and no request reads. A listener serves the committed document. A
-// request reads its operation's query parameters (queryParams; Huma validates
-// parameters from its own copy) and whether the success is a gzip export
-// (normalizeAccept), so only those stay.
+// operation and the OpenAPI path tree that no request reads. A listener serves
+// the committed document directly. The two runtime facts derived from the
+// OpenAPI operation — query parameter shapes (queryGuard) and whether the
+// success is a gzip export (normalizeAccept) — are captured on operationMeta
+// before clearing op.Parameters, op.Responses, and oapi.Paths.
 func releaseDocs(oapi *huma.OpenAPI) {
 	eachOperation(oapi, func(op *huma.Operation) {
-		var query []*huma.Param
-		for _, param := range op.Parameters {
-			if param.In == paramInQuery {
-				query = append(query, param)
+		if m := opMeta(op); m != nil {
+			m.succeedsWithGzip = hasGzipSuccessResponse(op)
+			if qp := scanQueryParams(op); len(qp) > 0 {
+				m.queryParams = qp
+			}
+			m.queryParamsReady = true
+			m.formSchema = ""
+		}
+		op.Parameters = nil
+		op.Responses = nil
+		op.Summary = ""
+		op.Description = ""
+		op.Tags = nil
+		op.Extensions = nil
+		op.Security = nil
+		op.Errors = nil
+		op.ExternalDocs = nil
+		op.Callbacks = nil
+		op.Servers = nil
+		if op.RequestBody != nil {
+			op.RequestBody.Description = ""
+			for ct, media := range op.RequestBody.Content {
+				// MultipartFormFiles.Decode reads Schema.requiredMap and
+				// Encoding from the multipart media type; non-multipart
+				// operations already captured inSchema in Huma's handler.
+				if ct == mediaTypeMultipart || media == nil {
+					continue
+				}
+				media.Schema = nil
+				media.Example = nil
+				media.Examples = nil
+				media.Encoding = nil
 			}
 		}
-		op.Parameters = query
-		if succeedsWithGzip(op) {
-			op.Responses = map[string]*huma.Response{"200": op.Responses["200"]}
-		} else {
-			op.Responses = nil
-		}
 	})
+	oapi.Paths = nil
+	oapi.Info = nil
+	oapi.Tags = nil
+	oapi.Servers = nil
+	oapi.Extensions = nil
+	oapi.OnAddOperation = nil
+	if oapi.Components != nil {
+		oapi.Components.SecuritySchemes = nil
+	}
+}
+
+// productionSchemaRegistry builds schemas once during single-pass production
+// router registration (without triggering sharedRuntimeSchemas) and then drops
+// every response-only schema and reflection table via pruneToRequestSchemas,
+// leaving only the component schemas Huma validates incoming requests against.
+type productionSchemaRegistry struct {
+	build   huma.Registry
+	schemas map[string]*huma.Schema
+}
+
+var _ huma.Registry = (*productionSchemaRegistry)(nil)
+
+func productionHumaConfig() (huma.Config, *productionSchemaRegistry) {
+	cfg := humaConfig()
+	reg := &productionSchemaRegistry{
+		build: huma.NewMapRegistry(schemaRefPrefix, nativeSchemaName),
+	}
+	cfg.Components.Schemas = reg
+	return cfg, reg
+}
+
+func (r *productionSchemaRegistry) pruneToRequestSchemas(oapi *huma.OpenAPI) {
+	if r == nil || r.build == nil {
+		return
+	}
+	r.schemas = requestSchemas(oapi)
+	r.build = nil
+}
+
+func (r *productionSchemaRegistry) Schema(t reflect.Type, allowRef bool, hint string) *huma.Schema {
+	if r.build != nil {
+		return r.build.Schema(t, allowRef, hint)
+	}
+	panic("apiv2: productionSchemaRegistry is sealed after router build")
+}
+
+func (r *productionSchemaRegistry) SchemaFromRef(ref string) *huma.Schema {
+	if r.build != nil {
+		return r.build.SchemaFromRef(ref)
+	}
+	name, ok := strings.CutPrefix(ref, schemaRefPrefix)
+	if !ok {
+		return nil
+	}
+	return r.schemas[name]
+}
+
+func (r *productionSchemaRegistry) TypeFromRef(ref string) reflect.Type {
+	if r.build != nil {
+		return r.build.TypeFromRef(ref)
+	}
+	return nil
+}
+
+func (r *productionSchemaRegistry) Map() map[string]*huma.Schema {
+	if r.build != nil {
+		return r.build.Map()
+	}
+	panic("apiv2: productionSchemaRegistry is sealed after router build")
+}
+
+func (r *productionSchemaRegistry) RegisterTypeAlias(t reflect.Type, alias reflect.Type) {
+	if r.build != nil {
+		r.build.RegisterTypeAlias(t, alias)
+		return
+	}
+	panic("apiv2: productionSchemaRegistry is sealed after router build")
+}
+
+func (r *productionSchemaRegistry) MarshalJSON() ([]byte, error) {
+	return nil, errReadOnlySchemaRegistry
+}
+
+func (r *productionSchemaRegistry) MarshalYAML() (any, error) {
+	return nil, errReadOnlySchemaRegistry
 }
 
 // runtimeSchemaRegistry is a read-only huma.Registry backed by
-// baseSchemaSnapshot. Production and standard test routers (deps.testRegister
-// == nil) use it to resolve base struct types to $ref without re-running Huma
-// reflection or message precomputation; callers that mutate or extend schemas
-// (GenerateOpenAPI, testRegister) use humaConfig() instead, unless a test only
-// adds probe types and opts into probeSchemaRegistry.
+// baseSchemaSnapshot. Standard test routers (deps.testRegister == nil and
+// !deps.productionSinglePass) use it to resolve base struct types to $ref
+// without re-running Huma reflection or message precomputation across many
+// tests in one process; production routers use productionSchemaRegistry, and
+// callers that mutate or extend schemas (GenerateOpenAPI, testRegister) use
+// humaConfig() instead, unless a test only adds probe types and opts into
+// probeSchemaRegistry.
 type runtimeSchemaRegistry struct {
 	base      *baseSchemaSnapshot
 	seenForms map[string]bool

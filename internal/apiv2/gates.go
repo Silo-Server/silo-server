@@ -52,28 +52,49 @@ const (
 func classGate(deps Dependencies) func(huma.Context, func(huma.Context)) {
 	return func(ctx huma.Context, next func(huma.Context)) {
 		op := ctx.Operation()
-		class, _ := op.Metadata[metaClass].(Class)
-		permission, _ := op.Metadata[metaPermission].(string)
-		libraryScoped, _ := op.Metadata[metaLibraryScoped].(bool)
-		demoRestricted, _ := op.Metadata[metaDemoRestricted].(bool)
-		profileOptional, _ := op.Metadata[metaProfileOptional].(bool)
-		household, _ := op.Metadata[metaHouseholdGate].(bool)
-		bucket, _ := op.Metadata[metaRateLimitBucket].(string)
-		origins, _ := op.Metadata[metaOriginDecisions].(OriginDecisions)
+		m := opMeta(op)
+		var (
+			class               Class
+			permission          string
+			libraryScoped       bool
+			demoRestricted      bool
+			profileOptional     bool
+			household           bool
+			bucket              string
+			origins             OriginDecisions
+			directDownloadLink  bool
+			attachSession       bool
+			optionalViewerScope bool
+			sameOrigin          bool
+		)
+		if m != nil {
+			class = m.class
+			permission = m.permission
+			libraryScoped = m.libraryScoped
+			demoRestricted = m.demoRestricted
+			profileOptional = m.profileOptional
+			household = m.householdGate
+			bucket = m.rateLimitBucket
+			origins = m.origins
+			directDownloadLink = m.directDownloadLink
+			attachSession = m.attachSession
+			optionalViewerScope = m.optionalViewerScope
+			sameOrigin = m.sameOrigin
+		}
 		mediaDelivery := streamReferenceOperations[op.OperationID]
 		chain, missing := buildGateChain(deps, class, permission, origins, libraryScoped, demoRestricted, profileOptional, household, bucket, mediaDelivery)
 		if op.OperationID == notificationApplePushDisplayOperation {
 			chain, missing = notificationDisplayGateChain(deps, origins)
 		}
-		if link, _ := op.Metadata[metaDirectDownloadLink].(bool); link && missing == "" {
+		if directDownloadLink && missing == "" {
 			chain = directDownloadGateChain(deps, chain)
 		}
 		if mediaDelivery && missing == "" {
 			chain = streamReferenceGateChain(deps, chain)
 		}
-		if attach, _ := op.Metadata[metaAttachSession].(bool); attach && class == ClassPublic && deps.Auth != nil {
+		if attachSession && class == ClassPublic && deps.Auth != nil {
 			chain = append(chain, deps.Auth.AttachSession)
-			if scoped, _ := op.Metadata[metaOptionalViewerScope].(bool); scoped {
+			if optionalViewerScope {
 				if deps.ViewerAccess == nil {
 					missing = gateViewerAccess
 				} else {
@@ -82,7 +103,7 @@ func classGate(deps Dependencies) func(huma.Context, func(huma.Context)) {
 			}
 		}
 		r, w := humachi.Unwrap(ctx)
-		if sameOrigin, _ := op.Metadata[metaSameOrigin].(bool); sameOrigin && fetchedCrossSite(r) {
+		if sameOrigin && fetchedCrossSite(r) {
 			writeProblem(w, r, NewProblem(TypePermissionDenied, "A page on another origin cannot make this request."))
 			return
 		}
@@ -453,10 +474,18 @@ func defaultHeaders(ctx huma.Context, next func(huma.Context)) {
 	next(ctx)
 }
 
-// succeedsWithGzip reports whether gzip is op's only success representation.
-func succeedsWithGzip(op *huma.Operation) bool {
+// hasGzipSuccessResponse checks the OpenAPI Responses map for a sole gzip 200.
+func hasGzipSuccessResponse(op *huma.Operation) bool {
 	response := op.Responses["200"]
 	return response != nil && len(response.Content) == 1 && response.Content[mediaTypeCatalogGzip] != nil
+}
+
+// succeedsWithGzip reports whether gzip is op's only success representation.
+func succeedsWithGzip(op *huma.Operation) bool {
+	if m := opMeta(op); m != nil && m.succeedsWithGzip {
+		return true
+	}
+	return hasGzipSuccessResponse(op)
 }
 
 // normalizeAccept implements the contract's negotiation rule in front of
@@ -543,11 +572,12 @@ func mediaTypeGuard(ctx huma.Context, next func(huma.Context)) {
 		next(ctx)
 		return
 	}
-	if lacks, _ := op.Metadata[metaBodyNoMediaType].(bool); lacks && ct == "" {
+	m := opMeta(op)
+	if m != nil && m.bodyNoMediaType && ct == "" {
 		next(ctx)
 		return
 	}
-	if blankOK, _ := op.Metadata[metaBlankBodyAbsent].(bool); blankOK && !op.RequestBody.Required {
+	if m != nil && m.blankBodyAbsent && !op.RequestBody.Required {
 		blank, problem := readBlankBody(ctx, r, op)
 		if problem != nil {
 			writeProblem(w, r, problem)

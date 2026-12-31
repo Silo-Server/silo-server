@@ -10,6 +10,7 @@ import (
 	"math"
 	"strings"
 	"sync"
+	"time"
 
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/gofont/gobold"
@@ -25,30 +26,114 @@ const (
 	generatedPosterHeight = 600
 )
 
-// generatedPosterFace is the parsed font face used for poster captions. Parsed
-// once at init (gobold is embedded), so a parse failure here is impossible to
-// miss and never reaches a request.
-var generatedPosterFont = mustParseGeneratedPosterFont()
-
-func mustParseGeneratedPosterFont() *opentype.Font {
+// generatedPosterFont lazily parses the embedded gobold font on first poster
+// render so servers that never generate Jellyfin collection posters avoid
+// parsing and holding the font tables at startup.
+var generatedPosterFont = sync.OnceValue(func() *opentype.Font {
 	f, err := opentype.Parse(gobold.TTF)
 	if err != nil {
 		panic(fmt.Sprintf("jellycompat: parse poster font: %v", err))
 	}
 	return f
-}
+})
 
 // generatedPosterCache memoizes rendered posters by caption text. The render
 // routes are gated by a signed tag or an authenticated, visibility-checked
 // session, so the keyspace is bounded by the real collection set rather than
-// arbitrary caller input; a simple cap with reset guards against unbounded
-// growth without the complexity of an LRU.
-var (
-	generatedPosterCacheMu sync.Mutex
-	generatedPosterCache   = map[string][]byte{}
+// arbitrary caller input; a cap with reset plus idle expiry keeps memory
+// bounded during bursts and releases rendered PNGs once browsing goes quiet.
+var generatedPosterCache = newPosterCache(generatedPosterCacheCap, generatedPosterCacheIdleAfter)
+
+const (
+	generatedPosterCacheCap       = 1024
+	generatedPosterCacheIdleAfter = 15 * time.Minute
 )
 
-const generatedPosterCacheCap = 1024
+type posterCacheEntry struct {
+	data []byte
+	used time.Time
+}
+
+type posterCache struct {
+	cap       int
+	idleAfter time.Duration
+	now       func() time.Time
+
+	mu      sync.Mutex
+	entries map[string]posterCacheEntry
+	expiry  *time.Timer
+}
+
+func newPosterCache(maxEntries int, idleAfter time.Duration) *posterCache {
+	return &posterCache{
+		cap:       maxEntries,
+		idleAfter: idleAfter,
+		now:       time.Now,
+		entries:   map[string]posterCacheEntry{},
+	}
+}
+
+func (c *posterCache) get(key string) ([]byte, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, ok := c.entries[key]
+	if !ok {
+		return nil, false
+	}
+	e.used = c.now()
+	c.entries[key] = e
+	return e.data, true
+}
+
+func (c *posterCache) put(key string, data []byte) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	now := c.now()
+	if len(c.entries) >= c.cap {
+		if _, exists := c.entries[key]; !exists {
+			if c.idleAfter > 0 {
+				for k, e := range c.entries {
+					if now.Sub(e.used) >= c.idleAfter {
+						delete(c.entries, k)
+					}
+				}
+			}
+			if len(c.entries) >= c.cap {
+				c.entries = map[string]posterCacheEntry{}
+			}
+		}
+	}
+	c.entries[key] = posterCacheEntry{data: data, used: now}
+	if c.expiry == nil && c.idleAfter > 0 {
+		c.expiry = time.AfterFunc(c.idleAfter, c.expire)
+	}
+}
+
+func (c *posterCache) expire() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.expiry == nil {
+		return
+	}
+	now := c.now()
+	var next time.Duration
+	for k, e := range c.entries {
+		left := c.idleAfter - now.Sub(e.used)
+		if left <= 0 {
+			delete(c.entries, k)
+			continue
+		}
+		if next == 0 || left < next {
+			next = left
+		}
+	}
+	if len(c.entries) == 0 {
+		c.entries = map[string]posterCacheEntry{}
+		c.expiry = nil
+		return
+	}
+	c.expiry.Reset(next)
+}
 
 // collectionsViewCaption is the caption rendered on the synthetic Collections
 // library tile.
@@ -70,24 +155,16 @@ func generatedCollectionPoster(text string) ([]byte, error) {
 		text = "Collection"
 	}
 
-	generatedPosterCacheMu.Lock()
-	if cached, ok := generatedPosterCache[text]; ok {
-		generatedPosterCacheMu.Unlock()
+	if cached, ok := generatedPosterCache.get(text); ok {
 		return cached, nil
 	}
-	generatedPosterCacheMu.Unlock()
 
 	pngBytes, err := renderCollectionPosterPNG(text)
 	if err != nil {
 		return nil, err
 	}
 
-	generatedPosterCacheMu.Lock()
-	if len(generatedPosterCache) >= generatedPosterCacheCap {
-		generatedPosterCache = map[string][]byte{}
-	}
-	generatedPosterCache[text] = pngBytes
-	generatedPosterCacheMu.Unlock()
+	generatedPosterCache.put(text, pngBytes)
 	return pngBytes, nil
 }
 
@@ -137,7 +214,7 @@ func drawPosterCaption(img *image.RGBA, text string) error {
 		outline   = 2
 		lineSpace = 1.25
 	)
-	face, err := opentype.NewFace(generatedPosterFont, &opentype.FaceOptions{
+	face, err := opentype.NewFace(generatedPosterFont(), &opentype.FaceOptions{
 		Size: fontSize,
 		DPI:  72,
 	})

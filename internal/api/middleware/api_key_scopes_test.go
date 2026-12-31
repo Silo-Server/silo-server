@@ -129,9 +129,20 @@ func TestAPIKeyMonitorScopeOnlyReads(t *testing.T) {
 		`^/api/v2/admin/catalog/items/lookup$`: true,
 	}
 	for _, route := range apiKeyScopeRoutes[auth.ScopeAdminMonitorRead] {
-		if route.method != http.MethodGet && (route.method != http.MethodPost || !allowedReadOnlyPOST[route.pattern.String()]) {
+		if route.method != http.MethodGet && (route.method != http.MethodPost || !allowedReadOnlyPOST[route.pattern]) {
 			t.Errorf("%s %s admits a write", route.method, route.pattern)
 		}
+	}
+}
+
+func TestScopeRoutesCompile(t *testing.T) {
+	for scope, routes := range apiKeyScopeRoutes {
+		if m := compileScopeMatcher(routes); m == nil {
+			t.Fatalf("scope %q produced nil matcher", scope)
+		}
+	}
+	if m := compileScopeMatcher(remotePlaybackRoutes); m == nil {
+		t.Fatal("remotePlaybackRoutes produced nil matcher")
 	}
 }
 
@@ -250,6 +261,11 @@ func TestAPIKeyMonitorScopeResponsesCarryNoDeploymentDetails(t *testing.T) {
 	}
 
 	scopes := []string{auth.ScopeAdminMonitorRead}
+	rawMonitorRoutes := apiKeyScopeRoutes[auth.ScopeAdminMonitorRead]
+	monitorRegexes := make([]*regexp.Regexp, len(rawMonitorRoutes))
+	for i, r := range rawMonitorRoutes {
+		monitorRegexes[i] = regexp.MustCompile(r.pattern)
+	}
 	matched := map[string]bool{}
 	for path, operations := range doc.Paths {
 		concrete := regexp.MustCompile(`\{[^}]+\}`).ReplaceAllString(path, "42")
@@ -258,9 +274,9 @@ func TestAPIKeyMonitorScopeResponsesCarryNoDeploymentDetails(t *testing.T) {
 			if !apiKeyScopesAllow(scopes, request) {
 				continue
 			}
-			for _, route := range apiKeyScopeRoutes[auth.ScopeAdminMonitorRead] {
-				if route.method == request.Method && route.pattern.MatchString(concrete) {
-					matched[route.method+" "+route.pattern.String()] = true
+			for i, route := range rawMonitorRoutes {
+				if route.method == request.Method && monitorRegexes[i].MatchString(concrete) {
+					matched[route.method+" "+route.pattern] = true
 				}
 			}
 			var op struct {
@@ -285,8 +301,8 @@ func TestAPIKeyMonitorScopeResponsesCarryNoDeploymentDetails(t *testing.T) {
 			}
 		}
 	}
-	for _, route := range apiKeyScopeRoutes[auth.ScopeAdminMonitorRead] {
-		if !matched[route.method+" "+route.pattern.String()] {
+	for _, route := range rawMonitorRoutes {
+		if !matched[route.method+" "+route.pattern] {
 			t.Errorf("%s %s matches no operation", route.method, route.pattern)
 		}
 	}

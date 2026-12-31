@@ -3,6 +3,7 @@ package apiv2
 import (
 	"context"
 	"net/http"
+	"sync"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -13,11 +14,14 @@ import (
 const openAPICachePolicy = "public, max-age=300"
 
 // openAPIDocument is the committed artifact under a weak tag carrying the
-// digest /api/v2/system/info reports.
-var openAPIDocument = staticBody{
-	body: httpstream.NewImmutableBody(contracts.OpenAPI),
-	tag:  EntityTag{Opaque: contractDigest, Weak: true},
-}
+// digest /api/v2/system/info reports. Built lazily so idle servers never hash
+// or fault the embedded OpenAPI bytes.
+var openAPIDocument = sync.OnceValue(func() staticBody {
+	return staticBody{
+		body: httpstream.NewImmutableBody(contracts.OpenAPI),
+		tag:  EntityTag{Opaque: contractDigest(), Weak: true},
+	}
+})
 
 // OpenAPIDocumentInput binds optional RFC 9110 read preconditions for
 // getOpenAPIDocument.
@@ -73,7 +77,8 @@ func registerOpenAPIDocument(reg *Registry) {
 }
 
 func getOpenAPIDocument(ctx context.Context, in *OpenAPIDocumentInput) (*OpenAPIDocumentOutput, error) {
-	status, body, err := staticDocument(ctx, in.IfMatch, in.IfNoneMatch, openAPIDocument)
+	doc := openAPIDocument()
+	status, body, err := staticDocument(ctx, in.IfMatch, in.IfNoneMatch, doc)
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +86,7 @@ func getOpenAPIDocument(ctx context.Context, in *OpenAPIDocumentInput) (*OpenAPI
 		Status:       status,
 		ContentType:  mediaTypeJSON,
 		CacheControl: openAPICachePolicy,
-		ETag:         openAPIDocument.tag.String(),
+		ETag:         doc.tag.String(),
 		Body:         body,
 	}, nil
 }

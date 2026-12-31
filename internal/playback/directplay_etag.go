@@ -141,7 +141,7 @@ type directPlayTagEntry struct {
 }
 
 func newDirectPlayTagCache(capacity int) *directPlayTagCache {
-	return &directPlayTagCache{capacity: capacity, order: list.New(), entries: make(map[string]*list.Element, capacity)}
+	return &directPlayTagCache{capacity: capacity, order: list.New(), entries: make(map[string]*list.Element)}
 }
 
 func (c *directPlayTagCache) get(key string) (string, bool) {

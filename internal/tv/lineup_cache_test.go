@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	evt "github.com/Silo-Server/silo-server/internal/events"
@@ -573,4 +574,37 @@ func TestReleasedBasesTellNoCache(t *testing.T) {
 	if shared.grew.Load() != nil || own.grew.Load() != nil {
 		t.Error("a base the cache let go still tells it when it grows")
 	}
+}
+
+func TestLineupCacheDropsAfterIdle(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := newLineupCache(time.Minute, budgetOf(DefaultLineupCacheBytes))
+		c.idleAfter = 30 * time.Millisecond
+
+		base := searchableBase(10)
+		if _, err := c.base(t.Context(), false, func(*lineupBase) (*lineupBase, error) { return base, nil }); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.get(t.Context(), "v1", func() (lineup, error) { return buildView(viewer{profileID: "v1"}, base, nil), nil }); err != nil {
+			t.Fatal(err)
+		}
+
+		// Touching the cache before idleAfter postpones expiry.
+		time.Sleep(15 * time.Millisecond) //nolint:forbidigo // synctest fake clock.
+		if _, err := c.get(t.Context(), "v1", func() (lineup, error) { t.Error("unexpected rebuild before idle"); return lineup{}, nil }); err != nil {
+			t.Fatal(err)
+		}
+
+		time.Sleep(40 * time.Millisecond) //nolint:forbidigo // synctest fake clock.
+		synctest.Wait()
+		c.mu.Lock()
+		empty := c.shared == nil && len(c.entries) == 0 && c.bytes == 0 && c.baseBytes == 0 && c.idleTimer == nil
+		c.mu.Unlock()
+		if !empty {
+			t.Fatal("lineup cache did not release shared base and views after going idle")
+		}
+		if base.grew.Load() != nil {
+			t.Error("idle-evicted shared base still notifies the cache when it grows")
+		}
+	})
 }

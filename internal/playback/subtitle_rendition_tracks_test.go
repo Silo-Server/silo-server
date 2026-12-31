@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/embeddedsub"
@@ -426,5 +427,55 @@ func TestPlainSubRipConvertsWithoutFFmpeg(t *testing.T) {
 		if got, err := ExtractSubtitlePacketsWebVTT(t.Context(), plain, ffmpeg); err != nil || string(got) != want {
 			t.Errorf("FFmpeg's conversion = %q, %v, want %q", got, err, want)
 		}
+	})
+}
+
+func TestRenditionCachesExpireWhenIdle(t *testing.T) {
+	t.Run("cue cache", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			c := newRenditionCueCache(1<<20, 4)
+			c.idleTime = 25 * time.Millisecond
+
+			key := renditionCueKey{path: "/media/movie.mkv", size: 100, mtime: 1, track: 1}
+			if _, err := c.get(t.Context(), key, func(context.Context) ([]byte, error) {
+				return []byte("WEBVTT\n"), nil
+			}); err != nil {
+				t.Fatalf("get: %v", err)
+			}
+
+			time.Sleep(30 * time.Millisecond) //nolint:forbidigo // synctest fake clock.
+			synctest.Wait()
+			c.mu.Lock()
+			empty := len(c.entries) == 0 && c.used == 0 && c.lru.Len() == 0 && c.expiry == nil
+			c.mu.Unlock()
+			if !empty {
+				t.Fatal("renditionCueCache did not expire entries when idle")
+			}
+		})
+	})
+
+	t.Run("start cache", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			c := newRenditionStartCache(16)
+			c.idleTime = 25 * time.Millisecond
+			c.probe = func(context.Context, string, string) (time.Duration, error) {
+				return 2 * time.Second, nil
+			}
+
+			idx := &embeddedsub.Index{Size: 100, ModTime: time.Unix(10, 0)}
+			got, err := c.get(t.Context(), "ffmpeg", "/media/movie.mkv", idx)
+			if err != nil || got != 2*time.Second {
+				t.Fatalf("get = %v, %v, want 2s", got, err)
+			}
+
+			time.Sleep(30 * time.Millisecond) //nolint:forbidigo // synctest fake clock.
+			synctest.Wait()
+			c.mu.Lock()
+			empty := len(c.times) == 0 && c.expiry == nil
+			c.mu.Unlock()
+			if !empty {
+				t.Fatal("renditionStartCache did not expire entries when idle")
+			}
+		})
 	})
 }

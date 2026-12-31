@@ -160,7 +160,9 @@ func registerAdminPlaybackCommands(reg *Registry) {
 		Register(reg, command, func(ctx context.Context, in *AdminPlaybackSessionCommandInput) (*AdminPlaybackCommandOutput, error) {
 			return apply(ctx, in.SessionID, in.Body, action.command, "", "")
 		})
-		registeredOperation(reg.api.OpenAPI(), command).Responses[strconv.Itoa(http.StatusConflict)].Headers = latestSequenceResponseHeaders()
+		if resp := registeredOperation(reg.api.OpenAPI(), command).Responses[strconv.Itoa(http.StatusConflict)]; resp != nil {
+			resp.Headers = latestSequenceResponseHeaders()
+		}
 	}
 	message := op("/{session_id}/"+adminPlaybackActionMessage, "messageAdminPlaybackSession", "Display a message on a live playback session with an ordered command identity the session applies once.")
 	message.DefaultStatus = http.StatusAccepted
@@ -170,7 +172,9 @@ func registerAdminPlaybackCommands(reg *Registry) {
 	Register(reg, message, func(ctx context.Context, in *AdminPlaybackSessionMessageInput) (*AdminPlaybackCommandOutput, error) {
 		return apply(ctx, in.SessionID, in.Body.AdminPlaybackCommandIdentity, playback.CommandDisplayMessage, in.Body.Title, in.Body.Message)
 	})
-	registeredOperation(reg.api.OpenAPI(), message).Responses[strconv.Itoa(http.StatusConflict)].Headers = latestSequenceResponseHeaders()
+	if resp := registeredOperation(reg.api.OpenAPI(), message).Responses[strconv.Itoa(http.StatusConflict)]; resp != nil {
+		resp.Headers = latestSequenceResponseHeaders()
+	}
 }
 
 // adminPlaybackReplayResponse documents the 200 a replayed identity answers

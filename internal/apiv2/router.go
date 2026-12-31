@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"testing"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -665,6 +666,9 @@ type Dependencies struct {
 	// mutate the schema map. Building every base schema again costs about
 	// 200 ms per handler.
 	probeSchemas bool
+	// productionSinglePass forces the single-pass production schema registry
+	// under `go test` so tests can verify the production router path directly.
+	productionSinglePass bool
 }
 
 // sealedHandler is what NewHandler hands out: the finished router behind an
@@ -706,40 +710,59 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 	r.NotFound(notFound)
 
-	newConfig := runtimeHumaConfig
-	fromSnapshot := true
+	var (
+		cfg          huma.Config
+		prodReg      *productionSchemaRegistry
+		fromSnapshot bool
+		runtimeOnly  bool
+	)
 	switch {
 	case deps.testRegister != nil && deps.probeSchemas:
-		newConfig = probeHumaConfig
+		cfg = probeHumaConfig()
+		fromSnapshot = true
 	case deps.testRegister != nil:
 		// Test callbacks register extra routes and may inspect or mutate the
 		// schema map, so build them against a fresh uncached Huma registry and
 		// keep runtimeSchemaRegistry strictly read-only.
-		newConfig = humaConfig
-		fromSnapshot = false
+		cfg = humaConfig()
+	case deps.productionSinglePass || !testing.Testing():
+		// Production builds the router once: register in a single lean pass
+		// without initializing the test-only sharedRuntimeSchemas snapshot,
+		// then prune response-only schemas and OpenAPI docs.
+		cfg, prodReg = productionHumaConfig()
+		runtimeOnly = true
+	default:
+		cfg = runtimeHumaConfig()
+		fromSnapshot = true
 	}
-	api := humachi.New(r, newConfig())
+	api := humachi.New(r, cfg)
 	var routeSnapshot []streamtelemetry.WalkedRoute
 	if deps.ObserveRoutes != nil {
-		api = huma.NewAPI(newConfig(), &routeSnapshotAdapter{Adapter: api.Adapter(), routes: &routeSnapshot})
+		api = huma.NewAPI(cfg, &routeSnapshotAdapter{Adapter: api.Adapter(), routes: &routeSnapshot})
 	}
 	api.UseMiddleware(bufferStructuredResponse, observeOperation, defaultHeaders, deprecationHeaders, classGate(deps), observeIdentity, normalizeAccept, encodingGuard, mediaTypeGuard, queryGuard)
 
-	reg := &Registry{api: api, deps: deps, fromSnapshot: fromSnapshot}
+	reg := &Registry{api: api, deps: deps, fromSnapshot: fromSnapshot, runtimeOnly: runtimeOnly}
 	registerAll(reg)
 	if deps.testRegister != nil {
 		deps.testRegister(reg)
 	}
-	sameOrigin = reg.sameOriginPath
+	sameOriginPatterns := reg.snapshotSameOriginPaths()
+	sameOrigin = func(path string) bool { return matchesAnyPath(sameOriginPatterns, path) }
 	// After registration: the 405 answer names the methods the registry
-	// declared for the matched path, which is only known once every operation
-	// is in.
-	r.MethodNotAllowed(reg.methodNotAllowed)
+	// declared for the matched path, extracted into a compact table so the
+	// fallback closure does not capture *Registry.
+	allowed := newAllowedMethodsTable(reg.Declared())
+	r.MethodNotAllowed(allowed.methodNotAllowed)
 	if deps.ObserveRoutes != nil {
 		deps.ObserveRoutes(routeSnapshot)
 	}
-	if fromSnapshot {
+	if prodReg != nil {
+		prodReg.pruneToRequestSchemas(api.OpenAPI())
+	}
+	if fromSnapshot || runtimeOnly {
 		releaseDocs(api.OpenAPI())
+		reg.releaseRegistrationState()
 	}
 
 	return r
@@ -823,7 +846,10 @@ func documentAcceptedRequestMediaTypes(oapi *huma.OpenAPI, op *huma.Operation) {
 // framework's own "file required" check reads the inline schema, so the
 // operation checks the part itself.
 func nameMultipartForm(oapi *huma.OpenAPI, op *huma.Operation, media *huma.MediaType) {
-	name, _ := op.Metadata[metaFormSchema].(string)
+	var name string
+	if m := opMeta(op); m != nil {
+		name = m.formSchema
+	}
 	if name == "" || media.Schema == nil || media.Schema.Ref != "" {
 		return
 	}
@@ -1024,21 +1050,6 @@ func (b *bufferedWriter) flush() {
 
 func notFound(w http.ResponseWriter, r *http.Request) {
 	writeProblem(w, r, NewProblem(TypeNotFound, "No operation is registered at this path."))
-}
-
-// methodNotAllowed answers a matched path with an unsupported method. chi does
-// not hand the allowed set to a custom handler, so it is recomputed from the
-// registry's declared rows: RFC 9110 requires Allow on a 405.
-func (reg *Registry) methodNotAllowed(w http.ResponseWriter, r *http.Request) {
-	p := NewProblem(TypeMethodNotAllowed, "The method is not supported at this path.")
-	methods := reg.AllowedMethods(r.URL.Path)
-	if len(methods) == 0 {
-		methods = pluginContentAllowedMethods(r.URL.Path)
-	}
-	if allow := strings.Join(methods, ", "); allow != "" {
-		p = p.WithHeader("Allow", allow)
-	}
-	writeProblem(w, r, p)
 }
 
 // The pilot services are narrow slices of the v1 handlers: each method is

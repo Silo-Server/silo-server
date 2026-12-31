@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
+	"sync"
 
 	contracts "github.com/Silo-Server/silo-server/contracts/api/v2"
 	"github.com/Silo-Server/silo-server/internal/buildinfo"
@@ -44,12 +45,13 @@ type SystemInfoOutput struct {
 	Body         SystemInfo
 }
 
-// contractDigest is computed once from the embedded bytes, never from live
-// wiring, so the value is build-reproducible.
-var contractDigest = func() string {
+// contractDigest is computed lazily once from the embedded bytes, never from
+// live wiring, so the value is build-reproducible without faulting the 10 MiB
+// OpenAPI artifact into RSS when idle.
+var contractDigest = sync.OnceValue(func() string {
 	sum := sha256.Sum256(contracts.OpenAPI)
 	return hex.EncodeToString(sum[:])
-}()
+})
 
 // SetupStatus reports whether the server still needs its first administrator
 // and whether the first-run wizard has already been completed.
@@ -110,7 +112,7 @@ func getSystemInfo(ctx context.Context, _ *struct{}) (*SystemInfoOutput, error) 
 		Body: SystemInfo{
 			ServerVersion:  buildinfo.Current().Display,
 			APIMajor:       APIMajor,
-			ContractDigest: contractDigest,
+			ContractDigest: contractDigest(),
 			RequestOrigin:  origin,
 			Links: SystemInfoLinks{
 				OpenAPI:      Prefix + "/openapi.json",

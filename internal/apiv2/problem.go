@@ -612,11 +612,8 @@ func installErrorAdapter() {
 // operationBodyLimit is the body cap the operation declared, so a 413 names
 // the limit the caller actually hit rather than the package default.
 func operationBodyLimit(op *huma.Operation) int64 {
-	if op == nil {
-		return MaxJSONBodyBytes
-	}
-	if v, ok := op.Metadata[metaMaxBodyBytes].(int64); ok && v > 0 {
-		return v
+	if m := opMeta(op); m != nil && m.maxBodyBytes > 0 {
+		return m.maxBodyBytes
 	}
 	return MaxJSONBodyBytes
 }

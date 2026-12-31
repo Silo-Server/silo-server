@@ -426,8 +426,10 @@ func registerTVLive(reg *Registry) {
 		}
 		return &TVLiveSessionCreatedOutput{Location: Prefix + "/tv/sessions/" + session.ID, Body: tvLiveSessionOf(session)}, nil
 	})
-	registeredOperation(reg.api.OpenAPI(), start).Responses[strconv.Itoa(http.StatusConflict)].Headers = map[string]*huma.Header{
-		retryAfterHeader: {Schema: &huma.Schema{Type: huma.TypeString}, Description: "With conversion_too_slow alone: in how many seconds the viewer may try again."}}
+	if resp := registeredOperation(reg.api.OpenAPI(), start).Responses[strconv.Itoa(http.StatusConflict)]; resp != nil {
+		resp.Headers = map[string]*huma.Header{
+			retryAfterHeader: {Schema: &huma.Schema{Type: huma.TypeString}, Description: "With conversion_too_slow alone: in how many seconds the viewer may try again."}}
+	}
 
 	get := reg.liveOperation(humaOp(http.MethodGet, Prefix+"/tv/sessions/{session_id}", "getTVLiveSession", "tv",
 		"Read a live session of the acting profile: its state, and why it ended once it has. A session of another profile answers 404."))

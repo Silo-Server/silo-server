@@ -70,8 +70,11 @@ type SectionItemMeta struct {
 	SortTimestamp       time.Time // orders Continue Watching: progress time, or a next-up row's catalog.NextUpResult.ActivityAt
 }
 
-const recentSeasonPremiereBadgeWindowDays = 14
-const editorialCandidateCacheTTL = 24 * time.Hour
+const (
+	recentSeasonPremiereBadgeWindowDays = 14
+	editorialCandidateCacheTTL          = 24 * time.Hour
+	editorialCandidateCacheMaxEntries   = 512
+)
 
 // fetchAllMaxConcurrency bounds how many sections FetchAll resolves in parallel.
 // Each concurrent section holds a pgxpool connection, so this is also per-request
@@ -201,17 +204,78 @@ func (f *Fetcher) ResolvePlayableTargets(ctx context.Context, query catalog.Play
 type editorialCandidateLoader func(context.Context, string, *int, []int, catalog.AccessFilter) ([]string, error)
 
 type editorialCandidateCache struct {
-	mu      sync.RWMutex
+	maxEntries int
+	now        func() time.Time
+
+	mu      sync.Mutex
 	entries map[string]editorialCandidateCacheEntry
+	expiry  *time.Timer
+	gen     uint64
 }
 
 type editorialCandidateCacheEntry struct {
-	candidates []string
-	expiresAt  time.Time
+	candidates    []string
+	expiresAt     time.Time
+	lastUsed      time.Time
+	wallExpiresAt time.Time
 }
 
 func newEditorialCandidateCache() *editorialCandidateCache {
-	return &editorialCandidateCache{entries: make(map[string]editorialCandidateCacheEntry)}
+	return newEditorialCandidateCacheWithMaxEntries(editorialCandidateCacheMaxEntries)
+}
+
+func newEditorialCandidateCacheWithMaxEntries(maxEntries int) *editorialCandidateCache {
+	return &editorialCandidateCache{
+		maxEntries: maxEntries,
+		now:        time.Now,
+		entries:    make(map[string]editorialCandidateCacheEntry),
+	}
+}
+
+func (c *editorialCandidateCache) stopExpiryLocked() {
+	if c.expiry != nil {
+		c.expiry.Stop()
+		c.expiry = nil
+		c.gen++
+	}
+}
+
+func (c *editorialCandidateCache) sweepExpiredLocked(now time.Time) {
+	for k, e := range c.entries {
+		if !now.Before(e.expiresAt) {
+			delete(c.entries, k)
+		}
+	}
+	if len(c.entries) == 0 {
+		c.entries = make(map[string]editorialCandidateCacheEntry)
+		c.stopExpiryLocked()
+	}
+}
+
+func (c *editorialCandidateCache) expire(gen uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.gen != gen || c.expiry == nil {
+		return
+	}
+	wallNow := c.now()
+	var next time.Duration
+	for k, e := range c.entries {
+		left := e.wallExpiresAt.Sub(wallNow)
+		if left <= 0 {
+			delete(c.entries, k)
+			continue
+		}
+		if next == 0 || left < next {
+			next = left
+		}
+	}
+	if len(c.entries) == 0 {
+		c.entries = make(map[string]editorialCandidateCacheEntry)
+		c.expiry = nil
+		return
+	}
+	c.expiry.Reset(next)
 }
 
 func (c *editorialCandidateCache) get(key string, now time.Time) ([]string, bool) {
@@ -219,26 +283,54 @@ func (c *editorialCandidateCache) get(key string, now time.Time) ([]string, bool
 		return nil, false
 	}
 
-	c.mu.RLock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	entry, ok := c.entries[key]
-	c.mu.RUnlock()
-	if !ok || !now.Before(entry.expiresAt) {
+	if !ok {
 		return nil, false
 	}
+	if !now.Before(entry.expiresAt) {
+		c.sweepExpiredLocked(now)
+		return nil, false
+	}
+	entry.lastUsed = c.now()
+	c.entries[key] = entry
 	return append([]string(nil), entry.candidates...), true
 }
 
-func (c *editorialCandidateCache) set(key string, candidates []string, expiresAt time.Time) {
-	if c == nil {
+func (c *editorialCandidateCache) set(key string, candidates []string, now time.Time, ttl time.Duration) {
+	if c == nil || ttl <= 0 {
 		return
 	}
 
 	c.mu.Lock()
-	c.entries[key] = editorialCandidateCacheEntry{
-		candidates: append([]string(nil), candidates...),
-		expiresAt:  expiresAt,
+	defer c.mu.Unlock()
+	c.sweepExpiredLocked(now)
+	if c.maxEntries > 0 && len(c.entries) >= c.maxEntries {
+		if _, exists := c.entries[key]; !exists {
+			oldestKey := ""
+			var oldestTime time.Time
+			for k, e := range c.entries {
+				if oldestKey == "" || e.lastUsed.Before(oldestTime) {
+					oldestKey, oldestTime = k, e.lastUsed
+				}
+			}
+			if oldestKey != "" {
+				delete(c.entries, oldestKey)
+			}
+		}
 	}
-	c.mu.Unlock()
+	wallNow := c.now()
+	c.entries[key] = editorialCandidateCacheEntry{
+		candidates:    append([]string(nil), candidates...),
+		expiresAt:     now.Add(ttl),
+		lastUsed:      wallNow,
+		wallExpiresAt: wallNow.Add(ttl),
+	}
+	if c.expiry == nil {
+		gen := c.gen
+		c.expiry = time.AfterFunc(ttl, func() { c.expire(gen) })
+	}
 }
 
 func (f *Fetcher) ensureEditorialCandidateCache() *editorialCandidateCache {
@@ -300,7 +392,7 @@ func (f *Fetcher) cachedEditorialCandidates(ctx context.Context, subjectType str
 		// needs (such as TMDB vote counts) has not arrived yet, and a refresh
 		// does not invalidate this cache.
 		if len(candidates) > 0 {
-			cache.set(key, candidates, now.Add(ttl))
+			cache.set(key, candidates, now, ttl)
 		}
 		return append([]string(nil), candidates...), nil
 	})

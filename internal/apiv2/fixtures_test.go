@@ -2579,7 +2579,7 @@ func generateFixtures(t *testing.T) map[string][]byte {
 			mt := strings.TrimSpace(strings.Split(rec.Header().Get("Content-Type"), ";")[0])
 			// The real digest changes with every contract edit, so committing
 			// it would make any two API pull requests conflict on this line.
-			raw := bytes.ReplaceAll(rec.Body.Bytes(), []byte(contractDigest), []byte(fixtureContractDigest))
+			raw := bytes.ReplaceAll(rec.Body.Bytes(), []byte(contractDigest()), []byte(fixtureContractDigest))
 			var pretty bytes.Buffer
 			if err := json.Indent(&pretty, bytes.TrimSpace(raw), "", "  "); err != nil {
 				t.Fatalf("%s: body is not JSON: %v", c.name, err)
@@ -2665,6 +2665,83 @@ func TestContractFixtures(t *testing.T) {
 		if !seen[name] {
 			t.Errorf("contracts/api/v2/fixtures/%s is not committed; run make apiv2-fixtures", name)
 		}
+	}
+}
+
+// TestContractFixturesProductionSinglePass drives every non-probe contract
+// fixture through the production single-pass router (productionSchemaRegistry
+// + pruneToRequestSchemas + releaseDocs) and asserts byte-for-byte parity with
+// the committed fixture bodies and status codes.
+func TestContractFixturesProductionSinglePass(t *testing.T) {
+	root, err := routeinventory.FindRepoRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "contracts", "api", "v2", "fixtures")
+
+	prodDeps := fixtureDeps()
+	prodDeps.productionSinglePass = true
+	shared := NewHandler(prodDeps)
+
+	checked := 0
+	for i, c := range fixtureCases() {
+		if strings.HasPrefix(c.path, Prefix+"/probe/") {
+			continue
+		}
+		h := shared
+		if c.deps != nil {
+			deps := fixtureDeps()
+			c.deps(t, &deps)
+			deps.productionSinglePass = true
+			h = NewHandler(deps)
+		}
+		var r *http.Request
+		if c.body != "" {
+			r = httptest.NewRequest(c.method, c.path, strings.NewReader(c.body))
+			if c.headers["Content-Type"] == "" {
+				r.Header.Set("Content-Type", mediaTypeJSON)
+			}
+		} else {
+			r = httptest.NewRequest(c.method, c.path, nil)
+		}
+		if p := r.URL.Path; p == Prefix+"/playback/capabilities" || p == Prefix+"/system/info" ||
+			p == Prefix+"/invitations/app-code" || p == Prefix+"/auth/app-codes" ||
+			p == Prefix+"/auth/sign-in-links/redeem" || p == Prefix+"/admin/users/2/sign-in-links" {
+			r.Host = "api.example.test"
+		}
+		for k, v := range c.headers {
+			r.Header.Set(k, v)
+		}
+		r = r.WithContext(context.WithValue(r.Context(), chimw.RequestIDKey, fixtureRequestID(i)))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code != c.status {
+			t.Fatalf("%s (productionSinglePass): status %d, want %d: %s", c.name, rec.Code, c.status, rec.Body.String())
+		}
+		for _, name := range c.assertHeaders {
+			if rec.Header().Get(name) == "" {
+				t.Fatalf("%s (productionSinglePass): response lacks %s", c.name, name)
+			}
+		}
+		if c.method != http.MethodHead && c.status != http.StatusNotModified && c.status != http.StatusNoContent {
+			raw := bytes.ReplaceAll(rec.Body.Bytes(), []byte(contractDigest()), []byte(fixtureContractDigest))
+			var pretty bytes.Buffer
+			if err := json.Indent(&pretty, bytes.TrimSpace(raw), "", "  "); err != nil {
+				t.Fatalf("%s (productionSinglePass): body is not JSON: %v", c.name, err)
+			}
+			pretty.WriteByte('\n')
+			want, err := os.ReadFile(filepath.Join(dir, c.name+".json"))
+			if err != nil {
+				t.Fatalf("%s (productionSinglePass): read committed fixture: %v", c.name, err)
+			}
+			if !bytes.Equal(pretty.Bytes(), want) {
+				t.Errorf("%s (productionSinglePass) diverged from committed fixture", c.name)
+			}
+		}
+		checked++
+	}
+	if checked == 0 {
+		t.Fatal("no non-probe fixture cases were exercised")
 	}
 }
 

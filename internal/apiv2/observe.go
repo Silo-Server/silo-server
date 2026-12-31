@@ -446,11 +446,13 @@ func observeOperation(ctx huma.Context, next func(huma.Context)) {
 		op := ctx.Operation()
 		o.operationID = op.OperationID
 		o.pathPattern = op.Path
-		o.untimed, _ = op.Metadata[metaUntimed].(bool)
-		if class, _ := op.Metadata[metaClass].(Class); class == ClassPublic {
-			o.authClass = authClassPublic
+		if m := opMeta(op); m != nil {
+			o.untimed = m.untimed
+			if m.class == ClassPublic {
+				o.authClass = authClassPublic
+			}
+			o.quiet = m.quietLog
 		}
-		o.quiet, _ = op.Metadata[metaQuietLog].(bool)
 	}
 	next(ctx)
 }
