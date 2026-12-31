@@ -469,6 +469,22 @@ func TestResolvePathContext(t *testing.T) {
 			wantMovieFolderEvidence: false,
 		},
 		{
+			// The code belongs to the episode title, and the date finds the episode.
+			name:                    "attached episode code in the title of a dated name",
+			path:                    "/tv/Show/S02/Show - 2024-03-02 - Review of Others02e02.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/Show",
+			wantTitle:               "Show",
+			wantSeason:              2,
+			wantAirDate:             "2024-03-02",
+			wantAirDatePattern:      true,
+			wantEpisodePattern:      false,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
 			name:                    "series daily date has air date but no episode number",
 			path:                    "/tv/Jeopardy! (1984)/Season 2026/Jeopardy! (1984) - 2026_04_24 - Jamie Ding.mkv",
 			libraryType:             "series",
