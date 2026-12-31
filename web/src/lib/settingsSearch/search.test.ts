@@ -38,6 +38,7 @@ describe("settings search", () => {
     ["personal", "the words on screen are tiny", "/settings/subtitle-appearance Font size"],
     ["personal", "stop kids watching scary movies", "/settings/profiles Maximum content rating"],
     ["personal", "voices dont match their mouths", "/settings/devices Audio sync offset"],
+    ["personal", "authenticator app", "/settings/account Two-step sign-in"],
   ] as const)("answers a plain %s question: %s", (area, query, expected) => {
     const found = find(query, area);
     expect(found.slice(0, 3)).toContain(expected);
@@ -61,6 +62,8 @@ describe("settings search", () => {
     ["how do I change my password", "/settings/account"],
     ["How to change  my password?", "/settings/account"],
     ["active sign-ins", "/settings/sessions"],
+    ["lost my phone", "/settings/sessions"],
+    ["authenticator app", "/settings/account"],
     ["token for a script", "/admin/api-keys"],
   ])("distinguishes personal and server requests in the admin palette: %s", (query, href) => {
     const search = createSettingsSearch([
@@ -69,6 +72,10 @@ describe("settings search", () => {
     ]);
     expect(search(query)[0]?.item.href).toBe(href);
     expect(search("minimum password length")[0]?.item.href).toBe("/admin/settings/sign-in");
+  });
+
+  it("answers a lost phone with signing it out", () => {
+    expect(find("lost my phone", "personal")[0]).toMatch(/^\/settings\/sessions/);
   });
 
   it("treats words for the same thing alike", () => {
