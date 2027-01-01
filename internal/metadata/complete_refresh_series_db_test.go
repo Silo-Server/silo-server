@@ -675,6 +675,12 @@ func TestCompleteRefreshDatedEpisodeDB(t *testing.T) {
 			new:  []metadata.EpisodeResult{upload(1, 2020010201, "2020-01-02", "Why does this work?")},
 			want: map[string]int{question: 0},
 		},
+		{
+			name: "old episode has another title", tagged: true,
+			old:  []metadata.EpisodeResult{upload(2020, 1, "2020-01-02", "Morning build")},
+			new:  []metadata.EpisodeResult{upload(1, 2020010201, "2020-01-02", "Why does this work?")},
+			want: map[string]int{question: 0},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

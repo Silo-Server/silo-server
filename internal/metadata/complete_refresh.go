@@ -41,11 +41,10 @@ type refreshedEpisode struct {
 // Refresh finds state an earlier one left behind just as well. Instead the pair
 // needs evidence beyond the date, one of:
 //   - this refresh moved the file (relinked);
-//   - both have the same title and come from two providers, not from one that
-//     lists two uploads: the old one has a TVDB or TMDB ID and the new one has
-//     neither. A new one with the other of the two IDs must be the only episode
-//     of that date with a file, since a renumbered upload's new row takes its ID
-//     off the old one;
+//   - both have the same title, and the old one has a TVDB or TMDB ID and the
+//     new one neither, so two providers named it and not one that lists two
+//     uploads. Two IDs of different providers don't show that: a renumbered
+//     upload's new row can take just one of the old row's two;
 //   - a file played or downloaded as the old episode is now on the new one, the
 //     only episode of that date with a file.
 //
@@ -116,7 +115,7 @@ func (m *completeRefreshMoves) moveState(ctx context.Context, tx pgx.Tx, seriesI
 				slices.ContainsFunc(usedOn[old.id], func(id string) bool { return id != e.id }) {
 				continue
 			}
-			sameTitle := (old.tvdb != "" || old.tmdb != "") && ((e.tvdb == "" && e.tmdb == "") || onlyFile) &&
+			sameTitle := (old.tvdb != "" || old.tmdb != "") && e.tvdb == "" && e.tmdb == "" &&
 				sameEpisodeTitle(old.title, e.title)
 			if relinked[old.id] == e.id || sameTitle || (len(usedOn[old.id]) > 0 && onlyFile) {
 				targets[old.id]++
@@ -211,7 +210,9 @@ var uploadID = regexp.MustCompile(` +\[[a-zA-Z0-9_-]{11}\]$`)
 // library with the show (an outage or an uninstalled plugin is not a switch),
 // one remote provider other than those two is left, and the file and that
 // provider's upload are each the only one of their date and have the same
-// title. Otherwise the file and its watch state stay together where they are.
+// title. The old episode must have that title too, or the file must have been
+// played or downloaded as it, since its state goes along. Otherwise the file
+// and its watch state stay together where they are.
 func (m *completeRefreshMoves) relinkFiles(ctx context.Context, tx pgx.Tx, seriesID string, listing defaultOrderListing) (map[string]string, error) {
 	if m == nil || listing.shownSeasons == nil || isEpisodeOrderProvider(listing.provider) {
 		return nil, nil
@@ -233,7 +234,7 @@ func (m *completeRefreshMoves) relinkFiles(ctx context.Context, tx pgx.Tx, serie
 			SELECT e.air_date FROM files f JOIN episodes e ON e.content_id = f.episode_id
 			GROUP BY e.air_date HAVING count(*) = 1
 		)
-		SELECT f.id, f.file_path, src.content_id, src.season_number, src.episode_number,
+		SELECT f.id, f.file_path, src.content_id, src.title, src.season_number, src.episode_number,
 		       dst.content_id, dst.season_number, dst.episode_number, dst.air_date::text, dst.title
 		FROM files f
 		JOIN episodes src ON src.content_id = f.episode_id AND src.series_id = $1
@@ -270,12 +271,13 @@ func (m *completeRefreshMoves) relinkFiles(ctx context.Context, tx pgx.Tx, serie
 		}
 	}
 	relinked := make(map[string]string)
+	sameTitle := make(map[string]bool)
 	var relinks []fileRelink
 	for rows.Next() {
 		var link fileRelink
 		var old episodeSlot
-		var path, date, title string
-		if err := rows.Scan(&link.FileID, &path, &link.From, &old.season, &old.episode,
+		var path, oldTitle, date, title string
+		if err := rows.Scan(&link.FileID, &path, &link.From, &oldTitle, &old.season, &old.episode,
 			&link.To, &link.Season, &link.Episode, &date, &title); err != nil {
 			return nil, fmt.Errorf("finding files on switched-off episodes of %s: %w", seriesID, err)
 		}
@@ -293,6 +295,7 @@ func (m *completeRefreshMoves) relinkFiles(ctx context.Context, tx pgx.Tx, serie
 		}
 		relinks = append(relinks, link)
 		relinked[link.From] = link.To
+		sameTitle[link.From] = sameEpisodeTitle(title, oldTitle)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("finding files on switched-off episodes of %s: %w", seriesID, err)
@@ -300,17 +303,19 @@ func (m *completeRefreshMoves) relinkFiles(ctx context.Context, tx pgx.Tx, serie
 	if len(relinks) == 0 {
 		return nil, nil
 	}
-	// State from another file that is elsewhere now would follow this one.
+	// The state must be this file's, not one's that is elsewhere now.
 	usedOn, err := usedFileEpisodes(ctx, tx, slices.Collect(maps.Keys(relinked)))
 	if err != nil {
 		return nil, fmt.Errorf("reading what was played of %s: %w", seriesID, err)
 	}
 	relinks = slices.DeleteFunc(relinks, func(link fileRelink) bool {
-		elsewhere := slices.ContainsFunc(usedOn[link.From], func(id string) bool { return id != link.From })
-		if elsewhere {
+		used := usedOn[link.From]
+		stays := (len(used) == 0 && !sameTitle[link.From]) ||
+			slices.ContainsFunc(used, func(id string) bool { return id != link.From })
+		if stays {
 			delete(relinked, link.From)
 		}
-		return elsewhere
+		return stays
 	})
 	// The relink locks the series row, which every episode writer locks after
 	// its episodes.

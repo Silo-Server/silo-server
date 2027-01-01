@@ -49,12 +49,12 @@ A Complete Refresh relinks every file, so after a library switches providers a
 date-named file can land on the new provider's row while watch state stays on
 the old, unlisted row. At the end of the refresh, `completeRefreshMoves` moves
 that state to the listed row of the same air date holding the file, including
-state left by an earlier Complete Refresh. It needs a matching title from
-another provider, or a play or download of that file under the old row. State
-stays put when the old row's file is only missing, or when several rows could
-match (except one TVDB and one TMDB row of the same episode). A Complete Refresh
-from a library in another language than the show's moves nothing: only the
-canonical write unlists the old rows.
+state left by an earlier Complete Refresh. It needs a matching title, from TVDB
+or TMDB to another provider, or a play or download of that file under the old
+row. State stays put when the old row's file is only missing, or when several
+rows could match (except one TVDB and one TMDB row of the same episode). A
+Complete Refresh from a library in another language than the show's moves
+nothing: only the canonical write unlists the old rows.
 
 A match or scheduled refresh of a whole series otherwise only fills empty
 fields, but it can move an unlocked stored air date to the one from the
