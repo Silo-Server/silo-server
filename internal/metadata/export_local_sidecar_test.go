@@ -172,6 +172,8 @@ func (f *fakeLocalSidecarStore) AdvanceFolderDigest(ctx context.Context, folderI
 	return nil
 }
 
+func (f *fakeLocalSidecarStore) RecordUnapplied(context.Context, int, string) error { return nil }
+
 func (f *fakeLocalSidecarStore) ContentIDOfFile(_ context.Context, folderID int, path string) (string, error) {
 	for _, file := range f.files(folderID) {
 		if file.path == path {

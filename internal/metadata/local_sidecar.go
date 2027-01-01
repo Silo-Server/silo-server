@@ -134,6 +134,27 @@ const (
 	noLocalEpisode = "no-episode:"
 )
 
+// unappliedDigest is the folder digest of a movie whose local files wait to be
+// applied by the next check (storeUnappliedRecord).
+const unappliedDigest = "unapplied:"
+
+// movieVersionsKey identifies the files of a movie that has several, and is
+// empty for any other item. It leads the movie's folder digest. So a scan looks
+// at a movie that gained a version whose local files were listed before, and a
+// check can tell an ID that came into view with a version from a correction.
+func movieVersionsKey(itemType string, paths []string) string {
+	if itemType != matchContentTypeMovie || len(paths) < 2 {
+		return ""
+	}
+	return hashSidecarEntries(compactUniqueFilePaths(paths)) + ":"
+}
+
+// splitVersionsKey splits a movie's folder digest after its movieVersionsKey.
+func splitVersionsKey(digest string) (key, rest string) {
+	i := strings.Index(digest, ":") + 1
+	return digest[:i], digest[i:]
+}
+
 func disabledChildPrefix(seasons, episodes localSources) string {
 	var prefix string
 	if len(seasons) == 0 {
@@ -477,6 +498,7 @@ func (c *localSidecarCheck) processOne(ctx context.Context, content localSidecar
 	// A stable gap can carry first-sight flags after the folder hash.
 	// They govern missing records, not whether the folders changed.
 	checked, _, _ := strings.Cut(record.FolderDigest, "|")
+	digest = content.Versions + digest
 	if covered && recorded && checked == digest {
 		return nil
 	}
@@ -508,7 +530,7 @@ func (c *localSidecarCheck) processOne(ctx context.Context, content localSidecar
 		inScope = func(dir string) bool { _, ok := c.listing[dir]; return ok }
 		digest = previous.FolderDigest
 	default:
-		digest = prefix + c.diskFolderDigest(content.Dirs)
+		digest = prefix + content.Versions + c.diskFolderDigest(content.Dirs)
 	}
 	c.lookedUp.Add(1)
 	pending, reappliedID, err := c.content(ctx, content, digest, previous, inScope)
@@ -809,10 +831,18 @@ func (s *MetadataService) checkLocalItemSidecarsWithSources(
 	if err != nil {
 		return record, localReapplyNone, err
 	}
+	if item.Type == matchContentTypeMovie {
+		// The files read here, not the ones listed before or last time.
+		_, digest := splitVersionsKey(folderDigest)
+		record.FolderDigest = movieVersionsKey(item.Type, req.AllGroupFilePaths) + digest
+	}
 	if record.Fingerprint, err = itemSidecarFingerprint(ctx, sources, req); err != nil {
 		return record, localReapplyNone, err
 	}
 	switch {
+	case previous != nil && previous.FolderDigest == unappliedDigest && record.Fingerprint == emptySidecarFingerprint:
+		// Most movies of a library that comes back have no files to apply.
+		return record, localReapplyNone, nil
 	case previous == nil:
 		record.ProviderIDs, err = s.localDeclaredProviderIDs(ctx, sources, req)
 		return record, localReapplyNone, err
@@ -858,7 +888,25 @@ func (s *MetadataService) reapplyChangedLocalItem(
 		return record, localReapplyNone, err
 	}
 	previous, ok := stored[item.ContentID]
-	if !ok || previous.Fingerprint == "" {
+	before, _ := splitVersionsKey(previous.FolderDigest)
+	now, _ := splitVersionsKey(record.FolderDigest)
+	joined := item.Type == matchContentTypeMovie && before != now
+	keep := false
+	if previous.Fingerprint == unsettledSidecarFingerprint {
+		// An admin's Identify read the files itself and is newer than they are.
+		if keep, err = s.identityChosen(ctx, item.ContentID); err != nil {
+			return record, localReapplyNone, err
+		}
+	}
+	if joined && item.DefaultMetadataLanguage != "" {
+		// The text of a library in another language is not the movie's own.
+		library, err := s.localItemLanguage(ctx, &models.MediaItem{}, record.FolderID)
+		if err != nil {
+			return record, localReapplyNone, err
+		}
+		keep = keep || !strings.EqualFold(item.DefaultMetadataLanguage, library)
+	}
+	if !ok || previous.Fingerprint == "" || keep {
 		if !ok {
 			exists, err := s.itemExists(ctx, item.ContentID)
 			if err != nil {
@@ -871,8 +919,8 @@ func (s *MetadataService) reapplyChangedLocalItem(
 			}
 		}
 		// The record went away meanwhile (its library row was replaced), or
-		// was made while this level had no local provider: record a
-		// baseline, as on first sight.
+		// was made while this level had no local provider, or the files leave
+		// the item as it is: record a baseline, as on first sight.
 		if record.ProviderIDs, err = s.localDeclaredProviderIDs(ctx, sources, req); err != nil {
 			return record, localReapplyNone, err
 		}
@@ -882,7 +930,14 @@ func (s *MetadataService) reapplyChangedLocalItem(
 		record.ProviderIDs = previous.ProviderIDs
 		return record, localReapplyNone, nil
 	}
-	outcome, declared, err := s.reapplyLocalItem(ctx, record.FolderID, item, sources, req, imageReq, previous.ProviderIDs)
+	previousIDs := previous.ProviderIDs
+	if joined {
+		// An NFO that came into view with a version corrects nothing.
+		if previousIDs, err = s.localDeclaredProviderIDs(ctx, sources, req); err != nil {
+			return record, localReapplyNone, err
+		}
+	}
+	outcome, declared, err := s.reapplyLocalItem(ctx, record.FolderID, item, sources, req, imageReq, previousIDs)
 	if err != nil {
 		return record, localReapplyNone, err
 	}
@@ -906,6 +961,30 @@ func (s *MetadataService) reapplyChangedLocalItem(
 		}
 	}
 	return record, outcome, s.storeLockedItemRecord(ctx, item, record, previous, outcome)
+}
+
+// tookLocalFiles reports whether an item had local files in a library when they
+// were last checked.
+func (s *MetadataService) tookLocalFiles(ctx context.Context, folderID int, contentID string) (bool, error) {
+	if s.localSidecars == nil {
+		return false, nil
+	}
+	stored, err := s.localSidecars.Get(ctx, folderID, RefreshTargetItem, []string{contentID})
+	fingerprint := stored[contentID].Fingerprint
+	return fingerprint != "" && fingerprint != emptySidecarFingerprint, err
+}
+
+// applyMovieFiles makes the next check apply the local files of a movie that
+// has no record in a library: one whose library was added again, found by its
+// folder's ID, or one a scan's retry matched, which fills only empty fields.
+func (s *MetadataService) applyMovieFiles(ctx context.Context, folderID int, contentID string) error {
+	if s.localSidecars == nil {
+		return nil
+	}
+	if ok, err := s.libraryHasLocalSidecarProviders(ctx, folderID); err != nil || !ok {
+		return err
+	}
+	return s.localSidecars.RecordUnapplied(ctx, folderID, contentID)
 }
 
 // storeLockedItemRecord stores an item's record under its lock. Until

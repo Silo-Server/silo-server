@@ -929,8 +929,18 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 			// matched or changed, and the job is complete.
 			changedID = contentID
 		}
+	} else if skeleton.Type == matchContentTypeMovie {
+		// The file joined a movie that was matched already.
+		w.applyMovieFiles(ctx, file.MediaFolderID, skeleton.ContentID)
 	}
 	return w.finishQueuedMovie(ctx, job, changedID)
+}
+
+func (w *MatchWorker) applyMovieFiles(ctx context.Context, folderID int, contentID string) {
+	if err := w.service.applyMovieFiles(ctx, folderID, contentID); err != nil {
+		slog.WarnContext(ctx, "metadata: local files of a movie wait for their next change", "component", "metadata",
+			"folder_id", folderID, "content_id", contentID, "error", err)
+	}
 }
 
 func (w *MatchWorker) finishQueuedMovie(ctx context.Context, job models.MovieMatchJob, changedID string) bool {
@@ -2051,6 +2061,7 @@ func (w *MatchWorker) RetryUnmatchedItemsByFolderAndPathPrefix(ctx context.Conte
 			stillUnmatched++
 			continue
 		}
+		w.applyMovieFiles(ctx, folderID, effectiveContentID)
 		w.publishCatalogItemChanged(ctx, folderID, effectiveContentID, "metadata_updated")
 	}
 

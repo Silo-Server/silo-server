@@ -51,5 +51,13 @@
 
 # A live TV image missing from storage is fetched again.
 ./internal/metadata TestArtworkReconcileClearsAMissingTVImageDB
+# A movie loses the NFO text and artwork beside one of its versions, depending on
+# which version a scan, a retry or another server matches first, or after its
+# library was removed and added again.
+./internal/metadata TestMovieUsesLocalFilesOfEveryVersionDB
+./internal/metadata TestReaddedMovieTakesItsLocalFilesDB
+# A new version of a film brings an NFO that names another film, and the files
+# and their watch history move there.
+./internal/metadata TestNewVersionKeepsItsFilmDB
 # A canceled library scan takes connections meant for the people browsing.
 ./internal/metadata TestCanceledScanReleasesLeasesWithinItsShareDB

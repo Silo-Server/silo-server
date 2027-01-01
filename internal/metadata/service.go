@@ -3548,6 +3548,21 @@ func (s *MetadataService) mergeAndPersist(
 		}
 	}
 
+	// A version of a movie is matched with its own files alone. Writing what
+	// that found would replace the artwork beside the movie's other versions
+	// with the providers', so a movie that took local files keeps what it has,
+	// and the check after the scan reads the files of all versions.
+	if mergedIntoExisting && contentType == matchContentTypeMovie && isConfirmedOwnershipStatus(existingItem.Status) &&
+		(req.Mode == ModeInitialMatch || req.Mode == ModeScheduledRefresh) {
+		if _, canonical := canonicalMetadataLanguage(req, existingItem, locked); canonical {
+			if took, err := s.tookLocalFiles(ctx, parseProcessFolderID(req.FolderID), contentID); err != nil {
+				return nil, err
+			} else if took {
+				return &ProcessResult{ContentID: contentID, Updated: true}, nil
+			}
+		}
+	}
+
 	// Re-anchor an already provider-anchored item whose corrected identity now
 	// derives a different anchor — the recovery path when an admin replaces a
 	// wrong match with Identify or fixes a wrong <uniqueid> in an NFO. See
@@ -4343,8 +4358,11 @@ func (w itemWriteSteps) forRetry(sameRow bool) itemWriteSteps {
 	if !sameRow {
 		w.clearLocalizations = nil
 		// A row recovery merged into is another item's: the files this match
-		// read are not what it shows.
-		w.sidecar = nil
+		// read are not what it shows. A movie's match still marks that row for
+		// the next check (writeItemWithMatchRecord).
+		if w.sidecar != nil && w.sidecar.isSeries {
+			w.sidecar = nil
+		}
 	}
 	w.clearChildEdits = w.clearChildEdits && sameRow
 	w.resetLocks = w.resetLocks && sameRow
@@ -4514,7 +4532,7 @@ func (s *MetadataService) persistItemAndProviderIDsOnceTx(
 	}
 	recorded := false
 	if steps.sidecar != nil {
-		recorded, err = writeItemWithMatchRecord(ctx, tx, steps.sidecar.itemRecord(item.ContentID), upsertItem)
+		recorded, err = writeItemWithMatchRecord(ctx, tx, steps.sidecar.itemRecord(item.ContentID), steps.sidecar.isSeries, upsertItem)
 		if err != nil {
 			return fmt.Errorf("upserting item: %w", err)
 		}
