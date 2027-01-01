@@ -1132,10 +1132,10 @@ as it allows answers `503 ServiceUnavailable` with `Retry-After` instead of
 starting another.
 
 The cache directory, `subtitle-cache` under the transcode directory, is used
-only while it and the transcode directory are real directories that belong to
-the server's user and that their group and other users cannot write. Otherwise
-the node extracts on each request without caching. Entries are served only
-when they are regular files inside the cache directory.
+only while both are real directories owned by the server's user and not
+writable by their group or other users. Otherwise the node extracts on each
+request without caching. Entries are served only when they are regular files
+inside the cache directory.
 
 
 ## Sessions and socket
