@@ -9,11 +9,10 @@
 //
 // It fails when the vendor chunk is missing or imports another chunk, since
 // its URL then stops surviving releases, when the launch code is split over
-// more files, a page needs too many files or chunks import each other in a
-// circle, when dist/index.html loads a stylesheet or classic script from another
-// origin that holds back first paint, when a built stylesheet has a rule whose
-// blur only Safari draws, and when the eager CSS declares Tailwind's cascade
-// layers out of order.
+// more files or a page needs too many, when dist/index.html loads a stylesheet
+// or classic script from another origin that holds back first paint, when a
+// built stylesheet has a rule whose blur only Safari draws, and when the eager
+// CSS declares Tailwind's cascade layers out of order.
 //
 // Usage: node scripts/check-bundle-budget.mjs
 import { existsSync, readFileSync } from "node:fs";
@@ -25,14 +24,12 @@ const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const distDir = path.join(webRoot, "dist");
 const manifestPath = path.join(webRoot, ".bundle-manifest.json");
 
-const ENTRY = "index.html";
-
 /**
  * Returns the output files the entry loads before it can run: its own chunk,
  * every chunk reachable through static imports, and the CSS those chunks
  * carry. Dynamic imports are lazy and stay out.
  */
-function eagerFiles(manifest, entryKey = ENTRY) {
+function eagerFiles(manifest, entryKey = "index.html") {
   if (!manifest[entryKey]) throw new Error(`manifest has no ${entryKey} entry`);
   const js = [];
   const css = new Set();
@@ -74,14 +71,16 @@ function vendorChunkFailures(manifest) {
   ];
 }
 
-/** The most files one lazy import may load. Without shared chunks some need 79; with them, 25. */
-const MAX_LAZY_FILES = 40;
+/**
+ * The most files one lazy import may load. It is about twice what the largest
+ * page needs, so it only trips when the grouping stops working: without it, the
+ * largest pages need over 100.
+ */
+const MAX_LAZY_FILES = 60;
 
 /**
  * Checks what scripts/shared-chunks.ts is there for: the launch code stays in
- * the entry and vendor chunks, and no page waits for dozens of small files. A
- * circle of imports can run a module before the one it needs, which leaves a
- * blank page.
+ * the entry and vendor chunks, and no page waits for dozens of small files.
  */
 function chunkLayoutFailures(manifest) {
   const failures = [];
@@ -94,18 +93,6 @@ function chunkLayoutFailures(manifest) {
     const files = eagerFiles(manifest, key).js.filter((file) => !launch.has(file));
     if (files.length > MAX_LAZY_FILES) failures.push(`${key} needs ${files.length} scripts`);
   }
-  const done = new Set();
-  const visit = (key, trail) => {
-    if (trail.includes(key)) {
-      failures.push(
-        `chunks import each other: ${[...trail.slice(trail.indexOf(key)), key].join(" > ")}`,
-      );
-    } else if (!done.has(key)) {
-      for (const imported of manifest[key].imports ?? []) visit(imported, [...trail, key]);
-      done.add(key);
-    }
-  };
-  for (const key of Object.keys(manifest)) visit(key, []);
   return failures.map((failure) => `${failure}. Check scripts/shared-chunks.ts.`);
 }
 

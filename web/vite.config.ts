@@ -589,6 +589,12 @@ export default defineConfig(({ mode }) => {
       // out of the embedded bundle.
       manifest: VITE_MANIFEST,
       rollupOptions: {
+        // Chunks that import each other can run a module before the one it
+        // needs, which leaves a blank page.
+        onwarn(warning, warn) {
+          if (warning.code === "CIRCULAR_CHUNK") throw new Error(warning.message);
+          warn(warning);
+        },
         output: {
           // Fewer, larger files for the code lazy routes share.
           manualChunks: chunkNames(VENDOR_PACKAGES),
