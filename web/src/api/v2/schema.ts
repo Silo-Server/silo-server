@@ -51263,7 +51263,7 @@ export interface components {
     TVCapabilities: {
       /** @description Whether the current principal may use the capability */
       allowed: boolean;
-      /** @description Whether the acting profile has On Now rows on Home: one of the administrator's it is shown, or one of its own it is shown and has not hidden. False means listTVHomeRows answers none, and a client need not read it. A row it is not shown counts for nothing. False while TV is off or the profile may not use it */
+      /** @description Whether the acting profile has On Now rows on Home: one of the administrator's it is shown, or one of its own it is shown and has not hidden. False means listTVHomeRows answers none, and a client need not read it. A row it is not shown counts for nothing. False when TV is off or the profile cannot use it, and always false for a remote-playback handoff, which cannot call listTVHomeRows */
       home_rows: boolean;
       /**
        * Format: int64

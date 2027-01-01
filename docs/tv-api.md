@@ -81,7 +81,8 @@ a profile switch.
   `tv.live_buffer_seconds` setting. Offer that setting only when this is present.
 - `home_rows` tells the client whether the profile has any visible
   [On Now rows on Home](#on-now-rows-on-home). It is false when TV is off
-  or the profile cannot use it.
+  or the profile cannot use it, and always false for a remote-playback handoff,
+  which cannot call `listTVHomeRows`.
 - `revision` changes with the contents of the document.
 
 Show Live only when `state` is `available` and `allowed` is true. Offer

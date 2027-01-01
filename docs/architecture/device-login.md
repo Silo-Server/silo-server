@@ -384,6 +384,9 @@ A handoff can watch the channels its bound profile may watch. Under
 - `POST /channels/{id}/tune` and `POST /channels/{id}/session`;
 - `GET` and `DELETE /sessions/{id}`, and `POST /sessions/{id}/heartbeat`.
 
+`/capabilities` always returns `home_rows: false` to a handoff, because it
+cannot read the profile's On Now rows.
+
 The lineup, the rating limit, the account's stream limit and the source's
 connection limit apply as on the profile's own devices. A channel the profile
 cannot see answers 404. Reading or sending a heartbeat for another profile's

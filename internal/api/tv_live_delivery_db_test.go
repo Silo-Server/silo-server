@@ -553,8 +553,22 @@ func TestAHandoffWatchesItsProfilesChannelsThroughTheRouterDB(t *testing.T) {
 	f.eventually("the parent sees the hidden channel", f.lists)
 	parents := f.startSession("parent's TV")
 
+	// The child has an On Now row on Home. Its own sign-in is told so; the
+	// handoff, which may not read the rows, is not.
+	f.exec(`INSERT INTO tv_home_rows (id, source, collection_id) VALUES ($1, 'collection', $1)`, collection)
+	homeRows := func() bool {
+		var capabilities apiv2.TVCapabilities
+		if status := f.call(http.MethodGet, "/tv/capabilities", "", &capabilities); status != http.StatusOK {
+			t.Fatalf("capabilities: %d", status)
+		}
+		return capabilities.HomeRows
+	}
 	f.profile = child
+	f.eventually("the child's own sign-in is told of the row", homeRows)
 	f.handOff(child)
+	if homeRows() {
+		t.Error("the handoff is told of Home rows it may not read")
+	}
 	f.eventually("the child's channel in its lineup", func() bool { f.channelID = allowed; return f.lists() })
 	f.channelID = hidden.ID
 	if f.lists() {
