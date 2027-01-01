@@ -962,6 +962,9 @@ func WatchLineupCues(ctx context.Context, hub CueHub, p *Projector) {
 					if env.UserID > 0 && env.ProfileID != "" && json.Unmarshal(env.Data, &cue) == nil && (cue.Personal || env.Event == EventCollectionsChanged) {
 						if !own {
 							p.dropPersonal(env.UserID, env.ProfileID)
+							if !cue.Personal {
+								liveAnswers.invalidate() // A grant may have gone.
+							}
 						}
 						continue
 					}

@@ -479,6 +479,9 @@ func (e *Events) send(ctx context.Context, channel evt.EventChannel, event strin
 	}
 	if cue, ok := data.(Cue); ok && (cue.Personal || event == EventCollectionsChanged && opts.ProfileID != "") && e.personalPublished != nil {
 		e.personalPublished(opts.UserID, opts.ProfileID)
+		if !cue.Personal {
+			liveAnswers.invalidate() // A grant may have gone.
+		}
 	} else if channel == evt.ChannelTV && e.published != nil && event != EventSessionEnded {
 		e.published(dropOf(data))
 	}

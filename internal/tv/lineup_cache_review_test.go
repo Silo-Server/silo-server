@@ -256,6 +256,30 @@ func TestLiveAnswersGoWithEveryCue(t *testing.T) {
 	}
 }
 
+// TestALostGrantDropsLiveAnswers: a profile's own change may be a grant taken
+// back, so it drops the answers too, though it keeps other profiles' lineups.
+// A personal channel's own edit decides nothing about live access.
+func TestALostGrantDropsLiveAnswers(t *testing.T) {
+	key := liveAccessKey{userID: 1, profileID: "grant-test", channelID: "c"}
+	now := time.Now()
+	events := NewEvents(&fakeEventHub{}, NewSettingsReader(storedSettings{SettingEnabled: "true"}))
+	events.OnPersonalChange(NewProjector(nil))
+	for name, change := range map[string]struct {
+		tell func()
+		kept bool
+	}{
+		"grant":            {func() { events.ProfileChanged(t.Context(), 1, "grant-test") }, false},
+		"personal channel": {func() { events.PersonalChanged(t.Context(), 1, "grant-test", "pc_x") }, true},
+	} {
+		_, _, generation := liveAnswers.get(key, now, now)
+		liveAnswers.put(key, LiveAccess{Until: now.Add(time.Hour)}, nil, now, now, generation)
+		change.tell()
+		if _, ok, _ := liveAnswers.get(key, now, now); ok != change.kept {
+			t.Errorf("%s: answer kept = %t, want %t", name, ok, change.kept)
+		}
+	}
+}
+
 // TestTheCacheKeepsHundredsOfViewsOfOneBase: only the budget bounds how many
 // profiles' views the cache keeps. How large a base the default budget holds
 // with them is TestTheDefaultBudgetHoldsALargeBaseWithItsIndexes.
