@@ -160,6 +160,11 @@ func (x *Index) profileTarget(t Target) (ready, waiting Set) {
 // Profile is what p has of account, its account's channels (Reach).
 func (x *Index) Profile(account Set, p Profile) Access {
 	within, automatic := x.rated(p.Limits.MaxContentRating)
+	return x.profile(account, p, within, automatic)
+}
+
+// profile is Profile with what rated says of p's ceiling.
+func (x *Index) profile(account Set, p Profile, within, automatic Set) Access {
 	possible := account.And(within)
 	if !p.Limited {
 		return Access{Channels: possible}

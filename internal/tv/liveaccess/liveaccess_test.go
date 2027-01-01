@@ -273,7 +273,25 @@ func TestDiff(t *testing.T) {
 		p.Limits.MaxContentRating = "R"
 		after.Profiles[robin] = p
 	})
-	want(t, "a looser limit", fmt.Sprint(got["robin"].Limits, got["robin"].ChangesAccess()), "true true")
+	want(t, "a looser limit", got["robin"].Limits.Before.Ceiling+" to "+got["robin"].Limits.After.Ceiling, "PG-13 to R")
+	got = change(func(after *State) {
+		p := after.Profiles[robin]
+		p.Limits.MaxAdvisoryAge = 15
+		after.Profiles[robin] = p
+	})
+	want(t, "another advisory age", fmt.Sprint(got["robin"].ChangesAccess()), "true")
+
+	// A target that is strict no longer is reported though a rating already
+	// lets unrated programs play.
+	before, after := server(), server()
+	for _, s := range []*State{before, after} {
+		rate(s)
+		s.Profiles[robin] = Profile{Limited: true, Limits: access.MaturityLimits{MaxContentRating: "PG-13"},
+			Targets: []ProfileTarget{{Target: channel("one"), Strict: s == before}}}
+	}
+	if changes := Diff(before, after); len(changes) != 1 || !changes[0].ChangesAccess() || len(changes[0].Opened) != 0 {
+		t.Errorf("a strict target that is opened: %+v", changes)
+	}
 
 	// A channel the profile could not watch before is added, and only that.
 	got = change(func(after *State) {

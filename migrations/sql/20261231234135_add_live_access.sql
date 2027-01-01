@@ -3,13 +3,33 @@
 -- (docs/architecture/tv-live-access.md). Nothing reads these yet. The
 -- release that starts to converts tv_access_allowances into them first.
 
--- Everything this changes is locked before anything is changed, the busiest
--- first, and not waited for long: a refresh that holds tv_channels must not
--- leave every read of users waiting behind this migration.
-SET LOCAL lock_timeout = '10s';
-LOCK TABLE public.tv_channels, public.tv_collections, public.tv_sources, public.user_profiles IN SHARE ROW EXCLUSIVE MODE;
-SET LOCAL lock_timeout = '3s';
-LOCK TABLE public.access_groups, public.users IN ACCESS EXCLUSIVE MODE;
+-- Everything this changes is locked before anything is changed. Each try
+-- waits a moment only and then lets go of what it got: a refresh or an edit
+-- that is running must neither deadlock with this nor leave every read of
+-- users waiting behind it.
+-- +goose StatementBegin
+DO $$
+DECLARE
+    previous_timeout text := current_setting('lock_timeout');
+    deadline timestamptz := clock_timestamp() + interval '30 seconds';
+BEGIN
+    LOOP
+        BEGIN
+            SET LOCAL lock_timeout = '100ms';
+            LOCK TABLE public.users, public.access_groups IN ACCESS EXCLUSIVE MODE;
+            LOCK TABLE public.user_profiles, public.tv_sources, public.tv_collections, public.tv_channels IN SHARE ROW EXCLUSIVE MODE;
+            EXIT;
+        EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
+            IF clock_timestamp() >= deadline THEN
+                RAISE;
+            END IF;
+            PERFORM pg_sleep(0.05);
+        END;
+    END LOOP;
+    PERFORM set_config('lock_timeout', previous_timeout, true);
+END;
+$$;
+-- +goose StatementEnd
 
 -- A group has all channels, only its chosen ones (tv_access_targets), or
 -- none. An account's own setting replaces its group's; null follows the group,
@@ -69,10 +89,13 @@ CREATE INDEX tv_access_targets_granted_by_idx ON public.tv_access_targets (grant
 
 -- The channels a collection gets from a playlist group that an administrator
 -- allowed for limited profiles. One without a row waits for them; everyone
--- else has it at once. A collection's own channels never wait.
+-- else has it at once. A collection's own channels never wait. A row counts
+-- only while the channel is in the group it was allowed in, so an answer
+-- saved while a refresh moves the channel doesn't follow it.
 CREATE TABLE public.tv_collection_allowed (
     collection_id text NOT NULL REFERENCES public.tv_collections (id) ON DELETE CASCADE,
     channel_id text NOT NULL REFERENCES public.tv_channels (id) ON DELETE CASCADE,
+    source_group text COLLATE "C" NOT NULL,
     PRIMARY KEY (collection_id, channel_id)
 );
 CREATE INDEX tv_collection_allowed_channel_idx ON public.tv_collection_allowed (channel_id);
@@ -88,17 +111,18 @@ CREATE TRIGGER tv_lineup_changed AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON
 CREATE FUNCTION public.tv_forget_moved_channels() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-    IF EXISTS (SELECT FROM public.tv_collection_allowed) THEN
-        DELETE FROM public.tv_collection_allowed a
-        USING channels_before b JOIN channels_after n ON n.id = b.id
-        WHERE a.channel_id = b.id AND b.source_group IS DISTINCT FROM n.source_group;
+    -- A DELETE, even of no row, would count as a change to every lineup.
+    IF EXISTS (SELECT FROM public.tv_collection_allowed a JOIN channels_after n ON n.id = a.channel_id
+            WHERE a.source_group IS DISTINCT FROM n.source_group) THEN
+        DELETE FROM public.tv_collection_allowed a USING channels_after n
+        WHERE n.id = a.channel_id AND a.source_group IS DISTINCT FROM n.source_group;
     END IF;
     RETURN NULL;
 END;
 $$;
 -- +goose StatementEnd
 CREATE TRIGGER tv_channels_moved AFTER UPDATE ON public.tv_channels
-    REFERENCING OLD TABLE AS channels_before NEW TABLE AS channels_after
+    REFERENCING NEW TABLE AS channels_after
     FOR EACH STATEMENT EXECUTE FUNCTION public.tv_forget_moved_channels();
 
 -- +goose Down

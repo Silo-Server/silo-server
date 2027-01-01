@@ -16,7 +16,7 @@ func TestAMovedChannelWaitsAgainDB(t *testing.T) {
 	collection := f.prefix + "kids"
 	f.exec(t, `INSERT INTO tv_collections (id, name) VALUES ($1, $1)`, collection)
 	t.Cleanup(func() { f.exec(t, `DELETE FROM tv_collections WHERE id = $1`, collection) })
-	f.exec(t, `INSERT INTO tv_collection_allowed (collection_id, channel_id) VALUES ($1, $2)`, collection, id)
+	f.exec(t, `INSERT INTO tv_collection_allowed (collection_id, channel_id, source_group) VALUES ($1, $2, 'Kids')`, collection, id)
 	allowed := func() (n int) {
 		t.Helper()
 		if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM tv_collection_allowed WHERE channel_id = $1`, id).Scan(&n); err != nil {

@@ -178,24 +178,44 @@ type ProfileChange struct {
 	// longer may. Adding the channel, giving it a rating and changing the
 	// profile's limits all decide that.
 	Opened, Closed []string
-	// Limits says that its rating or advisory limit changed while it keeps
+	// Granted are live channels it keeps that are added to it now and were
+	// not before, or only strictly: programs without a rating stay open on
+	// them whatever the channel's rating becomes.
+	Granted []string
+	// Limits is set when its rating or advisory limit changed while it keeps
 	// channels: other programs play on them.
-	Limits bool
+	Limits *LimitChange
 	// Stays are channels it keeps although a target that gave them went.
 	Stays []Stay
 	// Waiting are channels that start to wait for it.
 	Waiting []string
 }
 
+// LimitChange is a profile's limits before and after a change.
+type LimitChange struct{ Before, After ProgramLimits }
+
+// ProgramLimits are the limits that decide which programs play. The advisory
+// age counts for library files on virtual channels.
+type ProgramLimits struct {
+	Ceiling         string
+	AdvisoryAge     int
+	RequireAdvisory bool
+	AllowUnrated    bool
+}
+
+func programLimits(m access.MaturityLimits) ProgramLimits {
+	return ProgramLimits{m.MaxContentRating, m.MaxAdvisoryAge, m.HidesUnadvised(), m.AllowUnratedContent}
+}
+
 // Empty reports a change that does nothing to the profile.
 func (c ProfileChange) Empty() bool {
-	return len(c.Added)+len(c.Removed)+len(c.LaterAdded)+len(c.LaterRemoved)+len(c.Opened)+len(c.Closed)+len(c.Stays)+len(c.Waiting) == 0 && !c.Limits
+	return !c.ChangesAccess() && len(c.Stays)+len(c.Waiting) == 0
 }
 
 // ChangesAccess reports a change to what the profile can watch, now or
 // later: one an administrator has to review.
 func (c ProfileChange) ChangesAccess() bool {
-	return len(c.Added)+len(c.Removed)+len(c.LaterAdded)+len(c.LaterRemoved)+len(c.Opened)+len(c.Closed) > 0 || c.Limits
+	return len(c.Added)+len(c.Removed)+len(c.LaterAdded)+len(c.LaterRemoved)+len(c.Opened)+len(c.Closed)+len(c.Granted) > 0 || c.Limits != nil
 }
 
 // Stay is a channel that stays, and through what.
@@ -212,6 +232,8 @@ type Stay struct {
 // having nothing. A channel only one of them has is compared by its id.
 func Diff(before, after *State) []ProfileChange {
 	a, b := newSide(before), newSide(after)
+	a.face(b)
+	b.face(a)
 	keys := after.Keys()
 	for _, key := range before.Keys() {
 		if _, ok := after.Profiles[key]; !ok {
@@ -232,10 +254,15 @@ type side struct {
 	state   *State
 	x       *Index
 	reaches map[int]Set
+	// ratings are rated's answers by ceiling.
+	ratings map[string][2]Set
+	// places are this side's places on the other, -1 for a channel it
+	// lacks; nil when both have the same channels in the same order.
+	places []int
 }
 
 func newSide(s *State) *side {
-	return &side{state: s, x: NewIndex(s.Channels, s.Collections), reaches: map[int]Set{}}
+	return &side{state: s, x: NewIndex(s.Channels, s.Collections), reaches: map[int]Set{}, ratings: map[string][2]Set{}}
 }
 
 func (s *side) access(key ProfileKey) Access {
@@ -248,16 +275,43 @@ func (s *side) access(key ProfileKey) Access {
 		account = s.x.Reach(s.state.AccountSetting(key.UserID))
 		s.reaches[key.UserID] = account
 	}
-	return s.x.Profile(account, p)
+	ceiling := p.Limits.MaxContentRating
+	rated, ok := s.ratings[ceiling]
+	if !ok {
+		rated[0], rated[1] = s.x.rated(ceiling)
+		s.ratings[ceiling] = rated
+	}
+	return s.x.profile(account, p, rated[0], rated[1])
 }
 
 // on is set as other's places: other knows the same channels by id, in
 // another order when the change adds or removes one.
 func (s *side) on(other *side, set Set) Set {
-	if len(s.x.channels) == len(other.x.channels) && sameOrder(s.x.channels, other.x.channels) {
+	if s.places == nil {
 		return set
 	}
-	return other.x.setOf(s.x.IDs(set))
+	out := other.x.none()
+	set.each(func(place int) {
+		if there := s.places[place]; there >= 0 {
+			out.add(there)
+		}
+	})
+	return out
+}
+
+// face works out places.
+func (s *side) face(other *side) {
+	if len(s.x.channels) == len(other.x.channels) && sameOrder(s.x.channels, other.x.channels) {
+		return
+	}
+	s.places = make([]int, len(s.x.channels))
+	for i, c := range s.x.channels {
+		place, ok := other.x.places[c.ID]
+		if !ok {
+			place = -1
+		}
+		s.places[i] = place
+	}
 }
 
 func sameOrder(a, b []Channel) bool {
@@ -288,7 +342,11 @@ func diffProfile(a, b *side, key ProfileKey) ProfileChange {
 	out.Opened = b.x.IDs(kept.And(opens.Without(opened)))
 	out.Closed = b.x.IDs(kept.And(opened.Without(opens)))
 
-	out.Limits = kept.Len() > 0 && !sameLimits(a.state.Profiles[key].Limits, b.state.Profiles[key].Limits)
+	out.Granted = b.x.IDs(kept.And(is.Granted).Without(a.on(b, was.Granted)).Without(b.x.virtual))
+	limits := LimitChange{programLimits(a.state.Profiles[key].Limits), programLimits(b.state.Profiles[key].Limits)}
+	if kept.Len() > 0 && limits.Before != limits.After {
+		out.Limits = &limits
+	}
 
 	out.Waiting = b.x.IDs(is.Waiting.Without(b.x.off).Without(a.on(b, was.Waiting)))
 	out.Stays = stays(a, b, key, is, a.on(b, hadNow).And(hasNow))
@@ -316,10 +374,6 @@ func (s *side) playsUnrated(key ProfileKey, a Access) Set {
 		}
 	})
 	return plays
-}
-
-func sameLimits(a, b access.MaturityLimits) bool {
-	return a.MaxContentRating == b.MaxContentRating && a.HidesUnadvised() == b.HidesUnadvised() && a.AllowUnratedContent == b.AllowUnratedContent
 }
 
 // gives are the targets that decide what a profile has, and what each gives
