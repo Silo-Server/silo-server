@@ -930,7 +930,9 @@ func TestFinishedMultiEpisodeFileScrobblesEveryEpisode(t *testing.T) {
 			if _, err := userstore.MarkWatchedBatch(context.Background(), store, "profile-1", []userstore.MarkWatchedTarget{{MediaItemID: "episode-3"}}, nil); err != nil {
 				t.Fatal(err)
 			}
-			h.handleFinishedSession(playback.WithPlayedItem(context.Background(), "episode-3"), s)
+			played := &playback.PlayedItem{MediaItemID: "episode-3"}
+			h.handleFinishedSession(playback.WithPlayedItem(context.Background(), played), s)
+			played.AfterReport()
 		}, []string{"episode-1"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

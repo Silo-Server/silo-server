@@ -1351,12 +1351,14 @@ func (h *PlaybackHandler) persistStopAndHistory(ctx context.Context, session *pl
 			slog.ErrorContext(ctx, "failed to mark multi-episode file episodes watched", "component", "api", "session", session.ID, "error", spanErr)
 		}
 		played := playback.PlayedItemFromContext(ctx)
-		if result.Completed && slices.ContainsFunc(targets, func(target watchstate.LeafWatchTarget) bool { return target.MediaItemID == played }) {
+		if result.Completed && played != nil && slices.ContainsFunc(targets, func(target watchstate.LeafWatchTarget) bool {
+			return target.MediaItemID == played.MediaItemID
+		}) {
 			// The client opened a later episode. Its frontend reports that one, so
 			// the first is among the others.
 			others := []userstore.WatchHistoryEntry{{ID: result.HistoryID, MediaItemID: targetID}}
 			for _, entry := range result.Spanned {
-				if entry.MediaItemID != played {
+				if entry.MediaItemID != played.MediaItemID {
 					others = append(others, entry)
 				}
 			}
@@ -2054,9 +2056,16 @@ func (h *PlaybackHandler) handleFinishedSession(ctx context.Context, session *pl
 	if len(result.Spanned) == 0 {
 		return
 	}
-	if event, ok := h.scrobbleEventForStoppedSession(ctx, session, result); ok {
-		h.scrobbleSpannedEpisodes(ctx, event, result.Spanned)
+	event, ok := h.scrobbleEventForStoppedSession(ctx, session, result)
+	if !ok {
+		return
 	}
+	report := func() { h.scrobbleSpannedEpisodes(ctx, event, result.Spanned) }
+	if played := playback.PlayedItemFromContext(ctx); played != nil {
+		played.AfterReport = report
+		return
+	}
+	report()
 }
 
 // detachedFinisher runs the session manager's finish hooks for a play this

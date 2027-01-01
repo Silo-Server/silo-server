@@ -15,6 +15,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/watchsync"
 )
 
 // newFinishRecordingHandler swaps the fake session manager for the real one,
@@ -85,6 +86,25 @@ func TestJellyfinStopFinishesUpstreamSessionOnce(t *testing.T) {
 				t.Fatalf("finished %q at %v, want upstream-1 at %v", got.ID, got.Position, want)
 			}
 		})
+	}
+}
+
+// The finish hook reports the other episodes of a multi-episode file only after
+// the play's own stop is on its way. Sent first, they would hold that stop up at
+// a provider that takes one report a second, and an import would then take the
+// provider's later-dated copy for a second play.
+func TestJellyfinStopIsReportedBeforeTheFilesOtherEpisodes(t *testing.T) {
+	handler, sourceID, finished := newFinishRecordingHandler(t)
+	scrobbler := &channelCompatWatchScrobbler{stopEvents: make(chan watchsync.ScrobbleEvent, 2)}
+	handler.WatchScrobbler = scrobbler
+	stopsBefore := -1
+	handler.sessionMgr.(*playback.SessionManager).AddFinishHook(func(ctx context.Context, _ *playback.Session) {
+		playback.PlayedItemFromContext(ctx).AfterReport = func() { stopsBefore = len(scrobbler.stopEvents) }
+	})
+	stop := `{"PlaySessionId":"play-1","MediaSourceId":"` + sourceID + `","PositionTicks":35000000000}`
+	postCompatPlaybackRequest(t, handler.HandleSessionPlayingStopped, http.MethodPost, "/Sessions/Playing/Stopped", stop)
+	if len(*finished) != 1 || stopsBefore != 1 {
+		t.Fatalf("finished %d plays; the other episodes followed %d stops, want the play's own", len(*finished), stopsBefore)
 	}
 }
 

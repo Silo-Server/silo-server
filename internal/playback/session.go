@@ -2413,17 +2413,26 @@ func EndReasonFromContext(ctx context.Context) string {
 	return reason
 }
 
-// WithPlayedItem tells the finish hooks which item the frontend's client
-// played and the frontend reports to watch providers. It can be a later episode
-// of a multi-episode file, which the session does not show.
-func WithPlayedItem(ctx context.Context, mediaItemID string) context.Context {
-	return context.WithValue(ctx, playedItemKey{}, mediaItemID)
+// PlayedItem is the item a frontend's client played and the frontend reports to
+// watch providers itself. It can be a later episode of a multi-episode file,
+// which the session does not show.
+type PlayedItem struct {
+	MediaItemID string
+	// AfterReport, if a finish hook sets it, reports the other episodes of the
+	// file. The frontend runs it once its own report is on its way: a provider
+	// dates a play when the report arrives, and may take one a second.
+	AfterReport func()
 }
 
-// PlayedItemFromContext is the item WithPlayedItem recorded, or "".
-func PlayedItemFromContext(ctx context.Context) string {
-	mediaItemID, _ := ctx.Value(playedItemKey{}).(string)
-	return mediaItemID
+// WithPlayedItem gives the finish hooks the frontend's played item.
+func WithPlayedItem(ctx context.Context, item *PlayedItem) context.Context {
+	return context.WithValue(ctx, playedItemKey{}, item)
+}
+
+// PlayedItemFromContext is the item WithPlayedItem recorded, or nil.
+func PlayedItemFromContext(ctx context.Context) *PlayedItem {
+	item, _ := ctx.Value(playedItemKey{}).(*PlayedItem)
+	return item
 }
 
 // IsDetachedFinish reports whether a finish hook runs for a FinishDetached
