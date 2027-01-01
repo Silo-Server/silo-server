@@ -26,7 +26,9 @@ func LockImportedHistoryShared(ctx context.Context, tx pgx.Tx, userID int, profi
 // LockImportedHistory takes, in tx, the profile's history lock: a
 // profile-scoped database lock that serializes imported-history
 // deduplication, history resets and hiding, cutoff-aware progress writes, and
-// a restore's merge of plays and hides across API nodes. Hash collisions only serialize unrelated profiles.
+// a restore's merge of plays and hides across API nodes. Live playback saves
+// wait for it too (LockImportedHistoryShared). Hash collisions only serialize
+// unrelated profiles.
 func LockImportedHistory(ctx context.Context, tx pgx.Tx, userID int, profileID string) error {
 	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1::integer, hashtext('imported-history:' || $2))`, userID, profileID)
 	if err != nil {
