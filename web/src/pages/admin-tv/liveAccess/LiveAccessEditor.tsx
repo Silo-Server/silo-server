@@ -96,7 +96,7 @@ export function LiveAccessEditor({
   const sources = useAdminTvSources({ everyMs: false });
   const profile = subject.kind === "profile" ? subject : undefined;
   const saved = setting.value;
-  // “Only chosen channels” starts as a copy of what they have now.
+  // “Choose what to include” starts as a copy of what they have now.
   const group = saved.group;
   const now = saved.mode === "group" && group ? group : saved;
   const [mode, setMode] = useState<LiveAccessMode>(saved.mode);
@@ -598,7 +598,7 @@ function Collections({
   const t = useT();
   const sourceName = (id: string) =>
     id === "virtual"
-      ? t("web.admin.tv.liveAccess.names.virtual")
+      ? t("web.admin.tv.liveAccess.names.allVirtual")
       : (picker.sources.find((source) => source.id === id)?.name ?? id);
   if (!collections) return <Skeleton className="h-24 w-full" />;
   const rows = collections
@@ -694,7 +694,7 @@ function Sources({ picker, loading }: { picker: Picker; loading: boolean }) {
       <Row
         picker={picker}
         target={{ kind: "virtual" }}
-        label={t("web.admin.tv.liveAccess.names.virtual")}
+        label={t("web.admin.tv.liveAccess.names.allVirtual")}
         note={
           picker.virtualChannels === undefined ? undefined : (
             <Count channels={picker.virtualChannels} />
