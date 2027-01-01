@@ -1,9 +1,6 @@
 package remote
 
-import (
-	"cmp"
-	"slices"
-)
+import "slices"
 
 // A tune changes the channel on every screen of a group. A playlist can be
 // limited to one connection, which the rooms hold while they are on the old
@@ -68,24 +65,43 @@ func (op *operation) changingChannel() bool {
 }
 
 // takeOver ends a channel change that a newer request replaces. Rooms go on
-// stopping, and the source gets another command instead of the one it has. A
-// room whose viewer started something else meanwhile is not one of them.
+// stopping, and the source gets another command instead of the one it has.
 func (r *room) takeOver(op, prev *operation, now int64) {
-	op.Group = cmp.Or(op.Group, prev.Group)
-	op.Commands = make(map[string]RemoteCommand)
+	op.Members = slices.DeleteFunc(op.Members, func(id string) bool {
+		return prev.Commands[id].ID != "" && !slices.Contains(prev.Members, id)
+	})
 	for _, id := range prev.Members {
-		d, cmd := r.Devices[id], prev.Commands[id]
-		if (d != nil && d.SessionID == "" || cmd.ID != "") && !slices.Contains(op.Members, id) {
+		if !slices.Contains(op.Members, id) {
 			op.Members = append(op.Members, id)
 		}
-		switch {
-		case cmd.Action == commandStop:
+	}
+	// Every stop goes on, also of a room that is not to start again.
+	op.Commands = make(map[string]RemoteCommand)
+	for id, cmd := range prev.Commands {
+		if cmd.Action == commandStop {
 			op.Commands[id] = cmd
-		case cmd.Action == commandTune && d != nil:
+		} else if d := r.Devices[id]; d != nil {
 			d.mayOpen(viewing{cmd.PlaybackAttemptID, cmd.ChannelID, prev.Channel})
 		}
 	}
 	prev.finish(reasonCanceled, now)
+}
+
+// leaveTunes takes a screen out of the channel changes it is in, because its
+// viewer started something else on it or it is gone. What is asked of it from
+// then on is no business of theirs. A room that was to start again is named.
+func (r *room) leaveTunes(d *device) {
+	for _, op := range r.Operations {
+		if op.State.Status != statusPending || op.Request.Action != actionTune || !slices.Contains(op.Members, d.ID) {
+			continue
+		}
+		if source, _ := op.source(); op.changingChannel() && d.ID != source {
+			op.leaveOut(d)
+		}
+		if op.Commands[d.ID].ID == "" {
+			op.Members = slices.DeleteFunc(op.Members, func(id string) bool { return id == d.ID })
+		}
+	}
 }
 
 // stopChange is a remove or an only while the channel changes. Without its
@@ -136,7 +152,6 @@ func (op *operation) keep(taken map[string]RemoteCommand) {
 
 // beginTune stops the rooms. Members holds them and the source.
 func (r *room) beginTune(op *operation, src *device, now int64) {
-	op.Group = cmp.Or(op.Group, src.GroupID)
 	op.Members = slices.DeleteFunc(op.Members, r.stopping)
 	taken := op.Commands
 	playing := slices.DeleteFunc(slices.Clone(op.Members), func(id string) bool {
@@ -167,6 +182,7 @@ func (r *room) tuneSource(op *operation, now int64) {
 func (r *room) startRooms(op *operation, src *device, now int64) {
 	op.Playback, op.Channel = RemotePlayback{ChannelID: src.ChannelID}, src.channel()
 	op.Joined = 1 // The source.
+	src.Was = nil // They meet in a new group. Others may still be leaving the old one.
 	r.dispatch(op, commandStart, nil, now)
 	for _, id := range slices.Clone(op.Members) {
 		switch d := r.Devices[id]; {
@@ -221,7 +237,7 @@ func (r *room) tuneLost(op *operation, cmd RemoteCommand, d *device, now int64) 
 	case turned:
 		lost.SessionID = before.SessionID
 		r.assume(d.ID, lost, now)
-	case d.reports(cmd.SessionID, d.ChannelID):
+	case d.reports(cmd.SessionID, d.ChannelID) && d.Seen.Heard:
 		lost.SessionID = cmd.SessionID
 		r.assume(d.ID, lost, now)
 	default:
@@ -234,9 +250,10 @@ func (r *room) tuneLost(op *operation, cmd RemoteCommand, d *device, now int64) 
 	}
 }
 
-// turned returns the viewing of a replaced tune that the latest sync named.
+// turned returns the viewing of a replaced tune that the latest sync named. One
+// from before the screen had the newer command can be out of date.
 func (d *device) turned() (viewing, bool) {
-	if d.Seen == nil {
+	if d.Seen == nil || !d.Seen.Heard {
 		return viewing{}, false
 	}
 	v, ok := d.opening(d.Seen.SessionID)

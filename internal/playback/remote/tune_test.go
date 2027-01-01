@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+
+	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 // The bedroom leads the den and the attic on channel 5.
@@ -80,8 +82,8 @@ func TestTuneChangesEveryRoom(t *testing.T) {
 	r.answer("attic", commandStart, resultStarted)
 	r.watch("ch-7", "attic", "bed", "den")
 	r.settled(op, statusCompleted, "")
-	if r.Devices["bed"].GroupID != group {
-		t.Error("the rooms came back as another group")
+	if r.Devices["bed"].GroupID == group {
+		t.Error("a screen that is still leaving the old group would be in the new one")
 	}
 	again := r.tune("ch-7")
 	r.settled(again, statusCompleted, "")
@@ -136,20 +138,54 @@ func TestTuneThatGoesWrong(t *testing.T) {
 			r.command("attic", commandStart)
 			r.settled(op, statusPending, "")
 		},
-		"the source never receives the channel change": func(r *rooms, op *operation) {
+		"the source stays on the old channel": func(r *rooms, op *operation) {
 			r.stopped("den", "attic")
 			old := r.Devices["bed"].SessionID
+			r.command("bed", commandTune)
 			for range startupMS / 5000 {
 				r.now += 5000
-				for _, id := range []string{"den", "attic"} {
-					r.report(id, "", "")
-				}
+				r.report("den", "", "")
+				r.report("attic", "", "")
 				r.report("bed", old, "ch-5")
 			}
 			r.answer("den", commandStart, resultStarted)
 			r.answer("attic", commandStart, resultStarted)
 			r.watch("ch-5", "attic", "bed", "den")
 			r.settled(op, statusFailed, reasonTimeout)
+		},
+		"the source never receives the channel change": func(r *rooms, op *operation) {
+			r.stopped("den", "attic")
+			old := r.Devices["bed"].SessionID
+			for range startupMS / 5000 {
+				r.now += 5000
+				r.report("den", "", "")
+				r.report("attic", "", "")
+				r.unheard("bed", old, "ch-5")
+			}
+			// It may have received it after that sync, and be opening the channel.
+			if stop := r.command("bed", commandStop); stop.SessionID != old {
+				r.Fatalf("the source is told %+v", stop)
+			}
+			r.settled(op, statusFailed, reasonTimeout, "attic", "bed", "den")
+		},
+		"a stopped room is gone": func(r *rooms, op *operation) {
+			r.stopped("den", "attic")
+			r.Devices["attic"].Until = r.now + 1000
+			r.after(1000)
+			if r.Devices["attic"] != nil {
+				r.Fatal("the attic is still listed")
+			}
+			r.answer("bed", commandTune, resultStarted)
+			r.answer("den", commandStart, resultStarted)
+			r.settled(op, statusCompleted, "", "attic")
+		},
+		"a room is gone before it confirms its stop": func(r *rooms, op *operation) {
+			r.stopped("den")
+			r.Devices["attic"].Until = r.now + 1000
+			r.after(commandMS)
+			r.answer("bed", commandTune, resultStarted)
+			r.answer("den", commandStart, resultStarted)
+			r.settled(op, statusCompleted, "", "attic")
 		},
 		"the source says nothing about the channel": func(r *rooms, op *operation) {
 			r.stopped("den", "attic")
@@ -170,6 +206,7 @@ func TestTuneThatGoesWrong(t *testing.T) {
 		},
 		"the source's viewer picks another channel": func(r *rooms, op *operation) {
 			r.stopped("den", "attic")
+			r.command("bed", commandTune)
 			r.report("bed", uuid.NewString(), "ch-9")
 			r.watch("ch-9", "bed")
 			r.settled(op, statusFailed, reasonSourceChanged, "attic", "den")
@@ -244,17 +281,76 @@ func TestNewerTuneTakesOver(t *testing.T) {
 			test(r, r.tune("ch-7"))
 		})
 	}
-	t.Run("a room that plays something else is left alone", func(t *testing.T) {
-		r := newTuneRooms(t)
-		r.T = t
-		r.tune("ch-7")
-		r.stopped("den", "attic")
-		r.report("den", uuid.NewString(), "ch-1")
-		r.tune("ch-8")
-		if cmds := r.snapshot("den", r.now).Commands; len(cmds) != 0 {
-			t.Fatalf("its viewer is interrupted: %+v", cmds)
+}
+
+// A room whose viewer starts something else is no longer part of the change.
+// What they ask for concerns that screen alone.
+func TestRoomThatPlaysSomethingElseGoesItsOwnWay(t *testing.T) {
+	for _, action := range []string{actionStopAll, actionTune, actionPause} {
+		ask := func(r *rooms, id string) {
+			r.Helper()
+			req := OperationRequest{ID: uuid.NewString(), Action: action, SourceID: id, SessionID: r.Devices[id].SessionID}
+			if action == actionTune {
+				req.ChannelID, req.Channel = "ch-2", &Channel{ID: "ch-2", Name: "News ch-2"}
+			}
+			r.must(r.operate("phone", req, r.now))
 		}
+		want := map[string]string{actionStopAll: commandStop, actionTune: commandTune, actionPause: actionPause}[action]
+		t.Run(action+" while the source changes", func(t *testing.T) {
+			r := newTuneRooms(t)
+			op := r.tune("ch-7")
+			r.stopped("den", "attic")
+			r.report("den", uuid.NewString(), "ch-1")
+			ask(r, "den")
+			r.command("den", want)
+			r.answer("bed", commandTune, resultStarted)
+			r.answer("attic", commandStart, resultStarted)
+			r.watch("ch-7", "attic", "bed")
+			r.settled(op, statusCompleted, "", "den")
+		})
+		t.Run(action+" while the rooms start", func(t *testing.T) {
+			r := newTuneRooms(t)
+			op := r.tune("ch-7")
+			r.stopped("den", "attic")
+			r.answer("bed", commandTune, resultStarted)
+			r.answer("den", commandStart, resultStarted)
+			r.report("den", uuid.NewString(), "ch-1")
+			ask(r, "den")
+			r.command("den", want)
+			r.answer("attic", commandStart, resultStarted)
+			r.watch("ch-7", "attic", "bed")
+			r.settled(op, statusCompleted, "")
+		})
+	}
+	t.Run("the source while the rooms stop", func(t *testing.T) {
+		r := newTuneRooms(t)
+		op := r.tune("ch-7")
+		r.stopped("den")
+		r.report("bed", uuid.NewString(), "ch-1")
+		r.tune("ch-2")
+		r.answer("bed", commandTune, resultStarted)
+		r.stopped("attic")
+		r.idles("den")
+		r.idles("attic")
+		r.watch("ch-2", "bed")
+		r.settled(op, statusFailed, reasonSourceChanged, "attic", "den")
 	})
+}
+
+// Screens on their way out keep their old group. The ones that change channel
+// must not meet them there.
+func TestTuneLeavesTheOldGroupBehind(t *testing.T) {
+	r := newTuneRooms(t)
+	r.must(r.ask(actionAdd, "bed", "phone"))
+	r.answer("phone", commandOffer, resultReady)
+	r.answer("phone", commandStart, resultStarted)
+	r.must(r.ask(actionRemove, "bed", "den", "attic"))
+	r.tune("ch-7")
+	r.stopped("phone")
+	r.answer("bed", commandTune, resultStarted)
+	r.answer("phone", commandStart, resultStarted)
+	r.watch("ch-7", "bed", "phone")
+	r.watch("ch-5", "attic", "den")
 }
 
 func TestTuneLeavesOutARoomBeingTurnedOff(t *testing.T) {
@@ -401,6 +497,7 @@ func TestStopReplacesATune(t *testing.T) {
 		t.Run(name+" that the source does not carry out", func(t *testing.T) {
 			r, _, _, seven, _ := surf(t)
 			press(r)
+			r.command("bed", commandStop)
 			r.now += 5000
 			r.report("bed", seven, "ch-7")
 			r.after(commandMS - 5000) // Another device's sync brings the deadline.
@@ -429,6 +526,40 @@ func TestStopReplacesATune(t *testing.T) {
 		r.idles("attic")
 		r.settled(change, statusCompleted, "")
 	})
+	t.Run("everything after only the source", func(t *testing.T) {
+		r := newTuneRooms(t)
+		r.tune("ch-7")
+		r.stopped("den", "attic")
+		r.answer("bed", commandTune, resultStarted)
+		opening := r.command("attic", commandStart).PlaybackAttemptID
+		r.tune("ch-8") // The attic has to cancel channel 7 first.
+		r.must(r.ask(actionOnly, "bed", "bed"))
+		r.must(r.ask(actionStopAll, "bed"))
+		if got := r.command("attic", commandStop); got.SessionID != opening {
+			t.Fatalf("the attic opens after Stop Everywhere: %+v", got)
+		}
+		r.stopped("bed", "den", "attic")
+		dark(r)
+	})
+	t.Run("another channel after only the source", func(t *testing.T) {
+		r := newTuneRooms(t)
+		r.tune("ch-7")
+		r.stopped("den")
+		r.must(r.ask(actionOnly, "bed", "bed"))
+		r.tune("ch-8")
+		r.stopped("attic")
+		r.answer("bed", commandTune, resultStarted)
+		r.watch("ch-8", "bed")
+		r.idles("attic")
+	})
+	t.Run("a late sync for a replaced change", func(t *testing.T) {
+		r, _, _, seven, _ := surf(t)
+		r.answer("bed", commandTune, resultStarted)
+		r.must(r.ask(actionStopAll, "bed"))
+		r.unheard("bed", seven, "ch-7")
+		r.stopped("bed")
+		r.idles("bed")
+	})
 	t.Run("other rooms wait", func(t *testing.T) {
 		r, _, _, _, eight := surf(t)
 		for action, target := range map[string]string{actionRemove: "den", actionOnly: "den", actionMove: "phone"} {
@@ -440,4 +571,41 @@ func TestStopReplacesATune(t *testing.T) {
 			t.Error("a refused request disturbed the change")
 		}
 	})
+}
+
+// A screen that an add just started plays the movie its source has left. It
+// takes no part in the channel, and has to stop.
+func TestTuneStopsTheMovieOfAnEarlierAddDB(t *testing.T) {
+	ctx := t.Context()
+	pool, user, file, title, start, must := transferFixture(t)
+	api := New(pool, playback.NewSessionManager(4, 0))
+	office, den := Actor{user, "viewer", uuid.NewString()}, Actor{user, "viewer", uuid.NewString()}
+	movie := SyncRequest{Name: "Office", Platform: platformTVOS, Features: []string{featureChannels}, SessionID: start(office, uuid.NewString()), ContentID: title}
+	idle := SyncRequest{Name: "Den", Platform: platformTVOS, Features: []string{featureChannels, "direct_start"}}
+	src, err := api.Sync(ctx, office, movie)
+	must(err)
+	dst, err := api.Sync(ctx, den, idle)
+	must(err)
+	_, err = api.Operate(ctx, office, OperationRequest{ID: uuid.NewString(), Action: actionAdd, SourceID: src.SelfID, SessionID: movie.SessionID, TargetIDs: []string{dst.SelfID}})
+	must(err)
+	dst, err = api.Sync(ctx, den, idle)
+	must(err)
+	attempt := playback.StartRequestV3{PlaybackAttemptID: dst.Commands[0].PlaybackAttemptID, AllowAlternateVersions: new(false), StartPosition: new(0.0)}
+	opening, err := api.sessions.StartSessionWithFilesContext(WithAttempt(ctx, attempt, den.LoginID), user, den.ProfileID, file, file, playback.PlayDirect, false)
+	must(err)
+	channel := SyncRequest{Name: "Office", Platform: platformTVOS, Features: []string{featureChannels}, SessionID: uuid.NewString(), ChannelID: "ch-5", Channel: &Channel{ID: "ch-5", Name: "News"}}
+	_, err = api.Sync(ctx, office, channel)
+	must(err)
+	_, err = api.Operate(ctx, office, OperationRequest{ID: uuid.NewString(), Action: actionTune, SourceID: src.SelfID, SessionID: channel.SessionID, ChannelID: "ch-7", Channel: &Channel{ID: "ch-7", Name: "Sports"}})
+	must(err)
+	dst, err = api.Sync(ctx, den, idle)
+	must(err)
+	if len(dst.Commands) != 1 || dst.Commands[0].Action != commandStop || dst.Commands[0].SessionID != opening.ID || dst.Commands[0].ContentID != title {
+		t.Fatalf("the den opens a movie nobody watches, and is told %+v", dst.Commands)
+	}
+	src, err = api.Sync(ctx, office, channel)
+	must(err)
+	if len(src.Commands) != 1 || src.Commands[0].Action != commandTune {
+		t.Fatalf("the channel waits for the movie: %+v", src.Commands)
+	}
 }

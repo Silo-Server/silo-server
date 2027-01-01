@@ -290,6 +290,7 @@ func (r *room) expire(now int64) {
 			}
 			continue
 		}
+		r.leaveTunes(d)
 		r.detach(d, now)
 		d.Until = 0
 		if !saved {
@@ -533,6 +534,11 @@ func (r *room) report(ctx context.Context, tx pgx.Tx, a Actor, d *device, req Sy
 			if (cmd.Action == commandStart || cmd.Action == commandRestore) && req.SessionID != "" {
 				return nil
 			}
+			// An overtaken sync can name what the screen played before. The next one
+			// that knows of the command says whether its viewer chose that.
+			if (cmd.Action == commandStop || cmd.Action == commandTune) && cmd.ChannelID != "" && !d.Seen.Heard {
+				return nil
+			}
 			if cmd.Action == commandTune && (req.SessionID == "" || req.SessionID == cmd.SessionID || req.SessionID == cmd.PlaybackAttemptID) {
 				return nil
 			}
@@ -565,6 +571,7 @@ func (r *room) report(ctx context.Context, tx pgx.Tx, a Actor, d *device, req Sy
 	replaced := previous.SessionID != p.SessionID || previous.ChannelID != p.ChannelID
 	if replaced {
 		r.forget(d, p.SessionID, now)
+		r.leaveTunes(d)
 	}
 	if replaced || previous.FileID != p.FileID {
 		// A quality change can play another version of the same title under
@@ -631,7 +638,7 @@ func (s *Service) Operate(ctx context.Context, a Actor, req OperationRequest) (S
 	}
 	return s.change(ctx, a, false, func(tx pgx.Tx, r *room, self string, now int64) error {
 		before := r.Revision
-		if req.Action == actionRemove || req.Action == actionStopAll {
+		if req.Action == actionRemove || req.Action == actionStopAll || req.Action == actionTune {
 			if err := r.findAdmitted(ctx, tx, a); err != nil {
 				return err
 			}

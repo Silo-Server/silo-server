@@ -107,13 +107,14 @@ func (tx simTx) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
 
 type simScreen struct {
 	name, platform, id, applied string // id in the roster, last control carried out
-	direct, channels            bool
+	direct, channels, tv        bool   // tv plays nothing but channels
 	p                           *simPlay
 	snap                        Snapshot
 	seen                        []RemoteCommand
 	sent                        []ResponseRequest
 	over                        string   // the viewing its latest channel change named
 	back                        *simPlay // what it showed before that
+	last, older                 SyncRequest
 	silent                      int64
 }
 type simNamed struct { // a control and its members, or a stop and its sessions
@@ -143,6 +144,9 @@ var (
 func simFile(content string) string { return strconv.Itoa(1 + slices.Index(simTitles, content)) }
 
 func (c *simScreen) title(n int) string { // An older app knows no channels.
+	if c.tv {
+		return simTitles[4+n%2]
+	}
 	if c.channels {
 		return simTitles[n%6]
 	}
@@ -152,13 +156,17 @@ func (p *simPlay) plays(title string) bool { return p.content+p.channel == title
 
 func breachf(kind, format string, args ...any) { panic(simBreach{kind, fmt.Sprintf(format, args...)}) }
 
-func newSim(saved bool, log func(string, ...any)) *sim {
+func newSim(saved, tv bool, log func(string, ...any)) *sim {
 	s := &sim{room: &room{Devices: map[string]*device{}}, now: 1e6, plays: map[string]*simPlay{}, slots: map[string]*simSlot{}, moves: map[string]string{}, from: map[string]string{}, log: log}
 	for name, platform := range map[string]string{"phone": "ios", "attic": platformTVOS, "bed": platformAndroidTV, "den": platformRoku, "wall": platformTVOS} {
-		s.screens = append(s.screens, &simScreen{name: name, platform: platform, direct: name == "attic" || name == "den", channels: name != "wall"})
+		s.screens = append(s.screens, &simScreen{name: name, platform: platform, direct: name == "attic" || name == "den", channels: name != "wall", tv: tv && name != "wall"})
 	}
 	slices.SortFunc(s.screens, func(a, b *simScreen) int { return strings.Compare(a.name, b.name) })
-	s.open(s.screens[3], "e1", 60)
+	first := "e1"
+	if tv {
+		first = "c1"
+	}
+	s.open(s.screens[3], first, 60)
 	for _, c := range s.screens {
 		s.sync(c)
 	}
@@ -293,6 +301,12 @@ func (s *sim) check() {
 	}
 	held := map[string]string{}
 	for _, op := range s.room.Operations {
+		source, _ := op.source()
+		for _, id := range op.Members {
+			if d := s.room.Devices[id]; op.State.Status == statusPending && op.changingChannel() && id != source && d != nil && d.SessionID != "" && op.Commands[id].ID == "" {
+				breachf("a change holds a room of its own", "%s plays %v", id, d.title())
+			}
+		}
 		for id, cmd := range op.Commands {
 			if held[id] != "" {
 				breachf("two commands", "%s has %s and %s", id, held[id], cmd.Action)
@@ -341,6 +355,11 @@ func (s *sim) sync(c *simScreen) {
 		req.SessionID, req.ContentID, req.Position, req.Paused = p.session, p.content, p.now(s.now), p.paused
 		req.ChannelID = p.channel
 	}
+	c.last, c.older = req, c.last
+	s.send(c, req)
+}
+
+func (s *sim) send(c *simScreen, req SyncRequest) {
 	if err := s.change(c, true, func(tx pgx.Tx, r *room, self string) error {
 		d := r.Devices[self]
 		d.Platform, d.Name, d.Direct, d.Channels = req.Platform, req.Name, c.direct, c.channels
@@ -519,7 +538,7 @@ func (s *sim) show(c *simScreen, mode int) {
 func (s *sim) operate(c *simScreen, req OperationRequest) {
 	named := simNamed{op: req.ID, who: map[string]string{}}
 	err := s.change(c, false, func(tx pgx.Tx, r *room, self string) error {
-		if req.Action == actionRemove || req.Action == actionStopAll {
+		if req.Action == actionRemove || req.Action == actionStopAll || req.Action == actionTune {
 			if err := r.findAdmitted(context.Background(), tx, Actor{1, "viewer", c.name}); err != nil {
 				return err
 			}
@@ -588,6 +607,10 @@ func (s *sim) run(e simEvent) {
 	case k < 68: // Late.
 		if len(c.seen) > 0 {
 			s.act(c, c.seen[e.b%len(c.seen)], e.c)
+		}
+	case k < 70 && e.c%2 == 1: // A sync that was overtaken.
+		if c.older.ChannelID != "" {
+			s.send(c, c.older)
 		}
 	case k < 70: // Twice.
 		if len(c.sent) > 0 {
@@ -791,7 +814,7 @@ func (s *sim) checkAgreement(group string, l *simScreen) {
 	}
 }
 
-func simulate(saved bool, events []simEvent, log func(string, ...any)) (b *simBreach) {
+func simulate(saved, tv bool, events []simEvent, log func(string, ...any)) (b *simBreach) {
 	defer func() {
 		switch e := recover().(type) {
 		case nil:
@@ -801,7 +824,7 @@ func simulate(saved bool, events []simEvent, log func(string, ...any)) (b *simBr
 			b = &simBreach{"panic", fmt.Sprint(e)}
 		}
 	}()
-	s := newSim(saved, log)
+	s := newSim(saved, tv, log)
 	for _, e := range events {
 		s.run(e)
 	}
@@ -833,7 +856,7 @@ func TestSimulation(t *testing.T) {
 				for n := range events {
 					events[n] = simEvent{rng.IntN(100), rng.IntN(5), rng.IntN(1 << 16), rng.IntN(10), rng.IntN(1 << 16)}
 				}
-				b := simulate(seed%2 == 0, events, nil)
+				b := simulate(seed%2 == 0, seed%4 > 1, events, nil)
 				mu.Lock()
 				seeds, steps = seeds+1, steps+len(events)
 				if b != nil {
@@ -851,7 +874,7 @@ func TestSimulation(t *testing.T) {
 	for kind, f := range found {
 		again := func(events []simEvent, tries int, log func(string, ...any)) *simBreach {
 			for range tries { // Map order can hide it.
-				if b := simulate(f.saved, events, log); b != nil && b.kind == kind {
+				if b := simulate(f.saved, f.seed%4 > 1, events, log); b != nil && b.kind == kind {
 					return b
 				}
 			}

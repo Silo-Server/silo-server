@@ -34,6 +34,14 @@ func (r *rooms) report(id, viewing, channel string) {
 	r.receive(id)
 }
 
+// unheard syncs a screen that no snapshot has reached since the last time.
+func (r *rooms) unheard(id, viewing, channel string) {
+	r.Helper()
+	heard := r.heard[id]
+	r.report(id, viewing, channel)
+	r.heard[id] = heard
+}
+
 func (r *rooms) command(id, want string) RemoteCommand {
 	r.Helper()
 	cmds := r.receive(id).Commands

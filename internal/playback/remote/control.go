@@ -503,12 +503,20 @@ func (r *room) supersede(op *operation, targets []string, now int64) error {
 			prev.finish("", now)
 		case joining && transport(op.Request.Action):
 		case joining && (op.Request.Action == actionStopAll || op.Request.Action == actionTune):
+			var opening []*device
 			for id := range prev.Commands {
 				if r.mount(prev, id, now) {
-					op.Members = append(op.Members, id)
+					opening = append(opening, r.Devices[id])
 				}
 			}
 			prev.finish(reasonCanceled, now)
+			for _, d := range opening {
+				if op.Request.Action == actionTune && !d.title().is(op.Playback.title()) {
+					r.sendStop(d, now) // The source has left what this one opens.
+				} else {
+					op.Members = append(op.Members, d.ID)
+				}
+			}
 		default:
 			return ErrConflict
 		}
@@ -819,7 +827,14 @@ func (r *room) skip(op *operation, id, reason string) {
 	if op.State.Reason != reasonStreamLimit {
 		op.State.Reason = reason
 	}
-	if d := r.Devices[id]; d != nil && op.Request.Action != actionNext && !slices.Contains(op.State.Skipped, d.Name) {
+	if d := r.Devices[id]; d != nil && op.Request.Action != actionNext {
+		op.leaveOut(d)
+	}
+}
+
+// leaveOut names a screen that did not start.
+func (op *operation) leaveOut(d *device) {
+	if !slices.Contains(op.State.Skipped, d.Name) {
 		op.State.Skipped = append(op.State.Skipped, d.Name)
 	}
 }
