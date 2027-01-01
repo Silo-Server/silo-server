@@ -133,8 +133,8 @@ it rejects silently counts as "no NFO".
   multi-movie folder applies to none of its movies. A show's NFO is only ever
   `tvshow.nfo`, so episode files are not probed for it.
 - **Several versions of a movie:** an NFO or image beside any version describes
-  the movie. When several versions bring one of the same kind, the version Silo
-  stored first supplies it. The order of names above comes before that: a file
+  the movie. When several versions have a file of the same kind, the version
+  Silo stored first supplies it. The name order above comes before that: a file
   named after any version wins over a `movie.nfo` beside another.
 - **Limits:** files over 4 MiB, symlinked leaves, and non-regular files are
   skipped with a warning, as for sidecar artwork. A file replaced between the
@@ -1011,21 +1011,21 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   its level was already enabled. A narrow scan, offline mount or busy lock can
   delay that check. The scheduled refresh also checks the item itself.
 - **Versions that join a movie.** A match reads the files of its own version
-  only. When it finds a movie that already took local files in that library, it
-  links the file and writes nothing, so it can't replace the artwork beside
-  another version with the providers'. The folder digest of a movie with several
+  only. When it finds a movie that already uses local files in that library, it
+  links the file and writes nothing, so it can't replace artwork beside another
+  version with provider artwork. The folder digest of a movie with several
   versions starts with a key of their paths, so the check after the scan reads
-  the files of all versions whenever that set changed, whatever linked the file.
-  An ID that comes into view together with a changed set is no correction of the
-  movie; one written into an NFO later is. A record from before this key is
-  checked once.
-- **Files nobody edited.** A matched movie gets an `unsettled` record, which
-  makes the next check apply its files, when a match wrote to it although it was
-  matched already (in the transaction of that write), when its library was added
-  again, and when a scan's retry matched it. A movie that another library holds
-  gets none, and after an Identify the check only records the files. In a library
-  whose metadata language is not the movie's, a changed set of versions is only
-  recorded too.
+  the files of all versions whenever that set changes, no matter what linked
+  the file. An ID that appears with a changed set does not correct the movie's
+  identity; one written into an NFO later does. An older record without this
+  key is checked once.
+- **Files nobody edited.** A matched movie gets an `unsettled` record, so the
+  next check applies its files, in three cases: when a match writes to an
+  already-matched movie (in that write's transaction), when its library is
+  added again, and when a scan retry matches it. A movie that another library
+  also holds gets none; after an Identify, the check only records the files. In
+  a library whose metadata language differs from the movie's, a changed set of
+  versions is only recorded, not applied.
 - **Items without a record.** A scan of an item without a record, including one
   matched before upgrade, records the files without applying them. It covers all
   seasons and episodes even when the scan targets one season folder. An item whose
