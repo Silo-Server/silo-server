@@ -55,8 +55,8 @@ func (f *fakeLiveAccess) state() *tv.AccessState {
 	}, Names: tv.AccessNames{
 		Channels:    map[string]tv.Channel{"news": {ID: "news", Number: "4", Name: "News", SourceID: "src-1"}, "weather": {ID: "weather", Name: "Weather", SourceID: "src-1"}},
 		Collections: map[string]string{"col-1": "Cartoons"}, Sources: map[string]string{"src-1": "Rooftop antenna"},
-		Groups: map[int64]string{3: "Family"}, Accounts: map[int]string{7: "sam"},
-		Profiles: map[liveaccess.ProfileKey]string{{UserID: 7, ProfileID: "p-child"}: "Robin", {UserID: 7, ProfileID: "p-main"}: "Sam"},
+		Groups: map[int64]string{3: "Family"}, Accounts: map[int]string{7: "parent"},
+		Profiles: map[liveaccess.ProfileKey]string{{UserID: 7, ProfileID: "p-child"}: "Teen", {UserID: 7, ProfileID: "p-main"}: "Parent"},
 	}}
 }
 
@@ -154,7 +154,7 @@ func TestLiveAccessIsSavedAsReviewed(t *testing.T) {
 		}
 		review := p.LiveAccessReview
 		child := review.Profiles[0]
-		if review.Token != "lar1-token" || !review.ChangesAccess || child.ProfileName != "Robin" || child.Added.Count != 60 || len(child.Added.ChannelIDs) != liveAccessReviewChannels ||
+		if review.Token != "lar1-token" || !review.ChangesAccess || child.ProfileName != "Teen" || child.Added.Count != 60 || len(child.Added.ChannelIDs) != liveAccessReviewChannels ||
 			child.LimitsAfter.ContentRating != "PG" || child.Stays[0].Via[0].Name != "Rooftop antenna" || review.Allowed[0].CollectionName != "Cartoons" || len(review.Channels) != liveAccessReviewChannels+1 {
 			t.Errorf("with %q: review %+v", token, review)
 		}
