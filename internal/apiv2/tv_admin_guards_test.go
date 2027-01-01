@@ -79,7 +79,7 @@ func TestAdminTVMutationsAreRefusedOnADemoServer(t *testing.T) {
 	want := []string{"allowAdminTVCollectionChannels", "bulkCreateAdminTVChannels", "bulkUpdateAdminTVChannels", "createAdminTVChannel", "createAdminTVCollection",
 		"createAdminTVGuideSource", "createAdminTVSource", "deleteAdminTVChannel",
 		"deleteAdminTVChannelLogo", "deleteAdminTVChannelOnScreenLogo", "deleteAdminTVChannels", "deleteAdminTVCollection", "deleteAdminTVGuideSource", "deleteAdminTVSource", "discoverAdminTVTuners",
-		"duplicateAdminTVChannel", "lookupAdminTVGuideSourceAddress", "lookupAdminTVSourceAddress", "numberAdminTVChannels", "putAdminTVChannelDelay", "putAdminTVChannelGuide", "putAdminTVChannelLogo", "putAdminTVChannelOnScreenLogo", "putAdminTVScheduleRule",
+		"draftAdminTVLiveAccess", "duplicateAdminTVChannel", "lookupAdminTVGuideSourceAddress", "lookupAdminTVSourceAddress", "numberAdminTVChannels", "putAdminTVChannelDelay", "putAdminTVChannelGuide", "putAdminTVChannelLogo", "putAdminTVChannelOnScreenLogo", "putAdminTVScheduleRule",
 		"refreshAdminTVGuideSource", "refreshAdminTVSource",
 		"replaceAdminTVChannelCollections", "replaceAdminTVCollectionChannels", "replaceAdminTVCollectionContents", "replaceAdminTVCollectionProfiles", "replaceAdminTVGroupAccess", "replaceAdminTVHomeRows",
 		"replaceAdminTVLiveAccessGroup", "replaceAdminTVLiveAccessProfile", "replaceAdminTVLiveAccessUser",

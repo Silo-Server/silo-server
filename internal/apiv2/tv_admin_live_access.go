@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/tv"
@@ -37,6 +39,14 @@ type LiveAccessTarget struct {
 	CollectionID AdminTVID `json:"collection_id,omitempty" doc:"For collection"`
 	ChannelID    AdminTVID `json:"channel_id,omitempty" doc:"For channel"`
 	Name         string    `json:"name,omitempty" doc:"The source's, collection's or channel's name. Ignored in a request"`
+}
+
+func (t LiveAccessTarget) target() liveaccess.Target {
+	out := liveaccess.Target{Kind: liveaccess.TargetKind(t.Kind), SourceID: string(t.SourceID), CollectionID: string(t.CollectionID), ChannelID: string(t.ChannelID)}
+	if t.Group != nil {
+		out.Group = *t.Group
+	}
+	return out
 }
 
 // AdminTVLiveAccess says whether live access settings decide.
@@ -139,7 +149,40 @@ type AdminTVLiveAccessPeopleOutput struct{ Body AdminTVLiveAccessPeople }
 type AdminTVLiveAccessChannelsInput struct {
 	CursorListInput
 	AdminTVLiveAccessProfileInput
+	Search string `query:"search" maxLength:"100" doc:"Keeps channels whose name or number holds this, without regard to case"`
 }
+
+// AdminTVLiveAccessDraftBody is a setting as an editor holds it.
+type AdminTVLiveAccessDraftBody struct {
+	UserID    *ID                `json:"user_id,omitempty" doc:"With profile_id: the profile's account"`
+	ProfileID *ID                `json:"profile_id,omitempty" doc:"The limited profile the draft is for; absent for an access group or an account"`
+	Mode      string             `json:"mode" enum:"all,chosen,none" doc:"chosen for a profile. For an account that follows its group, send the group's setting"`
+	Targets   []LiveAccessTarget `json:"targets,omitempty" maxItems:"2000"`
+}
+type AdminTVLiveAccessDraftInput struct{ Body AdminTVLiveAccessDraftBody }
+
+// AdminTVLiveAccessDraftCollection is what a collection would give.
+type AdminTVLiveAccessDraftCollection struct {
+	CollectionID ID     `json:"collection_id"`
+	Name         string `json:"name"`
+	Channels     int    `json:"channels" doc:"All the channels it holds"`
+	Ready        int    `json:"ready" doc:"Those the subject has through it once it is added"`
+	Off          int    `json:"off" doc:"Those that are switched off"`
+	NotInAccount int    `json:"not_in_account" doc:"For a profile: those its account has no access to"`
+	AboveLimit   int    `json:"above_limit" doc:"For a profile: those above its rating limit"`
+	Waiting      int    `json:"waiting" doc:"For a profile: those that wait until an administrator allows them"`
+	CoveredBy    string `json:"covered_by,omitempty" doc:"A chosen source that has all its channels already: its id, or virtual"`
+}
+
+// AdminTVLiveAccessDraft is what a draft would give.
+type AdminTVLiveAccessDraft struct {
+	Channels       int                                `json:"channels" doc:"How many channels it gives now"`
+	ContentRating  string                             `json:"content_rating,omitempty" doc:"For a profile: the rating limit Live applies, PG for a kids profile without one"`
+	Automatic      LiveAccessChannelList              `json:"automatic" doc:"For a profile: virtual channels it has through its rating limit"`
+	Collections    []AdminTVLiveAccessDraftCollection `json:"collections" doc:"Every collection, in guide order. Empty, never null"`
+	ChannelDetails []LiveAccessChannel                `json:"channel_details" doc:"The channels automatic names. Empty, never null"`
+}
+type AdminTVLiveAccessDraftOutput struct{ Body AdminTVLiveAccessDraft }
 
 // AdminTVLiveAccessProfileChannel is a channel and whether a profile has it.
 type AdminTVLiveAccessProfileChannel struct {
@@ -161,6 +204,33 @@ type AdminTVCollectionAllowInput struct {
 	CollectionID string `path:"collection_id" minLength:"1" maxLength:"64" doc:"The collection"`
 	Body         struct {
 		ChannelIDs []AdminTVID `json:"channel_ids" minItems:"1" maxItems:"1000" doc:"Channels the collection has from a playlist group. One that doesn't wait is no error"`
+	}
+}
+
+// AdminTVLiveAccessGroupSummary is an access group's access in short.
+type AdminTVLiveAccessGroupSummary struct {
+	GroupID  ID     `json:"group_id"`
+	Mode     string `json:"mode" enum:"all,chosen,none"`
+	Channels int    `json:"channels" doc:"How many channels it has now"`
+}
+type AdminTVLiveAccessGroupsOutput struct {
+	Body struct {
+		Items []AdminTVLiveAccessGroupSummary `json:"items" doc:"Every access group, by id. Empty, never null"`
+	}
+}
+
+// AdminTVLiveAccessProfileSummary is a profile's access in short.
+type AdminTVLiveAccessProfileSummary struct {
+	ProfileID     ID     `json:"profile_id"`
+	Limited       bool   `json:"limited" doc:"A kids profile, or one with a limit: it has access of its own. Any other has what its account has"`
+	ContentRating string `json:"content_rating,omitempty" doc:"The rating limit Live applies, PG for a kids profile without one"`
+	Channels      int    `json:"channels" doc:"How many channels it can watch now"`
+	Automatic     int    `json:"automatic" doc:"For a limited profile: how many of them it has through its rating limit. The rest was added to it"`
+	Waiting       int    `json:"waiting" doc:"For a limited profile: how many more wait until an administrator allows them"`
+}
+type AdminTVLiveAccessProfilesOutput struct {
+	Body struct {
+		Items []AdminTVLiveAccessProfileSummary `json:"items" doc:"Every profile of the account, by id. Empty, never null"`
 	}
 }
 
@@ -306,10 +376,7 @@ func replaceLiveAccessSetting(ctx context.Context, reg *Registry, subject tv.Acc
 		in.Mode = liveaccess.Mode(body.Mode)
 	}
 	for i, t := range body.Targets {
-		in.Targets[i] = liveaccess.Target{Kind: liveaccess.TargetKind(t.Kind), SourceID: string(t.SourceID), CollectionID: string(t.CollectionID), ChannelID: string(t.ChannelID)}
-		if t.Group != nil {
-			in.Targets[i].Group = *t.Group
-		}
+		in.Targets[i] = t.target()
 	}
 	setting, state, err := svc.ReplaceAdminTVLiveAccessSetting(ctx, subject, in, claimsFrom(ctx).UserID, func(current tv.AccessSetting) error {
 		tag := liveAccessSettingTag(ctx, current)
@@ -385,6 +452,103 @@ func liveAccessTargetsOf(targets []liveaccess.Target, names tv.AccessNames) []Li
 }
 
 func registerAdminTVLiveAccessLists(reg *Registry) {
+	Register(reg, adminTVOperation(http.MethodGet, "/live-access/groups", "listAdminTVLiveAccessGroups", "How many TV channels each access group has."),
+		func(ctx context.Context, _ *struct{}) (*AdminTVLiveAccessGroupsOutput, error) {
+			svc, p := reg.adminTVLiveAccess()
+			if p != nil {
+				return nil, p
+			}
+			state, err := svc.AdminTVLiveAccess(ctx)
+			if err != nil {
+				return nil, liveAccessProblem(err, adminTVAccessGroupNoun)
+			}
+			out := new(AdminTVLiveAccessGroupsOutput)
+			out.Body.Items = []AdminTVLiveAccessGroupSummary{}
+			counts := state.GroupChannels()
+			for _, id := range slices.Sorted(maps.Keys(counts)) {
+				out.Body.Items = append(out.Body.Items, AdminTVLiveAccessGroupSummary{GroupID: IDFromInt(id), Mode: string(state.Groups[id].Mode), Channels: counts[id]})
+			}
+			return out, nil
+		})
+	profiles := adminTVOperation(http.MethodGet, "/live-access/users/{user_id}/profiles", "listAdminTVLiveAccessProfiles", "How many TV channels each profile of an account can watch.")
+	profiles.Errors = append(profiles.Errors, http.StatusNotFound)
+	Register(reg, profiles, func(ctx context.Context, in *AdminTVLiveAccessUserInput) (*AdminTVLiveAccessProfilesOutput, error) {
+		userID, p := adminTVAccessUserID(in.UserID, "path.user_id")
+		if p != nil {
+			return nil, p
+		}
+		svc, p := reg.adminTVLiveAccess()
+		if p != nil {
+			return nil, p
+		}
+		state, err := svc.AdminTVLiveAccess(ctx)
+		if err != nil {
+			return nil, liveAccessProblem(err, adminTVAccessUserNoun)
+		}
+		if _, ok := state.Accounts[userID]; !ok {
+			return nil, NewProblem(TypeNotFound, adminTVAccessUserNoun+" not found.")
+		}
+		out := new(AdminTVLiveAccessProfilesOutput)
+		out.Body.Items = []AdminTVLiveAccessProfileSummary{}
+		for _, s := range state.ProfileSummaries(userID) {
+			out.Body.Items = append(out.Body.Items, AdminTVLiveAccessProfileSummary{ProfileID: ID(s.Profile.ProfileID), Limited: s.Limited, ContentRating: s.Ceiling,
+				Channels: s.Channels, Automatic: s.Automatic, Waiting: s.Waiting})
+		}
+		return out, nil
+	})
+
+	draft := adminTVOperation(http.MethodPost, "/live-access/draft", "draftAdminTVLiveAccess",
+		"What a setting would give, for an editor to show while it is made: how many channels, and how much of each collection. Saves nothing and answers also while live access settings are inactive.")
+	draft.RetrySafety = RetrySafetyNaturalIdempotent
+	draft.Errors = append(draft.Errors, http.StatusNotFound)
+	Register(reg, draft, func(ctx context.Context, in *AdminTVLiveAccessDraftInput) (*AdminTVLiveAccessDraftOutput, error) {
+		svc, p := reg.adminTVLiveAccess()
+		if p != nil {
+			return nil, p
+		}
+		state, err := svc.AdminTVLiveAccess(ctx)
+		if err != nil {
+			return nil, liveAccessProblem(err, adminTVProfileNoun)
+		}
+		targets := make([]liveaccess.Target, len(in.Body.Targets))
+		for i, t := range in.Body.Targets {
+			targets[i] = t.target()
+		}
+		var out AdminTVLiveAccessDraft
+		var made liveaccess.Draft
+		if in.Body.ProfileID != nil {
+			if in.Body.UserID == nil {
+				return nil, validationProblem("body.user_id", codeInvalid, "a profile needs its account")
+			}
+			userID, p := adminTVAccessUserID(*in.Body.UserID, "body.user_id")
+			if p != nil {
+				return nil, p
+			}
+			key := liveaccess.ProfileKey{UserID: userID, ProfileID: string(*in.Body.ProfileID)}
+			if !state.Profiles[key].Limited {
+				return nil, liveAccessProblem(tv.ErrAccessNotSettable, adminTVProfileNoun)
+			}
+			made = state.DraftProfile(key, targets)
+			out.ContentRating = state.Profiles[key].Limits.MaxContentRating
+		} else {
+			made = state.DraftSetting(liveaccess.Setting{Mode: liveaccess.Mode(in.Body.Mode), Targets: targets})
+		}
+		out.Channels = made.Channels
+		out.Automatic = LiveAccessChannelList{Count: len(made.Automatic), ChannelIDs: []ID{}}
+		out.ChannelDetails = []LiveAccessChannel{}
+		for _, id := range made.Automatic[:min(len(made.Automatic), liveAccessReviewChannels)] {
+			c := state.Names.Channels[id]
+			out.Automatic.ChannelIDs = append(out.Automatic.ChannelIDs, ID(id))
+			out.ChannelDetails = append(out.ChannelDetails, LiveAccessChannel{ID: ID(id), Number: c.Number, Name: c.Name, SourceID: ID(c.SourceID)})
+		}
+		out.Collections = make([]AdminTVLiveAccessDraftCollection, len(made.Collections))
+		for i, c := range made.Collections {
+			out.Collections[i] = AdminTVLiveAccessDraftCollection{CollectionID: ID(c.CollectionID), Name: state.Names.Collections[c.CollectionID], Channels: c.Channels,
+				Ready: c.Ready, Off: c.Off, NotInAccount: c.NotInAccount, AboveLimit: c.AboveLimit, Waiting: c.Waiting, CoveredBy: c.CoveredBy}
+		}
+		return &AdminTVLiveAccessDraftOutput{Body: out}, nil
+	})
+
 	cursors := NewCursors(reg.deps.CursorSecret)
 	people := adminTVOperation(http.MethodGet, "/live-access/people", "listAdminTVLiveAccessPeople",
 		"Who has a source's, a collection's or a channel, every profile with through what or why not.")
@@ -449,7 +613,7 @@ func registerAdminTVLiveAccessLists(reg *Registry) {
 		}
 		key := liveaccess.ProfileKey{UserID: userID, ProfileID: in.ProfileID}
 		scope := CursorScope{OperationID: "listAdminTVLiveAccessProfileChannels", Security: adminTVScope(ctx, "live-access-channels"),
-			Filter: fmt.Sprintf("v1;%d;%s", userID, in.ProfileID), Sort: "lineup", Tiebreaker: "id"}
+			Filter: fmt.Sprintf("v1;%d;%s;%s", userID, in.ProfileID, in.Search), Sort: "lineup", Tiebreaker: "id"}
 		var after liveAccessChannelCursor
 		if in.Cursor != "" {
 			if p := cursors.Decode(scope, in.Cursor, &after); p != nil {
@@ -463,11 +627,18 @@ func registerAdminTVLiveAccessLists(reg *Registry) {
 		if _, ok := state.Profiles[key]; !ok {
 			return nil, NewProblem(TypeNotFound, adminTVProfileNoun+" not found.")
 		}
+		var keep func(string) bool
+		if search := strings.ToLower(strings.TrimSpace(in.Search)); search != "" {
+			keep = func(id string) bool {
+				c := state.Names.Channels[id]
+				return strings.Contains(strings.ToLower(c.Name), search) || strings.Contains(strings.ToLower(c.Number), search)
+			}
+		}
 		from := 0
 		if in.Cursor != "" {
 			from = state.PlaceAfter(tv.Channel{ID: after.ID, Number: after.Number, Name: after.Name})
 		}
-		rows, more := state.ProfileChannels(key, from, in.Limit)
+		rows, more := state.ProfileChannels(key, from, in.Limit, keep)
 		out := AdminTVLiveAccessChannels{Channels: rows.Total, Items: make([]AdminTVLiveAccessProfileChannel, len(rows.Channels)), Page: &PageInfo{}}
 		for i, r := range rows.Channels {
 			c := state.Names.Channels[r.ID]

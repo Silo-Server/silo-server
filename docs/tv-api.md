@@ -2029,6 +2029,9 @@ server, except the preview.
 | `getAdminTVLiveAccessUser`, `replaceAdminTVLiveAccessUser` | GET, PUT `/api/v2/admin/tv/live-access/users/{user_id}` |
 | `getAdminTVLiveAccessProfile`, `replaceAdminTVLiveAccessProfile` | GET, PUT `/api/v2/admin/tv/live-access/users/{user_id}/profiles/{profile_id}` |
 | `listAdminTVLiveAccessProfileChannels` | GET `/api/v2/admin/tv/live-access/users/{user_id}/profiles/{profile_id}/channels` |
+| `listAdminTVLiveAccessGroups` | GET `/api/v2/admin/tv/live-access/groups` |
+| `listAdminTVLiveAccessProfiles` | GET `/api/v2/admin/tv/live-access/users/{user_id}/profiles` |
+| `draftAdminTVLiveAccess` | POST `/api/v2/admin/tv/live-access/draft` |
 | `listAdminTVLiveAccessPeople` | GET `/api/v2/admin/tv/live-access/people` |
 | `allowAdminTVCollectionChannels` | POST `/api/v2/admin/tv/collections/{collection_id}/allowed-channels` |
 | `explainAdminTVAccess` | GET `/api/v2/admin/tv/access/explain` |
@@ -2464,6 +2467,9 @@ household's own changes.
 virtual channels), `collection_id` and `channel_id`, and lists every profile with
 how many of the channels it can watch, through what, or why none.
 `listAdminTVLiveAccessProfileChannels` lists every channel for one profile.
+
+**Drafts.** `draftAdminTVLiveAccess` answers what a setting would give before it is
+saved: how many channels, and how much of each collection. It stores nothing.
 
 ### Live access
 

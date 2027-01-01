@@ -106,14 +106,17 @@ type ProfileChannels struct {
 }
 
 // ProfileChannels lists the channels from a place in Channels on, at most
-// limit, and reports whether more follow.
-func (s *State) ProfileChannels(key ProfileKey, from, limit int) (ProfileChannels, bool) {
+// limit, of those keep keeps, and reports whether more follow. Nil keeps all.
+func (s *State) ProfileChannels(key ProfileKey, from, limit int, keep func(id string) bool) (ProfileChannels, bool) {
 	side := newSide(s)
 	x := side.x
 	a := side.access(key)
 	gives := side.gives(key)
 	out := ProfileChannels{Total: a.Channels.Without(x.off).Len()}
 	for place := from; place < len(x.channels); place++ {
+		if keep != nil && !keep(x.channels[place].ID) {
+			continue
+		}
 		if len(out.Channels) == limit {
 			return out, true
 		}
@@ -169,4 +172,42 @@ func viaOf(gives map[Target]Set, match func(gave Set) bool) []Target {
 
 func (k ProfileKey) before(other ProfileKey) bool {
 	return k.UserID < other.UserID || k.UserID == other.UserID && k.ProfileID < other.ProfileID
+}
+
+// ProfileSummary is what a profile has, in numbers of channels it can watch
+// now.
+type ProfileSummary struct {
+	Profile ProfileKey
+	Limited bool
+	// Ceiling is the rating limit Live applies, "" for none.
+	Ceiling string
+	// Channels counts all it has: for a limited profile, Automatic through its
+	// limit and the rest added to it. Waiting wait for an administrator.
+	Channels, Automatic, Waiting int
+}
+
+// ProfileSummaries are an account's profiles, by id.
+func (s *State) ProfileSummaries(userID int) []ProfileSummary {
+	side := newSide(s)
+	out := []ProfileSummary{}
+	for _, key := range s.Keys() {
+		if key.UserID != userID {
+			continue
+		}
+		p, a := s.Profiles[key], side.access(key)
+		off := side.x.off
+		out = append(out, ProfileSummary{Profile: key, Limited: p.Limited, Ceiling: p.Limits.MaxContentRating, Channels: a.Channels.Without(off).Len(),
+			Automatic: a.Automatic.Without(off).Len(), Waiting: a.Waiting.Without(off).Len()})
+	}
+	return out
+}
+
+// GroupChannels counts the channels each access group has now.
+func (s *State) GroupChannels() map[int64]int {
+	x := NewIndex(s.Channels, s.Collections)
+	out := make(map[int64]int, len(s.Groups))
+	for id, setting := range s.Groups {
+		out[id] = x.Reach(setting).Without(x.off).Len()
+	}
+	return out
 }

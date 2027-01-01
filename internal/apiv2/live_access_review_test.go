@@ -176,6 +176,14 @@ func TestLiveAccessIsSavedAsReviewed(t *testing.T) {
 	requireProblem(t, do(t, h, http.MethodGet, Prefix+"/admin/tv/live-access/people", "", actingRequestAdmin), TypeValidationFailed)
 	requireContains(t, do(t, h, http.MethodGet, Prefix+"/admin/tv/live-access/users/7/profiles/p-main/channels", "", actingRequestAdmin).Body.String(), `"access":true`)
 
+	requireContains(t, do(t, h, http.MethodGet, Prefix+"/admin/tv/live-access/users/7/profiles/p-main/channels?search=WEA", "", actingRequestAdmin).Body.String(), `"items":[{"id":"weather"`)
+	draft := do(t, h, http.MethodPost, Prefix+"/admin/tv/live-access/draft", `{"user_id":"7","profile_id":"p-child","mode":"chosen","targets":[{"kind":"channel","channel_id":"news"}]}`, actingRequestAdmin)
+	requireContains(t, draft.Body.String(), `"channels":1`)
+	requireProblem(t, do(t, h, http.MethodPost, Prefix+"/admin/tv/live-access/draft", `{"user_id":"7","profile_id":"p-main","mode":"chosen"}`, actingRequestAdmin), TypeNotFound)
+
+	requireContains(t, do(t, h, http.MethodGet, Prefix+"/admin/tv/live-access/groups", "", actingRequestAdmin).Body.String(), `{"group_id":"3","mode":"chosen","channels":1}`)
+	requireContains(t, do(t, h, http.MethodGet, Prefix+"/admin/tv/live-access/users/7/profiles", "", actingRequestAdmin).Body.String(), `{"profile_id":"p-main","limited":false,"channels":1`)
+
 	declared := map[string]bool{}
 	for _, op := range declaredForLiveAccess(t) {
 		declared[op] = true

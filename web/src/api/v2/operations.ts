@@ -406,9 +406,11 @@ export const v2Operations = {
   "GET /api/v2/admin/tv/home-rows": "listAdminTVHomeRows",
   "GET /api/v2/admin/tv/jobs/{job_id}": "getAdminTVJob",
   "GET /api/v2/admin/tv/live-access": "getAdminTVLiveAccess",
+  "GET /api/v2/admin/tv/live-access/groups": "listAdminTVLiveAccessGroups",
   "GET /api/v2/admin/tv/live-access/groups/{group_id}": "getAdminTVLiveAccessGroup",
   "GET /api/v2/admin/tv/live-access/people": "listAdminTVLiveAccessPeople",
   "GET /api/v2/admin/tv/live-access/users/{user_id}": "getAdminTVLiveAccessUser",
+  "GET /api/v2/admin/tv/live-access/users/{user_id}/profiles": "listAdminTVLiveAccessProfiles",
   "GET /api/v2/admin/tv/live-access/users/{user_id}/profiles/{profile_id}":
     "getAdminTVLiveAccessProfile",
   "GET /api/v2/admin/tv/live-access/users/{user_id}/profiles/{profile_id}/channels":
@@ -1062,6 +1064,7 @@ export const v2Operations = {
   "POST /api/v2/admin/tv/guide-sources": "createAdminTVGuideSource",
   "POST /api/v2/admin/tv/guide-sources/lookup": "lookupAdminTVGuideSourceAddress",
   "POST /api/v2/admin/tv/guide-sources/{guide_source_id}/refresh": "refreshAdminTVGuideSource",
+  "POST /api/v2/admin/tv/live-access/draft": "draftAdminTVLiveAccess",
   "POST /api/v2/admin/tv/schedule-rule-preview": "previewAdminTVScheduleRule",
   "POST /api/v2/admin/tv/sources": "createAdminTVSource",
   "POST /api/v2/admin/tv/sources/lookup": "lookupAdminTVSourceAddress",

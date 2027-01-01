@@ -345,8 +345,8 @@ func TestPeopleAndChannels(t *testing.T) {
 	want(t, "a channel that is off", describe(channel("weather")),
 		"leo 0/0off via 0 all true automatic false waiting 0 group 1; robin 0/0off via 0 all true automatic false waiting 0 group 1; jo 0/0off via 0 all false automatic false waiting 0 group 2")
 
-	first, more := s.ProfileChannels(leo, 0, 7)
-	second, last := s.ProfileChannels(leo, 7, 7)
+	first, more := s.ProfileChannels(leo, 0, 7, nil)
+	second, last := s.ProfileChannels(leo, 7, 7, nil)
 	var got []string
 	for _, c := range append(first.Channels, second.Channels...) {
 		got = append(got, c.ID+":"+string(c.Reason))
@@ -356,6 +356,23 @@ func TestPeopleAndChannels(t *testing.T) {
 	if !more || last || first.Total != 2 {
 		t.Errorf("pages: more %t then %t, %d channels in all", more, last, first.Total)
 	}
+}
+
+// TestDraft has the numbers an editor shows before anything is saved.
+func TestDraft(t *testing.T) {
+	s := server()
+	tuner, list := Target{Kind: TargetSource, SourceID: "tuner"}, Target{Kind: TargetSource, SourceID: "list"}
+	got := s.DraftSetting(chosen(tuner, list))
+	want(t, "a setting", fmt.Sprintf("%d %+v", got.Channels, got.Collections[1]),
+		"6 {CollectionID:game Channels:2 Off:0 Ready:2 NotInAccount:0 AboveLimit:0 Waiting:0 CoveredBy:list}")
+	draft := s.DraftProfile(leo, []Target{collection("kids")})
+	want(t, "the first child with a collection", fmt.Sprintf("%d %v %+v", draft.Channels, draft.Automatic, draft.Collections[0]),
+		"3 [cartoons slow] {CollectionID:kids Channels:3 Off:0 Ready:2 NotInAccount:0 AboveLimit:1 Waiting:0 CoveredBy:}")
+	// Another has it, and the playlist channel waits for both.
+	s.Profiles[robin] = limited(false, "PG-13", collection("kids"))
+	draft = s.DraftProfile(leo, []Target{collection("kids")})
+	want(t, "the second", fmt.Sprintf("%d %+v", draft.Channels, draft.Collections[0]),
+		"2 {CollectionID:kids Channels:3 Off:0 Ready:1 NotInAccount:0 AboveLimit:1 Waiting:1 CoveredBy:}")
 }
 
 func TestConvertKeepsMoreThanASettingHolds(t *testing.T) {
