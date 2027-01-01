@@ -744,11 +744,7 @@ func nextEpisodeInRange(name string, offset int, season int, allowX bool) (int, 
 	if position == start {
 		return 0, 0, false
 	}
-	maxDigits := maxEpisodeNumberDigits
-	if marker == 'e' || marker == 'E' {
-		maxDigits = maxLabeledEpisodeNumberDigits
-	}
-	number := parseEpisodeNumberUpTo(name[start:position], maxDigits)
+	number := parseMarkedEpisodeNumber(marker, name[start:position])
 	// A separated x264/x265 token names a codec even after an x-style
 	// coordinate. Adjacent continuations and repeated full coordinates keep
 	// supporting real ranges such as 1x263x264 and 1x02-1x264.
@@ -761,13 +757,11 @@ func nextEpisodeInRange(name string, offset int, season int, allowX bool) (int, 
 			return 0, 0, false
 		}
 		marked = true
-		if name[position] == 'e' || name[position] == 'E' {
-			maxDigits = maxLabeledEpisodeNumberDigits
-		}
+		marker = name[position]
 		position++
 		start = position
 		position = digitRunEnd(name, position)
-		number = parseEpisodeNumberUpTo(name[start:position], maxDigits)
+		number = parseMarkedEpisodeNumber(marker, name[start:position])
 	}
 	if (!marked && (!separator || spaced || separatorByte == '_')) || number == 0 || !episodeNumberBoundary(name, position) {
 		return 0, 0, false
@@ -777,6 +771,15 @@ func nextEpisodeInRange(name string, offset int, season int, allowX bool) (int, 
 
 func parseEpisodeNumber(digits string) int {
 	return parseEpisodeNumberUpTo(digits, maxEpisodeNumberDigits)
+}
+
+// parseMarkedEpisodeNumber reads the number after a range's marker, where an E
+// continues an S01E02 code.
+func parseMarkedEpisodeNumber(marker byte, digits string) int {
+	if marker == 'e' || marker == 'E' {
+		return parseEpisodeNumberUpTo(digits, maxLabeledEpisodeNumberDigits)
+	}
+	return parseEpisodeNumber(digits)
 }
 
 func parseEpisodeNumberUpTo(digits string, maxDigits int) int {
