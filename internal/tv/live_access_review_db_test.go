@@ -1,0 +1,166 @@
+package tv
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/tv/liveaccess"
+)
+
+// liveAccessFixture is a playlist with a Kids group that a collection follows,
+// and a child that does not have it yet, on an account with every channel.
+type liveAccessFixture struct {
+	*liveFixture
+	child       AccessSubject
+	toons, late string
+	kids        string
+}
+
+func newLiveAccessFixture(t *testing.T) *liveAccessFixture {
+	t.Helper()
+	f := &liveAccessFixture{liveFixture: newLiveFixture(t, true)}
+	scope := f.addProfile(t, "child", true)
+	f.child = AccessSubject{Kind: AccessSubjectProfile, UserID: scope.UserID, ProfileID: scope.ProfileID}
+	f.exec(t, `UPDATE users SET live_access = 'all', role = 'user' WHERE id = $1`, f.userID)
+	f.toons, f.late = f.addLive(t, "Toons", ""), f.addLive(t, "Late", "TV-MA")
+	f.exec(t, `UPDATE tv_channels SET source_group = 'Kids' WHERE source_id = $1`, f.sourceID)
+	collection, err := f.repo.CreateCollection(t.Context(), Collection{Name: f.prefix + "kids", Groups: []CollectionGroup{{SourceID: f.sourceID, Group: "Kids"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.kids = collection.ID
+	t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM tv_collections WHERE id = $1`, f.kids) })
+	return f
+}
+
+// save runs write as a reviewed write in a transaction of its own.
+func (f *liveAccessFixture) save(t *testing.T, token string, write func(tx *Repository) error) (*AccessReview, error) {
+	t.Helper()
+	err := f.repo.inTx(t.Context(), func(tx *Repository) error {
+		return tx.Reviewed(t.Context(), AccessFacts{LiveOffered: true}, token, false, func() error { return write(tx) })
+	})
+	if refused, ok := errors.AsType[*AccessReviewError](err); ok {
+		return refused.Review, nil
+	}
+	return nil, err
+}
+
+func (f *liveAccessFixture) add(targets ...liveaccess.Target) func(*Repository) error {
+	return func(tx *Repository) error {
+		_, _, err := tx.ReplaceLiveAccessSetting(context.Background(), f.child, AccessSettingWrite{Targets: targets}, f.userID, nil)
+		return err
+	}
+}
+
+func (f *liveAccessFixture) targets(t *testing.T) []liveaccess.ProfileTarget {
+	t.Helper()
+	setting, err := f.repo.LiveAccessSetting(t.Context(), f.child)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return setting.Targets
+}
+
+// change is what a review says of the child.
+func (f *liveAccessFixture) change(review *AccessReview) liveaccess.ProfileChange {
+	if review == nil {
+		return liveaccess.ProfileChange{}
+	}
+	i := slices.IndexFunc(review.Changes, func(c liveaccess.ProfileChange) bool { return c.Profile.ProfileID == f.child.ProfileID })
+	if i < 0 {
+		return liveaccess.ProfileChange{}
+	}
+	return review.Changes[i]
+}
+
+// TestALiveAccessChangeIsSavedAsReviewedDB follows one change: without a
+// review nothing is stored; a channel the playlist adds meanwhile makes the
+// review another one; with that review's token exactly what it lists is saved
+// and allowed; and a later channel waits.
+func TestALiveAccessChangeIsSavedAsReviewedDB(t *testing.T) {
+	f := newLiveAccessFixture(t)
+	kids := f.add(liveaccess.Target{Kind: liveaccess.TargetCollection, CollectionID: f.kids})
+	first, err := f.save(t, "", kids)
+	if err != nil || first == nil || !slices.Equal(f.change(first).Added, []string{f.toons}) {
+		t.Fatalf("the first try: review %+v, %v; want one that adds the channel within the limit", first, err)
+	}
+	if first.Names.Channels[f.toons].Name != "Toons" || first.Names.Profiles[f.change(first).Profile] == "" {
+		t.Errorf("the review does not name the channel and the profile")
+	}
+	if got := f.targets(t); len(got) != 0 {
+		t.Fatalf("a refused change stored %v", got)
+	}
+
+	second := f.addLive(t, "More", "")
+	f.exec(t, `UPDATE tv_channels SET source_group = 'Kids' WHERE id = $1`, second)
+	again, err := f.save(t, first.Token, kids)
+	if err != nil || again == nil || again.Token == first.Token || len(f.change(again).Added) != 2 {
+		t.Fatalf("with the token of an older result: review %+v, %v; want a new review of two channels", again, err)
+	}
+	if review, err := f.save(t, again.Token, kids); review != nil || err != nil {
+		t.Fatalf("with the review's token: %+v, %v", review, err)
+	}
+	if got := f.targets(t); len(got) != 1 || got[0].Strict {
+		t.Errorf("stored %v", got)
+	}
+
+	late := f.addLive(t, "Later", "")
+	f.exec(t, `UPDATE tv_channels SET source_group = 'Kids' WHERE id = $1`, late)
+	state, err := f.repo.LoadAccessState(t.Context(), AccessFacts{LiveOffered: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := liveaccess.NewIndex(state.Channels, state.Collections)
+	key := liveaccess.ProfileKey{UserID: f.child.UserID, ProfileID: f.child.ProfileID}
+	got := x.Profile(x.Reach(state.AccountSetting(key.UserID)), state.Profiles[key])
+	has, waits := x.IDs(got.Channels), x.IDs(got.Waiting)
+	if !slices.Contains(has, f.toons) || !slices.Contains(has, second) || slices.Contains(has, late) || slices.Contains(has, f.late) || !slices.Equal(waits, []string{late}) {
+		t.Errorf("the child has %v and waits for %v", has, waits)
+	}
+
+	// Renaming changes nobody's access and needs no review.
+	if review, err := f.save(t, "", func(tx *Repository) error {
+		return exec(t.Context(), tx.db, `UPDATE tv_collections SET name = name || '!' WHERE id = $1`, f.kids)
+	}); review != nil || err != nil {
+		t.Errorf("a rename: %+v, %v", review, err)
+	}
+	// Copying what it follows into its own channels would let the waiting one
+	// in, as unlinking a collection does.
+	review, err := f.save(t, "", func(tx *Repository) error {
+		collection, err := tx.GetCollection(t.Context(), f.kids)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ReplaceCollectionContents(t.Context(), f.kids, collection.Revision, CollectionContents{ChannelIDs: []string{f.toons, second, late}})
+		return err
+	})
+	if err != nil || !slices.Equal(f.change(review).Added, []string{late}) {
+		t.Errorf("unlinking: review %+v, %v; want one that adds the waiting channel", review, err)
+	}
+}
+
+// TestACarriedTargetStaysStrictDB keeps programs without a rating shut on what
+// the conversion carried over until a write says to open them, which the
+// review reports though no channel is added.
+func TestACarriedTargetStaysStrictDB(t *testing.T) {
+	f := newLiveAccessFixture(t)
+	f.exec(t, `INSERT INTO tv_access_targets (user_id, profile_id, target, channel_id, strict) VALUES ($1, $2, 'channel', $3, true)`,
+		f.child.UserID, f.child.ProfileID, f.toons)
+	toons := liveaccess.Target{Kind: liveaccess.TargetChannel, ChannelID: f.toons}
+	if review, err := f.save(t, "", f.add(toons)); review != nil || err != nil || !f.targets(t)[0].Strict {
+		t.Fatalf("saving the same: %+v, %v, %v", review, err, f.targets(t))
+	}
+	open := func(tx *Repository) error {
+		_, _, err := tx.ReplaceLiveAccessSetting(context.Background(), f.child, AccessSettingWrite{Targets: []liveaccess.Target{toons}, OpenUnrated: true}, f.userID, nil)
+		return err
+	}
+	review, err := f.save(t, "", open)
+	if err != nil || !slices.Equal(f.change(review).Opened, []string{f.toons}) {
+		t.Fatalf("opening: review %+v, %v", review, err)
+	}
+	if review, err := f.save(t, review.Token, open); review != nil || err != nil || f.targets(t)[0].Strict {
+		t.Errorf("opened: %+v, %v, %v", review, err, f.targets(t))
+	}
+}

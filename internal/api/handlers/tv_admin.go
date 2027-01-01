@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/access/review"
 	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/auditmutation"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
@@ -65,6 +66,9 @@ type TVAdminHandler struct {
 	// (SetAccessExplainer).
 	explainer *tv.Projector
 	scopeOf   func(ctx context.Context, userID int, profileID string) (access.Scope, error)
+	// accessFacts is set once live access is decided by settings
+	// (SetLiveAccess). Until then nothing is reviewed and no setting written.
+	accessFacts func(ctx context.Context) tv.AccessFacts
 	// switchBudget is how long one switch by filter may run in all.
 	switchBudget time.Duration
 
@@ -144,12 +148,18 @@ func (h *TVAdminHandler) writeLocked(ctx context.Context, lock func(context.Cont
 		return fmt.Errorf("tv: begin admin write: %w", err)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if err := review.Lock(ctx, tx); err != nil {
+		return err
+	}
 	// The acting accounts before any TV row, as every audited write locks them.
 	if err := lock(ctx, tx); err != nil {
 		return err
 	}
-	entries, err := fn(h.repo.WithTx(tx), tx)
-	if err != nil {
+	var entries []*auditmutation.Entry
+	if err := review.Run(ctx, tx, func() (err error) {
+		entries, err = fn(h.repo.WithTx(tx), tx)
+		return err
+	}); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {

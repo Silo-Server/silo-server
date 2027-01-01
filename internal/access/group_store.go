@@ -7,10 +7,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Silo-Server/silo-server/internal/auditmutation"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/access/review"
+	"github.com/Silo-Server/silo-server/internal/auditmutation"
 )
 
 // Group is an access group with its admin-facing member count.
@@ -545,6 +547,9 @@ func (s *GroupStore) DeleteMovingMembers(ctx context.Context, id int64, guard Gr
 		return fmt.Errorf("beginning access group delete: %w", err)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if err = review.Lock(ctx, tx); err != nil {
+		return err
+	}
 	if err = lockGroupWriters(ctx, tx); err != nil {
 		return err
 	}
@@ -562,11 +567,14 @@ func (s *GroupStore) DeleteMovingMembers(ctx context.Context, id int64, guard Gr
 	if err != nil {
 		return err
 	}
-	memberAudits, err := moveGroupMembersToDefault(ctx, tx, id)
-	if err != nil {
+	var memberAudits []*auditmutation.Entry
+	if err = review.Run(ctx, tx, func() error {
+		if memberAudits, err = moveGroupMembersToDefault(ctx, tx, id); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `DELETE FROM access_groups WHERE id=$1`, id)
 		return err
-	}
-	if _, err = tx.Exec(ctx, `DELETE FROM access_groups WHERE id=$1`, id); err != nil {
+	}); err != nil {
 		return err
 	}
 	audit, err := recordGroupDelete(ctx, tx, row, revoked)

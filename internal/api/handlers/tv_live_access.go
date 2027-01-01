@@ -1,0 +1,124 @@
+package handlers
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Silo-Server/silo-server/internal/access/review"
+	"github.com/Silo-Server/silo-server/internal/auditmutation"
+	"github.com/Silo-Server/silo-server/internal/tv"
+)
+
+// ErrTVLiveAccessInactive refuses a live access setting while access is still
+// decided by allowances.
+var ErrTVLiveAccessInactive = errors.New("tv: live access settings are not in use on this server")
+
+// SetLiveAccess makes live access settings decide: they can be written, and
+// every write that changes who has which channels is reviewed. facts answers
+// from memory.
+func (h *TVAdminHandler) SetLiveAccess(facts func(ctx context.Context) tv.AccessFacts) {
+	h.accessFacts = facts
+}
+
+// AdminTVLiveAccessActive reports whether live access settings decide.
+func (h *TVAdminHandler) AdminTVLiveAccessActive() bool { return h.accessFacts != nil }
+
+// ReviewLiveAccess is ctx for an administrator's write that can change who
+// has which channels. The write then fails with a *tv.AccessReviewError unless
+// it changes nobody's access or token is its review's; with preview it always
+// does, and stores nothing. While settings don't decide it is ctx itself.
+func (h *TVAdminHandler) ReviewLiveAccess(ctx context.Context, token string, preview bool) context.Context {
+	if h == nil || h.accessFacts == nil {
+		return ctx
+	}
+	return review.WithGuard(ctx, liveAccessGuard{repo: h.repo, facts: h.accessFacts(ctx), token: token, preview: preview})
+}
+
+// liveAccessGuard reviews one write for what it does to live access.
+type liveAccessGuard struct {
+	repo    *tv.Repository
+	facts   tv.AccessFacts
+	token   string
+	preview bool
+}
+
+func (g liveAccessGuard) Lock(ctx context.Context, tx pgx.Tx) error {
+	return g.repo.WithTx(tx).LockLiveAccess(ctx)
+}
+
+func (g liveAccessGuard) Run(ctx context.Context, tx pgx.Tx, write func() error) error {
+	return g.repo.WithTx(tx).Reviewed(ctx, g.facts, g.token, g.preview, write)
+}
+
+// AdminTVLiveAccessSetting reads a subject's setting and everyone's names.
+func (h *TVAdminHandler) AdminTVLiveAccessSetting(ctx context.Context, subject tv.AccessSubject) (tv.AccessSetting, error) {
+	return h.repo.LiveAccessSetting(ctx, subject)
+}
+
+// ReplaceAdminTVLiveAccessSetting makes in the subject's setting, as it was
+// reviewed (ReviewLiveAccess). guard sees the setting under its lock. The write
+// is audited and the connections it may change are told.
+func (h *TVAdminHandler) ReplaceAdminTVLiveAccessSetting(ctx context.Context, subject tv.AccessSubject, in tv.AccessSettingWrite, byUserID int,
+	guard func(tv.AccessSetting) error) (tv.AccessSetting, error) {
+	if h.accessFacts == nil {
+		return tv.AccessSetting{}, ErrTVLiveAccessInactive
+	}
+	lock := auditmutation.LockActors
+	if subject.Kind != tv.AccessSubjectGroup {
+		lock = func(ctx context.Context, tx pgx.Tx) error {
+			return auditmutation.LockAccountWithActors(ctx, tx, subject.UserID, auditmutation.AccountNoKeyUpdate)
+		}
+	}
+	var after tv.AccessSetting
+	changed := false
+	err := h.writeLocked(ctx, lock, func(repo *tv.Repository, tx pgx.Tx) ([]*auditmutation.Entry, error) {
+		before, now, err := repo.ReplaceLiveAccessSetting(ctx, subject, in, byUserID, guard)
+		if err != nil {
+			return nil, err
+		}
+		after = now
+		if changed = before.Version() != now.Version(); !changed {
+			return nil, nil
+		}
+		entry, err := auditmutation.RecordMutation(ctx, tx, auditmutation.ActionTVAccessReplaced, auditmutation.TargetTVAccess, subject.ID(),
+			http.StatusOK, auditmutation.Changes(auditAccessSetting(before), auditAccessSetting(now)))
+		if err != nil || entry == nil {
+			return nil, err
+		}
+		return []*auditmutation.Entry{entry}, nil
+	})
+	if err != nil {
+		return tv.AccessSetting{}, err
+	}
+	if changed {
+		slog.InfoContext(ctx, "Live access changed", "component", "tv", "subject", string(subject.Kind), "mode", string(after.Mode), "targets", len(after.Targets))
+		h.accessChanged(ctx, subject)
+	}
+	return after, nil
+}
+
+// auditAccessSetting is how an audit row records a setting.
+func auditAccessSetting(s tv.AccessSetting) map[string]any {
+	mode := string(s.Mode)
+	if s.Follows {
+		mode = "group"
+	}
+	targets := make([]map[string]any, len(s.Targets))
+	for i, t := range s.Targets {
+		target := map[string]any{"kind": string(t.Kind)}
+		for name, value := range map[string]string{"source_id": t.SourceID, "group": t.Group, "collection_id": t.CollectionID, "channel_id": t.ChannelID} {
+			if value != "" {
+				target[name] = value
+			}
+		}
+		if t.Strict {
+			target["strict"] = true
+		}
+		targets[i] = target
+	}
+	return map[string]any{"mode": mode, "targets": targets}
+}

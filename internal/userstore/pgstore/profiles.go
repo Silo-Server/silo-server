@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Silo-Server/silo-server/internal/access/review"
 	"github.com/Silo-Server/silo-server/internal/profileedits"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -310,10 +311,13 @@ func (s *PostgresUserStore) ListProfiles(ctx context.Context) ([]userstore.Profi
 // row and waits for the account row (an access field's revision bump).
 func (s *PostgresUserStore) UpdateProfile(ctx context.Context, id string, u userstore.UpdateProfileInput) error {
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if err := review.Lock(ctx, tx); err != nil {
+			return err
+		}
 		if err := lockPreferenceSettings(ctx, tx, s.userID); err != nil {
 			return err
 		}
-		return updateProfile(ctx, tx, s.userID, id, u)
+		return review.Run(ctx, tx, func() error { return updateProfile(ctx, tx, s.userID, id, u) })
 	})
 }
 

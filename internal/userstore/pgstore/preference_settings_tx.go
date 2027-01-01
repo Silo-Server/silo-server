@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/Silo-Server/silo-server/internal/access/review"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/settingsresolve"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -66,6 +67,9 @@ func (s *PostgresUserStore) WithPreferenceSettingsTransaction(
 		return fmt.Errorf("beginning preference settings transaction: %w", err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
+	if err := review.Lock(ctx, tx); err != nil {
+		return err
+	}
 	// Serialize preference planning, profile creation and canonical setting
 	// mutations for this account across every server replica.
 	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1, $2)",
@@ -164,7 +168,11 @@ func (tx *preferenceSettingsTx) UpdateProfile(
 	id string,
 	u userstore.UpdateProfileInput,
 ) error {
-	return updateProfile(ctx, tx.exec, tx.userID, id, u)
+	update := func() error { return updateProfile(ctx, tx.exec, tx.userID, id, u) }
+	if pgTx := tx.AuditTx(); pgTx != nil {
+		return review.Run(ctx, pgTx, update)
+	}
+	return update()
 }
 
 func (tx *preferenceSettingsTx) SetSubtitlePreference(ctx context.Context, pref userstore.SubtitlePreference) error {
