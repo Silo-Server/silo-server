@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/metadata/tmdb"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -147,5 +148,42 @@ func TestPersonMissingTitlesFollowsTheRequestStatus(t *testing.T) {
 		if _, err := service.PersonMissingTitles(t.Context(), parentViewer, PersonTitlesQuery{TMDBPersonID: 5, Limit: 20}); !errors.Is(err, ErrForbidden) {
 			t.Errorf("requests off by %s: err %v, want ErrForbidden", name, err)
 		}
+	}
+}
+
+// heldByTVDBID is a library that has every candidate under its TVDB ID only, and
+// records the TMDB IDs written back to it.
+type heldByTVDBID struct{ attached []int }
+
+func (f *heldByTVDBID) LookupExternalIDs(_ context.Context, _ string, candidates []catalog.ExternalIDLookupCandidate) ([]catalog.ExternalIDMatchRow, error) {
+	var rows []catalog.ExternalIDMatchRow
+	for _, c := range candidates {
+		if c.TVDBID != "" {
+			rows = append(rows, catalog.ExternalIDMatchRow{QueryTMDBID: c.TMDBID, MediaID: "held", MatchedProvider: "tvdb"})
+		}
+	}
+	return rows, nil
+}
+
+func (f *heldByTVDBID) AttachTMDBID(_ context.Context, _, _ string, tmdbID int) error {
+	f.attached = append(f.attached, tmdbID)
+	return nil
+}
+
+// Opening a person's list must not edit the library: a viewer could otherwise
+// bring back a TMDB ID an administrator removed from a title.
+func TestPersonMissingTitlesWritesNoProviderIDs(t *testing.T) {
+	client := &creditsTMDBClient{credits: []tmdb.PersonCredit{{MediaResult: tmdb.MediaResult{ID: 8, MediaType: "series"}}}}
+	client.externalIDs = &tmdb.ExternalIDs{TVDBID: 555008}
+	service := newPersonTitlesService(client, nil, "")
+	library := &heldByTVDBID{}
+	service.presence = &CatalogPresence{items: library, tmdbBackfill: library}
+
+	page, err := service.PersonMissingTitles(t.Context(), parentViewer, PersonTitlesQuery{TMDBPersonID: 5, Limit: 20})
+	if err != nil || len(page.Titles) != 0 {
+		t.Fatalf("title held by its TVDB ID: titles %+v, err %v; want none", page.Titles, err)
+	}
+	if len(library.attached) != 0 {
+		t.Fatalf("reading the list wrote TMDB IDs %v to the library", library.attached)
 	}
 }
