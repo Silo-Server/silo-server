@@ -299,8 +299,22 @@ func (s *Service) Start(ctx context.Context) {
 		return
 	}
 
-	// Logged for the boot record only: both values are re-read per extraction,
-	// so a later settings change is honored without a restart.
+	go s.logStart(ctx)
+	for i := 0; i < s.workerCount; i++ {
+		go s.worker(ctx, false)
+	}
+	for i := 0; i < s.priorityWorkerCount; i++ {
+		go s.worker(ctx, true)
+	}
+	go s.followPreviewWidth(ctx)
+}
+
+// logStart records the accelerator the service starts with. Resolving "auto"
+// runs an FFmpeg probe that a hung GPU driver can hold for seconds, so Start
+// does not wait for it. An extraction that needs the result first shares the
+// probe through hwMu. Both values are re-read per extraction, so a later
+// settings change is honored without a restart.
+func (s *Service) logStart(ctx context.Context) {
 	resolvedAccel, resolvedDevice := s.resolveHWConfig(ctx)
 	slog.InfoContext(ctx,
 		"chapter thumbnail service started", "component", "chapterthumbs",
@@ -313,14 +327,6 @@ func (s *Service) Start(ctx context.Context) {
 		"hw_device",
 		resolvedDevice,
 	)
-
-	for i := 0; i < s.workerCount; i++ {
-		go s.worker(ctx, false)
-	}
-	for i := 0; i < s.priorityWorkerCount; i++ {
-		go s.worker(ctx, true)
-	}
-	go s.followPreviewWidth(ctx)
 }
 
 func (s *Service) QueueFileIDs(_ context.Context, fileIDs []int) {

@@ -38,14 +38,23 @@
 # A Jellyfin app reading a library page by page misses or repeats titles, or
 # reads on from another viewer's or an earlier reading's place.
 ./internal/catalog TestPageBookmarksReadTheListDB
+# A misspelled or unaccented name finds nobody, or finds someone the viewer may
+# not see.
+./internal/catalog TestPersonSearchForgivesAccentsAndTyposPostgres
 # The Watch Companion's catalog reads for a recap: the episodes of the playing season and the nearest earlier one, with specials, unlisted and unheld episodes left out, and the episodes each file serves, a file that holds two episodes serving both and a missing file serving none.
 ./internal/catalog TestRecapEpisodeQueriesDB
 # While a long scan adds people faster than they are looked up, older cast
 # members never get their bio and portrait, and failed lookups never retry.
 ./internal/catalog TestPeopleRefreshReachesWaitingPeopleUnderSteadyArrivalsDB
+# Two scans saving new people at once deadlock, or store one person twice.
+./internal/catalog TestPersonBatchConcurrentNameLockedPostgres
 # A title's cast, ratings and episode edits stop saving because a credit names
 # an ID that another stored person holds.
 ./internal/catalog TestPersonEnrichmentSkipsHeldProviderIDsPostgres
+# Two different people who share a name are joined into one, or an admin's
+# typed ID is silently merged or dropped.
+./internal/catalog TestPersonSaveKeepsConflictingPeopleApartPostgres
+./internal/catalog TestPersonUpdateRefusesHeldExternalIDsPostgres
 # A refresh must preserve manual translations and recognize a provider's
 # overview even when it matches an earlier AI translation.
 ./internal/catalog TestProviderLocalizationRefreshDB

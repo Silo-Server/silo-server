@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -61,6 +62,29 @@ func TestToneMapFFmpegGraphsCoverSupportedExecutors(t *testing.T) {
 				t.Fatalf("hardware graph requested a software pixel format conversion: %s", joined)
 			}
 		})
+	}
+}
+
+// TestSoftwareThreadsFollowCPULimit stands in for a container CPU limit, which
+// lowers GOMAXPROCS and leaves NumCPU at the host's count.
+func TestSoftwareThreadsFollowCPULimit(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	sdr := nvencSDRBaseOpts()
+	sdr.HWAccel = transcodeHWNone
+	hevc := sdr
+	hevc.TargetCodecVideo = transcodeCodecHEVC
+	hdr := sdr
+	hdr.ToneMapPolicy, hdr.ToneMapMode = tonemap.PolicySoftwareOnly, tonemap.ModeSoftware
+	hdr.ToneMapFilter, hdr.ToneMapSourceKind = tonemap.SoftwareFilterSilo, tonemap.SourcePQ
+	for _, tc := range []struct {
+		opts TranscodeOpts
+		want []string
+	}{
+		{sdr, []string{"-threads 1 -protocol_whitelist", "-threads 1 -c:v libx264"}},
+		{hevc, []string{"-threads 1 -protocol_whitelist", ":pools=1:"}},
+		{hdr, []string{"-threads 1 -protocol_whitelist", "-threads 1 -filter_threads 1 -c:v libx264"}},
+	} {
+		assertTokens(t, strings.Join(buildFFmpegArgs(tc.opts), " "), tc.want, nil)
 	}
 }
 
