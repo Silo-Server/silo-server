@@ -322,8 +322,12 @@ func TestOlderAppSeesAScreenOnAChannelAsIdle(t *testing.T) {
 	r.Devices["phone"].Channels = false
 	r.must(r.operate("phone", launchOn("bed"), r.now))
 	r.command("bed", actionPause)
+	r.detach(r.Devices["attic"], r.now)
 	r.must(r.ask(actionMove, "phone", "bed"))
 	r.command("bed", actionPause)
+	if err := r.ask(actionMove, "phone", "bed", "den"); !errors.Is(err, ErrInvalid) {
+		t.Errorf("a move to two screens: %v", err)
+	}
 }
 
 func TestChannelRequestsThatCannotWork(t *testing.T) {
