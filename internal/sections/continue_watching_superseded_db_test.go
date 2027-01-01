@@ -15,11 +15,11 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
-// TestContinueWatchingSupersededUsesPostgresJoinAndFallbackDB pins that the
-// Continue Watching section fetcher threads userID through to the shared-pool
-// PostgreSQL superseded-episode join (including through the production
-// notifications store wrapper), resolving past the 2,500-row fallback cap.
-func TestContinueWatchingSupersededUsesPostgresJoinAndFallbackDB(t *testing.T) {
+// TestContinueWatchingSupersededUsesPostgresJoinDB pins that the Continue
+// Watching section fetcher threads userID through to the shared-pool PostgreSQL
+// superseded-episode join (including through the production notifications store
+// wrapper), resolving past the 2,500-row fallback cap.
+func TestContinueWatchingSupersededUsesPostgresJoinDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")

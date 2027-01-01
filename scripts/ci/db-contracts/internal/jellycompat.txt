@@ -14,6 +14,6 @@
 # its total counts titles hidden from the profile.
 ./internal/jellycompat TestPlayedPagesSkipOnlyVisibleTitlesDB
 # Jellyfin Resume leaves stale superseded episodes visible past 2,500 completed rows.
-./internal/jellycompat TestResumeFilterSupersededUsesPostgresJoinAndFallbackDB
+./internal/jellycompat TestResumeFilterSupersededUsesPostgresJoinDB
 # A Jellyfin viewer sees no movie to resume after watching an episode.
 ./internal/jellycompat TestResumeMovieAfterNewerEpisodeDB

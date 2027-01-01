@@ -403,23 +403,23 @@ func TestSupersededEpisodeProgressPostgresFallbackParityDB(t *testing.T) {
 	seedProgress(user1, "p1", sSpecReg["s0e1"], 300, false, base)
 	seedProgress(user1, "p1", sSpecReg["s1e1"], 0, true, base.Add(10*time.Second))
 
-	// 16. Special (season 0) IS superseded by a later special.
+	// 14. Special (season 0) IS superseded by a later special.
 	sSpecLater := addSeries("spec-later", [][2]int{{0, 1}, {0, 2}})
 	seedProgress(user1, "p1", sSpecLater["s0e1"], 300, false, base)
 	seedProgress(user1, "p1", sSpecLater["s0e2"], 0, true, base.Add(10*time.Second))
 	wantSuperseded[sSpecLater["s0e1"]] = struct{}{}
 
-	// 17. Special is NOT superseded by an earlier special completed later.
+	// 15. Special is NOT superseded by an earlier special completed later.
 	sSpecEarlier := addSeries("spec-earlier", [][2]int{{0, 1}, {0, 2}})
 	seedProgress(user1, "p1", sSpecEarlier["s0e2"], 300, false, base)
 	seedProgress(user1, "p1", sSpecEarlier["s0e1"], 0, true, base.Add(10*time.Second))
 
-	// 18. Regular episode is NOT superseded by a special with a higher episode number.
+	// 16. Regular episode is NOT superseded by a special with a higher episode number.
 	sRegSpec := addSeries("reg-spec", [][2]int{{0, 99}, {1, 1}})
 	seedProgress(user1, "p1", sRegSpec["s1e1"], 300, false, base)
 	seedProgress(user1, "p1", sRegSpec["s0e99"], 0, true, base.Add(10*time.Second))
 
-	// 19. Movie in progress is never superseded.
+	// 17. Movie in progress is never superseded.
 	movieID := prefix + "movie"
 	exec(`INSERT INTO media_items (content_id, type, title, status) VALUES ($1, 'movie', 'Movie', 'matched')`, movieID)
 	seedProgress(user1, "p1", movieID, 600, false, base)

@@ -15,11 +15,11 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
-// TestResumeFilterSupersededUsesPostgresJoinAndFallbackDB pins that
+// TestResumeFilterSupersededUsesPostgresJoinDB pins that
 // directUserDataService.FilterResumeProgress passes StreamAppUserID through to
 // the shared-pool PostgreSQL superseded-episode join (resolving past the
 // 2,500-row fallback cap).
-func TestResumeFilterSupersededUsesPostgresJoinAndFallbackDB(t *testing.T) {
+func TestResumeFilterSupersededUsesPostgresJoinDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
