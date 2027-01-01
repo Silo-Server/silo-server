@@ -53053,7 +53053,7 @@ export interface components {
       audio_tracks?: components["schemas"]["WatchAudioTrack"][];
       /**
        * Format: int64
-       * @description Bits per second
+       * @description Kilobits per second
        */
       bitrate: number;
       chapters?: components["schemas"]["WatchChapter"][];

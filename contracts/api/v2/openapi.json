@@ -82064,7 +82064,7 @@
             "type": "array"
           },
           "bitrate": {
-            "description": "Bits per second",
+            "description": "Kilobits per second",
             "format": "int64",
             "type": "integer"
           },

@@ -79,7 +79,7 @@ type WatchFileVersion struct {
 	Container                string               `json:"container" example:"mkv"`
 	FileSize                 int64                `json:"file_size" doc:"Bytes"`
 	DurationSeconds          int                  `json:"duration_seconds" example:"10200"`
-	Bitrate                  int                  `json:"bitrate" doc:"Bits per second"`
+	Bitrate                  int                  `json:"bitrate" doc:"Kilobits per second"`
 	AddedAt                  Instant              `json:"added_at" example:"2026-01-02T03:04:05.000Z"`
 	EditionRaw               string               `json:"edition_raw,omitempty"`
 	EditionKey               string               `json:"edition_key,omitempty"`
