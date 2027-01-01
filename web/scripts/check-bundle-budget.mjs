@@ -8,10 +8,11 @@
 // gated.
 //
 // It fails when the vendor chunk is missing or imports another chunk, since
-// its URL then stops surviving releases, when dist/index.html loads a
-// stylesheet or classic script from another origin that holds back first
-// paint, when a built stylesheet has a rule whose blur only Safari draws, and
-// when the eager CSS declares Tailwind's cascade layers out of order.
+// its URL then stops surviving releases, when the launch code is split over
+// more files or a page needs too many, when dist/index.html loads a stylesheet
+// or classic script from another origin that holds back first paint, when a
+// built stylesheet has a rule whose blur only Safari draws, and when the eager
+// CSS declares Tailwind's cascade layers out of order.
 //
 // Usage: node scripts/check-bundle-budget.mjs
 import { existsSync, readFileSync } from "node:fs";
@@ -52,9 +53,9 @@ export const VENDOR_CHUNK_NAME = "vendor-react";
 /**
  * The vendor chunk keeps its URL across releases only while it imports no
  * other chunk: an import pulls the imported chunk's content hash into its own.
- * Rollup puts the dependencies of the vendor packages into the vendor chunk by
- * itself, so an import only appears after a config change splits vendor code
- * across chunks, such as a second manual chunk that claims a shared module.
+ * scripts/shared-chunks.ts puts the dependencies of the vendor packages into the
+ * vendor chunk, so an import only appears after a config change splits vendor
+ * code across chunks, such as a second manual chunk that claims a shared module.
  */
 function vendorChunkFailures(manifest) {
   const vendor = Object.values(manifest).find((chunk) => chunk.name === VENDOR_CHUNK_NAME);
@@ -68,6 +69,31 @@ function vendorChunkFailures(manifest) {
     `${vendor.file} imports ${vendor.imports.join(", ")}, so its hash changes with the app. ` +
       "Check manualChunks in vite.config.ts: another chunk now holds code the vendor chunk depends on.",
   ];
+}
+
+/**
+ * The most files one lazy import may load. It is about twice what the largest
+ * page needs, so it only trips when the grouping stops working: without it, the
+ * largest page needs over 100.
+ */
+const MAX_LAZY_FILES = 60;
+
+/**
+ * Checks what scripts/shared-chunks.ts is there for: the launch code stays in
+ * the entry and vendor chunks, and no page waits for dozens of small files.
+ */
+function chunkLayoutFailures(manifest) {
+  const failures = [];
+  const launch = new Set(eagerFiles(manifest).js);
+  if (launch.size !== 2) {
+    failures.push(`the app needs ${launch.size} scripts to start: ${[...launch].join(", ")}`);
+  }
+  for (const [key, chunk] of Object.entries(manifest)) {
+    if (!chunk.isDynamicEntry) continue;
+    const files = eagerFiles(manifest, key).js.filter((file) => !launch.has(file));
+    if (files.length > MAX_LAZY_FILES) failures.push(`${key} needs ${files.length} scripts`);
+  }
+  return failures.map((failure) => `${failure}. Check scripts/shared-chunks.ts.`);
 }
 
 const tagPattern = /<(link|script)\b([^>]*)>/gi;
@@ -202,6 +228,7 @@ function measure() {
     blocking,
     chunkCount: Object.values(manifest).filter((chunk) => chunk.file.endsWith(".js")).length,
     vendorFailures: vendorChunkFailures(manifest),
+    layoutFailures: chunkLayoutFailures(manifest),
     backdropFailures,
     layerFailures: layerOrderFailures(eagerCss),
   };
@@ -210,8 +237,15 @@ function measure() {
 function main(argv) {
   if (argv.length > 0) throw new Error(`unknown argument: ${argv.join(" ")}`);
 
-  const { files, blocking, chunkCount, vendorFailures, backdropFailures, layerFailures } =
-    measure();
+  const {
+    files,
+    blocking,
+    chunkCount,
+    vendorFailures,
+    layoutFailures,
+    backdropFailures,
+    layerFailures,
+  } = measure();
   for (const { file, raw, brotli } of files) {
     console.log(`  ${file}  ${raw} B raw, ${brotli} B brotli`);
   }
@@ -223,6 +257,7 @@ function main(argv) {
 
   const failures = [
     ...vendorFailures,
+    ...layoutFailures,
     ...renderBlockingFailures(blocking),
     ...backdropFailures,
     ...layerFailures,
