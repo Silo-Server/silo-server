@@ -72,6 +72,8 @@ export type PageToWorkerMessage =
       sampleRate: number;
     }
   | { type: "start"; generation: number; position: number }
+  /** The position became playable: a picture, the one after it and enough audio have arrived. */
+  | { type: "playable" }
   | { type: "frame-released"; generation: number }
   | { type: "planes-released"; buffer: ArrayBuffer }
   | { type: "close" };

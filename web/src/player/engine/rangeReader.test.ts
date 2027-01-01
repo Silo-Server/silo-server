@@ -40,15 +40,16 @@ describe("RangeReader reads", () => {
     const { reader } = await opened(server);
     await readBytes(reader, 0, KIB);
     // The floor makes the target the read's end plus 32 MiB and 128 KiB. The stretch fills it in
-    // whole ranges: the last 129 KiB wait for a read to move the target a range further.
-    const fetched = 32 * MIB;
+    // whole ranges: the last 1153 KiB wait for a read to move the target a range further.
+    const fetched = 31 * MIB;
     await vi.waitFor(() => {
       expect(server.inFlight).toBe(0);
       expect(media(server).reduce((sum, r) => sum + (r.last - r.start + 1), 0)).toBe(fetched);
     });
     expect(Math.max(...media(server).map((r) => r.last))).toBe(fetched - 1);
-    const [head, ...stripes] = media(server);
-    expect([head?.url, head?.start, head?.last]).toEqual([HEAD_URL, 0, 16 * MIB - 1]);
+    const [open, head, ...stripes] = media(server);
+    expect([open?.url, open?.start, open?.last]).toEqual([HEAD_URL, 0, MIB - 1]);
+    expect([head?.url, head?.start, head?.last]).toEqual([HEAD_URL, MIB, 5 * MIB - 1]);
     // The first three stripes find the stripe URL free; a later one can be the fourth lane.
     expect(stripes.slice(0, 3).every((stripe) => stripe.url === STRIPE_URL)).toBe(true);
     expect(server.maxStripeInFlight).toBeLessThanOrEqual(3);
@@ -93,11 +94,11 @@ describe("RangeReader reads", () => {
     const server = new FakeServer(pattern(SIZE));
     let failing = true;
     server.fault = (request) =>
-      failing && request.start === 20 * MIB ? { kind: "fetchError" } : undefined;
+      failing && request.start === 21 * MIB ? { kind: "fetchError" } : undefined;
     const getRetryDelay = vi.fn((attempts: number) => (attempts < 2 ? 0 : null));
     const { reader } = await opened(server, { getRetryDelay });
     expect(same(await readBytes(reader, 0, KIB), server.bytes.subarray(0, KIB))).toBe(true);
-    // The range at 20 MiB fails on the stripe URL, then twice on the plan URL.
+    // The range at 21 MiB fails on the stripe URL, then twice on the plan URL.
     await vi.waitFor(() => {
       expect(getRetryDelay).toHaveBeenCalledTimes(2);
       expect(server.inFlight).toBe(0);
@@ -108,7 +109,7 @@ describe("RangeReader reads", () => {
     expect(getRetryDelay).toHaveBeenCalledTimes(2);
 
     failing = false;
-    const at = 20 * MIB;
+    const at = 21 * MIB;
     expect(same(await readBytes(reader, at, at + KIB), server.bytes.subarray(at, at + KIB))).toBe(
       true,
     );
@@ -122,19 +123,19 @@ describe("RangeReader reads", () => {
     const size = 140 * MIB;
     const server = new FakeServer(pattern(size));
     const budget = 34 * MIB;
-    // The open stretch's head and its range at 16 MiB stay in flight until released.
+    // The open stretch's head and its range at 1 MiB stay in flight until released.
     server.fault = (request) =>
-      !isProbe(request) && (request.start === 0 || request.start === 16 * MIB)
+      !isProbe(request) && (request.start === 0 || request.start === MIB)
         ? { kind: "holdBody" }
         : undefined;
     const { reader } = await opened(server, { storeBytes: budget });
-    const [a, b] = [16 * MIB, 20 * MIB];
+    const [a, b] = [MIB, 5 * MIB];
     const reads: Promise<Uint8Array>[] = [];
     try {
-      // A stretch at 18 MiB lands [a + 2 MiB, b) and the rest of its 32 MiB read-ahead.
-      await readBytes(reader, 18 * MIB, 18 * MIB + KIB);
+      // A stretch at 3 MiB lands [a + 2 MiB, b) and the rest of its 32 MiB read-ahead.
+      await readBytes(reader, 3 * MIB, 3 * MIB + KIB);
       await vi.waitFor(() => expect(server.inFlight).toBe(1));
-      // The open stretch asks for [16 MiB, 18 MiB), held, so the read of [a, b) waits on it.
+      // The open stretch asks for [1 MiB, 3 MiB), held, so the read of [a, b) waits on it.
       reads.push(readBytes(reader, 0, KIB));
       await vi.waitFor(() => expect(server.inFlight).toBe(2));
       const waiting = readBytes(reader, a, b);
@@ -153,7 +154,7 @@ describe("RangeReader reads", () => {
 
       server.releaseHeld();
       expect(same(await waiting, server.bytes.subarray(a, b))).toBe(true);
-      expect(media(server).filter((r) => r.start === 18 * MIB).length).toBe(1);
+      expect(media(server).filter((r) => r.start === 3 * MIB).length).toBe(1);
     } finally {
       server.releaseHeld();
       await Promise.allSettled(reads);
@@ -211,7 +212,7 @@ describe("RangeReader reads", () => {
     reads.forEach((read) => read.catch(() => undefined));
     try {
       await vi.waitFor(() => {
-        expect(media(server).some((r) => r.start === 62 * MIB)).toBe(true);
+        expect(media(server).some((r) => r.start === 50 * MIB)).toBe(true);
         expect(server.inFlight).toBe(1);
       });
       const late = readBytes(reader, 73 * MIB, 73 * MIB + KIB);

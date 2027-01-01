@@ -336,6 +336,7 @@ function start(run: number, position: number, seek: boolean): void {
     void reader.seek().then(() => run === generation && startPumps(run, position));
     return;
   }
+  reader?.start();
   startPumps(run, position);
 }
 
@@ -651,6 +652,9 @@ scope.onmessage = (event: MessageEvent<PageToWorkerMessage>) => {
     case "start":
       // The first start follows the open; a later one is a seek.
       start(message.generation, message.position, startsSeen++ > 0);
+      return;
+    case "playable":
+      reader?.readAhead();
       return;
     case "frame-released":
       if (message.generation === generation && framesInFlight > 0) {

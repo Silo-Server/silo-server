@@ -331,8 +331,8 @@ export const readBytes = (reader: RangeReader, start: number, end: number) =>
 export const mediaIndex = (server: FakeServer, request: Served) => media(server).indexOf(request);
 
 /**
- * A reader on `server`, opened, with its probe answered: `open()` settles on the head's answer,
- * and the stripes start only once the probe has ended. With one URL there is no probe to wait for.
+ * A reader on `server` in steady playback: opened, with its probe answered, started and playable,
+ * so nothing holds its read-ahead. With one URL there is no probe to wait for.
  */
 export async function opened(...args: Parameters<typeof makeReader>) {
   const made = makeReader(...args);
@@ -341,6 +341,10 @@ export async function opened(...args: Parameters<typeof makeReader>) {
     await vi.waitFor(() => expect(args[0].requests.find(isProbe)?.signal.aborted).toBe(true), {
       interval: 1,
     });
+    // The probe's verdict reaches the reader just after its signal ends.
+    await tick();
   }
+  made.reader.start();
+  made.reader.readAhead();
   return made;
 }

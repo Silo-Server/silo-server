@@ -37,6 +37,8 @@ const file = vi.hoisted(() => ({
   /** The options of the latest `CustomSource` the worker built. */
   customSourceOptions: null as Record<string, unknown> | null,
   urlSourceOptions: null as { fetchFn: typeof fetch } | null,
+  /** What the worker told the range reader, in order. */
+  readerCalls: [] as string[],
 }));
 /** The range reader's cancellation error, shared by the fake reader and the assertions. */
 const READ_CANCELLED = vi.hoisted(() => new Error("The read was cancelled by a seek"));
@@ -195,7 +197,14 @@ vi.mock("./rangeReader", () => ({
     async open() {
       return { mode: "ranged", size: 1 };
     }
+    start() {
+      file.readerCalls.push("start");
+    }
+    readAhead() {
+      file.readerCalls.push("readAhead");
+    }
     seek() {
+      file.readerCalls.push("seek");
       file.held?.(READ_CANCELLED);
       file.held = null;
       return new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -222,6 +231,7 @@ describe("engine worker", () => {
     file.lookupErrors = [];
     file.customSourceOptions = null;
     file.urlSourceOptions = null;
+    file.readerCalls = [];
   });
 
   afterEach(() => {
@@ -516,6 +526,9 @@ describe("engine worker", () => {
     );
     expect(file.lookupErrors).toEqual([READ_CANCELLED]);
     expect(posted.filter((m) => m.type === "error")).toEqual([]);
+    // Without the last call the reader never reads ahead after an undisturbed start.
+    send({ type: "playable" });
+    expect(file.readerCalls).toEqual(["start", "seek", "readAhead"]);
   });
 
   it("starts only the newer of two seeks on the range reader in one task", async () => {
