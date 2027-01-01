@@ -2047,13 +2047,13 @@ func (r *EpisodeRepository) ListAvailableIDsBySeriesPage(ctx context.Context, se
 // episodeMatchSource is one provider in the episode chain of a library that
 // holds some of the episodes.
 type episodeMatchSource struct {
-	Folder       int
 	Episodes     []string
 	Installation int
 	Slug         string
 	Builtin      bool
 	Fallback     bool
 	Manifest     []byte
+	Enabled      bool
 }
 
 // LoadCustomMatches sets CustomMatch on the episodes that a plugin's or an
@@ -2087,8 +2087,9 @@ func (r *EpisodeRepository) LoadCustomMatches(ctx context.Context, episodes []*m
 			-- its existing IDs in a library that still allows it.
 			SELECT id, kind FROM plugin_installations
 		), `+episodeProviderCandidates+`
-		SELECT f.id, f.episodes, c.installation, c.slug, c.builtin, c.fallback, c.metadata
-		FROM candidates c JOIN folders f ON f.id = c.folder`, ids)
+		SELECT f.episodes, c.installation, c.slug, c.builtin, c.fallback, c.metadata, pi.enabled
+		FROM candidates c JOIN folders f ON f.id = c.folder
+		JOIN plugin_installations pi ON pi.id = c.installation`, ids)
 	if err != nil {
 		return fmt.Errorf("reading episode match sources: %w", err)
 	}
@@ -2099,10 +2100,15 @@ func (r *EpisodeRepository) LoadCustomMatches(ctx context.Context, episodes []*m
 	sources = slices.DeleteFunc(sources, func(source episodeMatchSource) bool {
 		return source.Fallback && !eligible(source.Manifest)
 	})
-	remote := make(map[int][]string)
+	// A scheduled refresh asks the providers of every library holding the
+	// episode, so all of them can still supply it.
+	remote := make(map[string][]string)
 	for _, source := range sources {
-		if !source.Builtin {
-			remote[source.Folder] = append(remote[source.Folder], strings.ToLower(source.Slug))
+		if source.Builtin || !source.Enabled {
+			continue
+		}
+		for _, id := range source.Episodes {
+			remote[id] = append(remote[id], strings.ToLower(source.Slug))
 		}
 	}
 	for _, source := range sources {
@@ -2114,7 +2120,7 @@ func (r *EpisodeRepository) LoadCustomMatches(ctx context.Context, episodes []*m
 		for _, id := range source.Episodes {
 			ep := byID[id]
 			supplied := ep.CustomProviderIDs[key]
-			if len(supplied) > 0 && (!source.Builtin || localIDSettles(supplied, remote[source.Folder])) {
+			if len(supplied) > 0 && (!source.Builtin || localIDSettles(supplied, remote[id])) {
 				ep.CustomMatch = true
 			}
 		}
@@ -2122,9 +2128,9 @@ func (r *EpisodeRepository) LoadCustomMatches(ctx context.Context, episodes []*m
 	return nil
 }
 
-// localIDSettles reports whether the IDs an NFO names leave the library's
-// other providers nothing to add. An ID of one of them does, and so does any ID
-// when there are none. Sonarr writes its own row number into every episode NFO,
+// localIDSettles reports whether the IDs an NFO names leave the plugins a
+// refresh would ask nothing to add. An ID of one of them does, and so does any
+// ID when there are none. Sonarr writes its own row number into every episode NFO,
 // which says nothing about whether TMDB can still supply the episode.
 func localIDSettles(supplied map[string]string, remote []string) bool {
 	return len(remote) == 0 || slices.ContainsFunc(remote, func(slug string) bool { return supplied[slug] != "" })

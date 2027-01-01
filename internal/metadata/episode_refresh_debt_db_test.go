@@ -165,6 +165,14 @@ func TestCustomEpisodeMatchClearsDebtDB(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Episode 4 is also in a library that reads NFO files only.
+	local := insertTestFolder(t, pool, "series")
+	if err := f.service.chainRepo.SetChain(ctx, local, []ChainEntry{{PluginInstallationID: nfoID, CapabilityID: "nfo", ContentLevel: "episode", Enabled: true, Priority: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, ids[3], local); err != nil {
+		t.Fatal(err)
+	}
 	f.service.refreshSeriesEpisodeMetadataState(ctx, series, time.Now())
 	f.service.pluginResolver = staticPluginClient{&fakePluginMetadataClient{
 		episodesResp: &pluginv1.GetEpisodesResponse{Episodes: []*pluginv1.EpisodeRecord{

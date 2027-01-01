@@ -232,8 +232,8 @@ it rejects silently counts as "no NFO".
   describes several episodes, serves several (one NFO beside a
   multi-episode video), or declares numbers other than the filename's. An
   episode with no TMDB, TVDB or IMDb ID also counts as matched by another
-  `<uniqueid>` type when that type is a provider the library uses, or the
-  library uses no other provider. Any other type, such as Sonarr's own
+  `<uniqueid>` type when that type is a provider one of its libraries uses, or
+  its libraries use no other provider. Any other type, such as Sonarr's own
   `sonarr` number, leaves the episode due for a refresh. The
   air date falls back from `<aired>` to `<premiered>` and `<releasedate>`. Episodes have
   no Rotten Tomatoes columns, so those ratings are read but not stored.
