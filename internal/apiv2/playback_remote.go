@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/Silo-Server/silo-server/internal/playback/remote"
+	"github.com/Silo-Server/silo-server/internal/tv"
 )
 
 type RemotePlaybackService interface {
@@ -40,9 +41,61 @@ func (reg *Registry) remoteViewer(ctx context.Context) (remote.Actor, *Problem) 
 	return actor, nil
 }
 
+// remoteChannels reports whether the acting profile can use TV channels on its
+// devices. A failed read only leaves the feature out of this answer.
+func (reg *Registry) remoteChannels(ctx context.Context) bool {
+	if reg.deps.TV == nil || reg.deps.TVViewer == nil {
+		return false
+	}
+	capability, err := reg.deps.TV.TVCapability(ctx)
+	if err != nil || !capability.Enabled {
+		return false
+	}
+	scope, _ := scopeFrom(ctx)
+	profile, err := reg.deps.TV.TVProfileCapability(ctx, scope, capability)
+	return err == nil && profile.Allowed
+}
+
+// remoteChannel reads the channel a request names as the acting profile sees
+// it, before the service locks the roster. An empty id names none.
+func (reg *Registry) remoteChannel(ctx context.Context, id string) (*remote.Channel, error) {
+	if id == "" {
+		return nil, nil
+	}
+	if reg.deps.TV == nil || reg.deps.TVViewer == nil {
+		return nil, remote.ErrChannelNotFound
+	}
+	if enabled, err := reg.deps.TV.TVEnabled(ctx); err != nil {
+		return nil, err
+	} else if !enabled {
+		return nil, remote.ErrChannelNotFound
+	}
+	scope, _ := scopeFrom(ctx)
+	channel, err := reg.deps.TVViewer.TVChannel(ctx, scope, id)
+	if errors.Is(err, tv.ErrNotFound) {
+		return nil, remote.ErrChannelNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &remote.Channel{ID: channel.ID, Name: channel.Name, Number: channel.Number}, nil
+}
+
 func registerRemotePlayback(reg *Registry) {
-	registerRemoteCommand(reg, "sync", "syncRemotePlayback", "Report this device and wait for playback changes on the active profile.", RetrySafetyCoalescing, RemotePlaybackService.Sync)
-	registerRemoteCommand(reg, "operations", "requestRemotePlayback", "Move or control playback or manage a saved group. Reuse the operation ID only to replay the same request.", RetrySafetyDomainIdentity, RemotePlaybackService.Operate)
+	sync := func(s RemotePlaybackService, ctx context.Context, a remote.Actor, req remote.SyncRequest) (_ remote.Snapshot, err error) {
+		if req.Channel, err = reg.remoteChannel(ctx, req.ChannelID); err != nil {
+			return remote.Snapshot{}, err
+		}
+		return s.Sync(ctx, a, req)
+	}
+	operate := func(s RemotePlaybackService, ctx context.Context, a remote.Actor, req remote.OperationRequest) (_ remote.Snapshot, err error) {
+		if req.Channel, err = reg.remoteChannel(ctx, req.ChannelID); err != nil {
+			return remote.Snapshot{}, err
+		}
+		return s.Operate(ctx, a, req)
+	}
+	registerRemoteCommand(reg, "sync", "syncRemotePlayback", "Report this device and wait for playback changes on the active profile.", RetrySafetyCoalescing, sync)
+	registerRemoteCommand(reg, "operations", "requestRemotePlayback", "Move or control playback or manage a saved group. Reuse the operation ID only to replay the same request.", RetrySafetyDomainIdentity, operate)
 	registerRemoteCommand(reg, "responses", "respondRemotePlayback", "Acknowledge a command delivered to this device. Repeat the same response if delivery is uncertain.", RetrySafetyDomainIdentity, RemotePlaybackService.Respond)
 }
 
@@ -70,6 +123,8 @@ func remoteProblem(err error) *Problem {
 		return NewProblem(TypeConflict, "Playback changed. Refresh the device list.")
 	case errors.Is(err, remote.ErrForbidden):
 		return NewProblem(TypePermissionDenied, "Playback is unavailable for this session.")
+	case errors.Is(err, remote.ErrChannelNotFound):
+		return NewProblem(TypeNotFound, "TV channel not found.")
 	case errors.Is(err, remote.ErrNotFound):
 		return NewProblem(TypeNotFound, "The device or command is no longer available.")
 	default:

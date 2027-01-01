@@ -38,8 +38,11 @@ type RemoteSyncRequest struct {
 	Revision    int64 `json:"revision,omitempty" minimum:"0"`
 	WaitMS      int   `json:"wait_ms,omitempty" minimum:"0" maximum:"15000"`
 	// Features the device supports. direct_start lets an added TV start
-	// without an offer first.
-	Features []string `json:"features,omitempty" maxItems:"16" nullable:"false"`
+	// without an offer first. channels lets it play TV channels.
+	Features  []string `json:"features,omitempty" maxItems:"16" nullable:"false"`
+	ChannelID string   `json:"channel_id,omitempty" maxLength:"64" doc:"The TV channel this device plays. session_id is then the viewing ID, and content_id, position, sampled_at_ms and the tracks are left out. Requires remote_channels_v1."`
+	// Channel is what the profile sees under ChannelID.
+	Channel *Channel `json:"-"`
 }
 
 type RemoteOperationRequest struct {
@@ -51,12 +54,15 @@ type RemoteOperationRequest struct {
 	Position  *float64 `json:"position,omitempty" minimum:"0" nullable:"false"`
 	Name      string   `json:"name,omitempty" maxLength:"80"`
 	GroupID   string   `json:"group_id,omitempty" maxLength:"36"`
-	// What a launch plays.
+	// What a launch plays. A channel excludes all the others.
+	ChannelID       string `json:"channel_id,omitempty" maxLength:"64" doc:"The TV channel a launch plays, instead of content_id and file_id. Requires remote_channels_v1."`
 	ContentID       string `json:"content_id,omitempty" maxLength:"512"`
 	FileID          string `json:"file_id,omitempty" maxLength:"20"`
 	AudioTrackID    string `json:"audio_track_id,omitempty" maxLength:"256"`
 	SubtitleTrackID string `json:"subtitle_track_id,omitempty" maxLength:"256"`
 	SubtitlesOff    bool   `json:"subtitles_off,omitempty"`
+	// Channel is what the profile sees under ChannelID.
+	Channel *Channel `json:"-"`
 }
 
 type RemoteResponseRequest struct {
@@ -65,7 +71,8 @@ type RemoteResponseRequest struct {
 	Position  *float64 `json:"position,omitempty" minimum:"0" nullable:"false"`
 	SessionID string   `json:"session_id,omitempty" maxLength:"36"`
 	// SampledAtMS is when Position was read, on the server's clock.
-	SampledAtMS int64 `json:"sampled_at_ms,omitempty" minimum:"0" doc:"When position was read, in server time estimated from server_ms. Requires remote_sample_time_v1."`
+	SampledAtMS int64  `json:"sampled_at_ms,omitempty" minimum:"0" doc:"When position was read, in server time estimated from server_ms. Requires remote_sample_time_v1."`
+	Reason      string `json:"reason,omitempty" enum:"stream_limit_reached,channel_unavailable" doc:"Why a start failed. The operation reports it. Only with failed. Requires remote_channels_v1."`
 }
 
 type RemoteSnapshot struct {
@@ -84,11 +91,17 @@ type RemoteDevice struct {
 	Platform string `json:"platform"`
 	GroupID  string `json:"group_id,omitempty"`
 	Leader   bool   `json:"leader"`
+	// Channels is set for a device that can play TV channels.
+	Channels      bool   `json:"channels,omitempty"`
+	ChannelName   string `json:"channel_name,omitempty"`
+	ChannelNumber string `json:"channel_number,omitempty"`
 	RemotePlayback
 }
 
 type RemotePlayback struct {
+	// SessionID is the viewing ID while a channel plays.
 	SessionID       string  `json:"session_id,omitempty"`
+	ChannelID       string  `json:"channel_id,omitempty"`
 	ContentID       string  `json:"content_id,omitempty"`
 	FileID          string  `json:"file_id,omitempty"`
 	Position        float64 `json:"position"`

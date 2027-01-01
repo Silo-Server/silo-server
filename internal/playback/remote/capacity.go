@@ -189,6 +189,9 @@ func (s *Service) releaseClaim(ctx context.Context, id, version string) {
 // A screen asked to give way for the next episode may still get there by
 // itself. Its own start must not compete with a slot held for it.
 func (op *operation) holdsSlot(cmd RemoteCommand) bool {
+	if cmd.ChannelID != "" {
+		return false // The screen's own start takes the stream and enforces the limit.
+	}
 	return cmd.PlaybackAttemptID != "" || cmd.Action == commandYield && op.Request.Action == actionMove
 }
 
@@ -258,7 +261,10 @@ func (s *Service) allowance(ctx context.Context, user int) (allowance, error) {
 // Check the selected set before inviting any device and each one again as it
 // accepts. reserve runs under this same transaction and account lock.
 func (op *operation) fits(ctx context.Context, tx pgx.Tx, user int, allowed allowance, screens int) (bool, error) {
-	if allowed.MaxStreams <= 0 {
+	// The source of a channel stops first, and its live stream cannot be told
+	// apart from the others. Counting it would keep a one-stream account from
+	// ever moving a channel.
+	if allowed.MaxStreams <= 0 || op.Request.Action == actionMove && op.Playback.ChannelID != "" {
 		return true, nil
 	}
 	if err := lockAccount(ctx, tx, user); err != nil {
@@ -277,7 +283,7 @@ func (op *operation) fits(ctx context.Context, tx pgx.Tx, user int, allowed allo
 func (r *room) checkCapacity(ctx context.Context, tx pgx.Tx, a Actor, allowed allowance, now int64) error {
 	op := r.Operations[len(r.Operations)-1]
 	fits, err := op.fits(ctx, tx, a.UserID, allowed, len(op.Request.TargetIDs))
-	if err == nil && !fits {
+	if err == nil && !fits && op.State.Status == statusPending {
 		op.finish(reasonStreamLimit, now)
 	}
 	return err
@@ -327,7 +333,7 @@ func (r *room) findAdmitted(ctx context.Context, tx pgx.Tx, a Actor) error {
 	screens := make(map[string]string)
 	for _, op := range r.Operations {
 		for id, cmd := range op.Commands {
-			if cmd.PlaybackAttemptID != "" {
+			if cmd.PlaybackAttemptID != "" && cmd.ChannelID == "" {
 				screens[cmd.PlaybackAttemptID] = id
 			}
 		}

@@ -1,0 +1,2 @@
+# A one-stream account can move its TV channel to another screen, an add still needs a second stream, and a channel leaves no reservation or history entry.
+./internal/playback/remote TestChannelMovesOnAOneStreamAccountDB

@@ -24,7 +24,7 @@ func (r *room) leave(d *device, now int64) {
 		}
 	}
 	if group != "" {
-		was := &membership{GroupID: group, ContentID: d.ContentID, Until: now + episodeGapMS}
+		was := &membership{GroupID: group, title: d.title(), Until: now + episodeGapMS}
 		for _, id := range r.groupMembers(d) {
 			r.Devices[id].Was = was
 		}
@@ -41,13 +41,19 @@ func (r *room) resume(ctx context.Context, tx pgx.Tx, d *device, now int64) erro
 		return nil
 	}
 	next := r.advancing(was.GroupID)
-	if was.ContentID == d.ContentID {
+	if was.is(d.title()) {
 		if next == nil {
-			r.rejoin(d, *was, now)
+			if r.rejoin(d, *was, now) && d.ChannelID != "" && !r.busy(d.ID) {
+				// It follows no leader, so it has to be told that the others are paused.
+				r.matchTransport(&operation{}, d, now)
+			}
 		} else if lead := r.playing(next); lead != nil && lead != d {
 			r.arrive(next, lead, d, now)
 		}
 		return nil
+	}
+	if was.ChannelID != "" || d.ChannelID != "" {
+		return nil // Whoever changes channel leaves the group.
 	}
 	same, err := sameSeries(ctx, tx, was.ContentID, d.ContentID)
 	if err != nil || !same {
@@ -105,7 +111,7 @@ func (r *room) follow(d *device, was membership, now int64) {
 			r.issue(op, commandRestore, id, now)
 		case peer.SessionID == "":
 			// It is loading an episode too, or its viewer left.
-		case peer.ContentID == d.ContentID:
+		case peer.title().is(d.title()):
 			r.regroup(op.Group, d, peer, now)
 		default:
 			r.regroup(op.Group, d, peer, now)
@@ -119,7 +125,7 @@ func (r *room) follow(d *device, was membership, now int64) {
 
 // arrive joins a screen that reached the next episode after the leader.
 func (r *room) arrive(op *operation, lead, d *device, now int64) {
-	if lead.ContentID != d.ContentID {
+	if !lead.title().is(d.title()) {
 		// Shuffle can pick a different episode on each screen.
 		r.regroup(op.Group, lead, d, now)
 		r.release(d.ID, op, now)
@@ -149,7 +155,7 @@ func (r *room) regroup(group string, lead, d *device, now int64) {
 		if other.GroupID != group || !other.Leader {
 			continue
 		}
-		if other != d && other.ContentID == lead.ContentID {
+		if other != d && other.title().is(lead.title()) {
 			lead.GroupID, lead = group, other
 			break
 		}
@@ -165,7 +171,7 @@ func (r *room) regroup(group string, lead, d *device, now int64) {
 func (r *room) rejoin(d *device, was membership, now int64) bool {
 	var lead *device
 	for _, peer := range r.Devices {
-		if peer == d || peer.Until <= now || peer.SessionID == "" || peer.ContentID != d.ContentID {
+		if peer == d || peer.Until <= now || peer.SessionID == "" || !peer.title().is(d.title()) {
 			continue
 		}
 		if peer.belongs(was.GroupID, now) && (lead == nil || peer.Leader || !lead.Leader && peer.ID < lead.ID) {

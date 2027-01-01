@@ -17752,6 +17752,28 @@
       "body_file": "remote_sync.json"
     },
     {
+      "name": "remote_sync_channel",
+      "operation_id": "syncRemotePlayback",
+      "scenario": "A TV that plays a channel. session_id is the viewing ID, and the server adds the channel's name and number.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/playback/remote/sync",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"name\":\"Office\",\"platform\":\"tvos\",\"features\":[\"channels\"],\"session_id\":\"44444444-4444-4444-8444-444444444444\",\"channel_id\":\"ch-5\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/RemoteSnapshot",
+      "body_file": "remote_sync_channel.json"
+    },
+    {
       "name": "remove_failed_request_ok",
       "operation_id": "removeFailedRequest",
       "scenario": "Profile-scoped lifecycle response with synthetic provider state.",

@@ -50,6 +50,9 @@ func (r *rooms) answer(id, want, result string) {
 	if want == commandStart {
 		session = id
 	}
+	if cmds[0].ChannelID != "" {
+		session = cmds[0].PlaybackAttemptID
+	}
 	r.must(r.respond(id, response(cmds[0], result), session, r.now))
 }
 

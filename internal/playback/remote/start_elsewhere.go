@@ -34,18 +34,26 @@ func canLaunch(ctx context.Context, tx pgx.Tx, req OperationRequest) error {
 	return err
 }
 
+// validTitle reports whether a launch names one library file or one channel.
+func (req RemoteOperationRequest) validTitle() bool {
+	if req.ChannelID != "" {
+		return req.ContentID == "" && req.FileID == "" && req.Position == nil && req.AudioTrackID == "" && req.SubtitleTrackID == "" && !req.SubtitlesOff
+	}
+	file, err := strconv.ParseInt(req.FileID, 10, 64)
+	return err == nil && file > 0 && strconv.FormatInt(file, 10) == req.FileID &&
+		strings.TrimSpace(req.ContentID) != "" && !strings.ContainsFunc(req.ContentID, unicode.IsControl) &&
+		(!req.SubtitlesOff || req.SubtitleTrackID == "")
+}
+
 // A launch starts a title on a screen that only has the app open. Nothing
 // plays yet, so there is no source to follow, to stop or to restore. The
 // screen that plays checks access to the title with its own start.
 func (r *room) beginLaunch(op *operation, now int64) error {
 	req := op.Request
-	file, err := strconv.ParseInt(req.FileID, 10, 64)
-	if err != nil || file <= 0 || strconv.FormatInt(file, 10) != req.FileID || len(req.TargetIDs) != 1 || req.TargetIDs[0] == op.Owner ||
-		req.SourceID != "" || req.SessionID != "" || strings.TrimSpace(req.ContentID) == "" || strings.ContainsFunc(req.ContentID, unicode.IsControl) ||
-		req.SubtitlesOff && req.SubtitleTrackID != "" {
+	if len(req.TargetIDs) != 1 || req.TargetIDs[0] == op.Owner || req.SourceID != "" || req.SessionID != "" || !req.validTitle() {
 		return ErrInvalid
 	}
-	op.Playback = RemotePlayback{ContentID: req.ContentID, FileID: req.FileID, AudioTrackID: req.AudioTrackID, SubtitleTrackID: req.SubtitleTrackID, SubtitlesOff: req.SubtitlesOff}
+	op.Playback = RemotePlayback{ChannelID: req.ChannelID, ContentID: req.ContentID, FileID: req.FileID, AudioTrackID: req.AudioTrackID, SubtitleTrackID: req.SubtitleTrackID, SubtitlesOff: req.SubtitlesOff}
 	if req.Position != nil {
 		op.Playback.Position = *req.Position
 	}
@@ -59,9 +67,11 @@ func (r *room) beginLaunch(op *operation, now int64) error {
 	if err := r.supersede(op, now); err != nil {
 		return err
 	}
-	if !r.targetsIdle(op, now) {
+	free, busy := r.split(op.Owner, req.TargetIDs)
+	if !r.idle(free, now) || req.ChannelID != "" && !r.playChannels(free) {
 		return ErrConflict
 	}
-	r.invite(op, req.TargetIDs, now)
+	r.invite(op, free, now)
+	r.refuse(op, busy, now)
 	return nil
 }

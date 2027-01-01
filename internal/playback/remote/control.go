@@ -49,6 +49,7 @@ const (
 	reasonStreamLimit   = "stream_limit_reached"
 	reasonTimeout       = "timeout"
 	reasonUnsupported   = "version_unsupported"
+	reasonChannel       = "channel_unavailable"
 
 	leaseMS         = 45_000
 	commandMS       = 15_000
@@ -96,13 +97,18 @@ type device struct {
 	// Unconfirmed marks a player whose start was withdrawn before the screen
 	// said it plays. It is only here to be stopped.
 	Unconfirmed bool `json:",omitempty"`
+	// Heard is set once the screen was handed its command, and Seen is the
+	// session of its latest sync after that, also of one that had to wait for
+	// the reply. What it reported before it knew of a command answers nothing.
+	Heard bool    `json:",omitempty"`
+	Seen  *string `json:",omitempty"`
 }
 
 // membership remembers a group across the gap between two episodes.
 type membership struct {
-	GroupID   string
-	ContentID string
-	Until     int64
+	GroupID string
+	title
+	Until int64
 }
 type operation struct {
 	Owner string
@@ -113,6 +119,8 @@ type operation struct {
 	State    RemoteOperation
 	Members  []string
 	Playback RemotePlayback
+	// Channel names the channel in Playback.
+	Channel *Channel `json:",omitempty"`
 	// At is the time Playback of a shared control describes. A screen that
 	// gets the control later plays on from there.
 	At       int64 `json:",omitempty"`
@@ -141,9 +149,10 @@ type answer struct {
 	Request  ResponseRequest
 }
 
-// elapse moves the position on by the time played between two moments.
+// elapse moves the position on by the time played between two moments. Each
+// screen plays a channel at its own live point, without a position.
 func (p *RemotePlayback) elapse(from, to int64) {
-	if !p.Paused && from != 0 && to > from {
+	if p.ChannelID == "" && !p.Paused && from != 0 && to > from {
 		p.Position += float64(to-from) / 1000
 	}
 }
@@ -173,7 +182,7 @@ func (r *room) snapshot(self string, now int64) Snapshot {
 		}
 		view := d.RemoteDevice
 		view.RemotePlayback = r.commanded(d, now)
-		result.Devices = append(result.Devices, view)
+		result.Devices = append(result.Devices, view.visibleTo(r.Devices[self]))
 	}
 	slices.SortFunc(result.Devices, func(a, b RemoteDevice) int {
 		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.ID, b.ID))
@@ -184,6 +193,7 @@ func (r *room) snapshot(self string, now int64) Snapshot {
 		}
 		if cmd, ok := op.Commands[self]; ok {
 			result.Commands = append(result.Commands, cmd)
+			r.Devices[self].Heard = true
 		}
 	}
 	return result
@@ -224,7 +234,7 @@ func (r *room) wanted(d *device, now int64) RemotePlayback {
 // applyTo changes a state the way a shared control does.
 func (op *operation) applyTo(p *RemotePlayback, now int64) {
 	p.Paused = op.Playback.Paused
-	if p.ContentID == op.Playback.ContentID {
+	if p.title().is(op.Playback.title()) {
 		p.Position = op.Playback.Position
 		p.elapse(op.At, now)
 	}
@@ -274,6 +284,8 @@ func (r *room) operate(self string, req OperationRequest, now int64) error {
 	if len(req.TargetIDs) == 0 {
 		req.TargetIDs = nil
 	}
+	channel := req.Channel
+	req.Channel = nil // A retry compares what the app sent.
 	if !canonical(req.ID) || !validPosition(req.Position) || len(req.TargetIDs) > maxScreens {
 		return ErrInvalid
 	}
@@ -296,7 +308,7 @@ func (r *room) operate(self string, req OperationRequest, now int64) error {
 		}
 		seen[target] = true
 	}
-	op := &operation{Owner: self, Request: req, State: RemoteOperation{ID: req.ID, Action: req.Action, Status: statusPending}, Replies: make(map[string]answer)}
+	op := &operation{Owner: self, Request: req, State: RemoteOperation{ID: req.ID, Action: req.Action, Status: statusPending}, Replies: make(map[string]answer), Channel: channel}
 	if owner := r.Devices[self]; owner != nil {
 		op.By, op.ByName = signInID(owner.Login), owner.Name
 	}
@@ -327,7 +339,7 @@ func (r *room) begin(op *operation, now int64) error {
 	if req.Action == actionLaunch {
 		return r.beginLaunch(op, now)
 	}
-	if req.ContentID != "" || req.FileID != "" || req.AudioTrackID != "" || req.SubtitleTrackID != "" || req.SubtitlesOff {
+	if req.ChannelID != "" || req.ContentID != "" || req.FileID != "" || req.AudioTrackID != "" || req.SubtitleTrackID != "" || req.SubtitlesOff {
 		return ErrInvalid
 	}
 	src := r.Devices[req.SourceID]
@@ -337,7 +349,10 @@ func (r *room) begin(op *operation, now int64) error {
 	if src.SessionID == "" || src.SessionID != req.SessionID {
 		return ErrConflict
 	}
-	op.Playback = src.at(now)
+	if src.ChannelID != "" && req.Action == actionSeek {
+		return ErrInvalid
+	}
+	op.Playback, op.Channel = src.at(now), src.channel()
 	op.Members = r.groupMembers(src)
 	targets := req.TargetIDs
 	// Shared controls act a moment later, where the source will be by then.
@@ -350,10 +365,12 @@ func (r *room) begin(op *operation, now int64) error {
 		if !op.validDestinations(r.joining(op.Members)) {
 			return ErrInvalid
 		}
-		if !r.targetsIdle(op, now) {
+		free, busy := r.split(op.Owner, targets)
+		if !r.idle(free, now) || src.ChannelID != "" && !r.playChannels(free) {
 			return ErrConflict
 		}
-		r.invite(op, targets, now)
+		r.invite(op, free, now)
+		r.refuse(op, busy, now)
 	case actionRemove:
 		return r.remove(op, now)
 	case actionOnly:
@@ -453,7 +470,7 @@ func (r *room) supersede(op *operation, now int64) error {
 func (r *room) control(op *operation, src *device, now int64) error {
 	var ready []string
 	for _, id := range op.Members {
-		if op.Request.Action == actionSeek && r.Devices[id].ContentID != src.ContentID {
+		if op.Request.Action == actionSeek && !r.Devices[id].title().is(src.title()) {
 			continue
 		}
 		switch pending := r.outstanding(id); {
@@ -565,14 +582,19 @@ func (r *room) joining(group []string) int {
 // mount records the player of a screen that took its stream but has not said
 // so. Withdrawing its start is not enough. It has to be told to stop.
 func (r *room) mount(op *operation, id string, now int64) bool {
-	session, d := r.admitted[id], r.Devices[id]
+	session, d, cmd := r.admitted[id], r.Devices[id], op.Commands[id]
+	if cmd.ChannelID != "" {
+		session = cmd.PlaybackAttemptID // It may be opening from the moment it is told.
+	}
 	if session == "" || d == nil {
 		return false
 	}
-	d.RemotePlayback = op.Commands[id].RemotePlayback
+	d.RemotePlayback = cmd.RemotePlayback
 	d.SessionID, d.SampleMS, d.Unconfirmed = session, now, true
-	// It may not listen before its player has loaded.
-	d.Until = max(d.Until, now+startupMS)
+	if d.show(op.Channel); cmd.ChannelID == "" {
+		// It may not listen before its player has loaded.
+		d.Until = max(d.Until, now+startupMS)
+	}
 	return true
 }
 
@@ -676,6 +698,7 @@ func (r *room) dispatch(op *operation, stage string, ids []string, now int64) {
 
 func (r *room) issue(op *operation, stage, id string, now int64) {
 	d := r.Devices[id]
+	d.Heard, d.Seen = false, nil
 	cmd := RemoteCommand{OperationAction: op.Request.Action, ID: uuid.NewString(), OperationID: op.State.ID, Action: stage, RemotePlayback: op.Playback, ExpiresAtMS: now + commandMS, RequestedBy: op.By, RequestedByName: op.ByName}
 	if source, _ := op.source(); r.Devices[source] != nil {
 		cmd.SourceName = r.Devices[source].Name
@@ -693,6 +716,9 @@ func (r *room) issue(op *operation, stage, id string, now int64) {
 		cmd.SessionID = ""
 		cmd.PlaybackAttemptID = uuid.NewString()
 		cmd.ExpiresAtMS = now + startupMS
+		if cmd.ChannelID != "" {
+			cmd.Paused = false // A channel opens live. matchTransport pauses it after.
+		}
 	default:
 		if op.Request.Action == actionNext {
 			// Name the episode this screen still plays, not the next one.
@@ -706,13 +732,13 @@ func (r *room) issue(op *operation, stage, id string, now int64) {
 		if transport(stage) {
 			cmd.ExecuteAtMS = now + transportLeadMS
 			cmd.elapse(op.At, cmd.ExecuteAtMS)
-			if d.ContentID != op.Playback.ContentID {
+			if !d.title().is(op.Playback.title()) {
 				// Between two episodes each screen keeps its own place.
 				cmd.RemotePlayback = d.at(cmd.ExecuteAtMS)
 				cmd.Paused = op.Playback.Paused
 			}
 		}
-		if d.Unconfirmed {
+		if d.Unconfirmed && d.ChannelID == "" {
 			cmd.ExpiresAtMS = now + startupMS
 		}
 	}
@@ -777,6 +803,9 @@ func (r *room) respond(who string, resp ResponseRequest, session string, now int
 		if cmd.SessionID != "" && resp.SessionID != "" && resp.SessionID != cmd.SessionID {
 			return ErrConflict
 		}
+		if cmd.ChannelID != "" && resp.Result == resultStarted && session != cmd.PlaybackAttemptID {
+			return ErrConflict
+		}
 		if resp.Result == resultDeclined && cmd.Action != commandOffer && (cmd.Action != commandStart || op.Request.Action != actionAdd) {
 			return ErrInvalid
 		}
@@ -784,6 +813,8 @@ func (r *room) respond(who string, resp ResponseRequest, session string, now int
 		switch {
 		case r.unsupported == cmd.ID:
 			reason = reasonUnsupported
+		case resp.Reason != "":
+			reason = resp.Reason
 		case reason == resultDeclined && (r.Devices[who] == nil || r.Devices[who].isTV()):
 			reason = statusFailed // Nobody said no. A TV declines when it is busy.
 		}
@@ -851,7 +882,8 @@ func (r *room) apply(op *operation, cmd RemoteCommand, who string, resp Response
 		}
 		d.RemotePlayback = cmd.RemotePlayback
 		d.SessionID, d.SampleMS = session, now
-		if resp.Position != nil {
+		d.show(op.Channel)
+		if resp.Position != nil && d.ChannelID == "" {
 			d.Position, d.SampleMS = *resp.Position, sampled(resp.SampledAtMS, now)
 		}
 		if op.fansOut() && r.join(op, d, now) {
@@ -865,7 +897,7 @@ func (r *room) apply(op *operation, cmd RemoteCommand, who string, resp Response
 		d.Paused = cmd.Paused
 		d.Position = cmd.Position
 		d.SampleMS = cmd.ExecuteAtMS
-		if resp.Position != nil {
+		if resp.Position != nil && d.ChannelID == "" {
 			d.Position, d.SampleMS = *resp.Position, sampled(resp.SampledAtMS, now)
 		}
 		op.Joined++
@@ -891,9 +923,12 @@ func (r *room) matchTransport(joined *operation, d *device, now int64) {
 	src := r.playing(joined)
 	for _, id := range r.groupMembers(d) {
 		// The source itself may be on its way out.
-		if m := r.Devices[id]; m.Leader && m.ContentID == d.ContentID && r.outstanding(id) != commandStop {
+		if m := r.Devices[id]; m.Leader && m.title().is(d.title()) && r.outstanding(id) != commandStop {
 			src = m
 		}
+	}
+	if src == nil {
+		return
 	}
 	state := r.wanted(src, now+transportLeadMS)
 	if state.Paused == d.Paused {
@@ -937,6 +972,13 @@ func (op *operation) validDestinations(joining int) bool {
 }
 
 func (r *room) advance(op *operation, cmd RemoteCommand, now int64) error {
+	if op.Request.Action == actionMove && op.Stage == commandStop {
+		// The destination let go of a start it never confirmed. See withdraw.
+		if !r.restoreSource(op, now) {
+			op.finish(reasonTimeout, now)
+		}
+		return nil
+	}
 	if op.State.Reason != "" {
 		op.finish(op.State.Reason, now)
 		return nil
@@ -984,7 +1026,11 @@ func (r *room) advance(op *operation, cmd RemoteCommand, now int64) error {
 }
 
 func (r *room) targetsIdle(op *operation, now int64) bool {
-	for _, id := range op.Request.TargetIDs {
+	return r.idle(op.Request.TargetIDs, now)
+}
+
+func (r *room) idle(ids []string, now int64) bool {
+	for _, id := range ids {
 		if d := r.Devices[id]; d == nil || d.Until <= now || d.SessionID != "" {
 			return false
 		}
