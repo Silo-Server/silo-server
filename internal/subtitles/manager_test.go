@@ -226,3 +226,24 @@ func (m *mockSubtitleRepo) GetDownloadedSubtitleByContent(_ context.Context, con
 	}
 	return nil, nil
 }
+
+func TestScoreResultMatchesWholeSeasonAndEpisodeNumbers(t *testing.T) {
+	req := SearchRequest{Title: "Example Show", Season: 1, Episode: 1}
+	exact := ScoreResult(SubtitleResult{ReleaseName: "Example.Show.S01E01"}, req)
+
+	for _, tc := range []struct {
+		name, release string
+		match         bool
+	}{
+		{"longer episode number", "Example.Show.S01E10", false},
+		{"longer season number", "Example.Show.S10E01", false},
+		{"match after a longer number", "Example.Show.S01E10 Example.Show.S1E1", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ScoreResult(SubtitleResult{ReleaseName: tc.release}, req)
+			if (got == exact) != tc.match {
+				t.Errorf("score = %.1f, S01E01 scores %.1f, want same score: %t", got, exact, tc.match)
+			}
+		})
+	}
+}
