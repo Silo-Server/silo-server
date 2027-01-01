@@ -23,6 +23,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/imageutil"
 	"github.com/Silo-Server/silo-server/internal/procgroup"
+	"github.com/Silo-Server/silo-server/internal/procmem"
 
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -1147,7 +1148,12 @@ func (p *ImageCacheProcessor) runUntilIdle(ctx context.Context, workerID string,
 		return total, ctx.Err()
 	case <-p.runGate:
 	}
-	defer func() { p.runGate <- struct{}{} }()
+	defer func() {
+		p.runGate <- struct{}{}
+		if total.Succeeded >= 8 {
+			procmem.NoteBurst()
+		}
+	}()
 	if p.jobs == nil || p.cacher == nil {
 		return total, nil
 	}

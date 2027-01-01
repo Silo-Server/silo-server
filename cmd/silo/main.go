@@ -87,6 +87,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/historyimport"
 	"github.com/Silo-Server/silo-server/internal/idgen"
 	"github.com/Silo-Server/silo-server/internal/imagecache"
+	"github.com/Silo-Server/silo-server/internal/imageutil"
 	"github.com/Silo-Server/silo-server/internal/intromarkers"
 	"github.com/Silo-Server/silo-server/internal/jellycompat"
 	"github.com/Silo-Server/silo-server/internal/keptsub"
@@ -1003,6 +1004,8 @@ func main() {
 	transcodeNode := transcodeNodeMode(*envFile) && serving
 	// After transcodeNodeMode, which loads .env: it can set GOGC and
 	// GOMEMLIMIT, for a migration too.
+	procmem.RegisterNativeTrim(imageutil.TrimNativeMemory)
+	procmem.RegisterQuietHook(database.ResetOpenPools)
 	procmem.Configure()
 	if serving {
 		go procmem.ReleaseWhenQuiet(ctx)
@@ -2856,7 +2859,8 @@ func main() {
 		if policySystem != nil {
 			return policy.NewViewerResolver(users, userStoreProvider, tokens, policySystem.PDP(), accessGroupStore).
 				WithUnratedContentPolicy(unratedContent).
-				WithAdminDefaults(adminDefaults)
+				WithAdminDefaults(adminDefaults).
+				WithSharedTables(deps.DB)
 		}
 		// Legacy resolver: proxy/test wiring without a policy system. Production integrated/api modes always take the policy path. Removed with the legacy cleanup phase.
 		return access.NewResolver(users, userStoreProvider, tokens, accessGroupStore).
@@ -4830,6 +4834,7 @@ func main() {
 				}()
 			}
 			slog.Info("deferred startup init completed", "steps", len(backgroundInit), "duration", time.Since(start))
+			procmem.ReleaseNow()
 		}()
 	}
 

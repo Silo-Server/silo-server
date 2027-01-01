@@ -2963,6 +2963,18 @@
       "value": "La luminosità viene salvata solo su questo dispositivo. Gli altri dispositivi usano le impostazioni del profilo."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Scegli una lingua preferita dei sottotitoli. Senza, possono apparire solo i sottotitoli forzati."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Scegli una lingua per i sottotitoli"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3507,6 +3519,24 @@
     {
       "type": 0,
       "value": "Luminosità dei sottotitoli"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Usata quando un titolo non ha sottotitoli nella tua lingua preferita."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Lingua alternativa dei sottotitoli"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Nessuna"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -187742,6 +187772,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Sottotitoli alternativi: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

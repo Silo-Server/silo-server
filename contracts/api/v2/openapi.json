@@ -45178,6 +45178,11 @@
             "description": "Whether forced subtitles show for this item under the viewer's preferences",
             "type": "boolean"
           },
+          "effective_subtitle_fallback_language": {
+            "description": "The fallback subtitle language the viewer's preferences resolve to for this item, used when effective_subtitle_language has no playable track, or only forced ones: BCP 47 tag; absent when no fallback is stored, empty when the stored choice is None",
+            "pattern": "^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$",
+            "type": "string"
+          },
           "effective_subtitle_language": {
             "description": "The subtitle language the viewer's preferences resolve to for this item: BCP 47 tag; empty when the preference is None",
             "pattern": "^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$",
@@ -82418,6 +82423,11 @@
           },
           "effective_show_forced_subtitles": {
             "type": "boolean"
+          },
+          "effective_subtitle_fallback_language": {
+            "description": "The fallback subtitle language the profile's preferences resolve to, used when effective_subtitle_language has no playable track, or only forced ones: BCP 47 tag; absent when no fallback is stored, empty when the stored choice is None",
+            "pattern": "^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$",
+            "type": "string"
           },
           "effective_subtitle_language": {
             "description": "The subtitle language the profile's preferences resolve to: BCP 47 tag; empty when the preference is None",
@@ -148887,6 +148897,16 @@
               }
             },
             "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "413": {
             "content": {
@@ -352244,6 +352264,9 @@
           "input_path": {
             "type": "string"
           },
+          "profile_81_rpu": {
+            "type": "boolean"
+          },
           "seek_seconds": {
             "format": "double",
             "type": "number"
@@ -353204,6 +353227,10 @@
           "input": {
             "type": "string"
           },
+          "readers": {
+            "format": "int64",
+            "type": "integer"
+          },
           "samples": {
             "$ref": "#/x-silo-worker-protocols/schemas/mediasample_Samples"
           },
@@ -353489,6 +353516,9 @@
         "additionalProperties": false,
         "properties": {
           "allow_software": {
+            "type": "boolean"
+          },
+          "profile_81_rpu": {
             "type": "boolean"
           },
           "source": {

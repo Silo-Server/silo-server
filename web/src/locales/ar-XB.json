@@ -266,7 +266,7 @@
   "error.challenge_invalid": [
     {
       "type": 0,
-      "value": "\u200F\u202EThat took too long, or there were too many wrong codes. Sign in again.\u202C"
+      "value": "\u200F\u202EThis sign-in attempt is no longer valid. Start again.\u202C"
     }
   ],
   "error.client_upgrade_required": [
@@ -686,7 +686,7 @@
   "error.recent_second_factor_required": [
     {
       "type": 0,
-      "value": "\u200F\u202ENothing was changed. Silo needs a code from your authenticator app first.\u202C"
+      "value": "\u200F\u202ENothing was changed. Silo first needs a code from your authenticator app, or a recovery code.\u202C"
     }
   ],
   "error.recent_sign_in_required": [
@@ -2975,6 +2975,18 @@
       "value": "\u200F\u202EBrightness is saved only on this device. Other devices use the profile’s settings.\u202C"
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose a preferred subtitle language. Without one, only forced subtitles can appear.\u202C"
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose a subtitle language\u202C"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3519,6 +3531,24 @@
     {
       "type": 0,
       "value": "\u200F\u202ESubtitle brightness\u202C"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUsed when a title has no subtitles in your preferred language.\u202C"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFallback subtitle language\u202C"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENone\u202C"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -182164,6 +182194,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFallback subtitles: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

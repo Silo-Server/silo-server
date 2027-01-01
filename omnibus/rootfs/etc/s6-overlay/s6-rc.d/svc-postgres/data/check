@@ -1,4 +1,14 @@
 #!/bin/sh
+# During crash recovery PostgreSQL logs a FATAL line for every connection it
+# refuses, so while its pid file says "starting", ask only once in each
+# 10-second window. Keep asking: PostgreSQL carries on if it cannot update that
+# line, and the file then says "starting" for good.
+stamp=/run/silo-omnibus/postgres-asked
+if s6-setuidgid postgres grep -qs '^starting *$' /config/postgres/data/postmaster.pid; then
+  window=$(($(date +%s) / 10))
+  [ "$(cat "$stamp" 2>/dev/null)" = "$window" ] && exit 1
+  { echo "$window" > "$stamp"; } 2>/dev/null
+fi
 # As the silo user so peer authentication succeeds and the probe leaves no
 # failed-login lines in the log.
 exec s6-setuidgid silo pg_isready -q -h /run/postgresql -U silo -d postgres

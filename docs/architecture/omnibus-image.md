@@ -116,6 +116,14 @@ order:
    collation-dependent indexes after a C library change. `svc-redis` and
    `svc-meilisearch` start alongside. A service that is off reports ready and
    sleeps, so the dependency graph stays fixed.
+   s6 repeats each service's `data/check` until it passes, pausing after a
+   failed check: 100 ms for PostgreSQL, which has the longer chain of steps
+   around it (`init-postgres` before, `init-postgres-db` after), and 250 ms for
+   Redis and Meilisearch. PostgreSQL logs a `FATAL` line for each connection it
+   refuses during crash recovery, so while `postmaster.pid` says `starting` the
+   check connects only once in each 10-second window. It never stops asking,
+   because PostgreSQL runs on when it cannot update that file: a status stuck at
+   `starting` delays Silo by about 10 seconds at most.
 5. `svc-silo` runs Silo once the database exists and the enabled services
    are ready. It passes a granted NET_ADMIN to `silo` as an ambient capability
    through `setpriv`, so Silo's startup helper can configure client sockets.
@@ -275,9 +283,15 @@ environment and `/config/silo/.env`. A new cluster then starts with them, and
 Silo's later `ALTER SYSTEM` writes the same values, so no restart is pending.
 An existing cluster whose `postgresql.auto.conf` holds an older value runs
 with that value until the restart after Silo rewrites it. Of the settings in
-this file, `shared_buffers` is a quarter of the memory budget, up to a fixed
-512MB when the budget is detected, and `max_worker_processes` follows a
-detected CPU count of at most 8. The tuner caps `autovacuum_work_mem` at 64MB,
+this file, `shared_buffers` is a quarter of the memory budget, capped by
+detected container/host memory (`64MB` up to 4GB, `128MB` up to 16GB, `512MB`
+above 16GB), and `max_worker_processes` follows a
+detected CPU count of at most 8. The bundled `00-omnibus.conf` also raises
+`checkpoint_timeout` to `15min` to cut idle disk wakeups (slightly lengthening
+crash recovery if PostgreSQL stops uncleanly), trims `pg_stat_statements.max`
+to `1000`, disables idle logical replication workers, and sets
+`max_wal_senders = 2` (operators running a standby alongside `pg_basebackup`
+can raise it in `10-local.conf`). The tuner caps `autovacuum_work_mem` at 64MB,
 and under a detected budget also caps `work_mem` at 16MB,
 `maintenance_work_mem` at 256MB, and WAL size at 256MB–2GB.
 `POSTGRES_TUNE_MEMORY` and `POSTGRES_TUNE_CPUS` are used as given (explicit

@@ -3023,6 +3023,18 @@
       "value": "Ryškumas išsaugomas tik šiame įrenginyje. Kituose įrenginiuose naudojami profilio nustatymai."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Pasirinkite pageidaujamą subtitrų kalbą. Jei jos nepasirinksite, gali būti rodomi tik priverstiniai subtitrai."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Pasirinkite subtitrų kalbą"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3567,6 +3579,24 @@
     {
       "type": 0,
       "value": "Subtitrų ryškumas"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Naudojama, kai kūrinyje nėra subtitrų jūsų pageidaujama kalba."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Atsarginė subtitrų kalba"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Nėra"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -205679,6 +205709,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Atsarginiai subtitrai: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

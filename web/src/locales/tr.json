@@ -2939,6 +2939,18 @@
       "value": "Parlaklık yalnızca bu cihazda kaydedilir. Diğer cihazlar profilin ayarlarını kullanır."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Tercih edilen bir altyazı dili seçin. Dil seçilmezse yalnızca zorunlu altyazılar görünebilir."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Altyazı dili seçin"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3483,6 +3495,24 @@
     {
       "type": 0,
       "value": "Altyazı parlaklığı"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Bir içerikte tercih ettiğiniz dilde altyazı yoksa kullanılır."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Yedek altyazı dili"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Yok"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -171114,6 +171144,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Yedek altyazı: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

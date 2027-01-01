@@ -106,6 +106,10 @@
 # superseded walk reads the profile's completed rows.
 ./internal/catalog TestSupersededCutoffIgnoresInProgressMoviesPostgres
 
+# Filter panel of an episode view: the lists read each show once, not every
+# episode, and name only shows with an episode the viewer can see.
+./internal/catalog TestEpisodeFilterListsReadShowsDB
+
 # Server smart collection collages: built from the first matches each viewer
 # can access, ready once the collection is saved, and served by list reads
 # with one statement.
@@ -166,6 +170,7 @@
 # Book scans (beta): unchanged files skip without per-file or literary-works
 # queries.
 ./internal/scanner TestEbookScanBatchesSkipQueries
+./internal/scanner TestMangaScanBatchesSkipQueriesDB
 ./internal/scanner TestUnchangedAudiobookSkipQueriesDB
 
 # Artwork reference check (revision GC and storage sweep): every sweep surface
@@ -230,6 +235,12 @@
 # The scan-cost write counter sees writes inside CTEs and triggers, and
 # setup writes do not leak into a measured interval.
 
+# Every file, episode and film a scan adds queues its change with a plan that is
+# kept and uses keys. Planning each one again is a tenth of a first scan's
+# database time.
+./internal/catalog TestItemChangeQueueKeepsItsPlanDB
+./internal/catalog TestItemChangeQueuePlanFromAnEmptyCatalogDB
+
 # Live TV query budgets.
 ./internal/tv TestDenseGuidePageStopsAtCellBudgetDB
 ./internal/tv TestHomeRowsAreKnownToExistCheaplyDB
@@ -258,6 +269,13 @@
 # a large import refreshes the planner statistics its matching depends on.
 ./internal/metadata TestMatchClaimReadsOnlyWhatItLeasesDB
 ./internal/metadata TestSeriesRootSyncInScopePrunesWithoutReadingLibraryDB
+
+# The scan check's target queries run on a scope that is one folder on one check
+# and a whole library on the next, so each run is planned for its values: no
+# named prepared statement holds one, which PostgreSQL would move to its generic
+# plan after five runs. The season and episode queries join no rows pair by
+# pair, which made a scan of a long series take seconds.
+./internal/metadata TestReconcileTargetsPlansEachRunDB
 
 # Smart collections matching any of several file rules count each rule as a join
 # the planner can choose an index for, not as a subplan of the OR, and the split
