@@ -112,6 +112,16 @@ func TestMoveOfAChannelSurvivesLostReplies(t *testing.T) {
 			if stop := r.command("den", commandStop); stop.SessionID != viewing || stop.ExpiresAtMS != r.now+commandMS {
 				r.Fatalf("it may still open %s, and is told %+v", viewing, stop)
 			}
+			for _, action := range []string{actionAdd, actionLaunch} {
+				req := OperationRequest{ID: uuid.NewString(), Action: action, TargetIDs: []string{"bed"}, ChannelID: "ch-5"}
+				if action == actionAdd {
+					r.report("attic", "attic", "ch-1")
+					req.SourceID, req.SessionID, req.ChannelID = "attic", "attic", ""
+				}
+				if err := r.operate("phone", req, r.now); !errors.Is(err, ErrConflict) {
+					r.Errorf("%s: the source is about to get its channel back: %v", action, err)
+				}
+			}
 			r.report("den", viewing, "ch-5") // Its picture came after all.
 			r.answer("den", commandStop, resultEnded)
 			r.command("bed", commandRestore)

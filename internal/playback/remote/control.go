@@ -463,6 +463,8 @@ func (r *room) supersede(op *operation, targets []string, now int64) error {
 			}
 		case stopping && (transport(op.Request.Action) || op.Request.Action == actionStopAll):
 			// A screen told to stop takes no part in what the others do.
+		case stopping && prev.Request.Action == actionMove:
+			return ErrConflict // Its source is about to get the channel back.
 		case stopping && !slices.ContainsFunc(ids, func(id string) bool { return prev.Commands[id].ID != "" }):
 		case transport(prev.Request.Action) && op.changesScreens():
 		case transport(prev.Request.Action) && transport(op.Request.Action) &&
