@@ -138,9 +138,13 @@ func TestBatchedInferenceMatchesSinglePass(t *testing.T) {
 
 // Classifying a stored episode as an extra clears its episode link.
 func TestDatedEpisodeWithCodeIsNotAnExtra(t *testing.T) {
-	path := "/tv/Sample Channel/Extras/2024-03-15 - Sample Series S2 - E1.mkv"
-	walked := []string{path, "/tv/Sample Channel/Sample Channel S01E01.mkv"}
-	if extra, ok := newExtrasClassifier("series", []string{"/tv"}, []string{"/tv"}, walked).classify(path); ok {
-		t.Errorf("%s is an extra: %+v", path, extra)
+	for path, sibling := range map[string]string{
+		"/tv/Sample Channel/Extras/2024-03-15 - Sample Series S2 - E1.mkv":   "/tv/Sample Channel/Sample Channel S01E01.mkv",
+		"/tv/Kids/Shorts/Season 2024/2024-03-15 - Sample Series S2 - E1.mkv": "/tv/Kids/Kids S01E01.mkv",
+	} {
+		walked := []string{path, sibling}
+		if extra, ok := newExtrasClassifier("series", []string{"/tv"}, []string{"/tv"}, walked).classify(path); ok {
+			t.Errorf("%s is an extra: %+v", path, extra)
+		}
 	}
 }

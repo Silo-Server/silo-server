@@ -151,7 +151,7 @@ func (c *extrasClassifier) classify(path string) (extraCandidate, bool) {
 		// own. Without an episode code, a season-like folder inside a show's
 		// extras (Trailers/S01/Preview.mkv) holds extras.
 		pathContext = c.pathContext(path)
-		if pathContext.HasEpisodePattern && pathContext.HasSeasonStructure && cleanRoot(pathContext) == candidate.SupplementalDir {
+		if (pathContext.HasEpisodePattern || codeYieldsToDate(path, pathContext)) && pathContext.HasSeasonStructure && cleanRoot(pathContext) == candidate.SupplementalDir {
 			return extraCandidate{}, false
 		}
 	}
@@ -169,14 +169,22 @@ func (c *extrasClassifier) classify(path string) (extraCandidate, bool) {
 			(candidate.SupplementalDir != "" || pathContext.SeasonKnown) {
 			return extraCandidate{}, false
 		}
-		// A dated name's title can end in a code that yields to the date. The
-		// file is an episode either way.
-		if _, _, _, ok := naming.ExplicitEpisodeCoordinates(path); ok && pathContext.HasAirDatePattern {
+		if codeYieldsToDate(path, pathContext) {
 			return extraCandidate{}, false
 		}
 	}
 
 	return candidate, true
+}
+
+// codeYieldsToDate reports a dated name whose title ends in an episode code. The
+// file links by its date, but is an episode all the same.
+func codeYieldsToDate(path string, pathContext *naming.PathContext) bool {
+	if pathContext.HasEpisodePattern || !pathContext.HasAirDatePattern {
+		return false
+	}
+	_, _, _, ok := naming.ExplicitEpisodeCoordinates(path)
+	return ok
 }
 
 // keepsEpisodeToken reports whether an episode token in the candidate's file

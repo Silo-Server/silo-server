@@ -201,7 +201,8 @@ func parseEpisodeToken(name string, directories []string, rootRelative, allowNum
 				continue
 			}
 			if pattern == labeledEpisodeRe && unseasoned && endsDatedEpisodeTitle(name, match, season, directories, rootRelative, allowNumericSeason) {
-				continue
+				// A later code is part of a bracketed tag, such as a video ID.
+				return episodeToken{}, false
 			}
 			// A bare aspect ratio (Movie.Name.16x9) is a coordinate only in a
 			// season folder or a series library.
@@ -405,9 +406,9 @@ func inDatedEpisodeTitle(name string, index int) bool {
 // a code split by a spaced dash qualifies, joined by a space to title words
 // and followed by nothing but bracketed tags. Release details or a bracketed
 // tag before the code are not title words. The code still counts without a
-// show folder, when its season is the date's year, as archives number their
-// episodes, and when a folder has its season or a title that begins, or is
-// begun by, those words.
+// show folder, when it is built from the date, as archives number their
+// episodes (S2024 - E0315, S01 - E20240315), and when a folder has its season
+// or a title that begins, or is begun by, those words.
 func endsDatedEpisodeTitle(name string, match []int, season int, directories []string, rootRelative, allowNumericSeason bool) bool {
 	if name[match[0]] != ' ' || !strings.Contains(name[match[3]:match[4]], " - ") {
 		return false
@@ -420,7 +421,7 @@ func endsDatedEpisodeTitle(name string, match []int, season int, directories []s
 	if strings.Trim(name[:dateStart], " [(") != "" || match[0] <= dateEnd {
 		return false
 	}
-	if strconv.Itoa(season) == name[dateStart:dateStart+4] {
+	if strconv.Itoa(season) == name[dateStart:dateStart+4] || match[5]-match[4] > maxEpisodeNumberDigits {
 		return false
 	}
 	words := name[dateEnd:match[0]]
@@ -443,7 +444,13 @@ func endsDatedEpisodeTitle(name string, match []int, season int, directories []s
 	}
 	// A bare name has no folder, or "." for one.
 	_, _, showDirectory := folderSeason(name, directories, rootRelative, allowNumericSeason)
-	return showDirectory != "" && showDirectory != "."
+	if showDirectory == "" || showDirectory == "." {
+		return false
+	}
+	// A season folder directly in the library can hold several shows, which only
+	// the titles before their codes tell apart.
+	_, _, seasonFirst := scanSeasonStructure(directories[:1], name, "", allowNumericSeason, rootRelative)
+	return !rootRelative || !seasonFirst
 }
 
 // delimitedEpisodeToken reads "Show - 05 - Part 2" and "05 - Title", where a
