@@ -546,7 +546,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
      and set a system colour on everything inside them. */
   nav :is(a, button):is([aria-current="page"], [aria-current="true"]),
   [role="tab"][aria-selected="true"],
-  [role="radio"][aria-checked="true"]:not([data-slot^="radio"]) {
+  [role="radio"][aria-checked="true"]:not([data-slot^="radio"], [data-slot="color-swatch"]) {
     forced-color-adjust: none;
     border-color: Highlight;
     background-color: Highlight;
@@ -554,10 +554,27 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   }
   nav :is(a, button):is([aria-current="page"], [aria-current="true"]) *,
   [role="tab"][aria-selected="true"] *,
-  [role="radio"][aria-checked="true"]:not([data-slot^="radio"]) * {
+  [role="radio"][aria-checked="true"]:not([data-slot^="radio"], [data-slot="color-swatch"]) * {
     border-color: currentColor;
     background-color: transparent;
     color: inherit;
+  }
+
+  /* Color swatches keep their own colour in forced colors so the palette
+     still shows each choice. A CanvasText border frames every swatch on the
+     page, and a thicker Highlight border with an inner Canvas gap marks the
+     selected one without colliding with the outer focus-visible outline. */
+  [data-slot="color-swatch"] {
+    forced-color-adjust: none;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+  [data-slot="color-swatch"][aria-checked="true"] {
+    border: 3px solid Highlight;
+    box-shadow: inset 0 0 0 2px Canvas;
+  }
+  [data-slot="color-swatch"]:disabled {
+    border-color: GrayText;
   }
 }
 
@@ -1029,7 +1046,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
      --font-weight-* theme variables, so redefining them here reaches every
      form of the class: `font-medium`, `focus:font-medium`, `md:font-semibold`,
      `file:font-medium`. Component CSS (here, player-hud.css,
-     setup-wizard.css) sets weights through the same variables rather than
+     setup.css) sets weights through the same variables rather than
      fixed numbers. 800 is the UI font's heaviest weight and stays put. */
   html[data-text-weight="strong"] {
     --font-weight-ui: 520;
@@ -3031,12 +3048,15 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   /* Pages scroll the document, so moving between a short page and a long one
      added or dropped the scrollbar and shifted the whole layout sideways.
      Reserve its space while either shell is mounted. The full-screen players
-     cover the page, so they get the whole window. Radix's scroll lock measures
-     the scrollbar as the window width minus the document width, which the
-     reserved gutter now always is, and would add that much body margin when a
-     dialog or sheet opens; the gutter already holds the page in place, so drop
-     the margin. */
-  :root:is([data-admin-shell], [data-app-shell]):not(:has(.audiobook-player, .hud.fixed)) {
+     cover the page, so they get the whole window. So does a trailer in the
+     browser's own fullscreen, which Chromium keeps out of the reserved space.
+     Radix's scroll lock measures the scrollbar as the window width minus the
+     document width, which the reserved gutter now always is, and would add
+     that much body margin when a dialog or sheet opens; the gutter already
+     holds the page in place, so drop the margin. */
+  :root:is([data-admin-shell], [data-app-shell]):not(
+      :has(.audiobook-player, .hud.fixed, :fullscreen)
+    ) {
     scrollbar-gutter: stable;
   }
   /* The audiobook player opens over a page that may still scroll, and the
@@ -3065,7 +3085,9 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   }
   /* Safari before 18.2 reserves no gutter, so there the margin has to stay. */
   @supports (scrollbar-gutter: stable) {
-    :root:is([data-admin-shell], [data-app-shell]):not(:has(.audiobook-player, .hud.fixed))
+    :root:is([data-admin-shell], [data-app-shell]):not(
+        :has(.audiobook-player, .hud.fixed, :fullscreen)
+      )
       body[data-scroll-locked] {
       margin-right: 0 !important;
     }
@@ -3230,6 +3252,31 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   }
 }
 
+/* The row a settings search result opened (lib/settingReveal.ts). */
+[data-setting-revealed] {
+  outline: none;
+  border-radius: 0.5rem;
+  background-color: color-mix(in srgb, var(--primary) 12%, transparent);
+  box-shadow: 0 0 0 0.5rem color-mix(in srgb, var(--primary) 12%, transparent);
+  animation: setting-revealed 2.5s ease-out;
+}
+@keyframes setting-revealed {
+  from,
+  60% {
+    background-color: color-mix(in srgb, var(--primary) 12%, transparent);
+    box-shadow: 0 0 0 0.5rem color-mix(in srgb, var(--primary) 12%, transparent);
+  }
+  to {
+    background-color: transparent;
+    box-shadow: 0 0 0 0.5rem transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-setting-revealed] {
+    animation: none;
+  }
+}
+
 /* A settings section: no surface of its own, a hairline above it. Outside any
    layer on purpose, so it also wins over a page's `space-y-*` margin and every
    section is spaced the same on every page. A section nested in another keeps
@@ -3258,7 +3305,7 @@ html[data-navigation-direction]::view-transition-new(main-content) {
    element that shows them sets `data-cursive` when they hold Arabic-script text
    (hasArabicScript in lib/direction). !important in @layer base outranks every
    other letter-spacing: later layers' !important (Tailwind's `tracking-*!`),
-   unlayered rules such as setup-wizard.css, and inline styles. */
+   unlayered rules such as setup.css, and inline styles. */
 @layer base {
   :lang(ar),
   [data-cursive] {

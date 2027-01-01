@@ -162,9 +162,10 @@ type mappedChannel struct{ id, key string }
 // updated in place, so a program keeps its id; a program the document no
 // longer has is deleted if it starts at or after now; one that started
 // before now stays as it aired unless a program of the document overlaps
-// it, which cuts it or, starting at or before it, replaces it. A channel
-// that was mapped to the source and is no longer loses the source's rows
-// from now on.
+// it, which cuts it or, starting at or before it, replaces it. One past
+// retention is replaced, not matched (clearExpired). A channel that was
+// mapped to the source and is no longer loses the source's rows from now
+// on.
 func (p *Publisher) Publish(ctx context.Context, guideSourceID string, generation int64, programs func(yield func(livetv.GuideProgram) bool)) (livetv.PublishResult, error) {
 	result, _, err := p.publish(ctx, guideSourceID, generation, programs, func(mappedChannel) bool { return false })
 	return result, err

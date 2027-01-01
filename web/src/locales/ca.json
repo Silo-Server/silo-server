@@ -2963,6 +2963,18 @@
       "value": "La brillantor només es desa en aquest dispositiu. Els altres dispositius utilitzen la configuració del perfil."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Tria un idioma preferit per als subtítols. Si no n’hi ha cap, només poden aparèixer subtítols forçats."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Tria un idioma per als subtítols"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3507,6 +3519,24 @@
     {
       "type": 0,
       "value": "Brillantor dels subtítols"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "S’utilitza quan un títol no té subtítols en l’idioma preferit."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Idioma alternatiu dels subtítols"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Cap"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -29837,7 +29867,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Quan algú comença un episodi, posa en pausa un episodi o una pel·lícula, o obre Posa’m al dia, Silo envia el text dels subtítols d’aquell títol i dels episodis anteriors que resumeix, juntament amb les descripcions d’aquests episodis, al proveïdor de text configurat a Serveis d’IA (ara "
+      "value": "Permet resums i respostes d’IA per a aquesta biblioteca. Quan algú mira contingut o utilitza Understory, Silo envia a "
     },
     {
       "type": 1,
@@ -29845,39 +29875,19 @@
     },
     {
       "type": 0,
-      "value": "). Escriu resums, els tradueix a l’idioma de l’aplicació de qui mira i els desa en aquest servidor. Quan algú fa una pregunta a Pregunta, Silo envia la pregunta i el text dels subtítols fins al punt on es troba en aquell títol i en els episodis anteriors al mateix proveïdor. Silo no desa la pregunta ni la resposta. Acaba de dir funciona sense això."
+      "value": " el text dels subtítols, les descripcions dels episodis i les preguntes que fa."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Quan algú comença un episodi, posa en pausa un episodi o una pel·lícula, o obre Posa’m al dia, Silo envia el text dels subtítols d’aquell títol i dels episodis anteriors que resumeix, juntament amb les descripcions d’aquests episodis, al proveïdor de text configurat a Serveis d’IA. Escriu resums, els tradueix a l’idioma de l’aplicació de qui mira i els desa en aquest servidor. Quan algú fa una pregunta a Pregunta, Silo envia la pregunta i el text dels subtítols fins al punt on es troba en aquell títol i en els episodis anteriors al mateix proveïdor. Silo no desa la pregunta ni la resposta. Acaba de dir funciona sense això."
+      "value": "Permet resums i respostes d’IA per a aquesta biblioteca. Quan algú mira contingut o utilitza Understory, Silo envia el text dels subtítols, les descripcions dels episodis i les preguntes que fa al proveïdor de text configurat a Serveis d’IA."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Processament dels diàlegs"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Quan algú comença un episodi, posa en pausa un episodi o una pel·lícula, o obre Posa’m al dia, Silo envia el text dels subtítols d’aquell títol i dels episodis anteriors que resumeix, juntament amb les descripcions d’aquests episodis, al proveïdor de text configurat a Serveis d’IA (ara, "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Escriu els resums, els tradueix a l’idioma de l’aplicació de qui ho mira i els desa en aquest servidor. La funció Què acaben de dir funciona sense aquesta opció."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Quan algú comença un episodi, posa en pausa un episodi o una pel·lícula, o obre Posa’m al dia, Silo envia el text dels subtítols d’aquell títol i dels episodis anteriors que resumeix, juntament amb les descripcions d’aquests episodis, al proveïdor de text configurat a Serveis d’IA. Escriu els resums, els tradueix a l’idioma de l’aplicació de qui ho mira i els desa en aquest servidor. La funció Què acaben de dir funciona sense aquesta opció."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -33738,6 +33748,24 @@
     {
       "type": 0,
       "value": "Mostra-ho tot"
+    }
+  ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Acaba la configuració"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Silo no cercarà en línia els temps per saltar les introduccions i els crèdits fins que s’acabi la configuració."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "La configuració no s’ha acabat"
     }
   ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
@@ -54138,7 +54166,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Cerca i obre seccions d’administració."
+      "value": "Escriu un nom o una pregunta per obrir una opció o una pàgina."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -54187,25 +54215,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "No hi ha cap secció d’administració que coincideixi"
+      "value": "No hi ha cap opció ni pàgina que coincideixi"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "La teva configuració"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Seccions d’administració"
+      "value": "Opcions i pàgines d’administració"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Cerca seccions d’administració"
+      "value": "Cerca opcions i pàgines d’administració"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Cerca seccions d’administració…"
+      "value": "Cerca opcions o escriu una pregunta…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -54254,7 +54288,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Cerca seccions d’administració"
+      "value": "Cerca opcions i pàgines d’administració"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -55858,13 +55892,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion: Pregunta"
+      "value": "Understory: Pregunta"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Resums de Watch Companion"
+      "value": "Understory: Resums"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -60033,6 +60067,341 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.audience": [
+    {
+      "type": 0,
+      "value": "Perfils amb més reproduccions i el seu temps de visualització"
+    }
+  ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "Dia de la setmana i hora amb més temps de visualització"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 0,
+      "value": "S’han vist "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " en sessions que van començar en aquesta franja horària."
+    }
+  ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Reproduccions d’episodis"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Reproduccions de pel·lícules"
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " reproducció d’episodi"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de reproduccions d’episodis"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " reproduccions d’episodis"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Torna a viure l’activitat de visualització de l’any de tots els perfils d’aquest servidor."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Ja ha arribat el Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Mira el Server Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Reproduccions de pel·lícules i episodis"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Inclou les reproduccions repetides; les represes es compten com una sola reproducció."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " reproducció de pel·lícula"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de reproduccions de pel·lícules"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " reproduccions de pel·lícules"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "Pic de transmissions simultànies"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dia UTC amb mostres del servidor. El mostreig pot no detectar pics breus."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de dies UTC amb mostres del servidor. El mostreig pot no detectar pics breus."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dies UTC amb mostres del servidor. El mostreig pot no detectar pics breus."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " transmissió simultània"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de transmissions simultànies"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " transmissions simultànies"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.people": [
+    {
+      "type": 0,
+      "value": "Mostra tots els perfils a Insights"
+    }
+  ],
+  "web.admin.insights.wrapped.profiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " perfil actiu"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de perfils actius"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " perfils actius"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.serverCoverage": [
+    {
+      "type": 0,
+      "value": "Els totals del servidor compten totes les sessions registrades, incloses les dels elements que ja no són a l’Historial personal."
+    }
+  ],
+  "web.admin.insights.wrapped.serverRhythm": [
+    {
+      "type": 0,
+      "value": "Temps de visualització per mes"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTime": [
+    {
+      "type": 0,
+      "value": "Temps de visualització de tots els perfils"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTitle": [
+    {
+      "type": 0,
+      "value": "Wrapped del servidor"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Pel·lícules del catàleg amb més temps de visualització"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Sèries del catàleg amb més temps de visualització"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -77596,6 +77965,44 @@
       "value": "Utilitzat per Model de text. Només admet el xat, no la veu ni els embeddings."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "S’utilitza per als resums i les respostes. Per defecte, utilitza el model de text."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Model de text ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Prova el model"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "S’està provant el model…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Model d’Understory"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -77684,6 +78091,12 @@
       "value": "Converteix una pista de subtítols existent a un altre idioma, quan es sol·licita."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -77712,6 +78125,12 @@
     {
       "type": 0,
       "value": "Desactivat"
+    }
+  ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Mostra resums de la història, les últimes frases pronunciades i respostes a preguntes. Només utilitza IA a les biblioteques on Understory també està activat."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -86438,6 +86857,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "S’ha trobat una targeta gràfica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", però Silo no la pot utilitzar."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -92257,6 +92690,18 @@
     {
       "type": 0,
       "value": "Algú altre ho ha canviat. Comprova la configuració i torna-ho a provar."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Importa la configuració existent"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Copia els servidors de Silo activats per a aquest connector, incloses les seves claus d’API, i les regles d’encaminament compatibles en ús, sense canviar els originals."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -99925,13 +100370,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Cerca seccions d’administració"
+      "value": "Cerca opcions i pàgines d’administració"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Cerca seccions d’administració ("
+      "value": "Cerca opcions i pàgines d’administració ("
     },
     {
       "type": 1,
@@ -101846,6 +102291,12 @@
       "value": "Neteja d’imatges de contingut eliminat"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Neteja d’execucions d’escaneig"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -101873,7 +102324,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Elimina els registres d’activitat i de polítiques, l’historial de tasques, els esdeveniments d’Autoscan, les sessions d’inici de sessió, les sol·licituds d’inici de sessió de dispositius, els fluxos d’inici de sessió OAuth, els esdeveniments de l’índex de cerca i les notificacions que han caducat, i prepara les properes particions dels registres"
+      "value": "Elimina els registres d’activitat i de polítiques, l’historial de tasques, els esdeveniments d’Autoscan, les execucions d’escaneig, les sessions d’inici de sessió, les sol·licituds d’inici de sessió de dispositius, els fluxos d’inici de sessió OAuth, els esdeveniments de l’índex de cerca i les notificacions que han caducat, i prepara les properes particions dels registres"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -102017,7 +102468,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Comprova les sol·licituds de contingut aprovades i actives amb Radarr, Sonarr i el catàleg de Silo"
+      "value": "Comprova les sol·licituds de contingut aprovades i actives amb els connectors de sol·licituds i el catàleg de Silo"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -102089,7 +102540,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Actualitza el progrés de baixada de les sol·licituds de contingut que Radarr, Sonarr o un altre connector de sol·licituds està baixant"
+      "value": "Actualitza el progrés de baixada de les sol·licituds de contingut que un connector de sol·licituds està baixant"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -106151,7 +106602,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "El que s’emet ara es continua reproduint fins al final després d’un canvi."
+      "value": "El que s’emet ara es reprodueix fins al final, tret que el substitueixis en desar."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -106650,6 +107101,110 @@
       "value": "Canal nou"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Deixa’l acabar"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Ara mateix ningú no està veient aquest canal."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "«"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» s’emet fins a "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Deixa’l acabar abans que comenci la programació nova, o substitueix-lo ara."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Substitueix-lo ara"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Vols substituir el programa que s’emet ara?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Si el substitueixes ara, s’aturarà la reproducció per a "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " espectador actual. Podrà tornar a obrir el canal."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Si el substitueixes ara, s’aturarà la reproducció per als "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " d’espectadors actuals. Podran tornar a obrir el canal."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Si el substitueixes ara, s’aturarà la reproducció per als "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " espectadors actuals. Podran tornar a obrir el canal."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -106776,6 +107331,12 @@
       "value": "Tria els orígens, filtra amb regles i tria un ordre de reproducció. La previsualització s’actualitza a l’instant."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "S’han eliminat les biblioteques d’on reproduïa contingut aquest canal. Tria de quines biblioteques n’ha de reproduir a partir d’ara."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -106786,6 +107347,12 @@
     {
       "type": 0,
       "value": "Regles"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "S’ha eliminat una de les biblioteques d’on reproduïa contingut aquest canal. Continua reproduint contingut de les altres."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -107586,6 +108153,12 @@
       "value": "Introdueix una durada mínima de la guia vàlida."
     }
   ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Encara no es pot desar: tria una biblioteca."
+    }
+  ],
   "web.admin.tv.builder.save.needsName": [
     {
       "type": 0,
@@ -107938,6 +108511,48 @@
     {
       "type": 0,
       "value": "Varia segons l’espectador o conté episodis solts"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Qualsevol versió"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Programa totes les pel·lícules i tots els episodis que coincideixen, inclosos els que només són en 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Amb 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Només programa pel·lícules i episodis amb una versió en 4K. Els espectadors encara poden obtenir una versió de resolució més baixa si n’hi ha."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Omet només 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Exclou les pel·lícules i els episodis que només existeixen en 4K. Els espectadors encara poden veure en 4K quan hi ha una versió en 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Versions disponibles"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -112625,6 +113240,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Memòria intermèdia a l’inici"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Temps fins a l’inici"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -120401,6 +121028,12 @@
     {
       "type": 0,
       "value": "S’aturaria primer"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "No s’ha substituït el programa que s’emet ara. Es reprodueix fins al final."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -174871,6 +175504,30 @@
       "value": "Transcodificació"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Memòria intermèdia al disc"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " per endavant"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -178263,6 +178920,58 @@
     {
       "type": 0,
       "value": ": "
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " biblioteca no disponible"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " de biblioteques no disponibles"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " biblioteques no disponibles"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Eliminades o ocultes"
     }
   ],
   "web.profiles.noLibraries": [
@@ -183595,6 +184304,18 @@
       "value": "Explorar els títols que es poden sol·licitar i crear, seguir i cancel·lar sol·licituds de contingut."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "Veure els canals de TV personals del perfil, les regles de programació i les opcions de canal disponibles."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "Previsualitzar, crear, editar i eliminar els canals de TV personals del perfil. Requereix tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -187118,7 +187839,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Prova amb el nom d’una categoria, d’una funció o d’una opció."
+      "value": "Prova amb el nom d’una opció o descriu què vols canviar."
     }
   ],
   "web.settings.interface.addLink": [
@@ -187691,6 +188412,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Subtítols alternatius: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -190749,6 +191480,24 @@
     {
       "type": 0,
       "value": "Només es desa en aquest navegador. Els altres navegadors i aplicacions mantenen la seva pròpia opció."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Conserva una memòria intermèdia de vídeo al disc perquè avançar o retrocedir dins seu sigui més ràpid i la reproducció continuï si la connexió s’alenteix o es talla. S’esborra quan acaba la reproducció, i alguns fitxers n’utilitzen menys o no l’utilitzen. S’aplica a partir del pròxim vídeo que iniciïs."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Memòria intermèdia al disc"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Desactivat"
     }
   ],
   "web.settings.playback.browser.title": [
@@ -196172,6 +196921,244 @@
       "value": "Crea el compte d’administrador"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Afegeix un botó Tradueix a les pàgines dels títols quan una descripció no és en l’idioma de qui la mira."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Acaba sense esperar"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Connecta OpenAI, Gemini o un proveïdor que gestionis tu, com ara Ollama, i després tria per a què el fa servir Silo. Aquest pas és opcional; configura’l o canvia’l més endavant a Administració."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Tria un model."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Models que s’utilitzaran"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "No hi ha cap proveïdor connectat. Pots acabar la configuració sense cap."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Proveïdor d’IA"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Suggereix títols segons el que mira cada persona, preparats durant la nit. El proveïdor rep el nom, els gèneres, el repartiment i la descripció de cada títol, però no qui ha mirat què."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Treu el proveïdor "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Silo es reinicia durant uns segons quan acaba la configuració. Qualsevol escaneig en curs es reprendrà."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo s’està reiniciant per aplicar la configuració. La configuració inicial acabarà quan torni a estar en marxa."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "S’està aplicant la configuració…"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Funcions d’IA"
+    }
+  ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "S’executa a les 04:00 segons la zona horària del servidor, conserva 7 còpies i fa una còpia de seguretat abans de les actualitzacions."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo fa una còpia de seguretat de la base de dades i de les imatges, els avatars i els subtítols penjats, però no dels fitxers de contingut. Pots canviar la programació més endavant a Administració."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut carregar la configuració de còpia de seguretat del servidor."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "S’utilitza el bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Mantén una còpia de seguretat del servidor"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Per als enllaços de les invitacions, els correus electrònics i les notificacions; deixa-ho en blanc si només l’utilitzes a casa. Això no obre Silo a internet; ho fa el teu domini o el servidor intermediari invers."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Introdueix una adreça completa, com ara https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Adreça web fora de casa"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Utilitza "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Acaba la configuració"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Les aplicacions fetes per a Jellyfin, com ara Infuse i Swiftfin, poden iniciar la sessió i reproduir contingut des de Silo. Està activat per defecte; les aplicacions pròpies de Silo no ho necessiten."
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Pots canviar qualsevol d’aquestes opcions més endavant a Administració."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut carregar la configuració del servidor."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Introdueix una adreça completa, com ara http://192.168.1.20:8080, sense cap camí."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo cerca quan comencen i acaben les introduccions, els resums i els crèdits. Envia els identificadors de les pel·lícules i les sèries, no els noms dels fitxers, a serveis en línia com ara TheIntroDB."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Salta les introduccions i els crèdits"
+    }
+  ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Permet"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "No ho permetis"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Utilitza el servei Silo Push Relay"
+    }
+  ],
+  "web.setup.choices.pushRequired": [
+    {
+      "type": 0,
+      "value": "Tria si vols permetre les notificacions al telèfon i la tauleta."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Activa les notificacions push"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Carrega la configuració més recent"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "No s’han pogut desar les opcions."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Unes quantes opcions"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -196602,10 +197589,40 @@
       "value": "Les teves biblioteques"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Títols i imatges"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Quins proveïdors consulta Silo, en quin ordre i si s’han de llegir els fitxers desats al costat del contingut."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Biblioteca nova"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "No es poden vigilar els canvis"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Previsualitzacions i detecció de parts per ometre"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Miniatures dels capítols, previsualitzacions de la barra de progrés i detecció de parts per ometre. S’executen en segon pla amb el processador."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -196686,6 +197703,234 @@
       "value": "Afegeix el teu contingut"
     }
   ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "S’estan vigilant els canvis"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut afegir aquesta biblioteca."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Afegeix carpetes"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "S’està afegint…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Torna a comprovar"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Si els fitxers són directament en aquesta carpeta, utilitza-la tal com és. Si esperaves trobar-hi carpetes, comprova el camí MEDIA_ROOT al fitxer .env."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "No hi ha carpetes a "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo no pot llegir aquesta carpeta. Comprova que el compte amb què s’executa (PUID i PGID) hi tingui accés."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Una biblioteca pot tenir tantes carpetes com vulguis, en qualsevol unitat."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Títols i descripcions en"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "L’escaneig comença tan bon punt afegeixes una biblioteca. Si ho canvies més endavant, caldrà tornar-ho a obtenir tot."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Afegeix contingut més tard"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "No s’han pogut carregar les biblioteques."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Crea una biblioteca per a cada tipus de contingut. Silo només llegeix els fitxers i mai no els canvia, ni els mou ni els elimina."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "No s’han pogut llegir les carpetes d’aquest servidor."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "És possible que les biblioteques que afegeixis ara no tinguin pòsters ni descripcions al principi, perquè els connectors que els cerquen encara no estan instal·lats. Silo baixa aquests connectors el primer cop que s’inicia, i per això cal una connexió a internet."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Si Silo s’executa a Docker, defineix MEDIA_ROOT al fitxer .env amb la carpeta del servidor que conté el contingut i, després, torna a crear el contenidor. Si el contingut està muntat en un altre lloc, tria aquella carpeta."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "No s’ha trobat cap carpeta de contingut"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Altres idiomes"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Idioma alternatiu quan falta un títol i idiomes addicionals que es desen durant el primer escaneig."
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Aquesta carpeta se superposa amb "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". Tria’n una."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Reinicia Silo"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Els pòsters i les imatges es desen en aquest servidor. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Utilitza S3"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "Podràs afegir biblioteques després del reinici, perquè les seves imatges es desin al lloc correcte."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Reinicia Silo per utilitzar el nou emmagatzematge"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Els pòsters i les imatges es desen a l’emmagatzematge S3."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut comprovar on es desaran les imatges, així que encara no es poden afegir biblioteques."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Afegeix el contingut"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Tria un tipus de biblioteca."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "Defineix PUID i PGID al fitxer .env amb un compte que pugui llegir el contingut i, després, torna a crear el contenidor."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo no pot llegir la carpeta "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "Utilitza "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "La majoria de fitxers es reprodueixen tal com són. Quan un dispositiu no en pot reproduir un, Silo el converteix mentre el mires. Una targeta gràfica fa que això sigui molt més ràpid."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -196722,6 +197967,12 @@
       "value": "S’està detectant el maquinari…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Els usuaris poden desar pel·lícules i sèries per veure-les sense connexió. Silo en fa una còpia més petita o més compatible quan un dispositiu la necessita."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -196748,6 +197999,248 @@
       "value": "Més opcions a Administració › Configuració › Reproducció."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "No tots els dispositius poden reproduir fitxers 4K. Convertir-los mentre els mires és la feina més pesada que fa Silo."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Permet"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "No ho permetis"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Si no ho permets, un fitxer 4K només es reprodueix als dispositius compatibles, tret que també en tinguis una versió de qualitat inferior."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Tria si Silo pot convertir vídeo 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Vols que Silo converteixi vídeo 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "La targeta gràfica ho fa viable, per això es recomana permetre-ho."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Sense targeta gràfica, la majoria de servidors no poden seguir el ritme, i la reproducció es pot aturar."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo encara no pot utilitzar la targeta gràfica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "S’està comprovant si hi ha una targeta gràfica…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "La configuració de reproducció o els nodes de transcodificació decideixen com converteix Silo el vídeo. Els pots canviar a Admin després de la configuració inicial."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "La conversió de vídeo ja està configurada"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Amaga l’error"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Mostra l’error"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo la detecta, però ha fallat una conversió de prova. Fins que no se solucioni, Silo converteix el vídeo amb el processador."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "La targeta gràfica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " no ha superat la prova"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "La targeta gràfica no ha superat la prova"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Llegeix la guia completa"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Està instal·lada en aquest servidor, però el seu controlador no s’està executant. Configura el controlador "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " al servidor i, després, reinicia Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Està instal·lada en aquest servidor, però el compte amb què s’executa Silo no té permís per utilitzar-la."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo converteix el vídeo amb el processador. Funciona, tot i que el 4K pot anar just. Si aquest servidor té una targeta, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "dona-hi accés a Silo"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "No s’ha trobat cap targeta gràfica"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Està instal·lada en aquest servidor, però el contenidor de Silo no hi té accés."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo ha fet una conversió de prova i la utilitzarà per convertir vídeo."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "La targeta gràfica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " està a punt"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "La targeta gràfica està a punt"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "A docker-compose.yml, treu el # del davant d’aquestes línies. Si no hi són, afegeix-les sota el servei de Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "A la mateixa carpeta, executa:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Instal·la "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " al servidor."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo es reinicia i aquesta pàgina s’actualitza sola."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo no ha pogut comprovar si hi ha cap targeta gràfica"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -196770,6 +198263,12 @@
     {
       "type": 0,
       "value": "Encara no s’ha trobat cap mapador de tons de maquinari validat; activar-lo aquí no fa cap mal."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Configura la reproducció"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -196864,6 +198363,48 @@
       "value": "Transcodificació de vídeo"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Compte"
+    }
+  ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "IA"
+    }
+  ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Còpies"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Opcions"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Progrés de la configuració"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Contingut"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Reproducció"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -196922,6 +198463,346 @@
     {
       "type": 0,
       "value": "Subtítols"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Afegeix una biblioteca"
+    }
+  ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Fora de casa"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "A casa"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "S’ha copiat l’adreça"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Copia l’adreça"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Instal·la l’aplicació Silo, introdueix aquesta adreça i inicia la sessió amb el compte que acabes de crear."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Instal·la l’aplicació Silo, introdueix una d’aquestes adreces i inicia la sessió amb el compte que acabes de crear."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Ets al mateix servidor, així que l’adreça d’aquest navegador no funcionarà en altres dispositius. A l’aplicació, utilitza l’adreça IP del servidor a la teva xarxa amb el port "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Mira-ho al telèfon, la tauleta o la TV"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Ves a Inici"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Els títols van arribant mentre Silo obté els pòsters. Ja pots començar a mirar."
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "El contingut ja hi és. És hora de mirar alguna cosa."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Només falta alguna cosa per mirar. Afegeix una biblioteca quan el contingut estigui a punt."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo encara no ha trobat cap títol. Comprova les biblioteques a continuació."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo està escanejant el contingut. Pots començar a mirar tan bon punt apareguin títols."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Les teves biblioteques"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "S’estan cercant els títols…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Configura Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Permet que Sonarr, Radarr i altres aplicacions avisin Silo quan arribin fitxers nous"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Confirma la clau de les còpies de seguretat"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Permet les baixades"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Desa pel·lícules i sèries per mirar-les sense connexió"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Utilitza la targeta gràfica"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo no n’ha trobat cap, així que converteix el vídeo amb el processador"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Fins que no estigui configurada, Silo converteix el vídeo amb el processador"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Porta l’historial de visualització"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Des de Plex, Jellyfin o Emby"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Convida gent"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Dona a cadascú el seu propi compte"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Configura les notificacions"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "Correu electrònic, Discord, webhooks i notificacions del navegador"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Mira-ho fora de casa"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Defineix l’adreça que es fa servir fora de la teva xarxa"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Cerca els subtítols que falten"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "Connecta OpenSubtitles, SubDL o SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Quan estiguis a punt"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Escanejada"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Encara no s’ha escanejat"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Escaneja ara"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "S’està escanejant: "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "Esperant l’escaneig"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "S’està escanejant…"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Comença a mirar"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo prova el bucket, desa aquesta configuració i es reinicia sol; després continua la configuració inicial. Tria S3 ara si el vols fer servir; canviar-ho més endavant implica copiar els fitxers."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Mantén desactivat l’accés públic. Per defecte, Silo hi desa els fitxers privats i proporciona enllaços que caduquen."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Els telèfons, les TV i els navegadors baixen els pòsters directament des d’aquesta adreça. No utilitzis una adreça a la qual només pugui accedir aquest servidor."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Opcional. Silo hi crea una carpeta per a les imatges i una altra per als fitxers privats, o a l’arrel del bucket si ho deixes en blanc."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Introdueix la clau d’accés i la clau secreta."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Més opcions"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bucket per als fitxers privats"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Per a les fotos de perfil i els informes de problemes; és necessari si qualsevol persona pot llegir el bucket principal. Deixa-ho en blanc per desar-los en una carpeta pròpia al mateix bucket."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Ha fallat la prova del bucket de fitxers privats: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Prova i utilitza S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Desa les imatges a S3"
     }
   ],
   "web.setup.server.footnote": [
@@ -197542,6 +199423,176 @@
     {
       "type": 0,
       "value": "Deixa-ho en blanc per conservar el nom d’usuari desat."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "S’està comprovant si Silo pot vigilar aquestes carpetes…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo actualitza aquesta biblioteca en pocs segons quan s’afegeixen, es reanomenen o s’eliminen fitxers."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo no pot vigilar la carpeta "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "L’escaneig nocturn continuarà trobant els fitxers nous. Per detectar-los abans, configura Autoscan després de la configuració inicial perquè Sonarr, Radarr i altres aplicacions avisin Silo quan arribin fitxers."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Aquest servidor ha arribat al límit de carpetes vigilades, així que Silo no pot vigilar la carpeta "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "La carpeta "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " és en una unitat de xarxa ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), que no informa Silo dels canvis, així que Silo no la pot vigilar."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Ha passat un minut i Silo no ha detectat cap canvi a la carpeta "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Només l’escaneig nocturn, Autoscan o «Escaneja ara» trobaran fitxers nous."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Aquest servidor permet que Silo vigili aquestes carpetes. Fes una prova per assegurar-te que els canvis arriben."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Vigilància de canvis"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Prova la vigilància"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Torna a fer la prova"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Compta qualsevol canvi fet directament en aquella carpeta. Silo esperarà un minut i ho indicarà aquí tan bon punt en detecti un."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo no ha pogut fer la prova."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Crea una carpeta nova a "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "La carpeta "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " és en una unitat agrupada o compartida ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). És possible que els canvis fets fora d’aquest punt de muntatge no arribin a Silo, així que fes una prova per assegurar-te’n."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo ha detectat el canvi a la carpeta "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", així que la vigilància funciona. Si has creat una carpeta de prova, ja la pots eliminar."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
@@ -201333,6 +203384,256 @@
       "value": "A continuació"
     }
   ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "Tria quins gèneres vols convertir en canals. Els canals existents apareixen sense marcar."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "Pots crear fins a "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": " canals alhora."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "Aquest canal s’ha modificat en un altre lloc. Les teves modificacions encara són aquí. Si tornes a carregar, es descartaran."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "Aquest canal s’ha modificat en un altre lloc. Revisa la versió actualitzada abans d’eliminar-lo."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "Això treu el canal de la teva guia i dels preferits. Les teves pel·lícules, sèries i col·leccions es mantenen tal com són."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Vols eliminar el canal "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "Edita el canal"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "No hi ha cap canal a la teva guia"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "Consulta Gestiona els canals per veure quins canals del servidor i quines col·leccions estan amagats."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "No hi ha cap canal personal en antena"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "Crea un canal o revisa les programacions a Gestiona els canals."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "Permet canals personals"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "Els perfils amb accés a tots els canals poden crear canals privats a partir de les pel·lícules i sèries que poden veure. Els perfils infantils no en poden crear. Si ho desactives, els canals personals deixen d’estar disponibles, però no s’eliminen."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "Les hores d’inici són aproximades fins que el canal entra en antena."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut crear la programació. Edita aquest canal per tornar-ho a provar."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Torna’l a mostrar a Gestiona els canals."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "Amaga el canal"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "No s’han pogut carregar els teus canals."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "Crea un canal"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "Gestiona els canals"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "Els canvis a la teva guia s’apliquen a aquest perfil en tots els dispositius."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "Els meus canals"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "Mostra més resultats"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "No hi ha cap títol reproduïble. Edita aquest canal per triar què s’hi reprodueix."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "Canal nou"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "No has amagat cap canal."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "No hi ha cap canal del servidor per mostrar."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "No s’han pogut carregar les opcions. Torna-ho a provar."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "S’està creant la programació…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "No s’han pogut actualitzar els teus canals."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "S’ha desat el canal. Revisa’n la programació a Gestiona els canals."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "Només aquest perfil pot veure el canal. Continua emetent mentre no hi ets."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "Cerca canals del servidor"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "Canals del servidor"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "Algunes aplicacions poden mostrar una guia buida. Torna a activar aquí els canals del servidor per tornar-los a veure."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "Si ho desactives, s’amaguen tots els canals del servidor, inclosos els preferits i els nous. Les teves opcions individuals es desen."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "Mostra els canals del servidor"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "Si el canal encara no apareix, revisa les col·leccions amagades."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Origen no disponible"
+    }
+  ],
   "web.tv.picker.all": [
     {
       "type": 0,
@@ -201489,6 +203790,12 @@
     {
       "type": 0,
       "value": "El canal continua amb el programa següent."
+    }
+  ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Aquest programa només està disponible en 4K i s’ha de transcodificar per a aquest dispositiu, però la transcodificació 4K està desactivada en aquest servidor."
     }
   ],
   "web.tv.player.startFailed.retrying": [
@@ -205535,6 +207842,1705 @@
     {
       "type": 0,
       "value": "qui organitza"
+    }
+  ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "Qui més surt a la teva pantalla"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Surt en "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " títol que has vist"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Surt en "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de títols que has vist"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Surt en "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " títols que has vist"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Dies de visualització"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut crear la imatge del resum."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Inclou només l’any i els recomptes del resum, sense noms de perfils, títols ni dates de visualització."
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dia consecutiu"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de dies consecutius"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dies consecutius"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.coverage": [
+    {
+      "type": 0,
+      "value": "Els totals només compten les transmissions visibles i registrades de pel·lícules i episodis; s’exclouen les importacions i la visualització sense connexió."
+    }
+  ],
+  "web.wrapped.days": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dia de visualització"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de dies de visualització"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dies de visualització"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.decade": [
+    {
+      "type": 0,
+      "value": "Anys "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.wrapped.empty": [
+    {
+      "type": 0,
+      "value": "No hi ha visualitzacions registrades aquest any."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "Més episodis diferents d’una sola sèrie en un dia"
+    }
+  ],
+  "web.wrapped.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodi"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " d’episodis"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodis"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.error": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut carregar Silo Wrapped."
+    }
+  ],
+  "web.wrapped.estimated": [
+    {
+      "type": 0,
+      "value": "Part del temps de visualització més antic és estimat."
+    }
+  ],
+  "web.wrapped.finale": [
+    {
+      "type": 0,
+      "value": "Resum de l’any"
+    }
+  ],
+  "web.wrapped.first": [
+    {
+      "type": 0,
+      "value": "Primera transmissió registrada a Silo"
+    }
+  ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "Primer títol de l’any"
+    }
+  ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Els teus hàbits d’aquest any"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Vist el dia d’emissió"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Has vist "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodi de la sèrie "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " el mateix dia que es va emetre."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Has vist "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " d’episodis de la sèrie "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " el mateix dia que es van emetre."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Has vist "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodis de la sèrie "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " el mateix dia que es van emetre."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Un episodi de cadascuna"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Aquest any has vist un sol episodi en "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de les "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " sèries que has mirat."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Aquest any has vist un sol episodi en "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de les "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " sèries que has mirat."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Aquest any has vist un sol episodi en "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de les "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " sèries que has mirat."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Temporada sencera d’una tirada"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Has acabat la temporada "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " de la sèrie "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodi) en "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Has acabat la temporada "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " de la sèrie "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " d’episodis) en "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Has acabat la temporada "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " de la sèrie "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodis) en "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Dia de més visionat"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "El teu dia fort va ser el "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": ", amb "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " en tot l’any."
+    }
+  ],
+  "web.wrapped.imported": [
+    {
+      "type": 0,
+      "value": "Primer historial registrat importat: "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Torna a viure les històries que han omplert el teu any i descobreix què diuen de tu."
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Potser més tard"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Ja ha arribat el teu Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Mira el meu Wrapped"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "Últim títol de l’any"
+    }
+  ],
+  "web.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Pel·lícules i episodis diferents reproduïts"
+    }
+  ],
+  "web.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Cada element compta una sola vegada si s’ha completat o s’ha reproduït durant almenys 30 segons aquest any."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " en total"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 0,
+      "value": "Temps dedicat a aquest títol: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "El més vist de cada mes"
+    }
+  ],
+  "web.wrapped.movies": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " pel·lícula"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de pel·lícules"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " pel·lícules"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.next": [
+    {
+      "type": 0,
+      "value": "Escena següent"
+    }
+  ],
+  "web.wrapped.origins": [
+    {
+      "type": 0,
+      "value": "On va començar tot"
+    }
+  ],
+  "web.wrapped.peakDay": [
+    {
+      "type": 0,
+      "value": "El dia amb més activitat va ser "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ", amb "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " de visualització."
+    }
+  ],
+  "web.wrapped.peakMonth": [
+    {
+      "type": 0,
+      "value": "El mes amb més activitat va ser "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ", amb "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " de visualització."
+    }
+  ],
+  "web.wrapped.previous": [
+    {
+      "type": 0,
+      "value": "Escena anterior"
+    }
+  ],
+  "web.wrapped.replay": [
+    {
+      "type": 0,
+      "value": "Torna a reproduir"
+    }
+  ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "Pel·lícula que més has tornat a veure"
+    }
+  ],
+  "web.wrapped.rhythm": [
+    {
+      "type": 0,
+      "value": "El teu any, mes a mes"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Desa el PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Comparteix la imatge"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut compartir la imatge del resum. Utilitza Desa el PNG per baixar-la."
+    }
+  ],
+  "web.wrapped.step": [
+    {
+      "type": 0,
+      "value": "Escena "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " sobre "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "Ratxa de visualització més llarga"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "El més vist durant aquells dies: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Només un episodi més"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Has vist "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodi de la sèrie "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " en un sol dia."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Has vist "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " d’episodis de la sèrie "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " en un sol dia."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Has vist "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodis de la sèrie "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " en un sol dia."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Ningú et creu quan dius que només en veuràs un episodi."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "El meu estil de visionat: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Inclou només l’any, els recomptes resum, un gràfic mensual i el teu estil de visionat. No inclou noms de perfils, títols ni dates de visionat."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Pel·lícules abans que res"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Aquest any has vist "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " pel·lícula."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Aquest any has vist "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de pel·lícules."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Aquest any has vist "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " pel·lícules."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Quan una sèrie et demana diverses temporades, tu tries amablement una pel·lícula."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Una mica de tot"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Has vist "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " pel·lícula o episodi, i cap patró no ha guanyat."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Has vist "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de pel·lícules i episodis diferents, i cap patró no ha guanyat."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Has vist "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " pel·lícules i episodis diferents, i cap patró no ha guanyat."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Ningú que miri el teu historial pot endevinar què reproduiràs després."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "El teu estil de visionat"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Una sèrie tot l’any"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Aquest any has passat "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " veient la sèrie "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Segur que taral·leges la sintonia sense ni adonar-te’n."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Les novetats poden esperar"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Has passat més temps amb títols de la dècada "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": " que de cap altra dècada."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Deixes que els altres provin les novetats mentre tu vas directament als clàssics."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Qui prem play primer"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Has vist "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodi el mateix dia que es va emetre."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Has vist "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " d’episodis el mateix dia que es van emetre."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Has vist "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodis el mateix dia que es van emetre."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Ningú té ocasió de fer-te espòiler d’un episodi nou."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "La preferida en bucle"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Has vist la pel·lícula "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " de principi a fi "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " vegada."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Has vist la pel·lícula "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " de principi a fi "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de vegades."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Has vist la pel·lícula "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " de principi a fi "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " vegades."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Tens tota una biblioteca de pel·lícules que no has vist mai, i tot i així has triat aquesta."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Puntual com un rellotge"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "La teva ratxa més llarga: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dia."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "La teva ratxa més llarga: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de dies seguits."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "La teva ratxa més llarga: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dies seguits."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Prems play cada dia amb més puntualitat que la majoria de trens."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Tastant totes les sèries"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Aquest any has vist un episodi en "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de les "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " sèries que has mirat."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Aquest any has vist un episodi en "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de les "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " sèries que has mirat."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Aquest any has vist un episodi en "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de les "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " sèries que has mirat."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Dones una oportunitat a moltes sèries abans de decidir quines es mereixen una segona visita."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Temporada sencera d’una tirada"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Has acabat una temporada sencera de la sèrie "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodi) en "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Has acabat una temporada sencera de la sèrie "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " d’episodis) en "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Has acabat una temporada sencera de la sèrie "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodis) en "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Quan tens tota una temporada disponible, no veus cap motiu per allargar-la durant mesos."
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "Els teus gustos per temps de visualització"
+    }
+  ],
+  "web.wrapped.time": [
+    {
+      "type": 0,
+      "value": "Temps que has passat mirant"
+    }
+  ],
+  "web.wrapped.title": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Pel·lícules amb més temps de visualització"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Sèries amb més temps de visualització"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "La teva hora d’inici més habitual: "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " visualització diferent"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de visualitzacions diferents"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " visualitzacions diferents"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.year": [
+    {
+      "type": 0,
+      "value": "Any de Silo Wrapped"
     }
   ]
 }

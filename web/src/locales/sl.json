@@ -3007,6 +3007,18 @@
       "value": "Svetlost je shranjena samo v tej napravi. Druge naprave uporabljajo nastavitve profila."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Izberite prednostni jezik podnapisov. Brez njega so lahko prikazani samo prisilni podnapisi."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Izberite jezik podnapisov"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3551,6 +3563,24 @@
     {
       "type": 0,
       "value": "Svetlost podnapisov"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Uporablja se, kadar naslov nima podnapisov v vašem prednostnem jeziku."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Nadomestni jezik podnapisov"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Brez"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -32335,7 +32365,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Ko nekdo začne predvajati epizodo, začasno ustavi epizodo ali film ali odpre „Povzetek do zdaj“, Silo pošlje besedilo podnapisov iz tega naslova in prejšnjih epizod, ki jih povzema, skupaj z opisi teh epizod ponudniku besedilne UI, nastavljenemu v razdelku Storitve UI (trenutno: "
+      "value": "Omogoča povzetke in odgovore z UI za to knjižnico. Ko gledalci gledajo vsebino ali uporabljajo Understory, Silo ponudniku "
     },
     {
       "type": 1,
@@ -32343,39 +32373,19 @@
     },
     {
       "type": 0,
-      "value": "). Povzetki se napišejo, prevedejo v jezik aplikacije gledalca in shranijo na tem strežniku. Ko gledalec zastavi vprašanje v zavihku Vprašaj, Silo istemu ponudniku pošlje vprašanje in besedilo podnapisov do trenutnega mesta predvajanja v tem naslovu in njegovih prejšnjih epizodah. Silo ne shrani ne vprašanja ne odgovora. „Pravkar rečeno“ deluje tudi brez tega."
+      "value": " pošlje besedilo podnapisov, opise epizod in vprašanja gledalcev."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Ko nekdo začne predvajati epizodo, začasno ustavi epizodo ali film ali odpre „Povzetek do zdaj“, Silo pošlje besedilo podnapisov iz tega naslova in prejšnjih epizod, ki jih povzema, skupaj z opisi teh epizod ponudniku besedilne UI, nastavljenemu v razdelku Storitve UI. Povzetki se napišejo, prevedejo v jezik aplikacije gledalca in shranijo na tem strežniku. Ko gledalec zastavi vprašanje v zavihku Vprašaj, Silo istemu ponudniku pošlje vprašanje in besedilo podnapisov do trenutnega mesta predvajanja v tem naslovu in njegovih prejšnjih epizodah. Silo ne shrani ne vprašanja ne odgovora. „Pravkar rečeno“ deluje tudi brez tega."
+      "value": "Omogoča povzetke in odgovore z UI za to knjižnico. Ko gledalci gledajo vsebino ali uporabljajo Understory, Silo ponudniku besedilne UI, nastavljenemu v razdelku Storitve UI, pošlje besedilo podnapisov, opise epizod in vprašanja gledalcev."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Obdelava dialogov"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Ko nekdo začne epizodo, začasno ustavi epizodo ali film ali odpre „Povzetek dogajanja“, Silo pošlje besedilo podnapisov tega naslova in prejšnjih epizod, ki jih povzema, skupaj z opisi teh epizod, ponudniku besedilne UI, nastavljenemu v razdelku Storitve UI (trenutno "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Ta napiše povzetke, jih prevede v jezik aplikacije gledalca, Silo pa jih shrani na tem strežniku. „Pravkar izrečeno“ deluje tudi brez tega."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Ko nekdo začne epizodo, začasno ustavi epizodo ali film ali odpre „Povzetek dogajanja“, Silo pošlje besedilo podnapisov tega naslova in prejšnjih epizod, ki jih povzema, skupaj z opisi teh epizod, ponudniku besedilne UI, nastavljenemu v razdelku Storitve UI. Ta napiše povzetke, jih prevede v jezik aplikacije gledalca, Silo pa jih shrani na tem strežniku. „Pravkar izrečeno“ deluje tudi brez tega."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -36766,6 +36776,24 @@
     {
       "type": 0,
       "value": "Prikaži vse"
+    }
+  ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Dokončaj nastavitev"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Dokler nastavitev ni dokončana, Silo na spletu ne išče časov za preskok uvoda in odjavne špice."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "Nastavitev ni dokončana"
     }
   ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
@@ -59493,7 +59521,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Iščite in odprite skrbniške razdelke."
+      "value": "Vnesite ime ali vprašanje, da odprete nastavitev ali stran."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -59553,25 +59581,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Ni ustreznih skrbniških razdelkov"
+      "value": "Ni ustreznih nastavitev ali strani"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Vaše nastavitve"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Skrbniški razdelki"
+      "value": "Nastavitve in skrbniške strani"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Iskanje skrbniških razdelkov"
+      "value": "Iskanje nastavitev in skrbniških strani"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Iskanje skrbniških razdelkov …"
+      "value": "Iščite po nastavitvah ali vnesite vprašanje …"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -59631,7 +59665,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Iskanje skrbniških razdelkov"
+      "value": "Iskanje nastavitev in skrbniških strani"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -61427,13 +61461,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion: Vprašaj"
+      "value": "Understory: Vprašaj"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Povzetki Watch Companion"
+      "value": "Understory: povzetki"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -65888,6 +65922,400 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.audience": [
+    {
+      "type": 0,
+      "value": "Profili z največ predvajanji in njihov čas ogledovanja"
+    }
+  ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "Najbolj zaseden dan v tednu in ura po času ogledovanja"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 0,
+      "value": "Čas ogledovanja v sejah, ki so se začele v tem časovnem oknu: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Predvajanja epizod"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Predvajanja filmov"
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " predvajanje epizode"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " predvajanji epizod"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " predvajanja epizod"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " predvajanj epizod"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Ponovno si oglejte letno dejavnost ogledovanja vseh profilov na tem strežniku."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped za leto "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " je na voljo"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Oglej si Server Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Predvajanja filmov in epizod"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Vključuje ponovna predvajanja; nadaljevanja so združena v eno predvajanje."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " predvajanje filma"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " predvajanji filmov"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " predvajanja filmov"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " predvajanj filmov"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "Največ hkratnih pretokov"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dan UTC z vzorci strežnika. Vzorčenje lahko zgreši kratke vrhove."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dneva UTC z vzorci strežnika. Vzorčenje lahko zgreši kratke vrhove."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dnevi UTC z vzorci strežnika. Vzorčenje lahko zgreši kratke vrhove."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dni UTC z vzorci strežnika. Vzorčenje lahko zgreši kratke vrhove."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hkratni pretok"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hkratna pretoka"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hkratni pretoki"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hkratnih pretokov"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.people": [
+    {
+      "type": 0,
+      "value": "Prikaži vse profile v razdelku Insights"
+    }
+  ],
+  "web.admin.insights.wrapped.profiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aktiven profil"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aktivna profila"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aktivni profili"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aktivnih profilov"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.serverCoverage": [
+    {
+      "type": 0,
+      "value": "Skupni podatki strežnika štejejo vse zabeležene seje, vključno z elementi, ki jih ni več v osebni zgodovini."
+    }
+  ],
+  "web.admin.insights.wrapped.serverRhythm": [
+    {
+      "type": 0,
+      "value": "Čas ogledovanja po mesecih"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTime": [
+    {
+      "type": 0,
+      "value": "Čas ogledovanja vseh profilov"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTitle": [
+    {
+      "type": 0,
+      "value": "Wrapped strežnika"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Najbolj gledani filmi iz kataloga po času ogledovanja"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Najbolj gledane serije iz kataloga po času ogledovanja"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -84957,6 +85385,44 @@
       "value": "V uporabi pri: Besedilni model. Podpira samo klepet, ne pa govora ali vdelav."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Uporablja se za povzetke in odgovore. Privzeto se uporablja besedilni model."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Besedilni model ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Preizkusi model"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Preizkušanje modela …"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Model za Understory"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -85045,6 +85511,12 @@
       "value": "Na zahtevo prevede obstoječe podnapise v drug jezik."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -85073,6 +85545,12 @@
     {
       "type": 0,
       "value": "Izklopljeno"
+    }
+  ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Prikazuje povzetke zgodbe, zadnje izrečene vrstice in odgovore na vprašanja. UI uporablja samo v knjižnicah, v katerih je vklopljena tudi funkcija Understory."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -94017,6 +94495,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Najdena je grafična kartica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", vendar je Silo ne more uporabljati."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -99959,6 +100451,18 @@
     {
       "type": 0,
       "value": "Nekdo drug je to spremenil. Preverite nastavitve in poskusite znova."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Uvozi obstoječe nastavitve"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Kopira omogočene strežnike aplikacije Silo za ta vtičnik, vključno z njihovimi ključi API, in združljiva pravila usmerjanja, ki so v uporabi, izvirnikov pa ne spremeni."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -107881,13 +108385,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Išči po skrbniških razdelkih"
+      "value": "Išči po nastavitvah in skrbniških straneh"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Išči po skrbniških razdelkih ("
+      "value": "Išči po nastavitvah in skrbniških straneh ("
     },
     {
       "type": 1,
@@ -109872,6 +110376,12 @@
       "value": "Čiščenje slik odstranjenih medijev"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Čiščenje zagonov pregledov"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -109899,7 +110409,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Odstrani pretečene dnevnike dejavnosti in pravilnikov, zgodovino opravil, dogodke Autoscan, seje prijave, zahteve za prijavo naprav, postopke prijave OAuth, dogodke indeksa iskanja in obvestila ter pripravi prihodnje particije dnevnikov"
+      "value": "Odstrani pretečene dnevnike dejavnosti in pravilnikov, zgodovino opravil, dogodke Autoscan, zagone pregledov, seje prijave, zahteve za prijavo naprav, postopke prijave OAuth, dogodke indeksa iskanja in obvestila ter pripravi prihodnje particije dnevnikov"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -110043,7 +110553,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Preveri odobrene in aktivne zahteve za medije glede na Radarr, Sonarr in katalog Silo"
+      "value": "Preveri odobrene in aktivne zahteve za medije glede na vtičnike za zahteve in katalog Silo"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -110115,7 +110625,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Osveži napredek prenosa zahtev za medije, ki jih prenaša Radarr, Sonarr ali drug vtičnik za zahteve"
+      "value": "Osveži napredek prenosa zahtev za medije, ki jih prenaša vtičnik za zahteve"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -114645,7 +115155,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Kar se predvaja zdaj, se po spremembi še vedno predvaja do konca."
+      "value": "Oddaja, ki se predvaja zdaj, se predvaja do konca, razen če jo ob shranjevanju zamenjate."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -115156,6 +115666,126 @@
       "value": "Nov kanal"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Pusti, da se konča"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Tega kanala trenutno nihče ne gleda."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "Oddaja „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ se predvaja do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Pustite, da se konča, preden se začne nov urnik, ali jo zamenjajte zdaj."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Zamenjaj zdaj"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Želite zamenjati oddajo, ki se predvaja zdaj?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Če jo zamenjate zdaj, se bo predvajanje ustavilo za "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " trenutnega gledalca. Gledalec lahko kanal znova odpre."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Če jo zamenjate zdaj, se bo predvajanje ustavilo za "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " trenutna gledalca. Gledalca lahko kanal znova odpreta."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Če jo zamenjate zdaj, se bo predvajanje ustavilo za vse "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " trenutne gledalce. Gledalci lahko kanal znova odprejo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Če jo zamenjate zdaj, se bo predvajanje ustavilo za vseh "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " trenutnih gledalcev. Gledalci lahko kanal znova odprejo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -115282,6 +115912,12 @@
       "value": "Izberite vire, jih filtrirajte s pravili in izberite vrstni red predvajanja. Predogled se sproti posodablja."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Knjižnice, iz katerih ta kanal predvaja, so bile izbrisane. Izberite, iz katerih knjižnic naj predvaja zdaj."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -115292,6 +115928,12 @@
     {
       "type": 0,
       "value": "Pravila"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Ena od knjižnic, iz katerih je ta kanal predvajal, je bila izbrisana. Kanal še naprej predvaja iz preostalih."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -116192,6 +116834,12 @@
       "value": "Vnesite veljavno najkrajše trajanje v programskem vodniku."
     }
   ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Shranjevanje še ni mogoče: izberite knjižnico."
+    }
+  ],
   "web.admin.tv.builder.save.needsName": [
     {
       "type": 0,
@@ -116540,6 +117188,48 @@
     {
       "type": 0,
       "value": "Razlikuje se glede na gledalca ali vsebuje posamezne epizode"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Poljubna različica"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Načrtuje vse ustrezne filme in epizode, tudi tiste, ki so na voljo samo v 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Ima 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Načrtuje samo filme in epizode z različico 4K. Gledalci lahko še vedno dobijo različico z nižjo ločljivostjo, če obstaja."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Brez izključno 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Izpusti filme in epizode, ki obstajajo samo v 4K. Gledalci lahko še vedno gledajo v 4K, če obstaja različica 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Razpoložljive različice"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -121709,6 +122399,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Medpomnilnik ob začetku"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Čas zagona"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -130440,6 +131142,12 @@
     {
       "type": 0,
       "value": "Ustavil bi se prvi"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Oddaja, ki se predvaja zdaj, ni bila zamenjana. Predvaja se do konca."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -188909,6 +189617,30 @@
       "value": "Prekodiranje"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Medpomnilnik na disku"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " vnaprej"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -192545,6 +193277,70 @@
     {
       "type": 0,
       "value": ": "
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostopna knjižnica"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostopni knjižnici"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostopne knjižnice"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostopnih knjižnic"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Izbrisano ali skrito"
     }
   ],
   "web.profiles.noLibraries": [
@@ -198179,6 +198975,18 @@
       "value": "Brskanje po naslovih, ki jih je mogoče zahtevati, ter ustvarjanje, spremljanje in preklic zahtev za medije."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "Ogled osebnih TV-kanalov profila, pravil za urnik in razpoložljivih možnosti kanalov."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "Predogled, ustvarjanje, urejanje in brisanje osebnih TV-kanalov profila. Zahteva tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -201902,7 +202710,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Poskusite z imenom kategorije, funkcije ali nastavitve."
+      "value": "Poskusite z imenom nastavitve ali opišite, kaj želite spremeniti."
     }
   ],
   "web.settings.interface.addLink": [
@@ -202475,6 +203283,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Nadomestni podnapisi: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -205607,6 +206425,24 @@
     {
       "type": 0,
       "value": "Shranjeno samo v tem brskalniku. Drugi brskalniki in aplikacije ohranijo svojo izbiro."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Hrani medpomnilnik videa na disku, da je previjanje znotraj njega hitrejše in se predvajanje nadaljuje, če se vaša povezava upočasni ali prekine. Počisti se, ko se predvajanje konča, nekatere datoteke pa uporabijo manjši medpomnilnik ali ga sploh ne uporabijo. Velja od naslednjega videoposnetka, ki ga začnete."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Medpomnilnik na disku"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Izklopljeno"
     }
   ],
   "web.settings.playback.browser.title": [
@@ -211289,6 +212125,244 @@
       "value": "Ustvarite skrbniški račun"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Na strani naslova doda gumb Prevedi, kadar opis ni v jeziku gledalca."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Dokončaj brez čakanja"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Povežite OpenAI, Gemini ali ponudnika, ki ga poganjate sami, na primer Ollama, nato izberite, za kaj naj ga Silo uporablja. Ta korak ni obvezen; nastavite ali spremenite ga lahko tudi pozneje v razdelku Admin."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Izberite model."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Modeli za uporabo"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Noben ponudnik ni povezan. Nastavitev lahko dokončate tudi brez njega."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Ponudnik UI"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Predlaga naslove glede na to, kaj gleda posamezna oseba; predlogi se pripravijo čez noč. Ponudnik prejme ime, žanre, igralsko zasedbo in opis vsakega naslova, ne pa tega, kdo je kaj gledal."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Odstrani ponudnika "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Ko se nastavitev konča, se Silo za nekaj sekund znova zažene. Pregled, ki morda poteka, se nato nadaljuje."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo se znova zaganja, da uveljavi vaše nastavitve. Nastavitev se konča, ko spet deluje."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Uveljavljanje vaših nastavitev"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Funkcije UI"
+    }
+  ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Izvaja se ob 04:00 po časovnem pasu strežnika, hrani 7 kopij in pred nadgradnjami ustvari varnostno kopijo."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo varnostno kopira zbirko podatkov ter naložene slike, avatarje in podnapise, ne pa vaših datotek z vsebino. Urnik lahko pozneje spremenite v razdelku Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče naložiti nastavitev varnostnih kopij strežnika."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Uporablja se vedro "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Poskrbite za varnostne kopije strežnika"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Za povezave v povabilih, e-poštnih sporočilih in obvestilih; za uporabo samo doma pustite prazno. S tem strežnik Silo ne postane dostopen iz interneta; za to poskrbi vaša domena ali obratni posredniški strežnik."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Vnesite celoten naslov, na primer https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Spletni naslov zunaj doma"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Uporabi naslov "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Dokončaj nastavitev"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Aplikacije za Jellyfin, kot sta Infuse in Swiftfin, se lahko prijavijo in predvajajo vsebino s strežnika Silo. Privzeto vklopljeno; lastne aplikacije Silo tega ne potrebujejo."
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Vse to lahko pozneje spremenite v razdelku Admin."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče naložiti nastavitev strežnika."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Vnesite celoten naslov brez poti, na primer http://192.168.1.20:8080."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo poišče, kdaj se uvodi, povzetki in odjavne špice začnejo in končajo. Spletnim storitvam, kot je TheIntroDB, pošilja ID-je filmov in serij, ne imen datotek."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Preskakovanje uvodov in odjavnih špic"
+    }
+  ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Dovoli"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Ne dovoli"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Uporablja storitev Silo Push Relay"
+    }
+  ],
+  "web.setup.choices.pushRequired": [
+    {
+      "type": 0,
+      "value": "Izberite, ali želite dovoliti obvestila na telefonu in tabličnem računalniku."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Potisna obvestila"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Naloži najnovejše nastavitve"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče shraniti vaših izbir."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Nekaj izbir"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -211719,10 +212793,40 @@
       "value": "Vaše knjižnice"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Naslovi in slike"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Katere ponudnike Silo vpraša, v kakšnem vrstnem redu in ali naj bere datoteke, shranjene poleg vaše vsebine."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Nova knjižnica"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Spremljanje sprememb ni mogoče"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Predogledi in zaznavanje delov za preskok"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Sličice poglavij, predogledi pri previjanju in zaznavanje delov za preskok. Ta opravila se izvajajo v ozadju s procesorjem."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -211815,6 +212919,238 @@
       "value": "Dodajte svojo predstavnost"
     }
   ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Spremembe se spremljajo"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče dodati te knjižnice."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Dodaj mape"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Dodajanje …"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Preveri znova"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Če so vaše datoteke neposredno v tej mapi, jo uporabite takšno, kot je. Če ste tu pričakovali mape, preverite pot MEDIA_ROOT v datoteki .env."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "V mapi "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ni map"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo ne more brati te mape. Preverite, ali ima račun, pod katerim se izvaja (PUID in PGID), dostop do nje."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Knjižnica ima lahko poljubno število map na katerem koli disku."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Jezik naslovov in opisov"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "Pregledovanje se začne takoj, ko dodate knjižnico. Če to pozneje spremenite, bo treba vse znova pridobiti."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Dodaj vsebino pozneje"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče naložiti vaših knjižnic."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Ustvarite knjižnico za vsako vrsto vsebine. Silo vaše datoteke samo bere in jih nikoli ne spreminja, premika ali briše."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče prebrati map na tem strežniku."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "Knjižnice, ki jih dodate zdaj, sprva morda ne bodo imele plakatov ali opisov, ker vtičniki, ki jih poiščejo, še niso nameščeni. Silo te vtičnike prenese ob prvem zagonu, za kar je potrebna internetna povezava."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Če Silo teče v Dockerju, v datoteki .env nastavite MEDIA_ROOT na mapo na strežniku, v kateri je vaša vsebina, nato znova ustvarite vsebnik. Če je vaša vsebina priklopljena drugje, izberite to mapo."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Ni mape z vsebino"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Drugi jeziki"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Nadomestni jezik, kadar naslov manjka, in dodatni jeziki, ki se shranijo med prvim pregledom."
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Ta mapa se prekriva z mapo "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". Izberite eno od njiju."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Znova zaženi Silo"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Plakati in slike se shranjujejo na ta strežnik. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Uporabi S3"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "Knjižnice lahko dodate po ponovnem zagonu, da bodo njihove slike shranjene na pravem mestu."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Znova zaženite Silo, da začnete uporabljati novo shrambo"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Plakati in slike se shranjujejo v vašo shrambo S3."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče preveriti, kam bodo shranjene slike, zato knjižnic še ni mogoče dodati."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Dodajte svojo vsebino"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Izberite vrsto knjižnice."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "V datoteki .env nastavite PUID in PGID na račun, ki lahko bere vašo vsebino, nato znova ustvarite vsebnik."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo ne more brati mape "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "Uporabi mapo "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Večina datotek se predvaja takšnih, kot so. Ko naprava datoteke ne more predvajati, jo Silo pretvori med ogledom. Grafična kartica to močno pospeši."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -211851,6 +213187,12 @@
       "value": "Zaznavanje strojne opreme …"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Uporabniki lahko filme in serije shranijo za ogled brez povezave. Silo ustvari manjšo ali bolj združljivo kopijo, ko jo naprava potrebuje."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -211877,6 +213219,248 @@
       "value": "Več v razdelku Skrbništvo › Nastavitve › Predvajanje."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Vse naprave ne morejo predvajati datotek 4K. Njihovo pretvarjanje med ogledom je najzahtevnejše delo, ki ga opravlja Silo."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Dovoli"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Ne dovoli"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Če tega ne dovolite, se datoteka 4K predvaja samo v napravah, ki podpirajo 4K, razen če imate tudi različico nižje kakovosti."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Izberite, ali lahko Silo pretvarja video 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Naj Silo pretvarja video 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Z vašo grafično kartico je to izvedljivo, zato priporočamo, da to dovolite."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Brez grafične kartice večina strežnikov ne zmore slediti, zato se lahko predvajanje ustavlja."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo še ne more uporabljati vaše grafične kartice "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Preverjanje grafične kartice …"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "O tem, kako Silo pretvarja video, odločajo vaše nastavitve predvajanja ali vozlišča za prekodiranje. Po nastavitvi jih lahko spremenite v razdelku Admin."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Pretvarjanje videa je že nastavljeno"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Skrij napako"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Prikaži napako"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo kartico zazna, vendar preizkusna pretvorba ni uspela. Dokler tega ne odpravite, Silo pretvarja video s procesorjem."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Vaša grafična kartica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ni prestala preizkusa"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Vaša grafična kartica ni prestala preizkusa"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Preberite celoten vodnik"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Kartica je v tem strežniku, vendar njen gonilnik ne deluje. Na strežniku namestite gonilnik "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", nato znova zaženite Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Kartica je v tem strežniku, vendar račun, pod katerim se izvaja Silo, nima dovoljenja za njeno uporabo."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo pretvarja video s procesorjem. To deluje, čeprav je 4K lahko prezahteven. Če ima ta strežnik kartico, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "omogočite aplikaciji Silo dostop do nje"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Grafična kartica ni bila najdena"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Kartica je v tem strežniku, vendar vsebnik Silo nima dostopa do nje."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo je opravil preizkusno pretvorbo in bo kartico uporabljal pri pretvarjanju videa."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Vaša grafična kartica "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " je pripravljena"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Vaša grafična kartica je pripravljena"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "V datoteki docker-compose.yml odstranite # pred temi vrsticami. Če jih ni, jih dodajte pod storitev Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "V isti mapi zaženite:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Na strežnik namestite "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo se znova zažene, ta stran pa se samodejno posodobi."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo ni mogel preveriti, ali je na voljo grafična kartica"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -211899,6 +213483,12 @@
     {
       "type": 0,
       "value": "Preverjen strojni preslikovalnik tonov še ni bil najden; če to možnost vklopite tukaj, ne bo škode."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Nastavitev predvajanja"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -211993,6 +213583,48 @@
       "value": "Prekodiranje videa"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Račun"
+    }
+  ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "UI"
+    }
+  ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Varnostne kopije"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Izbire"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Potek nastavitve"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Vsebina"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Predvajanje"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -212051,6 +213683,346 @@
     {
       "type": 0,
       "value": "Podnapisi"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Dodaj knjižnico"
+    }
+  ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Zunaj doma"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Doma"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Naslov je kopiran"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Kopiraj naslov"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Namestite aplikacijo Silo, vnesite ta naslov in se prijavite z računom, ki ste ga pravkar ustvarili."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Namestite aplikacijo Silo, vnesite enega od teh naslovov in se prijavite z računom, ki ste ga pravkar ustvarili."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Ste na samem strežniku, zato naslov tega brskalnika ne bo deloval v drugih napravah. V aplikaciji uporabite naslov IP strežnika v vašem omrežju in vrata "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Glejte na telefonu, tabličnem računalniku ali televizorju"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Odpri Domov"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Naslovi prihajajo, medtem ko Silo pridobiva plakate. Gledati lahko začnete že zdaj."
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "Vaša vsebina je dodana. Čas je za ogled."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Manjka samo še nekaj za ogled. Ko bo vaša vsebina pripravljena, dodajte knjižnico."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Najdenih ni še nobenih naslovov. Spodaj preverite svoje knjižnice."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo pregleduje vašo vsebino. Gledati lahko začnete, takoj ko se prikažejo naslovi."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Vaše knjižnice"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Iskanje vaših naslovov …"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Nastavite Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Naj Sonarr, Radarr in druge aplikacije obvestijo Silo, ko prispejo nove datoteke"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Potrdite ključ za varnostne kopije"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Dovolite prenose"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Shranite filme in serije za ogled brez povezave"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Uporabite grafično kartico"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Grafična kartica ni bila najdena, zato se video pretvarja s procesorjem"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Dokler kartica ni nastavljena, Silo pretvarja video s procesorjem"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Uvozite zgodovino ogledov"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Iz Plexa, Jellyfina ali Embyja"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Povabite ljudi"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Vsakemu omogočite lasten račun"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Nastavite obvestila"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "E-pošta, Discord, webhooki in obvestila brskalnika"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Glejte zunaj doma"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Nastavite naslov, ki ga ljudje uporabljajo zunaj vašega omrežja"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Poiščite manjkajoče podnapise"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "Povežite OpenSubtitles, SubDL ali SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Ko boste pripravljeni"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Pregledano"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Še ni pregledano"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Preglej zdaj"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Pregledovanje, "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "Čaka na pregled"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Pregledovanje …"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Začni gledati"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo preizkusi vedro, shrani te nastavitve in se samodejno znova zažene, nato se nastavitev nadaljuje. Če želite S3, ga izberite zdaj; poznejša selitev pomeni kopiranje datotek."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Javni dostop naj ostane izklopljen. Silo tukaj privzeto hrani zasebne datoteke in deli povezave, ki potečejo."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Telefoni, televizorji in brskalniki plakate prenašajo neposredno s tega naslova. Ne uporabite naslova, ki je dosegljiv samo s tega strežnika."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Izbirno. Silo v njej ustvari eno mapo za slikovno gradivo in eno za zasebne datoteke; če polje pustite prazno, ju ustvari na vrhnji ravni vedra."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Vnesite dostopni ključ in skrivni ključ."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Več možnosti"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Vedro za zasebne datoteke"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Za profilne slike in poročila o težavah; potrebno, če lahko glavno vedro bere kdor koli. Pustite prazno, če jih želite hraniti v ločeni mapi v istem vedru."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Preizkus vedra za zasebne datoteke ni uspel: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Preizkusi in uporabi S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Shranjevanje slikovnega gradiva v S3"
     }
   ],
   "web.setup.server.footnote": [
@@ -212683,6 +214655,176 @@
     {
       "type": 0,
       "value": "Pustite prazno, če želite ohraniti shranjeno uporabniško ime."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Preverjanje, ali lahko Silo spremlja te mape …"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo v nekaj sekundah posodobi to knjižnico, ko so datoteke dodane, preimenovane ali odstranjene."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo ne more spremljati mape "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Nočni pregled bo nove datoteke še vedno našel. Če jih želite zaznati prej, po koncu začetne nastavitve nastavite Autoscan, da bodo Sonarr, Radarr in druge aplikacije obveščale Silo, ko prispejo datoteke."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Ta strežnik je dosegel omejitev spremljanih map, zato Silo ne more spremljati mape "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Mapa "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " je na omrežnem pogonu ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), ki o spremembah ne obvešča Silo, zato je Silo ne more spremljati."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Minila je minuta, Silo pa v mapi "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ni zaznal nobene spremembe."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Nove datoteke bodo našli samo nočni pregled, Autoscan ali „Preglej zdaj“."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Ta strežnik omogoča, da Silo spremlja te mape. Za gotovost preizkusite, ali so spremembe zaznane."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Spremljanje sprememb"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Preizkusi spremljanje"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Preizkusi znova"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Šteje vsaka sprememba neposredno v tej mapi. Silo bo počakal eno minuto in tukaj prikazal rezultat, takoj ko jo zazna."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo ni mogel izvesti preizkusa."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Ustvarite novo mapo znotraj mape "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Mapa "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " je na združenem ali skupnem pogonu ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Sprememb, narejenih zunaj te priklopne točke, Silo morda ne bo zaznal, zato za gotovost preizkusite spremljanje."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo je zaznal spremembo v mapi "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", zato spremljanje deluje. Če ste ustvarili preizkusno mapo, jo lahko zdaj izbrišete."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
@@ -216667,6 +218809,256 @@
       "value": "Sledi"
     }
   ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "Izberite žanre, iz katerih želite ustvariti kanale. Obstoječi kanali sprva niso označeni."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "Največje število kanalov, ki jih lahko ustvarite naenkrat: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "Ta kanal je bil spremenjen drugje. Vaše spremembe so še vedno tukaj. Če znova naložite, jih boste zavrgli."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "Ta kanal je bil spremenjen drugje. Preden ga izbrišete, preverite posodobljeno različico."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "S tem odstranite kanal iz programskega vodnika in priljubljenih. Vaši filmi, serije in zbirke ostanejo nespremenjeni."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Želite izbrisati kanal "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "Uredi kanal"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "V vašem programskem vodniku ni kanalov"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "V razdelku Upravljaj kanale preverite, kateri kanali strežnika in katere zbirke so skriti."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "Noben osebni kanal se ne predvaja"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "Ustvarite kanal ali preverite urnike v razdelku Upravljaj kanale."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "Dovoli osebne kanale"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "Profili z dostopom do vseh kanalov lahko ustvarijo zasebne kanale iz filmov in serij, ki jih lahko gledajo. Otroški profili jih ne morejo ustvariti. Če to izklopite, osebni kanali ne bodo na voljo, vendar ne bodo izbrisani."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "Časi začetka so ocenjeni, dokler se kanal ne začne predvajati."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "Urnika ni bilo mogoče sestaviti. Uredite ta kanal, da poskusite znova."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Znova ga prikažete v razdelku Upravljaj kanale."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "Skrij kanal"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Vaših kanalov ni bilo mogoče naložiti."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "Ustvari kanal"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "Upravljaj kanale"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "Spremembe programskega vodnika veljajo za ta profil v vseh napravah."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "Moji kanali"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "Prikaži več rezultatov"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "Ni naslovov, ki bi jih bilo mogoče predvajati. Uredite ta kanal in izberite, kaj naj predvaja."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "Nov kanal"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "Niste skrili nobenega kanala."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "Ni kanalov strežnika za prikaz."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "Možnosti ni bilo mogoče naložiti. Poskusite znova."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "Sestavljanje urnika …"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "Vaših kanalov ni bilo mogoče posodobiti."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "Kanal je shranjen. Njegov urnik preverite v razdelku Upravljaj kanale."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "Kanal vidi samo ta profil. Predvaja se naprej tudi, ko vas ni."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "Išči kanale strežnika"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "Kanali strežnika"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "Nekatere aplikacije morda prikažejo prazen programski vodnik. Da bi znova videli kanale strežnika, jih tukaj znova vklopite."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "Če to izklopite, se skrijejo vsi kanali strežnika, tudi priljubljeni in na novo dodani. Vaše posamezne izbire ostanejo shranjene."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "Prikaži kanale strežnika"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "Če kanala še vedno ni, preverite skrite zbirke."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Vir ni na voljo"
+    }
+  ],
   "web.tv.picker.all": [
     {
       "type": 0,
@@ -216823,6 +219215,12 @@
     {
       "type": 0,
       "value": "Kanal se nadaljuje z naslednjo oddajo."
+    }
+  ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Ta oddaja je na voljo samo v 4K in jo je treba za to napravo prekodirati, vendar je prekodiranje 4K na tem strežniku izklopljeno."
     }
   ],
   "web.tv.player.startFailed.retrying": [
@@ -221215,6 +223613,1992 @@
     {
       "type": 0,
       "value": "gostitelj"
+    }
+  ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "Najpogosteje na vašem zaslonu"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Nastopa v "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " naslovu, ki ste ga gledali"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Nastopa v "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " naslovih, ki ste ju gledali"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Nastopa v "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " naslovih, ki ste jih gledali"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Nastopa v "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " naslovih, ki ste jih gledali"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Dnevi ogledovanja"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče ustvariti slike s povzetkom."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Vsebuje samo leto in skupne številke, brez imen profilov, naslovov ali datumov ogledov."
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " zaporedni dan"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " zaporedna dneva"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " zaporedni dnevi"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " zaporednih dni"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.coverage": [
+    {
+      "type": 0,
+      "value": "Skupni podatki štejejo samo vidno, zabeleženo pretakanje filmov in epizod, brez uvozov in ogledov brez povezave."
+    }
+  ],
+  "web.wrapped.days": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dan ogledovanja"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dneva ogledovanja"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dnevi ogledovanja"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dni ogledovanja"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.decade": [
+    {
+      "type": 0,
+      "value": "Desetletje "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.wrapped.empty": [
+    {
+      "type": 0,
+      "value": "Za to leto ni zabeleženih ogledov."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "Največ različnih epizod ene serije v enem dnevu"
+    }
+  ],
+  "web.wrapped.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizoda"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodi"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizode"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizod"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.error": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče naložiti povzetka Wrapped."
+    }
+  ],
+  "web.wrapped.estimated": [
+    {
+      "type": 0,
+      "value": "Del starejšega časa ogledovanja je ocenjen."
+    }
+  ],
+  "web.wrapped.finale": [
+    {
+      "type": 0,
+      "value": "Pregled leta"
+    }
+  ],
+  "web.wrapped.first": [
+    {
+      "type": 0,
+      "value": "Prvi zabeleženi pretok na strežniku Silo"
+    }
+  ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "Prvi naslov v letu"
+    }
+  ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Vaše navade letos"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Ogledano na dan premiere"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodo serije "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ste si ogledali na dan, ko je bila predvajana."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodi serije "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ste si ogledali na dan, ko sta bili predvajani."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizode serije "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ste si ogledali na dan, ko so bile predvajane."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizod serije "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ste si ogledali na dan, ko so bile predvajane."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Po ena epizoda"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pri "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriji od skupno "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ste si letos ogledali le eno epizodo."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pri "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " serijah od skupno "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ste si letos ogledali le po eno epizodo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pri "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " serijah od skupno "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ste si letos ogledali le po eno epizodo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pri "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " serijah od skupno "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ste si letos ogledali le po eno epizodo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Cela sezona naenkrat"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Za sezono "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " serije "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizoda) ste potrebovali "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Za sezono "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " serije "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodi) ste potrebovali "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Za sezono "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " serije "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizode) ste potrebovali "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Za sezono "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " serije "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizod) ste potrebovali "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Najbolj gledan dan"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "Vaš največji dan je "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " – v celem letu skupaj "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.imported": [
+    {
+      "type": 0,
+      "value": "Prva zabeležena zgodovina, uvožena iz storitve "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Znova doživite zgodbe, ki so napolnile vaše leto, in odkrijte, kaj povedo o vas."
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Morda pozneje"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Vaš Silo Wrapped za leto "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " je na voljo"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Oglej si moj Wrapped"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "Zadnji naslov v letu"
+    }
+  ],
+  "web.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Različni filmi in epizode, ki ste jih pretakali"
+    }
+  ],
+  "web.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Vsak element se šteje enkrat, če je bil letos dokončan ali pretakan vsaj 30 sekund."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 0,
+      "value": "Skupaj v mesecu "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 0,
+      "value": "Čas, porabljen za ta naslov: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "Najbolj gledano v posameznem mesecu"
+    }
+  ],
+  "web.wrapped.movies": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filma"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmi"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmov"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.next": [
+    {
+      "type": 0,
+      "value": "Naslednji prizor"
+    }
+  ],
+  "web.wrapped.origins": [
+    {
+      "type": 0,
+      "value": "Kje se je začelo"
+    }
+  ],
+  "web.wrapped.peakDay": [
+    {
+      "type": 0,
+      "value": "Najbolj dejaven dan je bil "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " s časom ogledovanja "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.peakMonth": [
+    {
+      "type": 0,
+      "value": "Najbolj dejaven mesec je bil "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": " s časom ogledovanja "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.previous": [
+    {
+      "type": 0,
+      "value": "Prejšnji prizor"
+    }
+  ],
+  "web.wrapped.replay": [
+    {
+      "type": 0,
+      "value": "Predvajaj znova"
+    }
+  ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "Najpogosteje znova gledan film"
+    }
+  ],
+  "web.wrapped.rhythm": [
+    {
+      "type": 0,
+      "value": "Vaše leto po mesecih"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Shrani PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Deli sliko"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Slike s povzetkom ni bilo mogoče deliti. Če jo želite prenesti, uporabite „Shrani PNG“."
+    }
+  ],
+  "web.wrapped.step": [
+    {
+      "type": 0,
+      "value": "Prizor "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " od "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "Najdaljši niz dni ogledovanja"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "V teh dneh ste največ gledali: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Samo še eno epizodo"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V enem dnevu ste si ogledali "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodo serije "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V enem dnevu ste si ogledali "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodi serije "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V enem dnevu ste si ogledali "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizode serije "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V enem dnevu ste si ogledali "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizod serije "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Ko rečete, da boste gledali samo eno epizodo, vam nihče ne verjame."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Moj slog gledanja: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Vključuje samo leto, skupna števila, mesečni grafikon in vaš slog gledanja. Ne vključuje imen profilov, naslovov in datumov ogledov."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Najprej filmi"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos ste si ogledali "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos ste si ogledali "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filma."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos ste si ogledali "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filme."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos ste si ogledali "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmov."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Ko serija zahteva več sezon, vljudno raje izberete film."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Malo vsega"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Med filmi in epizodami ste si ogledali "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " naslov in noben vzorec ni prevladal."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Med filmi in epizodami ste si ogledali "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " različna naslova in noben vzorec ni prevladal."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Med filmi in epizodami ste si ogledali "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " različne naslove in noben vzorec ni prevladal."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Med filmi in epizodami ste si ogledali "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " različnih naslovov in noben vzorec ni prevladal."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Kdor pogleda vašo zgodovino, ne more uganiti, kaj boste predvajali naslednje."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Vaš slog gledanja"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Ena serija vse leto"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Seriji "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " ste letos namenili "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Uvodno pesem verjetno mrmrate, ne da bi to sploh opazili."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Novosti lahko počakajo"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Več časa ste preživeli z naslovi iz desetletja "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": " kot iz katerega koli drugega."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Novosti prepustite drugim, da jih preizkusijo, vi pa greste naravnost h klasikam."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Takoj ob premieri"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodo ste si ogledali na dan, ko je bila predvajana."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodi ste si ogledali na dan, ko sta bili predvajani."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizode ste si ogledali na dan, ko so bile predvajane."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizod ste si ogledali na dan, ko so bile predvajane."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Nihče nima priložnosti, da bi vam izdal, kaj se zgodi v novi epizodi."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Najljubši film znova in znova"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Film "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ste si od začetka do konca ogledali "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "-krat."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Film "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ste si od začetka do konca ogledali "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "-krat."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Film "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ste si od začetka do konca ogledali "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "-krat."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Film "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ste si od začetka do konca ogledali "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "-krat."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Imate celo knjižnico filmov, ki jih še niste videli, pa ste vseeno izbrali tega."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Kot po urniku"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vaš najdaljši niz je trajal "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dan zapored."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vaš najdaljši niz je trajal "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dneva zapored."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vaš najdaljši niz je trajal "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dni zapored."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vaš najdaljši niz je trajal "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dni zapored."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Vsak dan začnete predvajati bolj zanesljivo, kot pripelje večina vlakov."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Vsaki seriji priložnost"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pri "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriji od skupno "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ste si letos ogledali eno epizodo."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pri "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " serijah od skupno "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ste si letos ogledali po eno epizodo."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pri "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " serijah od skupno "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ste si letos ogledali po eno epizodo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pri "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " serijah od skupno "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ste si letos ogledali po eno epizodo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Številnim serijam daste priložnost, preden se odločite, katere si zaslužijo ponoven obisk."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Cela sezona v enem zamahu"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Za celotno sezono serije "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizoda) ste potrebovali "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Za celotno sezono serije "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodi) ste potrebovali "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Za celotno sezono serije "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizode) ste potrebovali "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Za celotno sezono serije "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizod) ste potrebovali "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Ko je na voljo cela sezona, ne vidite razloga, da bi si jo razporedili na več mesecev."
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "Vaš okus po času ogledovanja"
+    }
+  ],
+  "web.wrapped.time": [
+    {
+      "type": 0,
+      "value": "Čas, ki ste ga porabili za gledanje"
+    }
+  ],
+  "web.wrapped.title": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Najbolj gledani filmi po času ogledovanja"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Najbolj gledane serije po času ogledovanja"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "Najpogosteje ste začeli gledati ob "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ločen ogled"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ločena ogleda"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ločeni ogledi"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ločenih ogledov"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.year": [
+    {
+      "type": 0,
+      "value": "Leto povzetka Wrapped"
     }
   ]
 }

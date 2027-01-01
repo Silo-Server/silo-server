@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,6 +23,10 @@ import (
 //	/api/v2/tv/live/s/{token}/master.m3u8
 //	/api/v2/tv/live/s/{token}/e/{epoch}/index.m3u8
 //	/api/v2/tv/live/s/{token}/e/{epoch}/{segment}        seg_000001.ts
+//	/api/v2/tv/live/s/{token}/stream.ts
+//
+// The last is for a session that is given the stream as it came
+// (Session.Direct), and the others for every other session.
 //
 // The H.265 copy's segments are seg_000001.m4s, behind init_000001.mp4, and
 // hold its picture alone. Its sound has a playlist of its own in the same
@@ -38,6 +43,7 @@ const (
 	MasterName       = "master.m3u8"
 	MediaName        = "index.m3u8"
 	SoundName        = "sound.m3u8"
+	StreamName       = "stream.ts"
 	ContentTypeHLS   = "application/vnd.apple.mpegurl"
 	ContentTypeTS    = "video/mp2t"
 	ContentTypeMP4   = "video/mp4"
@@ -82,6 +88,11 @@ const (
 // MasterPath is a session's master playlist path for a grant.
 func MasterPath(grant string) Secret {
 	return NewSecret(DeliveryPrefix + grant + "/" + MasterName)
+}
+
+// StreamPath is the path of a direct session's stream for its MasterPath.
+func StreamPath(master Secret) Secret {
+	return NewSecret(strings.TrimSuffix(master.Reveal(), MasterName) + StreamName)
 }
 
 // MediaPath is the path of an epoch's media playlist relative to the master
@@ -141,6 +152,7 @@ const HoldBackParam = "behind"
 const (
 	playlistSuffix = ".m3u8"
 	startTag       = "#EXT-X-START:"
+	controlTag     = "#EXT-X-SERVER-CONTROL:"
 	// maxHoldBack is longer than any the packager gives.
 	maxHoldBack = 60
 )
@@ -164,15 +176,28 @@ func HoldBackAt(master []byte, start time.Duration) []byte {
 	return bytes.ReplaceAll(master, []byte(playlistSuffix), fmt.Appendf(nil, "%s?%s=%d", playlistSuffix, HoldBackParam, seconds))
 }
 
+// ownHoldBack is the hold-back a playlist has already, which is not that of parts.
+var ownHoldBack = regexp.MustCompile(`[:,]HOLD-BACK=([0-9]+)\.0`)
+
 // WithHoldBack is a media playlist with the hold-back its address names, said
 // for as long as the playlist gives a start position. An address that names
-// none, or none HoldBackAt writes, says none.
+// none, or none HoldBackAt writes, says none. A playlist that always has one says the
+// address's instead, and one with parts keeps what it says of those.
 func WithHoldBack(playlist []byte, query url.Values) []byte {
 	seconds, err := strconv.Atoi(query.Get(HoldBackParam))
 	if err != nil || seconds <= 0 || seconds > maxHoldBack {
 		return playlist
 	}
-	return bytes.Replace(playlist, []byte(startTag), fmt.Appendf(nil, "#EXT-X-SERVER-CONTROL:HOLD-BACK=%d.0\n%s", seconds, startTag), 1)
+	if own := ownHoldBack.FindSubmatchIndex(playlist); own != nil {
+		return slices.Concat(playlist[:own[2]], strconv.AppendInt(nil, int64(seconds), 10), playlist[own[3]:])
+	}
+	if !bytes.Contains(playlist, []byte(startTag)) || bytes.Contains(playlist, []byte("HOLD-BACK=")) {
+		return playlist
+	}
+	if bytes.Contains(playlist, []byte(controlTag)) { // a playlist has one
+		return bytes.Replace(playlist, []byte(controlTag), fmt.Appendf(nil, "%sHOLD-BACK=%d.0,", controlTag, seconds), 1)
+	}
+	return bytes.Replace(playlist, []byte(startTag), fmt.Appendf(nil, "%sHOLD-BACK=%d.0\n%s", controlTag, seconds, startTag), 1)
 }
 
 func init() { auditmutation.AddPathScrubber(ScrubDeliveryPath) }
@@ -331,6 +356,9 @@ type Grants interface {
 // A fetch that passes extends the session as a heartbeat does.
 type FetchGuard interface {
 	Authorize(ctx context.Context, sessionID string) (Session, error)
+	// Recheck is Authorize for a response that goes on. It does not extend the
+	// session: only its player does that, with heartbeats and new fetches.
+	Recheck(ctx context.Context, sessionID string) (Session, error)
 }
 
 // Credentials says whether the credential a session was started with is

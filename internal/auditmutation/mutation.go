@@ -410,6 +410,9 @@ const (
 	ActionTVGuideSourceRefreshForced = "tv_guide_source.refresh_forced"
 	// An administrator stopped a live stream: the target is its channel.
 	ActionTVStreamStopped = "tv_stream.stopped"
+	// ActionTVProgramReplaced: an administrator took a scheduled channel's
+	// program off the air, and ended the plays of it.
+	ActionTVProgramReplaced = "tv_program.replaced"
 	// A subject's Live TV allowances were replaced, or the access mode
 	// changed (target ID TVAccessModeTarget).
 	ActionTVAccessReplaced    = "tv_access.replaced"
@@ -477,6 +480,6 @@ func Actions() []string {
 		ActionTVCollectionCreated, ActionTVCollectionUpdated, ActionTVCollectionDeleted,
 		ActionTVSourceCreated, ActionTVSourceUpdated, ActionTVSourceDeleted,
 		ActionTVGuideSourceCreated, ActionTVGuideSourceUpdated, ActionTVGuideSourceDeleted,
-		ActionTVSourceRefreshForced, ActionTVGuideSourceRefreshForced, ActionTVStreamStopped,
+		ActionTVSourceRefreshForced, ActionTVGuideSourceRefreshForced, ActionTVStreamStopped, ActionTVProgramReplaced,
 		ActionTVAccessReplaced, ActionTVAccessModeChanged}
 }

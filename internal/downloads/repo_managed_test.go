@@ -10,7 +10,93 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
 )
+
+func TestMergeDuplicateDeviceDownloadsDB(t *testing.T) {
+	f := seedManagedFixture(t)
+	dest := f.contentID + "-canonical"
+	sourceID, targetID := f.contentID+"-source-download", dest+"-download"
+	for _, tc := range []struct{ source, destination, wantID string }{
+		{StatusReady, StatusReady, targetID},
+		{StatusReady, StatusFailed, sourceID},
+		{StatusCompleted, StatusReady, sourceID},
+		{StatusRevoked, StatusCompleted, targetID},
+		{StatusCompleted, StatusRevoked, sourceID},
+		{StatusRevoked, StatusRevoked, targetID},
+	} {
+		t.Run(tc.source+" into "+tc.destination, func(t *testing.T) {
+			f.checkMovieMerge(t, dest, tc.source, tc.destination, tc.wantID)
+		})
+	}
+}
+
+func (f managedFixture) checkMovieMerge(t *testing.T, dest, fromStatus, toStatus, wantID string) {
+	ctx := t.Context()
+	tx, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	var destFile int
+	if err := tx.QueryRow(ctx, `INSERT INTO media_files (content_id, media_folder_id, file_path, file_size)
+		VALUES ($1, $2, $3, 1024) RETURNING id`, dest, f.folderID, dest+".mkv").Scan(&destFile); err != nil {
+		t.Fatal(err)
+	}
+	other := f.fenceDownload(f.contentID+"-other", f.fileID, f.contentID, true)
+	other.ProfileID, other.DeviceID = f.profileB, f.deviceB
+	source := f.fenceDownload(f.contentID+"-source-download", f.fileID, f.contentID, true)
+	target := f.fenceDownload(dest+"-download", destFile, dest, true)
+	source.Status, target.Status = fromStatus, toStatus
+	ephemeral := f.fenceDownload(f.contentID+"-ephemeral", f.fileID, f.contentID, false)
+	var revoked []string
+	for _, d := range []*Download{source, target, ephemeral, other} {
+		if d.Status == StatusRevoked {
+			revoked = append(revoked, d.ID)
+			d.Status = StatusCompleted
+		}
+		if d.Status == StatusCompleted {
+			d.CompletedAt = &d.CreatedAt
+		}
+		if tag, err := tx.Exec(ctx, insertDownloadSQL, downloadInsertArgs(d)...); err != nil || tag.RowsAffected() != 1 {
+			t.Fatalf("insert %s: %s, %v", d.ID, tag, err)
+		}
+	}
+	if len(revoked) != 0 {
+		query := fmt.Sprintf(revokeManagedSQL, qualifiedColumns(downloadColumns, "d"), downloadColumns)
+		if _, err := tx.Exec(ctx, query, revoked, f.userID, f.profileA, f.deviceA, nil, "removed", newStorageBatchID()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := reattribute.Run(ctx, tx, reattribute.Options{FromContentID: f.contentID, ToContentID: dest, WholeItem: true}); err != nil {
+		t.Fatal(err)
+	}
+	// A revoked entry stays beside the entry the title keeps.
+	wantTotal := 3 + min(1, len(revoked))
+	var kept, total int
+	err = tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE content_id = $2 AND id = ANY($3)), count(*)
+		FROM downloads WHERE user_id = $1`, f.userID, dest, []string{wantID, other.ID, ephemeral.ID}).Scan(&kept, &total)
+	if err != nil || kept != 3 || total != wantTotal {
+		t.Fatalf("want %s, other device and ephemeral downloads under %s, got %d of %d: %v", wantID, dest, kept, total, err)
+	}
+	// The refresh after a merge can rename the surviving title to the ID the
+	// other one had. Each pending revocation must outlast that, reach the app
+	// and accept its confirmation.
+	if _, err := tx.Exec(ctx, `SELECT silo_rename_content_ids(ARRAY[$1], ARRAY[$2])`, dest, f.contentID); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range revoked {
+		if _, err := tx.Exec(ctx, deleteManagedSQL, id, f.userID, f.profileA, f.deviceA); err != nil {
+			t.Fatal(err)
+		}
+		var confirmed bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM download_storage_events
+			WHERE download_id = $1 AND reason = 'device_removed')`, id).Scan(&confirmed); err != nil || !confirmed {
+			t.Fatalf("revocation %s confirmed = %t, %v", id, confirmed, err)
+		}
+	}
+}
 
 // managedFixture is the seeded data a managed-entry authorization test needs:
 // one user, two profiles on that same user_id, and a device per profile.

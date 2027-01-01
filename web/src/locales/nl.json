@@ -2927,6 +2927,18 @@
       "value": "De helderheid wordt alleen op dit apparaat opgeslagen. Andere apparaten gebruiken de instellingen van het profiel."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Kies een voorkeurstaal voor ondertitels. Zonder voorkeurstaal kunnen alleen geforceerde ondertitels verschijnen."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Kies een ondertiteltaal"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3471,6 +3483,24 @@
     {
       "type": 0,
       "value": "Ondertitelhelderheid"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Gebruikt als een titel geen ondertitels heeft in je voorkeurstaal."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Alternatieve ondertiteltaal"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Geen"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -27195,7 +27225,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Wanneer iemand een aflevering start, een aflevering of film pauzeert of Catch me up opent, stuurt Silo ondertiteltekst van die titel en van de eerdere afleveringen die worden samengevat, plus de beschrijvingen van die afleveringen, naar de tekstprovider die in AI-services is ingesteld (nu "
+      "value": "Staat AI-samenvattingen en -antwoorden toe voor deze bibliotheek. Als kijkers kijken of Understory gebruiken, stuurt Silo ondertiteltekst, beschrijvingen van afleveringen en hun vragen naar "
     },
     {
       "type": 1,
@@ -27203,39 +27233,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo schrijft samenvattingen, vertaalt ze naar de apptaal van de kijker en slaat ze op deze server op. Als een kijker een vraag stelt in Ask, stuurt Silo de vraag en de ondertiteltekst tot het punt waar de kijker in die titel is, en van de eerdere afleveringen, naar dezelfde provider. Silo slaat de vraag en het antwoord niet op. Just said werkt ook zonder dit."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Wanneer iemand een aflevering start, een aflevering of film pauzeert of Catch me up opent, stuurt Silo ondertiteltekst van die titel en van de eerdere afleveringen die worden samengevat, plus de beschrijvingen van die afleveringen, naar de tekstprovider die in AI-services is ingesteld. Silo schrijft samenvattingen, vertaalt ze naar de apptaal van de kijker en slaat ze op deze server op. Als een kijker een vraag stelt in Ask, stuurt Silo de vraag en de ondertiteltekst tot het punt waar de kijker in die titel is, en van de eerdere afleveringen, naar dezelfde provider. Silo slaat de vraag en het antwoord niet op. Just said werkt ook zonder dit."
+      "value": "Staat AI-samenvattingen en -antwoorden toe voor deze bibliotheek. Als kijkers kijken of Understory gebruiken, stuurt Silo ondertiteltekst, beschrijvingen van afleveringen en hun vragen naar de tekstprovider die in AI-services is ingesteld."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Dialogen verwerken"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Als iemand een aflevering start, een aflevering of film pauzeert of Bijpraten opent, stuurt Silo ondertiteltekst van die titel en van de eerdere afleveringen die worden samengevat, plus de beschrijvingen van die afleveringen, naar de tekstprovider die in AI-services is ingesteld (nu "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo schrijft samenvattingen, vertaalt ze naar de apptaal van de kijker en slaat ze op deze server op. Net gezegd werkt ook zonder deze optie."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Als iemand een aflevering start, een aflevering of film pauzeert of Bijpraten opent, stuurt Silo ondertiteltekst van die titel en van de eerdere afleveringen die worden samengevat, plus de beschrijvingen van die afleveringen, naar de tekstprovider die in AI-services is ingesteld. Silo schrijft samenvattingen, vertaalt ze naar de apptaal van de kijker en slaat ze op deze server op. Net gezegd werkt ook zonder deze optie."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -30594,6 +30604,24 @@
     {
       "type": 0,
       "value": "Alles bekijken"
+    }
+  ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Installatie voltooien"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Silo zoekt pas online naar overslaantijden voor intro’s en aftiteling als de installatie is voltooid."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "De installatie is nog niet voltooid"
     }
   ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
@@ -48370,7 +48398,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Beheersecties zoeken en openen."
+      "value": "Typ een naam of vraag om een instelling of pagina te openen."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48408,25 +48436,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Geen beheersecties gevonden"
+      "value": "Geen instellingen of pagina’s gevonden"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Je instellingen"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Beheersecties"
+      "value": "Instellingen en beheerpagina’s"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Beheersecties zoeken"
+      "value": "Instellingen en beheerpagina’s zoeken"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Beheersecties zoeken…"
+      "value": "Instellingen zoeken of een vraag typen…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48464,7 +48498,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Beheersecties zoeken"
+      "value": "Instellingen en beheerpagina’s zoeken"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -49752,13 +49786,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion Ask"
+      "value": "Understory-vragen"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companion-samenvattingen"
+      "value": "Understory-samenvattingen"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -53637,6 +53671,286 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.audience": [
+    {
+      "type": 0,
+      "value": "Topprofielen naar weergaven, met kijktijd"
+    }
+  ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "Drukste weekdag en uur naar kijktijd"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " gekeken in sessies die in dit tijdvak zijn begonnen."
+    }
+  ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Weergaven van afleveringen"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Weergaven van films"
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afleveringsweergave"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afleveringsweergaven"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Blik terug op een jaar kijkactiviteit van alle profielen op deze server."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " is er"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Server Wrapped bekijken"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Weergaven van films en afleveringen"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Inclusief herhaalde weergaven; hervatten telt als één weergave."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmweergave"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmweergaven"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "Piek gelijktijdige streams"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC-dag met servermetingen. Metingen kunnen korte pieken missen."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC-dagen met servermetingen. Metingen kunnen korte pieken missen."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " gelijktijdige stream"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " gelijktijdige streams"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.people": [
+    {
+      "type": 0,
+      "value": "Alle profielen bekijken in Insights"
+    }
+  ],
+  "web.admin.insights.wrapped.profiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " actief profiel"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " actieve profielen"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.serverCoverage": [
+    {
+      "type": 0,
+      "value": "Servertotalen tellen alle vastgelegde sessies mee, ook items die niet meer in de persoonlijke Geschiedenis staan."
+    }
+  ],
+  "web.admin.insights.wrapped.serverRhythm": [
+    {
+      "type": 0,
+      "value": "Kijktijd per maand"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTime": [
+    {
+      "type": 0,
+      "value": "Kijktijd van alle profielen"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Topfilms uit de catalogus naar kijktijd"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Topseries uit de catalogus naar kijktijd"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -69884,6 +70198,44 @@
       "value": "Gebruikt door Tekstmodel. Ondersteunt alleen chat, geen spraak of embeddings."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Gebruikt voor samenvattingen en antwoorden. Standaard wordt het tekstmodel gebruikt."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Tekstmodel ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Model testen"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Model testen…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Understory-model"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -69972,6 +70324,12 @@
       "value": "Zet op aanvraag een bestaand ondertitelspoor om naar een andere taal."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -70000,6 +70358,12 @@
     {
       "type": 0,
       "value": "Uit"
+    }
+  ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Toont samenvattingen van het verhaal, de laatst uitgesproken regels en antwoorden op vragen. Gebruikt AI alleen in bibliotheken waar Understory ook aan staat."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -78492,6 +78856,16 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-videokaart gevonden, maar Silo kan deze niet gebruiken."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -84180,6 +84554,18 @@
     {
       "type": 0,
       "value": "Iemand anders heeft dit gewijzigd. Controleer de instellingen en probeer het opnieuw."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Bestaande instellingen importeren"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Kopieert de ingeschakelde servers van Silo voor deze plug-in, inclusief hun API-sleutels, en de compatibele routeringsregels die in gebruik zijn, zonder de originelen te wijzigen."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -91589,13 +91975,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Beheersecties zoeken"
+      "value": "Instellingen en beheerpagina’s zoeken"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Beheersecties zoeken ("
+      "value": "Instellingen en beheerpagina’s zoeken ("
     },
     {
       "type": 1,
@@ -93460,6 +93846,12 @@
       "value": "Afbeeldingen van verwijderde media opschonen"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Scanruns opschonen"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -93487,7 +93879,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Verwijdert verlopen activiteiten- en beleidslogs, taakgeschiedenis, Autoscan-gebeurtenissen, aanmeldsessies, aanmeldverzoeken van apparaten, OAuth-aanmeldflows, zoekindexgebeurtenissen en meldingen, en bereidt komende logpartities voor"
+      "value": "Verwijdert verlopen activiteiten- en beleidslogs, taakgeschiedenis, Autoscan-gebeurtenissen, scanruns, aanmeldsessies, aanmeldverzoeken van apparaten, OAuth-aanmeldflows, zoekindexgebeurtenissen en meldingen, en bereidt komende logpartities voor"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -93631,7 +94023,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Controleert goedgekeurde en actieve media-aanvragen bij Radarr, Sonarr en de Silo-catalogus"
+      "value": "Controleert goedgekeurde en actieve media-aanvragen bij aanvraagplug-ins en de Silo-catalogus"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -93703,7 +94095,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Vernieuwt de downloadvoortgang van media-aanvragen die Radarr, Sonarr of een andere aanvraagplug-in downloadt"
+      "value": "Vernieuwt de downloadvoortgang van media-aanvragen die een aanvraagplug-in aan het downloaden is"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -97217,7 +97609,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Wat nu wordt uitgezonden, speelt na een wijziging nog tot het einde door."
+      "value": "Wat nu wordt uitgezonden, speelt tot het einde door, tenzij je het vervangt wanneer je opslaat."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -97696,6 +98088,94 @@
       "value": "Nieuw kanaal"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Laten uitspelen"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Er kijkt nu niemand naar dit kanaal."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” loopt tot "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Laat het uitspelen voordat de nieuwe planning begint, of vervang het nu."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Nu vervangen"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Het programma dat nu wordt uitgezonden vervangen?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Als je het nu vervangt, stopt het afspelen voor "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " huidige kijker. De kijker kan het kanaal opnieuw openen."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Als je het nu vervangt, stopt het afspelen voor alle "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " huidige kijkers. Ze kunnen het kanaal opnieuw openen."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -97822,6 +98302,12 @@
       "value": "Kies bronnen, filter met regels en kies een afspeelvolgorde. Het voorbeeld wordt direct bijgewerkt."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "De bibliotheken waaruit dit kanaal afspeelt, zijn verwijderd. Kies uit welke bibliotheken het nu moet afspelen."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -97832,6 +98318,12 @@
     {
       "type": 0,
       "value": "Regels"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Een bibliotheek waaruit dit kanaal afspeelde, is verwijderd. Het blijft afspelen uit de andere."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -98532,6 +99024,12 @@
       "value": "Voer een geldige minimale gidsduur in."
     }
   ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Kan nog niet opslaan: kies een bibliotheek."
+    }
+  ],
   "web.admin.tv.builder.save.needsName": [
     {
       "type": 0,
@@ -98860,6 +99358,48 @@
     {
       "type": 0,
       "value": "Verschilt per kijker of bevat losse afleveringen"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Elke versie"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Plant elke overeenkomende film en aflevering, ook die alleen in 4K beschikbaar zijn."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Met 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Plant alleen films en afleveringen met een 4K-versie. Kijkers kunnen nog steeds een versie met een lagere resolutie krijgen als die er is."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Niet alleen 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Laat films en afleveringen weg die alleen in 4K bestaan. Kijkers kunnen nog steeds in 4K kijken als er een 4K-versie is."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Beschikbare versies"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -102953,6 +103493,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Buffer bij start"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Tijd tot start"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -109724,6 +110276,12 @@
     {
       "type": 0,
       "value": "Zou als eerste stoppen"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Het programma dat nu wordt uitgezonden, is niet vervangen. Het speelt tot het einde door."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -157290,7 +157848,7 @@
   "web.player.companion.ask.off": [
     {
       "type": 0,
-      "value": "Ask is nu niet beschikbaar. Een beheerder kan de AI- en bibliotheekinstellingen controleren."
+      "value": "Vragen stellen is nu niet beschikbaar. Een beheerder kan de AI- en bibliotheekinstellingen controleren."
     }
   ],
   "web.player.companion.ask.pinAria": [
@@ -158529,7 +159087,7 @@
   "web.player.companion.tabs.ask": [
     {
       "type": 0,
-      "value": "Ask"
+      "value": "Vragen"
     }
   ],
   "web.player.companion.tabs.justSaid": [
@@ -159444,6 +160002,30 @@
     {
       "type": 0,
       "value": "Transcoderen"
+    }
+  ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Schijfbuffer"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " vooruit"
     }
   ],
   "web.player.info.droppedFrames": [
@@ -162550,6 +163132,46 @@
     {
       "type": 0,
       "value": ": "
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " niet-beschikbare bibliotheek"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " niet-beschikbare bibliotheken"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Verwijderd of verborgen"
     }
   ],
   "web.profiles.noLibraries": [
@@ -167610,6 +168232,18 @@
       "value": "Bladeren door titels die je kunt aanvragen en media-aanvragen maken, volgen en annuleren."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "De persoonlijke tv-kanalen, planningsregels en beschikbare kanaalopties van het profiel bekijken."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "Een voorbeeld bekijken van de persoonlijke tv-kanalen van het profiel en ze maken, bewerken en verwijderen. Vereist tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -170881,7 +171515,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Probeer een categorie, functie of naam van een instelling."
+      "value": "Probeer de naam van een instelling of beschrijf wat je wilt wijzigen."
     }
   ],
   "web.settings.interface.addLink": [
@@ -171446,6 +172080,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Alternatieve ondertitels: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -174426,6 +175070,24 @@
     {
       "type": 0,
       "value": "Alleen in deze browser opgeslagen. Andere browsers en apps houden hun eigen keuze."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Houd een videobuffer op schijf bij, zodat spoelen daarbinnen sneller gaat en het afspelen doorgaat als je verbinding trager wordt of wegvalt. De buffer wordt gewist wanneer het afspelen stopt, en sommige bestanden bufferen minder of gebruiken hem niet. Geldt vanaf de volgende video die je start."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Schijfbuffer"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Uit"
     }
   ],
   "web.settings.playback.browser.title": [
@@ -179566,6 +180228,244 @@
       "value": "Maak het beheerdersaccount aan"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Voegt een knop Vertalen toe aan titelpagina’s als een beschrijving niet in de taal van de kijker is."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Voltooien zonder te wachten"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Koppel OpenAI, Gemini of een provider die je zelf draait, zoals Ollama, en kies waarvoor Silo die gebruikt. Deze stap is optioneel; je kunt dit later instellen of wijzigen in Admin."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Kies een model."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Te gebruiken modellen"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Geen provider gekoppeld. Je kunt de installatie ook zonder voltooien."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "AI-provider"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Stelt titels voor op basis van wat iedereen kijkt, ’s nachts voorbereid. De provider krijgt van elke titel de naam, genres, cast en beschrijving, niet wie wat heeft gekeken."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " verwijderen"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Silo start een paar seconden opnieuw op als de installatie klaar is. Een lopende scan gaat daarna verder."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo start opnieuw op om je instellingen toe te passen. De installatie wordt voltooid zodra Silo terug is."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Je instellingen worden toegepast"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "AI-functies"
+    }
+  ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Draait om 04:00 in de tijdzone van de server, bewaart 7 kopieën en maakt een back-up vóór upgrades."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo maakt een back-up van de database en van geüploade afbeeldingen, avatars en ondertitels, niet van je mediabestanden. Wijzig de planning later in Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kan de back-upinstellingen van de server niet laden."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": " wordt gebruikt."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Zorg voor back-ups van je server"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Voor links in uitnodigingen, e-mails en meldingen, of laat leeg als je alleen thuis kijkt. Dit stelt Silo niet open voor internet; dat doet je domein of reverse proxy."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Voer een volledig adres in, zoals https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Webadres buitenshuis"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 1,
+      "value": "address"
+    },
+    {
+      "type": 0,
+      "value": " gebruiken"
+    }
+  ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Installatie voltooien"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Apps voor Jellyfin, zoals Infuse en Swiftfin, kunnen inloggen bij Silo en ervan afspelen. Standaard aan; de eigen apps van Silo hebben dit niet nodig."
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Je kunt dit allemaal later wijzigen in Admin."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kan de instellingen van de server niet laden."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Voer een volledig adres in, zoals http://192.168.1.20:8080, zonder pad."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo zoekt op wanneer intro’s, samenvattingen en aftitelingen beginnen en eindigen. Het stuurt ID’s van films en series, geen bestandsnamen, naar onlinediensten zoals TheIntroDB."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Intro’s en aftiteling overslaan"
+    }
+  ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Toestaan"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Niet toestaan"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Gebruikt de dienst Silo Push Relay"
+    }
+  ],
+  "web.setup.choices.pushRequired": [
+    {
+      "type": 0,
+      "value": "Kies of je meldingen op telefoon en tablet wilt toestaan."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Pushmeldingen inschakelen"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Nieuwste instellingen laden"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Kan je keuzes niet opslaan."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Een paar keuzes"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -179992,10 +180892,40 @@
       "value": "Je bibliotheken"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Titels en artwork"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Welke providers Silo raadpleegt, in welke volgorde, en of bestanden naast je media worden gelezen."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Nieuwe bibliotheek"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Kan wijzigingen niet volgen"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Voorvertoningen en overslaandetectie"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Hoofdstukminiaturen, voorvertoningen bij het spoelen en het vinden van delen om over te slaan. Dit draait op de achtergrond op de processor."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -180064,6 +180994,238 @@
       "value": "Voeg je media toe"
     }
   ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Volgt wijzigingen"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Kan deze bibliotheek niet toevoegen."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Mappen toevoegen"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Toevoegen…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Opnieuw controleren"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Staan je bestanden direct in deze map, gebruik hem dan zoals hij is. Had je hier mappen verwacht, controleer dan het pad MEDIA_ROOT in je .env-bestand."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "Geen mappen in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo kan deze map niet lezen. Controleer of het account waaronder Silo draait (PUID en PGID) toegang heeft."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Een bibliotheek kan zoveel mappen hebben als je wilt, op elke schijf."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Titels en beschrijvingen in"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "Het scannen begint zodra je een bibliotheek toevoegt. Als je dit later wijzigt, moet alles opnieuw worden opgehaald."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Media later toevoegen"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Kan je bibliotheken niet laden."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Maak voor elke soort media een bibliotheek. Silo leest je bestanden alleen en wijzigt, verplaatst of verwijdert ze nooit."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kan de mappen op deze server niet lezen."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "Bibliotheken die je nu toevoegt, hebben in het begin mogelijk geen posters of beschrijvingen, omdat de plug-ins die ze opzoeken nog niet zijn geïnstalleerd. Silo downloadt die plug-ins de eerste keer dat het start; daarvoor is een internetverbinding nodig."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Draait Silo in Docker, stel dan MEDIA_ROOT in je .env-bestand in op de map op je server met je media en maak de container daarna opnieuw aan. Is je media ergens anders gekoppeld, kies dan die map."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Geen mediamap gevonden"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Andere talen"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Reservetaal als een titel ontbreekt, en extra talen om op te slaan tijdens de eerste scan."
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Dit overlapt met "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". Kies een van beide."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Silo herstarten"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Posters en afbeeldingen worden op deze server opgeslagen. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "In plaats daarvan S3 gebruiken"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "Je kunt na de herstart bibliotheken toevoegen, zodat hun afbeeldingen op de juiste plek terechtkomen."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Herstart Silo om je nieuwe opslag te gebruiken"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Posters en afbeeldingen worden opgeslagen in je S3-opslag."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Kan niet controleren waar afbeeldingen worden opgeslagen, dus je kunt nog geen bibliotheken toevoegen."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Media toevoegen"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Kies een soort bibliotheek."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "Stel PUID en PGID in je .env-bestand in op een account dat je media kan lezen en maak de container daarna opnieuw aan."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo kan "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " niet lezen"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " gebruiken"
+    }
+  ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "De meeste bestanden worden afgespeeld zoals ze zijn. Als een apparaat een bestand niet kan afspelen, zet Silo het om terwijl je kijkt. Een videokaart maakt dat veel sneller."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -180100,6 +181262,12 @@
       "value": "Hardware detecteren…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Gebruikers kunnen films en series opslaan om offline te kijken. Silo maakt een kleinere of beter compatibele kopie als een apparaat die nodig heeft."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -180126,6 +181294,252 @@
       "value": "Meer in Beheer › Instellingen › Afspelen."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Niet elk apparaat kan 4K-bestanden afspelen. Ze omzetten terwijl je kijkt, is het zwaarste werk dat Silo doet."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Toestaan"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Niet toestaan"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Als je het niet toestaat, wordt een 4K-bestand alleen afgespeeld op apparaten die het ondersteunen, tenzij je ook een versie van lagere kwaliteit hebt."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Kies of Silo 4K-video mag omzetten."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Silo 4K-video laten omzetten?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Met je videokaart is dit goed te doen, dus toestaan wordt aanbevolen."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Zonder videokaart kunnen de meeste servers het niet bijhouden, waardoor het afspelen kan stilvallen."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo kan je "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-videokaart nog niet gebruiken"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Zoeken naar een videokaart…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Je afspeelinstellingen of transcodeernodes bepalen hoe Silo video omzet. Je kunt ze na het instellen wijzigen in Beheer."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Videoconversie is al ingesteld"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Fout verbergen"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Fout tonen"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo ziet de kaart wel, maar een testconversie is mislukt. Tot dat is opgelost, zet Silo video om op de processor."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Je "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-videokaart heeft de test niet doorstaan"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Je videokaart heeft de test niet doorstaan"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Volledige handleiding lezen"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "De kaart zit in deze server, maar de driver draait niet. Installeer de "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-driver op de server en start Silo daarna opnieuw."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "De kaart zit in deze server, maar het account waaronder Silo draait, mag hem niet gebruiken."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo zet video om op de processor. Dat werkt, al kan 4K moeizaam gaan. Als deze server een videokaart heeft, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "geef Silo er dan toegang toe"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Geen videokaart gevonden"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "De kaart zit in deze server, maar de container van Silo heeft er geen toegang toe."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo heeft een testconversie uitgevoerd en gebruikt de kaart bij het omzetten van video."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Je "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-videokaart is klaar voor gebruik"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Je videokaart is klaar voor gebruik"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Verwijder in docker-compose.yml de # voor deze regels. Staan ze er niet, voeg ze dan toe onder de service van Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Voer in dezelfde map uit:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Installeer de "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " op de server."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo start opnieuw en deze pagina wordt vanzelf bijgewerkt."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo kon niet controleren of er een videokaart is"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -180148,6 +181562,12 @@
     {
       "type": 0,
       "value": "Nog geen gevalideerde hardware-tonemapper gevonden; inschakelen kan hier geen kwaad."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Afspelen instellen"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -180242,6 +181662,48 @@
       "value": "Videotranscodering"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Account"
+    }
+  ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Back-ups"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Keuzes"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Voortgang van de installatie"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Media"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Afspelen"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -180300,6 +181762,346 @@
     {
       "type": 0,
       "value": "Ondertitels"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Bibliotheek toevoegen"
+    }
+  ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Buitenshuis"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Thuis"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Adres gekopieerd"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Adres kopiëren"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Installeer de Silo-app, voer dit adres in en log in met het account dat je net hebt aangemaakt."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Installeer de Silo-app, voer een van deze adressen in en log in met het account dat je net hebt aangemaakt."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Je zit op de server zelf, dus het adres in deze browser werkt niet op andere apparaten. Gebruik in de app het IP-adres van de server in je netwerk met poort "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Kijk op je telefoon, tablet of tv"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Naar Home"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Er komen titels binnen terwijl Silo posters ophaalt. Je kunt nu al gaan kijken."
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "Je media staat erin. Tijd om iets te kijken."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Het enige wat nog ontbreekt, is iets om te kijken. Voeg een bibliotheek toe zodra je media klaar is."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo heeft nog geen titels gevonden. Controleer hieronder je bibliotheken."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo scant je media. Je kunt gaan kijken zodra er titels verschijnen."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Je bibliotheken"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Op zoek naar je titels…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Autoscan instellen"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Laat Sonarr, Radarr en andere apps aan Silo doorgeven wanneer er nieuwe bestanden binnenkomen"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Je back-upsleutel bevestigen"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Downloads toestaan"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Films en series opslaan om offline te kijken"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Je videokaart gebruiken"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo heeft er geen gevonden en zet video dus om op de processor"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Tot de kaart is ingesteld, zet Silo video om op de processor"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Je kijkgeschiedenis meenemen"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Van Plex, Jellyfin of Emby"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Mensen uitnodigen"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Geef iedereen een eigen account"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Meldingen instellen"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "E-mail, Discord, webhooks en browsermeldingen"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Ook buitenshuis kijken"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Stel het adres in dat mensen buiten je netwerk gebruiken"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Ontbrekende ondertitels zoeken"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "OpenSubtitles, SubDL of SubSource koppelen"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Als je zover bent"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Gescand"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Nog niet gescand"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Nu scannen"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Scannen, "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "Wacht op scan"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Scannen…"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Beginnen met kijken"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo test de bucket, slaat deze instellingen op en start vanzelf opnieuw op, waarna de installatie verdergaat. Kies nu voor S3 als je dat wilt; later overstappen betekent de bestanden kopiëren."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Laat openbare toegang uit. Silo bewaart hier standaard privébestanden en deelt links uit die verlopen."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Telefoons, tv’s en browsers downloaden posters rechtstreeks van dit adres. Gebruik geen adres dat alleen deze server kan bereiken."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Optioneel. Silo maakt hierin een map voor artwork en een voor privébestanden, of bovenaan de bucket als je dit leeg laat."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Voer de toegangssleutel en de geheime sleutel in."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Meer opties"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bucket voor privébestanden"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Voor profielfoto’s en probleemmeldingen; nodig als iedereen de hoofdbucket kan lezen. Laat leeg om ze in een eigen map in dezelfde bucket te bewaren."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Test van de bucket voor privébestanden mislukt: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "S3 testen en gebruiken"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Artwork opslaan in S3"
     }
   ],
   "web.setup.server.footnote": [
@@ -180908,6 +182710,168 @@
     {
       "type": 0,
       "value": "Laat leeg om de opgeslagen gebruikersnaam te behouden."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Controleren of Silo deze mappen kan volgen…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo werkt deze bibliotheek binnen enkele seconden bij wanneer bestanden worden toegevoegd, hernoemd of verwijderd."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo kan "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " niet volgen."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "De nachtelijke scan vindt nieuwe bestanden nog steeds. Wil je ze sneller oppikken, stel dan na het instellen Autoscan in, zodat Sonarr, Radarr en andere apps Silo laten weten wanneer er bestanden binnenkomen."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Deze server heeft de limiet voor gevolgde mappen bereikt, dus Silo kan "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " niet volgen."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " staat op een netwerkschijf ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ") die Silo geen wijzigingen doorgeeft, dus Silo kan deze map niet volgen."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Er is een minuut verstreken en Silo heeft geen wijziging in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " gezien."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Alleen de nachtelijke scan, Autoscan of “Nu scannen” vindt nieuwe bestanden."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Deze server laat Silo deze mappen volgen. Test het om zeker te weten dat wijzigingen doorkomen."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Wijzigingen volgen"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Volgen testen"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Opnieuw testen"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Elke wijziging direct in die map telt. Silo wacht één minuut en werkt dit bij zodra er een wijziging is gezien."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo kon de test niet uitvoeren."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Maak een nieuwe map in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " staat op een gepoolde of gedeelde schijf ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Wijzigingen buiten dit koppelpunt bereiken Silo mogelijk niet, dus test het om zeker te zijn."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo heeft de wijziging in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " gezien, dus volgen werkt. Als je een testmap hebt gemaakt, kun je die nu verwijderen."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
@@ -184466,6 +186430,252 @@
       "value": "Hierna"
     }
   ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "Kies van welke genres je kanalen wilt maken. Bestaande kanalen zijn niet aangevinkt."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "Je kunt maximaal "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": " kanalen tegelijk maken."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "Dit kanaal is elders gewijzigd. Je wijzigingen staan er nog. Als je opnieuw laadt, gaan ze verloren."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "Dit kanaal is elders gewijzigd. Bekijk de bijgewerkte versie voordat je het verwijdert."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "Hiermee verdwijnt het kanaal uit je gids en favorieten. Je films, series en collecties blijven zoals ze zijn."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " verwijderen?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "Kanaal bewerken"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "Geen kanalen in je gids"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "Kijk bij Kanalen beheren welke serverkanalen en collecties verborgen zijn."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "Geen persoonlijke kanalen in de lucht"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "Maak een kanaal of controleer de planningen bij Kanalen beheren."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "Persoonlijke kanalen toestaan"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "Profielen met toegang tot alle kanalen kunnen privékanalen maken van films en series die ze mogen bekijken. Kinderprofielen kunnen ze niet maken. Als je dit uitzet, zijn persoonlijke kanalen niet meer beschikbaar, maar worden ze niet verwijderd."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "Begintijden zijn schattingen totdat het kanaal in de lucht gaat."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "Kan de planning niet opbouwen. Bewerk dit kanaal om het opnieuw te proberen."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Toon het weer via Kanalen beheren."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "Kanaal verbergen"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kan je kanalen niet laden."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "Kanaal maken"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "Kanalen beheren"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "Wijzigingen in je gids gelden voor dit profiel op alle apparaten."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "Mijn kanalen"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "Meer resultaten tonen"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "Geen afspeelbare titels. Bewerk dit kanaal om te kiezen wat er wordt afgespeeld."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "Nieuw kanaal"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "Je hebt geen kanalen verborgen."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "Geen serverkanalen om te tonen."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "Kan de opties niet laden. Probeer het opnieuw."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "Planning opbouwen…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "Kan je kanalen niet bijwerken."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "Kanaal opgeslagen. Bekijk de planning bij Kanalen beheren."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "Alleen dit profiel kan het kanaal zien. Het blijft spelen terwijl je weg bent."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "Serverkanalen zoeken"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "Serverkanalen"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "Sommige apps tonen mogelijk een lege gids. Zet serverkanalen hier weer aan om ze weer te zien."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "Als je dit uitzet, worden alle serverkanalen verborgen, ook favorieten en nieuwe toevoegingen. Je afzonderlijke keuzes blijven bewaard."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "Serverkanalen tonen"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "Ontbreekt het kanaal nog steeds? Controleer dan je verborgen collecties."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Bron niet beschikbaar"
+    }
+  ],
   "web.tv.picker.all": [
     {
       "type": 0,
@@ -184622,6 +186832,12 @@
     {
       "type": 0,
       "value": "De zender gaat verder met het volgende programma."
+    }
+  ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Dit programma is alleen beschikbaar in 4K en moet voor dit apparaat worden getranscodeerd, maar 4K-transcodering staat uit op deze server."
     }
   ],
   "web.tv.player.startFailed.retrying": [
@@ -188354,6 +190570,1386 @@
     {
       "type": 0,
       "value": "de host"
+    }
+  ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "Het vaakst op je scherm"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Te zien in "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titel die je hebt gekeken"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Te zien in "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titels die je hebt gekeken"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Kijkdagen"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Kan de samenvattingsafbeelding niet maken."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Bevat alleen het jaar en de totalen, zonder profielnamen, titels of kijkdatums."
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dag op rij"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dagen op rij"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.coverage": [
+    {
+      "type": 0,
+      "value": "Totalen tellen alleen zichtbare, vastgelegde streaming van films en afleveringen; imports en offline kijken tellen niet mee."
+    }
+  ],
+  "web.wrapped.days": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kijkdag"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kijkdagen"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.decade": [
+    {
+      "type": 0,
+      "value": "Jaren "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.wrapped.empty": [
+    {
+      "type": 0,
+      "value": "Geen vastgelegde kijkactiviteit voor dit jaar."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "Meeste verschillende afleveringen van één serie op één dag"
+    }
+  ],
+  "web.wrapped.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aflevering"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afleveringen"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.error": [
+    {
+      "type": 0,
+      "value": "Kan Wrapped niet laden."
+    }
+  ],
+  "web.wrapped.estimated": [
+    {
+      "type": 0,
+      "value": "Een deel van de oudere kijktijd is geschat."
+    }
+  ],
+  "web.wrapped.finale": [
+    {
+      "type": 0,
+      "value": "Terugblik op het jaar"
+    }
+  ],
+  "web.wrapped.first": [
+    {
+      "type": 0,
+      "value": "Eerste vastgelegde stream op Silo"
+    }
+  ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "Eerste titel van het jaar"
+    }
+  ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Je gewoontes dit jaar"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Gekeken op de dag van uitzending"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aflevering van "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " op de dag van uitzending."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afleveringen van "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " op de dag van uitzending."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Eén aflevering per serie"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Van "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " van de "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " series keek je dit jaar maar één aflevering."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Van "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " van de "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " series keek je dit jaar telkens maar één aflevering."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Heel seizoen achter elkaar"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " seizoen "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aflevering) uit in "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " seizoen "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afleveringen) uit in "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Je grootste kijkdag"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " was je grootste kijkdag, met "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " over het hele jaar."
+    }
+  ],
+  "web.wrapped.imported": [
+    {
+      "type": 0,
+      "value": "Eerste vastgelegde geschiedenis geïmporteerd uit "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Beleef de verhalen die je jaar vulden opnieuw en ontdek wat ze over jou zeggen."
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Misschien later"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Je Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " is er"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Mijn Wrapped bekijken"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "Laatste titel van het jaar"
+    }
+  ],
+  "web.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Unieke films en afleveringen gestreamd"
+    }
+  ],
+  "web.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Elk item telt één keer mee als het dit jaar is voltooid of minstens 30 seconden is gestreamd."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " in totaal in "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " aan deze titel besteed"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "Meest bekeken per maand"
+    }
+  ],
+  "web.wrapped.movies": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " films"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.next": [
+    {
+      "type": 0,
+      "value": "Volgende scène"
+    }
+  ],
+  "web.wrapped.origins": [
+    {
+      "type": 0,
+      "value": "Waar het begon"
+    }
+  ],
+  "web.wrapped.peakDay": [
+    {
+      "type": 0,
+      "value": "De drukste dag was "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ", met "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " kijktijd."
+    }
+  ],
+  "web.wrapped.peakMonth": [
+    {
+      "type": 0,
+      "value": "De drukste maand was "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ", met "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " kijktijd."
+    }
+  ],
+  "web.wrapped.previous": [
+    {
+      "type": 0,
+      "value": "Vorige scène"
+    }
+  ],
+  "web.wrapped.replay": [
+    {
+      "type": 0,
+      "value": "Opnieuw afspelen"
+    }
+  ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "Vaakst opnieuw bekeken film"
+    }
+  ],
+  "web.wrapped.rhythm": [
+    {
+      "type": 0,
+      "value": "Jouw jaar, maand voor maand"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "PNG opslaan"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Afbeelding delen"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Kan de samenvattingsafbeelding niet delen. Gebruik PNG opslaan om deze te downloaden."
+    }
+  ],
+  "web.wrapped.step": [
+    {
+      "type": 0,
+      "value": "Scène "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " van "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "Langste kijkreeks"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Het meest gekeken in die dagen: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Nog één aflevering"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aflevering van "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " op één dag."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afleveringen van "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " op één dag."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Niemand gelooft je nog als je zegt dat je maar één aflevering kijkt."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Mijn kijkstijl: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Bevat alleen het jaar, totalen, een maandgrafiek en je kijkstijl. Profielnamen, titels en kijkdatums staan er niet in."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Films eerst"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek dit jaar "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek dit jaar "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " films."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Vraagt een serie om meerdere seizoenen, dan kies je beleefd toch een film."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Van alles een beetje"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film of aflevering, en geen enkel patroon sprong eruit."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " verschillende films en afleveringen, en geen enkel patroon sprong eruit."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Wie je geschiedenis bekijkt, kan niet raden wat je hierna afspeelt."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Je kijkstijl"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Het hele jaar één serie"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Je hebt dit jaar "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " naar "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " gekeken."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Je neuriet de herkenningsmelodie waarschijnlijk zonder het zelf te merken."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Nieuwe releases kunnen wachten"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Je keek meer naar titels uit de "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": " dan uit enig ander decennium."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Jij laat iedereen eerst de nieuwe releases testen en gaat zelf meteen naar de klassiekers."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Als eerste op play"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aflevering op de dag van uitzending."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afleveringen op de dag van uitzending."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Niemand krijgt de kans om een nieuwe aflevering voor je te verklappen."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Favoriet op herhaling"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " keer van begin tot eind."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " keer van begin tot eind."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Je hebt een hele bibliotheek vol films die je nog nooit hebt gezien, en toch koos je weer deze."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Precies op schema"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je langste reeks was "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dag."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je langste reeks was "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dagen op rij."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Jij drukt elke dag trouwer op play dan de meeste treinen op tijd rijden."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Elke serie even proberen"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Van "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " van de "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " series keek je dit jaar één aflevering."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Van "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " van de "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " series keek je dit jaar telkens één aflevering."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Je geeft heel wat series een kans voordat je beslist welke een tweede bezoek verdienen."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Een heel seizoen in één keer"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek een heel seizoen van "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aflevering) uit in "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Je keek een heel seizoen van "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afleveringen) uit in "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Staat er een heel seizoen klaar, dan zie je geen reden om het over maanden uit te smeren."
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "Je smaak naar kijktijd"
+    }
+  ],
+  "web.wrapped.time": [
+    {
+      "type": 0,
+      "value": "Tijd die je hebt gekeken"
+    }
+  ],
+  "web.wrapped.title": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Topfilms naar kijktijd"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Topseries naar kijktijd"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "Je begon meestal om "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": " met kijken."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afzonderlijke weergave"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " afzonderlijke weergaven"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.year": [
+    {
+      "type": 0,
+      "value": "Wrapped-jaar"
     }
   ]
 }

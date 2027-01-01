@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/livetv"
+	"github.com/Silo-Server/silo-server/internal/livetv/internal/mpegts"
 )
 
 var _ livetv.Ring = (*Ring)(nil)
@@ -58,6 +59,7 @@ type Ring struct {
 	opening start
 	opened  bool
 	scanner *startScanner
+	direct  directIndex
 	closed  bool
 	// wake is closed and replaced on every write and on Close: a reader
 	// waiting for the next block selects on the one it read.
@@ -66,6 +68,12 @@ type Ring struct {
 
 type ringBlock struct {
 	data []byte
+	// pos counts the bytes written before it.
+	pos int64
+	// came is when it was written, and at the program's clock behind it, as
+	// directStart.at.
+	came time.Time
+	at   time.Duration
 }
 
 // StartWait is how long a new reader waits for a start point when the ring
@@ -79,7 +87,7 @@ func NewRing() livetv.Ring { return NewRingOf(livetv.RingBytes) }
 // NewRingOf makes a ring that holds at most limit bytes (one block at least,
 // whatever its size).
 func NewRingOf(limit int) *Ring {
-	return &Ring{limit: limit, startWait: StartWait, scanner: newStartScanner(), wake: make(chan struct{})}
+	return &Ring{limit: limit, startWait: StartWait, scanner: newStartScanner(), direct: newDirectIndex(), wake: make(chan struct{})}
 }
 
 // WriteBlocks stores p, a whole number of transport stream packets. It never
@@ -106,7 +114,9 @@ func (r *Ring) WriteBlocks(p []byte) error {
 	}
 	seq := r.first + uint64(len(r.blocks))
 	for i := 0; i < len(data); i += livetv.TSPacketBytes {
-		if at, found := r.scanner.packet(seq, i, data[i:i+livetv.TSPacketBytes]); found {
+		at, found := r.scanner.packet(seq, i, data[i:i+livetv.TSPacketBytes])
+		r.readDirect(seq, i, data[i:i+livetv.TSPacketBytes], at, found)
+		if found {
 			r.newest, r.held = at, true
 			if !r.opened {
 				r.opening, r.opened = at, true
@@ -117,14 +127,16 @@ func (r *Ring) WriteBlocks(p []byte) error {
 			r.scanner.changed, r.newest, r.held, r.opened = false, start{}, false, false
 		}
 	}
-	r.blocks = append(r.blocks, ringBlock{data: data})
+	r.blocks = append(r.blocks, ringBlock{data: data, pos: r.direct.written, came: time.Now(), at: r.direct.counted()})
 	r.bytes += len(data)
+	r.direct.written += int64(len(data))
 	for r.bytes > r.limit && len(r.blocks) > 1 {
 		r.bytes -= len(r.blocks[0].data)
 		r.blocks[0] = ringBlock{}
 		r.blocks = r.blocks[1:]
 		r.first++
 	}
+	r.direct.drop(r.first)
 	if r.held && r.newest.seq < r.first {
 		r.newest, r.held = start{}, false
 	}
@@ -142,6 +154,11 @@ func (r *Ring) resetStart() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.newest, r.held, r.opened, r.scanner = start{}, false, false, newStartScanner()
+	r.direct.cut(r.first+uint64(len(r.blocks)), r.direct.written)
+	r.direct.program, r.direct.reformed = mpegts.Program{}, false
+	// A direct reader that waits for a block ends with the stretch.
+	close(r.wake)
+	r.wake = make(chan struct{})
 }
 
 // startLocked is where a new reader begins now: the newest start held, of
@@ -171,15 +188,14 @@ func (rr *ringReader) beginAtLocked(at start) {
 }
 
 // OpeningReader is Reader for a start: it begins at the first start the source
-// gave when it was opened. Once that is no longer held it is Reader.
+// gave when it was opened, also when that is still to come: a source sends what
+// it had in one go, and a reader that is there first would otherwise begin at the
+// newest of what came before it looked. Once that is no longer held it is Reader.
 func (r *Ring) OpeningReader() livetv.RingReader {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if !r.opened || r.opening.seq < r.first {
-		return r.readerLocked()
-	}
-	rr := &ringReader{ring: r, done: make(chan struct{})}
-	rr.beginAtLocked(r.opening)
+	rr := &ringReader{ring: r, done: make(chan struct{}), opening: true}
+	r.placeLocked(rr)
 	return rr
 }
 
@@ -194,14 +210,28 @@ func (r *Ring) Reader() livetv.RingReader {
 
 func (r *Ring) readerLocked() livetv.RingReader {
 	rr := &ringReader{ring: r, done: make(chan struct{})}
-	if at, ok := r.startLocked(); ok {
+	r.placeLocked(rr)
+	return rr
+}
+
+// placeLocked puts a new reader where it begins, or has it wait for that.
+func (r *Ring) placeLocked(rr *ringReader) {
+	if at, ok := rr.startLocked(); ok {
 		rr.beginAtLocked(at)
 	} else if r.startWait <= 0 {
 		rr.next = r.first + uint64(len(r.blocks))
 	} else {
 		rr.pending, rr.deadline = true, time.Now().Add(r.startWait)
 	}
-	return rr
+}
+
+// startLocked is where this reader begins now: Ring.startLocked, but for one of
+// a channel's start.
+func (rr *ringReader) startLocked() (start, bool) {
+	if r := rr.ring; rr.opening && r.opened && r.opening.seq >= r.first {
+		return r.opening, true
+	}
+	return rr.ring.startLocked()
 }
 
 // Close ends every reader with io.EOF and refuses later writes.
@@ -212,7 +242,7 @@ func (r *Ring) Close() {
 		return
 	}
 	r.closed = true
-	r.blocks, r.newest, r.held, r.bytes = nil, start{}, false, 0
+	r.blocks, r.newest, r.held, r.bytes, r.direct.starts = nil, start{}, false, 0, nil
 	close(r.wake)
 }
 
@@ -230,7 +260,9 @@ type ringReader struct {
 	// a start point until deadline.
 	pending  bool
 	deadline time.Time
-	closed   bool // guarded by ring.mu
+	// opening is a reader of a channel's start (OpeningReader).
+	opening bool
+	closed  bool // guarded by ring.mu
 }
 
 // Next returns the reader's next block, waiting for one. A reader the
@@ -297,7 +329,7 @@ func (rr *ringReader) chooseLocked() {
 		return
 	}
 	r := rr.ring
-	if at, ok := r.startLocked(); ok {
+	if at, ok := rr.startLocked(); ok {
 		rr.pending = false
 		rr.beginAtLocked(at)
 		return

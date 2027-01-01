@@ -17,7 +17,9 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/database/readtx"
 	"github.com/Silo-Server/silo-server/internal/embeddingvectors"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 func ensureCanonicalDimensions(vec []float32) ([]float32, error) {
@@ -191,6 +193,7 @@ const (
 type Repo struct {
 	pool        *pgxpool.Pool
 	titleCounts *titleCountCache
+	keywords    *keywordCounts
 	topGenre    topGenreCache
 	tasteSeed   *catalog.IDListCache
 }
@@ -200,6 +203,7 @@ func NewRepo(pool *pgxpool.Pool) *Repo {
 	return &Repo{
 		pool:        pool,
 		titleCounts: newTitleCountCache(),
+		keywords:    &keywordCounts{},
 		tasteSeed:   catalog.NewIDListCache(5*time.Minute, 128*tasteSeedPoolSize),
 	}
 }
@@ -278,6 +282,20 @@ func (r *Repo) UpsertEmbeddings(ctx context.Context, model string, writes []Embe
 		return nil
 	}
 	batch := &pgx.Batch{}
+	// pgvector stores the canonical dimensions even for shorter models.
+	// LZ4 reaches the padded tail where pglz often stops at the dense
+	// prefix. Scope the preference to this transaction, so the schema
+	// and backups still work on PostgreSQL builds without LZ4.
+	for _, w := range writes {
+		if len(w.Embedding) < CanonicalEmbeddingDimensions {
+			batch.Queue(`DO $$ BEGIN
+				SET LOCAL default_toast_compression = 'lz4';
+			EXCEPTION WHEN invalid_parameter_value OR feature_not_supported THEN
+				NULL;
+			END $$`)
+			break
+		}
+	}
 	ids := make([]string, 0, len(writes))
 	for _, w := range writes {
 		padded, err := ensureCanonicalDimensions(w.Embedding)
@@ -645,6 +663,28 @@ func (r *Repo) GetCandidateDetails(ctx context.Context, itemIDs []string) (map[s
 		result[id] = d
 	}
 	return result, rows.Err()
+}
+
+// TopDirectors returns up to limit names credited as director on the most of
+// itemIDs, most titles first, ties by name. Two people of one name count as
+// one, since only the name is shown.
+func (r *Repo) TopDirectors(ctx context.Context, itemIDs []string, limit int) ([]string, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT p.name
+		FROM   item_people ip
+		JOIN   people p ON p.id = ip.person_id
+		WHERE  ip.content_id = ANY($1) AND ip.kind = $2
+		GROUP  BY p.name
+		ORDER  BY COUNT(DISTINCT ip.content_id) DESC, p.name
+		LIMIT  $3`, itemIDs, models.PersonKindDirector, limit)
+	if err != nil {
+		return nil, fmt.Errorf("top directors: %w", err)
+	}
+	names, err := pgx.AppendRows([]string{}, rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("top directors: %w", err)
+	}
+	return names, nil
 }
 
 // FindTasteProfileCandidates returns full-library discover candidates for a
@@ -1049,25 +1089,31 @@ func (r *Repo) Now(ctx context.Context) (time.Time, error) {
 	return now, nil
 }
 
-// UpsertTasteProfile stores or updates a user's precomputed taste profile.
+// UpsertTasteProfile stores or updates a user's precomputed taste profile: its
+// vector and the terms ranked beside it.
 // updatedAt is when the refresh that built it started reading signals, so a
 // stale mark written after that stays newer than the profile.
-func (r *Repo) UpsertTasteProfile(ctx context.Context, userID int, profileID string, embedding []float32, signalCounts map[string]int, maxContentRating string, updatedAt time.Time) error {
+func (r *Repo) UpsertTasteProfile(ctx context.Context, userID int, profileID string, embedding []float32, terms tasteTerms, signalCounts map[string]int, maxContentRating string, updatedAt time.Time) error {
 	countsJSON, err := json.Marshal(signalCounts)
 	if err != nil {
 		return fmt.Errorf("marshaling signal counts: %w", err)
 	}
+	termsJSON, err := json.Marshal(terms)
+	if err != nil {
+		return fmt.Errorf("marshaling taste terms: %w", err)
+	}
 
 	_, err = r.pool.Exec(ctx, `
 		INSERT INTO user_taste_profiles
-			(user_id, profile_id, embedding, signal_counts, max_content_rating, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6)
+			(user_id, profile_id, embedding, signal_counts, max_content_rating, updated_at, taste_terms)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		ON CONFLICT (user_id, profile_id) DO UPDATE
 			SET embedding          = EXCLUDED.embedding,
+			    taste_terms        = EXCLUDED.taste_terms,
 			    signal_counts      = EXCLUDED.signal_counts,
 			    max_content_rating = EXCLUDED.max_content_rating,
 			    updated_at         = EXCLUDED.updated_at
-	`, userID, profileID, pgvector.NewVector(embedding), countsJSON, maxContentRating, updatedAt)
+	`, userID, profileID, pgvector.NewVector(embedding), countsJSON, maxContentRating, updatedAt, termsJSON)
 	if err != nil {
 		return fmt.Errorf("upsert taste profile for user %d profile %s: %w", userID, profileID, err)
 	}
@@ -1080,6 +1126,7 @@ func (r *Repo) UpsertTasteProfile(ctx context.Context, userID int, profileID str
 const clearTasteVectorQuery = `
 		UPDATE user_taste_profiles
 		SET    embedding          = NULL,
+		       taste_terms        = DEFAULT,
 		       signal_counts      = $3,
 		       max_content_rating = $4,
 		       updated_at         = $5
@@ -1093,6 +1140,7 @@ const createClearedTasteProfileQuery = `
 		VALUES ($1, $2, NULL, $3, $4, $5)
 		ON CONFLICT (user_id, profile_id) DO UPDATE
 			SET embedding          = NULL,
+			    taste_terms        = DEFAULT,
 			    signal_counts      = EXCLUDED.signal_counts,
 			    max_content_rating = EXCLUDED.max_content_rating,
 			    updated_at         = EXCLUDED.updated_at`
@@ -2797,6 +2845,87 @@ func (r *Repo) GetWatchedItemIDSet(ctx context.Context, userID int, profileID st
 		return nil, err
 	}
 	return scoredItemIDSet(ids), nil
+}
+
+// cachedRowExclusions checks the profile's progress, favorites, ratings and
+// Not interested marks for cached recommendations. For a short history, use
+// the profile's own IDs. Otherwise look up the candidates and their current
+// episodes by (user, profile, item). This avoids both joining years of plays
+// to the episode catalog and expanding hundreds of series for a new viewer.
+func (r *Repo) cachedRowExclusions(ctx context.Context, userID int, profileID string, ids []string, excludeRated bool) (map[string]struct{}, error) {
+	const query = `,
+		marked AS NOT MATERIALIZED (
+			SELECT media_item_id FROM user_favorites
+			WHERE user_id = $1 AND profile_id = $2
+			UNION ALL
+			SELECT media_item_id FROM user_ratings
+			WHERE $4 AND user_id = $1 AND profile_id = $2
+		), probe AS MATERIALIZED (
+			-- Any order would do. This one keeps the reads on the primary keys:
+			-- a scan of a table can pass everyone else's rows first.
+			(SELECT media_item_id FROM user_watch_progress WHERE user_id = $1 AND profile_id = $2
+			ORDER BY media_item_id LIMIT $5::int + 1)
+			UNION ALL
+			(SELECT media_item_id FROM marked ORDER BY media_item_id LIMIT $5::int + 1)
+			LIMIT $5::int + 1
+		), leaves AS MATERIALIZED (
+			SELECT unnest($3::text[]) AS id
+			UNION ALL
+			SELECT media_item_id FROM probe WHERE (SELECT count(*) FROM probe) <= $5
+			UNION ALL
+			-- A long history: read each candidate series' marks by its episode
+			-- ID range, and look up the few IDs outside it
+			-- (idx_episodes_series_unanchored_id). Listing the series' episodes
+			-- instead costs their number, which is thousands for a daily show.
+			SELECT leaf.id
+			FROM (SELECT DISTINCT unnest($3::text[]) AS id) series
+			CROSS JOIN LATERAL (
+				SELECT ('episode-' || substr(series.id, 8) || '-') COLLATE "C" AS lo,
+				       ('episode-' || substr(series.id, 8) || '.') COLLATE "C" AS hi
+			) k
+			CROSS JOIN LATERAL (
+				SELECT media_item_id AS id FROM user_watch_progress
+				WHERE user_id = $1 AND profile_id = $2 AND media_item_id >= k.lo AND media_item_id < k.hi
+				UNION ALL
+				SELECT media_item_id FROM user_favorites
+				WHERE user_id = $1 AND profile_id = $2 AND media_item_id >= k.lo AND media_item_id < k.hi
+				UNION ALL
+				SELECT media_item_id FROM user_ratings
+				WHERE $4 AND user_id = $1 AND profile_id = $2 AND media_item_id >= k.lo AND media_item_id < k.hi
+				UNION ALL
+				SELECT e.content_id FROM episodes e
+				WHERE e.series_id = series.id
+				  AND NOT starts_with(e.content_id, 'episode-' || substr(e.series_id, 8) || '-')
+				OFFSET 0
+			) leaf
+			WHERE (SELECT count(*) FROM probe) > $5
+		)
+		SELECT item_id FROM watched_activity
+		WHERE user_id = $1 AND profile_id = $2
+		  AND leaf_item_id = ANY(ARRAY(SELECT id FROM leaves))
+		UNION
+		-- Look up each mark's series alone. As a join, a few hundred marks
+		-- make PostgreSQL read every episode in the catalog.
+		SELECT COALESCE((SELECT e.series_id FROM episodes e WHERE e.content_id = m.media_item_id), m.media_item_id)
+		FROM marked m
+		WHERE m.media_item_id = ANY(ARRAY(SELECT id FROM leaves))
+		UNION
+		SELECT media_item_id FROM user_not_interested
+		WHERE user_id = $1 AND profile_id = $2 AND media_item_id = ANY($3)`
+	// A plan for this profile's values can expect one row from a history the
+	// statistics do not cover yet, as after a large import. Every index on
+	// the profile then costs the same, and one that reads its whole history
+	// can win. The generic plan expects an average profile.
+	var excluded []string
+	err := readtx.Query(ctx, r.pool, "WITH "+watchedActivityCTE+query, []any{userID, profileID, ids, excludeRated, signalPageSize}, func(rows pgx.Rows) error {
+		var err error
+		excluded, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		return err
+	}, readtx.NoJIT, readtx.GenericPlan)
+	if err != nil {
+		return nil, fmt.Errorf("filter cached recommendation rows: %w", err)
+	}
+	return scoredItemIDSet(excluded), nil
 }
 
 // GetFavoriteItemIDs returns the content IDs a profile has favorited, as
