@@ -12,6 +12,8 @@
 # Refreshing one episode leaves a running show's next episodes off the calendar,
 # or a Reset to Provider of one episode changes the rest of its season.
 ./internal/metadata TestEpisodeRefreshQueuesSeasonForNewEpisodesDB
+# Backed-off image cache retries inflate a run's backlog denominator and progress.
+./internal/metadata TestImageCacheGetBacklogSplitsDueAndDeferredDB
 # A refresh downloads unchanged artwork again after the 30-day cleanup.
 ./internal/metadata TestImageCacheRefreshAfterCleanupDB
 # Titles waiting in a library without its own providers stay unmatched after a

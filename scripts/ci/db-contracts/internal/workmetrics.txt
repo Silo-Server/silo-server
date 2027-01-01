@@ -1,0 +1,2 @@
+# Image cache queue metrics separate due queued work from backed-off retries.
+./internal/workmetrics TestQueueSamplerImagesSplitsDueAndDeferredDB
