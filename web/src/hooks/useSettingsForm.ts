@@ -505,8 +505,9 @@ export function useSettingsForm({ keys }: UseSettingsFormOptions) {
       // An acknowledged save changes the validator even when newer local edits
       // remain dirty. Reconcile only with a refresh matching that write's revision;
       // background reads and failed writes never advance this draft baseline.
-      // With nothing left staged, the next edit starts its own baseline.
-      if (result.settingsSnapshot && stillStaged.length > 0) {
+      // With nothing left staged this lasts until the next edit's own baseline,
+      // so a switch that applies at once isn't sent over the old version.
+      if (result.settingsSnapshot) {
         editBaseline.current = result.settingsSnapshot;
         // The save was accepted over the old baseline, so the secrets set now
         // are the ones set then, as this save changed them. The server trims

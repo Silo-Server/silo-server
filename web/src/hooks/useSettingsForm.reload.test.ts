@@ -435,3 +435,39 @@ it("saves an edit made after Discard over what the save in flight then wrote", a
 
   expect(tags).toEqual(['"tagA"', '"tagB"']);
 });
+
+it("applies a switch over the version the save just before it wrote", async () => {
+  let stored: Record<string, string> = {
+    "auth.app_key_sign_in": "false",
+    "auth.email_match": "false",
+  };
+  let version = 1;
+  const tags: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "PUT") {
+        tags.push(new Headers(init.headers).get("If-Match") ?? "");
+        const values = JSON.parse(String(init.body)).values as Record<string, string>;
+        stored = { ...stored, ...values };
+        version++;
+        return response({ values, restart_required: false }, 200, `"v${version}"`);
+      }
+      if (url.endsWith("/sensitive-status"))
+        return response({ configured: [], managed_by_env: [] });
+      return response(stored, 200, `"v${version}"`);
+    }),
+  );
+  const { result } = renderHook(() => useSettingsForm({ keys: Object.keys(stored) }), fixture());
+  await waitFor(() => expect(result.current.sensitiveStatusReady).toBe(true));
+  await waitFor(() => expect(result.current.loaded).toBe(true));
+  act(() => result.current.setValue("auth.email_match", "true"));
+  await act(async () => {
+    await result.current.save();
+  });
+  await act(async () => {
+    await result.current.apply({ "auth.app_key_sign_in": "true" });
+  });
+
+  expect(tags).toEqual(['"v1"', '"v2"']);
+});
