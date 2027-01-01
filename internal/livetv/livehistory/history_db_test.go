@@ -17,6 +17,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/livetv"
+	"github.com/Silo-Server/silo-server/internal/livetv/sourcestore"
 )
 
 // historyFixture is an account with a profile, a playlist channel and two
@@ -174,6 +175,75 @@ func TestLiveHistoryKeepsWhatWasWatchedDB(t *testing.T) {
 	if want := []string{lost.ID, watched.ID, refused.ID}; !slices.Equal(got, want) {
 		t.Errorf("read by pages %v, want %v", got, want)
 	}
+}
+
+// Both viewers keep the two redials they saw. Ending the second session
+// adds its stalls and watch time, but no more redials for the channel.
+func TestChannelRedialsCountSharedReconnectsOnceDB(t *testing.T) {
+	f := newHistoryFixture(t)
+	ctx := t.Context()
+	r := New(f.pool, nil)
+	p := sourcestore.Performance{DB: f.pool}
+	check := func(since time.Time, sessions, redials int) {
+		t.Helper()
+		channels, err := p.ChannelPerformance(ctx, since, 500)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range channels {
+			if c.ChannelID == f.channel {
+				if c.Sessions != sessions || c.Redials != redials || c.Stalls.Count != sessions {
+					t.Errorf("got %d sessions, %d stalls and %d redials, want %d, %d and %d",
+						c.Sessions, c.Stalls.Count, c.Redials, sessions, sessions, redials)
+				}
+				return
+			}
+		}
+		t.Fatal("watched channel missing from performance")
+	}
+	first, _, _ := f.sessions()
+	first.IngestID = "ingest-a"
+	first.Playback = &livetv.PlaybackReport{IngestID: first.IngestID, Health: livetv.IngestHealth{Redials: 2}}
+	first.Stalls = &livetv.Stalls{Count: 1, Time: time.Second}
+	second := first
+	other := newHistoryFixture(t)
+	second.Viewer.Scope = access.Scope{UserID: other.userID, ProfileID: other.profile}
+	second.ID = f.channel + "-second"
+	second.CreatedAt = f.start.Add(time.Minute)
+	second.ReadyAt = second.CreatedAt
+	second.EndedAt = first.EndedAt.Add(time.Minute)
+	if err := r.insert(ctx, RowOf(first)); err != nil {
+		t.Fatal(err)
+	}
+	check(f.start, 1, 2)
+	if err := r.insert(ctx, RowOf(second), RowOf(first)); err != nil { // retry the first write
+		t.Fatal(err)
+	}
+	check(f.start, 2, 2)
+	check(second.CreatedAt, 1, 2) // the first viewer has left the reporting window
+
+	// The same two-redial total can cover only one of those redials, a
+	// disjoint pair on the same ingest, or another ingest altogether.
+	play := func(id, ingest string, joined int) livetv.LiveHistoryRow {
+		s := first
+		s.ID, s.IngestID, s.Watch.JoinRedials = f.channel+id, ingest, joined
+		s.Playback = &livetv.PlaybackReport{IngestID: ingest, Health: livetv.IngestHealth{Redials: joined + 2}}
+		return RowOf(s)
+	}
+	unwatched := play("-unwatched", first.IngestID, 3)
+	unwatched.WatchedSeconds = 0
+	if err := r.insert(ctx, play("-partial", first.IngestID, 1), play("-later", first.IngestID, 5),
+		play("-other", "ingest-b", 0), unwatched); err != nil {
+		t.Fatal(err)
+	}
+	check(f.start, 5, 7)
+	check(second.CreatedAt, 1, 2)
+
+	// Older writers kept no ingest or baseline. Their counts still add.
+	if err := r.insert(ctx, play("-legacy1", "", 0), play("-legacy2", "", 0)); err != nil {
+		t.Fatal(err)
+	}
+	check(f.start, 7, 11)
 }
 
 func checkRefusedRow(t *testing.T, row livetv.LiveHistoryRow) {

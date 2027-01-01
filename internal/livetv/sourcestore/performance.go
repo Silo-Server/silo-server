@@ -78,13 +78,25 @@ func (p Performance) SetFixedDelay(ctx context.Context, channelID string, delay 
 // ChannelPerformance lists the live channels watched since a time, known to
 // arrive unevenly or given a fixed delay, those that stalled most for the time
 // they were watched first.
+// Each session covers a range of the ingest's redial counter. Union those
+// ranges per ingest before counting them. Older rows have only a total.
 func (p Performance) ChannelPerformance(ctx context.Context, since time.Time, limit int) ([]livetv.ChannelPerformance, error) {
 	rows, err := p.DB.Query(ctx, `
-		WITH watched AS (
+		WITH plays AS (
+			SELECT channel_id, watched_seconds, stall_count, stalled_ms, redials, ingest_id, join_redials
+			FROM tv_live_history WHERE started_at >= $1 AND watched_seconds > 0
+		), ingest_redials AS (
+			SELECT channel_id, range_agg(int4range(join_redials, join_redials + redials)) AS spans
+			FROM plays WHERE ingest_id IS NOT NULL AND redials > 0 GROUP BY channel_id, ingest_id
+		), channel_redials AS (
+			SELECT channel_id, sum(upper(span) - lower(span)) AS redials
+			FROM ingest_redials CROSS JOIN unnest(spans) AS span GROUP BY channel_id
+		), watched AS (
 			SELECT channel_id, count(*) AS sessions, sum(watched_seconds) AS seconds, count(stall_count) AS counted,
 				coalesce(sum(watched_seconds) FILTER (WHERE stall_count IS NOT NULL), 0) AS counted_seconds,
-				coalesce(sum(stall_count), 0) AS stalls, coalesce(sum(stalled_ms), 0)::bigint AS stalled_ms, sum(redials) AS redials
-			FROM tv_live_history WHERE started_at >= $1 AND watched_seconds > 0 GROUP BY channel_id
+				coalesce(sum(stall_count), 0) AS stalls, coalesce(sum(stalled_ms), 0)::bigint AS stalled_ms,
+				sum(redials) FILTER (WHERE ingest_id IS NULL) AS legacy_redials
+			FROM plays GROUP BY channel_id
 		), gaps AS (
 			SELECT DISTINCT ON (channel_id) channel_id, gap_ms, times, measured_at, remember_until
 			FROM tv_channel_gaps WHERE remember_until > now() ORDER BY channel_id, gap_ms DESC
@@ -92,10 +104,12 @@ func (p Performance) ChannelPerformance(ctx context.Context, since time.Time, li
 			SELECT channel_id FROM watched UNION SELECT channel_id FROM gaps UNION SELECT channel_id FROM tv_channel_delays
 		)
 		SELECT c.id, c.name, c.number, s.name, coalesce(w.sessions, 0), coalesce(w.seconds, 0), coalesce(w.counted, 0),
-			coalesce(w.counted_seconds, 0), coalesce(w.stalls, 0), coalesce(w.stalled_ms, 0), coalesce(w.redials, 0),
+			coalesce(w.counted_seconds, 0), coalesce(w.stalls, 0), coalesce(w.stalled_ms, 0),
+			coalesce(r.redials, 0) + coalesce(w.legacy_redials, 0),
 			coalesce(g.gap_ms, 0), coalesce(g.times, 0), g.measured_at, g.remember_until, coalesce(d.delay_seconds, 0)
 		FROM ids JOIN tv_channels c ON c.id = ids.channel_id JOIN tv_sources s ON s.id = c.source_id AND s.kind <> 'scheduled'
 			LEFT JOIN watched w ON w.channel_id = c.id LEFT JOIN gaps g ON g.channel_id = c.id
+			LEFT JOIN channel_redials r ON r.channel_id = c.id
 			LEFT JOIN tv_channel_delays d ON d.channel_id = c.id
 		ORDER BY coalesce(w.stalled_ms, 0) / greatest(coalesce(w.counted_seconds, 0), 60) DESC, coalesce(g.gap_ms, 0) DESC, c.name, c.id
 		LIMIT $2`, since, limit)
