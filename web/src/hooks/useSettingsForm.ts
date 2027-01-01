@@ -28,6 +28,12 @@ interface EditedOver {
   secretSet: boolean;
 }
 
+/** What the secret status said when the edits' baseline was taken. */
+interface BaselineStatus {
+  configured: string[];
+  managed_by_env_vars?: Record<string, string>;
+}
+
 interface UseSettingsFormOptions {
   /** Setting keys this section manages */
   keys: string[];
@@ -50,9 +56,10 @@ export function useSettingsForm({ keys }: UseSettingsFormOptions) {
     refetch: refetchSensitiveStatus,
   } = useAdminSensitiveStatus();
   const editBaseline = useRef<Record<string, string> | undefined>(undefined);
-  // Which secrets were set when that baseline was taken, since its snapshot
-  // can't show them. Undefined when the status hadn't loaded yet.
-  const baselineConfigured = useRef<string[] | undefined>(undefined);
+  // Which secrets were set, and which settings the environment set, when that
+  // baseline was taken, since its snapshot shows neither. Undefined when the
+  // status hadn't loaded yet.
+  const baselineStatus = useRef<BaselineStatus | undefined>(undefined);
   const [, setBaselineRevision] = useState(0);
   const saveEpoch = useRef(0);
   const savePending = useRef(false);
@@ -201,7 +208,7 @@ export function useSettingsForm({ keys }: UseSettingsFormOptions) {
     (key: string, value: string, { stage = false }: { stage?: boolean } = {}) => {
       if (!editBaseline.current) {
         editBaseline.current = settings;
-        baselineConfigured.current = sensitiveData?.configured;
+        baselineStatus.current = sensitiveData;
       }
       // An edit begins when the key has no record; every path that ends one
       // (save, revert, reset, reload, Discard, a profile switch) drops it.
@@ -346,7 +353,7 @@ export function useSettingsForm({ keys }: UseSettingsFormOptions) {
     const generation = draftGeneration.current;
     const epoch = saveEpoch.current;
     const baseline = editBaseline.current;
-    const secretsThen = baselineConfigured.current;
+    const statusThen = baselineStatus.current;
     reloading.current = true;
     try {
       // The status is read after the settings, so a secret set by the time of
@@ -369,7 +376,8 @@ export function useSettingsForm({ keys }: UseSettingsFormOptions) {
         return;
       }
       const fresh = settingsResult.isError ? undefined : settingsResult.data;
-      const configured = statusResult.isError ? undefined : statusResult.data?.configured;
+      const status = statusResult.isError ? undefined : statusResult.data;
+      const configured = status?.configured;
       // Without the status, unset settings and secrets look alike, and a
       // passing read error shouldn't cost every edit: keep them and retry.
       if (!fresh || !validatorOf(fresh) || !configured) {
@@ -390,15 +398,18 @@ export function useSettingsForm({ keys }: UseSettingsFormOptions) {
       const drafts = [...dirtyRef.current];
       // A setting on this page that nobody here edited, changed since the
       // edits' baseline: they were made against a page that is gone, even when
-      // a background read or a failed reload already shows the change. Without
-      // the secret status from then, the page can't be vouched for.
+      // a background read or a failed reload already shows the change. Nor may
+      // the environment have taken over or released any setting here: its draft
+      // is dropped on its own, and the rest may belong with it. Without the
+      // status from then, the page can't be vouched for.
       const pageChanged =
-        !secretsThen ||
+        !statusThen ||
         [...shownKeys.current].some(
           (key) =>
-            !dirtyRef.current.has(key) &&
-            (valueIn(baseline, key) !== valueIn(fresh, key) ||
-              secretsThen.includes(key) !== configured.includes(key)),
+            envVarOf(statusThen, key) !== envVarOf(status, key) ||
+            (!dirtyRef.current.has(key) &&
+              (valueIn(baseline, key) !== valueIn(fresh, key) ||
+                statusThen.configured.includes(key) !== configured.includes(key))),
         );
       const replaced = pageChanged || drafts.some(unverifiable) ? drafts : [];
       // Retire a ChatGPT sign-in callback that started before this reload.
@@ -417,7 +428,7 @@ export function useSettingsForm({ keys }: UseSettingsFormOptions) {
       });
       setDirty((previous) => new Set([...previous].filter((key) => !replaced.includes(key))));
       editBaseline.current = fresh;
-      baselineConfigured.current = configured;
+      baselineStatus.current = status;
       setBaselineRevision((revision) => revision + 1);
       if (replaced.length > 0) setResetRevision((revision) => revision + 1);
       dismissConflict();
@@ -482,20 +493,14 @@ export function useSettingsForm({ keys }: UseSettingsFormOptions) {
         savePending.current = false;
       }
       savedOver.current = settings;
-      // Discard during the save threw these drafts away, so what it wrote no
-      // longer describes an edit on screen.
-      if (generation !== draftGeneration.current) {
-        if (result.restart_required) setRestartRequired(true);
-        return;
-      }
       // The save went through, so a refusal shown before it no longer applies.
       dismissConflict();
       setResetRevision((revision) => revision + 1);
       const settledKeys = submittedKeys.filter(
         (key) => (editVersions.current.get(key) ?? 0) === submittedVersions.get(key),
       );
-      // Edits still staged once this save settles: newer ones made during it.
-      // An edit taken back during the save (Keep saved) isn't one of them.
+      // Edits still staged once this save settles: newer ones made during it,
+      // after a Discard too. An edit taken back during it isn't one of them.
       const stillStaged = [...dirtyRef.current].filter((key) => !settledKeys.includes(key));
       // An acknowledged save changes the validator even when newer local edits
       // remain dirty. Reconcile only with a refresh matching that write's revision;
@@ -506,14 +511,14 @@ export function useSettingsForm({ keys }: UseSettingsFormOptions) {
         // The save was accepted over the old baseline, so the secrets set now
         // are the ones set then, as this save changed them. The server trims
         // what it stores, and its values leave out the secrets this save set.
-        const secretsThen = baselineConfigured.current;
-        if (secretsThen) {
-          const secretsNow = new Set(secretsThen);
+        const statusThen = baselineStatus.current;
+        if (statusThen) {
+          const secretsNow = new Set(statusThen.configured);
           for (const key of submittedKeys) {
             if ((values[key] ?? "").trim() === "") secretsNow.delete(key);
             else if (!Object.hasOwn(result.values, key)) secretsNow.add(key);
           }
-          baselineConfigured.current = [...secretsNow];
+          baselineStatus.current = { ...statusThen, configured: [...secretsNow] };
         }
       }
       for (const key of submittedKeys) {
@@ -656,6 +661,12 @@ export function useSettingsForm({ keys }: UseSettingsFormOptions) {
     buildConnectionCheckRequest,
     beginSettingsTransition,
   };
+}
+
+/** The environment variable that set `key` in `status`, if any. */
+function envVarOf(status: BaselineStatus | undefined, key: string) {
+  const vars = status?.managed_by_env_vars;
+  return vars && Object.hasOwn(vars, key) ? vars[key] : undefined;
 }
 
 /**

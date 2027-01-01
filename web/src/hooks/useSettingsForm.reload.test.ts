@@ -326,3 +326,112 @@ it("leaves the edits alone when a save starts while a reload after a refused sav
   expect(result.current.getValue("download.artifact_dir")).toBe("/srv/artifacts");
   expect(toast.dismiss).not.toHaveBeenCalled();
 });
+
+it.each<{ change: string; stored: Record<string, string>; env: Record<string, string> }>([
+  {
+    change: "another administrator changes the edited setting",
+    stored: { "catalog.search.meilisearch.url": "http://theirs:7700" },
+    env: {},
+  },
+  {
+    // The value stays the same, but the field is locked and its draft is
+    // dropped, which would leave the key to be saved beside the old address.
+    change: "the environment takes over one of two edits that go together",
+    stored: {},
+    env: { "catalog.search.meilisearch.url": "SILO_MEILISEARCH_URL" },
+  },
+])("undoes every edit on a reload after $change", async ({ stored: changed, env }) => {
+  const url = "catalog.search.meilisearch.url";
+  const apiKey = "catalog.search.meilisearch.api_key";
+  let stored: Record<string, string> = { [url]: "http://saved:7700" };
+  let tag = '"tagA"';
+  let envVars: Record<string, string> = {};
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string, init?: RequestInit) => {
+      if (init?.method === "PUT")
+        return response(
+          {
+            type: "https://siloserver.org/docs/api/v2/problems/precondition_failed",
+            title: "Precondition failed",
+            status: 412,
+          },
+          412,
+        );
+      if (path.endsWith("/sensitive-status"))
+        return response({
+          configured: [],
+          managed_by_env: Object.keys(envVars),
+          managed_by_env_vars: envVars,
+        });
+      return response(stored, 200, tag);
+    }),
+  );
+  const { result } = renderHook(() => useSettingsForm({ keys: [url, apiKey] }), fixture());
+  await waitFor(() => expect(result.current.sensitiveStatusReady).toBe(true));
+  await waitFor(() => expect(result.current.getValue(url)).toBe("http://saved:7700"));
+  act(() => result.current.setValue(url, "http://mine:7700"));
+  act(() => result.current.setValue(apiKey, "key-for-mine"));
+  stored = { ...stored, ...changed };
+  envVars = env;
+  tag = '"tagB"';
+  await act(async () => {
+    await expect(result.current.save()).rejects.toBeInstanceOf(Error);
+  });
+  const action = vi.mocked(toast.error).mock.calls.at(-1)?.[1]?.action as
+    | { onClick: (event: { preventDefault: () => void }) => void }
+    | undefined;
+  act(() => action?.onClick({ preventDefault() {} }));
+  await waitFor(() => expect(toast.dismiss).toHaveBeenCalled());
+
+  expect(result.current.dirtyKeys).toEqual([]);
+  expect(result.current.getValue(url)).toBe(stored[url]);
+  expect(result.current.getValue(apiKey)).toBe("");
+});
+
+it("saves an edit made after Discard over what the save in flight then wrote", async () => {
+  let stored: Record<string, string> = { "server.log_level": "info" };
+  let tag = '"tagA"';
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const tags: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "PUT") {
+        tags.push(new Headers(init.headers).get("If-Match") ?? "");
+        if (tags.length === 1) await held;
+        const values = JSON.parse(String(init.body)).values as Record<string, string>;
+        stored = { ...stored, ...values };
+        tag = '"tagB"';
+        return response({ values, restart_required: false }, 200, tag);
+      }
+      if (url.endsWith("/sensitive-status"))
+        return response({ configured: [], managed_by_env: [] });
+      return response(stored, 200, tag);
+    }),
+  );
+  const { result } = renderHook(() => useSettingsForm({ keys: ["server.log_level"] }), fixture());
+  await waitFor(() => expect(result.current.sensitiveStatusReady).toBe(true));
+  await waitFor(() => expect(result.current.getValue("server.log_level")).toBe("info"));
+  act(() => result.current.setValue("server.log_level", "warn"));
+  let first: Promise<void> | undefined;
+  act(() => {
+    first = result.current.save();
+  });
+  await waitFor(() => expect(tags).toHaveLength(1));
+  act(() => result.current.discard());
+  act(() => result.current.setValue("server.log_level", "error"));
+  await act(async () => {
+    release();
+    await first;
+  });
+  expect(result.current.getValue("server.log_level")).toBe("error");
+  await act(async () => {
+    await result.current.save();
+  });
+
+  expect(tags).toEqual(['"tagA"', '"tagB"']);
+});
