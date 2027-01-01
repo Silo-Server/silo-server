@@ -63,7 +63,9 @@ func NewPoolForRole(ctx context.Context, cfg config.DatabaseConfig, role string)
 	}
 	poolCfg.AfterConnect = prepareConnection
 
-	poolCfg.ConnConfig.Tracer = postgresTracer{role: role, attribute: queryattr.Initialize()}
+	poolCfg.ConnConfig.Tracer = postgresTracer{
+		role: role, attribute: queryattr.Initialize(), background: newBackgroundShare(poolCfg.MaxConns),
+	}
 	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
 		return nil, fmt.Errorf("creating connection pool: %w", err)

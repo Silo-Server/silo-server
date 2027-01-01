@@ -171,6 +171,9 @@ func (f *mkvProbeFile) readBlock(ctx context.Context, group mkvBlockGroup, clock
 		if needFirst && t.first.end == 0 {
 			t.first = firstSpan
 			t.start = ts
+			if t.entry.Type == matroska.TrackTypeAudio {
+				t.start = float64(pts) * f.tickSeconds // FFmpeg 8.1 adds the priming back.
+			}
 		}
 		if tailBuf != nil {
 			if !payload.readInto(ctx, f.r, tailBuf) {

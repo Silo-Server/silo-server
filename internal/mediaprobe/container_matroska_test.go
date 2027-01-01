@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -93,6 +95,43 @@ func TestMatroskaIndexedTailSkipsMiddleClusters(t *testing.T) {
 				t.Fatal("skipped a nearby cue with two TrueHD tracks")
 			}
 		}
+	}
+}
+
+func TestMatroskaChaptersFollowFFmpeg(t *testing.T) {
+	atom := func(uid, start uint64) []byte {
+		return ebmlElement(0xB6, ebmlUintElement(0x73C4, uid), ebmlUintElement(0x91, start))
+	}
+	ended := func(uid, start, end uint64) []byte {
+		return ebmlElement(0xB6, ebmlUintElement(0x73C4, uid), ebmlUintElement(0x91, start), ebmlUintElement(0x92, end))
+	}
+	for _, tc := range []struct {
+		name  string
+		atoms [][]byte
+		want  []Chapter // nil when FFprobe has to settle the list
+	}{
+		{"no end times, one past the end", [][]byte{atom(1, 0), atom(2, 2e9), atom(3, 4e9)}, []Chapter{{Start: 0, End: 2}, {Start: 2, End: 3.5}, {Start: 4, End: 4}}},
+		{"two at one time", [][]byte{ended(1, 0, 2e9), ended(2, 2e9, 3e9), ended(3, 2e9, 4e9)}, nil},
+		{"no ID", [][]byte{ended(1, 0, 2e9), ended(0, 2e9, 4e9)}, nil},
+		{"one ID twice", [][]byte{ended(1, 0, 2e9), ended(1, 2e9, 4e9)}, nil},
+		{"a start that rounds to zero", [][]byte{ended(1, 1, 2e9), ended(2, 2e9, 4e9)}, nil},
+	} {
+		data := ebmlElement(0x45B9, tc.atoms...)
+		f := mkvProbeFile{r: bytes.NewReader(data), elements: map[uint64]byteSpan{matroska.IDChapters: {end: int64(len(data))}}}
+		p := ContainerProbe{Start: 0.5, Duration: 3}
+		if ok := f.readChapters(&p); ok != (tc.want != nil) || ok && !slices.Equal(p.Chapters, tc.want) {
+			t.Errorf("%s: read=%v %+v, want %+v", tc.name, ok, p.Chapters, tc.want)
+		}
+	}
+}
+
+func TestMatroskaAudioStartsWithItsPriming(t *testing.T) {
+	block := ebmlElement(matroska.IDSimpleBlock, []byte{0x81, 0, 100, 0x80, 0})
+	cluster := append(ebmlUintElement(matroska.IDClusterTimestamp, 0), block...)
+	f := mkvProbeFile{r: bytes.NewReader(cluster), tickSeconds: 0.001, tracks: []mkvProbeTrack{
+		{entry: matroska.TrackEntry{Number: 1, Type: matroska.TrackTypeAudio, CodecDelay: 21_333_333}}}}
+	if !f.readCluster(t.Context(), byteSpan{end: int64(len(cluster))}, nil, true, nil) || math.Abs(f.tracks[0].start-0.1) > 1e-9 {
+		t.Fatalf("audio starts at %v s, want 0.1 s as in the bundled FFprobe", f.tracks[0].start)
 	}
 }
 
