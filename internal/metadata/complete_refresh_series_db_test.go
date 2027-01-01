@@ -6,17 +6,22 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/adminjob"
+	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/metadata"
+	"github.com/Silo-Server/silo-server/internal/metadata/nfo"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/notifications"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/scanqueue"
 )
@@ -104,10 +109,31 @@ type seriesRefreshHarness struct {
 	folders   *catalog.FolderRepository
 	scan      *scanner.Scanner
 	worker    *metadata.MatchWorker
+	ingest    *libraryingest.Executor
 	resolver  *adminjob.ItemRefreshResolver
 	refresh   *adminjob.ItemRefreshExecutor
 	refreshed *recordedRefresh
+	events    *recordedEvents
+	changes   <-chan notifications.Envelope
 }
+
+// recordedEvents is the event bus of the item refreshes.
+type recordedEvents struct {
+	published []cache.Event
+	// failNext fails the next publish, as a lost Redis connection does.
+	failNext bool
+}
+
+func (b *recordedEvents) Publish(_ context.Context, _ string, event cache.Event) error {
+	if b.failNext {
+		b.failNext = false
+		return errors.New("event bus unavailable")
+	}
+	b.published = append(b.published, event)
+	return nil
+}
+func (*recordedEvents) Subscribe(context.Context, string, cache.EventHandler) error { return nil }
+func (*recordedEvents) Close() error                                                { return nil }
 
 func newSeriesRefreshHarness(t *testing.T, dsn string, providers ...metadata.Provider) *seriesRefreshHarness {
 	t.Helper()
@@ -141,18 +167,23 @@ func newSeriesRefreshHarness(t *testing.T, dsn string, providers ...metadata.Pro
 	scan.SetMetadataQueueProducer(metadata.NewMatchQueueCoordinator(movieQueue, seriesQueue))
 	scan.SetMovieQueueSyncer(movieQueue)
 	scan.SetSeriesQueueSyncer(seriesQueue)
-	ingest := libraryingest.NewExecutor(scan, worker, folders, skipped, nil, nil)
+	refreshed, events := &recordedRefresh{}, &recordedEvents{}
+	ingest := libraryingest.NewExecutor(scan, worker, folders, skipped, events, nil)
 
-	refreshed := &recordedRefresh{}
+	hub := notifications.NewHub("test", nil)
+	changes, unsubscribe := hub.Subscribe()
+	t.Cleanup(unsubscribe)
 	refresh := adminjob.NewItemRefreshExecutor(folders, files, rootClaims, catalog.NewGroupClaimRepository(pool), skipped,
-		seasons, episodes, ingest, scanqueue.NewRepository(pool), refreshed, nil, nil)
+		seasons, episodes, ingest, scanqueue.NewRepository(pool), refreshed, events, hub)
 	refresh.SetItemStatusReader(items)
 	refresh.SetSeriesRootWaker(seriesQueue)
 	return &seriesRefreshHarness{
-		pool: pool, service: service, items: items, folders: folders, scan: scan, worker: worker,
+		pool: pool, service: service, items: items, folders: folders, scan: scan, worker: worker, ingest: ingest,
 		resolver:  adminjob.NewItemRefreshResolver(items, seasons, episodes, folders, files),
 		refresh:   refresh,
 		refreshed: refreshed,
+		events:    events,
+		changes:   changes,
 	}
 }
 
@@ -489,6 +520,212 @@ func TestCompleteRefreshKeepsHandMatchedFolderVisibleDB(t *testing.T) {
 	}
 }
 
+// wantAnnounced checks the titles whose cached Home rows the item refresh
+// dropped on every server, and that open apps were told about the same ones.
+func (h *seriesRefreshHarness) wantAnnounced(t *testing.T, want ...string) {
+	t.Helper()
+	var announced []string
+	for _, event := range h.events.published {
+		if event.Type == cache.EventCatalogItemChanged {
+			announced = append(announced, event.Payload)
+		}
+	}
+	if !slices.Equal(announced, want) {
+		t.Errorf("announced %v, want %v", announced, want)
+	}
+	var told []string
+	for len(told) < len(want) {
+		select {
+		case change := <-h.changes:
+			if change.Type == notifications.TypeCatalogItemChanged {
+				told = append(told, change.ContentID)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("open apps were told about %v, want %v", told, want)
+		}
+	}
+	if !slices.Equal(told, want) {
+		t.Errorf("open apps were told about %v, want %v", told, want)
+	}
+}
+
+// matchEpisode scans a new library holding one episode of Moved Show and runs
+// its match.
+func (h *seriesRefreshHarness) matchEpisode(t *testing.T, tvdb string, episode int) (folderID int, root, file string) {
+	t.Helper()
+	ctx := t.Context()
+	root = t.TempDir()
+	file = fmt.Sprintf("Moved Show (2020) - S01E%02d.mkv", episode)
+	writeMovieFile(t, filepath.Join(root, "Moved Show (2020)", "Season 01"), file)
+	folder, err := h.folders.Create(ctx, catalog.CreateFolderInput{
+		Name: fmt.Sprintf("Moved %s %d", tvdb, episode), Type: "series", Paths: []string{root}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = h.pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder.ID)
+	})
+	if _, err := h.scan.ScanFolder(ctx, folder); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.pool.Exec(ctx, `UPDATE series_root_match_queue SET available_at = NOW() WHERE media_folder_id = $1`, folder.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.worker.ProcessAllByFolderAndPathPrefix(ctx, folder.ID, root, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	return folder.ID, root, file
+}
+
+// TestItemRefreshAnnouncesMergeDestinationDB covers #6052: refreshing an
+// unmatched series that turns out to be one the catalog has merges it into
+// that series, before the save that may still fail. Home rows can list only
+// the series that is left, so the refresh must announce it as well.
+func TestItemRefreshAnnouncesMergeDestinationDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	nonce := time.Now().UnixNano() % 100_000_000
+	for i, tc := range []struct {
+		name, overview string
+		wantErr        bool
+	}{
+		{name: "refresh succeeds"},
+		// Postgres refuses a NUL, so the item write fails after the merge.
+		{name: "refresh fails after the merge", overview: "\x00", wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			show := &stubTVDB{tvdb: strconv.FormatInt(700_000_000+nonce+int64(i), 10), title: "Moved Show", year: 2020}
+			destination := "series-tvdb-" + show.tvdb
+			h := newSeriesRefreshHarness(t, dsn, show)
+			h.refreshed.live = h.service
+			t.Cleanup(func() {
+				_, _ = h.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, destination)
+			})
+			h.matchEpisode(t, show.tvdb, 1)
+			show.title = "Unrelated"
+			folderID, _, file := h.matchEpisode(t, show.tvdb, 7)
+			source := h.links(t, folderID)[file][0]
+			if source == "" || source == destination {
+				t.Fatalf("file linked to %q before the refresh, want an unmatched series", source)
+			}
+
+			show.title, show.overview = "Moved Show", tc.overview
+			req, err := h.resolver.ResolveForLibrary(ctx, source, folderID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.refresh.Execute(ctx, *req, nil); (err != nil) != tc.wantErr {
+				t.Fatalf("refresh error = %v, want error %v", err, tc.wantErr)
+			}
+			if got := h.links(t, folderID)[file][0]; got != destination {
+				t.Fatalf("file linked to %q after the refresh, want %q", got, destination)
+			}
+			h.wantAnnounced(t, source, destination)
+		})
+	}
+}
+
+// TestItemRefreshAnnouncesMergeDuringScanDB is the case of #6052 where the
+// scan that starts the refresh merges a movie into one of another library.
+func TestItemRefreshAnnouncesMergeDuringScanDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	for _, tc := range []struct {
+		name string
+		// repair leaves the merge to the scan's duplicate repair. Otherwise an
+		// admin corrects the movie's NFO to the ID of the other one.
+		repair bool
+		// scanFails fails the scan step after it merged the movie.
+		scanFails bool
+	}{
+		{name: "corrected NFO"},
+		{name: "corrected NFO, then the scan fails", scanFails: true},
+		{name: "duplicate repair", repair: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) { testMergeDuringScan(t, dsn, tc.repair, tc.scanFails) })
+	}
+}
+
+func testMergeDuringScan(t *testing.T, dsn string, repair, scanFails bool) {
+	ctx := t.Context()
+	h := newSeriesRefreshHarness(t, dsn)
+	metadata.ResolveProvidersForTest(h.service, nfo.NewProvider())
+	h.service.SetLocalSidecarStore(metadata.NewLocalSidecarRepository(h.pool))
+	h.ingest.SetLocalSidecarChecker(h.service)
+	h.refreshed.live = h.service
+	nonce := time.Now().UnixNano() % 100_000_000
+	source, destination := fmt.Sprintf("movie-tmdb-%d", 500_000_000+nonce), fmt.Sprintf("movie-tmdb-%d", 600_000_000+nonce)
+	t.Cleanup(func() {
+		_, _ = h.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id IN ($1, $2)`, source, destination)
+	})
+	const file = "Harbor Lights (2020).mkv"
+	writeNFO := func(root, contentID string) {
+		t.Helper()
+		body := `<movie><title>Harbor Lights</title><year>2020</year><uniqueid type="tmdb" default="true">` +
+			strings.TrimPrefix(contentID, "movie-tmdb-") + `</uniqueid></movie>`
+		if err := os.WriteFile(filepath.Join(root, "Harbor Lights (2020)", "movie.nfo"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	addLibrary := func(contentID string) (folderID int, root string) {
+		t.Helper()
+		root = t.TempDir()
+		writeMovieFile(t, filepath.Join(root, "Harbor Lights (2020)"), file)
+		writeNFO(root, contentID)
+		folder, err := h.folders.Create(ctx, catalog.CreateFolderInput{Name: "Merged " + contentID, Type: "movies", Paths: []string{root}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_, _ = h.pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder.ID)
+		})
+		if _, err := h.scan.ScanFolder(ctx, folder); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.worker.ProcessAllByFolderAndPathPrefix(ctx, folder.ID, root, time.Time{}); err != nil {
+			t.Fatal(err)
+		}
+		if got := h.links(t, folder.ID)[file][0]; got != contentID {
+			t.Fatalf("file linked to %q after its first match, want %q", got, contentID)
+		}
+		return folder.ID, root
+	}
+	addLibrary(destination)
+	folderID, root := addLibrary(source)
+
+	if repair {
+		// A movie from before provider IDs had a table of their own.
+		if _, err := h.pool.Exec(ctx, `UPDATE media_items SET tmdb_id = $2 WHERE content_id = $1`,
+			source, strings.TrimPrefix(destination, "movie-tmdb-")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.pool.Exec(ctx, `DELETE FROM media_item_provider_ids WHERE content_id = $1`, source); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		writeNFO(root, destination)
+	}
+	req, err := h.resolver.ResolveForLibrary(ctx, source, folderID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.events.failNext = scanFails
+	// The metadata step finds the source gone, so the job may report a failure.
+	_, err = h.refresh.Execute(ctx, *req, nil)
+	if scanFails && (err == nil || !strings.HasPrefix(err.Error(), "scan scope: ")) {
+		t.Fatalf("refresh error = %v, want the scan's", err)
+	}
+	if got := h.links(t, folderID)[file][0]; got != destination {
+		t.Fatalf("file linked to %q after the refresh (error %v), want %q", got, err, destination)
+	}
+	h.wantAnnounced(t, source, destination)
+}
+
 // TestFailedSaveAfterMoveKeepsFileVisibleDB covers #6051: a first match moves
 // the scanned series to its provider ID, then the save fails. The file must
 // still get an episode on the series it moved to. A new series becomes
@@ -518,34 +755,8 @@ func TestFailedSaveAfterMoveKeepsFileVisibleDB(t *testing.T) {
 			t.Cleanup(func() {
 				_, _ = h.pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, seriesID)
 			})
-			// match scans a new library holding one episode and runs its match.
-			match := func(episode int) (folderID int, root, file string) {
-				t.Helper()
-				root = t.TempDir()
-				file = fmt.Sprintf("Moved Show (2020) - S01E%02d.mkv", episode)
-				writeMovieFile(t, filepath.Join(root, "Moved Show (2020)", "Season 01"), file)
-				folder, err := h.folders.Create(ctx, catalog.CreateFolderInput{
-					Name: fmt.Sprintf("Moved %s %d", show.tvdb, episode), Type: "series", Paths: []string{root}})
-				if err != nil {
-					t.Fatal(err)
-				}
-				t.Cleanup(func() {
-					_, _ = h.pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, folder.ID)
-				})
-				if _, err := h.scan.ScanFolder(ctx, folder); err != nil {
-					t.Fatal(err)
-				}
-				if _, err := h.pool.Exec(ctx, `UPDATE series_root_match_queue SET available_at = NOW() WHERE media_folder_id = $1`, folder.ID); err != nil {
-					t.Fatal(err)
-				}
-				if _, err := h.worker.ProcessAllByFolderAndPathPrefix(ctx, folder.ID, root, time.Time{}); err != nil {
-					t.Fatal(err)
-				}
-				return folder.ID, root, file
-			}
-
 			if tc.alreadyMatched {
-				match(1)
+				h.matchEpisode(t, show.tvdb, 1)
 			}
 			// Postgres refuses a NUL, so the item write fails after the move.
 			const unsavable = "\x00"
@@ -554,7 +765,7 @@ func TestFailedSaveAfterMoveKeepsFileVisibleDB(t *testing.T) {
 			} else {
 				show.overview = unsavable
 			}
-			folderID, root, file := match(7)
+			folderID, root, file := h.matchEpisode(t, show.tvdb, 7)
 			if tc.scopedRetry {
 				if got := h.links(t, folderID)[file]; got[0] == seriesID || got[1] == "" {
 					t.Fatalf("file linked to %v before the retry, want an unmatched series with an episode", got)

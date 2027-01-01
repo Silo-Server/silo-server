@@ -17,6 +17,14 @@ func MatchWithProvidersForTest(s *MetadataService, language string, providers ..
 	}
 }
 
+// ResolveProvidersForTest makes every library's provider chain providers.
+// Unlike MatchWithProvidersForTest, it also reaches the scan's check of
+// changed NFO files, and Process itself runs.
+func ResolveProvidersForTest(s *MetadataService, providers ...Provider) {
+	s.hooks.process = nil
+	s.staticProviders = providers
+}
+
 // contextRefreshDebtRepo refuses to record a failure on a finished context, as
 // the database does.
 type contextRefreshDebtRepo struct{ *fakeRefreshDebtRepo }
