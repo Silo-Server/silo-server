@@ -235,8 +235,13 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 			at = time.Now()
 		}
 		observeEndSample(session, accepted.Position, accepted.IsPaused, at)
-		// A player that was paused then was paused until the stop.
-		session.Watch.Close(time.Now())
+		// A player that was paused then was paused until the stop, however
+		// late this finishes it.
+		stoppedAt := time.Now()
+		if record.StoppedAt != nil {
+			stoppedAt = *record.StoppedAt
+		}
+		session.Watch.Close(stoppedAt)
 	}
 	if record.CurrentPlanID != "" {
 		// The attempt holds the plan and frozen recipe the last replan

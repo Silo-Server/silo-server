@@ -345,6 +345,13 @@ func TestDetachedStopJudgesReportsWhenTheyArrived(t *testing.T) {
 			paused: 605,
 		},
 		{
+			name:     "the same pause, finished after its server died",
+			save:     func(w *playback.WatchTime) { w.Observe(100, true, time.Now()) },
+			report:   PlaybackProgressCommand{Position: 100, IsPaused: true},
+			takeover: true,
+			paused:   605,
+		},
+		{
 			// A seek back that a replan saved without a progress report.
 			name:      "a report the save is already past",
 			save:      func(w *playback.WatchTime) { w.Observe(100, false, time.Now()) },
@@ -389,7 +396,11 @@ func TestDetachedStopJudgesReportsWhenTheyArrived(t *testing.T) {
 					command.Sequence, command.Position = 2, tc.final
 				}
 				if tc.takeover {
-					if _, _, err := f.handler.PlanStoreV3.(playback.ProgressStoreV3).StopAttempt(f.ctx, f.session.ID, command.StopID, &playback.ProgressSampleV3{Sequence: 2, Position: *tc.final}); err != nil {
+					var final *playback.ProgressSampleV3
+					if tc.final != nil {
+						final = &playback.ProgressSampleV3{Sequence: 2, Position: *tc.final}
+					}
+					if _, _, err := f.handler.PlanStoreV3.(playback.ProgressStoreV3).StopAttempt(f.ctx, f.session.ID, command.StopID, final); err != nil {
 						t.Fatal(err)
 					}
 					time.Sleep(time.Minute) //nolint:forbidigo // advances the synctest clock to the client's retry
