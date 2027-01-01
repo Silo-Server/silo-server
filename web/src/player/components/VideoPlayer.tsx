@@ -6829,8 +6829,7 @@ export function VideoPlayer({
           versions={
             !live && versions.length > 1
               ? versions.map((v) => ({
-                  fileId: v.file_id,
-                  label: `${v.resolution} ${v.codec_video.toUpperCase()}${v.hdr ? " HDR" : ""}`,
+                  file: v,
                   // The server names the file it actually planned against; a
                   // fallback to an alternate version shows up here.
                   isCurrentSource: v.file_id === plan.effective_media_file_id,
