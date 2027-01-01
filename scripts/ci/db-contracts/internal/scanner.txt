@@ -55,6 +55,10 @@
 
 # Every rescan parses the evidence of every unchanged file again.
 ./internal/scanner TestIdentityEvidenceKeepsStoredLayoutDB
+# A scoped scan keeps an unchanged extra from a full scan that missed it.
+./internal/scanner TestScopedScanKeepsExtraFromFullScanDB
+# A folder scan rewrites unchanged extras for nothing.
+./internal/scanner TestScopedScanLeavesUnchangedExtraAloneDB
 
 # Removing a library path can leave stale snapshots or delete a file another library still serves.
 ./internal/scanner TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB
