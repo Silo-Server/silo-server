@@ -28,7 +28,7 @@ func seedTVClipsChannel(t *testing.T, pool *pgxpool.Pool) (access.Scope, tv.Chan
 	prefix := fmt.Sprintf("tv-clips-%d-", time.Now().UnixNano())
 	library := seedLibrary(t, pool, prefix+"library")
 	var userID int
-	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, prefix+"user").Scan(&userID); err != nil {
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role, live_access) VALUES ($1, 'user', 'all') RETURNING id`, prefix+"user").Scan(&userID); err != nil {
 		t.Fatalf("seed account: %v", err)
 	}
 	profile := access.Scope{UserID: userID, ProfileID: prefix + "profile"}

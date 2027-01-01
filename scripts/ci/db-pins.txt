@@ -233,7 +233,6 @@
 # Live TV query budgets.
 ./internal/tv TestDenseGuidePageStopsAtCellBudgetDB
 ./internal/tv TestHomeRowsAreKnownToExistCheaplyDB
-./internal/tv TestRestrictedReadsCostWhatEveryoneReadsCostDB
 ./internal/historyimport TestMatchAllEpisodeReadBudget
 
 # Favorites and watchlist cards: a page's episodes check their series' access

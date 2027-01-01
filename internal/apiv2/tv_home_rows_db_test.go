@@ -78,7 +78,7 @@ func newHomeRowsWalk(t *testing.T) *homeRowsWalk {
 	ctx := t.Context()
 	suffix := strconv.FormatInt(time.Now().UnixNano(), 10)
 	w := &homeRowsWalk{t: t, pool: pool, suffix: suffix, profile: "p-home-rows-" + suffix, tvOn: new(true), liveTV: new(true)}
-	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, "home-rows-"+suffix).Scan(&w.account); err != nil {
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role, live_access) VALUES ($1, 'user', 'all') RETURNING id`, "home-rows-"+suffix).Scan(&w.account); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { mustExec(t, pool, `DELETE FROM users WHERE id = $1`, w.account) })

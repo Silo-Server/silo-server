@@ -253,8 +253,11 @@ func Store(ctx context.Context, exec Exec, made liveaccess.Conversion) error {
 	var targets []storedTarget
 	var answers []allowed
 	run := func(sql string, part any) error {
-		arg, _ := json.Marshal(part) // it holds strings, numbers and booleans
-		if err := exec(ctx, sql, string(arg)); err != nil {
+		arg, err := json.Marshal(part)
+		if err == nil {
+			err = exec(ctx, sql, string(arg))
+		}
+		if err != nil {
 			return fmt.Errorf("storing live access settings: %w", err)
 		}
 		return nil

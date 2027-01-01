@@ -116,7 +116,7 @@ func seedProfilesLineup(t *testing.T, h *harness, n, profiles int) []access.Scop
 	}
 	t.Cleanup(tv.SetLiveChannelsOffered(func(context.Context) bool { return true }))
 	var userID int
-	if err := h.pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, h.prefix+"profiles").Scan(&userID); err != nil {
+	if err := h.pool.QueryRow(ctx, `INSERT INTO users (username, role, live_access) VALUES ($1, 'user', 'all') RETURNING id`, h.prefix+"profiles").Scan(&userID); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _, _ = h.pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID) })
