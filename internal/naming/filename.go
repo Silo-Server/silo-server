@@ -513,20 +513,29 @@ func comparableTitlesOverlap(left string, right string) bool {
 // show folder from a flat library containing several unrelated shows.
 func deepestContainingLibraryRoot(filePath string, libraryRoots []string) string {
 	deepest := ""
+	filePath = filepath.Clean(filePath)
 	for _, root := range libraryRoots {
 		if root == "" {
 			continue
 		}
 		root = filepath.Clean(root)
-		relative, err := filepath.Rel(root, filepath.Clean(filePath))
-		if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-			continue
-		}
-		if deepest == "" || len(root) > len(deepest) {
+		if len(root) > len(deepest) && cleanPathWithin(root, filePath) {
 			deepest = root
 		}
 	}
 	return deepest
+}
+
+// cleanPathWithin reports whether path is root or below it. Both must be
+// clean. A scan asks this for every file and library root, so the usual case,
+// two absolute Unix paths, skips filepath.Rel, which cleans both again.
+func cleanPathWithin(root, path string) bool {
+	if strings.HasPrefix(root, "/") && strings.HasPrefix(path, "/") {
+		rest, ok := strings.CutPrefix(path, root)
+		return ok && (rest == "" || root == "/" || rest[0] == '/')
+	}
+	relative, err := filepath.Rel(root, path)
+	return err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
 }
 
 func directorySegmentsWithinRoot(filePath, libraryRoot string) []string {
