@@ -14,7 +14,7 @@ import { CollectionAccessDialog } from "./CollectionAccessDialog";
 
 const collection = (id: string, name: string) => ({ id, name }) as AdminTvCollection;
 const antenna = { kind: "source", source_id: "s1", name: "Rooftop antenna", channels: 3 };
-const game = { kind: "collection", collection_id: "c1", name: "Game day", channels: 2 };
+const game = { kind: "collection", collection_id: "c1", name: "Match night", channels: 2 };
 const row = (kind: string, name: string, more: object) => ({
   kind,
   name,
@@ -29,7 +29,7 @@ const row = (kind: string, name: string, more: object) => ({
   ...more,
 });
 
-/** Group Friends has the antenna and Game day, and jo follows it. */
+/** Group Relatives has the antenna and Match night, and guest follows it. */
 function open(add: boolean, collections: AdminTvCollection[]) {
   const saved: { to: string; targets: string[] }[] = [];
   const setting = (kind: string, mode: string, targets: object[], group?: object) => (o: unknown) =>
@@ -68,8 +68,8 @@ function open(add: boolean, collections: AdminTvCollection[]) {
       waiting: { count: 0, channel_ids: [] },
       channel_details: [],
       items: [
-        row("group", "Friends", { group_id: "3", used_by: ["jo"], used_by_count: 1 }),
-        row("user", "jo", { user_id: "7", mode: "group", group_id: "4", group_name: "Before" }),
+        row("group", "Relatives", { group_id: "3", used_by: ["guest"], used_by_count: 1 }),
+        row("user", "guest", { user_id: "7", mode: "group", group_id: "4", group_name: "Before" }),
       ],
       page: { has_more: false },
     }),
@@ -80,7 +80,7 @@ function open(add: boolean, collections: AdminTvCollection[]) {
     // The group comes with the user, whatever the list said before.
     "GET /api/v2/admin/tv/live-access/users/{user_id}": setting("user", "group", [], {
       group_id: "3",
-      name: "Friends",
+      name: "Relatives",
       mode: "chosen",
       targets: [antenna, game],
     }),
@@ -110,24 +110,24 @@ async function approve() {
 }
 
 it("adds a collection to what a user has from its group, and says that the user leaves it", async () => {
-  const saved = open(true, [collection("c1", "Game day"), collection("c2", "Kids TV")]);
-  fireEvent.click(await screen.findByRole("radio", { name: /^jo/ }));
+  const saved = open(true, [collection("c1", "Match night"), collection("c2", "Cartoon time")]);
+  fireEvent.click(await screen.findByRole("radio", { name: /^guest/ }));
   expect(
-    await screen.findByText("jo will get their own setting and stop following Friends."),
+    await screen.findByText("guest will get their own setting and stop following Relatives."),
   ).toBeInTheDocument();
-  expect(screen.getByText("Unchanged: Game day")).toBeInTheDocument();
+  expect(screen.getByText("Unchanged: Match night")).toBeInTheDocument();
   await approve();
   await waitFor(() => expect(saved).toEqual([{ to: "user", targets: ["s1", "c1", "c2"] }]));
 });
 
 it("removes a collection for the group instead of for a user who follows it, and keeps the rest", async () => {
-  const saved = open(false, [collection("c1", "Game day")]);
-  fireEvent.click(await screen.findByRole("radio", { name: /^jo/ }));
-  expect(await screen.findByText("jo has access through Friends.")).toBeInTheDocument();
+  const saved = open(false, [collection("c1", "Match night")]);
+  fireEvent.click(await screen.findByRole("radio", { name: /^guest/ }));
+  expect(await screen.findByText("guest has access through Relatives.")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Review changes" })).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "Remove access for Friends instead" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove access for Relatives instead" }));
   expect(
-    within(screen.getByRole("group", { name: "Who" })).getByRole("radio", { name: /^Friends/ }),
+    within(screen.getByRole("group", { name: "Who" })).getByRole("radio", { name: /^Relatives/ }),
   ).toBeChecked();
   await approve();
   await waitFor(() => expect(saved).toEqual([{ to: "group", targets: ["s1"] }]));

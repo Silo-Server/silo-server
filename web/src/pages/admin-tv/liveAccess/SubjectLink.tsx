@@ -35,7 +35,7 @@ export function SubjectLink({
   );
 }
 
-/** “access group”, “user, own setting” or “profile of jo”. */
+/** “access group”, “user, own setting” or “profile of guest”. */
 export function useSubjectKind() {
   const t = useT();
   return (subject: LiveAccessSubject): string =>
