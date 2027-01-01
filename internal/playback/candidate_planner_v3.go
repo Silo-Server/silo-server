@@ -187,9 +187,11 @@ func preferredHLSCopyV3(input PlannerInputV3, planned PlannerResultV3) (PlannerR
 	return hls, true
 }
 
-// sameConversionsV3 reports whether two routes convert the same things to the
-// same formats, usually nothing.
-func sameConversionsV3(a, b PlannerResultV3) bool {
+// sameConversionsV3 reports whether the HLS copy converts what the planned route
+// does to the same formats, usually nothing. It may keep more audio channels: a
+// progressive remux mixes TrueHD, DTS and PCM surround down to stereo, and HLS
+// keeps 5.1.
+func sameConversionsV3(hls, planned PlannerResultV3) bool {
 	names := func(result PlannerResultV3) []string {
 		var names []string
 		for _, transformation := range result.Plan.Transformations {
@@ -198,9 +200,9 @@ func sameConversionsV3(a, b PlannerResultV3) bool {
 		slices.Sort(names)
 		return names
 	}
-	return a.TranscodeAudio == b.TranscodeAudio && slices.Equal(names(a), names(b)) &&
-		(!a.TranscodeAudio || a.TargetAudioCodec == b.TargetAudioCodec &&
-			a.TargetAudioChannels == b.TargetAudioChannels && a.TargetAudioBitrateKbps == b.TargetAudioBitrateKbps)
+	return hls.TranscodeAudio == planned.TranscodeAudio && slices.Equal(names(hls), names(planned)) &&
+		(!hls.TranscodeAudio || hls.TargetAudioCodec == planned.TargetAudioCodec &&
+			hls.TargetAudioChannels >= planned.TargetAudioChannels && hls.TargetAudioBitrateKbps == planned.TargetAudioBitrateKbps)
 }
 
 func planPlaybackV3(input PlannerInputV3) PlannerResultV3 {

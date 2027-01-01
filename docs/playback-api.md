@@ -1178,7 +1178,7 @@ status. A proxy that does not advertise `remux_range_refusal_v1` would ignore
 the parameter, so the plan leaves it off that proxy's URL and the stream keeps
 the `200`. If a client lists `progressive_range_refusal_v1`, the server prefers
 an HLS copy over a progressive remux when the copy makes the same conversions as
-the remux (or none). Chromium drops a progressive connection once a fast link
+the remux (or none); it may keep more audio channels. Chromium drops a progressive connection once a fast link
 fills its buffer and requests the rest by range, which a remux cannot serve. The
 web video player opts in on Chromium browsers only. The web audiobook player,
 which has no reopen at the current position, Firefox, Safari and native players
