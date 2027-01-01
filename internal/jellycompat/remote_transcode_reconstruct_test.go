@@ -325,7 +325,9 @@ func TestRepeatedMasterManifestKeepsItsStream(t *testing.T) {
 			upstream := play.UpstreamSessionID
 			defer handler.tm.CloseTranscodeSession(upstream, "")
 
-			workers.ApplyHealthReport(1, worker.URL, nodepool.HealthReport{Healthy: !tt.workerDown, ActiveJobs: 1}, time.Now())
+			if !tt.noSecondProxy {
+				workers.ApplyHealthReport(1, worker.URL, nodepool.HealthReport{Healthy: !tt.workerDown, ActiveJobs: 1}, time.Now())
+			}
 			if tt.workerDown {
 				workers.SetNodes(append(nodes, &nodepool.Node{ID: 2, URL: spare.URL, Enabled: true, Healthy: true}))
 			}
@@ -336,14 +338,22 @@ func TestRepeatedMasterManifestKeepsItsStream(t *testing.T) {
 				proxies.SetNodes(append(proxies.Nodes(), &nodepool.Node{ID: 4, URL: proxyB, Enabled: true, Healthy: true}))
 			}
 
+			repeat := get("play-1")
+			if repeat.Code != tt.wantStatus || !strings.HasPrefix(repeat.Header().Get("Location"), tt.wantProxy) {
+				t.Fatalf("repeated playlist = %d to %q %s", repeat.Code, repeat.Header().Get("Location"), repeat.Body)
+			}
+			if repeat.Code == http.StatusServiceUnavailable && repeat.Header().Get("Retry-After") == "" {
+				t.Error("the refusal does not ask the player to retry")
+			}
+			if tt.noSecondProxy {
+				// The proxy is back before the worker has reported the stream.
+				// Only the stream's reservation still shows the worker is full.
+				proxies.ApplyHealthReport(3, proxyA, nodepool.HealthReport{Healthy: true}, time.Now())
+			}
 			if tt.otherStatus != 0 {
 				if other := get("play-2"); other.Code != tt.otherStatus {
 					t.Errorf("another play = %d, want %d", other.Code, tt.otherStatus)
 				}
-			}
-			repeat := get("play-1")
-			if repeat.Code != tt.wantStatus || !strings.HasPrefix(repeat.Header().Get("Location"), tt.wantProxy) {
-				t.Fatalf("repeated playlist = %d to %q %s", repeat.Code, repeat.Header().Get("Location"), repeat.Body)
 			}
 			play, ok := store.Get("play-1")
 			if !ok || play.UpstreamSessionID != upstream || handler.tm.GetTranscodeSession(upstream) != nil {
