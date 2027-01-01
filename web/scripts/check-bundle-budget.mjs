@@ -74,7 +74,7 @@ function vendorChunkFailures(manifest) {
 /**
  * The most files one lazy import may load. It is about twice what the largest
  * page needs, so it only trips when the grouping stops working: without it, the
- * largest pages need over 100.
+ * largest page needs over 100.
  */
 const MAX_LAZY_FILES = 60;
 

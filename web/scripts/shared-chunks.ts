@@ -113,9 +113,6 @@ function planSharedChunks(sets: SharedChunk[], importsOf: ImportsOf): SharedChun
     for (const chunk of chunks) {
       const both = [...set.entries].filter((entry) => chunk.entries.has(entry)).length;
       if (both * REQUEST_WORTH <= bestWorth) continue;
-      // Joined, they would import a chunk that imports them.
-      const between = [...setLoads].filter((other) => other !== set && other !== chunk);
-      if (between.some((other) => loads(other).has(chunk))) continue;
       const worth =
         both * REQUEST_WORTH - waste(chunk, set, setLoads) - waste(set, chunk, loads(chunk));
       if (worth > bestWorth) [best, bestWorth] = [chunk, worth];
