@@ -432,7 +432,7 @@ type PlaybackHandler struct {
 	// (including playback progress thresholds). Optional; nil falls back to
 	// SettingsRepo.
 	AdminDefaults          settingsresolve.ServerSettings
-	SettingsRepo           SettingsReader        // optional; reads watched threshold setting
+	SettingsRepo           SettingsReader        // optional; reads other server settings, and the thresholds without AdminDefaults
 	SessionSyncer          PlaybackSessionSyncer // optional; enables immediate session sync to shared admin view
 	WatchScrobbler         PlaybackWatchScrobbler
 	StableIdentityResolver watchsync.ScrobbleIdentityResolver

@@ -2,6 +2,7 @@ package config
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -308,4 +309,27 @@ func TestAdminDefaultsColdReadWaitsForSupersedingChanged(t *testing.T) {
 			t.Fatalf("cold GetMany after superseding Changed = %+v, want watched=82", got)
 		}
 	})
+}
+
+// failFirstReader fails its first read and answers every later one.
+type failFirstReader struct {
+	calls  atomic.Int32
+	values map[string]string
+}
+
+func (r *failFirstReader) GetMany(context.Context, ...string) (map[string]string, error) {
+	if r.calls.Add(1) == 1 {
+		return nil, errors.New("settings unavailable")
+	}
+	return r.values, nil
+}
+
+// When a node's first settings read fails, progress reports during the retry
+// delay must still see the stored thresholds: the built-in 90% would mark a
+// title watched below the administrator's 95%, and that is never undone.
+func TestAdminDefaultsFailedFirstReadKeepsStoredThresholds(t *testing.T) {
+	a := NewAdminDefaults(&failFirstReader{values: map[string]string{userstore.WatchedThresholdSettingKey: "95"}})
+	if got := userstore.ThresholdsFromSettings(t.Context(), a); got.WatchedPct != 95 {
+		t.Fatalf("thresholds after a failed first read = %+v, want watched=95", got)
+	}
 }

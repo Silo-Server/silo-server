@@ -42,8 +42,10 @@ type adminDefaultsSnapshot struct {
 }
 
 // AdminDefaults serves the administrator's defaults for every setting the
-// contract marks admin_default, from one per-node snapshot. Viewer-scope
-// resolution runs on nearly every authenticated request, so:
+// contract marks admin_default, plus the poster badge defaults and the playback
+// progress thresholds, from one per-node snapshot. Viewer-scope resolution runs
+// on nearly every authenticated request, and every progress report reads the
+// thresholds, so:
 //
 //   - a fresh snapshot is read without a lock;
 //   - the snapshot is loaded with one query for all keys;
@@ -128,31 +130,29 @@ func (a *AdminDefaults) Get(ctx context.Context, key string) (string, error) {
 }
 
 // GetMany returns the stored values for any known keys from one snapshot,
-// omitting keys that are unset or outside the snapshot. Like Get, it never
-// returns an error.
+// omitting keys that are unset or outside the snapshot. Until a first snapshot
+// loads it reads the store directly and reports that read's error: a watch
+// threshold that wrongly reads as unset can mark a title watched, which later
+// reports cannot undo.
 func (a *AdminDefaults) GetMany(ctx context.Context, keys ...string) (map[string]string, error) {
-	if a == nil || a.settings == nil || len(keys) == 0 {
-		return map[string]string{}, nil
-	}
-	hasKnown := false
-	for _, key := range keys {
-		if a.known[key] {
-			hasKnown = true
-			break
-		}
-	}
-	if !hasKnown {
-		return map[string]string{}, nil
-	}
 	out := make(map[string]string, len(keys))
-	snap := a.currentSnapshot(ctx)
-	if snap == nil {
+	if a == nil || a.settings == nil {
 		return out, nil
 	}
+	known := make([]string, 0, len(keys))
 	for _, key := range keys {
-		if !a.known[key] {
-			continue
+		if a.known[key] {
+			known = append(known, key)
 		}
+	}
+	if len(known) == 0 {
+		return out, nil
+	}
+	snap := a.currentSnapshot(ctx)
+	if snap == nil {
+		return a.settings.GetMany(ctx, known...)
+	}
+	for _, key := range known {
 		if value, ok := snap.values[key]; ok {
 			out[key] = value
 		}
@@ -160,6 +160,8 @@ func (a *AdminDefaults) GetMany(ctx context.Context, keys ...string) (map[string
 	return out, nil
 }
 
+// currentSnapshot returns the snapshot to answer from, loading the first one if
+// needed. It is nil only while no read has succeeded.
 func (a *AdminDefaults) currentSnapshot(ctx context.Context) *adminDefaultsSnapshot {
 	now := a.now()
 	if snap := a.snapshot.Load(); snap != nil && now.Before(snap.expires) {
