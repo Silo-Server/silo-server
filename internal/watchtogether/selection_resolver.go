@@ -147,7 +147,8 @@ func (r *CatalogSelectionResolver) watchDetail(ctx context.Context, userID int, 
 		filter.SelectedFileID = *input.FileID
 	}
 
-	return r.details.GetWatchDetail(ctx, strings.TrimSpace(input.ContentID), filter)
+	// The room plays the version chosen here, so wait for its details.
+	return r.details.GetWatchDetail(catalog.WithPlaybackProbes(ctx), strings.TrimSpace(input.ContentID), filter)
 }
 
 func roomVersionBetter(a, b catalog.FileVersion) bool {

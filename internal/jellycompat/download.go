@@ -40,7 +40,7 @@ func (h *PlaybackHandler) HandleDownload(w http.ResponseWriter, r *http.Request)
 		writeItemIDError(w, r, err)
 		return
 	}
-	detail, err := h.content.GetItemDetail(r.Context(), session, contentID, nil)
+	detail, err := h.content.GetItemDetail(catalog.WithPlaybackProbes(r.Context()), session, contentID, nil)
 	if err != nil || detail == nil || len(detail.Versions) == 0 {
 		writeError(w, http.StatusNotFound, "NotFound", "Item not found")
 		return
