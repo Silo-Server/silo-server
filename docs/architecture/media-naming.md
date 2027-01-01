@@ -81,8 +81,16 @@ title, not a season, and so is a folder the file's own title names (`Drama/Seaso
 ## Episode numbers
 
 - `parseEpisodeNumber` (`internal/naming/episode.go`) returns 0 for a digit run longer than
-  `maxEpisodeNumberDigits` (5). A longer run is not an episode number and is never truncated into
-  one; catalog episode columns are 32-bit.
+  `maxEpisodeNumberDigits` (5). A longer bare run may be a checksum or an ID and is never
+  truncated into an episode number.
+- An `S01E02` code takes up to `maxLabeledEpisodeNumberDigits` (9), which fits the 32-bit catalog
+  columns. YouTube archivers build these numbers from a date: `S2016E031399`, `S01E20160313`. Above
+  six digits the episode gets no release notification, because `ValidEpisodeOrdinals`
+  (`internal/notifications/episode_key.go`) leaves it out.
+- An `E` that continues a range may be longer than five digits only up to the length of the first
+  number. In `S01E05 E1234567` the second number is a checksum.
+- A name with both a code longer than five digits and an air date links by the air date:
+  `S2016E031399 - 2016-03-13`.
 - A season folder that disagrees with a three-digit compact code wins, and the whole number
   becomes the episode: `Season 21/301.mkv` is S21E301. A folder that agrees keeps the compact
   reading: `Season 3/301.mkv` is S3E1. A season in the file name beats the folder.

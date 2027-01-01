@@ -73,6 +73,68 @@ func TestProbeContainerParity(t *testing.T) {
 			}
 		})
 	}
+	for _, layout := range []string{"FC+LFE", "FL+FR+LFE+BC"} {
+		t.Run("AC-3 layout without a name "+layout, func(t *testing.T) {
+			path := filepath.Join(dir, "layout.mkv")
+			runProbeFixtureFFmpeg(t, ffmpeg, "-i", base, "-c:v", "copy", "-af", "aformat=channel_layouts="+layout, "-c:a", "ac3", path)
+			assertContainerProbeParity(t, ffprobe, path, true)
+		})
+	}
+	t.Run("AC-3 that opens in stereo before 5.1", func(t *testing.T) {
+		stereo, surround := filepath.Join(dir, "stereo.ac3"), filepath.Join(dir, "surround.ac3")
+		runProbeFixtureFFmpeg(t, ffmpeg, "-i", base, "-vn", "-ac", "2", "-c:a", "ac3", "-b:a", "192k", "-frames:a", "1", stereo)
+		runProbeFixtureFFmpeg(t, ffmpeg, "-i", base, "-vn", "-ac", "6", "-c:a", "ac3", "-b:a", "448k", surround)
+		opening, err := os.ReadFile(stereo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rest, err := os.ReadFile(surround)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mixed, path := filepath.Join(dir, "mixed.ac3"), filepath.Join(dir, "mixed.mkv")
+		if err := os.WriteFile(mixed, append(opening, rest...), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		runProbeFixtureFFmpeg(t, ffmpeg, "-i", base, "-i", mixed, "-map", "0:v", "-map", "1", "-c", "copy", "-t", "4.9", "-write_crc32", "0", path)
+		// Let the track header say stereo, as a recorder that saw only the opening does.
+		editProbeFixture(t, path, "\x9f\x81\x06\xb5\x88", "\x9f\x81\x02\xb5\x88")
+		if got := assertContainerProbeParity(t, ffprobe, path, false); got.AudioChannels != 6 {
+			t.Fatalf("stored %d channels, want 6", got.AudioChannels)
+		}
+	})
+	t.Run("alternate AC-3 syntax ending early", func(t *testing.T) {
+		path := filepath.Join(dir, "short-ac3.mkv")
+		// A headphone hint selects the alternate syntax (bitstream ID 6).
+		runProbeFixtureFFmpeg(t, ffmpeg, "-i", base, "-t", "3.5", "-i", base, "-map", "0:v", "-map", "1:a",
+			"-c:v", "libx264", "-preset", "ultrafast", "-bf", "2", "-c:a", "ac3", "-ac", "2", "-dheadphone_mode", "on", path)
+		assertContainerProbeParity(t, ffprobe, path, true)
+	})
+	t.Run("Matroska chapters FFmpeg completes or drops", func(t *testing.T) {
+		list := filepath.Join(dir, "open-chapters.ffmeta")
+		if err := os.WriteFile(list, []byte(";FFMETADATA1\n"+
+			"[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=2200\ntitle=One\n"+
+			"[CHAPTER]\nTIMEBASE=1/1000\nSTART=2200\nEND=4000\ntitle=Two\n"+
+			"[CHAPTER]\nTIMEBASE=1/1000\nSTART=4000\nEND=5000\ntitle=Three\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, "open-chapters.mkv")
+		runProbeFixtureFFmpeg(t, ffmpeg, "-i", base, "-f", "ffmetadata", "-i", list, "-map", "0", "-map_chapters", "1",
+			"-c", "copy", "-write_crc32", "0", path)
+		// FFmpeg always writes ChapterTimeEnd (0x92). Turn each into a
+		// ChapterFlagHidden (0x98) of 0 with the same length.
+		editProbeFixture(t, path, "\x92\x84\x83\x21\x56\x00", "\x98\x84\x00\x00\x00\x00")
+		editProbeFixture(t, path, "\x92\x84\xee\x6b\x28\x00", "\x98\x84\x00\x00\x00\x00")
+		editProbeFixture(t, path, "\x92\x85\x01\x2a\x05\xf2\x00", "\x98\x85\x00\x00\x00\x00\x00")
+		if got := assertContainerProbeParity(t, ffprobe, path, true); len(got.Chapters) != 3 {
+			t.Fatalf("chapters without an end time = %+v, want three", got.Chapters)
+		}
+		// Move the third chapter's start (0x91) onto the second's.
+		editProbeFixture(t, path, "\x91\x84\xee\x6b\x28\x00", "\x91\x84\x83\x21\x56\x00")
+		if got := assertContainerProbeParity(t, ffprobe, path, false); len(got.Chapters) != 2 {
+			t.Fatalf("chapters sharing a start = %+v, want the first two", got.Chapters)
+		}
+	})
 	t.Run("HEVC EAC3 Matroska and MP4", func(t *testing.T) {
 		requireProbeEncoder(t, ffmpeg, "libx265")
 		path := filepath.Join(dir, "eac3.mkv")
@@ -301,6 +363,20 @@ func encodeProbeFixture(t *testing.T, ffmpeg, path, video, audio string, extra [
 		"-c:a", audio, "-metadata", "comment=Parity fixture"}
 	args = append(args, extra...)
 	runProbeFixtureFFmpeg(t, ffmpeg, append(args, path)...)
+}
+
+func editProbeFixture(t *testing.T, path, old, replacement string) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := bytes.Count(data, []byte(old)); n != 1 || len(old) != len(replacement) {
+		t.Fatalf("fixture holds % x %d times, want once", old, n)
+	}
+	if err := os.WriteFile(path, bytes.Replace(data, []byte(old), []byte(replacement), 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func runProbeFixtureFFmpeg(t *testing.T, ffmpeg string, args ...string) {

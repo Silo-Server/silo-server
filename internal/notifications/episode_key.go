@@ -6,8 +6,9 @@ import "math"
 // sortable integer key. The 1,000,000 multiplier accommodates absolute-
 // numbered anime catalogs (10,000+ episodes flattened into one season) while
 // keeping the combined value inside PostgreSQL's integer range for any
-// realistic season number. Scanners must not emit episode numbers at or above
-// the multiplier; ValidEpisodeOrdinals rejects such rows at ingest.
+// realistic season number. A file name can carry a longer episode number, such
+// as the full date in S01E20160313; ValidEpisodeOrdinals leaves those episodes
+// out, so they play but never notify.
 const episodeKeySeasonMultiplier = 1_000_000
 
 // episodeKeyMaxSeason is the largest season number whose key still fits in a
