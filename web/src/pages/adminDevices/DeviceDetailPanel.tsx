@@ -10,6 +10,7 @@ import {
   useAdminUserSettings,
   useDeleteAdminUserDeviceSetting,
   useDeleteAllAdminUserDeviceSettingsForDevice,
+  useChooseAlwaysOnForAdminUser,
   useUpdateAdminUserDeviceSetting,
 } from "@/hooks/queries/admin/users";
 import { useProfilesWithPendingDeviceSettingDelete } from "@/hooks/queries/admin/adminSettingWrites";
@@ -87,6 +88,7 @@ export function DeviceDetailPanel({
     return settingsReady && (!definition || manifestRevision >= definition.introducedIn);
   };
   const updateSetting = useUpdateAdminUserDeviceSetting();
+  const chooseAlwaysOn = useChooseAlwaysOnForAdminUser();
   const deleteSetting = useDeleteAdminUserDeviceSetting();
   const deleteProfileOverrides = useDeleteAllAdminUserDeviceSettingsForDevice();
   const pendingBrightnessResets = useProfilesWithPendingDeviceSettingDelete(
@@ -94,9 +96,17 @@ export function DeviceDetailPanel({
     deviceId,
     SETTING_KEYS.PLAYBACK_SUBTITLE_BRIGHTNESS,
   );
+  const pendingLanguageResets = useProfilesWithPendingDeviceSettingDelete(
+    userId,
+    deviceId,
+    SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE,
+  );
   const isEditPending = (setting: AdminDeviceSetting) =>
-    setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_BRIGHTNESS &&
-    pendingBrightnessResets.includes(setting.profile_id);
+    (setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_BRIGHTNESS &&
+      pendingBrightnessResets.includes(setting.profile_id)) ||
+    // Whether Always on needs a language is unknown until the reset is done.
+    (setting.key === SETTING_KEYS.PLAYBACK_SUBTITLE_MODE &&
+      pendingLanguageResets.includes(setting.profile_id));
   const settingTarget = (setting: AdminDeviceSetting) => ({
     userId,
     profileId: setting.profile_id,
@@ -506,7 +516,18 @@ export function DeviceDetailPanel({
                     updateSetting.mutate({ ...settingTarget(setting), value });
                   }
                 }}
-                updatePending={updateSetting.isPending}
+                onChooseAlwaysOn={(setting, language) =>
+                  chooseAlwaysOn.mutateAsync({
+                    userId: setting.user_id,
+                    identity: {
+                      scope: "profile_device",
+                      profileId: setting.profile_id,
+                      deviceId: setting.device_id,
+                    },
+                    language,
+                  })
+                }
+                updatePending={updateSetting.isPending || chooseAlwaysOn.isPending}
                 resetPending={deleteProfileOverrides.isPending}
                 isEditPending={isEditPending}
               />

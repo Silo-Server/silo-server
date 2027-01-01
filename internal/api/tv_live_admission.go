@@ -133,6 +133,7 @@ func (c *liveCoordinator) startAdmissions(ctx context.Context) error {
 	cfg := c.part.db.Config()
 	cfg.MinConns, cfg.MinIdleConns, cfg.MaxConns = 0, 0, 4
 	cfg.MaxConnIdleTime = time.Minute
+	cfg.HealthCheckPeriod = max(cfg.HealthCheckPeriod, cfg.MaxConnIdleTime)
 	p, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return err

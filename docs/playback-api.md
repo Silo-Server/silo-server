@@ -1081,6 +1081,14 @@ replan), so the player leaves playback as it does after an administrator's end,
 instead of starting a new attempt that would stall the same way. §2.5 of the [protocol](architecture/playback-protocol-v3.md) defines
 what counts.
 
+A paused session whose client stopped reporting can end before the idle expiry.
+When the iOS, tvOS, Android, Android TV or Roku app has been silent for two
+minutes and the same account, device and client has started another session
+since, the server stops the first one under a sixth server-minted `stop_id` and
+records it as `expired`. Its requests answer `404`, as after the idle expiry.
+Watch Together members, Cast receivers and audio-only files are exempt
+([playback lifecycle](architecture/playback-lifecycle.md#sessions-a-device-left-behind)).
+
 ## Replan and route events
 
 `replanPlayback` covers failure recovery, seek re-anchor, and track, quality and
@@ -1303,7 +1311,7 @@ next, as progress and replan do:
 | How the session ended | API answer |
 | --- | --- |
 | An administrator ended it, the paused timeout did, or it made no playback progress for 30 minutes | `410 playback_session_ended`: leave playback |
-| Anything else (idle expiry, the client's own stop, an abort) | `404`: start a new attempt at the saved position if the viewer is still watching |
+| Anything else (idle expiry, a paused session its device left behind, the client's own stop, an abort) | `404`: start a new attempt at the saved position if the viewer is still watching |
 
 Only the session's account (and profile, when the request selects one) gets
 the `410`; anyone else gets the `404`. When the server can't read how the

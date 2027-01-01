@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 const (
@@ -81,7 +83,7 @@ func (r *CatalogResolver) buildHistoryPreviewPagePlan(req CatalogRequest, access
 		}
 	}
 
-	historySQL, prefixArgs := buildHistoryDisplayBaseQuery(access, req.SnapshotAt, isEpisodeCatalogScope(def.MediaScope))
+	historySQL, prefixArgs := buildHistoryDisplayBaseQuery(access, req.SnapshotAt, isEpisodeCatalogScope(def.MediaScope), 0)
 	var searchConditions []string
 	query := strings.TrimSpace(req.SearchQuery)
 	if query != "" {
@@ -126,7 +128,7 @@ func scopeHistoryFacetFilters(filters *BrowseFilters, req CatalogRequest, access
 	if req.SnapshotAt == nil {
 		req.SnapshotAt = new(time.Now().UTC())
 	}
-	baseQuery, args := buildHistoryDisplayBaseQuery(access, req.SnapshotAt, isEpisodeCatalogScope(req.Query.MediaScope))
+	baseQuery, args := buildHistoryDisplayBaseQuery(access, req.SnapshotAt, isEpisodeCatalogScope(req.Query.MediaScope), 0)
 	filters.historySource = true
 	filters.contentSourceSQL = "SELECT display_id FROM (" + baseQuery + ") history_source"
 	filters.contentSourceArgs = args
@@ -159,21 +161,95 @@ const historyEntryVisibleSQL = `NOT EXISTS (
 			  AND h.watched_at <= COALESCE(hhi.removed_before, hhi.hidden_before)
 		)`
 
-func buildHistoryDisplayBaseQuery(access AccessFilter, snapshot *time.Time, episodeScope bool) (string, []any) {
+// A descending page often needs just a few recent plays, even for a viewer
+// with years of history. Keep the whole boundary timestamp: the title ID
+// breaks ties only after episodes have been rolled up to their series.
+const historyRecentPlays = 256
+
+// Episode pages discard every film in the prefix. Read a wider sample to
+// avoid a second pass for viewers who watch a mix of films and episodes.
+const historyRecentEpisodePlays = 1024
+
+// historyWiderPlays bounds the second read of a page the prefix left short.
+const historyWiderPlays = 4096
+
+func (e *QueryExecutor) recentHistoryLimit(def QueryDefinition, consumed, limit int) int {
+	if !e.historySource || e.SnapshotAt == nil || e.GroupByWork || len(e.SourceOrder) == 0 ||
+		!e.SourceOrder[0].descending || def.Limit != nil {
+		return 0
+	}
+	budget := historyRecentPlays
+	if isEpisodeCatalogScope(def.MediaScope) {
+		budget = historyRecentEpisodePlays
+	}
+	// Without timestamp ties even all distinct plays cannot fill the page
+	// and the extra row once the cursor gets this far into the prefix.
+	if consumed >= budget-limit {
+		return 0
+	}
+	return budget
+}
+
+// Limit raw plays before checking removal cutoffs and catalog access. A
+// short page reads more unless its exact total proves it full.
+//
+// A limited read must use the viewer's own index. With a plain equality
+// PostgreSQL can walk every viewer's plays in time order instead, and reads
+// them all when this viewer has few or only old ones. The range and the extra
+// sort key match the same rows but fit only that index.
+func historyPlaysQuery(access AccessFilter, snapshot *time.Time, limit int) (string, []any) {
+	profile := "= $2"
+	if limit > 0 {
+		profile = "BETWEEN $2 AND $2"
+	}
+	plays := `SELECT h.user_id, h.profile_id, h.media_item_id, h.watched_at FROM user_watch_history h
+		WHERE h.user_id = $1 AND h.profile_id ` + profile
 	args := []any{access.UserID, access.ProfileID}
-	argIdx := 3
-
-	conditions := []string{
-		"h.user_id = $1",
-		"h.profile_id = $2",
-		historyEntryVisibleSQL,
-	}
-
 	if snapshot != nil {
-		conditions = append(conditions, fmt.Sprintf("h.watched_at <= $%d", argIdx))
+		plays += " AND h.watched_at <= $3"
 		args = append(args, *snapshot)
-		argIdx++
 	}
+	if limit > 0 {
+		plays += fmt.Sprintf(" ORDER BY h.profile_id, h.watched_at DESC FETCH FIRST %d ROWS WITH TIES", limit)
+	}
+	return plays, args
+}
+
+// historyPlayCount counts the viewer's plays, stopping past historyWiderPlays.
+func (e *QueryExecutor) historyPlayCount(ctx context.Context, q rowQuerier, access AccessFilter) (int, error) {
+	plays, args := historyPlaysQuery(access, e.SnapshotAt, historyWiderPlays+1)
+	// The outer limit also stops inside a tie, such as a whole import.
+	sql := fmt.Sprintf("SELECT COUNT(*) FROM (SELECT 1 FROM (%s) plays LIMIT %d) counted", plays, historyWiderPlays+1)
+	rows, err := e.query(ctx, q, sql, args)
+	if err != nil {
+		return 0, fmt.Errorf("counting history plays: %w", err)
+	}
+	count, err := pgx.CollectExactlyOneRow(rows, pgx.RowTo[int])
+	if err != nil {
+		return 0, fmt.Errorf("counting history plays: %w", err)
+	}
+	return count, nil
+}
+
+// historyTitleCursorCTE leaves access and catalog membership to the outer
+// query, which already applies them to the displayed title. Only the removal
+// cutoff is per play. Keep the episode lookup inside COALESCE: a left join
+// can hash every episode in the catalog even when the ID names its series.
+func historyTitleCursorCTE(plays string) string {
+	return fmt.Sprintf(`%s AS (
+		SELECT COALESCE(%s,
+			(SELECT NULLIF(e.series_id, '') FROM episodes e WHERE e.content_id = h.media_item_id),
+			h.media_item_id) AS display_id, MAX(h.watched_at) AS watched_at
+		FROM (%s) h
+		WHERE %s
+		GROUP BY 1
+	)`, historyCursorCTE, seriesFromAnchoredEpisodeExpr("h.media_item_id"), plays, historyEntryVisibleSQL)
+}
+
+func buildHistoryDisplayBaseQuery(access AccessFilter, snapshot *time.Time, episodeScope bool, playLimit int) (string, []any) {
+	plays, args := historyPlaysQuery(access, snapshot, playLimit)
+	argIdx := len(args) + 1
+	conditions := []string{historyEntryVisibleSQL}
 
 	if access.AllowedContentIDs != nil {
 		if len(access.AllowedContentIDs) == 0 {
@@ -246,7 +322,7 @@ func buildHistoryDisplayBaseQuery(access AccessFilter, snapshot *time.Time, epis
 		`SELECT DISTINCT ON (history_events.display_id) history_events.display_id, history_events.watched_at
 		FROM (
 			SELECT %[4]s AS display_id, h.watched_at
-			FROM user_watch_history h
+			FROM (%[5]s) h
 			LEFT JOIN episodes e
 				ON e.content_id = %[3]s
 			JOIN media_items mi ON mi.content_id = %[1]s
@@ -257,6 +333,7 @@ func buildHistoryDisplayBaseQuery(access AccessFilter, snapshot *time.Time, epis
 		strings.Join(conditions, " AND "),
 		episodeJoinKey,
 		historyIDExpr,
+		plays,
 	), args
 }
 

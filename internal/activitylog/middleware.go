@@ -48,6 +48,10 @@ var excludedPrefixes = []string{
 	// Program images, for the same reasons: On Now and the guide's details
 	// ask for them by signed URL as they are shown.
 	"/api/v2/tv/program-images/",
+	// Artwork, for the same reasons: a screen of posters asks for dozens at
+	// once, by signed URL. The request names no account, and the request
+	// metrics count it.
+	"/api/v2/artwork/",
 }
 
 // streamPrefixes are paths logged once per play, not per request. A segment or

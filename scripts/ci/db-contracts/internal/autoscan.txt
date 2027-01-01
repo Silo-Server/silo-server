@@ -1,0 +1,5 @@
+# Autoscan stops polling a source until a restart when a cancel lands on the
+# commit of the poll's event.
+./internal/autoscan TestCreateEventKeepsIDWhenCanceledDuringCommitDB
+# One source that always times out keeps the other sources from being polled.
+./internal/autoscan TestListEnabledSourcesLongestWaitingFirstDB

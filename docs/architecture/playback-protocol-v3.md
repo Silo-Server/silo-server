@@ -359,6 +359,15 @@ plan has no position to report, and this window lets it wait out a startup
 timeout of up to 60 seconds and still ask for the next fallback. The windows are
 fixed.
 
+One case ends a paused session sooner. When the Silo iOS, tvOS, Android,
+Android TV or Roku app (by the platform the start declared) goes silent while
+paused, and the same account, device and client then starts another session, the
+server ends the first one about **two minutes** after its last report, `replan`,
+confirmed pause or media. It took the first player for closed. Audio-only files, Cast
+receivers and Watch Together members are exempt. The end is recorded as
+`expired`, and later requests answer `404 not_found`
+([playback lifecycle](playback-lifecycle.md#sessions-a-device-left-behind)).
+
 Activity alone does not keep a session. The server also tracks its playback
 progress: media reaching the client or, for `original_http` and
 `server_remux_progressive`, reports that show playback moving forward.
@@ -455,7 +464,8 @@ A client therefore:
    Otherwise both wait until the session expires: 45 to 60 seconds after its
    last activity but no sooner than 90 seconds after its latest plan, about
    five minutes for proxy-served media, or about 30 minutes if the last
-   progress report said paused. An unpaused client that keeps reporting the
+   progress report said paused (about two once the same device starts another
+   session, as above). An unpaused client that keeps reporting the
    same position waits about 30 minutes from its last playback progress.
 3. Treats `404 not_found` from `replan` or progress as the end of the session
    and, if the viewer is still watching, starts a new attempt (§6.2). A
@@ -3105,12 +3115,35 @@ they receive a report.
 Dolby Vision compatibility IDs `1` through `6` resolve to their declared
 standards-compatible base layer: `1` and `6` are PQ, `2` is BT.709 SDR, `3` is
 legacy BT.709-gamut HLG, `4` is BT.2100 HLG, and `5` is BT.2020 SDR.
-Every executor converts that base layer, not the picture the stream's RPU
-describes. Left at their default, `tonemap_opencl` and `tonemap_cuda` reshape
-an HDR base through any single-layer RPU, `tonemap_opencl` only on some GPU
-models, so their graphs set `apply_dovi=0`, and `libplacebo` does the same, so
-its graph sets `apply_dolbyvision=0`; `tonemapx` reshapes only through a
+Every executor can convert that base layer, and for every source but Profile 8.1
+that is what it converts, not the picture the stream's RPU describes. Left at
+their default, the `silo_tonemap` filters, `tonemap_opencl` and `tonemap_cuda`
+reshape an HDR base through any single-layer RPU, `tonemap_opencl` only on some
+GPU models, so their graphs set `apply_dovi=0`, and `libplacebo` does the same,
+so its graph sets `apply_dolbyvision=0`; `tonemapx` reshapes only through a
 Profile 5 style RPU and keeps its default.
+
+Profile 8 with ID `1` (Profile 8.1) whose base is limited-range PQ also applies
+the RPU when the executor's filter is `silo_tonemap`, `silo_tonemap_opencl`,
+`silo_tonemap_cuda`, `silo_tonemap_vt` or `libplacebo`: their graphs set
+`apply_dovi=1` or `apply_dolbyvision=1`. A stream that turns out to carry no RPU
+converts as HDR10. When only some frames lack one, FFmpeg's HEVC decoder repeats
+the last RPU on them. A full-range base (`pq_full_range`) and the other filters
+keep converting the base layer, and so does a hardware or software executor
+whose filter has not passed the `dolby_vision` smoke, so 8.1 plays on every
+executor that converts HDR10. The executor decides this at each start from the
+track it probes just before running (§11.1) and the cached inventories that
+tested the device it runs on and have not expired. All of them must have passed;
+without one it probes that device first. Seeks and restarts keep the decision.
+The frozen source kind stays `pq` and the recipe version does not change, so a
+node that predates the rule accepts the recipe and converts the base layer. The
+`silo_tonemap` filters scale after the RPU. On AMD, VAAPI scales first, as it
+does for HDR10, and `libplacebo` applies the RPU at the output size: the base is
+already an HDR10 picture, and scaling after the RPU there took one 4K stream on
+a Radeon 780M from 103 to 68 fps. Profile 7 stays on its base layer because its
+RPU expects the enhancement layer, which the filters do not decode. Profile 8.4
+stays on its HLG base and AV1 Profile 10.1 on its HDR10 base.
+
 A plain HLG source resolves to BT.2100 HLG, or to the BT.709-gamut HLG kind
 when its primaries and matrix are both tagged BT.709.
 Profile 5 and ID `0` carry a base only the stream's RPU can map to PQ, so they

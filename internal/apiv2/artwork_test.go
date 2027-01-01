@@ -1,11 +1,18 @@
 package apiv2
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/artworkurl"
@@ -74,5 +81,80 @@ func TestArtworkRangesOnForwardOnlyStreams(t *testing.T) {
 	}
 	if bad := do(t, h, http.MethodGet, u, "", map[string]string{"Range": "bytes=20-30"}); bad.Code != http.StatusRequestedRangeNotSatisfiable {
 		t.Fatalf("unsatisfiable range: %d", bad.Code)
+	}
+}
+
+// failingArtworkStore cannot open an object, or with a body fails after it.
+type failingArtworkStore struct {
+	blobstore.Store
+	body string
+}
+
+func (s failingArtworkStore) Get(context.Context, string) (io.ReadCloser, blobstore.ObjectInfo, error) {
+	failed := errors.New("read failed")
+	if s.body == "" {
+		return nil, blobstore.ObjectInfo{}, failed
+	}
+	body := io.MultiReader(strings.NewReader(s.body), iotest.ErrReader(failed))
+	return io.NopCloser(body), blobstore.ObjectInfo{Size: int64(2 * len(s.body))}, nil
+}
+
+// A screen asks for dozens of posters at a time, so the access line of a
+// served one is at debug level, below what the server stores by default. One
+// the server failed to deliver keeps its line at info level: nothing else
+// records it.
+func TestServedArtworkIsQuietInTheLog(t *testing.T) {
+	const key = "tmdb/movies/123/poster/w500.rev.webp"
+	store := blobstoretest.New()
+	if err := store.Put(t.Context(), key, []byte("RIFF")); err != nil {
+		t.Fatal(err)
+	}
+	signer := artworkurl.NewSigner("test-secret", time.Hour)
+	served, _ := signer.Sign(key, time.Now())
+	missing, _ := signer.Sign("tmdb/movies/124/poster/w500.rev.webp", time.Now())
+	for _, tc := range []struct {
+		name   string
+		store  blobstore.Store
+		url    string
+		status int
+		left   bool
+		level  string
+	}{
+		{name: "served", store: store, url: served, status: http.StatusOK, level: "DEBUG"},
+		{name: "missing", store: store, url: missing, status: http.StatusNotFound, level: "INFO"},
+		{name: "bad signature", store: store, url: served + "tampered", status: http.StatusNotFound, level: "INFO"},
+		{name: "storage down", store: failingArtworkStore{}, url: served, status: http.StatusServiceUnavailable, level: "INFO"},
+		{name: "read fails midway", store: failingArtworkStore{body: "RIFF"}, url: served, status: http.StatusOK, level: "INFO"},
+		{name: "client left midway", store: failingArtworkStore{body: "RIFF"}, url: served, status: http.StatusOK, left: true, level: "DEBUG"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			prev := slog.Default()
+			slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+			t.Cleanup(func() { slog.SetDefault(prev) })
+			ctx, leave := context.WithCancel(t.Context())
+			defer leave()
+			if tc.left {
+				leave()
+			}
+			rec := httptest.NewRecorder()
+			NewHandler(Dependencies{ArtworkStore: tc.store, ArtworkSigner: signer}).ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, tc.url, nil))
+			if rec.Code != tc.status {
+				t.Fatalf("status %d, want %d: %s", rec.Code, tc.status, rec.Body.String())
+			}
+			var levels []string
+			for line := range strings.Lines(buf.String()) {
+				var entry struct{ Level, Msg string }
+				if err := json.Unmarshal([]byte(line), &entry); err != nil {
+					t.Fatal(err)
+				}
+				if entry.Msg == "apiv2 request" {
+					levels = append(levels, entry.Level)
+				}
+			}
+			if !slices.Equal(levels, []string{tc.level}) {
+				t.Errorf("access lines at %v, want one at %s", levels, tc.level)
+			}
+		})
 	}
 }

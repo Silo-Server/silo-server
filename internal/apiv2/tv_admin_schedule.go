@@ -125,11 +125,17 @@ type AdminTVScheduleRuleBody struct {
 	AnchorAt *Instant                 `json:"anchor_at,omitempty" doc:"Omitted, the rule keeps its anchor; a channel's first rule is anchored at the time of the write"`
 }
 
+// AdminTVScheduleRulePutBody is a rule and what becomes of the program on air.
+type AdminTVScheduleRulePutBody struct {
+	AdminTVScheduleRuleBody
+	ReplaceProgramID ID `json:"replace_program_id,omitempty" doc:"The program on air, as getAdminTVChannelOnAir names it, to end now. The new rule's first program starts in its place, and the playback of everyone watching it is ended as by terminateAdminPlaybackSession; they can open the channel again. Omitted, the program on air plays to its end and the new rule follows it. So does one other than the program named: a request sent again, or answered after that program ended, ends nothing else"`
+}
+
 // AdminTVScheduleRuleResult is the channel after a rule write, and what the
 // write found that is not an error.
 type AdminTVScheduleRuleResult struct {
 	Channel  AdminTVChannel `json:"channel"`
-	Warnings []string       `json:"warnings" enum:"selector_matches_nothing,schedule_not_built,selector_truncated,schedule_capped" doc:"What the write found about the channel's timeline that is not an error; empty, never null. selector_matches_nothing: no file in the library matches the rule now, so the channel has nothing on air. schedule_not_built: the timeline was not rebuilt before the answer, because the rebuild failed, ran out of time, or the server was already rebuilding as many timelines as it does at once; a background run builds it once TV channels and the channel are turned on. selector_truncated: the rule matches more than 50,000 files, and the rest are left out. schedule_capped: the files are so short that the timeline stops 20,000 slots ahead, before the end of its 14-day window; later runs move it on"`
+	Warnings []string       `json:"warnings" enum:"selector_matches_nothing,schedule_not_built,selector_truncated,schedule_capped,on_air_kept" doc:"What the write found about the channel's timeline that is not an error; empty, never null. selector_matches_nothing: no file in the library matches the rule now, so the channel has nothing on air. schedule_not_built: the timeline was not rebuilt before the answer, because the rebuild failed, ran out of time, or the server was already rebuilding as many timelines as it does at once; a background run builds it once TV channels and the channel are turned on. selector_truncated: the rule matches more than 50,000 files, and the rest are left out. schedule_capped: the files are so short that the timeline stops 20,000 slots ahead, before the end of its 14-day window; later runs move it on. on_air_kept: replace_program_id was sent and the program on air stays until it ends, because the rule matches nothing to follow it, the timeline was not rebuilt, another program is on by now, or another administrator wrote the rule meanwhile; nobody's playback was ended"`
 }
 
 type AdminTVScheduleRuleInput struct {
@@ -137,7 +143,7 @@ type AdminTVScheduleRuleInput struct {
 	ChannelID   string `path:"channel_id" maxLength:"64" doc:"A channel id from the admin channel list"`
 	IfMatch     string `header:"If-Match"`
 	IfNoneMatch string `header:"If-None-Match"`
-	Body        AdminTVScheduleRuleBody
+	Body        AdminTVScheduleRulePutBody
 }
 type AdminTVScheduleRuleOutput struct {
 	ETag string `header:"ETag"`
@@ -294,7 +300,7 @@ type AdminTVChannelBulkInput struct {
 
 func registerAdminTVSchedule(reg *Registry) {
 	Register(reg, adminTVGuardedOperation(http.MethodPut, "/channels/{channel_id}/schedule-rule", "putAdminTVScheduleRule",
-		"Give a scheduled channel its schedule rule, replacing the one it has, and rebuild its timeline before the answer, within about 20 seconds. An enabled channel keeps programs that already started. Every later slot follows the new rule. A disabled channel starts a fresh timeline with the new rule. The channel plays the titles of its sources, or of the whole catalog when it names none, that its filter keeps. A rule that names no source, no library and no complete filter rule, or names a library, series or library collection that does not exist, is refused, as is a filter rule on a field that is different for each viewer. "+adminTVOrderingDoc+". A rule that matches no file is stored and reported in warnings, as is a rebuild left to a background run. A channel whose rule names a library collection synced from a list is rebuilt within about a minute of each sync; other changes to what a rule matches reach the channel with the hourly run. A channel deleted before its timeline was rebuilt answers 404. If-Match takes the channel's validator. Works while TV channels are turned off; previewAdminTVScheduleRule shows what a rule would schedule without storing it.", http.StatusNotFound),
+		"Give a scheduled channel its schedule rule, replacing the one it has, and rebuild its timeline before the answer, within about 20 seconds. An enabled channel keeps programs that already started, unless replace_program_id ends the one on air. Every later slot follows the new rule. A disabled channel starts a fresh timeline with the new rule. The channel plays the titles of its sources, or of the whole catalog when it names none, that its filter keeps. A rule that names no source, no library and no complete filter rule, or names a library, series or library collection that does not exist, is refused, as is a filter rule on a field that is different for each viewer. "+adminTVOrderingDoc+". A rule that matches no file is stored and reported in warnings, as is a rebuild left to a background run. A channel whose rule names a library collection synced from a list is rebuilt within about a minute of each sync; other changes to what a rule matches reach the channel with the hourly run. A channel deleted before its timeline was rebuilt answers 404. If-Match takes the channel's validator. Works while TV channels are turned off; previewAdminTVScheduleRule shows what a rule would schedule without storing it.", http.StatusNotFound),
 		func(ctx context.Context, in *AdminTVScheduleRuleInput) (*AdminTVScheduleRuleOutput, error) {
 			svc, p := reg.adminTV()
 			if p != nil {
@@ -310,6 +316,7 @@ func registerAdminTVSchedule(reg *Registry) {
 			if p != nil {
 				return nil, p
 			}
+			edit.ReplaceProgramID, edit.ActorID = string(in.Body.ReplaceProgramID), claimsFrom(ctx).UserID
 			type written struct {
 				channel  tv.AdminChannel
 				warnings []tv.ScheduleWarning

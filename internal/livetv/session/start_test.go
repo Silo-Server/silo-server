@@ -64,6 +64,83 @@ func TestASlowChannelIsAnsweredAsStarting(t *testing.T) {
 	}
 }
 
+// A read of a session that is starting can be held until it has started or was
+// refused, for no longer than is asked. One of a session that runs is answered
+// at once.
+func TestAReadWaitsForASessionThatStarts(t *testing.T) {
+	for name, refusal := range map[string]error{"started": nil, "refused": livetv.ErrUpstreamUnavailable} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			open := f.waitsAt()
+			f.feeder.startErr = refusal
+			session := f.mustStart(t, alice, "c1", "a-1", "")
+			if got, err := f.svc.Settled(t.Context(), alice, session.ID, 20*time.Millisecond); err != nil || got.State != livetv.SessionStarting {
+				t.Fatalf("held for no longer than asked: %+v, %v", got, err)
+			}
+			settled := make(chan livetv.Session, 1)
+			go func() {
+				got, err := f.svc.Settled(t.Context(), alice, session.ID, time.Minute)
+				if err != nil {
+					t.Error(err)
+				}
+				settled <- got
+			}()
+			f.eventually(t, "the read held", func() bool { return f.svc.onItsWay(session.ID).waiting.Load() == 1 })
+			select {
+			case got := <-settled:
+				t.Fatalf("answered while it starts: %+v", got)
+			default:
+			}
+			open()
+			want := livetv.SessionReady
+			if refusal != nil {
+				want = livetv.SessionEnded
+			}
+			select {
+			case got := <-settled:
+				if got.State != want {
+					t.Errorf("answered %q, want %q", got.State, want)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("not answered when it had started")
+			}
+			if _, err := f.svc.Settled(t.Context(), bob, session.ID, time.Minute); !errors.Is(err, livetv.ErrNotFound) {
+				t.Errorf("another viewer's read: %v", err)
+			}
+		})
+	}
+}
+
+// settling is a store in which a start comes to something just after it was read.
+type settling struct {
+	livetv.SessionStore
+	settle func()
+}
+
+func (s settling) Get(ctx context.Context, id string) (livetv.Session, error) {
+	session, err := s.SessionStore.Get(ctx, id)
+	if session.State == livetv.SessionStarting {
+		s.settle()
+	}
+	return session, err
+}
+
+// A read that finds a session starting, and then nothing to wait for, came as it had
+// started: it answers that.
+func TestAReadDoesNotMissTheStart(t *testing.T) {
+	f := newFixture(t)
+	open := f.waitsAt()
+	session := f.mustStart(t, alice, "c1", "a-1", "")
+	tune := f.svc.onItsWay(session.ID)
+	f.svc.cfg.Store = settling{f.store, func() {
+		open()
+		<-tune.done
+	}}
+	if got, err := f.svc.Settled(t.Context(), alice, session.ID, time.Minute); err != nil || got.State != livetv.SessionReady {
+		t.Errorf("answered %q, %v", got.State, err)
+	}
+}
+
 // A start refused after it was answered as starting: the session says it
 // ended and why, its profile is told, and a repeat gets the refusal itself.
 func TestALateRefusalIsReadFromTheSession(t *testing.T) {

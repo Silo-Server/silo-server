@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -162,6 +163,33 @@ func TestRecordedJellyfinPlayRefreshesProfileOnce(t *testing.T) {
 	assertOneCompletedPlay(t, store)
 	if notifier.calls != 1 {
 		t.Fatalf("profile refreshes = %d, want 1", notifier.calls)
+	}
+}
+
+// TestHeartbeatThatFinishesReplacesTheHomeMarker covers a play whose stop never
+// arrives: the report that marks the item watched changes the viewer's Home
+// marker, and the position reports around it do not.
+func TestHeartbeatThatFinishesReplacesTheHomeMarker(t *testing.T) {
+	store := newPlaybackTestStore(t)
+	replica := newFinishHistoryReplica(store, nil, finishHistoryFile())
+	hub := evt.NewHub("node", nil)
+	replica.handler.EventsHub = hub
+	session := compatFinishSession()
+	session.IsJellyfinCompat = false
+	held := replica.holdCopy(t, session, 1800)
+	for i, tc := range []struct {
+		position float64
+		changes  bool
+	}{{1800, false}, {3500, true}, {3510, false}} {
+		before := hub.UserStateMarker(1, "profile-1")
+		replica.handler.persistProgress(t.Context(), held, playback.ProgressSampleV3{Sequence: int64(i + 1), Position: tc.position}, time.Now(), 0)
+		if changed := hub.UserStateMarker(1, "profile-1") != before; changed != tc.changes {
+			t.Errorf("report at %v: marker changed = %v, want %v", tc.position, changed, tc.changes)
+		}
+	}
+	progress, err := store.GetProgress(t.Context(), "profile-1", "movie-1")
+	if err != nil || progress == nil || !progress.Completed {
+		t.Fatalf("progress = %+v, %v; want the movie watched", progress, err)
 	}
 }
 
