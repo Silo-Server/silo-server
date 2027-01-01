@@ -185,14 +185,14 @@ func judge(kind string, marker *Marker, label Label) Verdict {
 	after := func(a, b float64) float64 { return math.Round((a-b)*1000) / 1000 }
 	start, end := after(marker.Start, label.Truth[0]), after(marker.End, label.Truth[1])
 	v := Verdict{Found: true}
-	within := func(distance float64) bool {
-		return math.Abs(start) <= distance && (kind != KindIntro || math.Abs(end) <= distance)
-	}
-	v.Precise, v.Loose = within(preciseSeconds), within(loosePreciseSeconds)
 	if after(marker.End, label.Truth[0]) <= 0 || after(label.Truth[1], marker.Start) <= 0 {
 		v.Wrong = true
 		return v
 	}
+	within := func(distance float64) bool {
+		return math.Abs(start) <= distance && (kind != KindIntro || math.Abs(end) <= distance)
+	}
+	v.Precise, v.Loose = within(preciseSeconds), within(loosePreciseSeconds)
 	v.Early, v.Over, v.Short = start < -harmSeconds, end > harmSeconds, end < -harmSeconds
 	if kind != KindIntro {
 		v.Over = v.Over && label.Bounded

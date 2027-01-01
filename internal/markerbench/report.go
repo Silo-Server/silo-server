@@ -2,6 +2,7 @@ package markerbench
 
 import (
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -178,6 +179,7 @@ func WriteFidelity(w io.Writer, run *Run) error {
 	r := &report{w: w}
 	r.printf("Replayed markers against the stored ones, for unchanged files whose marker came from local analysis.\n")
 	r.printf("Class titles did not give the exported intro, credits or recap on %d of %d files.\n", run.Info.ChaptersMisread, run.Info.Files)
+	compared := false
 	for _, kind := range kinds {
 		byAlgorithm := map[string]*fidelity{}
 		var detector fidelity
@@ -201,6 +203,7 @@ func WriteFidelity(w io.Writer, run *Run) error {
 				detector.add(row.Stored, marker, found)
 			}
 		}
+		compared = compared || len(byAlgorithm) > 0
 		if len(byAlgorithm) == 0 && kept == 0 {
 			continue
 		}
@@ -224,6 +227,9 @@ func WriteFidelity(w io.Writer, run *Run) error {
 			line("  "+name, byAlgorithm[name])
 		}
 		r.table(t)
+	}
+	if r.err == nil && !compared {
+		return errors.New("nothing was compared: no unchanged file has a stored marker from local analysis that this run places again")
 	}
 	return r.err
 }

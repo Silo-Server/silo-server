@@ -25,11 +25,9 @@ import (
 type Season struct {
 	Season       string `json:"season"`
 	Series       string `json:"series"`
-	Library      string `json:"library"`
 	SeasonNumber int    `json:"season_number"`
 	Set          string `json:"set"`
 	Source       string `json:"source"`
-	NovSplit     string `json:"nov_split"`
 	OpeningNamed bool   `json:"opening_named"`
 	Files        []File `json:"files"`
 }
@@ -281,6 +279,10 @@ func (f *File) canonicalChapters() []models.MediaChapter {
 		end := chapter.End
 		if i+1 < len(f.Chapters) && f.Chapters[i+1].Start > chapter.Start {
 			end = f.Chapters[i+1].Start
+		}
+		// As chapterSpan in internal/intromarkers reads a last chapter without an end.
+		if end <= 0 || end > f.Duration {
+			end = f.Duration
 		}
 		switch {
 		case chapter.Title == chapterIntro:

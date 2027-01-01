@@ -105,9 +105,9 @@ func keyframeEvidence(c *Case) string {
 	case c.Row.Keyframes == 0:
 		return "no keyframes"
 	case c.Row.TextRuns == 0:
-		return "keyframes without credits text"
+		return "no credits run in the keyframes"
 	}
-	return "credits text seen"
+	return "credits run seen"
 }
 
 func sceneEvidence(c *Case) string {

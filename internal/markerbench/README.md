@@ -91,6 +91,11 @@ Times are in seconds and IDs are random.
   An artifact is used only when it is complete and its format, duration and
   window match what the detector currently asks for. `hidden` and `renamed` runs
   warn about complete fingerprints they had to refuse.
+- Every file needs a `duration`, and every episode file an `episode`. `run`
+  refuses an export without them.
+- `unchanged` marks a file whose season has not changed since the server stored
+  its markers. `unchanged_intro` and `unchanged_credits` override it for one
+  kind. `fidelity` compares only these files, and fails when there are none.
 - `chapters[].title` is a class (`intro`, `credits` or `other`), not the real
   chapter title. `replay` assigns each class a title that the production rules
   read the same way as the original, using `opening_named`, `recap_prefix` and
@@ -117,6 +122,14 @@ in small batches with a statement timeout; `media_files` and
   `artifacts.credits` and `credits_tail` to `artifacts.tail`. Where a file has
   several `config_hash` rows per `kind`, take the current one from the key
   functions in `internal/intromarkers`.
+- Each artifact also needs `status`, `window_start`, `window_end`, `duration`
+  and `point_count` from its row, plus `payload` in base64. `run` ignores any
+  artifact whose `status` is not `complete`, without warning. A season also
+  needs its `series` and `season_number`, and each of its files an
+  `episode_number`.
+- Leave out a `media_intro_fingerprints` row whose `file_hash` or `file_size`
+  differs from the one in `media_files`. The server ignores it because the file
+  was replaced, but the export carries neither value, so `run` cannot tell.
 - Compute chapter classes, `opening_named`, `recap_prefix`, `truth_intro` and
   `truth_credits` with the production functions on the real chapter titles
   before dropping them. Leave out all titles, paths and people. Replace every ID
@@ -125,7 +138,11 @@ in small batches with a statement timeout; `media_files` and
 - The server skips the tail pass on files with a credits chapter, so files with
   credits truth have no stored tail. To score video credits, run
   `creditsTailRequest` (`movieTailRequest` for movies) in
-  `internal/intromarkers` on those files and export the result.
+  `internal/intromarkers` on those files and export the result, encoded with
+  `encodeCreditsTail`.
+- To score movie credits as the server places them, read the silences of each
+  movie's whole tail window with `movieSilenceRequest` and export them as
+  `movie_silences`. The server does not store them.
 - Only fingerprints cached since silences were added carry them
   (`chromaprint+silence:v1`); score files with and without silences separately
   (`score` prints both). Hold some series back before tuning, splitting by

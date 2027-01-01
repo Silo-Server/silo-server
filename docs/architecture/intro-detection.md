@@ -1045,13 +1045,12 @@ included, so it stays one simple rule.
 
 ## Measuring accuracy
 
-Files with authored intro chapters are ground truth for the Chromaprint path.
-Cached fingerprints for those files can be replayed through
-`CompareFingerprints` offline, with chapters removed so snapping cannot read
-the answer. Report the share of files whose start and end both fall within one
-and three seconds of the chapter bounds, and the median and 90th percentile
-error per boundary. Evaluate a matcher change this way before changing
-constants.
+Files with authored intro and credits chapters are the ground truth.
+[`cmd/markerbench`](../../internal/markerbench/README.md) replays the detector
+over stored fingerprints and tails with chapters hidden so snapping cannot
+read the answer. It scores each marker against the chapter. Build it before
+and after a detector change, run both builds over the same export, and report
+the `compare` output before changing a constant.
 
 TheIntroDB's markers are a second reference. Look up a sample of episodes with
 the plugin's own client, so the request matches what the server sends, and

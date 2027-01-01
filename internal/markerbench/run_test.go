@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"math/rand/v2"
 	"os"
@@ -38,7 +39,7 @@ func writeSeasons(t *testing.T, path string, seasons int) {
 	for s := range seasons {
 		rng := rand.New(rand.NewPCG(uint64(s), 1))
 		theme := randomPoints(rng, points(40))
-		season := Season{Season: fmt.Sprintf("s%d", s), Series: fmt.Sprintf("r%d", s/2), Library: "l", SeasonNumber: 1, Source: "db"}
+		season := Season{Season: fmt.Sprintf("s%d", s), Series: fmt.Sprintf("r%d", s/2), SeasonNumber: 1, Source: "db"}
 		for e := range 6 {
 			const duration, window = 2400, 600
 			audio := randomPoints(rng, points(window))
@@ -289,5 +290,33 @@ func TestFailedWriteLeavesNoRun(t *testing.T) {
 	}
 	if run, err := Load(out, nil); err != nil || run.Info.Mode != ModeReplay {
 		t.Fatalf("the directory cannot be used again: %v", err)
+	}
+}
+
+// Exports are made by hand. Files without an episode ID all count as one
+// episode, which leaves nothing to compare and scores as a detector that finds
+// nothing. A fidelity check that compared no marker looks like one that passed.
+func TestIncompleteExportsAreRefused(t *testing.T) {
+	input := filepath.Join(t.TempDir(), "seasons.jsonl")
+	writeSeasons(t, input, 1)
+	run, err := Execute(RunOptions{Mode: ModeReplay, Seasons: []string{input}, Workers: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteFidelity(io.Discard, run); err == nil {
+		t.Error("fidelity passed without a stored marker to compare")
+	}
+	raw, err := os.ReadFile(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"episode", "duration"} {
+		without := bytes.ReplaceAll(raw, []byte(`"`+field+`":`), []byte(`"not_`+field+`":`))
+		if err := os.WriteFile(input, without, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Execute(RunOptions{Mode: ModeHidden, Seasons: []string{input}, Workers: 1}); err == nil {
+			t.Errorf("a season whose files have no %s was replayed", field)
+		}
 	}
 }

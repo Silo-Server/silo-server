@@ -225,6 +225,12 @@ func replayLine(j job, opts RunOptions) (*Run, error) {
 		// The bootstrap would take each of its episodes for a series.
 		return nil, fmt.Errorf("season %q has no series", season.Season)
 	}
+	for _, file := range season.Files {
+		// Without them detection finds nothing, and the score blames it.
+		if file.Duration <= 0 || (file.Episode == "" && !j.movie) {
+			return nil, fmt.Errorf("file %d has no duration or no episode", file.File)
+		}
+	}
 	if season.Series == "" && len(season.Files) > 0 {
 		// A movie export may leave the series out; each is then its own.
 		season.Series = "file" + strconv.Itoa(season.Files[0].File)

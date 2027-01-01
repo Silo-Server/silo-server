@@ -28,6 +28,7 @@ func TestJudge(t *testing.T) {
 		{"false intro", KindIntro, &Marker{Start: 0, End: 30}, Label{}, Verdict{NoIntro: true, Found: true, False: true}, true},
 
 		{"credits are precise by their start", KindCredits, &Marker{Start: 102, End: 300}, Label{Truth: truth}, Verdict{Found: true, Precise: true, Loose: true}, false},
+		{"credits right after a short truth are wrong, not precise", KindCredits, &Marker{Start: 102, End: 140}, Label{Truth: &Range{100, 102}}, Verdict{Found: true, Wrong: true}, true},
 		{"credits over a following scene", KindCredits, &Marker{Start: 102, End: 165.1}, Label{Truth: truth, Bounded: true}, Verdict{Found: true, Precise: true, Loose: true, Over: true}, true},
 		{"early over story", KindCredits, &Marker{Start: 80, End: 160}, Label{Truth: truth, VisibleStart: seconds(90)}, Verdict{Found: true, Early: true}, true},
 		{"early over visible credits", KindCredits, &Marker{Start: 90, End: 160}, Label{Truth: truth, VisibleStart: seconds(90)}, Verdict{Found: true}, false},
