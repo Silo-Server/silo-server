@@ -50,9 +50,9 @@ func (r *CatalogResolver) resolvePersonalCursor(ctx context.Context, req Catalog
 			order := personalSourceOrder("personal_source.added_at", descending)
 			// added_at is NOT NULL. Ordering NULLs where the list's
 			// (user_id, profile_id, added_at DESC) index keeps them lets that
-			// index supply the page order, so a page reads about its own rows,
-			// plus any that share its last added_at, and a continuation starts
-			// at the cursor.
+			// index supply the page order: the planner can then stop at the
+			// page and start a continuation at the cursor, reading only the
+			// rows that share an added_at besides.
 			order[0].notNull = true
 			order[0].nullsLast = !descending
 			executor.SourceOrder = order
