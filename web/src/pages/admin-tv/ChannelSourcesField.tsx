@@ -214,6 +214,8 @@ export function ChannelSourcesField({
         {open ? (
           <div
             id={listId}
+            // WebKit can blur the search and close the menu before the click reaches its target.
+            onMouseDown={(event) => event.preventDefault()}
             className="border-border divide-border bg-popover absolute inset-x-0 top-full z-10 mt-1.5 max-h-80 max-w-xl divide-y overflow-y-auto rounded-xl border shadow-xl"
           >
             {shows.map((item) => (

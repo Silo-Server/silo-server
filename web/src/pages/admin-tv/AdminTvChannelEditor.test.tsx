@@ -217,6 +217,16 @@ const saveBar = () => screen.getByRole("region", { name: "Save channel" });
 const previewPane = () => screen.getByRole("region", { name: "Preview" });
 const SLOW = { timeout: 4_000 };
 
+function clickSourceInWebKit(search: HTMLElement, option: HTMLElement) {
+  // WebKit blurs the search on mouse down unless the press is prevented.
+  if (fireEvent.mouseDown(option, { button: 0 })) {
+    fireEvent.focusOut(search, { relatedTarget: null });
+  }
+  expect(option).toBeInTheDocument();
+  fireEvent.mouseUp(option);
+  fireEvent.click(option);
+}
+
 beforeEach(() => {
   zone.name = "UTC";
   library.failed = false;
@@ -250,7 +260,7 @@ it("creates a channel from the series preset with one save, then moves to its ad
   const search = await screen.findByLabelText("Add shows or library collections");
   await waitFor(() => expect(search).toHaveFocus());
   fireEvent.change(search, { target: { value: "merid" } });
-  fireEvent.click(await screen.findByRole("button", { name: /Cold Meridian/ }, SLOW));
+  clickSourceInWebKit(search, await screen.findByRole("button", { name: /Cold Meridian/ }, SLOW));
   expect(
     within(screen.getByRole("list", { name: "Picked shows and collections" })).getByText(
       "Cold Meridian",
@@ -743,6 +753,10 @@ it("starts the synced-list picker with lists first, and still offers every kind 
     offered().findIndex((text) => text.includes("Staff Picks")),
   );
   expect(offered().some((text) => text.includes("Staff Picks"))).toBe(true);
+
+  clickSourceInWebKit(search, screen.getByRole("button", { name: /Top Rated/ }));
+  expect(screen.getByRole("button", { name: "Remove Top Rated" })).toBeVisible();
+  clickSourceInWebKit(search, screen.getByRole("link", { name: /Create synced collection/ }));
 });
 
 it("opens an older channel as it is, and says what a change does to its order", async () => {
