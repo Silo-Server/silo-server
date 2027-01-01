@@ -72,3 +72,5 @@
 # A sample or a loose episode in a show's folder becomes a film, and the show's
 # trailers and featurettes wait for it or go to a film in that folder.
 ./internal/metadata TestStrayVideosAndExtrasStayWithShowDB
+# A canceled library scan takes connections meant for the people browsing.
+./internal/metadata TestCanceledScanReleasesLeasesWithinItsShareDB

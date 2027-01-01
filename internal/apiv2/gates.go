@@ -223,6 +223,11 @@ func runChain(ctx huma.Context, next func(huma.Context), chain []func(http.Handl
 	}
 }
 
+// demoAllowedKey memoizes demoGate's passing per-request decision on the
+// request context so downstream checks (such as remoteViewer's demoAllows) do
+// not re-read demo.enabled within the same HTTP request.
+type demoAllowedKey struct{}
+
 // demoGate is the v2 demo-mode rule: with demo.enabled set, a non-admin may
 // not run an operation declared DemoRestricted. Read-only methods always
 // pass, as in v1. A nil settings reader means demo mode cannot be on. A
@@ -237,7 +242,8 @@ func demoGate(settings apimw.DemoSettingsReader) func(http.Handler) http.Handler
 			}
 			restricted, err := demoRestricted(r.Context(), settings)
 			if err == nil && !restricted {
-				next.ServeHTTP(w, r)
+				ctx := context.WithValue(r.Context(), demoAllowedKey{}, true)
+				next.ServeHTTP(w, r.WithContext(ctx))
 				return
 			}
 			w.Header().Set("Content-Type", mediaTypeJSON)
@@ -278,6 +284,9 @@ func demoMode(ctx context.Context, settings apimw.DemoSettingsReader) (bool, err
 // with the restricted value.
 func demoRestricted(ctx context.Context, settings apimw.DemoSettingsReader) (bool, error) {
 	if claims := claimsFrom(ctx); claims != nil && claims.Role == models.RoleAdmin {
+		return false, nil
+	}
+	if ctx.Value(demoAllowedKey{}) != nil {
 		return false, nil
 	}
 	demo, err := demoMode(ctx, settings)

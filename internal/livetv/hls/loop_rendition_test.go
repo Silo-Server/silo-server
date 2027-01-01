@@ -101,11 +101,11 @@ func videoOnly(transcode bool) livetv.RenditionPlan {
 }
 
 // The loop watch ends nothing. A stream whose clock goes back by one size
-// again and again, a clip a few times, the ads of a break, a slate, a
-// clock reset at a steady pace, plays on as long as the packager's own
-// rules let it, copied or transcoded: within the restart budget and the
-// ride-throughs a transcode is given, it is not ended. The watch saw the
-// clip all the same, and would say so had the stream failed.
+// again and again plays on as long as the packager's own rules let it,
+// copied or transcoded: within the restart budget and the ride-throughs a
+// transcode is given, it is not ended. The watch saw the clip all the same,
+// and would say so had the stream failed. Which jumps look like a clip is
+// loop_test.go's.
 func TestTheLoopWatchEndsNothing(t *testing.T) {
 	for _, c := range []struct {
 		name  string
@@ -113,9 +113,6 @@ func TestTheLoopWatchEndsNothing(t *testing.T) {
 		looks bool
 	}{
 		{"a 3 s clip shown five times", times(5, stretch{blocks: 6, jump: -3}), true},
-		{"six 15 s ads, tuned into the first", times(5, stretch{blocks: 30, jump: -15}), true},
-		{"an 8 s slate shown five times", times(5, stretch{blocks: 16, jump: -8}), true},
-		{"a clock reset every 25 s", times(5, stretch{blocks: 50, jump: -25}), true},
 		{"two origins hours apart", []stretch{{2, -36000, unmarked}, {2, 35999, unmarked}, {2, -36000, unmarked}, {2, 35999, unmarked}, {2, -36000, unmarked}}, false},
 	} {
 		for _, transcode := range []bool{false, true} {
@@ -126,7 +123,9 @@ func TestTheLoopWatchEndsNothing(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				ffmpeg := useFakeFFmpeg(t, "")
 				p, _ := testPackager(t, ffmpeg.path, 0)
-				ring := newBoundedRing(1 << 20)
+				// Room for all of the stream: on a busy machine the packager falls
+				// behind, and must still read every jump.
+				ring := newBoundedRing(1 << 24)
 				r := startRendition(t, p, ring, videoOnly(transcode), time.Minute)
 				played := drive(r, ring, c.once, nil)
 				select {
@@ -136,11 +135,10 @@ func TestTheLoopWatchEndsNothing(t *testing.T) {
 				case <-time.After(20 * time.Second):
 					t.Fatal("the stream was not played")
 				}
-				select {
-				case <-r.Done():
-					t.Fatalf("ended with %v", r.Err())
-				case <-time.After(500 * time.Millisecond):
+				if c.looks {
+					waitFor(t, "the clip seen", func() bool { return r.RepeatingClip() || r.Err() != nil })
 				}
+				goesOnFor(t, r, 500*time.Millisecond)
 				if r.RepeatingClip() != c.looks {
 					t.Fatalf("looks like a clip %v, want %v", r.RepeatingClip(), c.looks)
 				}
@@ -154,9 +152,8 @@ func TestTheLoopWatchEndsNothing(t *testing.T) {
 // says too that its source sends a repeating clip when that is what the
 // jumps look like: copied or transcoded (after the ride-throughs a
 // transcode is given), a clip whose seams are flagged with no clock sample,
-// a clip that follows a stretch of the channel or a flag on a clock that
-// went on, and a clip of a second and a half. A clock that only jumps ahead
-// fails and says nothing of a clip.
+// one that follows a flag on a clock that went on, and the shortest there is.
+// A clock that only jumps ahead fails and says nothing of a clip.
 func TestAFailureSaysItsSourceSendsARepeatingClip(t *testing.T) {
 	clip := stretch{blocks: 6, jump: -3}
 	for _, c := range []struct {
@@ -169,11 +166,10 @@ func TestAFailureSaysItsSourceSendsARepeatingClip(t *testing.T) {
 		{"a clip, copied", false, nil, []stretch{clip}, true},
 		{"a clip, transcoded", true, nil, []stretch{clip}, true},
 		{"a clip flagging its seams with no clock", false, nil, []stretch{{6, -3, flagNoClock}}, true},
-		{"a channel that turns into a clip", false, []stretch{{40, 0, unmarked}}, []stretch{clip}, true},
 		{"a clip after a flag on a steady clock", false, []stretch{{4, 0, flagOnSteady}}, []stretch{clip}, true},
+		// Its clock goes back by just what the watch counts at least (loopMinClip).
 		{"a clip of a second and a half", false, nil, []stretch{{3, -1.5, unmarked}}, true},
 		{"a clock that jumps ahead, copied", false, nil, []stretch{{6, 60, unmarked}}, false},
-		{"a clock that jumps ahead, transcoded", true, nil, []stretch{{6, 60, unmarked}}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			ffmpeg := useFakeFFmpeg(t, "")

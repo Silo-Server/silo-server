@@ -15,7 +15,10 @@ export function SettingRow({ label, description, control, icon }: SettingRowProp
   const id = useId();
 
   return (
-    <div className="border-border/50 grid gap-3 border-t pt-4 first:border-t-0 first:pt-0 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+    <div
+      data-setting-row=""
+      className="border-border/50 grid gap-3 border-t pt-4 first:border-t-0 first:pt-0 md:grid-cols-[minmax(0,1fr)_auto] md:items-center"
+    >
       <div className="flex min-w-0 items-center gap-3">
         {icon ? (
           <span

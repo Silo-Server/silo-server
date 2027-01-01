@@ -53,6 +53,7 @@ vi.mock("@/components/profiles/ProfilePinDialog", () => ({
     ) : null,
 }));
 
+import { markCriticalContentLoaded, useCriticalContentLoaded } from "@/lib/startupPriority";
 import Profiles from "./Profiles";
 
 function makeProfile(overrides: Partial<Profile> = {}): Profile {
@@ -146,6 +147,44 @@ describe("Profiles", () => {
       root.render(ui);
     });
   }
+
+  it("holds background reads at profile selection even after the picker fallback, then releases them on Home or timeout", async () => {
+    vi.useFakeTimers();
+    function Badge() {
+      const first = useCriticalContentLoaded();
+      const settled = useCriticalContentLoaded("rows-settled");
+      return <output>{settled ? "ready" : first ? "first" : "waiting"}</output>;
+    }
+    try {
+      await render(
+        <>
+          <Profiles />
+          <Badge />
+        </>,
+      );
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+      expect(container.querySelector("output")).toHaveTextContent("ready");
+      await click(findButton(container, "Main"));
+      expect(container.querySelector("output")).toHaveTextContent("waiting");
+      await act(() => markCriticalContentLoaded());
+      expect(container.querySelector("output")).toHaveTextContent("first");
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+      expect(container.querySelector("output")).toHaveTextContent("ready");
+      mocks.searchParams = new URLSearchParams("redirect=%2F%3Ftab%3Dhome");
+      await render(
+        <>
+          <Profiles />
+          <Badge />
+        </>,
+      );
+      await click(findButton(container, "Guest"));
+      expect(container.querySelector("output")).toHaveTextContent("waiting");
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+      expect(container.querySelector("output")).toHaveTextContent("ready");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("verifies locked profiles before entering the app", async () => {
     const lockedProfile = makeProfile({

@@ -452,9 +452,11 @@ func importProgress(ctx context.Context, tx pgx.Tx, target userdata.Target, entr
 			filePositions[i] = e.LastFilePosition
 			resolutions[i], codecs[i], editions[i], hdr[i] = e.LastResolution, e.LastCodecVideo, e.LastEditionKey, e.LastHDR
 		}
-		// One statement decides newer-wins against each row as committed:
-		// a playback heartbeat that lands meanwhile is newer and is kept,
-		// and a row created concurrently is merged instead of failing.
+		// One statement decides newer-wins against each row as committed. A
+		// playback save committed before the history lock is newer and is
+		// kept, and one sent later waits for the lock. A writer that skips the
+		// lock, such as a played webhook, can still create a row meanwhile: it
+		// is merged instead of failing.
 		rows, err := tx.Query(ctx, `
 			INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at,
 				event_at, hide_from_continue, last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds)

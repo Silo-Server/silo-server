@@ -1,12 +1,15 @@
 import { ArrowLeft } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { SideNavItem, SideNavSection } from "@/components/SideNav";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import { SettingsSearchInput } from "@/components/settings/SettingsSearchInput";
+import {
+  SettingsSearchResults,
+  type UserSettingsSearchResult,
+} from "@/components/settings/SettingsSearchResults";
 import type { SidebarSwap } from "@/hooks/useSidebarSwap";
-import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 const DESKTOP_MEDIA_QUERY = "(min-width: 64rem)";
@@ -28,12 +31,13 @@ export interface SettingsSidebarProps {
   title: string;
   backTo: string;
   backLabel: string;
-  /** Groups to list, already narrowed by `search`. */
   groups: readonly SettingsSidebarGroup[];
+  /** What answers `search`, shown instead of `groups`; null while nothing is typed. */
+  results: readonly UserSettingsSearchResult[] | null;
   activeId: string | null;
   search: string;
   onSearchChange: (value: string) => void;
-  resultCount: number;
+  onSearchSubmit?: () => void;
   /** See `SettingsSearchInput`; off where another surface owns ⌘K. */
   captureShortcut?: boolean;
   /** Prefix for group heading ids, so two settings areas never collide. */
@@ -56,17 +60,23 @@ export function SettingsSidebar({
   backTo,
   backLabel,
   groups,
+  results,
   activeId,
   search,
   onSearchChange,
-  resultCount,
+  onSearchSubmit,
   captureShortcut,
   idPrefix,
   scope,
   entrance,
   className,
 }: SettingsSidebarProps) {
-  const t = useT();
+  const navRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    // Enter opens the best match, even after scrolling down an earlier list.
+    if (navRef.current) navRef.current.scrollTop = 0;
+  }, [results]);
+
   return (
     <aside
       data-settings-sidebar=""
@@ -92,7 +102,8 @@ export function SettingsSidebar({
         <SettingsSearchInput
           value={search}
           onChange={onSearchChange}
-          resultCount={resultCount}
+          onSubmit={onSearchSubmit}
+          resultCount={results?.length ?? 0}
           captureShortcut={captureShortcut}
           // The shells keep this sidebar mounted but hidden below lg, where the
           // page's own search box is the one on screen.
@@ -100,8 +111,13 @@ export function SettingsSidebar({
         />
       </div>
 
-      <nav aria-label={title} className="sidebar-scroll flex-1 space-y-5 overflow-y-auto px-3 pb-6">
-        {groups.map((group, index) => (
+      <nav
+        ref={navRef}
+        aria-label={title}
+        className="sidebar-scroll flex-1 space-y-5 overflow-y-auto px-3 pb-6"
+      >
+        {results ? <SettingsSearchResults results={results} /> : null}
+        {(results ? [] : groups).map((group, index) => (
           // The groups carry no id; the position only has to be unique in this render.
           <SideNavSection
             key={group.label}
@@ -120,9 +136,6 @@ export function SettingsSidebar({
             ))}
           </SideNavSection>
         ))}
-        {groups.length === 0 ? (
-          <p className="text-muted-foreground px-2 text-sm">{t("web.settings.search.noMatches")}</p>
-        ) : null}
       </nav>
     </aside>
   );
