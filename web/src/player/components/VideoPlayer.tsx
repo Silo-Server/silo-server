@@ -3601,8 +3601,9 @@ export function VideoPlayer({
               // startup guard, or the player waits for the startup timeout.
               const reloadFailed = manifestReloadPending;
               manifestReloadPending = false;
-              // So must a media error before the first frame: a codec the
-              // browser refuses is refused again at once after each recovery.
+              // A media error before the first frame skips the cooldown too: a
+              // codec the browser refuses is refused again at once after each
+              // recovery, and only the third attempt asks for another route.
               const startFailed =
                 data.type === Hls.ErrorTypes.MEDIA_ERROR && !streamPlayedRef.current;
               if (!reloadFailed && !startFailed && now - lastRecoveryRef.current < 3000) return;

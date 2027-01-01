@@ -1157,7 +1157,7 @@ describe("VideoPlayer lost connection", () => {
     expect(video.currentTime).toBe(10);
   });
 
-  it("loads the manifest again after a fatal manifest error, then reports the route failed", async () => {
+  async function renderHlsPlayer() {
     hlsJS.supported = true;
     vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
     const onPlanFailure = vi.fn();
@@ -1165,8 +1165,13 @@ describe("VideoPlayer lost connection", () => {
     const plan = fixturePlanV3({
       stream: { url, protocol: "hls", headers: {}, header_refresh: "none" },
     });
-    renderPlayer({ plan, onPlanFailure });
+    const { container } = renderPlayer({ plan, onPlanFailure });
     await waitFor(() => expect(hlsJS.latest).not.toBeNull());
+    return { container, onPlanFailure };
+  }
+
+  it("loads the manifest again after a fatal manifest error, then reports the route failed", async () => {
+    const { onPlanFailure } = await renderHlsPlayer();
     expect(hlsJS.loadSource).toHaveBeenCalledOnce();
 
     // hls.js does not request a failed manifest again on startLoad(), so the
@@ -1186,15 +1191,7 @@ describe("VideoPlayer lost connection", () => {
   });
 
   it("asks for another route at once when the browser refuses a stream's codec", async () => {
-    hlsJS.supported = true;
-    vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
-    const onPlanFailure = vi.fn();
-    const url = "/playback/transcode/session-1/master.m3u8";
-    const plan = fixturePlanV3({
-      stream: { url, protocol: "hls", headers: {}, header_refresh: "none" },
-    });
-    renderPlayer({ plan, onPlanFailure });
-    await waitFor(() => expect(hlsJS.latest).not.toBeNull());
+    const { onPlanFailure } = await renderHlsPlayer();
 
     // Each recovery meets the same refusal within milliseconds.
     const refused = { fatal: true, type: "mediaError", details: "bufferAddCodecError" };
@@ -1210,15 +1207,7 @@ describe("VideoPlayer lost connection", () => {
   });
 
   it("recovers a playing stream once from media errors in quick succession", async () => {
-    hlsJS.supported = true;
-    vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
-    const onPlanFailure = vi.fn();
-    const url = "/playback/transcode/session-1/master.m3u8";
-    const plan = fixturePlanV3({
-      stream: { url, protocol: "hls", headers: {}, header_refresh: "none" },
-    });
-    const { container } = renderPlayer({ plan, onPlanFailure });
-    await waitFor(() => expect(hlsJS.latest).not.toBeNull());
+    const { container, onPlanFailure } = await renderHlsPlayer();
     const video = container.querySelector("video")!;
     markReady(video);
     fireEvent.playing(video);
