@@ -23,7 +23,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { useCallback } from "react";
 import { toast } from "sonner";
 import { t } from "@/i18n";
-import { putCollectionItem, useScopeDelete } from "./collectionScope";
+import { useScopeDelete } from "./collectionScope";
 import { invalidateAdminCollectionQueries } from "./collectionSurfaceRefresh";
 import { catalogKeys, collectionKeys, type CatalogParams } from "./keys";
 
@@ -155,13 +155,16 @@ export function useCollectionsContaining(contentId: string) {
   });
 }
 
-/** Adds one title to one of the profile's own manual collections. */
+/** Adds one title to one of the profile's own manual collections, after its last one. */
 export function useAddItemToCollection() {
   const queryClient = useQueryClient();
   return useMutation({
     retry: false,
     mutationFn: ({ collectionId, mediaItemId }: { collectionId: string; mediaItemId: string }) =>
-      putCollectionItem(PERSONAL_SCOPE, collectionId, mediaItemId, 0),
+      v2("PATCH /api/v2/collections/{id}/items", {
+        path: { id: collectionId },
+        body: { add: [mediaItemId] },
+      }),
     onSuccess: (_data, vars) => PERSONAL_SCOPE.invalidate(queryClient, vars.collectionId),
     onError: (err) => {
       toast.error(err instanceof Error ? err.message : t("web.collections.toast.addFailed"));
