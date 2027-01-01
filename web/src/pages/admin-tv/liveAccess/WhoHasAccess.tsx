@@ -135,7 +135,7 @@ function UsedBy({ row }: { row: LiveAccessSubjectRow }) {
   );
 }
 
-/** “3 of 14 channels, through Game day”, and for a limited profile why not all. */
+/** “3 of 14 channels, through Match night”, and for a limited profile why not all. */
 function What({
   row,
   total,

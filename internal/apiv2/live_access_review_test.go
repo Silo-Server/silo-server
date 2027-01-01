@@ -57,8 +57,8 @@ func (f *fakeLiveAccess) state() *tv.AccessState {
 	}, Names: tv.AccessNames{
 		Channels:    map[string]tv.Channel{"news": {ID: "news", Number: "4", Name: "News", SourceID: "src-1"}, "weather": {ID: "weather", Name: "Weather", SourceID: "src-1"}},
 		Collections: map[string]string{"col-1": "Cartoons"}, Sources: map[string]string{"src-1": "Rooftop antenna"},
-		Groups: map[int64]string{3: "Family"}, Accounts: map[int]string{7: "sam"},
-		Profiles: map[liveaccess.ProfileKey]string{{UserID: 7, ProfileID: "p-child"}: "Robin", {UserID: 7, ProfileID: "p-main"}: "Sam"},
+		Groups: map[int64]string{3: "Family"}, Accounts: map[int]string{7: "parent"},
+		Profiles: map[liveaccess.ProfileKey]string{{UserID: 7, ProfileID: "p-child"}: "Teen", {UserID: 7, ProfileID: "p-main"}: "Parent"},
 	}}
 }
 
@@ -122,8 +122,8 @@ func (f *fakeLiveAccess) AdminTVUpgradeNotice(context.Context) (*tv.UpgradeNotic
 	if f.dismissed {
 		return nil, nil
 	}
-	return &tv.UpgradeNotice{At: fakeTVTime, Collections: []tv.NamedID{{ID: "col-1", Name: "Robin's channels"}}, Total: 1, NoLiveStreams: 2,
-		Profiles: []tv.UpgradeNoticeProfile{{Profile: liveaccess.ProfileKey{UserID: 7, ProfileID: "p-child"}, UserName: "sam", ProfileName: "Robin", ChildCeiling: true,
+	return &tv.UpgradeNotice{At: fakeTVTime, Collections: []tv.NamedID{{ID: "col-1", Name: "Teen's channels"}}, Total: 1, NoLiveStreams: 2,
+		Profiles: []tv.UpgradeNoticeProfile{{Profile: liveaccess.ProfileKey{UserID: 7, ProfileID: "p-child"}, UserName: "parent", ProfileName: "Teen", ChildCeiling: true,
 			Lost: []tv.NamedID{{ID: "ch-1", Name: "Late Night"}}, LostCount: 1, AutomaticCount: 0}}}, nil
 }
 
@@ -170,7 +170,7 @@ func TestLiveAccessIsSavedAsReviewed(t *testing.T) {
 		}
 		review := p.LiveAccessReview
 		child := review.Profiles[0]
-		if review.Token != "lar1-token" || !review.ChangesAccess || child.ProfileName != "Robin" || child.Added.Count != 60 || len(child.Added.ChannelIDs) != liveAccessReviewChannels ||
+		if review.Token != "lar1-token" || !review.ChangesAccess || child.ProfileName != "Teen" || child.Added.Count != 60 || len(child.Added.ChannelIDs) != liveAccessReviewChannels ||
 			child.LimitsAfter.ContentRating != "PG" || child.Stays[0].Via[0].Name != "Rooftop antenna" || review.Allowed[0].CollectionName != "Cartoons" || len(review.Channels) != liveAccessReviewChannels+1 {
 			t.Errorf("with %q: review %+v", token, review)
 		}
@@ -222,7 +222,7 @@ func TestLiveAccessIsSavedAsReviewed(t *testing.T) {
 		}
 		query = "&cursor=" + url.QueryEscape(page.Page.NextCursor)
 	}
-	if got := strings.Join(kinds, " "); got != "group:Family user:sam profile:Robin" {
+	if got := strings.Join(kinds, " "); got != "group:Family user:parent profile:Teen" {
 		t.Errorf("whose access can be set: %s", got)
 	}
 	requireContains(t, do(t, h, http.MethodGet, Prefix+"/admin/tv/live-access/collections", "", actingRequestAdmin).Body.String(), `"items":[`)

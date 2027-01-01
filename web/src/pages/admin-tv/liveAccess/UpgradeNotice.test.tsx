@@ -25,16 +25,16 @@ it("says what the update took from whom and why, until it is dismissed for good"
       reply(options, {
         upgrade: {
           at: "2027-01-01T00:00:00.000Z",
-          collections: [{ id: "c9", name: "Robin's channels" }],
+          collections: [{ id: "c9", name: "Teen's channels" }],
           no_live_streams_count: 2,
           profile_count: 3,
           profiles: [
             {
               ...change,
               user_id: "7",
-              user_name: "jo",
+              user_name: "guest",
               profile_id: "p1",
-              profile_name: "Ivy",
+              profile_name: "Junior",
               removed: channels(50),
               removed_count: 60,
               restorable: true,
@@ -42,9 +42,9 @@ it("says what the update took from whom and why, until it is dismissed for good"
             {
               ...change,
               user_id: "8",
-              user_name: "sam",
+              user_name: "parent",
               profile_id: "p2",
-              profile_name: "Leo",
+              profile_name: "Kid",
               removed: channels(1),
               removed_count: 1,
               automatic: channels(2),
@@ -60,17 +60,17 @@ it("says what the update took from whom and why, until it is dismissed for good"
   expect(await screen.findByText("60 channels removed")).toBeVisible();
   expect(screen.getByText(/Channel 5.? and 55 more$/)).toBeVisible();
   // Access is given back where it is set: on the user.
-  expect(screen.getByRole("link", { name: "jo" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "guest" })).toHaveAttribute(
     "href",
     "/admin/users/7?tab=access",
   );
   // A kids profile's limit is why: giving its user access would not help.
   expect(screen.getByText(/is now limited to PG on Live/)).toBeVisible();
-  expect(screen.queryByRole("link", { name: "sam" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "parent" })).toBeNull();
   expect(screen.getByText(/2 virtual channels added/)).toBeVisible();
   expect(screen.getByText(/2 users have a live stream limit of 0/)).toBeVisible();
   expect(screen.getByText("1 more profile")).toBeVisible();
-  expect(screen.getByRole("link", { name: "Robin's channels" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Teen's channels" })).toHaveAttribute(
     "href",
     "/admin/live/collections/c9",
   );
