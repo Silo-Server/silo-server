@@ -10,7 +10,9 @@
 ./internal/api TestSwitchingChannelsOnGivesThemTheirGuideDB
 
 # Live TV sessions through the router: start, heartbeat, stop and the
-# refusals, against the real session service and store.
+# refusals, against the real session service and store. A TV on a handoff for
+# a child profile reaches only that profile's channels and sessions.
+./internal/api TestAHandoffWatchesItsProfilesChannelsThroughTheRouterDB
 ./internal/api TestALiveSessionLosesItsWindowWhenItsProfileIsRestrictedDB
 ./internal/api TestALiveSessionOfAnAPIKeyEndsWithItsKeyDB
 ./internal/api TestFFmpegPlaysALiveSessionThroughTheRouterDB

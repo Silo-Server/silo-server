@@ -33,6 +33,9 @@ func TestEventsForRemotePlaybackStayOnTheBoundProfile(t *testing.T) {
 		{"account-wide settings", evt.Envelope{Channel: evt.ChannelUserSettings, UserID: 7}, true, true},
 		{"administrator default", evt.Envelope{Channel: evt.ChannelUserSettings, AllViewers: true}, true, true},
 		{"catalog", evt.Envelope{Channel: evt.ChannelCatalog}, true, true},
+		{"the lineup changed", evt.Envelope{Channel: evt.ChannelTV}, true, true},
+		{"bound profile's live session ended", evt.Envelope{Channel: evt.ChannelTV, UserID: 7, ProfileID: "kid"}, true, true},
+		{"another profile's live session ended", evt.Envelope{Channel: evt.ChannelTV, UserID: 7, ProfileID: "parent"}, false, false},
 	} {
 		if got := allowsEventForClaims(handoff, "kid", tc.env); got != tc.handoff {
 			t.Errorf("%s: handoff receives = %v, want %v", tc.name, got, tc.handoff)
@@ -41,7 +44,7 @@ func TestEventsForRemotePlaybackStayOnTheBoundProfile(t *testing.T) {
 			t.Errorf("%s: ordinary sign-in receives = %v, want %v", tc.name, got, tc.others)
 		}
 	}
-	for _, channel := range []evt.EventChannel{evt.ChannelUserState, evt.ChannelUserSettings} {
+	for _, channel := range []evt.EventChannel{evt.ChannelUserState, evt.ChannelUserSettings, evt.ChannelTV} {
 		env := evt.Envelope{Channel: channel, UserID: 7, ProfileID: "parent"}
 		if allowsEventForClaims(handoff, "parent", env) {
 			t.Errorf("%s bypassed the handoff's claim profile with a different socket binding", channel)

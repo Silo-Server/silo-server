@@ -9,14 +9,15 @@ import (
 )
 
 // remotePlaybackRoutes are the only routes a remote-playback handoff session
-// may call: playing what the approver sent to the device, the bound
-// profile's reads around it (next up, browsing, subtitles, settings), and the
-// track choices it saves. The Apple and Android TV apps send every request on
-// the handoff's credentials while it lasts, so this is what they call.
-// Everything else is refused: admin and account management, household
-// management, other profiles, and every frozen /api/v1 route. A route added
-// later stays closed to handoffs until it is listed here. The usual viewer,
-// profile and playback ownership gates still apply after this list. See
+// may call: playing the title or TV channel the approver sent to the device,
+// the bound profile's reads around it (next up, browsing, the guide,
+// subtitles, settings), and the track choices it saves. The Apple and Android
+// TV apps send every request on the handoff's credentials while it lasts, so
+// this is what they call. Everything else is refused: admin and account
+// management, household management, other profiles, and every frozen /api/v1
+// route. A route added later stays closed to handoffs until it is listed
+// here. The usual viewer, profile and playback ownership gates still apply
+// after this list. See
 // docs/architecture/device-login.md#remote-playback-handoff.
 var remotePlaybackRoutes = []scopeRoute{
 	// The session itself.
@@ -59,6 +60,13 @@ var remotePlaybackRoutes = []scopeRoute{
 	{http.MethodGet, regexp.MustCompile(`^/api/v2/library/[^/]+/(layout|sections(/[^/]+/items)?|collections(/[^/]+/items)?)$`)},
 	{http.MethodGet, regexp.MustCompile(`^/api/v2/user/libraries(/capabilities)?$`)},
 	{http.MethodGet, regexp.MustCompile(`^/api/v2/images/capabilities$`)},
+	// Live TV: finding a channel, and watching it. Home rows, favorites,
+	// hidden collections and everything under /admin/tv stay closed.
+	{http.MethodGet, regexp.MustCompile(`^/api/v2/tv/(capabilities|channels(/[^/]+)?|groups|collections|guide|on-now|programs/[^/]+)$`)},
+	{http.MethodPost, regexp.MustCompile(`^/api/v2/tv/channels/[^/]+/(tune|session)$`)},
+	{http.MethodGet, regexp.MustCompile(`^/api/v2/tv/sessions/[^/]+$`)},
+	{http.MethodDelete, regexp.MustCompile(`^/api/v2/tv/sessions/[^/]+$`)},
+	{http.MethodPost, regexp.MustCompile(`^/api/v2/tv/sessions/[^/]+/heartbeat$`)},
 	// Settings the player reads; writes are refused.
 	{http.MethodGet, regexp.MustCompile(`^/api/v2/settings/(contract(/capabilities)?|values/effective|subtitle-appearance/effective|overlay-config)$`)},
 	{http.MethodPost, regexp.MustCompile(`^/api/v2/settings/values/effective$`)},

@@ -336,7 +336,9 @@ the viewer gate resolves its limits and, for a PIN profile, checks the
 `GET /profiles` lists only the bound profile. Tickets for the events and
 playback-control sockets carry the bound profile, and the socket refuses a
 ticket for any other. The events socket delivers only the bound profile's
-events and account-wide ones, and offers no history-import channel.
+events and account-wide ones. It offers no history-import channel. The `tv`
+channel filters events to the bound profile and its lineup, as on any
+profile-bound connection.
 
 **No account powers.** The session acts with the account role `user` whatever
 the account's role is, and is not the account's own login session. `GET
@@ -345,8 +347,8 @@ only the v2 routes in `remotePlaybackRoutes`
 (`internal/api/middleware/remote_playback.go`): the session itself (`GET
 /account/me`, logout), playback and its control socket and media, next-up
 and browsing reads for the bound profile, its track choices, subtitles and
-their sync and timing, the settings reads the player makes and the events
-socket. Every other route answers 403
+their sync and timing, [Live TV](#live-tv-on-a-handoff), the settings reads
+the player makes and the events socket. Every other route answers 403
 (`permission_denied`), so a route added later stays closed to handoffs
 until it is listed, and so is a path whose encoding the router would read
 differently. That shuts out:
@@ -357,7 +359,9 @@ differently. That shuts out:
 - household management, even when the bound profile is the primary one;
 - device approvals of every kind, Quick Connect included;
 - settings writes, downloads and download links, Apple push registration,
-  Watch Together and plugin pages.
+  Watch Together and plugin pages;
+- Live TV home rows, favorites and hidden collections, and all Live TV
+  administration.
 
 The checks that do not run behind `RequireAuth` refuse a handoff too: Apple
 notification display tokens and direct-download links an older release minted
@@ -369,6 +373,35 @@ Stream tokens already in media URLs are not tied to the login session, as for
 any sign-in: once a handoff ends it cannot start or replan playback, and the
 API's media routes refuse its bearer, but a proxy or transcode-node URL minted
 for a playback it already started stays usable until that token expires.
+
+### Live TV on a handoff
+
+A handoff can watch the channels its bound profile may watch. Under
+`/api/v2/tv` it may call:
+
+- `GET` on `/capabilities`, `/channels`, `/channels/{id}`, `/groups`,
+  `/collections`, `/guide`, `/on-now` and `/programs/{id}`;
+- `POST /channels/{id}/tune` and `POST /channels/{id}/session`;
+- `GET` and `DELETE /sessions/{id}`, and `POST /sessions/{id}/heartbeat`.
+
+The lineup, the rating limit, the account's stream limit and the source's
+connection limit apply as on the profile's own devices. A channel the profile
+cannot see answers 404. Reading or sending a heartbeat for another profile's
+live session also answers 404; stopping it answers 204 and stops nothing.
+Live sessions belong to the profile, not to the device, so a handoff that
+knows the id of a live session the same profile started elsewhere can read,
+send heartbeats for, or stop it.
+
+A live session ends with the handoff that started it. Signing out ends it at
+once. When the handoff expires, or is revoked where no hook runs, the login
+check is reused for up to 4 seconds; the first playlist or segment request
+after that ends the session as `signed_out`, and a direct stream is rechecked
+every 4 seconds. A player that fetches nothing loses its session after 45
+seconds. This is stricter than the library media URLs described above.
+Channel logos and program images use signed URLs and need no session, as for
+any sign-in.
+
+### Older sessions and rolling deploys
 
 **Sessions issued before this rule.** The migration binds each handoff whose
 device request is still stored and ends it 24 hours after it was created; one
@@ -384,7 +417,9 @@ limit when such a node refreshes one. An older node does not check the
 session's purpose on requests. It serves a handoff's tokens with the old powers
 when their role matches the account's. On an admin account it refuses this
 release's tokens, which say `user`, as tokens to refresh, so until every node
-runs this release that handoff's requests fail on older nodes. Rolling the
+runs this release that handoff's requests fail on older nodes. A handoff's
+Live TV requests answer 403 on a node from before handoffs could watch
+channels, including requests a newer node forwards to it. Rolling the
 migration back ends every handoff session rather than leaving it readable as an
 ordinary sign-in.
 
