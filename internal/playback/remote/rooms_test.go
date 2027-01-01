@@ -55,7 +55,9 @@ func (r *rooms) answer(id, want, result string) {
 	if cmds[0].ChannelID != "" {
 		session = cmds[0].PlaybackAttemptID
 	}
-	r.must(r.respond(id, response(cmds[0], result), session, r.now))
+	resp := response(cmds[0], result)
+	resp.SessionID = session // As an app sends it.
+	r.must(r.respond(id, resp, session, r.now))
 }
 
 func (r *rooms) receive(id string) Snapshot {

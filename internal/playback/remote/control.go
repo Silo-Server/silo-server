@@ -374,6 +374,9 @@ func (r *room) begin(op *operation, now int64) error {
 	}
 	if len(busy) > 0 && len(free) == 0 {
 		// Nobody is left to ask, so nothing that is under way has to give way.
+		if !op.validDestinations(r.joining(op.Members)) {
+			return ErrInvalid
+		}
 		r.invite(op, nil, now)
 		r.refuse(op, busy, now)
 		return nil
