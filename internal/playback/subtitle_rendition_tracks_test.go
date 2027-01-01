@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/embeddedsub"
@@ -425,6 +426,41 @@ func TestPlainSubRipConvertsWithoutFFmpeg(t *testing.T) {
 		}
 		if got, err := ExtractSubtitlePacketsWebVTT(t.Context(), plain, ffmpeg); err != nil || string(got) != want {
 			t.Errorf("FFmpeg's conversion = %q, %v, want %q", got, err, want)
+		}
+	})
+}
+
+func TestRenditionCueCacheForgetsIdleWindows(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := newRenditionCueCache(renditionCueCacheBytes, 1)
+		reads := 0
+		get := func(track uint64) {
+			t.Helper()
+			cues, err := c.get(t.Context(), renditionCueKey{track: track}, func(context.Context) ([]byte, error) {
+				reads++
+				return []byte("cues"), nil
+			})
+			if err != nil || string(cues) != "cues" {
+				t.Fatalf("cues %q, %v", cues, err)
+			}
+		}
+
+		get(1)
+		time.Sleep(renditionCueIdle - time.Second) //nolint:forbidigo // synctest fake clock.
+		get(2)
+		time.Sleep(renditionCueIdle - time.Second) //nolint:forbidigo // synctest fake clock.
+		get(1)
+		if reads != 2 {
+			t.Fatalf("%d reads while windows were still being added, want 2", reads)
+		}
+		time.Sleep(time.Second) //nolint:forbidigo // synctest fake clock.
+		synctest.Wait()
+		if c.used != 0 || len(c.entries) != 0 || c.lru.Len() != 0 {
+			t.Fatalf("idle cache holds %d bytes in %d windows", c.used, len(c.entries))
+		}
+		get(1)
+		if reads != 3 {
+			t.Fatalf("%d reads after the windows were forgotten, want 3", reads)
 		}
 	})
 }

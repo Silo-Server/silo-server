@@ -96,6 +96,9 @@ const (
 	// renditionCueCacheBytes bounds the converted windows kept for on-demand
 	// segments. A window of text cues is a few hundred bytes.
 	renditionCueCacheBytes = 16 << 20
+	// renditionCueIdle is how long converted windows stay after the last one
+	// was added. A stream adds one every few seconds.
+	renditionCueIdle = 30 * time.Minute
 	// renditionConversions bounds the window reads and conversions on-demand
 	// segments run at once in this process.
 	renditionConversions = 8
@@ -708,6 +711,8 @@ type renditionCueCache struct {
 	lru     *list.List // of renditionCueKey, most recent first
 	entries map[renditionCueKey]*renditionCueEntry
 	loading map[renditionCueKey]*renditionCueLoad
+	// idle forgets every window once none has been added for renditionCueIdle.
+	idle *time.Timer
 }
 
 type renditionCueEntry struct {
@@ -802,11 +807,25 @@ func (c *renditionCueCache) load(ctx context.Context, key renditionCueKey, load 
 	load.cues, load.err = read(ctx)
 }
 
+// forget drops every window.
+func (c *renditionCueCache) forget() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.used = 0
+	c.lru.Init()
+	c.entries = map[renditionCueKey]*renditionCueEntry{}
+}
+
 // add stores cues under key and evicts down to the budget. c.mu is held.
 func (c *renditionCueCache) add(key renditionCueKey, cues []byte) {
 	size := int64(len(cues)) + int64(len(key.path)) + 128
 	if size > c.maxBytes {
 		return
+	}
+	if c.idle == nil {
+		c.idle = time.AfterFunc(renditionCueIdle, c.forget)
+	} else {
+		c.idle.Reset(renditionCueIdle)
 	}
 	c.entries[key] = &renditionCueEntry{cues: cues, elem: c.lru.PushFront(key)}
 	c.used += size
