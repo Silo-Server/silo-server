@@ -129,6 +129,8 @@ type DetectedBackend struct {
 	// through the CUDA runtime, so it stays empty there even when verified.
 	Device string `json:"device,omitempty"`
 	// Reason explains a failure, attributed per device when several were tried.
+	// When Verified is true, a non-empty Reason records candidate devices that
+	// failed verification while another device succeeded.
 	Reason string `json:"reason,omitempty"`
 	// Skipped reports that no probe was attempted because none of the
 	// backend's candidate devices is accessible to this process — a proxy
@@ -799,6 +801,7 @@ func verifyHWAccelBackend(ctx context.Context, backend, ffmpegPath string, candi
 	devices := candidates.probeDevicesFor(backend)
 	entry = DetectedBackend{Backend: backend, Devices: candidates.devicesFor(backend)}
 	reasons := make([]string, 0, len(devices))
+	failures := make([]hwDeviceProbeFailure, 0, len(devices))
 	probed := false
 	complete = true
 	probeEveryDevice := candidates.allocatesAcross(backend)
@@ -811,6 +814,7 @@ func verifyHWAccelBackend(ctx context.Context, backend, ffmpegPath string, candi
 			break
 		}
 		if reason, unprobeable := candidates.unprobeableReason(backend, device); unprobeable {
+			failures = append(failures, hwDeviceProbeFailure{device: device, reason: reason})
 			reasons = append(reasons, hwProbeFailureReason(len(devices), device, reason))
 			continue
 		}
@@ -837,15 +841,21 @@ func verifyHWAccelBackend(ctx context.Context, backend, ffmpegPath string, candi
 				entry.Device = device
 			}
 			if !probeEveryDevice {
-				return entry, complete
+				break
 			}
 			continue
 		}
+		failures = append(failures, hwDeviceProbeFailure{device: device, reason: reason})
 		reasons = append(reasons, hwProbeFailureReason(len(devices), device, reason))
 	}
 	if entry.Verified {
-		// The reasons collected past the first pass belong to devices the
-		// balancer will now skip, not to a backend that failed.
+		if len(failures) > 0 {
+			// Preserve and log partial device probe failures even though another
+			// candidate verified the backend, so degraded cards are observable
+			// rather than silently excluded by the balancer.
+			entry.Reason = strings.Join(reasons, "; ")
+			logPartialHWProbeFailures(ctx, backend, ffmpegPath, entry.Device, failures)
+		}
 		return entry, complete
 	}
 	if len(reasons) == 0 {
@@ -854,6 +864,26 @@ func verifyHWAccelBackend(ctx context.Context, backend, ffmpegPath string, candi
 	entry.Skipped = !probed && len(devices) > 0 && ctx.Err() == nil
 	entry.Reason = strings.Join(reasons, "; ")
 	return entry, complete
+}
+
+type hwDeviceProbeFailure struct {
+	device string
+	reason string
+}
+
+func logPartialHWProbeFailures(ctx context.Context, backend, ffmpegPath, verifiedDevice string, failures []hwDeviceProbeFailure) {
+	normalizedFFmpeg := normalizeFFmpegPath(ffmpegPath)
+	encoder := hardwareEncoder(backend)
+	for _, failure := range failures {
+		slog.WarnContext(ctx, "hw_accel: candidate GPU device probe failed while another device succeeded",
+			"backend", backend,
+			"encoder", encoder,
+			"device", failure.device,
+			"verified_device", verifiedDevice,
+			"ffmpeg", normalizedFFmpeg,
+			"reason", failure.reason,
+		)
+	}
 }
 
 // HWProbeGeneration reports how many times InvalidateHWProbeCache has run. A

@@ -764,10 +764,11 @@ var errCapabilitySnapshotSuperseded = errors.New("capability snapshot superseded
 
 // configuredHardwareVerified reports whether info settles the configured
 // acceleration: false when a backend it may use had candidate devices and none
-// passed its probe, or when the tone-map inventory is one tonemap.Probe itself
-// would retry, the cases a transient failure (a busy or still-initializing
-// device) produces. A node with no device to try, or with no backend
-// configured, has nothing that could recover.
+// passed its probe, when a verified backend had candidate devices fail, or
+// when the tone-map inventory is one tonemap.Probe itself would retry, the
+// cases a transient failure (a busy or still-initializing device) produces. A
+// node with no device to try, or with no backend configured, has nothing that
+// could recover.
 func configuredHardwareVerified(configured string, info playback.HWAccelInfo) bool {
 	toneMapBackend := info.Resolved
 	if !hardwarePresent(info, info.Resolved) {
@@ -785,16 +786,29 @@ func configuredEncoderVerified(configured string, info playback.HWAccelInfo) boo
 		return true
 	case playback.HWAccelAuto:
 		if info.Resolved != "" && info.Resolved != playback.HWAccelNone {
-			return true
+			return backendFullyVerified(info, info.Resolved)
 		}
 	}
 	// Detection lists only backends whose hardware is present, so a listed
 	// backend that did not verify had something to try, devices or not (NVENC
-	// and VideoToolbox list none).
+	// and VideoToolbox list none). A verified backend carrying a Reason had at
+	// least one candidate device fail its probe, which may be transient and
+	// should retry on the unsettled cadence.
 	for _, backend := range info.DetectedBackends {
 		relevant := configured == playback.HWAccelAuto || strings.EqualFold(backend.Backend, configured)
-		if relevant && !backend.Verified {
+		if relevant && (!backend.Verified || strings.TrimSpace(backend.Reason) != "") {
 			return false
+		}
+	}
+	return true
+}
+
+// backendFullyVerified reports whether target has no failed or partially failed
+// entry in info.DetectedBackends.
+func backendFullyVerified(info playback.HWAccelInfo, target string) bool {
+	for _, backend := range info.DetectedBackends {
+		if strings.EqualFold(backend.Backend, target) {
+			return backend.Verified && strings.TrimSpace(backend.Reason) == ""
 		}
 	}
 	return true
