@@ -408,7 +408,10 @@ A follow belongs to a profile and the request that was open when it was made
 profile ids repeat across accounts). A series can have completed requests still
 waiting for the library beside a newer open request for other seasons; each
 request's notification goes to its own follows, and a profile can follow each
-of them. Unfollowing a title removes the profile's follows on all of them. A follow
+of them. Unfollowing a title removes the profile's follows on all of them, under
+the title locks described in
+[Requesting a title before its download reaches the library](#requesting-a-title-before-its-download-reaches-the-library),
+so a follow that a new request is taking over is removed too. A follow
 survives its request failing: the title's next request takes over the follows
 of a failed request, or one its requester replaced. Declining or cancelling a
 request clears its follows: the title is no longer on its way, and the follower
@@ -459,8 +462,9 @@ cancels the viewer's open request only when that request's source is
 `watchlist` and nothing has been sent for it yet (`guardWithdrawable`, pending,
 or approved with no target sent, checked under the row lock), with the outcome
 reason "Removed from the watchlist". It then removes the profile's follows on
-the title. A request someone made directly, or one already sent to a download
-server, is left alone.
+the title. The caller passes every TMDB ID the title has had in one call, since
+the stored ones go with the title's last watchlist entry. A request someone made
+directly, or one already sent to a download server, is left alone.
 
 `WatchlistRequestStates` gives the watchlist page each title's request state
 from the stored IDs, without a TMDB call, and the download progress of the
@@ -699,6 +703,62 @@ request counts against it (see [Who can request](#who-can-request)). Other
 accounts' failed requests are left alone as those users' history. Retrying one
 of them after someone else has requested the title answers
 `ErrAlreadyRequested`, since only one active request per title may exist.
+
+## Requesting a title before its download reaches the library
+
+For a title missing from the library, a completed request blocks new requests
+across all accounts for up to 24 hours after completion. The block ends sooner
+if Requests records that the media reached the library. The title annotations
+report `requestable: false` and `reason: already_requested` while the block
+applies. Creation checks again inside the transaction, before consuming quota.
+Admin retry checks under the same title lock. A series already in the library
+can still be requested for its missing seasons, and an admin can retry a failed
+quality tier when the library already holds another copy. Requests records
+library confirmation before attempting to deliver fulfillment notifications. To
+confirm a completed request, it looks for the title under every TMDB ID stored
+for it. A season request counts only when one of those library items has all its
+seasons.
+
+A watchlist title knows the TMDB IDs that TMDB replaced. Its request state and
+its automatic request check those former IDs too, so a download completed under
+the old ID still blocks a request under the new one. An open request under any
+of the IDs takes precedence over a completed one.
+
+Those IDs can be out of date by the time a request is created, so creation and
+admin retry read the stored aliases (`watchlist_title_aliases`) themselves. They
+lock every ID in ascending order, then read the aliases again. If an ID was
+added meanwhile, they release the locks and start over with the larger set. The
+watchlist takes the same locks (`internal/requests/titlelock`) for every ID
+involved when it gives a title another TMDB ID, by replacing a dead one or by
+merging two titles. So a title's IDs cannot grow between the duplicate check and
+the commit, and the replacement waits for a create that is under way.
+
+Unfollowing a title and withdrawing a watchlist request also take these locks
+and read the aliases again before deleting the profile's follows. A create or
+retry that moves follows between the title's IDs therefore commits before that
+read or starts after the delete. Following takes no title lock: it
+attaches to the open request, whose row it locks.
+
+Every transaction that takes these title locks takes them first, before the
+quota lock and before any row, including the watchlist's title rows, which
+request creation never locks. A transaction waiting for a title lock therefore
+holds nothing another one waits for.
+
+Detail, search, Discover and season cards read the same stored aliases, one
+query per media type and page, so they don't offer a request that creation would
+refuse. Each result keeps the TMDB ID it was shown under. Following or
+unfollowing a title under that ID acts on the request that covers it, whichever
+of the title's IDs that request has. A new or retried request takes over the
+follows of the title's failed requests under any of the locked IDs, one per
+profile. A title no watchlist holds has no stored aliases, so only the ID given
+is checked.
+
+Library presence is read before the transaction, and scans don't take the title
+locks, so an import or removal can commit between that read and the check. A
+retry then gets an answer it could have had just before or just after the
+change. One refused because the title had only just arrived succeeds when it is
+tried again. Reading presence again under the title lock would not close the
+gap.
 
 ## What a requester sees
 

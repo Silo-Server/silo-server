@@ -78,16 +78,15 @@ func (s *Service) Follow(ctx context.Context, viewer Viewer, target FollowTarget
 	}
 	// An open request is what makes a title followable: a series partly in
 	// the library can have one for its missing seasons.
-	active, err := s.store.ListActiveByTMDB(ctx, mediaType, []int{tmdbID})
+	req, err := s.openRequest(ctx, mediaType, tmdbID)
 	if err != nil {
 		return RequestState{}, err
 	}
-	req := active[tmdbID]
 	if req == nil {
 		return RequestState{}, ErrNotRequested
 	}
 	if !req.requestedBy(viewer) {
-		if err := s.store.FollowTitle(ctx, target, viewer); err != nil {
+		if err := s.store.FollowTitle(ctx, target, req.TMDBID, viewer); err != nil {
 			return RequestState{}, err
 		}
 	}
@@ -114,23 +113,24 @@ func (s *Service) Unfollow(ctx context.Context, viewer Viewer, target FollowTarg
 	if tmdbID <= 0 {
 		return fmt.Errorf("%w: tmdb id is required", ErrInvalidInput)
 	}
-	return s.store.UnfollowTitle(ctx, target, viewer)
+	return s.store.UnfollowTitle(ctx, target, []int{tmdbID}, viewer)
 }
 
 // followedTitles reports which of the titles with an active request the viewer
 // is waiting on, either as the requesting profile or as a follower.
 func (s *Service) followedTitles(ctx context.Context, viewer Viewer, mediaType MediaType, active map[int]*Request) (map[int]bool, error) {
 	out := map[int]bool{}
-	others := map[string]int{}
+	// Two IDs of one title share its request.
+	others := map[string][]int{}
 	for tmdbID, req := range active {
-		if req == nil {
+		if req == nil || req.Status == StatusCompleted {
 			continue
 		}
 		if req.requestedBy(viewer) {
 			out[tmdbID] = true
 			continue
 		}
-		others[req.ID] = tmdbID
+		others[req.ID] = append(others[req.ID], tmdbID)
 	}
 	if len(others) == 0 || strings.TrimSpace(viewer.ProfileID) == "" {
 		return out, nil
@@ -140,32 +140,34 @@ func (s *Service) followedTitles(ctx context.Context, viewer Viewer, mediaType M
 		return nil, err
 	}
 	for id, ok := range followed {
-		if ok {
-			out[others[id]] = true
+		if !ok {
+			continue
+		}
+		for _, tmdbID := range others[id] {
+			out[tmdbID] = true
 		}
 	}
 	return out, nil
 }
 
-// Discovery follows have no local mapping to check. For a card, hold the
-// series match until the follow or unfollow commits.
-func (r *Repository) writeFollow(ctx context.Context, target FollowTarget, write func(requestExecutor) error) error {
+// holdSeriesMatch checks that a season card's series still points to the
+// target's title, and holds that match until tx ends. A discovery target has
+// no local match to check.
+func holdSeriesMatch(ctx context.Context, tx pgx.Tx, target FollowTarget) error {
 	if target.CatalogSeriesID == "" {
-		return write(r.pool)
+		return nil
 	}
-	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		var raw string
-		err := tx.QueryRow(ctx, `SELECT COALESCE(tmdb_id, '') FROM media_items
-			WHERE content_id = $1 AND type = 'series' FOR SHARE`, target.CatalogSeriesID).Scan(&raw)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return err
-		}
-		id, err := strconv.Atoi(catalog.NormalizeTMDBID(raw))
-		if err != nil || target.MediaType != MediaTypeSeries || id != target.TMDBID {
-			return &InvalidStateError{Detail: "The series match has changed. Refresh the season and try again."}
-		}
-		return write(tx)
-	})
+	var raw string
+	err := tx.QueryRow(ctx, `SELECT COALESCE(tmdb_id, '') FROM media_items
+		WHERE content_id = $1 AND type = 'series' FOR SHARE`, target.CatalogSeriesID).Scan(&raw)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	id, err := strconv.Atoi(catalog.NormalizeTMDBID(raw))
+	if err != nil || target.MediaType != MediaTypeSeries || id != target.TMDBID {
+		return &InvalidStateError{Detail: "The series match has changed. Refresh the season and try again."}
+	}
+	return nil
 }
 
 // FollowTitle inserts the follow only while the title has an open request, in
@@ -179,10 +181,13 @@ func (r *Repository) writeFollow(ctx context.Context, target FollowTarget, write
 // follow cleanup cannot run, between the read and the insert. A follow that
 // waited on a close re-checks the updated row, finds it closed, and inserts
 // nothing.
-func (r *Repository) FollowTitle(ctx context.Context, target FollowTarget, viewer Viewer) error {
-	return r.writeFollow(ctx, target, func(db requestExecutor) error {
+func (r *Repository) FollowTitle(ctx context.Context, target FollowTarget, requestTMDBID int, viewer Viewer) error {
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if err := holdSeriesMatch(ctx, tx, target); err != nil {
+			return err
+		}
 		var open bool
-		if err := db.QueryRow(ctx, `
+		if err := tx.QueryRow(ctx, `
 		WITH open_request AS (
 			SELECT id FROM media_requests
 			WHERE media_type = $1 AND provider = 'tmdb' AND tmdb_id = $2
@@ -195,7 +200,7 @@ func (r *Repository) FollowTitle(ctx context.Context, target FollowTarget, viewe
 			ON CONFLICT (user_id, profile_id, request_id) DO NOTHING
 		)
 		SELECT EXISTS (SELECT 1 FROM open_request)
-	`, target.MediaType, target.TMDBID, viewer.UserID, viewer.ProfileID).Scan(&open); err != nil {
+	`, target.MediaType, requestTMDBID, viewer.UserID, viewer.ProfileID).Scan(&open); err != nil {
 			return fmt.Errorf("follow title: %w", err)
 		}
 		if !open {
@@ -214,43 +219,60 @@ func forgetTitleFollows(ctx context.Context, exec requestExecutor, closed *Reque
 	return nil
 }
 
-// adoptTitleFollows gives a new request the follows of the title's failed
-// requests, so a follow survives its request failing. The caller creates the
-// request in the same transaction, before deleting any failed request it
-// replaces.
+// adoptTitleFollows gives a new or reopened request the follows of the title's
+// failed requests, so a follow survives its request failing. titleIDs are the
+// title's TMDB IDs, which the caller has locked: a failed request can have
+// another of them than req. The caller creates the request in the same
+// transaction, before deleting any failed request it replaces.
 //
-// The follows move in place: an UnfollowTitle that waited on a moved row
-// re-checks the moved row, still on the title and the profile, and deletes it,
-// where a delete and re-insert would leave it a row it cannot see.
-func adoptTitleFollows(ctx context.Context, exec requestExecutor, req *Request) error {
+// UnfollowTitle takes the same title locks, so it runs before the move or sees
+// its result. A moved follow takes its new request's TMDB ID, so it can be
+// unfollowed under that ID even after the title's aliases are gone.
+func adoptTitleFollows(ctx context.Context, exec requestExecutor, req *Request, titleIDs []int) error {
 	const failed = `SELECT id FROM media_requests
-		WHERE media_type = $1 AND provider = 'tmdb' AND tmdb_id = $2 AND outcome = 'failed'`
-	// A profile that followed two failed requests keeps its earliest follow.
+		WHERE media_type = $1 AND provider = 'tmdb' AND tmdb_id = ANY($2) AND outcome = 'failed'`
+	// A profile that followed several of these requests keeps its earliest
+	// follow. A reopened request can have follows of its own.
+	const merged = failed + ` UNION ALL SELECT $3::text`
 	if _, err := exec.Exec(ctx, `
 		DELETE FROM media_request_follows f
 		USING media_request_follows keep
-		WHERE f.request_id IN (`+failed+`) AND keep.request_id IN (`+failed+`)
+		WHERE f.request_id IN (`+merged+`) AND keep.request_id IN (`+merged+`)
 		  AND keep.user_id = f.user_id AND keep.profile_id = f.profile_id
 		  AND (keep.created_at, keep.request_id) < (f.created_at, f.request_id)
-	`, req.MediaType, req.TMDBID); err != nil {
+	`, req.MediaType, titleIDs, req.ID); err != nil {
 		return fmt.Errorf("adopt title follows: %w", err)
 	}
 	if _, err := exec.Exec(ctx, `
-		UPDATE media_request_follows SET request_id = $3
+		UPDATE media_request_follows SET request_id = $3, tmdb_id = $4
 		WHERE request_id IN (`+failed+`)
-	`, req.MediaType, req.TMDBID, req.ID); err != nil {
+	`, req.MediaType, titleIDs, req.ID, req.TMDBID); err != nil {
 		return fmt.Errorf("adopt title follows: %w", err)
 	}
 	return nil
 }
 
 // UnfollowTitle removes the profile's follows on every request of the title.
-func (r *Repository) UnfollowTitle(ctx context.Context, target FollowTarget, viewer Viewer) error {
-	return r.writeFollow(ctx, target, func(db requestExecutor) error {
-		if _, err := db.Exec(ctx, `
+//
+// A new or retried request can move a follow to another of the title's TMDB
+// IDs (adoptTitleFollows), one the caller may not know. The title locks keep
+// that from happening between reading the IDs and the delete. They also keep
+// the two from locking a profile's follows in opposite order. They come before
+// the series match, as they do when a request is created.
+func (r *Repository) UnfollowTitle(ctx context.Context, target FollowTarget, tmdbIDs []int, viewer Viewer) error {
+	// The IDs and the follows must be read fresh after taking the locks.
+	return pgx.BeginTxFunc(ctx, r.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		titleIDs, err := lockRequestTitles(ctx, tx, target.MediaType, tmdbIDs)
+		if err != nil {
+			return err
+		}
+		if err := holdSeriesMatch(ctx, tx, target); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
 		DELETE FROM media_request_follows
-		WHERE media_type = $1 AND tmdb_id = $2 AND user_id = $3 AND profile_id = $4
-	`, target.MediaType, target.TMDBID, viewer.UserID, viewer.ProfileID); err != nil {
+		WHERE media_type = $1 AND tmdb_id = ANY($2) AND user_id = $3 AND profile_id = $4
+	`, target.MediaType, titleIDs, viewer.UserID, viewer.ProfileID); err != nil {
 			return fmt.Errorf("unfollow title: %w", err)
 		}
 		return nil

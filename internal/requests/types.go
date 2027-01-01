@@ -1,6 +1,7 @@
 package requests
 
 import (
+	"slices"
 	"time"
 )
 
@@ -544,6 +545,17 @@ type CreateRequestInput struct {
 	// Source records what created the request; empty means SourceDirect.
 	// Set by the watchlist path, never read from a client body.
 	Source Source `json:"-"`
+	// FormerTMDBIDs are IDs TMDB replaced with TMDBID. A request made under
+	// one of them covers the title too. Set by the watchlist path, never read
+	// from a client body.
+	FormerTMDBIDs []int `json:"-"`
+}
+
+// tmdbIDs returns every known TMDB ID of the title, in ascending order.
+func (in CreateRequestInput) tmdbIDs() []int {
+	ids := append([]int{in.TMDBID}, in.FormerTMDBIDs...)
+	slices.Sort(ids)
+	return slices.Compact(ids)
 }
 
 // RequestPageKey identifies the last emitted request in descending creation order.

@@ -105,11 +105,10 @@ func (s *Service) SeasonRequestState(ctx context.Context, viewer Viewer, title S
 		return none, err
 	}
 
-	active, err := s.store.ListActiveByTMDB(ctx, MediaTypeSeries, []int{title.TMDBID})
+	request, err := s.openRequest(ctx, MediaTypeSeries, title.TMDBID)
 	if err != nil {
 		return none, err
 	}
-	request := active[title.TMDBID]
 	if request != nil && (len(request.Seasons) == 0 || slices.Contains(request.Seasons, title.Season)) {
 		following, err := s.followedTitles(ctx, viewer, MediaTypeSeries, map[int]*Request{title.TMDBID: request})
 		if err != nil {
