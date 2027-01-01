@@ -76,6 +76,9 @@
 ./internal/catalog TestSemanticCoverageKeepsTitlesWithoutEmbeddingDB
 # A library page lists titles of another library.
 ./internal/catalog TestSingleLibraryCursorPagesStayInLibraryDB
+# A list sorted by release date, runtime or rating skips titles or shows them
+# twice while a viewer scrolls it.
+./internal/catalog TestSortWindowPagesMatchFullQueryDB
 # Viewers see a title from a wrong match, lose a translated description, or
 # can't search for a title they see.
 ./internal/catalog TestUpsertDescriptionsForIdentityDB
