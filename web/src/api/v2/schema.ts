@@ -30060,12 +30060,12 @@ export interface components {
        * Format: int64
        * @description Outside-title vectors deleted. The titles are kept and embedded again by the next outside-title run.
        */
-      external_embeddings: number;
+      external_embeddings?: number;
       /**
        * Format: int64
        * @description Profiles' outside-title rows deleted.
        */
-      external_rows: number;
+      external_rows?: number;
       /**
        * Format: int64
        * @description Taste clusters deleted.
@@ -30149,7 +30149,7 @@ export interface components {
       cowatch: components["schemas"]["AdminRecommendationJobStatus"];
       embeddings: components["schemas"]["AdminRecommendationJobStatus"];
       /** @description The outside-title job. */
-      external: components["schemas"]["AdminRecommendationExternalStatus"];
+      external?: components["schemas"]["AdminRecommendationExternalStatus"];
       /** @description Why the stored embedding lock rejects the embedding settings this server runs with; empty when it does not. */
       lock_conflict: string;
       /** @description Values for lock_conflict_key's placeholders, by name. Absent when lock_conflict is empty. */
@@ -30771,7 +30771,7 @@ export interface components {
     AdminRestartKeys: {
       keys: string[];
       /** @description Keys that apply without a restart although one of prefixes covers them. */
-      live_keys: string[];
+      live_keys?: string[];
       prefixes: string[];
     };
     AdminScanSourceDescriptor: {
@@ -41287,7 +41287,7 @@ export interface components {
       /** @description Whether a series already in the library can be requested for the seasons it is missing. False while a download server that takes series uses a request plugin that cannot fetch individual seasons, so such a series stays already_available. */
       missing_seasons_requestable: boolean;
       /** @description Whether the server serves recommended Discover rows: rows of type recommended in listDiscoverSections whose titles are the viewer's own recommendations of movies or series the library does not have, with reasons on each. True while requests, recommendations and outside-title recommendations are on. A profile with no recommendations yet gets no such row in items; the row stays in row_order. */
-      personal_discover_rows_supported: boolean;
+      personal_discover_rows_supported?: boolean;
       rating_restrictions_enforced: boolean;
       /** @description Whether removeFailedRequest is available: a requester can delete their own failed request that delivered nothing. */
       remove_failed_supported: boolean;

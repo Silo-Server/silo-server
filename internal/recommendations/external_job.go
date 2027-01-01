@@ -146,7 +146,7 @@ func (w *Worker) maybeBootstrapExternal() {
 }
 
 func (w *Worker) canBootstrapExternal() bool {
-	return w != nil && w.engine != nil && w.ExternalEnabled() && w.engine.externalTMDB != nil && !w.IsRunning(JobExternal)
+	return w != nil && w.engine != nil && w.scheduled.Load() && w.ExternalEnabled() && w.engine.externalTMDB != nil && !w.IsRunning(JobExternal)
 }
 
 func (w *Worker) startExternalBootstrap(unlessRan bool) {

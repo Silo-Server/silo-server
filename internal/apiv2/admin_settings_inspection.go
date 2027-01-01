@@ -32,7 +32,7 @@ type AdminSettingValuesOutput struct {
 type AdminRestartKeys struct {
 	Keys     []string `json:"keys"`
 	Prefixes []string `json:"prefixes"`
-	LiveKeys []string `json:"live_keys" doc:"Keys that apply without a restart although one of prefixes covers them."`
+	LiveKeys []string `json:"live_keys" required:"false" doc:"Keys that apply without a restart although one of prefixes covers them."`
 }
 type AdminRestartKeysOutput struct{ Body AdminRestartKeys }
 type AdminProfileMetadataLanguages struct {

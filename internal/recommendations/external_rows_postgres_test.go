@@ -416,6 +416,25 @@ func TestExternalJobWithFeatureOffOnlyPrunesDB(t *testing.T) {
 	}
 }
 
+// Retention while the feature is off deletes titles but not the rows naming
+// them. Turning it back on must then count as having no rows, or Discover stays
+// empty until the next scheduled run.
+func TestExternalBootstrapIgnoresRowsWhoseTitlesWerePrunedDB(t *testing.T) {
+	s := newExternalRowsScenario(t, 941_000_000)
+	ctx := t.Context()
+	s.f.exec(`DELETE FROM external_recommendation_rows`)
+	s.f.exec(`INSERT INTO external_recommendation_rows(user_id, profile_id, media_type, items, embedding_model, built_at)
+		VALUES ($1, $2, 'movie', jsonb_build_array(jsonb_build_object('tmdb_id', $3::int)), $4, now())`,
+		s.userID, s.profileID, s.titles[0].TMDBID, externalTestModel)
+	if hasRows, _, err := s.f.repo.externalBootstrapState(ctx); err != nil || !hasRows {
+		t.Fatalf("a row naming a stored title: has rows %v (%v), want true", hasRows, err)
+	}
+	s.f.exec(`DELETE FROM external_titles WHERE media_type = 'movie' AND tmdb_id = $1`, s.titles[0].TMDBID)
+	if hasRows, _, err := s.f.repo.externalBootstrapState(ctx); err != nil || hasRows {
+		t.Fatalf("a row whose titles were pruned: has rows %v (%v), want false", hasRows, err)
+	}
+}
+
 // A server started with recommendations off has no worker; its retention
 // loop still deletes an expired title.
 func TestRunExternalRetentionPrunesWithoutAWorkerDB(t *testing.T) {

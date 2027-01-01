@@ -735,11 +735,17 @@ func (r *Repo) externalStoredTitleIDs(ctx context.Context) ([]externalTitleIDs, 
 	return out, nil
 }
 
-// externalBootstrapState reports whether any profile has an outside row and
-// whether any profile has a taste vector.
+// externalBootstrapState reports whether any profile has an outside row that
+// still names a stored title, and whether any profile has a taste vector.
+// Retention deletes titles and leaves the rows, so after a long time switched
+// off every row can be empty to its reader.
 func (r *Repo) externalBootstrapState(ctx context.Context) (hasRows, hasTaste bool, err error) {
 	err = r.pool.QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM external_recommendation_rows),
+		SELECT EXISTS (
+		           SELECT 1
+		           FROM   external_recommendation_rows r
+		           CROSS  JOIN LATERAL jsonb_array_elements(r.items) AS i(item)
+		           JOIN   external_titles t ON t.media_type = r.media_type AND t.tmdb_id = (i.item->>'tmdb_id')::int),
 		       EXISTS (SELECT 1 FROM user_taste_profiles WHERE embedding IS NOT NULL)`).Scan(&hasRows, &hasTaste)
 	if err != nil {
 		return false, false, fmt.Errorf("read outside bootstrap state: %w", err)

@@ -62,7 +62,7 @@ type AdminRecommendationsStatus struct {
 	TasteProfiles    AdminRecommendationJobStatus      `json:"taste_profiles"`
 	Cowatch          AdminRecommendationJobStatus      `json:"cowatch"`
 	Recommendations  AdminRecommendationJobStatus      `json:"recommendations"`
-	External         AdminRecommendationExternalStatus `json:"external" doc:"The outside-title job."`
+	External         AdminRecommendationExternalStatus `json:"external" required:"false" doc:"The outside-title job."`
 	LockConflict     string                            `json:"lock_conflict" doc:"Why the stored embedding lock rejects the embedding settings this server runs with; empty when it does not."`
 	LockConflictKey  string                            `json:"lock_conflict_key,omitempty" doc:"Translation catalog key of lock_conflict, which clients show in a non-English interface. Absent when lock_conflict is empty."`
 	LockConflictArgs map[string]string                 `json:"lock_conflict_args,omitempty" doc:"Values for lock_conflict_key's placeholders, by name. Absent when lock_conflict is empty."`
@@ -84,8 +84,8 @@ type AdminRecommendationEmbeddingsReset struct {
 	TasteClusters int64 `json:"taste_clusters" doc:"Taste clusters deleted."`
 	CachedRows    int64 `json:"cached_rows" doc:"Per-profile cached recommendation rows deleted. Global rows are kept."`
 	// Outside titles themselves are kept: they do not depend on the model.
-	ExternalEmbeddings int64 `json:"external_embeddings" doc:"Outside-title vectors deleted. The titles are kept and embedded again by the next outside-title run."`
-	ExternalRows       int64 `json:"external_rows" doc:"Profiles' outside-title rows deleted."`
+	ExternalEmbeddings int64 `json:"external_embeddings" required:"false" doc:"Outside-title vectors deleted. The titles are kept and embedded again by the next outside-title run."`
+	ExternalRows       int64 `json:"external_rows" required:"false" doc:"Profiles' outside-title rows deleted."`
 }
 type AdminRecommendationEmbeddingsResetOutput struct {
 	Body AdminRecommendationEmbeddingsReset

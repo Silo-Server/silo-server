@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -255,4 +256,26 @@ func TestProfileRefreshKeepsRetryRequestedWhileLockWasBusy(t *testing.T) {
 		t.Fatalf("refresh ran %d times, err=%v", calls, err)
 	}
 	assertNothingQueued(t, w, "retry completed")
+}
+
+// The stale sweep holds a cluster lock that an embeddings reset waits for, so
+// a busy profile asked for again must not start another refresh past its
+// deadline.
+func TestBusyProfileRefreshStopsAtTheSweepDeadline(t *testing.T) {
+	w, _ := newRefreshTestWorker()
+	if !w.claimProfileRefresh(profileRefreshKey(7, "p")) {
+		t.Fatal("could not claim profile refresh")
+	}
+	calls := 0
+	err := w.runProfileRefreshUntil(t.Context(), nil, 7, "p", func(ctx context.Context, _ clusterLock, userID int, profileID string) error {
+		calls++
+		w.RequestProfileRefresh(ctx, userID, profileID)
+		return errProfileRefreshElsewhere
+	}, time.Now().Add(-time.Second))
+	if !errors.Is(err, errProfileRefreshElsewhere) || calls != 1 {
+		t.Fatalf("refresh ran %d times past the deadline, err=%v", calls, err)
+	}
+	if !w.claimProfileRefresh(profileRefreshKey(7, "p")) {
+		t.Fatal("the profile stayed pending, so no later refresh could run")
+	}
 }

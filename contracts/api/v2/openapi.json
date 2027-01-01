@@ -28304,9 +28304,7 @@
           "embeddings",
           "taste_profiles",
           "taste_clusters",
-          "cached_rows",
-          "external_embeddings",
-          "external_rows"
+          "cached_rows"
         ],
         "type": "object"
       },
@@ -28513,7 +28511,6 @@
           "taste_profiles",
           "cowatch",
           "recommendations",
-          "external",
           "lock_conflict",
           "stale_sweep"
         ],
@@ -30091,8 +30088,7 @@
         },
         "required": [
           "keys",
-          "prefixes",
-          "live_keys"
+          "prefixes"
         ],
         "type": "object"
       },
@@ -55076,7 +55072,6 @@
           "watchlist_titles_supported",
           "watchlist_requests",
           "discover_rows_supported",
-          "personal_discover_rows_supported",
           "remove_failed_supported",
           "revision",
           "state",

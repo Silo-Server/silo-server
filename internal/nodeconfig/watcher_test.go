@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/config"
 )
@@ -47,5 +48,26 @@ func TestReloadRefusesConfigWithoutJWTSecret(t *testing.T) {
 	}
 	if changes != 1 {
 		t.Errorf("OnChange calls = %d, want 1 (only the valid load)", changes)
+	}
+}
+
+// A settings save reloads before it answers. A reload already stuck in a
+// callback must not hold that answer past the caller's deadline.
+func TestReloadStopsWaitingAtItsDeadline(t *testing.T) {
+	w := &Watcher{}
+	w.reloadMu.Lock() // another reload, stuck
+	defer w.reloadMu.Unlock()
+	w.fetchSettingsFn = func(ctx context.Context) (map[string]string, error) { return nil, ctx.Err() }
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	done := make(chan error, 1)
+	go func() { done <- w.Reload(ctx) }()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("err = %v, want the caller's context error", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Reload still waiting for the stuck reload after its context ended")
 	}
 }

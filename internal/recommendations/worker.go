@@ -130,6 +130,9 @@ type Worker struct {
 	cancelExternal    context.CancelCauseFunc // guarded by mu
 	externalProgress  ExternalProgress        // guarded by mu
 	externalBootstrap refreshThrottle
+	// scheduled is set once Start runs the cron jobs. Without it, as in a
+	// quiet sandbox, outside titles are fetched only when an admin asks.
+	scheduled atomic.Bool
 }
 
 const tasteProfileRefreshSubjectsQuery = `
@@ -194,6 +197,7 @@ func NewWorker(engine *Engine, embeddingsCron, tasteProfilesCron, cowatchCron, r
 
 // Start begins the scheduled cron jobs and the staleness refresh goroutine.
 func (w *Worker) Start() {
+	w.scheduled.Store(true)
 	w.cron.Start()
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -1474,7 +1478,7 @@ func (w *Worker) runProfileRefreshUntil(ctx context.Context, held clusterLock, u
 		case errors.Is(err, errProfileRefreshElsewhere):
 			// The outside job can ask again after releasing the lock while
 			// this run is still recording the stale mark.
-			if run < profileRefreshMaxRuns {
+			if run < profileRefreshMaxRuns && (deadline.IsZero() || time.Now().Before(deadline)) {
 				if w.finishProfileRefresh(key) {
 					continue
 				}

@@ -67,7 +67,7 @@ type FeatureStatus struct {
 	// DiscoverRowsSupported advertises the admin-defined Discover layout.
 	DiscoverRowsSupported bool `json:"discover_rows_supported" doc:"Whether the Discover page follows an admin-defined layout: listDiscoverSections may hold rows beyond the six built-in ones, in any order, and lists every row in row_order; getDiscoverRow pages any title row."`
 	// PersonalDiscoverRowsSupported advertises recommended Discover rows.
-	PersonalDiscoverRowsSupported bool `json:"personal_discover_rows_supported" doc:"Whether the server serves recommended Discover rows: rows of type recommended in listDiscoverSections whose titles are the viewer's own recommendations of movies or series the library does not have, with reasons on each. True while requests, recommendations and outside-title recommendations are on. A profile with no recommendations yet gets no such row in items; the row stays in row_order."`
+	PersonalDiscoverRowsSupported bool `json:"personal_discover_rows_supported" required:"false" doc:"Whether the server serves recommended Discover rows: rows of type recommended in listDiscoverSections whose titles are the viewer's own recommendations of movies or series the library does not have, with reasons on each. True while requests, recommendations and outside-title recommendations are on. A profile with no recommendations yet gets no such row in items; the row stays in row_order."`
 	// RemoveFailedSupported advertises DELETE /requests/{id}.
 	RemoveFailedSupported bool `json:"remove_failed_supported" doc:"Whether removeFailedRequest is available: a requester can delete their own failed request that delivered nothing."`
 }
