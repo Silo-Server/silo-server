@@ -10,8 +10,9 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
-
 	"golang.org/x/text/language"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 const (
@@ -139,7 +140,7 @@ func selectExternalSeeds(weights map[string]float64, engaged map[string]bool, ti
 		if !ok || w <= 0 {
 			continue
 		}
-		seeds = append(seeds, ExternalSeed{ContentID: id, Key: t.key, Weight: w, OriginalLanguage: t.originalLanguage, Engaged: engaged[id]})
+		seeds = append(seeds, ExternalSeed{ContentID: id, Key: t.key, Weight: w, OriginalLanguage: t.originalLanguage, Engaged: engaged[id] && t.inLibrary})
 	}
 	slices.SortFunc(seeds, func(a, b ExternalSeed) int {
 		return cmp.Or(cmp.Compare(b.Weight, a.Weight), cmp.Compare(a.ContentID, b.ContentID))
@@ -198,11 +199,32 @@ func externalProfileSetSources(seeds []ExternalSeed) []string {
 	return keys
 }
 
-// externalSeedTitle is a library title's outside-title key and original
-// language.
+// externalJudgedTitles returns the titles the library rows leave out for a
+// profile: those it watched, rated, favorited, abandoned or marked Not
+// interested. The catalog keeps a movie or series after its files are gone,
+// so such a title is outside the library again but is no news to the profile.
+func (e *Engine) externalJudgedTitles(ctx context.Context, userID int, profileID string) (map[ExternalTitleKey]bool, error) {
+	excluded, err := e.recommendationExclusionSet(ctx, userID, profileID)
+	if err != nil {
+		return nil, fmt.Errorf("read judged titles for user %d profile %s: %w", userID, profileID, err)
+	}
+	titles, err := e.repo.externalSeedTitles(ctx, slices.Collect(maps.Keys(excluded)))
+	if err != nil {
+		return nil, err
+	}
+	judged := make(map[ExternalTitleKey]bool, len(titles))
+	for _, t := range titles {
+		judged[t.key] = true
+	}
+	return judged, nil
+}
+
+// externalSeedTitle is a catalog title's outside-title key and original
+// language. inLibrary is false once its files are gone.
 type externalSeedTitle struct {
 	key              ExternalTitleKey
 	originalLanguage string
+	inLibrary        bool
 }
 
 // externalSeedTitles returns the movies and series among contentIDs that
@@ -223,25 +245,26 @@ func (r *Repo) externalSeedTitles(ctx context.Context, contentIDs []string) (map
 // externalSeedTitleBatch adds one batch of externalSeedTitles to out.
 func (r *Repo) externalSeedTitleBatch(ctx context.Context, contentIDs []string, out map[string]externalSeedTitle) error {
 	rows, err := r.pool.Query(ctx, `
-		SELECT content_id, type, tmdb_id, COALESCE(original_language, '')
-		FROM   media_items
-		WHERE  content_id = ANY($1)
-		  AND  type IN ('movie', 'series')
-		  AND  tmdb_id ~ '^[0-9]{1,9}$'`, contentIDs)
+		SELECT mi.content_id, mi.type, mi.tmdb_id, COALESCE(mi.original_language, ''), `+catalog.InSomeLibraryWhere("mi.content_id")+`
+		FROM   media_items mi
+		WHERE  mi.content_id = ANY($1)
+		  AND  mi.type IN ('movie', 'series')
+		  AND  mi.tmdb_id ~ '^[0-9]{1,9}$'`, contentIDs)
 	if err != nil {
 		return fmt.Errorf("read outside-title seed titles: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var id, mediaType, tmdbID, language string
-		if err := rows.Scan(&id, &mediaType, &tmdbID, &language); err != nil {
+		var inLibrary bool
+		if err := rows.Scan(&id, &mediaType, &tmdbID, &language, &inLibrary); err != nil {
 			return fmt.Errorf("scan outside-title seed title: %w", err)
 		}
 		n, err := strconv.Atoi(tmdbID)
 		if err != nil || n <= 0 {
 			continue
 		}
-		out[id] = externalSeedTitle{key: ExternalTitleKey{MediaType: mediaType, TMDBID: n}, originalLanguage: language}
+		out[id] = externalSeedTitle{key: ExternalTitleKey{MediaType: mediaType, TMDBID: n}, originalLanguage: language, inLibrary: inLibrary}
 	}
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("read outside-title seed titles: %w", err)

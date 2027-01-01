@@ -410,6 +410,11 @@ func (w externalPoolWriter) UpsertExternalEmbeddings(ctx context.Context, embedd
 		return compareExternalKeys(a.Key, b.Key)
 	})
 	batch := &pgx.Batch{}
+	// A batch outside a transaction runs as one, so the preference holds for
+	// its writes only.
+	if slices.ContainsFunc(sorted, func(e ExternalEmbedding) bool { return len(e.Vector) < CanonicalEmbeddingDimensions }) {
+		batch.Queue(preferLZ4SQL)
+	}
 	for _, e := range sorted {
 		padded, err := ensureCanonicalDimensions(e.Vector)
 		if err != nil {
@@ -561,7 +566,7 @@ func (r *Repo) ExternalEmbeddings(ctx context.Context, model, mediaType string, 
 		return nil, nil
 	}
 	rows, err := r.pool.Query(ctx, `
-		SELECT tmdb_id, embedding
+		SELECT tmdb_id, embedding::halfvec
 		FROM   external_title_embeddings
 		WHERE  media_type = $1 AND tmdb_id = ANY($2::int[]) AND model = $3`,
 		mediaType, tmdbIDs, model)
@@ -572,7 +577,7 @@ func (r *Repo) ExternalEmbeddings(ctx context.Context, model, mediaType string, 
 	out := make(map[int][]float32, len(tmdbIDs))
 	for rows.Next() {
 		var id int
-		var v pgvector.Vector
+		var v pgvector.HalfVector
 		if err := rows.Scan(&id, &v); err != nil {
 			return nil, fmt.Errorf("scan outside embedding: %w", err)
 		}

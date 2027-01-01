@@ -276,6 +276,17 @@ func (r *Repo) UpsertEmbedding(ctx context.Context, itemID string, embedding []f
 	return r.UpsertEmbeddings(ctx, model, []EmbeddingWrite{{ItemID: itemID, Embedding: embedding, CanonicalText: canonicalText}})
 }
 
+// preferLZ4SQL goes before writes of padded vectors. pgvector stores the
+// canonical dimensions even for shorter models, and LZ4 reaches the padded
+// tail where pglz often stops at the dense prefix. It scopes the preference
+// to the transaction, so the schema and backups still work on PostgreSQL
+// builds without LZ4.
+const preferLZ4SQL = `DO $$ BEGIN
+				SET LOCAL default_toast_compression = 'lz4';
+			EXCEPTION WHEN invalid_parameter_value OR feature_not_supported THEN
+				NULL;
+			END $$`
+
 // UpsertEmbeddings stores or updates the items' embeddings, all from model,
 // and queues their search index updates, in one transaction: every write is
 // stored, or none is. The statements go to the server in one round trip.
@@ -284,17 +295,9 @@ func (r *Repo) UpsertEmbeddings(ctx context.Context, model string, writes []Embe
 		return nil
 	}
 	batch := &pgx.Batch{}
-	// pgvector stores the canonical dimensions even for shorter models.
-	// LZ4 reaches the padded tail where pglz often stops at the dense
-	// prefix. Scope the preference to this transaction, so the schema
-	// and backups still work on PostgreSQL builds without LZ4.
 	for _, w := range writes {
 		if len(w.Embedding) < CanonicalEmbeddingDimensions {
-			batch.Queue(`DO $$ BEGIN
-				SET LOCAL default_toast_compression = 'lz4';
-			EXCEPTION WHEN invalid_parameter_value OR feature_not_supported THEN
-				NULL;
-			END $$`)
+			batch.Queue(preferLZ4SQL)
 			break
 		}
 	}

@@ -327,9 +327,16 @@ func (e *Engine) rebuildExternalRows(ctx context.Context, held clusterLock, user
 	if err != nil {
 		return res, err
 	}
+	judged, err := e.externalJudgedTitles(ctx, userID, profileID)
+	if err != nil {
+		return res, err
+	}
 	pool := make(map[ExternalTitleKey]ExternalPoolTitle, len(poolTitles))
 	ids := map[string][]int{}
 	for _, t := range poolTitles {
+		if judged[t.Key] {
+			continue
+		}
 		pool[t.Key] = t
 		ids[t.Key.MediaType] = append(ids[t.Key.MediaType], t.Key.TMDBID)
 	}

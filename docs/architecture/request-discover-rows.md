@@ -64,7 +64,7 @@ Checks (`discoverrows.NormalizeLayout`):
 - **Recommended rows.** The default `recommended_movies` and `recommended_series`
   rows keep their media types. A saved custom row that already used either ID
   can still be edited and saved. Clients read these rows through `row_order` and
-  `getDiscoverRow`.
+  `getDiscoverRow`. The Roku app skips them until it knows the type.
 - **Brand rows.** A brand row's ID is its type, so each appears at most once.
 - **Custom rows.** A new row gets an opaque `r_` ID. `rows` and `browse` are
   reserved.

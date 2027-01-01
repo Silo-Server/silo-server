@@ -25,6 +25,7 @@
 ./internal/recommendations TestExternalRecommendationsReadDB
 ./internal/recommendations TestExternalRetentionDB
 ./internal/recommendations TestExternalRowRefusalsDB
+./internal/recommendations TestExternalRowsKnowTitlesWhoseFilesAreGoneDB
 ./internal/recommendations TestExternalRowsStopWhenProfileLockSessionClosesDB
 ./internal/recommendations TestExternalSimilaritiesDB
 ./internal/recommendations TestExternalSourceLinksReplacedDB

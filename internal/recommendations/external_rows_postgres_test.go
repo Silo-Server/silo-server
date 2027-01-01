@@ -183,6 +183,35 @@ func TestRebuildExternalRowsDB(t *testing.T) {
 	}
 }
 
+// The catalog keeps a title, and what each profile did with it, after its files
+// are gone. It is outside the library then, but a profile that turned it down
+// must not be recommended it, and it is no reason a viewer could open.
+func TestExternalRowsKnowTitlesWhoseFilesAreGoneDB(t *testing.T) {
+	s := newExternalRowsScenario(t, 942_000_000)
+	ctx := t.Context()
+	disliked := seedTitle(t, s.pool, "ext-rows-942000000-gone", "movie", s.library1, "tmdb_id = '"+strconv.Itoa(s.f.base+20)+"'")
+	s.f.exec(`INSERT INTO user_ratings(user_id, profile_id, media_item_id, rating) VALUES ($1, $2, $3, 2)`, s.userID, s.profileID, disliked)
+	s.f.exec(`DELETE FROM media_item_libraries WHERE content_id = ANY($1)`, []string{disliked, s.seed1})
+
+	if _, err := s.engine.rebuildExternalRows(ctx, nil, s.userID, s.profileID, nil); err != nil {
+		t.Fatal(err)
+	}
+	row := s.row()
+	if row == nil || len(row.Items) != len(s.titles)-1 {
+		t.Fatalf("row %+v, want %d items", row, len(s.titles)-1)
+	}
+	for _, it := range row.Items {
+		switch it.TMDBID - s.f.base {
+		case 20:
+			t.Error("recommended a title the profile rated low")
+		case 10:
+			if !slices.Equal(it.Reasons, []string{s.seed2}) {
+				t.Errorf("reasons %v, want only the seed still in a library", it.Reasons)
+			}
+		}
+	}
+}
+
 type loseExternalProfileLock struct {
 	pgClusterLock
 	profileKey int64

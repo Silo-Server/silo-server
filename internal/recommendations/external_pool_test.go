@@ -68,9 +68,9 @@ func TestSelectExternalSeeds(t *testing.T) {
 		titles[id] = externalSeedTitle{key: ExternalTitleKey{MediaType: ExternalMediaMovie, TMDBID: i + 1}}
 		weights[id] = float64(i)
 	}
-	weights["m000"] = 0                                                                                  // not positive
-	weights["no-tmdb"] = 500                                                                             // no TMDB ID
-	titles["dup"] = externalSeedTitle{key: ExternalTitleKey{MediaType: ExternalMediaMovie, TMDBID: 120}} // same title as m119
+	weights["m000"] = 0                                                                                                   // not positive
+	weights["no-tmdb"] = 500                                                                                              // no TMDB ID
+	titles["dup"] = externalSeedTitle{key: ExternalTitleKey{MediaType: ExternalMediaMovie, TMDBID: 120}, inLibrary: true} // same title as m119
 	weights["dup"] = 1000
 
 	engaged := map[string]bool{"dup": true}

@@ -47,6 +47,8 @@ CREATE TABLE public.external_title_embeddings (
     FOREIGN KEY (media_type, tmdb_id)
         REFERENCES public.external_titles (media_type, tmdb_id) ON DELETE CASCADE
 );
+-- As media_item_embeddings: pgvector's default never compresses the padding.
+ALTER TABLE public.external_title_embeddings ALTER COLUMN embedding SET STORAGE EXTENDED;
 
 -- One row per thing the pool is built from: a seed title's TMDB lists
 -- ('seed:movie:603') or a shared set ('set:recent:movie',

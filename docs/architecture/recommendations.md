@@ -86,9 +86,10 @@ under the lock's model name. The recorded base URL is informational.
 - Vectors are zero-padded to 3072 for storage; cosine is unaffected.
 - Switching to another model requires the admin embeddings reset; switching
   the provider or its address does not, and applies at restart. The reset
-  deletes the lock, embeddings, clusters and per-profile cached rows, and
-  clears every taste vector, in one transaction while holding the embedding, taste and cache
-  job claims and the stale sweep lock. Its transaction also takes the
+  deletes the lock, embeddings, clusters and per-profile cached rows, with
+  every outside title's vector and the outside rows, and clears every taste
+  vector, in one transaction while holding the embedding, taste, cache and
+  Discover recommendations job claims and the stale sweep lock. Its transaction also takes the
   embedding writers lock (`EmbeddingWritersLock`) exclusively, which a catalog
   import carrying embeddings holds shared for its transaction, so the reset
   refuses while one runs and an import waits for a running reset before it
@@ -739,9 +740,11 @@ run. Turning off the main switch leaves stored rows visible until restart.
   embedding provider, and scheduled runs that prune nothing are left out of
   run history. Enabling `recommendations.external.enabled`, starting the worker
   with it enabled, or completing initial taste profiles bootstraps a first run
-  automatically whenever no outside rows exist yet (throttled to avoid repeat
+  automatically whenever no outside row names a stored title (throttled to avoid repeat
   checks).
-- **Ranking.** Per profile and media type, candidates are first filtered by the
+- **Ranking.** A title the library rows leave out for the profile (see Rows) is
+  left out here too, since the catalog keeps a movie or series after its files
+  are gone. Per profile and media type, candidates are then filtered by the
   profile's content-rating ceiling (failing closed on missing or unrecognized
   US certifications) so restricted profiles still get a full row. Over the
   remaining stored titles with a vector for the locked model:
@@ -752,8 +755,9 @@ run. Turning off the main switch leaves stored rows visible until restart.
   `diversity_lambda`, with z-scores min-max shifted to `[0, 1]` before MMR).
   The best 60 are kept, each with up to two reasons: the
   library titles whose lists named it, best rank first. Only a title the
-  profile watched, rated or favorited is named; one that is only on its
-  watchlist seeds the pool and is never a reason. A profile with no
+  profile watched, rated or favorited, and that is still in a library, is
+  named; one that is only on its watchlist seeds the pool and is never a
+  reason. A profile with no
   taste vector, or fewer than 10 candidates of a media type, gets no row of
   it, and a stale row is deleted.
 - **Rebuilds.** The job rebuilds every profile with a taste vector or a
