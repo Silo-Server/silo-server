@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -699,6 +700,9 @@ func TestCompleteRefreshDatedEpisodeDB(t *testing.T) {
 			for file := range tc.want {
 				writeFixtureFile(t, filepath.Join(dir, file), file+id)
 			}
+			// A channel downloader's NFO, numbered like neither provider.
+			writeFixtureFile(t, filepath.Join(dir, strings.TrimSuffix(question, ".mkv")+".nfo"),
+				"<episodedetails><title>Why does this work?</title><season>2020</season><episode>9</episode><aired>2020-01-02</aired></episodedetails>")
 			folder, err := h.folders.Create(ctx, catalog.CreateFolderInput{Name: "Channel " + id, Type: "series", Paths: []string{root}})
 			if err != nil {
 				t.Fatal(err)
