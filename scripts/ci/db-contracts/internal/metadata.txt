@@ -49,10 +49,10 @@
 # overview and match when no provider answers.
 ./internal/metadata TestSeriesQueueGroupOverrideKeepsTheMatchedShowPostgres
 
+# Two files of one movie in a shared folder count as one on the troubleshooting list.
+./internal/metadata TestSkippedRootCountsFilesInSharedFolderDB
+
 # A live TV image missing from storage is fetched again.
 ./internal/metadata TestArtworkReconcileClearsAMissingTVImageDB
 # A canceled library scan takes connections meant for the people browsing.
 ./internal/metadata TestCanceledScanReleasesLeasesWithinItsShareDB
-
-# Two files of one movie in a shared folder count as one on the troubleshooting list.
-./internal/metadata TestSkippedRootCountsFilesInSharedFolderDB
