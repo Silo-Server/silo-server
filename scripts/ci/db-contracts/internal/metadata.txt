@@ -63,3 +63,5 @@
 ./internal/metadata TestOlderNFOKeepsNewerTextDB
 ./internal/metadata TestReaddedFilmWaitsForItsScanDB
 ./internal/metadata TestJoinedVersionWaitsForItsFolderDB
+# A canceled library scan takes connections meant for the people browsing.
+./internal/metadata TestCanceledScanReleasesLeasesWithinItsShareDB

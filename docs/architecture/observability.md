@@ -531,6 +531,7 @@ Their duration is the client's connection, viewing or transfer time, or a
 deliberate wait, not how long the server took to answer; timing them would push
 p95 to the 10 s ceiling. Besides WebSockets, the untimed operations are
 `getDirectConnectionNetmap` (a long poll held up to 25 s while nothing has
+changed), `syncRemotePlayback` (a long poll held up to 15 s while nothing has
 changed), `getTVLiveSession` and live channel playlists (both can be held while
 the channel starts or writes the next segment or part), and GETs for original
 media streams, HLS segments, playback subtitles,

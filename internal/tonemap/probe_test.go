@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 // resetProbeCache clears shared probe state between tests. It delegates to the
@@ -87,6 +88,73 @@ func TestProbeSmokesOptionalKindsOnlyOnCapableExecutors(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestExecutorAppliesRPUNeedsCurrentEvidence covers the lookup a start makes for
+// one device, or for software, after the configured list was probed. A wrong yes
+// runs a graph the executor fails; a wrong "don't know" probes on every start.
+func TestExecutorAppliesRPUNeedsCurrentEvidence(t *testing.T) {
+	const filters = " .S. sidedata V->V\n .S. silo_tonemap V->V\n .S. silo_tonemap_opencl V->V\n .S. hwmap V->V\n" +
+		" .S. scale_vaapi V->V\n .S. overlay_opencl VV->V\n .S. scale_opencl V->V\n"
+	clock, calls, rpuFailsOn := time.Unix(1_000, 0), 0, ""
+	duringProbe := func() {}
+	now := func() time.Time { return clock }
+	run := listingRunner(&calls, filters, "libx264 h264_qsv", func(args string) ([]byte, error) {
+		duringProbe()
+		if rpuFailsOn != "" && strings.Contains(args, rpuFailsOn) && strings.Contains(args, "apply_dovi=1") {
+			return []byte("conversion failed"), errors.New("exit status 1")
+		}
+		return nil, nil
+	})
+	probe := func(backend, device string) {
+		t.Helper()
+		if _, err := probeCachedWithAccess(t.Context(), "/ffmpeg", backend, device, run, now, probeOptions{checkDeviceAccess: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(executor rpuExecutor, want, wantProbe bool) {
+		t.Helper()
+		before := calls
+		got, err := executor.appliesRPU(t.Context(), run, now)
+		if err != nil || got != want || (calls > before) != wantProbe {
+			t.Fatalf("appliesRPU(%s %s) = %t, %v after %d commands, want %t and a probe %t", executor.filter, executor.device, got, err, calls-before, want, wantProbe)
+		}
+	}
+	resetProbeCache(t)
+	openable := probeDeviceOpenable
+	t.Cleanup(func() { probeDeviceOpenable = openable })
+	probeDeviceOpenable = func(device string) bool { return device == "/dev/dri/a" }
+
+	// The list's inventory covers the GPU it could open. The other one appears
+	// later and fails.
+	probe("QSV", "/dev/dri/a,/dev/dri/b")
+	probeDeviceOpenable = func(string) bool { return true }
+	rpuFailsOn = "/dev/dri/b"
+	gpu := rpuExecutor{ffmpegPath: "/ffmpeg", mode: ModeHardware, backend: BackendQSV, device: "/dev/dri/a", filter: HardwareFilterSiloOpenCL}
+	check(gpu, true, false)
+	gpu.device = "/dev/dri/b"
+	check(gpu, false, true)
+
+	// A probe that passed on a driver replaced meanwhile proves nothing.
+	InvalidateProbeCache()
+	rpuFailsOn, duringProbe = "", InvalidateProbeCache
+	check(gpu, false, true)
+	duringProbe = func() {}
+
+	// Software passes, but the GPU is missing, so the result is good for
+	// probeNegativeTTL. After that a failure counts, until it expires too.
+	InvalidateProbeCache()
+	probeDeviceOpenable = func(string) bool { return false }
+	probe(BackendQSV, "/dev/dri/a")
+	rpuFailsOn = "silo_tonemap="
+	software := rpuExecutor{ffmpegPath: "/ffmpeg", mode: ModeSoftware, backend: "none", filter: SoftwareFilterSilo}
+	check(software, true, false)
+	clock = clock.Add(probeNegativeTTL)
+	check(software, false, true)
+	clock = clock.Add(probeUnsettledDolbyVisionTTL)
+	rpuFailsOn = ""
+	probe("", "")
+	check(software, true, false)
 }
 
 func TestProbePrefersSiloFiltersAndFallsBackWhenSmokeFails(t *testing.T) {

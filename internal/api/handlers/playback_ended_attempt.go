@@ -47,6 +47,15 @@ func stalledStopID(sessionID string) string {
 	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("silo-stalled:"+sessionID)).String()
 }
 
+// leftBehindStopID is the server-minted stop id of a paused attempt its
+// device left behind (playback.LeftBehindSQL). It ends as expired and its
+// requests answer the 404 that lets a player that was only suspended start
+// over, as after an idle expiry. Its own id tells other servers to drop their
+// copies.
+func leftBehindStopID(sessionID string) string {
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("silo-left-behind:"+sessionID)).String()
+}
+
 // endReasonForStop is the end reason a winning stop id records: the
 // server-minted ids name who ended the attempt, and any other id is the
 // client's own stop.
@@ -54,7 +63,7 @@ func endReasonForStop(sessionID, stopID string) PlaybackEndReason {
 	switch stopID {
 	case adminStopID(sessionID):
 		return PlaybackEndTerminated
-	case expiredStopID(sessionID), pausedTimeoutStopID(sessionID), stalledStopID(sessionID):
+	case expiredStopID(sessionID), pausedTimeoutStopID(sessionID), leftBehindStopID(sessionID), stalledStopID(sessionID):
 		return PlaybackEndExpired
 	case abortStopID(sessionID):
 		return PlaybackEndAborted
@@ -67,7 +76,7 @@ func endReasonForStop(sessionID, stopID string) PlaybackEndReason {
 // makes itself.
 func serverStopID(sessionID, stopID string) bool {
 	return stopID == adminStopID(sessionID) || stopID == expiredStopID(sessionID) || stopID == abortStopID(sessionID) ||
-		stopID == pausedTimeoutStopID(sessionID) || stopID == stalledStopID(sessionID)
+		stopID == pausedTimeoutStopID(sessionID) || stopID == leftBehindStopID(sessionID) || stopID == stalledStopID(sessionID)
 }
 
 func attemptEndedByAdmin(record *playback.AttemptRecordV3) bool {

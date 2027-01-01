@@ -239,10 +239,10 @@ tonemapx AVOptions:
 		if filter, failure := selectSoftwareToneMap(caps); failure != nil || !strings.Contains(filter, "tonemap=hable") {
 			t.Fatalf("selectSoftwareToneMap() = %q, %v, want Hable fallback", filter, failure)
 		}
-		if filter, failure := selectSourceToneMap(caps, "pq"); failure != nil || !strings.Contains(filter, "tonemap=hable") {
+		if filter, failure := selectSourceToneMap(caps, "pq", false); failure != nil || !strings.Contains(filter, "tonemap=hable") {
 			t.Fatalf("selectSourceToneMap(pq) = %q, %v, want Hable fallback", filter, failure)
 		}
-		if filter, failure := selectImageSourceToneMap(caps, "pq"); failure != nil || !strings.Contains(filter, "tonemap=hable") {
+		if filter, failure := selectImageSourceToneMap(caps, "pq", false); failure != nil || !strings.Contains(filter, "tonemap=hable") {
 			t.Fatalf("selectImageSourceToneMap(pq) = %q, %v, want Hable fallback", filter, failure)
 		}
 	})
