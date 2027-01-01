@@ -1301,6 +1301,38 @@ func TestCreateOrFindSkeleton_SecondMovieFileDoesNotReuseSameContentID(t *testin
 	}
 }
 
+// Movies that share a folder are flagged one by one, as a scan flags them. Only
+// a tagged version of the same movie keeps its root from being flagged.
+func TestCreateOrFindSkeletonFlagsTheMoviesOwnRoot(t *testing.T) {
+	const dir, own = "/media/movies/Shorts", "/media/movies/Shorts/Second Film (2002)"
+	for _, tc := range []struct {
+		name, path, other, observed string
+		want                        []string
+	}{
+		{"shared folder", own + ".mkv", dir + "/First Film (2001).mkv", dir, []string{own}},
+		{"shared folder with a tagged neighbor", own + ".mkv", dir + "/First Film (2001) {tmdb-11}.mkv", dir, []string{own}},
+		{"own folder with a tagged version", own + "/Second Film (2002) 1080p.mkv", own + "/Second Film (2002) {tmdb-12}.mkv", own, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newTestHarness()
+			file := &models.MediaFile{ID: 2, MediaFolderID: 10, FilePath: tc.path, BaseType: "movie", CanonicalRootPath: own, ObservedRootPath: tc.observed}
+			other := &models.MediaFile{ID: 1, MediaFolderID: 10, FilePath: tc.other, ObservedRootPath: tc.observed}
+			h.fileRepo.setGroupFiles(10, 1, "movies", other, file)
+
+			if _, err := h.service.createOrFindSkeleton(t.Context(), file, 10); err != nil {
+				t.Fatal(err)
+			}
+			var flagged []string
+			for _, root := range h.skippedRootRepo.skipped {
+				flagged = append(flagged, root.RootPath)
+			}
+			if !slices.Equal(flagged, tc.want) {
+				t.Fatalf("flagged roots = %q, want %q", flagged, tc.want)
+			}
+		})
+	}
+}
+
 func TestIdentityCorrectionRejectsLiveAnchor(t *testing.T) {
 	rejected := make(providerIDValueSet)
 	rejected.add("tvdb", "73244")
