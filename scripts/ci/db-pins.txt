@@ -203,7 +203,7 @@
 # their details as one batch and answer exactly what per-item lookups did.
 ./internal/jellycompat TestCompatDetailBatchesMatchPerItemDB
 
-# A download and a Watch Together room wait for the details of the file they send.
+# Reads that pick the file to send wait for its details.
 ./internal/jellycompat TestReadsThatServeAFileWaitForItsDetailsDB
 
 # Whole-library and selective-subtree ingest: a rescan that finds nothing changed

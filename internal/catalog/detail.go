@@ -5195,19 +5195,23 @@ func (s *DetailService) prepareFiles(ctx context.Context, files []*models.MediaF
 			continue
 		}
 		if s.probeEnsurer != nil {
-			ensure := s.probeEnsurer.EnsureProbeForPage
-			if ctx.Value(playbackProbesKey{}) != nil {
-				ensure = s.probeEnsurer.EnsureProbeOnly
+			// Each call returns the best row it has, even with an error.
+			var ensured *models.MediaFile
+			switch playback := ctx.Value(playbackProbesKey{}) != nil; {
+			case playback && withCopySafety:
+				ensured, _ = s.probeEnsurer.EnsureCopySafetyCached(ctx, file)
+			case playback:
+				ensured, _ = s.probeEnsurer.EnsureProbeOnly(ctx, file)
+			default:
+				var err error
+				ensured, err = s.probeEnsurer.EnsureProbeForPage(ctx, file)
+				// Asking about an incomplete row would probe the file again.
+				if err == nil && withCopySafety {
+					ensured, _ = s.probeEnsurer.EnsureCopySafetyCached(ctx, ensured)
+				}
 			}
-			ensured, err := ensure(ctx, file)
 			if ensured != nil {
 				file = ensured
-			}
-			// Asking about an incomplete row would probe the file again.
-			if err == nil && withCopySafety {
-				if ensured, err = s.probeEnsurer.EnsureCopySafetyCached(ctx, file); err == nil && ensured != nil {
-					file = ensured
-				}
 			}
 		}
 		if withCopySafety && s.copySafetyRacer != nil && file.ID > 0 && file.VideoCopySafetyUnknown() {

@@ -9,36 +9,37 @@ import (
 )
 
 // unprobedFileEnsurer has a file that a page doesn't wait for and that a probe
-// would repair. It fails the test when a page asks for the copy-safety verdict,
-// which would probe the incomplete file after all.
-type unprobedFileEnsurer struct{ t *testing.T }
+// would repair. It counts the reads that wait for a probe.
+type unprobedFileEnsurer struct{ waits int }
 
-func (unprobedFileEnsurer) EnsureProbeForPage(_ context.Context, file *models.MediaFile) (*models.MediaFile, error) {
+func (*unprobedFileEnsurer) EnsureProbeForPage(_ context.Context, file *models.MediaFile) (*models.MediaFile, error) {
 	return file, errors.New("incomplete")
 }
 
-func (unprobedFileEnsurer) EnsureProbeOnly(_ context.Context, file *models.MediaFile) (*models.MediaFile, error) {
+func (e *unprobedFileEnsurer) EnsureProbeOnly(_ context.Context, file *models.MediaFile) (*models.MediaFile, error) {
+	e.waits++
 	return &models.MediaFile{ID: file.ID, CodecVideo: "h264"}, nil
 }
 
-func (e unprobedFileEnsurer) EnsureCopySafetyCached(_ context.Context, file *models.MediaFile) (*models.MediaFile, error) {
-	e.t.Error("a page asked for the copy-safety verdict of an incomplete file")
-	return file, nil
+func (e *unprobedFileEnsurer) EnsureCopySafetyCached(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error) {
+	return e.EnsureProbeOnly(ctx, file)
 }
 
-// Jellyfin clients prepare playback from the item detail, so that read has to
-// wait for the probe an item page and a watch page skip.
-func TestOnlyReadsThatPreparePlaybackWaitForAFailedProbe(t *testing.T) {
-	s := &DetailService{probeEnsurer: unprobedFileEnsurer{t}}
+// A read that picks a file to send has to wait for the probe an item page and a
+// watch page skip. It waits once: a damaged file is probed on every call.
+func TestOnlyReadsThatPickAFileWaitForAFailedProbe(t *testing.T) {
 	files := []*models.MediaFile{{ID: 1}}
-
-	if got := s.prepareBrowseFiles(t.Context(), files); len(got) != 1 || got[0].CodecVideo != "" {
-		t.Errorf("item page files = %+v, want the stored row", got)
-	}
-	if got := s.preparePlaybackFiles(t.Context(), files); len(got) != 1 || got[0].CodecVideo != "" {
-		t.Errorf("watch page files = %+v, want the stored row", got)
-	}
-	if got := s.prepareBrowseFiles(WithPlaybackProbes(t.Context()), files); len(got) != 1 || got[0].CodecVideo != "h264" {
-		t.Errorf("playback files = %+v, want the repaired row", got)
+	for _, watch := range []bool{false, true} {
+		for _, picks := range []bool{false, true} {
+			ctx, codec, waits := t.Context(), "", 0
+			if picks {
+				ctx, codec, waits = WithPlaybackProbes(ctx), "h264", 1
+			}
+			ensurer := &unprobedFileEnsurer{}
+			got := (&DetailService{probeEnsurer: ensurer}).prepareFiles(ctx, files, watch)
+			if len(got) != 1 || got[0].CodecVideo != codec || ensurer.waits != waits {
+				t.Errorf("watch = %v, picks a file = %v: files %+v after %d waits, want codec %q after %d", watch, picks, got, ensurer.waits, codec, waits)
+			}
+		}
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -40,20 +41,23 @@ func (*unprobedMovieFiles) EnsureProbeOnly(_ context.Context, file *models.Media
 	return file, nil
 }
 
-func (*unprobedMovieFiles) EnsureCopySafetyCached(_ context.Context, file *models.MediaFile) (*models.MediaFile, error) {
-	return file, nil
+func (f *unprobedMovieFiles) EnsureCopySafetyCached(ctx context.Context, file *models.MediaFile) (*models.MediaFile, error) {
+	return f.EnsureProbeOnly(ctx, file)
 }
 
-// A download and a Watch Together room send the version they read, so both wait
-// for its details as playback does, where an item page shows what is stored.
+// Reads that pick the file to send wait for its details, where an item page
+// shows what is stored.
 func TestReadsThatServeAFileWaitForItsDetailsDB(t *testing.T) {
 	pool := newCompatTestPool(t)
 	id := "file-details-" + uuid.NewString()
-	if _, err := pool.Exec(t.Context(), `INSERT INTO media_items (content_id, type, title, status) VALUES ($1, 'movie', $1, 'matched')`, id); err != nil {
+	if _, err := pool.Exec(t.Context(), `WITH library AS (INSERT INTO media_folders (type, name, enabled) VALUES ('movies', $1, true) RETURNING id),
+		item AS (INSERT INTO media_items (content_id, type, title, status) VALUES ($1, 'movie', $1, 'matched') RETURNING content_id)
+		INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT content_id, id FROM item, library`, id); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, id)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE name = $1`, id)
 	})
 	newFiles := func() (*unprobedMovieFiles, *catalog.DetailService) {
 		files := &unprobedMovieFiles{
@@ -71,12 +75,19 @@ func TestReadsThatServeAFileWaitForItsDetailsDB(t *testing.T) {
 		t.Fatalf("item page: err %v, resolution %q; want the stored row", err, files.unprobed.Resolution)
 	}
 
-	handler, _, _ := newStaticDirectPlayHandler(t)
-	handler.content = &directContentService{detailSvc: details}
-	handler.downloads = newTestDownloadService(true, true, files.probed, files.unprobed)
-	serveDownload(handler, http.MethodHead, handler.codec.EncodeStringID(EncodedIDItem, id), nil)
-	if files.unprobed.Resolution != "2160p" {
-		t.Error("the download did not wait for the file's details")
+	for name, send := range map[string]func(h *PlaybackHandler, itemID string){
+		"download":      func(h *PlaybackHandler, itemID string) { serveDownload(h, http.MethodHead, itemID, nil) },
+		"static stream": func(h *PlaybackHandler, itemID string) { serveStaticStream(h, itemID, "Static=true") },
+		"PlaybackInfo":  func(h *PlaybackHandler, itemID string) { servePlaybackInfo(h, itemID, "{}") },
+	} {
+		files, details = newFiles()
+		handler, _, _ := newStaticDirectPlayHandler(t)
+		handler.content, handler.deviceProfiles = &directContentService{detailSvc: details}, NewDeviceProfileStore(time.Hour, nil)
+		handler.downloads = newTestDownloadService(true, true, files.probed, files.unprobed)
+		send(handler, handler.codec.EncodeStringID(EncodedIDItem, id))
+		if files.unprobed.Resolution != "2160p" {
+			t.Errorf("%s did not wait for the file's details", name)
+		}
 	}
 
 	_, details = newFiles()

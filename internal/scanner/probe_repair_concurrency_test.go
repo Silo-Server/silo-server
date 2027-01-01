@@ -290,7 +290,7 @@ func TestPageWaitsOnceForAProbeThatFails(t *testing.T) {
 }
 
 // Storage that returned wrong data can mark a good file damaged. Pages have the
-// mark of an unchanged file checked behind them, at most once an hour.
+// mark of an unchanged file checked behind them, not behind each of them.
 func TestPagesRecheckADamagedMark(t *testing.T) {
 	media := filepath.Join(t.TempDir(), "movie.mkv")
 	if err := os.WriteFile(media, make([]byte, 1), 0o600); err != nil {

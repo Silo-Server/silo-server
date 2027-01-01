@@ -362,7 +362,7 @@ const (
 	pageStatTimeout = time.Second
 	// markRecheckInterval is how often pages have an unchanged file's damaged
 	// mark checked. Storage that returned wrong data can have caused it.
-	markRecheckInterval = time.Hour
+	markRecheckInterval = 10 * time.Minute
 	// maxFailedRepairs and maxBehindPages bound what pages leave behind.
 	maxFailedRepairs = 10_000
 	maxBehindPages   = 32
