@@ -33,9 +33,10 @@ $$;
 
 -- A group has all channels, only its chosen ones (tv_access_targets), or
 -- none. An account's own setting replaces its group's; null follows the group,
--- and an account with neither has no channels.
+-- and an account with neither has no channels. access.GroupStore starts a new
+-- group with the virtual channels; the default gives nothing away.
 ALTER TABLE public.access_groups
-    ADD COLUMN live_access text NOT NULL DEFAULT 'all'
+    ADD COLUMN live_access text NOT NULL DEFAULT 'none'
         CONSTRAINT access_groups_live_access_check CHECK (live_access IN ('all', 'chosen', 'none'));
 ALTER TABLE public.users
     ADD COLUMN live_access text

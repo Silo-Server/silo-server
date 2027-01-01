@@ -275,3 +275,6 @@
 ./internal/tv TestChosenChannelsCostWhatAllChannelsCostDB
 ./internal/tv TestTheUpgradeOpensNothingDB
 ./internal/tv TestUpgradeNoticeDB
+# A new access group does not hand its members the tuners and playlists.
+./internal/tv TestANewAccessGroupStartsWithoutLiveSourcesDB
+./internal/tv TestANewServerStartsWithoutLiveSourcesDB

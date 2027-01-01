@@ -116917,6 +116917,12 @@
       "value": "~~~~⟧"
     }
   ],
+  "web.admin.tv.liveAccess.card.startsVirtual": [
+    {
+      "type": 0,
+      "value": "⟦Ñéŵ åççéšš ĝŕöûþš šţåŕţ ŵîţĥ ṽîŕţûåļ çĥåññéļš öñļý. Ţö ĝîṽé ɱéɱƀéŕš ţûñéŕš öŕ þļåýļîšţš, åđđ ţĥéɱ ĥéŕé.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.tv.liveAccess.collection.affects": [
     {
       "type": 0,

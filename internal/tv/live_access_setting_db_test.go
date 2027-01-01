@@ -12,7 +12,7 @@ func TestASettingThatFollowsChangesWithItsGroupDB(t *testing.T) {
 	account := AccessSubject{Kind: AccessSubjectUser, UserID: f.child.UserID}
 	group := func(name string) (id int64) {
 		t.Helper()
-		if err := f.repo.db.QueryRow(t.Context(), `INSERT INTO access_groups (name) VALUES ($1) RETURNING id`, t.Name()+name).Scan(&id); err != nil {
+		if err := f.repo.db.QueryRow(t.Context(), `INSERT INTO access_groups (name, live_access) VALUES ($1, 'all') RETURNING id`, t.Name()+name).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { f.exec(t, `DELETE FROM access_groups WHERE id = $1`, id) })

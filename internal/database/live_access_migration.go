@@ -80,7 +80,7 @@ func convertLiveAccess(ctx context.Context, tx *sql.Tx) error {
 		-- Settings nobody decided by yet.
 		DELETE FROM public.tv_access_targets;
 		DELETE FROM public.tv_collection_allowed;
-		UPDATE public.access_groups SET live_access = DEFAULT WHERE live_access <> 'all';
+		UPDATE public.access_groups SET live_access = DEFAULT WHERE live_access <> 'none';
 		UPDATE public.users SET live_access = NULL WHERE live_access IS NOT NULL`); err != nil {
 		return err
 	}
@@ -95,6 +95,16 @@ func convertLiveAccess(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, statement, arg)
 		return err
 	}, liveaccess.Convert(old)); err != nil {
+		return err
+	}
+	// A server without an account is being installed: there is nothing to
+	// keep, and its Default Group starts as a group made later does
+	// (access.GroupStore.Create).
+	if err := run(`
+		WITH fresh AS (
+			UPDATE public.access_groups SET live_access = 'chosen' WHERE NOT EXISTS (SELECT FROM public.users) RETURNING id
+		)
+		INSERT INTO public.tv_access_targets (access_group_id, target) SELECT id, 'virtual' FROM fresh`); err != nil {
 		return err
 	}
 	// An account that may have no live stream was shown no live channel. It is
@@ -126,7 +136,7 @@ func restoreAllowances(ctx context.Context, tx *sql.Tx) error {
 		DROP TABLE public.tv_access_notice;
 		DELETE FROM public.tv_access_targets;
 		DELETE FROM public.tv_collection_allowed;
-		UPDATE public.access_groups SET live_access = DEFAULT WHERE live_access <> 'all';
+		UPDATE public.access_groups SET live_access = DEFAULT WHERE live_access <> 'none';
 		UPDATE public.users SET live_access = NULL WHERE live_access IS NOT NULL;
 		ALTER TABLE public.`+allowancesAsideName+` RENAME TO `+allowancesTable+`;
 		ALTER TABLE public.`+grantsAsideName+` RENAME TO `+grantsTable+`;

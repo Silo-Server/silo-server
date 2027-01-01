@@ -10,7 +10,10 @@ administrator is shown is what a viewer gets.
 ## Rules
 
 1. An **access group** has all channels, only its chosen ones, or none
-   (`access_groups.live_access`). A new group has all, as it has every library.
+   (`access_groups.live_access`). A new group starts with every virtual channel
+   and no tuner or playlist (`access.GroupStore.Create`). Its libraries still
+   decide what plays on a virtual channel. Nothing else decides who watches a
+   live source, so an administrator adds those.
 2. An **account** follows its group, or has its own setting, which replaces the
    group's (`users.live_access`, null to follow). Nothing adds up. An account
    with neither has no channels. An administrator has all.
@@ -91,6 +94,8 @@ from the automatic virtual channels of rule 5.
 
 - With access for everyone, every group has all channels. An account without a
   group gets its own setting of all channels.
+- A server without any account is being installed. Its Default Group starts as
+  any new group does, with the virtual channels.
 - With restricted access, a group keeps what its allowances reach. An account
   with allowances of its own gets its own setting of the group's and its own,
   which added up before. That can be more targets than an administrator may save

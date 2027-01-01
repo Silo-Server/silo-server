@@ -51,7 +51,7 @@ func newAccessFixture(t *testing.T) *accessFixture {
 	f.collection = f.addCollection(t, "picked", f.sports, f.otherNews, f.channelID)
 	f.allChannels = []string{f.channelID, f.news, f.sports, f.newsPG, f.otherNews}
 	slices.Sort(f.allChannels)
-	if err := f.pool.QueryRow(context.Background(), `INSERT INTO access_groups (name) VALUES ($1) RETURNING id`, f.prefix+"group").Scan(&f.groupID); err != nil {
+	if err := f.pool.QueryRow(context.Background(), `INSERT INTO access_groups (name, live_access) VALUES ($1, 'all') RETURNING id`, f.prefix+"group").Scan(&f.groupID); err != nil {
 		t.Fatalf("create group: %v", err)
 	}
 	f.exec(t, `UPDATE users SET access_group_id = $1, live_access = NULL WHERE id = $2`, f.groupID, f.userID)

@@ -17,6 +17,45 @@ import (
 	"github.com/Silo-Server/silo-server/migrations"
 )
 
+// TestANewServerStartsWithoutLiveSourcesDB: the Default Group of a server that
+// has no account yet has the virtual channels and no tuner or playlist, and
+// nothing is told as changed. One with an account keeps what it had: with access
+// for everyone, all channels.
+func TestANewServerStartsWithoutLiveSourcesDB(t *testing.T) {
+	const version = 20270101043000
+	ctx := t.Context()
+	pool, err := pgxpool.New(ctx, dbtest.Own(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	start := func() (got string) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `
+			SELECT live_access || ' ' || COALESCE((SELECT string_agg(target, ',') FROM tv_access_targets WHERE access_group_id = g.id), '-')
+				|| ' ' || (SELECT count(*) FROM tv_access_notice)
+			FROM access_groups g WHERE is_default`).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := start(); got != "chosen virtual 0" {
+		t.Errorf("a new server's Default Group: %q, want the virtual channels and no notice", got)
+	}
+	if err := database.MigrateDownTo(ctx, pool, migrations.FS, "sql", version-1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO users (username, role) VALUES ('first', 'admin')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.RunMigrations(ctx, pool, migrations.FS, "sql"); err != nil {
+		t.Fatal(err)
+	}
+	if got := start(); got != "all - 0" {
+		t.Errorf("an upgraded server's Default Group: %q, want all channels as before", got)
+	}
+}
+
 // TestTheUpgradeOpensNothingDB runs the migration on databases of random
 // servers, in both access modes, and compares what every profile saw by the
 // rules before with the lineup the server builds after. Nobody may see a

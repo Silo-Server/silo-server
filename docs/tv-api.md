@@ -2427,7 +2427,9 @@ is `false` only where TV channels are not available.
 `chosen` or `none`. `chosen` goes with `targets`: `virtual`, `source`,
 `source_group`, `collection` or `channel`. A profile is always `chosen`, and takes
 collections and channels only. An administrator, or a profile without a limit,
-has no setting and answers `404`. Writes need `If-Match`. A target with
+has no setting and answers `404`. A new access group starts as `chosen` with
+`virtual`: every channel made from the library, and no tuner or playlist. So does
+the Default Group of a new server. Writes need `If-Match`. A target with
 `unrated_blocked` was carried over by the update: programs without a rating stay
 blocked on its channels until a save sends `open_unrated: true`.
 

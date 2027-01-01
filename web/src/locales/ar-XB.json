@@ -113289,6 +113289,12 @@
       "value": "name"
     }
   ],
+  "web.admin.tv.liveAccess.card.startsVirtual": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENew access groups start with virtual channels only. To give members tuners or playlists, add them here.\u202C"
+    }
+  ],
   "web.admin.tv.liveAccess.collection.affects": [
     {
       "type": 0,

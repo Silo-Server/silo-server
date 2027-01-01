@@ -268,9 +268,9 @@ func (s *GroupStore) Create(ctx context.Context, input CreateGroupInput) (*Group
 			name, description, library_ids, max_playback_quality,
 			download_allowed, download_transcode_allowed, transcode_allowed, audio_transcode_allowed,
 			max_streams, conditional_live_streams, max_transcodes, max_remote_stream_bitrate_kbps, max_local_stream_bitrate_kbps,
-			max_profiles, allowed_permissions, requests_allowed, is_default
+			max_profiles, allowed_permissions, requests_allowed, is_default, live_access
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'chosen')
 		RETURNING id`,
 		name,
 		input.Description,
@@ -295,6 +295,12 @@ func (s *GroupStore) Create(ctx context.Context, input CreateGroupInput) (*Group
 			return nil, ErrGroupDuplicate
 		}
 		return nil, fmt.Errorf("creating access group: %w", err)
+	}
+	// On Live it starts with every virtual channel, whose programs its
+	// libraries still decide. Nothing else decides who watches a tuner or a
+	// playlist, so an administrator adds those (internal/tv/liveaccess).
+	if _, err := tx.Exec(ctx, `INSERT INTO tv_access_targets (access_group_id, target) VALUES ($1, 'virtual')`, id); err != nil {
+		return nil, fmt.Errorf("giving a new access group its live access: %w", err)
 	}
 	created, err := ReadGroupInTransaction(ctx, tx, id)
 	if err != nil {
