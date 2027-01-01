@@ -104,9 +104,9 @@ Each Silo server runs its own copy of the plugin. Administrator settings are sto
 
 ## Outside orders
 
-Plugins place external orders outside `Act`, when Silo delivers a due record through `Handle`. The plugin commits its intent first and checks the external service before retrying, preventing lost or duplicate orders after a crash on either side. One server claims each due record at a time under a lease that expires if the server stops. If a claimed record is not finished before its lease expires, Silo retries it alone after all other due records, so a record that crashes the plugin does not block the rest.
+Plugins place external orders outside `Act`, when Silo delivers a due record through `Handle`. The plugin commits its intent first and checks the external service before retrying, preventing lost or duplicate orders after a crash on either side. One server claims each due record at a time under a lease that expires if the server stops. If a claimed record is not finished before its lease expires, Silo retries it alone after all other due records, so a record that crashes the plugin does not block the rest. If the plugin sets a new `due_at` while handling a record, Silo does not deliver the record again for at least one second, even if `due_at` is already in the past. This keeps a plugin that always sets a past time from being called without pause.
 
-Events for the plugin (library changes, removed users, and watchlist removals) wait in an outbox until the plugin acknowledges them. After a failed call, Silo backs off and delivers events one at a time, deferring any event the plugin fails to handle. When another system becomes active, Silo drops the waiting library changes, and compares the library afresh if the plugin becomes active again. Removals of users and watchlist entries stay in the outbox until then, including those that happen while the plugin is not in use. A batch claimed just as an administrator switches still goes to the plugin that was active; it holds only that plugin's own requests.
+Events for the plugin (library changes, removed users, and watchlist removals) wait in an outbox until the plugin acknowledges them. After a failed call, Silo backs off and delivers events one at a time, deferring any event the plugin fails to handle. When another system becomes active, Silo drops the waiting library changes, and compares the library afresh if the plugin becomes active again. Removals of users and watchlist entries stay in the outbox until then, including those that happen while the plugin is not in use. A batch claimed just as an administrator switches still goes to the plugin that was active; it holds only that plugin's own requests. When a user puts a title back on their watchlist or requests it, Silo deletes that profile's undelivered watchlist removal for that title across every plugin, active or not, so an open request stays open. If a delivery to the plugin is already running, Silo waits up to 10 seconds for it to finish, checks what is requested, and creates a new request if the plugin ended the previous one. A plugin that takes longer than 10 seconds to handle a removal it already holds can still end the request.
 
 ## Deletions
 
@@ -130,6 +130,8 @@ Clients that use only the `/requests` endpoints continue to work while a plugin 
 | Done | Available once the title is in the library |
 | Ended | Declined or canceled |
 | Removed | Hidden; the title can be requested again |
+
+On the `/requests` endpoints, a title that could otherwise be requested carries a `reason` of `requests_disabled` when the active plugin is turned off, not configured, or does not accept that media type. The `reason` is `blocked` only when the viewer is not allowed to request it.
 
 Open requests in the built-in system remain there until they finish, and duplicate requests for those titles are refused. Clients that support request systems check `built_in_open` and read legacy requests through `GET /requests/mine?system=built_in`. Followers and admin queue operations remain tied to the built-in system. Older clients know only TMDB IDs, so they do not see requests for other media types.
 
