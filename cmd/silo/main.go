@@ -2859,7 +2859,8 @@ func main() {
 		if policySystem != nil {
 			return policy.NewViewerResolver(users, userStoreProvider, tokens, policySystem.PDP(), accessGroupStore).
 				WithUnratedContentPolicy(unratedContent).
-				WithAdminDefaults(adminDefaults)
+				WithAdminDefaults(adminDefaults).
+				WithSharedTables(deps.DB)
 		}
 		// Legacy resolver: proxy/test wiring without a policy system. Production integrated/api modes always take the policy path. Removed with the legacy cleanup phase.
 		return access.NewResolver(users, userStoreProvider, tokens, accessGroupStore).
