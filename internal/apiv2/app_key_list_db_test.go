@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -207,5 +208,20 @@ func TestDeviceApprovalWithAStaleStepSaysWhereDB(t *testing.T) {
 	}
 	if p.SecondFactor == nil {
 		t.Error("the problem lacks the methods")
+	}
+
+	// The nearby claim reaches the approval and needs an earlier code.
+	nearby := func() *httptest.ResponseRecorder {
+		return do(t, d.handler, http.MethodPost, Prefix+"/auth/device/approve", `{"code":"`+start.UserCode+`","nearby":true}`, bearer("tok-phone"))
+	}
+	if p := requireProblem(t, nearby(), TypeRecentSecondFactorRequired); p.SecondFactor == nil {
+		t.Error("nearby without an earlier code: the problem lacks the methods")
+	}
+	if _, err := d.pool.Exec(t.Context(), `UPDATE auth_sessions SET second_factor_at = now() - interval '1 day', second_factor_generation = 1
+		WHERE id = $1`, d.claims["tok-phone"].SessionID); err != nil {
+		t.Fatal(err)
+	}
+	if rec := nearby(); rec.Code != http.StatusOK {
+		t.Errorf("nearby after an earlier code: %d %s", rec.Code, rec.Body)
 	}
 }

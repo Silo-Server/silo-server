@@ -173,7 +173,9 @@ func deviceDecisionSessionError(ctx context.Context) *APIError {
 
 // ApproveDeviceLogin approves a login-purpose pairing request as the caller's
 // account. v1 POST /auth/device/approve and v2 approveDeviceLogin both call it.
-func (h *AuthHandler) ApproveDeviceLogin(ctx context.Context, input auth.DeviceLoginLookupInput, userID int) (DeviceLoginDecision, error) {
+// nearby is the app's claim that it found the device on the local network
+// (auth.DeviceLoginService.ApproveNearby).
+func (h *AuthHandler) ApproveDeviceLogin(ctx context.Context, input auth.DeviceLoginLookupInput, userID int, nearby bool) (DeviceLoginDecision, error) {
 	if h.device == nil {
 		return DeviceLoginDecision{}, apiError(http.StatusServiceUnavailable, "unavailable", "Device login is not configured")
 	}
@@ -188,7 +190,11 @@ func (h *AuthHandler) ApproveDeviceLogin(ctx context.Context, input auth.DeviceL
 	if claims := apimw.GetClaims(ctx); claims != nil {
 		ctx = auth.WithClaims(ctx, claims)
 	}
-	if err := h.device.Approve(ctx, input, userID); err != nil {
+	approve := h.device.Approve
+	if nearby {
+		approve = h.device.ApproveNearby
+	}
+	if err := approve(ctx, input, userID); err != nil {
 		return DeviceLoginDecision{}, deviceDecisionError(err)
 	}
 	return DeviceLoginDecision{Status: auth.DeviceLoginStatusApproved}, nil

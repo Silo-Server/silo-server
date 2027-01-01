@@ -36539,6 +36539,23 @@ export interface components {
        */
       kid: string;
     };
+    ApproveDeviceLoginInputBody: {
+      /**
+       * @description User code the person typed
+       * @example ABCD-1234
+       */
+      code?: string;
+      /**
+       * @description The app's own statement that it found the device on the local network and the person confirmed it there. For an account with two-step sign-in it replaces the recent second step in a session the person opened with a password, a provider or their own device key and in which a code was given for the account's current second factors. The server cannot check it. Leave it out for a typed code, a QR code or a link
+       * @example true
+       */
+      nearby?: boolean;
+      /**
+       * @description Browser code from the verification link
+       * @example br0ws3rc0d3
+       */
+      token?: string;
+    };
     AppSignIn: {
       /**
        * @description The app asked for another account (prompt=select_account): do not offer the account this browser is signed in with first
@@ -39792,6 +39809,11 @@ export interface components {
        * @example true
        */
       jellyfin_quick_connect: boolean;
+      /**
+       * @description Whether approveDeviceLogin accepts nearby; absent means it does not
+       * @example true
+       */
+      nearby_approval?: boolean;
       /**
        * @description Whether pollDeviceLogin reports opened once an approver has looked the request up, and lookups hold the code while it is being approved
        * @example true
@@ -144930,7 +144952,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["DecideDeviceLoginInputBody"];
+        "application/json": components["schemas"]["ApproveDeviceLoginInputBody"];
       };
     };
     responses: {

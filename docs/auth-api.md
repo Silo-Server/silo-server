@@ -1118,7 +1118,8 @@ last 10 minutes to:
 - create an API key;
 - link or unlink a sign-in, its own or another account's;
 - approve a device sign-in, a Quick Connect code or a waiting app device, or approve a device
-  in advance;
+  in advance. An app that found the device on the local network may do the first with an
+  [earlier code](#approving-a-nearby-device);
 - enroll app keys, replace the person key, or bind a passkey that approves app devices.
   Retiring a passkey needs no such step;
 - make an app code;
@@ -1150,6 +1151,29 @@ an app key or a provider starts without one, except that an app signed in throug
 there. API keys, Audiobookshelf sign-ins and an
 administrator acting as an account cannot prove a second step. Where the account, or that
 administrator, uses two-step sign-in, those callers get 403 `permission_denied`.
+
+#### Approving a nearby device
+
+`approveDeviceLogin` takes an optional boolean `nearby`. It is the app's own statement that it
+found the device on the local network and that the person confirmed it there. With
+`nearby: true`, a second step older than 10 minutes is enough if all of this holds:
+
+- the request is an ordinary device sign-in, not a handoff or a Quick Connect request;
+- the session was opened with a password, a provider or the person's own device key;
+- a code was given in this session, for the second factors the account has now. After a new
+  authenticator app or new recovery codes, a new code is needed.
+
+Otherwise the answer is the same 403 as without `nearby`. A session that may not approve at
+all still gets `permission_denied`. The approval does not count as a second step: the device's
+session starts without one, and other actions in the approving session still need a recent code.
+
+The server cannot check the statement. It does not know whether either end is a phone or a TV,
+and it cannot tell a website that sends `nearby` from an app. Official apps send it only for a
+TV they found on the local network, never for a typed code, a QR code or a link.
+
+`nearby_approval` in `GET /auth/device/capability` says that the server takes the member. A
+server from before it, which can still run next to newer ones during an upgrade, answers 422
+with an error at `body.nearby`; send the approval once more without it.
 
 ### Password resets and lost authenticators
 
@@ -1762,12 +1786,12 @@ including on errors. This rule covers both interactive and preapproved requests.
 | `POST /auth/device/poll` (`pollDeviceLogin`) | device code; for a bound request also `binding_secret` | `opened: true` once an approver has looked a pending request up. A pending answer carries the current `expires_at`, which lookups can move later; the device moves its local deadline there. `approved` carries the token pair exactly once. A bound request polled without its `binding_secret`, or with another, is 403 `device_binding_mismatch` and is left unchanged; `binding_secret` is ignored for an unbound request and is at most 64 characters. A request whose approving account was disabled or deleted answers `denied`. A request approved in advance also answers 429 `rate_limited` with `Retry-After` to a wrong secret after 10 wrong secrets for its device code within 15 minutes (the right secret is never refused by that budget), and 503 `provider_unavailable` while the sign-in provider it was approved through is disabled. |
 | `POST /auth/device/cancel` (`cancelDeviceLogin`) | device code | Withdraws a live pending, or approved but uncollected, request and answers `canceled`; any other request answers its unchanged state (`denied`, `consumed`, `canceled`) or `expired`. Repeating converges. A request approved in advance is left unchanged and answers 404. |
 | `GET /auth/device?code=` or `?token=` (`getDeviceLogin`) | none; a login session's bearer token when sent | Adds `requested_at`, `server_name`, `binding` for a bound request and, when known, `server_id`. A lookup of a pending request marks it opened and holds its code for at least five more minutes, never past 30 minutes after start. A six-digit Jellyfin Quick Connect code is looked up only with the account's own login session: without a valid token it answers 401 and from an impersonation session 403, for every six-digit code. |
-| `POST /auth/device/approve`, `/approve-handoff`, `/deny` | the account's own login session | A canceled request is refused with 409, and so is approving a request another account (for `approve-handoff`, another profile) already approved, or denying one another account approved (`conflict`). An API key, an impersonation session or a remote-playback handoff session is refused with 403 `permission_denied`, because an approval gives the device a login session. `approve-handoff` approves a remote-playback or Jellyfin Quick Connect request for the verified profile in `X-Profile-Id` (with `X-Profile-Token` for a PIN profile); `approve` refuses both with 409. |
+| `POST /auth/device/approve`, `/approve-handoff`, `/deny` | the account's own login session | A canceled request is refused with 409, and so is approving a request another account (for `approve-handoff`, another profile) already approved, or denying one another account approved (`conflict`). An API key, an impersonation session or a remote-playback handoff session is refused with 403 `permission_denied`, because an approval gives the device a login session. `approve` alone takes `nearby` ([Approving a nearby device](#approving-a-nearby-device)). `approve-handoff` approves a remote-playback or Jellyfin Quick Connect request for the verified profile in `X-Profile-Id` (with `X-Profile-Token` for a PIN profile); `approve` refuses both with 409. |
 | `POST /auth/device/preapprove` (`preapproveDeviceLogin`) | the account's own login session acting as the household's main profile (see "The household's main profile" under app keys) | Body `device_name` (1 to 128 characters), optional `device_platform` (at most 64), required `binding` (43 characters of unpadded base64url). Answers 201 with `id`, `device_code` and `expires_at`. The approval expires after at most 30 days and ends sooner if the approving session ends. Only a poll with that `device_code` and the secret behind `binding` can redeem it, once. A device that already signed in keeps its own session. An API key, an impersonation session or a remote-playback handoff session is 403 `permission_denied`; a session whose provider identity is gone is 403 `not_permitted`; an account already holding 20 waiting is 409 `conflict`. Spends the `device_start` bucket. Audited as `user.device_sign_in_preapproved` with the request's `device_login_request_id`, `device_name` and `expires_at`, never its device code or binding. |
 | `GET /auth/device/preapprovals` (`listDevicePreapprovals`) | the account's own login session, opened by a password, a provider or the person's own device key | 403 `permission_denied` for a session opened by device sign-in or by another app's key, one older than the record of how sessions open, an API key, an administrator acting as the account and a remote-playback session. The account's waiting sign-ins approved in advance, newest first: `items` of `id`, `device_name`, `device_platform`, `created_at`, `expires_at`. Never the device code or the binding. Not paged; the cap bounds it. In [demo](#demo-mode) mode, a visitor's own login session gets an empty list however it was opened, including by device sign-in or before the record of how sessions open; an API key, an administrator acting as the account, another app's session and a remote-playback session stay refused. |
 | `DELETE /auth/device/preapprovals/{id}` (`revokeDevicePreapproval`) | the account's own login session, opened by a password, a provider or the person's own device key | Refused like the list. 204; the request moves to `denied` and the device's next poll answers `denied`. Revoking one already withdrawn is 204; a redeemed, expired, unknown or other account's id is 404. |
 | `GET /admin/users/{user_id}/device-preapprovals`, `DELETE .../{id}` (`listAdminUserDevicePreapprovals`, `revokeAdminUserDevicePreapproval`) | administrator | The same list and revoke for any account; revoking follows the owner protection of revoking login sessions (403 `permission_denied`). |
-| `GET /auth/device/capability` | none | `cancel` and `opened_signal` report the two additions; `jellyfin_quick_connect` reports Quick Connect approval; `session_binding` reports session binding; `preapprove` reports approval in advance ([device-login.md](architecture/device-login.md#approval-in-advance)). |
+| `GET /auth/device/capability` | none | `cancel` and `opened_signal` report the two additions; `jellyfin_quick_connect` reports Quick Connect approval; `session_binding` reports session binding; `preapprove` reports approval in advance ([device-login.md](architecture/device-login.md#approval-in-advance)); `nearby_approval` reports the `nearby` member of `approve`. |
 
 `status` gains `canceled` on lookup and poll. Start, poll and cancel spend the
 device rate-limit buckets; the lookup and all three decisions take a user code

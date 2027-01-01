@@ -1,0 +1,14 @@
+{
+  "type": "https://siloserver.org/docs/api/v2/problems/validation_failed",
+  "title": "Validation failed",
+  "status": 422,
+  "detail": "null is not a value for this member; omit it to leave it unchanged",
+  "instance": "urn:silo:request:00000000000000000000041b",
+  "errors": [
+    {
+      "location": "body.nearby",
+      "code": "invalid_type",
+      "detail": "null is not a value for this member; omit it to leave it unchanged"
+    }
+  ]
+}

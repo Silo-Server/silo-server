@@ -6153,6 +6153,28 @@
       "body_file": "apple_push_registration_ok.json"
     },
     {
+      "name": "approve_device_handoff_nearby_unknown",
+      "operation_id": "approveDeviceHandoff",
+      "scenario": "Only approveDeviceLogin takes nearby. Where it is unknown the 422 names body.nearby, as on a server from before the member.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/device/approve-handoff",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"code\":\"br-remote\",\"nearby\":true}"
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "approve_device_handoff_nearby_unknown.json"
+    },
+    {
       "name": "approve_device_handoff_ok",
       "operation_id": "approveDeviceHandoff",
       "scenario": "The verified profile approves a remote-playback pairing request.",
@@ -6257,6 +6279,48 @@
       "body_file": "approve_device_login_expired.json"
     },
     {
+      "name": "approve_device_login_nearby_null",
+      "operation_id": "approveDeviceLogin",
+      "scenario": "nearby is a boolean: null is a validation failure naming the member.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/device/approve",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        },
+        "body": "{\"code\":\"4821-7730\",\"nearby\":null}"
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "approve_device_login_nearby_null.json"
+    },
+    {
+      "name": "approve_device_login_nearby_ok",
+      "operation_id": "approveDeviceLogin",
+      "scenario": "An account with two-step sign-in approves a TV its app found on the local network, in a session where a code was given before.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/device/approve",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        },
+        "body": "{\"code\":\"br-two-step\",\"nearby\":true}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/DeviceLoginDecision",
+      "body_file": "approve_device_login_nearby_ok.json"
+    },
+    {
       "name": "approve_device_login_ok",
       "operation_id": "approveDeviceLogin",
       "scenario": "A signed-in account approves a pending pairing request by its user code.",
@@ -6276,6 +6340,27 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/DeviceLoginDecision",
       "body_file": "approve_device_login_ok.json"
+    },
+    {
+      "name": "approve_device_login_second_factor_required",
+      "operation_id": "approveDeviceLogin",
+      "scenario": "The same approval without nearby needs a code from the last ten minutes: verifySecondFactor, then send it again.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/device/approve",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        },
+        "body": "{\"code\":\"br-two-step\"}"
+      },
+      "expected_status": 403,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "approve_device_login_second_factor_required.json"
     },
     {
       "name": "approve_pending_app_key_secondary_profile",

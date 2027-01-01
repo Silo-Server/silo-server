@@ -1,0 +1,13 @@
+{
+  "type": "https://siloserver.org/docs/api/v2/problems/recent_second_factor_required",
+  "title": "Recent second factor required",
+  "status": 403,
+  "detail": "This account uses two-step sign-in and needs a new code first. Approve this device on this server's website in your browser instead.",
+  "instance": "urn:silo:request:00000000000000000000041a",
+  "second_factor": {
+    "methods": [
+      "totp",
+      "recovery_code"
+    ]
+  }
+}

@@ -921,6 +921,9 @@ type fakeDeviceRequest struct {
 	// binding is the session binding it was started with; a poll must then
 	// carry fakeBindingSecret.
 	binding string
+	// codeUnlessNearby asks for a recent second step unless the approval
+	// says the device is nearby.
+	codeUnlessNearby bool
 	// locked marks a pre-approved request whose device code has spent its
 	// wrong-secret budget.
 	locked bool
@@ -1032,10 +1035,15 @@ func (f fakeDevices) CancelDeviceLogin(_ context.Context, deviceCode string) (st
 	return r.Status, nil
 }
 
-func (f fakeDevices) ApproveDeviceLogin(_ context.Context, in auth.DeviceLoginLookupInput, userID int) (handlers.DeviceLoginDecision, error) {
+func (f fakeDevices) ApproveDeviceLogin(_ context.Context, in auth.DeviceLoginLookupInput, userID int, nearby bool) (handlers.DeviceLoginDecision, error) {
 	r, err := f.find(in)
 	if err == nil && r.Purpose != auth.DeviceLoginPurposeLogin {
 		return handlers.DeviceLoginDecision{}, &handlers.APIError{Status: 409, Code: "purpose_mismatch", Message: "Device login purpose does not match this approval route"}
+	}
+	if err == nil && r.codeUnlessNearby && !nearby {
+		return handlers.DeviceLoginDecision{}, errors.Join(
+			&handlers.APIError{Status: 403, Code: "forbidden", Message: "This account uses two-step sign-in and needs a new code first. Approve this device on this server's website in your browser instead"},
+			&auth.FreshSecondFactorRequiredError{Methods: []auth.SecondFactorMethod{auth.SecondFactorTOTP, auth.SecondFactorRecoveryCode}})
 	}
 	return f.decide(in, auth.DeviceLoginStatusApproved)
 }
@@ -1119,6 +1127,7 @@ func fixtureDevices() fakeDevices {
 		"dev-handoff":  handoff,
 		"br-remote":    remotePending,
 		"482177":       {Status: auth.DeviceLoginStatusPending, Purpose: auth.DeviceLoginPurposeQuickConnect, ExpiresAt: exp},
+		"br-two-step":  {Status: auth.DeviceLoginStatusPending, Purpose: auth.DeviceLoginPurposeLogin, ExpiresAt: exp, codeUnlessNearby: true},
 		"br-expired":   {Status: "expired", Purpose: auth.DeviceLoginPurposeLogin},
 		"br-consumed":  {Status: auth.DeviceLoginStatusConsumed, Purpose: auth.DeviceLoginPurposeLogin, ExpiresAt: exp},
 		"br-denied":    {Status: auth.DeviceLoginStatusDenied, Purpose: auth.DeviceLoginPurposeLogin, ExpiresAt: exp},

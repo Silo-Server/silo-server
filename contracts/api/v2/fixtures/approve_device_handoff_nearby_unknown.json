@@ -1,0 +1,14 @@
+{
+  "type": "https://siloserver.org/docs/api/v2/problems/validation_failed",
+  "title": "Validation failed",
+  "status": 422,
+  "detail": "unexpected property",
+  "instance": "urn:silo:request:00000000000000000000041c",
+  "errors": [
+    {
+      "location": "body.nearby",
+      "code": "unknown_field",
+      "detail": "unexpected property"
+    }
+  ]
+}

@@ -42795,6 +42795,33 @@
         ],
         "type": "object"
       },
+      "ApproveDeviceLoginInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "User code the person typed",
+            "examples": [
+              "ABCD-1234"
+            ],
+            "type": "string"
+          },
+          "nearby": {
+            "description": "The app's own statement that it found the device on the local network and the person confirmed it there. For an account with two-step sign-in it replaces the recent second step in a session the person opened with a password, a provider or their own device key and in which a code was given for the account's current second factors. The server cannot check it. Leave it out for a typed code, a QR code or a link",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "token": {
+            "description": "Browser code from the verification link",
+            "examples": [
+              "br0ws3rc0d3"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "AudioClaimsV3": {
         "additionalProperties": false,
         "properties": {
@@ -50687,6 +50714,13 @@
           },
           "jellyfin_quick_connect": {
             "description": "Whether a signed-in approver can look up six-digit Jellyfin Quick Connect codes and approve them for a profile through approve-handoff",
+            "examples": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "nearby_approval": {
+            "description": "Whether approveDeviceLogin accepts nearby; absent means it does not",
             "examples": [
               true
             ],
@@ -220973,7 +221007,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DecideDeviceLoginInputBody"
+                "$ref": "#/components/schemas/ApproveDeviceLoginInputBody"
               }
             }
           },

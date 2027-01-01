@@ -100,6 +100,17 @@ Provider refusal withdraws approvals made through that identity, including
 those from a break-glass account; its approvals made through local login stay
 independent of the provider.
 
+An account with two-step sign-in also needs a code from the last ten minutes in the
+approving session ([two-step-sign-in.md](two-step-sign-in.md#the-fresh-step)). `approve`
+takes `nearby: true` from an app that found the device on the local network, and then an
+earlier code given in that session is enough
+([the rules](../auth-api.md#approving-a-nearby-device)). `nearby` is a claim the server
+cannot check, so whoever holds such a session can use it from anywhere. What the server does
+enforce: the session is one the person opened themselves, a code was given in it for the
+account's current second factors, and the request is an ordinary sign-in. Website, QR-code and
+typed-code approvals, handoffs, Quick Connect and approval in advance keep the ten minutes.
+The comparison of the code and the session binding rules don't change.
+
 ## Session binding
 
 A phone setting up a TV over the LAN can sign it in to several accounts and

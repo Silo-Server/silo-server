@@ -154,6 +154,10 @@ on also deletes the flows it can see, but not one a callback has already consume
 `auth_sessions.second_factor_at` holds the time. Only a completed two-step sign-in,
 a confirmed app, `verifySecondFactor` and a code given on the page that signs an app
 in write it, so no session inherits it from the session that approved it.
+`auth_sessions.second_factor_generation` is written with it and holds the generation of the
+account's factors at that moment. Only the approval of a
+[nearby device](../auth-api.md#approving-a-nearby-device) reads it: that approval accepts an
+old step, but not one given for factors that have changed since.
 
 ## Deploying and rolling back
 
