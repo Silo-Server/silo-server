@@ -328,7 +328,8 @@ const maxTitleLockAttempts = 5
 // lockRequestTitles locks every TMDB ID the title is known under and returns
 // them. Opens and reopens for a title serialize here before checking which
 // requests cover it; the unique index also protects the open-request
-// invariant.
+// invariant. An unfollow takes them too, since opens and reopens move follows
+// between the title's IDs.
 //
 // The caller's IDs can be older than a replacement TMDB made since, so the
 // stored ones are read again once the locks are held. The watchlist takes the

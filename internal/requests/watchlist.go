@@ -442,7 +442,11 @@ func watchlistRefusalReason(err error) string {
 // viewer's watchlist: it cancels the viewer's open request for it when the
 // watchlist created that request and nothing has been sent for it yet, then
 // drops the viewer's follows. Any other request is left alone.
-func (s *Service) WithdrawWatchlistRequest(ctx context.Context, viewer Viewer, mediaType MediaType, tmdbID int) error {
+//
+// tmdbIDs are every TMDB ID the title has had, in one call: a new request can
+// move a follow from one to another, and the title's stored IDs may be gone by
+// now, so clearing them one at a time could miss it.
+func (s *Service) WithdrawWatchlistRequest(ctx context.Context, viewer Viewer, mediaType MediaType, tmdbIDs []int) error {
 	if err := validateViewer(viewer); err != nil {
 		return err
 	}
@@ -450,11 +454,14 @@ func (s *Service) WithdrawWatchlistRequest(ctx context.Context, viewer Viewer, m
 	if err != nil {
 		return err
 	}
-	active, err := s.store.ListActiveByTMDB(ctx, mediaType, []int{tmdbID})
+	active, err := s.store.ListActiveByTMDB(ctx, mediaType, tmdbIDs)
 	if err != nil {
 		return err
 	}
-	if req := active[tmdbID]; req != nil && req.Source == SourceWatchlist && req.requestedBy(viewer) {
+	for _, req := range active {
+		if req.Source != SourceWatchlist || !req.requestedBy(viewer) {
+			continue
+		}
 		// The guard decides under the row lock: a request sent meanwhile
 		// stays in the pipeline.
 		if _, err := s.store.SetOutcome(ctx, req.ID, guardWithdrawable, OutcomeCancelled, viewer, withdrawnFromWatchlist); err != nil &&
@@ -462,7 +469,7 @@ func (s *Service) WithdrawWatchlistRequest(ctx context.Context, viewer Viewer, m
 			return err
 		}
 	}
-	return s.store.UnfollowTitle(ctx, FollowTarget{MediaType: mediaType, TMDBID: tmdbID}, []int{tmdbID}, viewer)
+	return s.store.UnfollowTitle(ctx, FollowTarget{MediaType: mediaType}, tmdbIDs, viewer)
 }
 
 // WithdrawProfileWatchlistRequests cancels the requests a profile's watchlist

@@ -78,9 +78,8 @@ type fakeWatchlistRequests struct {
 	ceiling string
 	details map[int]*tmdb.MediaDetail
 
-	requested   []mediarequests.WatchlistTitle
-	withdrawn   []int
-	withdrawErr map[int]error
+	requested []mediarequests.WatchlistTitle
+	withdrawn []int
 }
 
 func (f *fakeWatchlistRequests) WatchlistCeiling(context.Context, mediarequests.Viewer) (string, error) {
@@ -100,9 +99,9 @@ func (f *fakeWatchlistRequests) RequestFromWatchlist(_ context.Context, _ mediar
 	return mediarequests.RequestState{Status: mediarequests.StatusPending, RequestedByViewer: true}, nil
 }
 
-func (f *fakeWatchlistRequests) WithdrawWatchlistRequest(_ context.Context, _ mediarequests.Viewer, _ mediarequests.MediaType, tmdbID int) error {
-	f.withdrawn = append(f.withdrawn, tmdbID)
-	return f.withdrawErr[tmdbID]
+func (f *fakeWatchlistRequests) WithdrawWatchlistRequest(_ context.Context, _ mediarequests.Viewer, _ mediarequests.MediaType, tmdbIDs []int) error {
+	f.withdrawn = append(f.withdrawn, tmdbIDs...)
+	return nil
 }
 
 func (f *fakeWatchlistRequests) WatchlistRequestStates(_ context.Context, _ mediarequests.Viewer, titles []mediarequests.WatchlistTitle) (map[mediarequests.WatchlistKey]mediarequests.RequestState, error) {

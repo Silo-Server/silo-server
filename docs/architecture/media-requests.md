@@ -403,7 +403,10 @@ A follow belongs to a profile and the request that was open when it was made
 profile ids repeat across accounts). A series can have completed requests still
 waiting for the library beside a newer open request for other seasons; each
 request's notification goes to its own follows, and a profile can follow each
-of them. Unfollowing a title removes the profile's follows on all of them. A follow
+of them. Unfollowing a title removes the profile's follows on all of them, under
+the title locks described in
+[Requesting a title before its download reaches the library](#requesting-a-title-before-its-download-reaches-the-library),
+so a follow that a new request is taking over is removed too. A follow
 survives its request failing: the title's next request takes over the follows
 of a failed request, or one its requester replaced. Declining or cancelling a
 request clears its follows: the title is no longer on its way, and the follower
@@ -454,8 +457,9 @@ cancels the viewer's open request only when that request's source is
 `watchlist` and nothing has been sent for it yet (`guardWithdrawable`, pending,
 or approved with no target sent, checked under the row lock), with the outcome
 reason "Removed from the watchlist". It then removes the profile's follows on
-the title. A request someone made directly, or one already sent to a download
-server, is left alone.
+the title. The caller passes every TMDB ID the title has had in one call, since
+the stored ones go with the title's last watchlist entry. A request someone made
+directly, or one already sent to a download server, is left alone.
 
 `WatchlistRequestStates` gives the watchlist page each title's request state
 from the stored IDs, without a TMDB call, and the download progress of the
@@ -721,10 +725,16 @@ involved when it gives a title another TMDB ID, by replacing a dead one or by
 merging two titles. So a title's IDs cannot grow between the duplicate check and
 the commit, and the replacement waits for a create that is under way.
 
-Every transaction takes these title locks first, before the quota lock and
-before any row, including the watchlist's title rows, which request creation
-never locks. A transaction waiting for a title lock therefore holds nothing
-another one waits for.
+Unfollowing a title and withdrawing a watchlist request also take these locks
+and read the aliases again before deleting the profile's follows. A create or
+retry that moves follows between the title's IDs therefore commits before that
+read or starts after the delete. Following takes no title lock: it
+attaches to the open request, whose row it locks.
+
+Every transaction that takes these title locks takes them first, before the
+quota lock and before any row, including the watchlist's title rows, which
+request creation never locks. A transaction waiting for a title lock therefore
+holds nothing another one waits for.
 
 Detail, search, Discover and season cards read the same stored aliases, one
 query per media type and page, so they don't offer a request that creation would

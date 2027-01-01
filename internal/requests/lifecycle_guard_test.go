@@ -623,6 +623,60 @@ func TestFollowsMoveAcrossTMDBIDsDatabase(t *testing.T) {
 	})
 }
 
+// An unfollow under the ID a title had can wait behind a replacement: TMDB gave
+// the title a new ID, and another account's new request moved the failed
+// request's follows to it. The unfollow has to clear the moved follow, or it
+// reports success and the profile is still notified.
+func TestUnfollowDuringFollowTransferDatabase(t *testing.T) {
+	const formerID, currentID = 600, 601
+	repo, pool, svc, _ := completedDownloadService(t)
+	ctx := t.Context()
+	viewer := testViewer(2)
+	sameAccount := Viewer{UserID: viewer.UserID, ProfileID: "profile-2"}
+	sameProfileID := Viewer{UserID: 4, ProfileID: viewer.ProfileID}
+	target := FollowTarget{MediaType: MediaTypeMovie, TMDBID: formerID}
+	addAlias := `INSERT INTO watchlist_title_aliases (title_id, media_type, provider, provider_id) VALUES (1, 'movie', 'tmdb', $1::int::text)`
+	if _, err := pool.Exec(ctx, addAlias, formerID); err != nil {
+		t.Fatal(err)
+	}
+	insertLifecycleRequest(t, repo, "failed", 5, formerID, StatusApproved)
+	for _, v := range []Viewer{viewer, sameAccount, sameProfileID} {
+		if _, err := svc.Follow(ctx, v, target); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `UPDATE media_requests SET outcome = 'failed' WHERE id = 'failed'`); err != nil {
+		t.Fatal(err)
+	}
+
+	replace := func(ctx context.Context, tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, addAlias, currentID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO media_requests (id, media_type, tmdb_id, title, status, outcome, requested_by_user_id)
+			VALUES ('replacement', 'movie', $1, 'Moved', 'pending', 'active', 3)`, currentID); err != nil {
+			return err
+		}
+		return adoptTitleFollows(ctx, tx, &Request{ID: "replacement", MediaType: MediaTypeMovie, TMDBID: currentID}, []int{formerID, currentID})
+	}
+	unfollow := func(ctx context.Context) error { return svc.Unfollow(ctx, viewer, target) }
+	if err := whileTitleLocked(t, pool, MediaTypeMovie, formerID, replace, unfollow); err != nil {
+		t.Fatalf("unfollow: %v", err)
+	}
+	followers, err := repo.ListRequestFollowers(ctx, Request{ID: "replacement"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Follower{{UserID: sameAccount.UserID, ProfileID: sameAccount.ProfileID}, {UserID: sameProfileID.UserID, ProfileID: sameProfileID.ProfileID}}
+	if !slices.Equal(followers, want) {
+		t.Errorf("followers after the unfollow = %+v, want %+v", followers, want)
+	}
+	// Nothing is left to unfollow.
+	if err := unfollow(ctx); err != nil {
+		t.Errorf("unfollow again: %v", err)
+	}
+}
+
 // duringConcurrentCompletion runs attempt while the original request completes
 // under its title lock, and returns the attempt's error once it got the lock.
 func duringConcurrentCompletion(t *testing.T, pool *pgxpool.Pool, input CreateRequestInput, attempt func(context.Context) error) error {

@@ -1,0 +1,3 @@
+# Taking a title off a watchlist drops the profile's follow while a new request
+# moves it to another of the title's TMDB IDs, and leaves other accounts' follows.
+./internal/api TestWatchlistWithdrawDuringFollowTransferDB

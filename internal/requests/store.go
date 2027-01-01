@@ -111,7 +111,8 @@ type Store interface {
 	// idempotent. FollowTitle answers ErrNotRequested when the title has no
 	// open request under requestTMDBID, which differs from the target's ID when
 	// the request was made under another of the title's IDs. UnfollowTitle
-	// removes the follows under every given ID.
+	// removes the follows under the given IDs of a title and every other one
+	// the watchlist stores for it.
 	FollowTitle(ctx context.Context, target FollowTarget, requestTMDBID int, viewer Viewer) error
 	UnfollowTitle(ctx context.Context, target FollowTarget, tmdbIDs []int, viewer Viewer) error
 	FollowedRequests(ctx context.Context, requestIDs []string, viewer Viewer) (map[string]bool, error)
