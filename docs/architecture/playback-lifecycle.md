@@ -484,7 +484,8 @@ before the attempt expires, and the existing expiry then ends the session.
 - **Stale copies.** Another server claims a session only once no server has
   synced it for 45 seconds, so a holder whose sync stalled can still hold a
   paused copy. Each sweep, a server reads the attempts of the native sessions
-  it holds in one query and, for each one stopped under `pausedTimeoutStopID`,
+  it holds in one query and, for each one stopped under `pausedTimeoutStopID`
+  or `leftBehindStopID` (below),
   first finishes the end from its copy when nobody has
   (`finishInterruptedNativeEnd`, so the writers run only under the
   finalization lease), then drops the copy and its live row. This runs even
@@ -501,6 +502,48 @@ before the attempt expires, and the existing expiry then ends the session.
   otherwise, so every client leaves. Media keeps the deny marker's
   `410 playback_session_ended`. No socket frame announces the end.
   [Protocol v3 §6.3](playback-protocol-v3.md) is the client contract.
+
+## Sessions a device left behind
+
+A player that dies while paused, such as an app the system closed in the
+background, sends no stop. Its session would stay listed beside the one the
+device plays next for the rest of the 30-minute paused grace. The lifecycle
+sweep (`playback_left_behind.go`) ends it when `playback.LeftBehindSQL` holds:
+
+- its last accepted sample and its lifecycle row are paused, and no report,
+  replan, confirmed pause or saved media progress is newer than
+  `PausedStreamSlotGrace` (2 minutes);
+- the same account and declared device started another native session after its
+  last report, replan or confirmed pause, by the database's clock. That session may have ended since. A
+  session that named no device is never matched. Both must name the same client
+  (`X-Silo-Client`): an iPad set up from an iPhone's backup can carry its device
+  ID, and the name tells them apart. Two iPhones, or two iPads, that share an ID
+  this way still count as one device;
+- the device runs one player at a time: the iOS, tvOS, Android, Android TV and
+  Roku apps, by declared platform. A browser's tabs share one device, and a tab
+  the browser froze is silent while its viewer may still return to it, so web
+  sessions keep the paused grace. So do the Mac app's.
+
+The sweep also leaves a session whose media this server or a node sent within
+the two minutes: an AirPlay TV can fetch it while the phone that started it is
+silent. When the node records can't be read, it ends nothing. Media that
+restarts between that check and the claim can lose to the end, as it can to the
+no-progress end above. So can media that restarts on another API server, until
+that server's next save (within about 15 seconds) or the player's next report.
+
+The rule runs in the sweep and not at the start because a viewer can reopen the
+app and play within the two minutes. It does not read the paused timeout's
+setting, but it has that timeout's exemptions and ownership rule, and it ends
+sessions the same way. Candidates come in pages of 100 by session id, each sweep
+taking the next page.
+
+`ExpireLeftBehindAttempt` locks the attempt row, then the lifecycle row, and
+checks the rule again before stopping the attempt, so a report or saved
+progress that lands first keeps the session. A session whose rows are busy waits
+for a later sweep. The stop id (`leftBehindStopID`)
+has other servers drop stale copies, as for the paused timeout. A player that
+was only suspended gets the same `404` as after the paused grace and starts
+over.
 
 ## Listing
 

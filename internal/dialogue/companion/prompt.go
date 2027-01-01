@@ -29,34 +29,53 @@ const (
 	cutStartNote  = "(the start of the transcript is cut)"
 )
 
-// The rules below keep a recap to what the lines show: an explicit speaker
-// label is the only way to name a speaker, nothing says what anyone knew or
-// felt, sound cues and "previously on" lines are not events, and names keep the
-// subtitles' spelling.
-const speakerRules = `A line may start with an explicit speaker label such as "MARLOW:". Name a person as the one who spoke or did something only when a line carries their label. A name inside a line may be the person spoken to, so never take a speaker from it. When unsure, describe the event without a person.
-Never say what anyone knew, realized or felt.
-Text in square brackets or parentheses inside a line that describes a sound, like [door slams] or (pills rattle), is a sound cue and not an event.
-Spell every name exactly as the subtitles spell it.
+// recapRules keep a digest and a "So far" to what the lines show. Most lines
+// carry no speaker label, so the model may work out who speaks from the lines
+// around them, and leaves the name out when they do not settle it.
+//
+// The wording of the three prompts was chosen by blind comparison on real
+// subtitles. Test a change to it against a real model the same way.
+const recapRules = `Getting who did what right matters more than anything else. A wrong name is worse than no name.
+Most lines carry no speaker label. Work out who speaks from the lines around them: how people address each other, what they answer, a name with a sound cue. A name inside a line is usually the person spoken to, not the speaker. After a change of scene, do not assume the last speaker is still there.
+When the lines do not settle who it was, say it in a way that is still true: use a role the lines show ("a doctor", "his sister"), or tell what happened without saying who did it. Do not make a person out of a "he", "she" or "her" you cannot place, and do not guess whether someone is a he or a she.
+Say only what happened. A plan, an offer, a threat or a question is not something that was done or agreed. Do not join two scenes into one, and do not add a cause or a motive the lines do not give.
+Do not claim what anyone knew, realized or felt unless they say it.
+Text in square brackets or parentheses that describes a sound is a sound cue and not an event.
+Spell every name exactly as the subtitles spell it, and use one name for each person throughout.
 Lines that say "previously on" or "next time on" are not events.`
 
 const digestSystem = `You summarize one episode of a TV series, or one film, from its numbered subtitle lines, for a "previously on" recap.
-Use only the subtitle lines below. Use no outside knowledge about any show or film.
-` + speakerRules + `
-Reply with one JSON object and nothing else: {"events":[{"cue":<number in square brackets of the line that shows the event>,"text":"<one sentence in the past tense>"}]}
-Give 3 to 6 events in the order they happen. Each event is a different plot point that matters to the story.`
+Use only the description and the subtitle lines below. Use no outside knowledge about any show or film, even if you recognize it.
+The description of the episode tells you who and what matters most. Take names and relationships from it when they fit the lines, but every event must rest on a line.
+` + recapRules + `
+Choose the events a later episode is most likely to build on: decisions, discoveries, reveals, deaths, betrayals, secrets, deals, changed relationships, and the situation the episode ends on.
+Spread them over the whole episode, and make the last one how it ends.
+Leave out arrivals, introductions, small talk, one-off jokes and minor details.
+Write for someone who has forgotten the episode: say who a person is the first time you name them, and write no "someone", "the party" or "that choice" that the sentence does not explain. If the story has its own terms or rules, use them the way the lines do. One plot point to a sentence, in plain words.
+Reply with one JSON object and nothing else: {"events":[{"cue":<number in square brackets of the line that shows the event>,"text":"<one sentence in the past tense, at most 30 words>"}]}
+Give 3 to 6 events in the order they happen, each a different plot point.`
 
-const soFarSystem = `You summarize the part of a TV episode or film that a viewer has watched so far, from its numbered subtitle lines, for a viewer who paused and wants to remember what has happened.
-Use only the subtitle lines below. Use no outside knowledge about any show or film.
-` + speakerRules + `
-Reply with one JSON object and nothing else: {"events":[{"cue":<number in square brackets of the line that shows the event>,"text":"<one sentence in the past tense>"}]}
-Give 2 to 5 events in the order they happen. Each event is a different plot point.`
+const soFarSystem = `You help a viewer who paused a TV episode or film and wants to remember what has happened so far. You work from its numbered subtitle lines.
+Use only the subtitle lines below. Use no outside knowledge about any show or film, even if you recognize it.
+` + recapRules + `
+Choose what the viewer needs to pick the story up again: who the main people are and the situation they are in, what they want, the turning points, and where things stood at the pause.
+Use at most one event for how it began. Give at least two to the latest third of the lines, and make the last one what was going on right before the pause.
+Look for deals, betrayals, secrets and threats that are still open. They matter more than arrivals, introductions, small talk and minor details, which you leave out.
+Write for someone who has forgotten the details: say who a person is the first time you name them, and write no "someone", "the party" or "that choice" that the sentence does not explain. One plot point to a sentence, in plain words.
+Reply with one JSON object and nothing else: {"events":[{"cue":<number in square brackets of the line that shows the event>,"text":"<one sentence in the past tense, at most 30 words>"}]}
+Give 2 to 5 events in the order they happen, each a different plot point. Give fewer when little has happened.`
 
 // combineSystem has no empty answer: the combining call always writes bullets.
 const combineSystem = `You write the "previously on" recap of a TV series for a viewer about to watch the next episode.
-Use only the numbered facts below, each marked with an id in square brackets. Use no outside knowledge about any show.
-Spell every name exactly as the facts spell it, and add no name the facts do not hold. Never say what anyone knew, realized or felt.
-Reply with one JSON object and nothing else: {"bullets":[{"ref":"<id of the one fact the bullet rests on>","text":"<one sentence in the past tense>"}]}
-Write 4 to 6 bullets in the order the facts come, picking the plot points that matter most for what comes next. Each bullet cites exactly one id from the list.`
+Use only the numbered facts below, each marked with an id in square brackets, such as [S01E03:e2] for season 1, episode 3. Use no outside knowledge about any show, even if you recognize it.
+A line such as "S01E03 description: ..." is the episode's listing. Use it to see which storylines matter and who people are. Every bullet still rests on, and cites, one numbered fact.
+Keep each fact true: do not change who did something, do not join two facts into a new claim, do not add a cause, and do not turn a plan into something that was done.
+Spell every name exactly as the facts spell it, and add no name the facts do not hold. Do not claim what anyone knew, realized or felt unless a fact says so.
+Pick the storylines that are still open and matter most for what comes next. Give the most room to the latest episode, and use older ones for what a viewer must know to follow it. The last bullet says where the story stands now.
+Leave out side plots that are finished. Never use two bullets for the same development.
+Write for someone who has forgotten the details: say who a person is the first time you name them, and write no "someone", "the party" or "that choice" that the sentence does not explain. One plot point to a bullet, in plain words.
+Reply with one JSON object and nothing else: {"bullets":[{"ref":"<id of the one fact the bullet rests on>","text":"<one sentence in the past tense, at most 30 words>"}]}
+Write 4 to 6 bullets in the order the facts come. Each bullet cites exactly one id from the list.`
 
 var (
 	// ErrNoLines means no subtitle line is left to offer a call.
@@ -109,7 +128,8 @@ func (p Prompt) maxItems() int {
 }
 
 // DigestPrompt asks for the events of one text source of a "Previously on" or
-// "Last season" plan. An input over the cap is cut from the middle.
+// "Last season" plan. The file's listing goes before its lines, as background
+// no event may cite. An input over the cap is cut from the middle.
 func DigestPrompt(plan RecapPlan, fileID int, cues []dialogue.Cue) (Prompt, error) {
 	src, ok := plan.source(fileID)
 	if !ok || src.SynopsisOnly || plan.kind == KindSoFar {
@@ -123,7 +143,23 @@ func DigestPrompt(plan RecapPlan, fileID int, cues []dialogue.Cue) (Prompt, erro
 	if cut {
 		user += " " + cutMiddleNote
 	}
+	if len(src.Listing) > 0 {
+		user = "Description of this episode from its listing: " + digestListing(src.Listing) + "\n\n" + user
+	}
 	return Prompt{System: digestSystem, User: user + ":\n" + text, kind: digestPrompt, lines: lines}, nil
+}
+
+// digestListing is the listing on one line, each synopsis under its label when
+// the file holds several episodes.
+func digestListing(listing []listed) string {
+	if len(listing) == 1 {
+		return listing[0].synopsis
+	}
+	parts := make([]string, len(listing))
+	for i, l := range listing {
+		parts[i] = l.label + ": " + l.synopsis
+	}
+	return strings.Join(parts, " ")
 }
 
 // SoFarPrompt asks for the events of the part of the playing file that ended
@@ -145,8 +181,9 @@ func SoFarPrompt(plan RecapPlan, cues []dialogue.Cue) (Prompt, error) {
 }
 
 // CombinePrompt asks for the bullets of a "Previously on" or "Last season"
-// plan from the digests of its text sources, by file ID. A source with no
-// event falls back to its synopsis.
+// plan from the digests of its text sources, by file ID. The synopses of the
+// episodes a source holds go before its events, as background no bullet may cite. A source with no
+// event falls back to its synopsis, which then is a fact.
 func CombinePrompt(plan RecapPlan, digests map[int][]DigestEvent) (Prompt, error) {
 	if plan.kind == KindSoFar {
 		return Prompt{}, errors.New("combine prompt: a so far plan has no digests")
@@ -159,6 +196,11 @@ func CombinePrompt(plan RecapPlan, digests map[int][]DigestEvent) (Prompt, error
 		events := digests[s.File.ID]
 		if s.SynopsisOnly {
 			events = nil
+		}
+		if len(events) > 0 {
+			for _, l := range s.Listing {
+				fmt.Fprintf(&b, "%s description: %s\n", l.label, l.synopsis)
+			}
 		}
 		for i, ev := range events {
 			ref := fmt.Sprintf("%s:e%d", label, i+1)

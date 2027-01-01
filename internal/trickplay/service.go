@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/database/pglock"
 	"github.com/Silo-Server/silo-server/internal/mediasample"
@@ -61,8 +62,10 @@ const (
 	// decodes, about 1.5 bytes a pixel, until its repairs are done. The first
 	// sheet learns actual display geometry before batching subsequent sheets.
 	maxChunkPixels = 32 << 20
-	// runThreads caps each ffmpeg run's decoder and filter threads. Work
-	// runs at idle priority, so more parallelism comes from more workers.
+	// runThreads caps the decoder and filter threads one file's run uses.
+	// A software run splits them between that many ffmpeg readers, since
+	// keyframes gain nothing from a second decoder thread. Work runs at idle
+	// priority, so more parallelism comes from more workers.
 	runThreads = 2
 	// reconcileBatch bounds each reconcile step.
 	reconcileBatch = 5000
@@ -370,8 +373,9 @@ func (s *Service) classify(ctx context.Context, err error) (Outcome, time.Durati
 		return Released, releaseDelay
 	case errors.Is(err, errNoNode), errors.Is(err, errSettingsUnreadable), errors.Is(err, errSidecarChanged):
 		return Released, time.Minute
-	case errors.Is(err, syscall.ENOSPC):
-		// The artwork store is full (blobstore.ErrStorageFull). Counting it
+	case errors.Is(err, syscall.ENOSPC), blobstore.NeedsRestart(err):
+		// The artwork store is full (blobstore.ErrStorageFull), or a saved
+		// storage change waits for a restart. Counting it
 		// against the file would back the file off for up to a week, long
 		// after an admin frees space. The service claims nothing for a
 		// while, so the backlog is not decoded only to be refused.
@@ -456,6 +460,7 @@ func (s *Service) generate(ctx context.Context, job *Job) (Published, error) {
 			Samples:       &mediasample.Samples{Seconds: chunk, ReadThrough: readThrough(job)},
 			Sheets:        sheets,
 			Threads:       runThreads,
+			Readers:       runThreads,
 			VideoBitDepth: mediasample.VideoBitDepthHint(track.BitDepth),
 			Background:    true,
 		}
@@ -531,11 +536,13 @@ func sheetsToneMap(file *models.MediaFile) *mediasample.ToneMap {
 	if !tonemap.NeedsToneMap(file) {
 		return nil
 	}
-	return &mediasample.ToneMap{AllowSoftware: true, Source: tonemap.SampledFrameSource(file)}
+	return &mediasample.ToneMap{AllowSoftware: true, Source: tonemap.SampledFrameSource(file), Profile81RPU: tonemap.FileHasProfile81RPU(file)}
 }
 
 // toneMapKey names the HDR conversion of sheets made with toneMap, as
-// media_file_trickplay.tone_map_source records it.
+// media_file_trickplay.tone_map_source records it. It leaves out whether the
+// Profile 8.1 RPU was applied, which depends on the node's filter, so sheets
+// made from the base layer stay rather than being made again.
 func toneMapKey(toneMap *mediasample.ToneMap) string {
 	switch {
 	case toneMap == nil:

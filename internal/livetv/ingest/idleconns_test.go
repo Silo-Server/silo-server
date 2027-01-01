@@ -180,7 +180,7 @@ func TestAStreamLeavesNoIdleConnection(t *testing.T) {
 // the portal's idle one as a second stream.
 func TestARedirectedStreamKeepsNoPortalConnection(t *testing.T) {
 	stream := h264Stream(400)
-	edge := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	play := func(w http.ResponseWriter, r *http.Request) {
 		for {
 			if _, err := w.Write(stream); err != nil {
 				return
@@ -192,29 +192,77 @@ func TestARedirectedStreamKeepsNoPortalConnection(t *testing.T) {
 			case <-time.After(20 * time.Millisecond):
 			}
 		}
+	}
+	var back string
+	edge := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/back" {
+			http.Redirect(w, r, back, http.StatusFound)
+			return
+		}
+		play(w, r)
 	}))
 	edgeConns := countConns(edge)
 	edge.Start()
 	defer edge.Close()
 	portal := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, edge.URL+"/edge.ts", http.StatusFound)
+		switch r.URL.Path {
+		case "/1.ts":
+			http.Redirect(w, r, edge.URL+"/edge.ts", http.StatusFound)
+		case "/2.ts":
+			http.Redirect(w, r, edge.URL+"/back", http.StatusFound)
+		default:
+			play(w, r)
+		}
 	}))
 	portalConns := countConns(portal)
 	portal.Start()
 	defer portal.Close()
+	back = portal.URL + "/portal.ts"
 	allow(t, portal, edge)
 	a := NewPlaylist("")
 	config := livetv.SourceConfig{Playlist: &livetv.PlaylistConfig{Location: livetv.Location{File: "x"}}}
-	s, err := a.Open(t.Context(), livetv.SourceRef{ID: "stored", ConfigGeneration: 1}, config, livetv.NewSecret(portal.URL+"/1.ts"))
+	for _, tt := range []struct {
+		path         string
+		portal, edge int
+	}{{"/1.ts", 0, 1}, {"/2.ts", 1, 0}} { // the second ends where it began
+		s, err := a.Open(t.Context(), livetv.SourceRef{ID: "stored", ConfigGeneration: 1}, config, livetv.NewSecret(portal.URL+tt.path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.ReadFull(s, make([]byte, 10*tsBytes))
+		if n := portalConns.settles(tt.portal); n != tt.portal {
+			t.Errorf("%s: %d connections to the portal while the stream plays, want %d", tt.path, n, tt.portal)
+		}
+		if n := edgeConns.settles(tt.edge); n != tt.edge {
+			t.Errorf("%s: %d connections to the edge while the stream plays, want %d", tt.path, n, tt.edge)
+		}
+		_ = s.Close()
+	}
+}
+
+// The same holds for a master playlist whose variant redirects elsewhere.
+func TestARedirectedVariantKeepsNoPortalConnection(t *testing.T) {
+	clock := newFakeClock()
+	l := newLiveHLS(t, clock)
+	portal := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/variant.m3u8" {
+			http.Redirect(w, r, l.url("/live/media.m3u8"), http.StatusFound)
+			return
+		}
+		_, _ = io.WriteString(w, "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nvariant.m3u8\n")
+	}))
+	conns := countConns(portal)
+	portal.Start()
+	defer portal.Close()
+	allow(t, portal)
+	s, err := openHLSChannel(t, hlsAdapter(clock), portal.URL+"/master.m3u8")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = s.Close() }()
-	_, _ = io.ReadFull(s, make([]byte, 10*tsBytes))
-	if n := portalConns.settles(0); n != 0 {
-		t.Errorf("%d connections to the portal open while the stream plays", n)
+	if _, err := readMarkers(t, s, 2); err != nil {
+		t.Fatal(err)
 	}
-	if n := edgeConns.count(); n != 1 {
-		t.Errorf("%d connections to the edge while the stream plays", n)
+	if n := conns.settles(0); n != 0 {
+		t.Errorf("%d connections to the portal open while the channel plays", n)
 	}
 }

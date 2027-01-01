@@ -46,6 +46,7 @@ type RemoteExtractRequest struct {
 	SeekSeconds          float64            `json:"seek_seconds"`
 	ToneMap              bool               `json:"tone_map"`
 	ToneMapSource        tonemap.SourceKind `json:"tone_map_source,omitempty"`
+	Profile81RPU         bool               `json:"profile_81_rpu,omitempty"`
 	AllowSoftwareToneMap bool               `json:"allow_software_tone_map"`
 	Width                int                `json:"width,omitempty"`
 	VideoBitDepth        int                `json:"video_bit_depth,omitempty"`

@@ -61,6 +61,8 @@ interface PlayerControlsProps {
   currentTime: number;
   duration: number;
   buffered: TimeRanges | null;
+  diskRanges?: [number, number][];
+  bufferOffset?: number;
   // Seek bar markers
   chapters?: PlayerChapter[];
   regions?: MarkerRegionView[];
@@ -189,6 +191,8 @@ export function PlayerControls({
   currentTime,
   duration,
   buffered,
+  diskRanges,
+  bufferOffset,
   chapters,
   regions,
   liveEdge,
@@ -563,6 +567,8 @@ export function PlayerControls({
               currentTime={currentTime}
               duration={duration}
               buffered={buffered}
+              diskRanges={diskRanges}
+              bufferOffset={bufferOffset}
               chapters={chapters}
               regions={regions}
               liveEdge={liveEdge}

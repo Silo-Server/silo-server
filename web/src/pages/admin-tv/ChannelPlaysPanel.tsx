@@ -17,9 +17,11 @@ import {
   sourceCollections,
   TV_MEDIA_SCOPES,
   unfinishedRuleCount,
+  withoutGoneLibraries,
   type RuleDraft,
 } from "./channelRule";
 import { ChannelSourcesField, type SourceCollectionsRead } from "./ChannelSourcesField";
+import { ChannelVersionsField } from "./ChannelVersionsField";
 import { TvFieldError } from "./tvPresentation";
 
 /** The ids of the controls a preset or the save bar sends focus to. */
@@ -58,6 +60,8 @@ export function ChannelPlaysPanel({
   guideMinSeconds,
   channel,
   libraries,
+  goneLibraries,
+  allLibrariesGone,
   collections,
   listsFirst,
   refusals,
@@ -76,6 +80,10 @@ export function ChannelPlaysPanel({
   channel: PreviewChannel;
   /** The libraries that hold video, and any the rule already names. */
   libraries: Array<{ id: number; name: string; type: string }>;
+  /** Libraries the rule names that were deleted. The picker counts them but has no names for them. */
+  goneLibraries: readonly number[];
+  /** They are all it names: it plays nothing until another is chosen. */
+  allLibrariesGone: boolean;
   collections: SourceCollectionsRead;
   listsFirst: boolean;
   /** The server's refusals of the last save, and the page's own, keyed by the member they name. */
@@ -103,7 +111,8 @@ export function ChannelPlaysPanel({
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
       <ChannelPreviewPane
-        draft={draft}
+        draft={withoutGoneLibraries(draft, goneLibraries)}
+        librariesGone={allLibrariesGone}
         channelId={channelId}
         stored={stored}
         firstSeed={firstSeed}
@@ -124,6 +133,11 @@ export function ChannelPlaysPanel({
           <h2 id={headingId} className="text-base font-semibold">
             {t("web.admin.tv.builder.what.title")}
           </h2>
+          <ChannelVersionsField
+            value={draft.versions}
+            onChange={(versions) => onChange({ ...draft, versions })}
+            refusal={refusalOf("versions")}
+          />
           <ChannelSourcesField
             draft={draft}
             onChange={onChange}
@@ -145,13 +159,33 @@ export function ChannelPlaysPanel({
                     : t("web.admin.tv.builder.what.filtersAll")}
               </p>
             </div>
+            {goneLibraries.length > 0 ? (
+              <p
+                role="status"
+                className="border-warning/40 bg-warning/10 rounded-xl border p-3 text-sm"
+              >
+                {t(
+                  allLibrariesGone
+                    ? "web.admin.tv.builder.plays.librariesGone"
+                    : "web.admin.tv.builder.plays.someLibrariesGone",
+                )}
+              </p>
+            ) : null}
             <RuleBuilder
               words={CHANNEL_WORDS}
               value={draft.filter}
               libraries={libraries}
               librariesId={ids.libraries}
               allLibrariesLabel={t("web.admin.tv.builder.plays.allLibraries")}
-              onChange={(filter) => onChange({ ...draft, filter })}
+              onChange={(filter) =>
+                // A library picked replaces the deleted ones. With none left picked they stay
+                // until one is, or "all" is: an empty list plays from every library.
+                onChange(
+                  filter.library_ids.join() === draft.filter.library_ids.join()
+                    ? { ...draft, filter }
+                    : withoutGoneLibraries({ ...draft, filter }, goneLibraries),
+                )
+              }
             />
             {unfinished > 0 ? (
               <p role="status" className="text-muted-foreground text-xs">

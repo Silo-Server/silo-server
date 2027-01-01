@@ -247,6 +247,45 @@ describe("buildWatchPageProps", () => {
     });
   });
 
+  it("starts on the fallback subtitle language the item page shows before Play", () => {
+    const version = {
+      file_id: 7,
+      resolution: "1080p",
+      codec_video: "h264",
+      codec_audio: "aac",
+      hdr: false,
+      container: "mkv",
+      file_size: 1,
+      duration: 1,
+      bitrate: 1,
+      audio_tracks: [{ language: "ko", codec: "aac", channels: 2, default: true }],
+      subtitle_tracks: [
+        { index: 2, language: "ko", codec: "subrip" },
+        { index: 3, language: "en", codec: "subrip", title: "Plain" },
+        // Listed first on the item page, but playback starts the one above.
+        { index: 4, language: "en", codec: "ass", title: "A styled", default: true },
+      ],
+    } as FileVersion;
+    const item = makeWatchDetail({
+      versions: [version],
+      effective_subtitle_mode: "auto",
+      effective_subtitle_language: "nl",
+      effective_subtitle_fallback_language: "en",
+    });
+    const props = buildWatchPageProps({ request: makeRequest(), item, currentProfile: profile });
+    const shown = resolveAutoSubtitleSelection({
+      candidates: buildPrePlaySubtitleCandidates(version.subtitle_tracks, []).all,
+      preferredSubtitleLanguage: item.effective_subtitle_language,
+      fallbackSubtitleLanguage: item.effective_subtitle_fallback_language,
+      subtitleMode: "auto",
+      audioLanguage: "ko",
+    });
+
+    expect(shown?.selection.track_index).toBe(3);
+    expect(props.fallbackSubtitleLanguage).toBe("en");
+    expect(props.initialSubtitleTrackIndexByFileId).toEqual({ 7: 1 });
+  });
+
   it("prefers item-specific resume hints over effective series version hints", () => {
     const props = buildWatchPageProps({
       request: makeRequest(),
@@ -382,5 +421,65 @@ describe("initial subtitle track", () => {
     });
     expect(restored?.index).toBe(1);
     expect(props.initialSubtitleTrackIndexByFileId).toEqual({ 7: 1 });
+  });
+
+  // Auto adds English subtitles only to other audio.
+  function plannedSubtitles(audioTrackIndex: number, versions: Partial<FileVersion>[]) {
+    return buildWatchPageProps({
+      request: { ...makeRequest("fileId=7"), audioTrackIndex },
+      item: makeWatchDetail({
+        versions: versions.map((version, index) => ({
+          file_id: 7 + index,
+          resolution: "1080p",
+          codec_video: "h264",
+          codec_audio: "aac",
+          hdr: false,
+          container: "mkv",
+          file_size: 1,
+          duration: 1,
+          bitrate: 1,
+          subtitle_tracks: [{ language: "en", codec: "subrip", external: false }],
+          ...version,
+        })),
+        effective_subtitle_mode: "auto",
+        effective_subtitle_language: "en",
+      }),
+      currentProfile: profile,
+    }).initialSubtitleTrackIndexByFileId;
+  }
+  const english = { language: "en", codec: "aac" };
+  const spanish = { language: "es", codec: "aac" };
+
+  it("plans subtitles for a picked audio language on every version", () => {
+    // Each file's resolved track was read before the pick.
+    const planned = plannedSubtitles(1, [
+      { audio_tracks: [spanish, english], effective_audio_track_index: 0 },
+      { audio_tracks: [english, spanish], effective_audio_track_index: 1 },
+    ]);
+
+    expect(planned).toEqual({});
+  });
+
+  it("plans subtitles for another version whose picked language cannot play", () => {
+    // The server skips the English track, whose codec alone is unknown.
+    const planned = plannedSubtitles(1, [
+      { audio_tracks: [spanish, english], effective_audio_track_index: 0 },
+      { audio_tracks: [spanish, { language: "en" }], effective_audio_track_index: 0 },
+    ]);
+
+    expect(planned).toEqual({ 8: 0 });
+  });
+
+  it("does not take the title's language for that of an untagged pick", () => {
+    const planned = plannedSubtitles(0, [
+      {
+        audio_tracks: [{ codec: "aac" }, { codec: "ac3" }],
+        effective_audio_track_index: 0,
+        effective_audio_language: "en",
+      },
+      { audio_tracks: [english, { codec: "aac" }], effective_audio_track_index: 0 },
+    ]);
+
+    expect(planned).toEqual({ 8: 0 });
   });
 });

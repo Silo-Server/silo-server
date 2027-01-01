@@ -131,6 +131,27 @@ func (r *PgRepository) CompleteJob(ctx context.Context, id int64, message string
 	return nil
 }
 
+// CancelPendingJob and ClaimPendingJob move a job out of pending and report
+// whether they did, so only one of a request and the job's worker gets it.
+func (r *PgRepository) CancelPendingJob(ctx context.Context, id int64, message string) (bool, error) {
+	return r.leavePending(ctx, id, jobrunner.StatusCancelled, message)
+}
+
+func (r *PgRepository) ClaimPendingJob(ctx context.Context, id int64) (bool, error) {
+	return r.leavePending(ctx, id, jobrunner.StatusRunning, "")
+}
+
+func (r *PgRepository) leavePending(ctx context.Context, id int64, status JobStatus, message string) (bool, error) {
+	tag, err := r.pool.Exec(ctx,
+		`UPDATE metadata_translation_jobs
+		SET status = $2, error_message = $3, updated_at = now(), heartbeat_at = now()
+		WHERE id = $1 AND status = 'pending'`, id, status, message)
+	if err != nil {
+		return false, fmt.Errorf("move metadata translation job out of pending: %w", err)
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
 func (r *PgRepository) FailJob(ctx context.Context, id int64, status JobStatus, message string) error {
 	_, err := r.pool.Exec(ctx,
 		`UPDATE metadata_translation_jobs
@@ -179,9 +200,11 @@ func (r *PgRepository) ItemText(ctx context.Context, contentID string) (*ItemTex
 	var item ItemText
 	err := r.pool.QueryRow(ctx,
 		`SELECT content_id, type, title, COALESCE(year, 0), COALESCE(overview, ''), COALESCE(tagline, ''),
-			COALESCE(default_metadata_language, ''), `+overviewLockedSQL+`
+			COALESCE(default_metadata_language, ''), `+textLanguageSQL("mi", "overview")+`,
+			`+textLanguageSQL("mi", "tagline")+`, `+overviewLockedSQL+`
 		FROM media_items mi WHERE content_id = $1`, contentID).
-		Scan(&item.ContentID, &item.Type, &item.Title, &item.Year, &item.Overview, &item.Tagline, &item.DefaultLanguage, &item.OverviewLocked)
+		Scan(&item.ContentID, &item.Type, &item.Title, &item.Year, &item.Overview, &item.Tagline, &item.DefaultLanguage,
+			&item.OverviewLanguage, &item.TaglineLanguage, &item.OverviewLocked)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -193,7 +216,7 @@ func (r *PgRepository) ItemText(ctx context.Context, contentID string) (*ItemTex
 
 func (r *PgRepository) SeasonTexts(ctx context.Context, seriesID string) ([]ChildText, error) {
 	rows, err := r.pool.Query(ctx,
-		`SELECT content_id, season_number, COALESCE(overview, ''), COALESCE(default_metadata_language, '')
+		`SELECT content_id, season_number, COALESCE(overview, ''), `+textLanguageSQL("seasons", "overview")+`
 		FROM seasons WHERE series_id = $1 ORDER BY season_number`, seriesID)
 	if err != nil {
 		return nil, fmt.Errorf("load season texts: %w", err)
@@ -210,8 +233,14 @@ func (r *PgRepository) SeasonTexts(ctx context.Context, seriesID string) ([]Chil
 	return out, rows.Err()
 }
 
-const episodeTextColumns = `content_id, season_number, episode_number, COALESCE(overview, ''),
-	COALESCE(default_metadata_language, '')`
+// textLanguageSQL is the language a base row's overview or tagline is written
+// in: its own, or else the row's.
+func textLanguageSQL(table, column string) string {
+	return "COALESCE(NULLIF(" + table + "." + column + "_language, ''), " + table + ".default_metadata_language, '')"
+}
+
+var episodeTextColumns = `content_id, season_number, episode_number, COALESCE(overview, ''),
+	` + textLanguageSQL("episodes", "overview")
 
 func (r *PgRepository) EpisodeTexts(ctx context.Context, seriesID string) ([]ChildText, error) {
 	return r.episodeTexts(ctx, `SELECT `+episodeTextColumns+`
@@ -250,7 +279,7 @@ func (r *PgRepository) SeasonByID(ctx context.Context, contentID string) (*Child
 	var c ChildText
 	var seriesID string
 	err := r.pool.QueryRow(ctx,
-		`SELECT content_id, series_id, season_number, COALESCE(overview, ''), COALESCE(default_metadata_language, '')
+		`SELECT content_id, series_id, season_number, COALESCE(overview, ''), `+textLanguageSQL("seasons", "overview")+`
 		FROM seasons WHERE content_id = $1`, contentID).
 		Scan(&c.ContentID, &seriesID, &c.SeasonNumber, &c.Overview, &c.DefaultLanguage)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -267,7 +296,7 @@ func (r *PgRepository) EpisodeByID(ctx context.Context, contentID string) (*Chil
 	var seriesID string
 	err := r.pool.QueryRow(ctx,
 		`SELECT content_id, series_id, season_number, episode_number, COALESCE(overview, ''),
-			COALESCE(default_metadata_language, '')
+			`+textLanguageSQL("episodes", "overview")+`
 		FROM episodes WHERE content_id = $1`, contentID).
 		Scan(&c.ContentID, &seriesID, &c.SeasonNumber, &c.EpisodeNumber, &c.Overview, &c.DefaultLanguage)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -280,8 +309,8 @@ func (r *PgRepository) EpisodeByID(ctx context.Context, contentID string) (*Chil
 }
 
 // CountMissingFields counts base fields with source text but no localized
-// value for the language. Seasons and episodes already written in the
-// language are not missing: jobs skip them (sameLanguage), and counting them
+// value for the language. Text already written in the language is
+// not missing: jobs skip it (sameLanguage), and counting them
 // would keep the gate open forever. One round-trip; used to gate the
 // auto-translate enqueue so repeat refreshes of fully translated items are
 // free.
@@ -292,21 +321,23 @@ func (r *PgRepository) CountMissingFields(ctx context.Context, itemContentID, la
 			(SELECT count(*) FROM media_items mi
 				LEFT JOIN media_item_localizations l ON l.content_id = mi.content_id AND l.language = $2
 			 WHERE mi.content_id = $1
-			   AND COALESCE(mi.overview, '') <> '' AND (COALESCE(l.overview, '') = '' OR (l.overview_source = 'provider' AND `+overviewLockedSQL+`)))
+			   AND COALESCE(mi.overview, '') <> '' AND (COALESCE(l.overview, '') = '' OR (l.overview_source = 'provider' AND `+overviewLockedSQL+`))
+			   AND lower(btrim(`+textLanguageSQL("mi", "overview")+`)) <> lower($2))
 		+	(SELECT count(*) FROM media_items mi
 				LEFT JOIN media_item_localizations l ON l.content_id = mi.content_id AND l.language = $2
 			 WHERE mi.content_id = $1
-			   AND COALESCE(mi.tagline, '') <> '' AND (COALESCE(l.tagline, '') = '' OR (l.tagline_source = 'provider' AND `+overviewLockedSQL+`)))
+			   AND COALESCE(mi.tagline, '') <> '' AND (COALESCE(l.tagline, '') = '' OR (l.tagline_source = 'provider' AND `+overviewLockedSQL+`))
+			   AND lower(btrim(`+textLanguageSQL("mi", "tagline")+`)) <> lower($2))
 		+	(SELECT count(*) FROM seasons s
 				LEFT JOIN season_localizations sl ON sl.season_content_id = s.content_id AND sl.language = $2
 			 WHERE s.series_id = $1
 			   AND COALESCE(s.overview, '') <> '' AND COALESCE(sl.overview, '') = ''
-			   AND lower(btrim(COALESCE(s.default_metadata_language, ''))) <> lower($2))
+			   AND lower(btrim(`+textLanguageSQL("s", "overview")+`)) <> lower($2))
 		+	(SELECT count(*) FROM episodes e
 				LEFT JOIN episode_localizations el ON el.episode_content_id = e.content_id AND el.language = $2
 			 WHERE e.series_id = $1
 			   AND COALESCE(e.overview, '') <> '' AND COALESCE(el.overview, '') = ''
-			   AND lower(btrim(COALESCE(e.default_metadata_language, ''))) <> lower($2))
+			   AND lower(btrim(`+textLanguageSQL("e", "overview")+`)) <> lower($2))
 	`, itemContentID, language).Scan(&missing)
 	if err != nil {
 		return 0, fmt.Errorf("count missing localization fields: %w", err)
@@ -317,7 +348,7 @@ func (r *PgRepository) CountMissingFields(ctx context.Context, itemContentID, la
 // LibraryItemsMissing lists the library's items with at least one
 // translatable field missing for language: an item overview or tagline, a
 // season overview, or an episode overview that has source text in another
-// language and no localized value. Each row's own language decides, so a
+// language and no localized value. Each text's own language decides, so a
 // series in the target language still qualifies for its other-language
 // episodes.
 func (r *PgRepository) LibraryItemsMissing(ctx context.Context, libraryID int, language string) ([]string, error) {
@@ -327,21 +358,24 @@ func (r *PgRepository) LibraryItemsMissing(ctx context.Context, libraryID int, l
 		JOIN media_item_libraries mil ON mil.content_id = mi.content_id AND mil.media_folder_id = $1
 		LEFT JOIN media_item_localizations l ON l.content_id = mi.content_id AND l.language = $2
 		WHERE (
-				lower(btrim(COALESCE(mi.default_metadata_language, ''))) <> lower($2)
-				AND ((COALESCE(mi.overview, '') <> '' AND (COALESCE(l.overview, '') = '' OR (l.overview_source = 'provider' AND `+overviewLockedSQL+`)))
-				  OR (COALESCE(mi.tagline, '') <> '' AND (COALESCE(l.tagline, '') = '' OR (l.tagline_source = 'provider' AND `+overviewLockedSQL+`))))
+				lower(btrim(`+textLanguageSQL("mi", "overview")+`)) <> lower($2)
+				AND COALESCE(mi.overview, '') <> '' AND (COALESCE(l.overview, '') = '' OR (l.overview_source = 'provider' AND `+overviewLockedSQL+`))
+			)
+			OR (
+				lower(btrim(`+textLanguageSQL("mi", "tagline")+`)) <> lower($2)
+				AND COALESCE(mi.tagline, '') <> '' AND (COALESCE(l.tagline, '') = '' OR (l.tagline_source = 'provider' AND `+overviewLockedSQL+`))
 			)
 			OR EXISTS (
 				SELECT 1 FROM seasons s
 				LEFT JOIN season_localizations sl ON sl.season_content_id = s.content_id AND sl.language = $2
 				WHERE s.series_id = mi.content_id
-				  AND lower(btrim(COALESCE(s.default_metadata_language, ''))) <> lower($2)
+				  AND lower(btrim(`+textLanguageSQL("s", "overview")+`)) <> lower($2)
 				  AND COALESCE(s.overview, '') <> '' AND COALESCE(sl.overview, '') = '')
 			OR EXISTS (
 				SELECT 1 FROM episodes e
 				LEFT JOIN episode_localizations el ON el.episode_content_id = e.content_id AND el.language = $2
 				WHERE e.series_id = mi.content_id
-				  AND lower(btrim(COALESCE(e.default_metadata_language, ''))) <> lower($2)
+				  AND lower(btrim(`+textLanguageSQL("e", "overview")+`)) <> lower($2)
 				  AND COALESCE(e.overview, '') <> '' AND COALESCE(el.overview, '') = '')
 		ORDER BY COALESCE(NULLIF(mi.sort_title, ''), mi.title), mi.content_id
 	`, libraryID, language)

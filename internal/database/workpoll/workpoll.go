@@ -260,8 +260,7 @@ func (p *Poller) checkApart(ctx context.Context, elapsed time.Duration, queues [
 
 // due returns the queues whose turn has come. Turns are multiples of Every
 // since run started: a slow pass delays a queue once and does not stretch its
-// cadence, and queues keep coming due in the same few combinations, each a
-// prepared statement.
+// cadence, and queues keep coming due in the same few combinations.
 func (p *Poller) due(elapsed time.Duration) []*watched {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -327,7 +326,9 @@ func ask(ctx context.Context, db querier, timeout time.Duration, queues []*watch
 		conditions[i] = "(" + q.HasWork + ")"
 		dest[i] = &hasWork[i]
 	}
-	if err := db.QueryRow(ctx, "SELECT "+strings.Join(conditions, ", ")).Scan(dest...); err != nil {
+	// Use the simple protocol so dynamic queue combinations never prepare
+	// statements or evict hot API plans from StatementCacheCapacity.
+	if err := db.QueryRow(ctx, "SELECT "+strings.Join(conditions, ", "), pgx.QueryExecModeSimpleProtocol).Scan(dest...); err != nil {
 		return nil, err
 	}
 	var busy []*watched

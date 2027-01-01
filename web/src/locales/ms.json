@@ -2875,6 +2875,18 @@
       "value": "Kecerahan disimpan pada peranti ini sahaja. Peranti lain menggunakan tetapan profil."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Pilih bahasa sari kata pilihan. Tanpanya, hanya sari kata paksa boleh dipaparkan."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Pilih bahasa sari kata"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3419,6 +3431,24 @@
     {
       "type": 0,
       "value": "Kecerahan sari kata"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Digunakan apabila sesuatu tajuk tiada sari kata dalam bahasa pilihan anda."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Bahasa sari kata alternatif"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Tiada"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -24789,7 +24819,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Apabila seseorang memulakan episod, menjeda episod atau filem, atau membuka Catch me up, Silo menghantar teks sari kata daripada tajuk itu dan episod terdahulu yang diringkaskan, serta penerangan episod tersebut, kepada pembekal teks yang ditetapkan dalam Perkhidmatan AI (kini "
+      "value": "Membenarkan ringkasan dan jawapan AI untuk pustaka ini. Apabila penonton menonton atau menggunakan Understory, Silo menghantar teks sari kata, penerangan episod dan soalan mereka kepada "
     },
     {
       "type": 1,
@@ -24797,39 +24827,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo menulis ringkasan, menterjemahkannya ke dalam bahasa apl penonton dan menyimpannya pada pelayan ini. Apabila penonton bertanya soalan dalam Tanya, Silo menghantar soalan itu dan teks sari kata sehingga kedudukan penonton dalam tajuk itu dan episod terdahulunya kepada pembekal yang sama. Silo tidak menyimpan soalan atau jawapan. Just said berfungsi tanpa pilihan ini."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Apabila seseorang memulakan episod, menjeda episod atau filem, atau membuka Catch me up, Silo menghantar teks sari kata daripada tajuk itu dan episod terdahulu yang diringkaskan, serta penerangan episod tersebut, kepada pembekal teks yang ditetapkan dalam Perkhidmatan AI. Silo menulis ringkasan, menterjemahkannya ke dalam bahasa apl penonton dan menyimpannya pada pelayan ini. Apabila penonton bertanya soalan dalam Tanya, Silo menghantar soalan itu dan teks sari kata sehingga kedudukan penonton dalam tajuk itu dan episod terdahulunya kepada pembekal yang sama. Silo tidak menyimpan soalan atau jawapan. Just said berfungsi tanpa pilihan ini."
+      "value": "Membenarkan ringkasan dan jawapan AI untuk pustaka ini. Apabila penonton menonton atau menggunakan Understory, Silo menghantar teks sari kata, penerangan episod dan soalan mereka kepada pembekal teks yang ditetapkan dalam Perkhidmatan AI."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Pemprosesan dialog"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Apabila seseorang memulakan episod, menjeda episod atau filem, atau membuka Ikuti perkembangan, Silo menghantar teks sari kata daripada tajuk itu dan episod terdahulu yang diringkaskan, serta penerangan episod tersebut, kepada pembekal teks yang ditetapkan dalam Perkhidmatan AI (kini "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo menulis ringkasan, menterjemahkannya ke dalam bahasa apl penonton dan menyimpannya pada pelayan ini. Baru disebut berfungsi tanpa pilihan ini."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Apabila seseorang memulakan episod, menjeda episod atau filem, atau membuka Ikuti perkembangan, Silo menghantar teks sari kata daripada tajuk itu dan episod terdahulu yang diringkaskan, serta penerangan episod tersebut, kepada pembekal teks yang ditetapkan dalam Perkhidmatan AI. Silo menulis ringkasan, menterjemahkannya ke dalam bahasa apl penonton dan menyimpannya pada pelayan ini. Baru disebut berfungsi tanpa pilihan ini."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -27766,6 +27776,24 @@
     {
       "type": 0,
       "value": "Lihat semua"
+    }
+  ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Selesaikan persediaan"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Silo tidak akan mencari masa langkau pengenalan dan kredit dalam talian sehingga persediaan selesai."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "Persediaan belum selesai"
     }
   ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
@@ -43261,7 +43289,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Cari dan buka bahagian pentadbiran."
+      "value": "Taip nama atau soalan untuk membuka tetapan atau halaman."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -43288,25 +43316,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Tiada bahagian pentadbiran yang sepadan"
+      "value": "Tiada tetapan atau halaman yang sepadan"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Tetapan anda"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Bahagian pentadbiran"
+      "value": "Tetapan dan halaman pentadbiran"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Cari bahagian pentadbiran"
+      "value": "Cari tetapan dan halaman pentadbiran"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Cari bahagian pentadbiran…"
+      "value": "Cari tetapan atau taip soalan…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -43333,7 +43367,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Cari bahagian pentadbiran"
+      "value": "Cari tetapan dan halaman pentadbiran"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -44401,13 +44435,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Tanya Watch Companion"
+      "value": "Tanya Understory"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Ringkasan Watch Companion"
+      "value": "Ringkasan Understory"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -47984,6 +48018,231 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.audience": [
+    {
+      "type": 0,
+      "value": "Profil teratas mengikut tontonan, dengan masa tontonan"
+    }
+  ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "Hari dan jam paling sibuk mengikut masa tontonan"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " ditonton dalam sesi yang bermula dalam slot masa ini."
+    }
+  ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Tontonan episod"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Tontonan filem"
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tontonan episod"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Imbas kembali aktiviti tontonan sepanjang tahun merentasi semua profil di pelayan ini."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " sudah tiba"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Tonton Server Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Tontonan filem dan episod"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Termasuk tontonan berulang, dengan main balik yang disambung semula dikira sebagai satu tontonan."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tontonan filem"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "Strim serentak puncak"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hari UTC dengan sampel pelayan. Pensampelan mungkin terlepas puncak yang singkat."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " strim serentak"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.people": [
+    {
+      "type": 0,
+      "value": "Lihat semua profil dalam Insights"
+    }
+  ],
+  "web.admin.insights.wrapped.profiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " profil aktif"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.serverCoverage": [
+    {
+      "type": 0,
+      "value": "Jumlah pelayan mengira semua sesi yang direkodkan, termasuk item yang tiada lagi dalam Sejarah peribadi."
+    }
+  ],
+  "web.admin.insights.wrapped.serverRhythm": [
+    {
+      "type": 0,
+      "value": "Masa tontonan mengikut bulan"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTime": [
+    {
+      "type": 0,
+      "value": "Masa tontonan merentasi semua profil"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTitle": [
+    {
+      "type": 0,
+      "value": "Wrapped pelayan"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Filem katalog teratas mengikut masa tontonan"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Siri katalog teratas mengikut masa tontonan"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -62993,6 +63252,44 @@
       "value": "Digunakan oleh Model teks. Menyokong sembang sahaja, bukan pertuturan atau pembenaman."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Digunakan untuk ringkasan dan jawapan. Lalai kepada model teks."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Model teks ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Uji model"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Menguji model…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Model Understory"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -63081,6 +63378,12 @@
       "value": "Menukar trek sari kata sedia ada kepada bahasa lain, atas permintaan."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -63109,6 +63412,12 @@
     {
       "type": 0,
       "value": "Mati"
+    }
+  ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Memaparkan ringkasan cerita, baris terakhir yang dituturkan dan jawapan kepada soalan. Menggunakan AI hanya dalam pustaka dengan Understory turut dihidupkan."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -71399,6 +71708,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Kad grafik "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ditemui, tetapi Silo tidak dapat menggunakannya."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -76980,6 +77303,18 @@
     {
       "type": 0,
       "value": "Orang lain telah mengubah ini. Semak tetapan dan cuba lagi."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Import tetapan sedia ada"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Menyalin pelayan Silo yang didayakan untuk pemalam ini, termasuk kunci API pelayan itu, serta peraturan penghalaan serasi yang sedang digunakan, tanpa mengubah yang asal."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -84178,13 +84513,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Cari bahagian pentadbir"
+      "value": "Cari tetapan dan halaman pentadbiran"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Cari bahagian pentadbir ("
+      "value": "Cari tetapan dan halaman pentadbiran ("
     },
     {
       "type": 1,
@@ -85963,6 +86298,12 @@
       "value": "Bersihkan imej media yang dialih keluar"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Bersihkan larian imbasan"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -85990,7 +86331,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Memangkas log aktiviti dan dasar, sejarah tugas, peristiwa Autoscan, sesi log masuk, permintaan log masuk peranti, aliran log masuk OAuth, peristiwa indeks carian dan pemberitahuan yang telah tamat tempoh, serta menyediakan partisi log yang akan datang"
+      "value": "Memangkas log aktiviti dan dasar, sejarah tugas, peristiwa Autoscan, larian imbasan, sesi log masuk, permintaan log masuk peranti, aliran log masuk OAuth, peristiwa indeks carian dan pemberitahuan yang telah tamat tempoh, serta menyediakan partisi log yang akan datang"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -86134,7 +86475,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Menyemak permintaan media yang diluluskan dan aktif dengan Radarr, Sonarr dan katalog Silo"
+      "value": "Menyemak permintaan media yang diluluskan dan aktif dengan pemalam permintaan dan katalog Silo"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -86206,7 +86547,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Memuat semula kemajuan muat turun permintaan media yang sedang dimuat turun oleh Radarr, Sonarr atau pemalam permintaan lain"
+      "value": "Memuat semula kemajuan muat turun permintaan media yang sedang dimuat turun oleh pemalam permintaan"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -89272,7 +89613,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Rancangan yang sedang disiarkan tetap dimainkan hingga tamat selepas perubahan."
+      "value": "Rancangan yang sedang disiarkan dimainkan hingga tamat melainkan anda menggantikannya semasa menyimpan."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -89739,6 +90080,78 @@
       "value": "Saluran baharu"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Biarkan hingga tamat"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Tiada sesiapa menonton saluran ini sekarang."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” disiarkan hingga "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Biarkan rancangan ini tamat sebelum jadual baharu bermula, atau gantikannya sekarang."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Gantikan sekarang"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Gantikan rancangan yang sedang disiarkan?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Menggantikannya sekarang akan menghentikan main balik untuk "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " penonton semasa. Mereka boleh membuka saluran ini semula."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -89865,6 +90278,12 @@
       "value": "Pilih sumber, tapis dengan peraturan dan pilih susunan main. Pratonton dikemas kini secara masa nyata."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Pustaka sumber saluran ini telah dipadam. Pilih pustaka yang menjadi sumber saluran ini mulai sekarang."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -89875,6 +90294,12 @@
     {
       "type": 0,
       "value": "Peraturan"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Satu pustaka sumber saluran ini telah dipadam. Saluran ini terus dimainkan daripada pustaka yang lain."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -90479,6 +90904,12 @@
       "value": "Masukkan tempoh minimum panduan yang sah."
     }
   ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Belum boleh menyimpan: pilih pustaka."
+    }
+  ],
   "web.admin.tv.builder.save.needsName": [
     {
       "type": 0,
@@ -90795,6 +91226,48 @@
     {
       "type": 0,
       "value": "Berbeza mengikut penonton atau mengandungi episod tunggal"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Sebarang versi"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Menjadualkan setiap filem dan episod yang sepadan, termasuk yang hanya ada dalam 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Ada 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Menjadualkan hanya filem dan episod yang mempunyai versi 4K. Penonton masih boleh mendapat versi yang lebih kecil jika ada."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Langkau yang hanya 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Mengecualikan filem dan episod yang hanya wujud dalam 4K. Penonton masih boleh menonton dalam 4K jika ada versi 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Versi tersedia"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -94474,6 +94947,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Penimbal semasa mula"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Tempoh untuk bermula"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -100350,6 +100835,12 @@
     {
       "type": 0,
       "value": "Akan berhenti dahulu"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Rancangan yang sedang disiarkan tidak digantikan. Rancangan itu dimainkan hingga tamat."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -146303,6 +146794,30 @@
       "value": "Transkod"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Penimbal cakera"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " di hadapan"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -149127,6 +149642,34 @@
     {
       "type": 0,
       "value": ": "
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pustaka tidak tersedia"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Dipadam atau disembunyikan"
     }
   ],
   "web.profiles.noLibraries": [
@@ -153965,6 +154508,18 @@
       "value": "Semak imbas tajuk yang boleh diminta dan cipta, ikuti serta batalkan permintaan media."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "Lihat saluran TV peribadi profil, peraturan penjadualan dan pilihan saluran yang tersedia."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "Pratonton, cipta, sunting dan padam saluran TV peribadi profil. Memerlukan tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -157084,7 +157639,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Cuba nama kategori, ciri atau tetapan."
+      "value": "Cuba nama tetapan atau terangkan perkara yang anda mahu ubah."
     }
   ],
   "web.settings.interface.addLink": [
@@ -157657,6 +158212,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Sari kata alternatif: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -160563,6 +161128,24 @@
     {
       "type": 0,
       "value": "Disimpan dalam pelayar ini sahaja. Pelayar dan apl lain mengekalkan pilihan masing-masing."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Simpan penimbal video pada cakera supaya melompat ke kedudukan dalam penimbal itu lebih pantas dan main balik diteruskan jika sambungan anda menjadi perlahan atau terputus. Penimbal ini dikosongkan apabila main balik tamat, dan sesetengah fail kurang menimbal atau tidak menggunakannya. Berkuat kuasa mulai video seterusnya yang anda mulakan."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Penimbal cakera"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Mati"
     }
   ],
   "web.settings.playback.browser.title": [
@@ -165488,6 +166071,244 @@
       "value": "Cipta akaun pentadbir"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Menambah butang Terjemah pada halaman tajuk apabila penerangan bukan dalam bahasa penonton."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Selesai tanpa menunggu"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Sambungkan OpenAI, Gemini atau pembekal yang anda jalankan sendiri, seperti Ollama, kemudian pilih kegunaannya dalam Silo. Langkah ini tidak wajib; sediakan atau tukarnya kemudian dalam Admin."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Pilih model."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Model untuk digunakan"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Tiada pembekal disambungkan. Anda boleh menyelesaikan persediaan tanpa pembekal."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Pembekal AI"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Mencadangkan tajuk berdasarkan apa yang ditonton oleh setiap orang, disediakan semalaman. Pembekal menerima nama, genre, pelakon dan penerangan setiap tajuk, bukan siapa menonton apa."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Alih keluar "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Silo dimulakan semula selama beberapa saat apabila persediaan selesai. Sebarang imbasan yang sedang berjalan akan bersambung semula."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo sedang dimulakan semula untuk menggunakan tetapan anda. Persediaan selesai apabila Silo kembali."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Menggunakan tetapan anda"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Ciri AI"
+    }
+  ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Berjalan pada pukul 04:00 mengikut zon waktu pelayan, menyimpan 7 salinan dan membuat sandaran sebelum naik taraf."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo membuat sandaran pangkalan data serta karya seni, avatar dan sari kata yang dimuat naik, bukan fail media anda. Tukar jadual kemudian dalam Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuatkan tetapan sandaran pelayan."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Menggunakan baldi "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Pastikan pelayan anda sentiasa disandarkan"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Untuk pautan dalam jemputan, e-mel dan pemberitahuan, atau biarkan kosong untuk kegunaan di rumah sahaja. Ini tidak membuka Silo kepada internet; domain atau proksi songsang anda yang melakukannya."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Masukkan alamat penuh seperti https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Alamat web di luar rumah"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Gunakan "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Selesaikan persediaan"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Apl yang dibuat untuk Jellyfin, seperti Infuse dan Swiftfin, boleh log masuk dan memainkan media daripada Silo. Hidup secara lalai; apl Silo sendiri tidak memerlukannya."
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Anda boleh menukar mana-mana pilihan ini kemudian dalam Admin."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuatkan tetapan pelayan."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Masukkan alamat penuh seperti http://192.168.1.20:8080, tanpa laluan."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo mencari bila pengenalan, imbas kembali dan kredit bermula dan berakhir. Silo menghantar ID filem dan siri, bukan nama fail, kepada perkhidmatan dalam talian seperti TheIntroDB."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Langkau pengenalan dan kredit"
+    }
+  ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Benarkan"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Jangan benarkan"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Menggunakan perkhidmatan Silo Push Relay"
+    }
+  ],
+  "web.setup.choices.pushRequired": [
+    {
+      "type": 0,
+      "value": "Pilih sama ada untuk membenarkan pemberitahuan telefon dan tablet."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Pemberitahuan tolak"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Muatkan tetapan terkini"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat menyimpan pilihan anda."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Beberapa pilihan"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -165918,10 +166739,40 @@
       "value": "Pustaka anda"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Tajuk dan karya seni"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Pembekal mana yang dirujuk oleh Silo, dalam susunan apa, dan sama ada fail yang disimpan bersebelahan media anda dibaca."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Pustaka baharu"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memantau perubahan"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Pratonton dan pengesanan langkau"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Lakaran kenit bab, pratonton kedudukan dan pengesanan bahagian untuk dilangkau. Semua ini dijalankan pada pemproses di latar belakang."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -165978,6 +166829,234 @@
       "value": "Tambah media anda"
     }
   ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Memantau perubahan"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat menambah pustaka ini."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Tambah folder"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Menambah…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Semak lagi"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Jika fail anda berada terus dalam folder ini, gunakan folder ini seadanya. Jika anda menjangkakan ada folder di sini, semak laluan MEDIA_ROOT dalam fail .env anda."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "Tiada folder dalam "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo tidak boleh membaca folder ini. Pastikan akaun yang menjalankan Silo (PUID dan PGID) mempunyai akses."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Pustaka boleh mempunyai sebanyak mana folder yang anda mahu, pada mana-mana pemacu."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Tajuk dan penerangan dalam"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "Pengimbasan bermula sebaik sahaja anda menambah pustaka. Jika pilihan ini ditukar kemudian, semuanya perlu diambil semula."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Tambah media kemudian"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuatkan pustaka anda."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Cipta pustaka untuk setiap jenis media. Silo hanya membaca fail anda dan tidak pernah mengubah, memindahkan atau memadamnya."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat membaca folder pada pelayan ini."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "Pustaka yang anda tambah sekarang mungkin tiada poster atau penerangan pada mulanya kerana pemalam yang mencarinya belum dipasang. Silo memuat turun pemalam tersebut kali pertama ia dimulakan, dan ini memerlukan sambungan internet."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Jika Silo berjalan dalam Docker, tetapkan MEDIA_ROOT dalam fail .env anda kepada folder pada pelayan anda yang menyimpan media anda, kemudian cipta semula bekas. Jika media anda dilekapkan di tempat lain, pilih folder itu."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Tiada folder media ditemui"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Bahasa lain"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Bahasa sandaran apabila tajuk tiada, dan bahasa tambahan untuk disimpan semasa imbasan pertama."
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Folder ini bertindih dengan "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". Pilih salah satu daripadanya."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Mulakan semula Silo"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Poster dan karya seni disimpan pada pelayan ini. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Gunakan S3 sebagai ganti"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "Pustaka boleh ditambah selepas Silo dimulakan semula, supaya karya seninya disimpan di tempat yang betul."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Mulakan semula Silo untuk menggunakan storan baharu anda"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Poster dan karya seni disimpan dalam storan S3 anda."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Tidak dapat menyemak lokasi karya seni akan disimpan, jadi pustaka belum boleh ditambah."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Tambah media anda"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Pilih jenis pustaka."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "Tetapkan PUID dan PGID dalam fail .env anda kepada akaun yang boleh membaca media anda, kemudian cipta semula bekas."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo tidak boleh membaca "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "Gunakan "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Kebanyakan fail dimainkan seperti sedia ada. Apabila peranti tidak dapat memainkan sesuatu fail, Silo menukarnya semasa anda menonton. Kad grafik menjadikan proses itu jauh lebih pantas."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -166014,6 +167093,12 @@
       "value": "Mengesan perkakasan…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Pengguna boleh menyimpan filem dan siri untuk ditonton di luar talian. Silo membuat salinan yang lebih kecil atau lebih serasi apabila peranti memerlukannya."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -166040,6 +167125,252 @@
       "value": "Lagi dalam Pentadbir › Tetapan › Main balik."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Bukan semua peranti boleh memainkan fail 4K. Menukar fail ini semasa anda menonton ialah kerja paling berat yang dilakukan oleh Silo."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Benarkan"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Jangan benarkan"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Jika anda tidak membenarkannya, fail 4K hanya dimainkan pada peranti yang menyokongnya, melainkan anda juga mempunyai versi berkualiti lebih rendah."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Pilih sama ada Silo boleh menukar video 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Benarkan Silo menukar video 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Kad grafik anda menjadikan perkara ini praktikal, jadi anda disyorkan untuk membenarkannya."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Tanpa kad grafik, kebanyakan pelayan tidak dapat menampung beban ini, jadi main balik mungkin terhenti seketika."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo belum dapat menggunakan kad grafik "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " anda"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Menyemak kad grafik…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Tetapan main balik atau nod transkod anda menentukan cara Silo menukar video. Anda boleh mengubahnya dalam Admin selepas persediaan."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Penukaran video sudah ditetapkan"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Sembunyikan ralat"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Tunjukkan ralat"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo dapat mengesan kad ini, tetapi ujian penukaran gagal. Sehingga masalah itu dibetulkan, Silo menukar video menggunakan pemproses."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Kad grafik "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " anda tidak lulus ujian"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Kad grafik anda tidak lulus ujian"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Baca panduan penuh"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Kad grafik ada dalam pelayan ini, tetapi pemacunya tidak berjalan. Sediakan pemacu "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " pada pelayan, kemudian mulakan semula Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Kad grafik ada dalam pelayan ini, tetapi akaun yang menjalankan Silo tidak dibenarkan menggunakannya."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo menukar video menggunakan pemproses. Cara ini berfungsi, walaupun 4K mungkin tersekat-sekat. Jika pelayan ini mempunyai kad grafik, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "berikan Silo akses kepadanya"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Tiada kad grafik ditemui"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Kad grafik ada dalam pelayan ini, tetapi bekas Silo tidak mempunyai akses kepadanya."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo telah menjalankan ujian penukaran dan akan menggunakan kad ini semasa menukar video."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Kad grafik "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " anda sudah sedia"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Kad grafik anda sudah sedia"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Dalam docker-compose.yml, alih keluar # di hadapan baris ini. Jika baris ini tiada, tambah baris ini di bawah perkhidmatan Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Dalam folder yang sama, jalankan:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Pasang "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " pada pelayan."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo dimulakan semula dan halaman ini dikemas kini dengan sendirinya."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo tidak dapat menyemak kad grafik"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -166062,6 +167393,12 @@
     {
       "type": 0,
       "value": "Belum ada pemeta tona perkakasan yang disahkan ditemui; mendayakannya di sini tidak membawa mudarat."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Sediakan main balik"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -166156,6 +167493,48 @@
       "value": "Transkod video"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Akaun"
+    }
+  ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Sandaran"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Pilihan"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Kemajuan persediaan"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Media"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Main balik"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -166214,6 +167593,346 @@
     {
       "type": 0,
       "value": "Sari kata"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Tambah pustaka"
+    }
+  ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Di luar rumah"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Di rumah"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Alamat disalin"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Salin alamat"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Pasang apl Silo, masukkan alamat ini dan log masuk dengan akaun yang baru anda cipta."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Pasang apl Silo, masukkan salah satu alamat ini dan log masuk dengan akaun yang baru anda cipta."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Anda berada pada pelayan itu sendiri, jadi alamat pelayar ini tidak akan berfungsi pada peranti lain. Dalam apl, gunakan alamat IP pelayan pada rangkaian anda dengan port "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Tonton di telefon, tablet atau TV anda"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Pergi ke Laman Utama"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Tajuk sedang masuk sementara Silo mengambil poster. Anda boleh mula menonton sekarang."
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "Media anda sudah ditambah. Masa untuk menonton sesuatu."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Yang tinggal hanyalah sesuatu untuk ditonton. Tambah pustaka apabila media anda sudah sedia."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo belum menemui sebarang tajuk. Semak pustaka anda di bawah."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo sedang mengimbas media anda. Anda boleh mula menonton sebaik sahaja tajuk muncul."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Pustaka anda"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Mencari tajuk anda…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Sediakan Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Benarkan Sonarr, Radarr dan apl lain memberitahu Silo apabila fail baharu tiba"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Sahkan kunci sandaran anda"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Benarkan muat turun"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Simpan filem dan siri untuk ditonton di luar talian"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Gunakan kad grafik anda"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo tidak menemui kad grafik, jadi video ditukar menggunakan pemproses"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Sehingga kad ini disediakan, Silo menukar video menggunakan pemproses"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Bawa sejarah tontonan anda"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Daripada Plex, Jellyfin atau Emby"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Jemput orang lain"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Berikan setiap orang akaun mereka sendiri"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Sediakan pemberitahuan"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "E-mel, Discord, webhook dan pemberitahuan pelayar"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Tonton di luar rumah"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Tetapkan alamat yang digunakan oleh orang di luar rangkaian anda"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Cari sari kata yang tiada"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "Sambungkan OpenSubtitles, SubDL atau SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Apabila anda sudah sedia"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Diimbas"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Belum diimbas"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Imbas sekarang"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Mengimbas, "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "Menunggu untuk diimbas"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Mengimbas…"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Mula menonton"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo menguji bucket, menyimpan tetapan ini dan dimulakan semula dengan sendirinya, kemudian persediaan diteruskan. Pilih S3 sekarang jika anda mahukannya; berpindah kemudian bermakna fail perlu disalin."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Pastikan akses awam dimatikan. Secara lalai, Silo menyimpan fail peribadi di sini dan memberikan pautan yang akan tamat tempoh."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Telefon, TV dan pelayar memuat turun poster terus dari alamat ini. Jangan gunakan alamat yang hanya boleh dicapai oleh pelayan ini."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Tidak wajib. Silo mencipta satu folder untuk karya seni dan satu untuk fail peribadi di dalamnya, atau di bahagian atas bucket jika dibiarkan kosong."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Masukkan kunci akses dan kunci rahsia."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Lagi pilihan"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bucket untuk fail peribadi"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Untuk gambar profil dan laporan masalah; diperlukan jika sesiapa sahaja boleh membaca bucket utama. Biarkan kosong untuk menyimpannya dalam folder tersendiri dalam bucket yang sama."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Ujian bucket fail peribadi gagal: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Uji dan guna S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Simpan karya seni dalam S3"
     }
   ],
   "web.setup.server.footnote": [
@@ -166810,6 +168529,168 @@
     {
       "type": 0,
       "value": "Biarkan kosong untuk mengekalkan nama pengguna yang disimpan."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Menyemak sama ada Silo boleh memantau folder ini…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo mengemas kini pustaka ini dalam masa beberapa saat apabila fail ditambah, dinamakan semula atau dialih keluar."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo tidak dapat memantau "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Imbasan malam masih akan menemui fail baharu. Untuk mengesannya lebih awal, sediakan Autoscan selepas persediaan supaya Sonarr, Radarr dan apl lain memberitahu Silo apabila fail tiba."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Pelayan ini telah mencapai had folder yang dipantau, jadi Silo tidak dapat memantau "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " berada pada pemacu rangkaian ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ") yang tidak memberitahu Silo tentang perubahan, jadi Silo tidak dapat memantaunya."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Seminit telah berlalu dan Silo tidak melihat sebarang perubahan dalam "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Hanya imbasan malam, Autoscan atau “Imbas sekarang” akan menemui fail baharu."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Pelayan ini membenarkan Silo memantau folder ini. Uji untuk memastikan perubahan sampai."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Pemantauan perubahan"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Uji pemantauan"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Uji lagi"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Sebarang perubahan terus dalam folder itu dikira. Silo akan menunggu seminit dan mengemas kini di sini sebaik sahaja melihatnya."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo tidak dapat menjalankan ujian."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Buat folder baharu dalam "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " berada pada pemacu terkumpul atau dikongsi ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Perubahan yang dibuat di luar lekapan ini mungkin tidak sampai ke Silo, jadi uji untuk memastikannya."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo melihat perubahan dalam "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", jadi pemantauan berfungsi. Jika anda membuat folder ujian, anda boleh memadamnya sekarang."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
@@ -170159,6 +172040,256 @@
       "value": "Seterusnya"
     }
   ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "Pilih genre untuk dijadikan saluran. Saluran sedia ada tidak ditandakan pada mulanya."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "Anda boleh mencipta sehingga "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": " saluran pada satu masa."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "Saluran ini telah berubah di tempat lain. Suntingan anda masih ada di sini. Memuat semula akan membuang suntingan itu."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "Saluran ini telah berubah di tempat lain. Semak versi yang dikemas kini sebelum memadamnya."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "Tindakan ini mengalih keluar saluran daripada panduan dan kegemaran anda. Filem, siri dan koleksi anda kekal seperti sedia ada."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Padam "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "Sunting saluran"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "Tiada saluran dalam panduan anda"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "Semak Urus saluran untuk melihat saluran pelayan dan koleksi yang tersembunyi."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "Tiada saluran peribadi yang bersiaran"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "Cipta saluran atau semak jadual dalam Urus saluran."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "Benarkan saluran peribadi"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "Profil yang mempunyai akses kepada semua saluran boleh mencipta saluran persendirian daripada filem dan siri yang boleh ditontonnya. Profil kanak-kanak tidak boleh menciptanya. Mematikan pilihan ini menjadikan saluran peribadi tidak tersedia tanpa memadamnya."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "Masa mula ialah anggaran sehingga saluran mula bersiaran."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat membina jadual. Sunting saluran ini untuk mencuba lagi."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Tunjukkan semula dalam Urus saluran."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "Sembunyikan saluran"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuatkan saluran anda."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "Buat saluran"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "Urus saluran"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "Perubahan pada panduan anda digunakan pada profil ini di semua peranti."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "Saluran saya"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "Tunjukkan lebih banyak hasil"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "Tiada tajuk yang boleh dimainkan. Sunting saluran ini untuk memilih kandungan yang akan dimainkan."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "Saluran baharu"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "Anda belum menyembunyikan sebarang saluran."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "Tiada saluran pelayan untuk ditunjukkan."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuatkan pilihan. Sila cuba lagi."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "Membina jadual…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat mengemas kini saluran anda."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "Saluran disimpan. Semak jadualnya dalam Urus saluran."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "Hanya profil ini boleh melihat saluran ini. Saluran terus bermain semasa anda tiada."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "Cari saluran pelayan"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "Saluran pelayan"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "Sesetengah apl mungkin memaparkan panduan kosong. Hidupkan semula saluran pelayan di sini untuk melihatnya semula."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "Mematikan pilihan ini menyembunyikan semua saluran pelayan, termasuk kegemaran dan tambahan baharu. Pilihan individu anda disimpan."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "Tunjukkan saluran pelayan"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "Jika saluran masih tiada, semak koleksi tersembunyi anda."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Sumber tidak tersedia"
+    }
+  ],
   "web.tv.picker.all": [
     {
       "type": 0,
@@ -170315,6 +172446,12 @@
     {
       "type": 0,
       "value": "Saluran akan diteruskan dengan rancangan seterusnya."
+    }
+  ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Rancangan ini hanya tersedia dalam 4K dan perlu ditranskod untuk peranti ini, tetapi transkod 4K dimatikan di pelayan ini."
     }
   ],
   "web.tv.player.startFailed.retrying": [
@@ -173677,6 +175814,1075 @@
     {
       "type": 0,
       "value": "hos"
+    }
+  ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "Paling kerap di skrin anda"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Muncul dalam "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " judul yang anda tonton"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Hari tontonan"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Tidak dapat mencipta imej ringkasan."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Mengandungi tahun dan kiraan ringkasan sahaja, tanpa nama profil, tajuk atau tarikh tontonan."
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hari berturut-turut"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.coverage": [
+    {
+      "type": 0,
+      "value": "Jumlah hanya mengira penstriman filem dan episod yang kelihatan dan direkodkan, tidak termasuk import dan tontonan luar talian."
+    }
+  ],
+  "web.wrapped.days": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hari tontonan"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.decade": [
+    {
+      "type": 0,
+      "value": "Dekad "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.wrapped.empty": [
+    {
+      "type": 0,
+      "value": "Tiada tontonan direkodkan untuk tahun ini."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "Episod berbeza terbanyak daripada satu siri dalam sehari"
+    }
+  ],
+  "web.wrapped.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episod"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.error": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuatkan Wrapped."
+    }
+  ],
+  "web.wrapped.estimated": [
+    {
+      "type": 0,
+      "value": "Sebahagian masa tontonan lama dianggarkan."
+    }
+  ],
+  "web.wrapped.finale": [
+    {
+      "type": 0,
+      "value": "Imbasan tahun ini"
+    }
+  ],
+  "web.wrapped.first": [
+    {
+      "type": 0,
+      "value": "Strim pertama yang direkodkan di Silo"
+    }
+  ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "Judul pertama bagi tahun tersebut"
+    }
+  ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Tabiat anda tahun ini"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Ditonton pada hari tayangan"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anda menonton "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episod "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " pada hari tayangannya."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Satu episod setiap siri"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tahun ini, anda menonton satu episod sahaja bagi "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " daripada "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " siri."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Satu musim penuh"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anda menamatkan Musim "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episod) dalam "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Hari tontonan terbanyak"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " ialah hari tontonan terbanyak anda, dengan "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " sepanjang tahun."
+    }
+  ],
+  "web.wrapped.imported": [
+    {
+      "type": 0,
+      "value": "Sejarah pertama yang direkodkan diimport daripada "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Imbas kembali cerita yang mengisi tahun anda dan lihat apa yang didedahkan tentang diri anda."
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Mungkin nanti"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " anda sudah tiba"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Tonton Wrapped saya"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "Judul terakhir bagi tahun tersebut"
+    }
+  ],
+  "web.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Filem dan episod unik yang distrim"
+    }
+  ],
+  "web.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Setiap item dikira sekali apabila selesai atau distrim sekurang-kurangnya 30 saat tahun ini."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 0,
+      "value": "Jumlah "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " pada bulan "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " dihabiskan untuk judul ini"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "Paling banyak ditonton setiap bulan"
+    }
+  ],
+  "web.wrapped.movies": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filem"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.next": [
+    {
+      "type": 0,
+      "value": "Babak seterusnya"
+    }
+  ],
+  "web.wrapped.origins": [
+    {
+      "type": 0,
+      "value": "Titik permulaan"
+    }
+  ],
+  "web.wrapped.peakDay": [
+    {
+      "type": 0,
+      "value": "Hari paling sibuk ialah "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ", dengan "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " ditonton."
+    }
+  ],
+  "web.wrapped.peakMonth": [
+    {
+      "type": 0,
+      "value": "Bulan paling sibuk ialah "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ", dengan "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " ditonton."
+    }
+  ],
+  "web.wrapped.previous": [
+    {
+      "type": 0,
+      "value": "Babak sebelumnya"
+    }
+  ],
+  "web.wrapped.replay": [
+    {
+      "type": 0,
+      "value": "Main semula"
+    }
+  ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "Filem paling banyak ditonton semula"
+    }
+  ],
+  "web.wrapped.rhythm": [
+    {
+      "type": 0,
+      "value": "Tahun anda, bulan demi bulan"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Simpan PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Kongsi imej"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Tidak dapat berkongsi imej ringkasan. Gunakan Simpan PNG untuk memuat turunnya."
+    }
+  ],
+  "web.wrapped.step": [
+    {
+      "type": 0,
+      "value": "Babak "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " daripada "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "Rentetan tontonan terpanjang"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Paling banyak ditonton dalam tempoh itu: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Satu Episod Lagi Sahaja"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anda menonton "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episod "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " dalam satu hari."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Tiada siapa yang percaya apabila anda berkata anda hanya menonton satu episod."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Gaya tontonan saya: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Merangkumi tahun, kiraan ringkasan, carta bulanan dan gaya tontonan anda sahaja. Tidak termasuk nama profil, judul dan tarikh tontonan."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Filem Dahulu"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anda menonton "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filem tahun ini."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Apabila sesebuah siri meminta beberapa musim, anda dengan sopan memilih filem pula."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Serba Sedikit Semuanya"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anda menonton "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filem dan episod berbeza, dan tiada corak yang menang."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Tiada siapa yang melihat sejarah anda dapat meneka apa yang anda mainkan seterusnya."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Gaya tontonan anda"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Satu Siri Sepanjang Tahun"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Anda menghabiskan "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " menonton "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " tahun ini."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Anda mungkin menyenandungkan lagu temanya tanpa disedari."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Tayangan Baharu Boleh Tunggu"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Anda lebih banyak menonton judul dari "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": " berbanding dekad lain."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Anda biarkan orang lain mencuba tayangan baharu, manakala anda terus ke karya klasik."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Yang Pertama Menekan Main"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anda menonton "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episod pada hari tayangannya."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Tiada siapa yang berpeluang membocorkan jalan cerita episod baharu kepada anda."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Kegemaran Diulang Tayang"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anda menonton "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " dari awal hingga akhir sebanyak "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kali."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Anda ada seluruh pustaka filem yang belum pernah ditonton, tetapi anda tetap memilih yang ini."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Tepat Mengikut Jadual"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Rentetan tontonan terpanjang anda ialah "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hari berturut-turut."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Anda menekan main setiap hari dengan lebih tepat daripada ketibaan kebanyakan kereta api."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Mencuba Semua Siri"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tahun ini, anda menonton satu episod bagi "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " daripada "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " siri."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Anda memberi peluang kepada banyak siri sebelum memutuskan siri mana yang layak ditonton lagi."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Satu Musim Penuh Sekali Gus"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anda menamatkan satu musim penuh "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episod) dalam "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Apabila satu musim penuh sudah tersedia, anda tidak nampak sebab untuk memanjangkannya berbulan-bulan."
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "Cita rasa anda mengikut masa tontonan"
+    }
+  ],
+  "web.wrapped.time": [
+    {
+      "type": 0,
+      "value": "Masa anda menonton"
+    }
+  ],
+  "web.wrapped.title": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Filem teratas mengikut masa tontonan"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Siri teratas mengikut masa tontonan"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "Jam mula anda yang paling kerap ialah "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tontonan berasingan"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.year": [
+    {
+      "type": 0,
+      "value": "Tahun Wrapped"
     }
   ]
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link, Navigate, Outlet, useLocation } from "react-router";
 import { ChevronLeft } from "lucide-react";
 
@@ -7,12 +7,12 @@ import PageBack from "@/components/PageBack";
 import { CurrentProfileLink } from "@/components/settings/CurrentProfileLink";
 import { SettingsIndexList } from "@/components/settings/SettingsIndexList";
 import { SettingsSearchInput } from "@/components/settings/SettingsSearchInput";
-import {
-  countSettingsSearchItems,
-  filterSettingsSearchGroups,
-} from "@/components/settings/settingsSearch";
+import { SettingsSearchResults } from "@/components/settings/SettingsSearchResults";
+import { useOpenBestSetting } from "@/hooks/useOpenBestSetting";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { useRevealSetting } from "@/hooks/useRevealSetting";
+import { useSettingsSearch } from "@/hooks/useSettingsSearch";
 import { useT } from "@/i18n";
 import { useUserSettingsGroups } from "@/hooks/useUserSettingsGroups";
 import { resolveSettingsDocumentTitle } from "@/lib/documentTitle";
@@ -40,6 +40,7 @@ export default function SettingsLayout() {
   const isDesktop = useMediaQuery(DESKTOP_MEDIA_QUERY);
   const activeSegment = location.pathname.split("/")[2] || null;
 
+  useRevealSetting();
   useDocumentTitle(resolveSettingsDocumentTitle(location.pathname));
 
   if (!activeSegment) {
@@ -73,10 +74,8 @@ export default function SettingsLayout() {
 function SettingsIndex({ groups }: { groups: readonly UserSettingsNavGroup[] }) {
   const t = useT();
   const [search, setSearch] = useState("");
-  const filteredGroups = useMemo(
-    () => filterSettingsSearchGroups(groups, search),
-    [groups, search],
-  );
+  const results = useSettingsSearch(groups, search);
+  const openBest = useOpenBestSetting(results);
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6">
@@ -91,23 +90,28 @@ function SettingsIndex({ groups }: { groups: readonly UserSettingsNavGroup[] }) 
       <SettingsSearchInput
         value={search}
         onChange={setSearch}
-        resultCount={countSettingsSearchItems(filteredGroups)}
+        onSubmit={openBest}
+        resultCount={results?.length ?? 0}
         showShortcutHint
       />
-      <SettingsIndexList
-        groups={filteredGroups.map((group) => ({
-          label: group.label,
-          items: group.items.map((item) => ({
-            id: item.path,
-            label: item.label,
-            description: item.description,
-            icon: item.icon,
-            href: userSettingsHref(item.path),
-          })),
-        }))}
-        ariaLabel={t("web.settings.index.ariaLabel")}
-        idPrefix="settings-index"
-      />
+      {results ? (
+        <SettingsSearchResults results={results} />
+      ) : (
+        <SettingsIndexList
+          groups={groups.map((group) => ({
+            label: group.label,
+            items: group.items.map((item) => ({
+              id: item.path,
+              label: item.label,
+              description: item.description,
+              icon: item.icon,
+              href: item.href,
+            })),
+          }))}
+          ariaLabel={t("web.settings.index.ariaLabel")}
+          idPrefix="settings-index"
+        />
+      )}
     </div>
   );
 }

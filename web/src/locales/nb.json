@@ -2919,6 +2919,18 @@
       "value": "Lysstyrken lagres bare på denne enheten. Andre enheter bruker profilens innstillinger."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Velg et foretrukket undertekstspråk. Uten et språk kan bare tvungne undertekster vises."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Velg et undertekstspråk"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3463,6 +3475,24 @@
     {
       "type": 0,
       "value": "Lysstyrke for undertekster"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Brukes når en tittel ikke har undertekster på det foretrukne språket ditt."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Reservespråk for undertekster"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Ingen"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -27255,7 +27285,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Når noen starter en episode, setter en episode eller film på pause eller åpner Catch me up, sender Silo underteksttekst fra tittelen og de tidligere episodene som oppsummeres, sammen med beskrivelsene av disse episodene, til leverandøren av tekst-AI som er angitt i AI-tjenester (nå "
+      "value": "Tillater AI-oppsummeringer og svar for dette biblioteket. Når seerne ser på noe eller bruker Understory, sender Silo underteksttekst, episodebeskrivelser og spørsmålene deres til "
     },
     {
       "type": 1,
@@ -27263,39 +27293,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo skriver oppsummeringer, oversetter dem til appspråket til seeren og lagrer dem på denne serveren. Når en seer stiller et spørsmål i Ask, sender Silo spørsmålet og underteksttekst frem til der seeren er i tittelen og de tidligere episodene, til den samme leverandøren. Silo lagrer ikke spørsmålet eller svaret. Just said fungerer uten dette."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Når noen starter en episode, setter en episode eller film på pause eller åpner Catch me up, sender Silo underteksttekst fra tittelen og de tidligere episodene som oppsummeres, sammen med beskrivelsene av disse episodene, til leverandøren av tekst-AI som er angitt i AI-tjenester. Silo skriver oppsummeringer, oversetter dem til appspråket til seeren og lagrer dem på denne serveren. Når en seer stiller et spørsmål i Ask, sender Silo spørsmålet og underteksttekst frem til der seeren er i tittelen og de tidligere episodene, til den samme leverandøren. Silo lagrer ikke spørsmålet eller svaret. Just said fungerer uten dette."
+      "value": "Tillater AI-oppsummeringer og svar for dette biblioteket. Når seerne ser på noe eller bruker Understory, sender Silo underteksttekst, episodebeskrivelser og spørsmålene deres til leverandøren av tekst-AI som er angitt i AI-tjenester."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Behandle dialog"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Når noen starter en episode, setter en episode eller film på pause eller åpner Oppsummer for meg, sender Silo underteksttekst fra den tittelen og fra de tidligere episodene som oppsummeres, samt beskrivelsene av disse episodene, til tekstleverandøren som er angitt i AI-tjenester (nå "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo skriver oppsummeringer, oversetter dem til seerens appspråk og lagrer dem på denne serveren. Nettopp sagt fungerer uten dette."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Når noen starter en episode, setter en episode eller film på pause eller åpner Oppsummer for meg, sender Silo underteksttekst fra den tittelen og fra de tidligere episodene som oppsummeres, samt beskrivelsene av disse episodene, til tekstleverandøren som er angitt i AI-tjenester. Silo skriver oppsummeringer, oversetter dem til seerens appspråk og lagrer dem på denne serveren. Nettopp sagt fungerer uten dette."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -30694,6 +30704,24 @@
     {
       "type": 0,
       "value": "Vis alle"
+    }
+  ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Fullfør oppsettet"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Silo slår ikke opp overhoppingstider for intro og rulletekster på nettet før oppsettet er fullført."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "Oppsettet er ikke fullført"
     }
   ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
@@ -48662,7 +48690,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Søk i og åpne administrasjonsseksjoner."
+      "value": "Skriv inn et navn eller et spørsmål for å åpne en innstilling eller side."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48700,25 +48728,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Ingen administrasjonsseksjoner samsvarer"
+      "value": "Ingen samsvarende innstillinger eller sider"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Dine innstillinger"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Administrasjonsseksjoner"
+      "value": "Innstillinger og adminsider"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Søk i administrasjonsseksjoner"
+      "value": "Søk i innstillinger og adminsider"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Søk i administrasjonsseksjoner …"
+      "value": "Søk i innstillinger eller skriv et spørsmål …"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48756,7 +48790,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Søk i administrasjonsseksjoner"
+      "value": "Søk i innstillinger og adminsider"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -50084,13 +50118,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion Ask"
+      "value": "Understory Spør"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companion-oppsummeringer"
+      "value": "Understory-oppsummeringer"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -53953,6 +53987,286 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.audience": [
+    {
+      "type": 0,
+      "value": "Profiler med flest avspillinger, med visningstid"
+    }
+  ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "Travleste ukedag og time etter visningstid"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " sett i økter som startet i dette tidsrommet."
+    }
+  ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Episodeavspillinger"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Filmavspillinger"
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodeavspilling"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episodeavspillinger"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Se tilbake på årets seeraktivitet for alle profiler på denne serveren."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " er her"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Se Server Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Avspillinger av filmer og episoder"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Inkluderer gjentatte avspillinger, der gjenopptakelser telles som én avspilling."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmavspilling"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmavspillinger"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "Maks samtidige strømmer"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC-dag med servermålinger. Målingene kan overse korte topper."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC-dager med servermålinger. Målingene kan overse korte topper."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " samtidig strøm"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " samtidige strømmer"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.people": [
+    {
+      "type": 0,
+      "value": "Vis alle profiler i Insights"
+    }
+  ],
+  "web.admin.insights.wrapped.profiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aktiv profil"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aktive profiler"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.serverCoverage": [
+    {
+      "type": 0,
+      "value": "Servertotalene teller alle registrerte økter, også elementer som ikke lenger er i den personlige loggen."
+    }
+  ],
+  "web.admin.insights.wrapped.serverRhythm": [
+    {
+      "type": 0,
+      "value": "Visningstid per måned"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTime": [
+    {
+      "type": 0,
+      "value": "Visningstid for alle profiler"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Mest sette filmer i katalogen etter visningstid"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Mest sette serier i katalogen etter visningstid"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -70216,6 +70530,44 @@
       "value": "Brukes av Tekstmodell. Støtter bare chat, ikke tale eller embeddinger."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Brukes til oppsummeringer og svar. Bruker tekstmodellen som standard."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Tekstmodell ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Test modellen"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Tester modellen …"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Understory-modell"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -70304,6 +70656,12 @@
       "value": "Gjør et eksisterende underteksttspor om til et annet språk, på forespørsel."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -70332,6 +70690,12 @@
     {
       "type": 0,
       "value": "Av"
+    }
+  ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Viser oppsummeringer av handlingen, de siste replikkene og svar på spørsmål. Bruker AI bare i biblioteker der Understory også er slått på."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -78836,6 +79200,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Fant et "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-grafikkort, men Silo kan ikke bruke det."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -84528,6 +84906,18 @@
     {
       "type": 0,
       "value": "Noen andre har endret dette. Sjekk innstillingene og prøv igjen."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Importer eksisterende innstillinger"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Kopierer Silos aktiverte servere for dette programtillegget, inkludert API-nøklene deres, og kompatible rutingsregler som er i bruk, uten å endre originalene."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -91937,13 +92327,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Søk i adminseksjoner"
+      "value": "Søk i innstillinger og adminsider"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Søk i adminseksjoner ("
+      "value": "Søk i innstillinger og adminsider ("
     },
     {
       "type": 1,
@@ -93804,6 +94194,12 @@
       "value": "Rydd opp i bilder for fjernede medier"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Rydd opp i skannekjøringer"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -93831,7 +94227,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Fjerner utløpte aktivitets- og policylogger, oppgavehistorikk, Autoscan-hendelser, påloggingsøkter, påloggingsforespørsler fra enheter, OAuth-påloggingsflyter, hendelser for søkeindeksen og varsler, og forbereder kommende loggpartisjoner"
+      "value": "Fjerner utløpte aktivitets- og policylogger, oppgavehistorikk, Autoscan-hendelser, skannekjøringer, påloggingsøkter, påloggingsforespørsler fra enheter, OAuth-påloggingsflyter, hendelser for søkeindeksen og varsler, og forbereder kommende loggpartisjoner"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -93975,7 +94371,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Kontrollerer godkjente og aktive medieforespørsler mot Radarr, Sonarr og Silo-katalogen"
+      "value": "Kontrollerer godkjente og aktive medieforespørsler mot programtillegg for forespørsler og Silo-katalogen"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -94047,7 +94443,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Oppdaterer nedlastingsfremdriften for medieforespørsler som Radarr, Sonarr eller et annet programtillegg for forespørsler laster ned"
+      "value": "Oppdaterer nedlastingsfremdriften for medieforespørsler som et programtillegg for forespørsler laster ned"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -97585,7 +97981,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Det som går nå, spilles ferdig etter en endring."
+      "value": "Det som går nå, spilles ferdig med mindre du erstatter det når du lagrer."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -98068,6 +98464,94 @@
       "value": "Ny kanal"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "La det spilles ferdig"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Ingen ser på denne kanalen akkurat nå."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "«"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» går til "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". La det spilles ferdig før den nye tidsplanen starter, eller erstatt det nå."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Erstatt det nå"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Vil du erstatte programmet som går nå?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Hvis du erstatter det nå, stoppes avspillingen for "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nåværende seer. Seeren kan åpne kanalen igjen."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Hvis du erstatter det nå, stoppes avspillingen for alle "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nåværende seere. De kan åpne kanalen igjen."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -98194,6 +98678,12 @@
       "value": "Velg kilder, filtrer med regler, og velg en avspillingsrekkefølge. Forhåndsvisningen oppdateres fortløpende."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Bibliotekene denne kanalen spiller fra, er slettet. Velg hvilke biblioteker den skal spille fra nå."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -98204,6 +98694,12 @@
     {
       "type": 0,
       "value": "Regler"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Et bibliotek denne kanalen spilte fra, er slettet. Den fortsetter å spille fra de andre."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -98896,6 +99392,12 @@
       "value": "Angi en gyldig minimumsvarighet for programguiden."
     }
   ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Kan ikke lagre ennå: velg et bibliotek."
+    }
+  ],
   "web.admin.tv.builder.save.needsName": [
     {
       "type": 0,
@@ -99224,6 +99726,48 @@
     {
       "type": 0,
       "value": "Varierer etter seer eller inneholder enkeltepisoder"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Alle versjoner"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Planlegger alle filmer og episoder som samsvarer, også de som bare finnes i 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Har 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Planlegger bare filmer og episoder som har en 4K-versjon. Seere kan fortsatt få en versjon med lavere oppløsning når det finnes en."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Ikke bare 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Utelater filmer og episoder som bare finnes i 4K. Seere kan fortsatt se i 4K når det finnes en 4K-versjon."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Tilgjengelige versjoner"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -103373,6 +103917,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Buffer ved start"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Tid til oppstart"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -110194,6 +110750,12 @@
     {
       "type": 0,
       "value": "Stoppes først"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Programmet som går nå, ble ikke erstattet. Det spilles ferdig."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -158192,7 +158754,7 @@
   "web.player.companion.ask.off": [
     {
       "type": 0,
-      "value": "Ask er ikke tilgjengelig akkurat nå. En administrator kan kontrollere AI- og bibliotekinnstillingene."
+      "value": "«Spør» er ikke tilgjengelig akkurat nå. En administrator kan sjekke AI- og bibliotekinnstillingene."
     }
   ],
   "web.player.companion.ask.pinAria": [
@@ -159431,7 +159993,7 @@
   "web.player.companion.tabs.ask": [
     {
       "type": 0,
-      "value": "Ask"
+      "value": "Spør"
     }
   ],
   "web.player.companion.tabs.justSaid": [
@@ -160362,6 +160924,30 @@
     {
       "type": 0,
       "value": "Transkoding"
+    }
+  ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Diskbuffer"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " fremover"
     }
   ],
   "web.player.info.droppedFrames": [
@@ -163460,6 +164046,46 @@
     {
       "type": 0,
       "value": ": "
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " utilgjengelig bibliotek"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " utilgjengelige biblioteker"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Slettet eller skjult"
     }
   ],
   "web.profiles.noLibraries": [
@@ -168516,6 +169142,18 @@
       "value": "Bla gjennom titler som kan forespørres, og opprett, følg og avbryt medieforespørsler."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "Se profilens personlige TV-kanaler, planleggingsregler og tilgjengelige kanalalternativer."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "Forhåndsvis, opprett, rediger og slett profilens personlige TV-kanaler. Krever tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -171835,7 +172473,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Prøv navnet på en kategori, en funksjon eller en innstilling."
+      "value": "Prøv navnet på en innstilling, eller beskriv hva du vil endre."
     }
   ],
   "web.settings.interface.addLink": [
@@ -172408,6 +173046,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Reserveundertekster: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -175384,6 +176032,24 @@
     {
       "type": 0,
       "value": "Lagres bare i denne nettleseren. Andre nettlesere og apper beholder sitt eget valg."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Behold en videobuffer på disken, slik at spoling innenfor den går raskere og avspillingen fortsetter hvis tilkoblingen blir tregere eller faller ut. Bufferen tømmes når avspillingen avsluttes, og noen filer bufrer mindre eller bruker den ikke. Gjelder fra neste video du starter."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Diskbuffer"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Av"
     }
   ],
   "web.settings.playback.browser.title": [
@@ -180572,6 +181238,244 @@
       "value": "Opprett administratorkontoen"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Legger til en Oversett-knapp på tittelsider når en beskrivelse ikke er på seerens språk."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Fullfør uten å vente"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Koble til OpenAI, Gemini eller en leverandør du kjører selv, for eksempel Ollama, og velg deretter hva Silo skal bruke den til. Dette trinnet er valgfritt; du kan sette det opp eller endre det senere i Admin."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Velg en modell."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Modeller som skal brukes"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Ingen leverandør er tilkoblet. Du kan fullføre oppsettet uten."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "AI-leverandør"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Foreslår titler basert på hva hver person ser på, klargjort i løpet av natten. Leverandøren får navnet, sjangrene, rollelisten og beskrivelsen til hver tittel, ikke hvem som så hva."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Fjern "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Silo starter på nytt i noen sekunder når oppsettet er fullført. En skanning som pågår, fortsetter etterpå."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo starter på nytt for å ta i bruk innstillingene dine. Oppsettet fullføres når den er tilbake."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Tar i bruk innstillingene dine"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "AI-funksjoner"
+    }
+  ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Kjører kl. 04:00 i serverens tidssone, beholder 7 kopier og tar sikkerhetskopi før oppgraderinger."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo sikkerhetskopierer databasen og opplastede bilder, avatarer og undertekster, men ikke mediefilene dine. Endre tidsplanen senere i Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke laste inn serverens innstillinger for sikkerhetskopi."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Bruker bøtten "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Sørg for at serveren din sikkerhetskopieres"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "For lenker i invitasjoner, e-poster og varsler. La feltet stå tomt hvis Silo bare skal brukes hjemme. Dette åpner ikke Silo mot internett; det gjør domenet ditt eller den omvendte proxyen din."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Skriv inn en fullstendig adresse, for eksempel https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Nettadresse utenfor hjemmet"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Bruk "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Fullfør oppsettet"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Apper laget for Jellyfin, som Infuse og Swiftfin, kan logge på og spille av fra Silo. På som standard; Silos egne apper trenger det ikke."
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Du kan endre alle disse senere i Admin."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke laste inn serverens innstillinger."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Skriv inn en fullstendig adresse, for eksempel http://192.168.1.20:8080, uten bane."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo slår opp når introer, sammendrag og rulletekster starter og slutter. Den sender ID-er for filmer og serier, ikke filnavn, til nettjenester som TheIntroDB."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Hopp over intro og rulletekster"
+    }
+  ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Tillat"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Ikke tillat"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Bruker tjenesten Silo Push Relay"
+    }
+  ],
+  "web.setup.choices.pushRequired": [
+    {
+      "type": 0,
+      "value": "Velg om du vil tillate varsler på telefon og nettbrett."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Aktiver push-varsler"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Last inn de nyeste innstillingene"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke lagre valgene dine."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Noen få valg"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -181002,10 +181906,40 @@
       "value": "Bibliotekene dine"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Titler og bilder"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Hvilke leverandører Silo spør, i hvilken rekkefølge, og om filer som er lagret ved siden av mediene dine, skal leses."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Nytt bibliotek"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Kan ikke overvåke endringer"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Forhåndsvisninger og hoppdeteksjon"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Kapittelminiatyrer, spoleforhåndsvisninger og gjenkjenning av deler du kan hoppe over. Dette kjører på prosessoren i bakgrunnen."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -181074,6 +182008,234 @@
       "value": "Legg til mediene dine"
     }
   ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Overvåker endringer"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke legge til dette biblioteket."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Legg til mapper"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Legger til …"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Sjekk igjen"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Hvis filene dine ligger rett i denne mappen, bruk den som den er. Hvis du ventet å finne mapper her, sjekk MEDIA_ROOT-banen i .env-filen din."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "Ingen mapper i "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo kan ikke lese denne mappen. Kontroller at kontoen den kjører som (PUID og PGID), har tilgang."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Et bibliotek kan ha så mange mapper du vil, på hvilken som helst disk."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Titler og beskrivelser på"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "Skanningen starter så snart du legger til et bibliotek. Endrer du dette senere, må alt hentes på nytt."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Legg til medier senere"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke laste inn bibliotekene dine."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Opprett et bibliotek for hver type medier. Silo leser bare filene dine og endrer, flytter eller sletter dem aldri."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke lese mappene på denne serveren."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "Biblioteker du legger til nå, kan mangle plakater og beskrivelser i starten fordi programtilleggene som finner dem, ikke er installert ennå. Silo laster ned disse programtilleggene første gang den starter, og det krever internettilkobling."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Hvis Silo kjører i Docker, sett MEDIA_ROOT i .env-filen din til mappen på serveren som inneholder mediene dine, og opprett deretter containeren på nytt. Hvis mediene dine er montert et annet sted, velg den mappen."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Fant ingen mediemappe"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Andre språk"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Reservespråk når en tittel mangler, og flere språk som skal lagres under den første skanningen."
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Denne overlapper med "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". Velg én av dem."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Start Silo på nytt"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Plakater og bilder lagres på denne serveren. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Bruk S3 i stedet"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "Biblioteker kan legges til etter omstarten, slik at bildene deres havner på riktig sted."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Start Silo på nytt for å bruke den nye lagringen"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Plakater og bilder lagres i S3-lagringen din."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Kunne ikke sjekke hvor bildene skal lagres, så biblioteker kan ikke legges til ennå."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Legg til mediene dine"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Velg en bibliotektype."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "Sett PUID og PGID i .env-filen din til en konto som kan lese mediene dine, og opprett deretter containeren på nytt."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo kan ikke lese "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "Bruk "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "De fleste filer spilles av som de er. Når en enhet ikke kan spille av en fil, konverterer Silo den mens du ser. Et grafikkort gjør dette mye raskere."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -181110,6 +182272,12 @@
       "value": "Oppdager maskinvare …"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Folk kan lagre filmer og serier for å se dem uten nett. Silo lager en mindre eller mer kompatibel kopi når en enhet trenger det."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -181136,6 +182304,244 @@
       "value": "Mer under Admin › Innstillinger › Avspilling."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Ikke alle enheter kan spille av 4K-filer. Å konvertere dem mens du ser, er den tyngste jobben Silo gjør."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Tillat"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Ikke tillat"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Hvis du ikke tillater det, spilles en 4K-fil bare av på enheter som støtter den, med mindre du også har en versjon i lavere kvalitet."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Velg om Silo kan konvertere 4K-video."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Vil du la Silo konvertere 4K-video?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Grafikkortet ditt gjør dette praktisk mulig, så vi anbefaler å tillate det."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Uten et grafikkort klarer de fleste servere ikke å henge med, så avspillingen kan stoppe opp."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo kan ikke bruke "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-grafikkortet ditt ennå"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Ser etter et grafikkort …"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Avspillingsinnstillingene eller transkodingsnodene dine bestemmer hvordan Silo konverterer video. Du kan endre dem i Admin etter oppsettet."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Videokonvertering er allerede konfigurert"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Skjul feil"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Vis feil"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo ser det, men en testkonvertering mislyktes. Til det er løst, konverterer Silo video med prosessoren."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-grafikkortet ditt besto ikke testen"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Grafikkortet ditt besto ikke testen"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Les hele veiledningen"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Det sitter i denne serveren, men driveren kjører ikke. Installer "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-driveren på serveren, og start deretter Silo på nytt."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Det sitter i denne serveren, men kontoen Silo kjører som, har ikke tillatelse til å bruke det."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo konverterer video med prosessoren. Det fungerer, men 4K kan gå tregt. Hvis denne serveren har et grafikkort, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "gi Silo tilgang til det"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Fant ikke noe grafikkort"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Det sitter i denne serveren, men Silo-containeren har ikke tilgang til det."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo har kjørt en testkonvertering og bruker det når video skal konverteres."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-grafikkortet ditt er klart"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Grafikkortet ditt er klart"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Fjern # foran disse linjene i docker-compose.yml. Hvis de ikke finnes, legger du dem til under Silos tjeneste:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Kjør dette i samme mappe:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Installer "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " på serveren."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo starter på nytt, og denne siden oppdateres av seg selv."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo kunne ikke se etter et grafikkort"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -181158,6 +182564,12 @@
     {
       "type": 0,
       "value": "Ingen validert maskinvarebasert tonekartlegger er funnet ennå. Det skader ikke å slå det på her."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Konfigurer avspilling"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -181252,6 +182664,48 @@
       "value": "Videotranskoding"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Konto"
+    }
+  ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Sikkerhetskopier"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Valg"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Fremdrift for oppsettet"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Medier"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Avspilling"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -181310,6 +182764,346 @@
     {
       "type": 0,
       "value": "Undertekster"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Legg til et bibliotek"
+    }
+  ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Utenfor hjemmet"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Hjemme"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Adressen er kopiert"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Kopier adressen"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Installer Silo-appen, skriv inn denne adressen, og logg på med kontoen du nettopp opprettet."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Installer Silo-appen, skriv inn én av disse adressene, og logg på med kontoen du nettopp opprettet."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Du er på selve serveren, så adressen i denne nettleseren fungerer ikke på andre enheter. Bruk serverens IP-adresse på nettverket ditt med port "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": " i appen."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Se på telefon, nettbrett eller TV"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Gå til Hjem"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Titlene dukker opp mens Silo henter plakater. Du kan begynne å se nå."
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "Mediene dine er på plass. Tid for å se noe."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Det eneste som mangler, er noe å se på. Legg til et bibliotek når mediene dine er klare."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo har ikke funnet noen titler ennå. Sjekk bibliotekene dine nedenfor."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo skanner mediene dine. Du kan begynne å se så snart titlene dukker opp."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Bibliotekene dine"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Ser etter titlene dine …"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Sett opp Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "La Sonarr, Radarr og andre apper si fra til Silo når nye filer kommer"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Bekreft sikkerhetskopinøkkelen din"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Tillat nedlastinger"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Lagre filmer og serier for å se dem uten nett"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Bruk grafikkortet ditt"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo fant ikke noe grafikkort, så video konverteres med prosessoren"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Til det er konfigurert, konverterer Silo video med prosessoren"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Ta med visningshistorikken din"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Fra Plex, Jellyfin eller Emby"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Inviter andre"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Gi alle sin egen konto"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Sett opp varsler"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "E-post, Discord, webhooker og nettleservarsler"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Se utenfor hjemmet"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Angi adressen som brukes utenfor nettverket ditt"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Finn manglende undertekster"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "Koble til OpenSubtitles, SubDL eller SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Når du er klar"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Skannet"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Ikke skannet ennå"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Skann nå"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Skanner, "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "Venter på skanning"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Skanner …"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Begynn å se"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo tester bøtten, lagrer disse innstillingene og starter på nytt av seg selv, og så fortsetter oppsettet. Velg S3 nå hvis du vil bruke det; bytter du senere, må filene kopieres."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "La offentlig tilgang være av. Silo lagrer private filer her som standard og deler ut lenker som utløper."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Telefoner, TV-er og nettlesere laster ned plakater direkte fra denne adressen. Ikke bruk en adresse som bare denne serveren kan nå."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Valgfritt. Silo oppretter en mappe for bilder og én for private filer i denne mappen, eller øverst i bøtten hvis feltet står tomt."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Skriv inn tilgangsnøkkelen og den hemmelige nøkkelen."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Flere alternativer"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bøtte for private filer"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "For profilbilder og problemrapporter. Nødvendig hvis hvem som helst kan lese hovedbøtten. La feltet stå tomt for å ha dem i en egen mappe i samme bøtte."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Testen av bøtten for private filer mislyktes: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Test og bruk S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Lagre bilder i S3"
     }
   ],
   "web.setup.server.footnote": [
@@ -181918,6 +183712,168 @@
     {
       "type": 0,
       "value": "La stå tomt for å beholde det lagrede brukernavnet."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Sjekker om Silo kan overvåke disse mappene …"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo oppdaterer dette biblioteket i løpet av sekunder når filer legges til, får nytt navn eller fjernes."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo kan ikke overvåke "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Den nattlige skanningen finner fortsatt nye filer. For å fange dem opp raskere kan du sette opp Autoscan etter oppsettet, slik at Sonarr, Radarr og andre apper sier fra til Silo når filer kommer."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Denne serveren har nådd grensen for overvåkede mapper, så Silo kan ikke overvåke "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ligger på en nettverksstasjon ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ") som ikke varsler Silo om endringer, så Silo kan ikke overvåke den."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Det gikk ett minutt uten at Silo så noen endring i "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Bare den nattlige skanningen, Autoscan eller «Skann nå» finner nye filer."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Denne serveren lar Silo overvåke disse mappene. Test det for å være sikker på at endringene kommer frem."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Overvåk endringer"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Test overvåkingen"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Test igjen"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Alle endringer direkte i den mappen teller. Silo venter i ett minutt og oppdaterer her så snart den ser en."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo kunne ikke kjøre testen."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Lag en ny mappe i "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ligger på en samlet eller delt stasjon ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Endringer som gjøres utenfor dette monteringspunktet, når kanskje ikke frem til Silo, så test det for å være sikker."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo så endringen i "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", så overvåkingen fungerer. Hvis du laget en testmappe, kan du slette den nå."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
@@ -185468,6 +187424,256 @@
       "value": "Neste"
     }
   ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "Velg hvilke sjangre som skal bli kanaler. Kanaler som finnes fra før, er ikke avmerket."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "Du kan opprette opptil "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": " kanaler om gangen."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "Denne kanalen ble endret et annet sted. Endringene dine er fortsatt her. Hvis du laster inn på nytt, forkastes de."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "Denne kanalen ble endret et annet sted. Sjekk den oppdaterte versjonen før du sletter den."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "Dette fjerner kanalen fra programguiden og favorittene dine. Filmene, seriene og samlingene dine forblir som de er."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Vil du slette "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "Rediger kanal"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "Ingen kanaler i programguiden din"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "Sjekk Administrer kanaler for å se hvilke serverkanaler og samlinger som er skjult."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "Ingen personlige kanaler sender nå"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "Opprett en kanal, eller sjekk tidsplanene i Administrer kanaler."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "Tillat personlige kanaler"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "Profiler med tilgang til alle kanaler kan opprette private kanaler fra filmer og serier de kan se. Barneprofiler kan ikke opprette dem. Hvis du slår av dette, blir personlige kanaler utilgjengelige uten at de slettes."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "Starttidene er anslag til kanalen begynner å sende."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke lage tidsplanen. Rediger denne kanalen for å prøve igjen."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Vis den igjen i Administrer kanaler."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "Skjul kanal"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke laste inn kanalene dine."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "Lag en kanal"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "Administrer kanaler"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "Endringer i programguiden gjelder for denne profilen på alle enheter."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "Mine kanaler"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "Vis flere resultater"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "Ingen titler som kan spilles av. Rediger denne kanalen for å velge hva som skal spilles av."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "Ny kanal"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "Du har ikke skjult noen kanaler."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "Ingen serverkanaler å vise."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke laste inn alternativer. Prøv igjen."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "Lager tidsplan …"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke oppdatere kanalene dine."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "Kanalen er lagret. Sjekk tidsplanen i Administrer kanaler."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "Bare denne profilen kan se kanalen. Den fortsetter å spille mens du er borte."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "Søk i serverkanaler"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "Serverkanaler"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "Noen apper kan vise en tom programguide. Slå på serverkanalene her for å se dem igjen."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "Hvis du slår av dette, skjules alle serverkanaler, også favoritter og nye tillegg. De individuelle valgene dine lagres."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "Vis serverkanaler"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "Hvis kanalen fortsatt mangler, sjekk de skjulte samlingene dine."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Utilgjengelig kilde"
+    }
+  ],
   "web.tv.picker.all": [
     {
       "type": 0,
@@ -185624,6 +187830,12 @@
     {
       "type": 0,
       "value": "Kanalen fortsetter med neste program."
+    }
+  ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Dette programmet er bare tilgjengelig i 4K og må transkodes for denne enheten, men 4K-transkoding er slått av på denne serveren."
     }
   ],
   "web.tv.player.startFailed.retrying": [
@@ -189344,6 +191556,1390 @@
     {
       "type": 0,
       "value": "verten"
+    }
+  ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "Oftest på skjermen din"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Var med i "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tittel du så"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Var med i "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titler du så"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Visningsdager"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Kunne ikke lage sammendragsbildet."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Inneholder bare året og antallene i sammendraget, uten profilnavn, titler eller visningsdatoer."
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dag på rad"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dager på rad"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.coverage": [
+    {
+      "type": 0,
+      "value": "Totalene teller bare synlig, registrert strømming av filmer og episoder. Importer og frakoblet avspilling er ikke med."
+    }
+  ],
+  "web.wrapped.days": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seerdag"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seerdager"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.decade": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": "-tallet"
+    }
+  ],
+  "web.wrapped.empty": [
+    {
+      "type": 0,
+      "value": "Ingen registrert avspilling for dette året."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "Flest ulike episoder av én serie på én dag"
+    }
+  ],
+  "web.wrapped.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episode"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episoder"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.error": [
+    {
+      "type": 0,
+      "value": "Kunne ikke laste inn Wrapped."
+    }
+  ],
+  "web.wrapped.estimated": [
+    {
+      "type": 0,
+      "value": "Noe eldre visningstid er anslått."
+    }
+  ],
+  "web.wrapped.finale": [
+    {
+      "type": 0,
+      "value": "Året som gikk"
+    }
+  ],
+  "web.wrapped.first": [
+    {
+      "type": 0,
+      "value": "Første registrerte strøm på Silo"
+    }
+  ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "Årets første tittel"
+    }
+  ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Vanene dine i år"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Sett på sendedagen"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episode av "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " samme dag som den ble sendt."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episoder av "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " samme dag som de ble sendt."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Én episode av hver"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "I "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " av "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " serier så du bare én episode i år."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "I "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " av "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " serier så du bare én episode i år."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Hel sesong i ett kjør"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du ble ferdig med "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " sesong "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episode) på "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du ble ferdig med "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " sesong "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episoder) på "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Dagen du så mest"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "Den største dagen din var "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": ", med "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " i løpet av året."
+    }
+  ],
+  "web.wrapped.imported": [
+    {
+      "type": 0,
+      "value": "Første registrerte logg importert fra "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Gjenoppdag historiene som fylte året ditt, og finn ut hva de sier om deg."
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Kanskje senere"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Din Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " er her"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Se min Wrapped"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "Årets siste tittel"
+    }
+  ],
+  "web.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Unike filmer og episoder strømmet"
+    }
+  ],
+  "web.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Hvert element telles én gang når det er fullført eller strømmet i minst 30 sekunder i år."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " totalt i "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " brukt på denne tittelen"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "Mest sett hver måned"
+    }
+  ],
+  "web.wrapped.movies": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmer"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.next": [
+    {
+      "type": 0,
+      "value": "Neste scene"
+    }
+  ],
+  "web.wrapped.origins": [
+    {
+      "type": 0,
+      "value": "Der det begynte"
+    }
+  ],
+  "web.wrapped.peakDay": [
+    {
+      "type": 0,
+      "value": "Den travleste dagen var "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ", med "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " visningstid."
+    }
+  ],
+  "web.wrapped.peakMonth": [
+    {
+      "type": 0,
+      "value": "Den travleste måneden var "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ", med "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " visningstid."
+    }
+  ],
+  "web.wrapped.previous": [
+    {
+      "type": 0,
+      "value": "Forrige scene"
+    }
+  ],
+  "web.wrapped.replay": [
+    {
+      "type": 0,
+      "value": "Spill av igjen"
+    }
+  ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "Mest gjensette film"
+    }
+  ],
+  "web.wrapped.rhythm": [
+    {
+      "type": 0,
+      "value": "Året ditt, måned for måned"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Lagre PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Del bilde"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Kunne ikke dele sammendragsbildet. Bruk Lagre PNG for å laste det ned."
+    }
+  ],
+  "web.wrapped.step": [
+    {
+      "type": 0,
+      "value": "Scene "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " av "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "Lengste seerrekke"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Mest sett i disse dagene: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Bare én episode til"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episode av "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " på én dag."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episoder av "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " på én dag."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Ingen tror deg når du sier at du bare skal se én episode."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Min seerstil: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Inneholder bare året, oppsummerte tall, et månedsdiagram og seerstilen din. Inneholder ikke profilnavn, titler eller datoer for når du så noe."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Filmer først"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film i år."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmer i år."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Når en serie krever flere sesonger, velger du høflig en film i stedet."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Litt av alt"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film eller episode, og ingen vane skilte seg ut."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ulike filmer og episoder, og ingen vane skilte seg ut."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Ingen som ser på historikken din, kan gjette hva du spiller av neste gang."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Seerstilen din"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Én serie hele året"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Du brukte "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " på å se "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " i år."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Du nynner sikkert på kjenningsmelodien uten å legge merke til det."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Nyhetene kan vente"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Du brukte mer tid på titler fra "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": " enn fra noe annet tiår."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Du lar alle andre teste nyhetene mens du går rett til klassikerne."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Først til å trykke Spill av"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episode samme dag som den ble sendt."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episoder samme dag som de ble sendt."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Ingen rekker å røpe noe fra en ny episode for deg."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Favoritten på repeat"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " fra start til slutt "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " gang."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " fra start til slutt "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ganger."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Du har et helt bibliotek med filmer du aldri har sett, og likevel valgte du denne."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Som et urverk"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Den lengste sammenhengende perioden din var "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dag."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Den lengste sammenhengende perioden din var "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dager på rad."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Du trykker på Spill av hver dag, mer punktlig enn de fleste tog."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Prøver alle serier"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "I "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " av "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " serier så du én episode i år."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "I "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " av "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " serier så du én episode i år."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Du gir mange serier en sjanse før du bestemmer deg for hvilke som fortjener et nytt besøk."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Hele sesongen i ett strekk"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så en hel sesong av "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episode) på "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du så en hel sesong av "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episoder) på "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Når en hel sesong er klar, ser du ingen grunn til å spre den over flere måneder."
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "Din smak etter visningstid"
+    }
+  ],
+  "web.wrapped.time": [
+    {
+      "type": 0,
+      "value": "Tiden du brukte på å se"
+    }
+  ],
+  "web.wrapped.title": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Mest sette filmer etter visningstid"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Mest sette serier etter visningstid"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "Den vanligste starttiden din var kl. "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " separat visning"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " separate visninger"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.year": [
+    {
+      "type": 0,
+      "value": "Wrapped-år"
     }
   ]
 }

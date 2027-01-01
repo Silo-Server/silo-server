@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/Silo-Server/silo-server/internal/ai/chatgpt"
@@ -66,7 +67,7 @@ type WatchAskCoverage struct {
 	EpisodesTotal    int    `json:"episodes_total" doc:"Earlier episodes in reach that have a file the viewer may play in this library; for a split movie its earlier parts; 0 for a movie in one file, and while state is preparing" example:"14"`
 	EpisodesRead     int    `json:"episodes_read" doc:"Of those, how many had at least one line or stored summary offered to the AI provider for this question" example:"9"`
 	Partial          bool   `json:"partial" doc:"Whether episodes_read is below episodes_total"`
-	PlayingSubtitles string `json:"playing_subtitles" enum:"ready,preparing,none,failed" doc:"The playing file's subtitles. ready: read; preparing: being read; none: it has no text subtitles; failed: they could not be read. With none or failed the answer comes from earlier episodes alone"`
+	PlayingSubtitles string `json:"playing_subtitles" enum:"ready,preparing,none,failed" doc:"The playing file's subtitles. ready: read; preparing: being read; none: it has none the server can read; failed: they could not be read. With none or failed the answer comes from earlier episodes alone"`
 }
 
 // WatchAsk is the askWatchCompanion response.
@@ -102,7 +103,7 @@ func (reg *Registry) askWatchCompanion(ctx context.Context, in *WatchAskInput) (
 	if p != nil {
 		return nil, p
 	}
-	question := strings.TrimSpace(in.Body.Question)
+	question := strings.TrimSpace(strings.Map(controlToSpace, in.Body.Question))
 	if n := utf8.RuneCountInString(question); !utf8.Valid(in.RawBody) || n < watchQuestionMinRunes || n > watchQuestionMaxRunes {
 		return nil, validationProblem(locationBody+".question", codeInvalid, "expected 3 to 300 characters of valid UTF-8, not counting spaces at either end")
 	}
@@ -117,6 +118,15 @@ func (reg *Registry) askWatchCompanion(ctx context.Context, in *WatchAskInput) (
 		return nil, watchAskProblem(err)
 	}
 	return &WatchAskOutput{Body: watchAskOf(view)}, nil
+}
+
+// controlToSpace turns a control character, line breaks included, into a space,
+// so that a question of nothing else is as empty as one of spaces.
+func controlToSpace(r rune) rune {
+	if unicode.IsControl(r) {
+		return ' '
+	}
+	return r
 }
 
 // watchAskProblem is watchRecapProblem with Ask's own wording for a provider

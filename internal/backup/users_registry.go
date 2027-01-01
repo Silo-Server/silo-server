@@ -147,6 +147,7 @@ var excludedUserTables = map[string]string{
 	"jellycompat_playback_sessions":      excludedPlayback,
 	"jellycompat_sessions":               "login sessions",
 	"admin_playback_history":             excludedPlaybackLogs,
+	"user_history_removed_files":         excludedPlaybackLogs,
 	"tv_live_history":                    excludedPlaybackLogs,
 	"activity_log":                       excludedLogs,
 	"media_transfers":                    excludedLogs,

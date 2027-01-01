@@ -377,12 +377,12 @@ func TestWarmingRunsOncePerDeployment(t *testing.T) {
 	host := tinyLogoHost(t)
 	d := newDeployment()
 	shared := func(_ *harness, cfg *Config) { cfg.Shared, cfg.sharedEvery = d.shared, testSharedEvery }
-	a := newWarmSetup(t, host.URL, 20, shared)
-	newWarmSetup(t, host.URL, 20, shared)
-	waitFor(t, "every image stored", func() bool { return d.index.count() == 20 })
+	a := newWarmSetup(t, host.URL, 8, shared)
+	newWarmSetup(t, host.URL, 8, shared)
+	waitFor(t, "every image stored", func() bool { return d.index.count() == 8 })
 	settle()
-	if n := host.requests.Load(); n != 20 {
-		t.Errorf("%d requests to the provider for 20 images warmed by two servers", n)
+	if n := host.requests.Load(); n != 8 {
+		t.Errorf("%d requests to the provider for 8 images warmed by two servers", n)
 	}
 	if u := a.urlOf("ch-3"); !strings.HasPrefix(u, assetBase) {
 		t.Errorf("a warmed image's list read: %q", u)

@@ -8,14 +8,29 @@ import {
   startTVLiveSession,
   stopTVLiveSession,
 } from "@/api/v2/tvLive";
+import { V2ProblemError } from "@/api/v2/request";
 import type { TVCapabilities } from "@/api/v2/tv";
+import { loadHls, playsParts } from "@/components/tv/liveHls";
 import { fetchTVCapabilities, tvKeys, useTVProfileId } from "@/hooks/queries/tv";
 import { afterRefusal, bitrateLimit, liveCapabilities, markHevcFailed } from "@/lib/tv/liveHevc";
 import { onTVSessionEnded } from "@/lib/tv/sessionEnded";
 import { LiveSessionController, type LiveState } from "@/lib/tv/liveSession";
+import { withDeadline } from "@/lib/tv/liveSessionRules";
+import { isServerNear } from "@/lib/tv/liveStart";
 import { markUnplayable } from "@/lib/tv/unplayable";
 import { playbackCapabilitiesV2 } from "@/player/start-v2";
 import type { PlayerConfig } from "@/player/context/PlayerConfigContext";
+
+/** How long a start waits to learn that the server begins on a fraction of a second. */
+const QUICK_ANSWER_MS = 1_000;
+
+/**
+ * The server that has the channel's stream does not know of quick starts: in a cluster that
+ * is being upgraded it can be older than the one that said there are any.
+ */
+const isQuickStartUnknown = (error: unknown) =>
+  error instanceof V2ProblemError &&
+  error.problem.errors?.some((e) => e.location === "body.client_capabilities.quick_start");
 
 const newId = () =>
   globalThis.crypto?.randomUUID?.() ??
@@ -78,14 +93,30 @@ export function useLiveSession(
         },
       };
     };
+    const cachedCapabilities = () =>
+      queryClient.getQueryData<TVCapabilities>(tvKeys.capabilities(started?.profileId ?? null));
+    // Known from the page before, nearly always. A start does not wait long for it.
+    const quickStart = async () => {
+      if (!playsParts() || !isServerNear()) return false;
+      const known =
+        cachedCapabilities() ??
+        (await withDeadline(QUICK_ANSWER_MS, () =>
+          fetchTVCapabilities(queryClient, profileId),
+        ).catch(() => null));
+      return known?.live_quick_start ?? false;
+    };
     return new LiveSessionController({
       start: (channelId, body, signal) =>
-        startTVLiveSession(channelId, body, { ...call(), signal }),
-      read: (id) => readTVLiveSession(id, call()),
+        startTVLiveSession(channelId, body, { ...call(), signal }).catch((error: unknown) => {
+          if (!isQuickStartUnknown(error)) throw error;
+          const { quick_start: _, ...client_capabilities } = body.client_capabilities;
+          const known = { ...body, client_capabilities };
+          return startTVLiveSession(channelId, known, { ...call(), signal });
+        }),
+      read: (id, waitSeconds, signal) => readTVLiveSession(id, waitSeconds, { ...call(), signal }),
+      holdsReads: () => cachedCapabilities()?.live_quick_start ?? false,
       heartbeat: (id, paused, stalls, signal) => {
-        const takesStalls = queryClient.getQueryData<TVCapabilities>(
-          tvKeys.capabilities(started?.profileId ?? null),
-        )?.live_stall_reports;
+        const takesStalls = cachedCapabilities()?.live_stall_reports;
         return heartbeatTVLiveSession(id, paused, takesStalls ? stalls : undefined, {
           ...call(),
           signal,
@@ -100,12 +131,19 @@ export function useLiveSession(
       now: Date.now,
       hidden: () => document.visibilityState === "hidden",
       offline: () => navigator.onLine === false,
-      capabilities: (channelId) =>
-        liveCapabilities(
-          channelId,
-          async () => (await fetchTVCapabilities(queryClient, profileId)).live_hevc,
-          limit.get,
-        ),
+      capabilities: async (channelId) => {
+        // The player's code comes while the channel does, not after it.
+        void loadHls().catch(() => {});
+        const [taken, quick] = await Promise.all([
+          liveCapabilities(
+            channelId,
+            async () => (await fetchTVCapabilities(queryClient, profileId)).live_hevc,
+            limit.get,
+          ),
+          quickStart(),
+        ]);
+        return quick ? { ...taken, quick_start: true } : taken;
+      },
       onHevcFailed: markHevcFailed,
       afterRefusal,
       onUnsupported: markUnplayable,

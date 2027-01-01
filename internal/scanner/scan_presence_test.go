@@ -66,7 +66,7 @@ func TestScanPresenceRetainsOnlyMissingPaths(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		missing = unseenScanPresence(existing, paths)
+		missing, _ = unseenScanPresence(existing, paths)
 	})
 	since := time.Date(2025, 2, 3, 4, 5, 6, 0, time.UTC)
 	if len(missing) != 2 {
@@ -121,7 +121,7 @@ func TestScanPresenceConsumesInventory(t *testing.T) {
 		if reserved-used > used/8+4096 {
 			t.Errorf("reserved %d bytes for %d bytes of suffixes", reserved, used)
 		}
-		missing := unseenScanPresence(existing, walked)
+		missing, _ := unseenScanPresence(existing, walked)
 		if existing.count != n || len(missing) != n-len(walked) {
 			t.Fatalf("walked %d, cataloged %d, missing %d", len(walked), existing.count, len(missing))
 		}

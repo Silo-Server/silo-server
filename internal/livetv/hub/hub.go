@@ -178,6 +178,8 @@ type ingest struct {
 	// info is what an output was last planned from, and latest what the feed,
 	// or a packager, last said of the stream.
 	info, latest livetv.StreamInfo
+	// found is latest for who may not take h.mu.
+	found        atomic.Pointer[livetv.StreamInfo]
 	reconnecting bool
 	// redials are when the feed lost its upstream and redialed it, over
 	// the last hour: each may give the packager a new epoch (epochs).
@@ -193,11 +195,16 @@ type ingest struct {
 
 	// known is closed once the stream is, and every viewer who waited has an
 	// output (placed), or the ingest ended first. startClosed is set once an
-	// output started, and startErr is why none did.
+	// output started or a viewer was let in, which one whose player takes parts is
+	// before that. startErr is why neither happened.
 	known       chan struct{}
 	placed      bool
 	startClosed bool
 	startErr    error
+	// packaged is set once an output has started, somebody was let in on one before
+	// that, or none was wanted as the channel opened. Only a packager that opens it
+	// reads all the source opened with.
+	packaged bool
 	// done is closed once the ingest's claim is given back; feedClosed
 	// once its feed returned, its upstream connection closed (connClosed
 	// set under h.mu), which may be well before (its packager stopping).
@@ -323,9 +330,18 @@ const (
 // H.265 instead, when that is copied for others (livetv.NotGivenHEVCError).
 func (h *Hub) Join(ctx context.Context, req livetv.JoinRequest) (livetv.Attachment, error) {
 	out, err := h.join(ctx, req)
-	if livetv.ConversionRefused(err) {
+	refused := livetv.ConversionRefused(err)
+	if refused {
 		if why := h.notGivenHEVC(req); why != "" {
-			err = &livetv.NotGivenHEVCError{Err: err, Why: why}
+			return out, &livetv.NotGivenHEVCError{Err: err, Why: why}
+		}
+	}
+	// A rest of the whole channel holds for its copy as well. Of two outputs that
+	// rest, the one that is back first is named.
+	own, rests := errors.AsType[*CooldownError](err)
+	if rests && !own.whole || refused && !rests {
+		if rest := h.hevcRest(ctx, req); rest != nil && (!rests || rest.Until.Before(own.Until)) {
+			err = rest
 		}
 	}
 	return out, err
@@ -463,7 +479,11 @@ func (h *Hub) claimLocked(ctx context.Context, req livetv.JoinRequest, source li
 		// holds the claim: wait for it, then claim.
 		return nil, prior.done, nil
 	}
-	for _, rests := range []livetv.Output{wholeChannel, h.expectedLocked(req)} {
+	resting := []livetv.Output{wholeChannel, h.expectedLocked(req, source)}
+	if req.Capabilities.TakesDirect(h.known[req.ChannelID].info) {
+		resting = resting[:1] // no output is needed
+	}
+	for _, rests := range resting {
 		if err := h.coolingLocked(restKey{req.ChannelID, rests}, source, h.known[req.ChannelID].info); err != nil {
 			return nil, nil, err
 		}
@@ -524,7 +544,7 @@ func (h *Hub) claimLocked(ctx context.Context, req livetv.JoinRequest, source li
 	in := h.newIngestLocked(id, req, source, settings)
 	h.attachLocked(in, req)
 	target := livetv.FeedTarget{Source: livetv.SourceRef{ID: source.ID, ConfigGeneration: source.ConfigGeneration},
-		Kind: source.Kind, ChannelID: req.ChannelID}
+		Kind: source.Kind, ChannelID: req.ChannelID, Enough: func(info livetv.StreamInfo) bool { return h.allTakeDirect(in, info) }}
 	h.running.Add(1)
 	// The ingest outlives the request that started it: its context is the
 	// hub's, and ending the ingest cancels it.
@@ -565,10 +585,18 @@ func (h *Hub) finishJoin(ctx context.Context, in *ingest, req livetv.JoinRequest
 			h.mu.Unlock()
 			return livetv.Attachment{}, err
 		}
-		if !o.startClosed || h.tooFastLocked(in, req.SessionID, o) {
+		if v := in.viewers[req.SessionID]; v.direct {
+			out.IngestID, out.State, out.Direct = in.id, h.viewerStateLocked(in, v), true
+			v.answered, v.replace = true, ""
+			h.mu.Unlock()
+			return out, nil
+		}
+		if !in.viewers[req.SessionID].begunLocked() || h.tooFastLocked(in, req.SessionID, o) {
 			// It moved to the other output meanwhile, or has to now.
 			v := in.viewers[req.SessionID]
-			wait, moved = v.on.started, v.moved
+			if wait, moved = v.on.started, v.moved; v.caps.QuickStart && !v.on.openClosed {
+				wait = v.on.opened
+			}
 			h.mu.Unlock()
 			continue
 		}
@@ -576,16 +604,20 @@ func (h *Hub) finishJoin(ctx context.Context, in *ingest, req livetv.JoinRequest
 		out.IngestID, out.RenditionID, out.State = in.id, o.rendition.ID(), h.viewerStateLocked(in, v)
 		out.StartedTranscode = in.encoder == o && !o.charged && (o.starter == "" || o.starter == req.SessionID)
 		o.charged = o.charged || out.StartedTranscode
+		out.InParts = v.caps.QuickStart && livetv.InParts(o.rendition)
 		out.ReleasedFirst = out.ReleasedFirst || (o.starter == req.SessionID && o.releasedFirst)
 		v.answered, v.replace = true, ""
+		// Who was let in has seen what the source opened with: the next packager goes on
+		// from the newest start.
+		in.startClosed, in.packaged = true, true
 		h.mu.Unlock()
 		return out, nil
 	}
 }
 
-// answerLocked is the output of a session whose start is waited for, or why
-// it has none: a refusal of its own, the start's failure, or an end that came
-// before the answer, for which an administrator's stop says so.
+// answerLocked is the output of a session whose start is waited for, nil for a
+// direct viewer, or why it has none: a refusal of its own, the start's failure, or
+// an end that came before the answer, for which an administrator's stop says so.
 func (h *Hub) answerLocked(in *ingest, id string) (*output, error) {
 	if err := in.refused[id]; err != nil {
 		delete(in.refused, id)
@@ -625,7 +657,8 @@ func (h *Hub) tooFastLocked(in *ingest, id string, o *output) bool {
 // is known.
 func (h *Hub) attachLocked(in *ingest, req livetv.JoinRequest) {
 	id := req.SessionID
-	in.viewers[id] = &viewer{who: h.watcherLocked(req), caps: req.Capabilities, check: req.MayTranscode, replace: req.ReplaceSessionID, moved: make(chan struct{})}
+	in.viewers[id] = &viewer{who: h.watcherLocked(req), caps: req.Capabilities, check: req.MayTranscode, replace: req.ReplaceSessionID,
+		moved: make(chan struct{})}
 	h.sessions[id] = in
 	if in.grace != nil {
 		in.grace.Stop()
@@ -634,7 +667,7 @@ func (h *Hub) attachLocked(in *ingest, req livetv.JoinRequest) {
 	if !in.placed {
 		return
 	}
-	if err := h.moveLocked(in, id, h.wantsLocked(in, in.viewers[id])); err != nil {
+	if err := h.settleLocked(in, id); err != nil {
 		in.refused[id] = err
 		h.detachLocked(id)
 	}
@@ -651,6 +684,7 @@ func (h *Hub) detachLocked(sessionID string) {
 	v := in.viewers[sessionID]
 	delete(h.sessions, sessionID)
 	delete(in.viewers, sessionID)
+	v.stopReading()
 	if in.opener == sessionID {
 		// The start goes on for others: it has no switch to make room for.
 		in.opener = ""
@@ -745,8 +779,9 @@ func (h *Hub) endLocked(in *ingest, startErr error) []parting {
 	for _, o := range in.outputs {
 		left = append(left, h.endOutputLocked(in, o, startErr)...)
 	}
-	for id := range in.viewers { // the stream was not known yet
-		left = append(left, parting{id: id, in: in})
+	for id, v := range in.viewers { // the stream was not known yet, or is given as it came
+		left = append(left, v.parting(id, in, v.direct && v.answered))
+		v.stopReading()
 		delete(h.sessions, id)
 	}
 	clear(in.viewers)
@@ -772,6 +807,11 @@ func (in *ingest) stateLocked() livetv.IngestState {
 	case in.reconnecting:
 		return livetv.IngestReconnecting
 	}
+	for _, v := range in.viewers {
+		if v.direct {
+			return livetv.IngestReady
+		}
+	}
 	for _, o := range in.outputs {
 		if o.readyLocked() {
 			return livetv.IngestReady
@@ -793,17 +833,34 @@ func (o *output) readyLocked() bool {
 	}
 }
 
+// openLocked reports an output that players which take parts can fetch.
+func (o *output) openLocked() bool {
+	if o.ended || o.rendition == nil {
+		return false
+	}
+	quick, ok := o.rendition.(livetv.QuickRendition)
+	if !ok {
+		return false
+	}
+	select {
+	case <-quick.Opened():
+		return true
+	default:
+		return false
+	}
+}
+
 // viewerStateLocked is the ingest's state for one viewer: that of the output
 // they are on.
 func (h *Hub) viewerStateLocked(in *ingest, v *viewer) livetv.IngestState {
 	switch {
 	case in.ended:
 		return livetv.IngestEnded
-	case v.on == nil || !v.on.startClosed:
+	case !v.direct && (v.on == nil || !v.begunLocked()):
 		return livetv.IngestStarting
 	case in.reconnecting:
 		return livetv.IngestReconnecting
-	case v.on.readyLocked():
+	case v.direct, v.on.readyLocked(), v.caps.QuickStart && v.on.openLocked():
 		return livetv.IngestReady
 	}
 	return livetv.IngestStarting
@@ -985,7 +1042,7 @@ func (h *Hub) StopIngest(ctx context.Context, ingestID string) (livetv.IngestSta
 		return livetv.IngestStatus{}, livetv.ErrNotFound
 	}
 	status := livetv.IngestStatus{IngestID: in.id, ChannelID: in.channelID, SourceID: in.sourceID, State: in.stateLocked(),
-		StartedAt: in.claimedAt, Viewers: len(in.viewers), Info: in.info, Transcoding: in.encoder != nil, OwnerID: h.cfg.Owners.OwnerID()}
+		StartedAt: in.claimedAt, Viewers: len(in.viewers), Info: in.infoLocked(), Transcoding: in.encoder != nil, OwnerID: h.cfg.Owners.OwnerID()}
 	in.stopped = true
 	ended := h.endViewersLocked(in, livetv.EndStoppedByAdmin)
 	h.mu.Unlock()
