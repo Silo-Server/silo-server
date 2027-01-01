@@ -137,9 +137,23 @@ func TestCreateOrFindSkeleton_RefusedTagHitKeepsMatchedAnchor(t *testing.T) {
 	}
 }
 
+// lookupStubProvider describes a title only to a request that carries its ID.
+type lookupStubProvider struct {
+	remoteStubProvider
+	imdb string
+}
+
+func (p *lookupStubProvider) GetMetadata(ctx context.Context, req MetadataRequest) (*MetadataResult, error) {
+	if req.ProviderIDs["imdb"] != p.imdb {
+		return nil, nil
+	}
+	return p.remoteStubProvider.GetMetadata(ctx, req)
+}
+
 // A refresh can try to rebind a matched item with no stored IDs, rename
 // a local one, or hit the provider ID constraint when it saves the item.
-// Each case needs two real library memberships and a provider refresh.
+// Each case needs two real library memberships and a provider refresh. A later
+// provider must not be asked about the other title through the shared ID.
 func TestRefreshKeepsMatchedItemsSeparateDB(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	f := newIdentifyLockFixture(pool)
@@ -149,7 +163,7 @@ func TestRefreshKeepsMatchedItemsSeparateDB(t *testing.T) {
 	}{
 		{"local series", "series", "local-", ModeScheduledRefresh},
 		{"previously renamed series", "series", "series-imdb-tt", ModeManualRefresh},
-		{"movie without stored IDs", "movie", "movie-local-", ModeScheduledRefresh},
+		{"movie without stored IDs", "movie", "local-", ModeScheduledRefresh},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
@@ -173,9 +187,12 @@ func TestRefreshKeepsMatchedItemsSeparateDB(t *testing.T) {
 			remote := &remoteStubProvider{slug: "youtube", metadata: &MetadataResult{
 				HasMetadata: true, Title: "Updated", Overview: "Fresh details", ProviderIDs: offered,
 			}}
+			other := &lookupStubProvider{imdb: imdb, remoteStubProvider: remoteStubProvider{slug: "other-title", metadata: &MetadataResult{
+				HasMetadata: true, Tagline: "The other title",
+			}}}
 			result, err := f.service.ProcessWithProviders(ctx, ProcessRequest{
 				ContentID: source, Language: "en", Mode: tc.mode,
-			}, []Provider{remote})
+			}, []Provider{remote, other})
 			if err != nil {
 				t.Fatalf("refresh: %v", err)
 			}
@@ -186,13 +203,16 @@ func TestRefreshKeepsMatchedItemsSeparateDB(t *testing.T) {
 				sourceIDs["other"] = offered["other"]
 			}
 			if tc.mode == ModeManualRefresh {
-				// A Complete Refresh can then rebind the folder onto the
-				// IMDb owner. Even its fallback after a provider outage
-				// must refuse the channel's metadata on that owner.
+				// A Complete Refresh can then rebind the folder onto the IMDb
+				// owner. Neither it, its fallback after a provider outage, nor the
+				// scheduled retry may save the channel's metadata on that owner.
 				offered["youtube"] = sourceIDs["youtube"]
 				f.service.SetStaticProviders("en", remote, transientRemote{slug: "unavailable"})
 				if err := f.service.RebuildItemForLibrary(ctx, owner, second); err == nil {
 					t.Fatal("the rebuild accepted the channel's metadata on the IMDb owner")
+				}
+				if err := f.service.refreshTarget(ctx, RefreshTargetItem, owner, second, ModeScheduledRefresh, false, false); err == nil {
+					t.Fatal("the scheduled retry accepted the channel's metadata on the IMDb owner")
 				}
 			}
 			check := func(id string, folder int, overview string, want map[string]string) {
@@ -201,8 +221,8 @@ func TestRefreshKeepsMatchedItemsSeparateDB(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if item.ImdbID != want["imdb"] || item.Overview != overview {
-					t.Errorf("%s has IMDb %q and overview %q", id, item.ImdbID, item.Overview)
+				if item.ImdbID != want["imdb"] || item.Overview != overview || item.Tagline != "" {
+					t.Errorf("%s has IMDb %q, overview %q and tagline %q", id, item.ImdbID, item.Overview, item.Tagline)
 				}
 				if got, err := f.service.loadDurableProviderIDs(ctx, id); err != nil || !maps.Equal(got, want) {
 					t.Errorf("%s IDs = %v, %v, want %v", id, got, err, want)
@@ -248,30 +268,30 @@ func TestRefreshKeepsNamedSharedIDsDB(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	f := newIdentifyLockFixture(pool)
 	for _, tc := range []struct {
-		name   string
-		offer  string // the ID the provider finds
-		nfo    bool   // the local files name the IMDb ID
-		edit   bool   // an admin types the IMDb ID
-		stored map[string]string
-		merges bool
+		name    string
+		offered []string // the IDs the provider finds
+		nfo     bool     // the local files name the IMDb ID
+		edit    bool     // an admin types the IMDb ID of an item with a plugin ID
 	}{
-		{name: "second copy identified for the first time", offer: "tmdb", merges: true},
-		{name: "ID named by an NFO", offer: "imdb", nfo: true, merges: true},
-		{name: "ID typed by an admin", offer: "imdb", edit: true, stored: map[string]string{"youtube": "video"}},
+		{name: "second copy identified for the first time", offered: []string{"tmdb", "imdb"}},
+		{name: "ID named by an NFO", offered: []string{"imdb"}, nfo: true},
+		{name: "ID typed by an admin", offered: []string{"imdb"}, edit: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
 			// A TMDB ID has no leading zero.
 			n := fmt.Sprint(100_000_000 + time.Now().UnixNano()%900_000_000)
-			owner, source := "movie-tmdb-"+n, "movie-local-"+n
 			ids := map[string]string{"imdb": "tt" + n, "tmdb": n}
-			for key := range tc.stored {
-				tc.stored[key] += n
+			// The owner matched on its IMDb ID and gained the TMDB ID later.
+			owner, source := "movie-imdb-tt"+n, "local-"+n
+			var stored map[string]string
+			if tc.edit {
+				source, stored = n, map[string]string{"youtube": "video-" + n}
 			}
 			f.seedMatchedTitle(t, "movie", owner, ids)
-			f.seedMatchedTitle(t, "movie", source, tc.stored)
+			f.seedMatchedTitle(t, "movie", source, stored)
 			t.Cleanup(func() {
-				_, _ = pool.Exec(context.Background(), "DELETE FROM media_items WHERE content_id = ANY($1)", []string{owner, source, "movie-imdb-tt" + n})
+				_, _ = pool.Exec(context.Background(), "DELETE FROM media_items WHERE content_id = ANY($1)", []string{owner, source})
 			})
 			if tc.edit {
 				imdb := ids["imdb"]
@@ -279,8 +299,12 @@ func TestRefreshKeepsNamedSharedIDsDB(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			offered := map[string]string{}
+			for _, key := range tc.offered {
+				offered[key] = ids[key]
+			}
 			chain := []Provider{&remoteStubProvider{slug: "remote", metadata: &MetadataResult{
-				HasMetadata: true, Title: "Updated", ProviderIDs: map[string]string{tc.offer: ids[tc.offer]},
+				HasMetadata: true, Title: "Updated", ProviderIDs: offered,
 			}}}
 			if tc.nfo {
 				chain = append([]Provider{&localHintStubProvider{hints: map[string]string{"imdb": ids["imdb"]}}}, chain...)
@@ -288,7 +312,7 @@ func TestRefreshKeepsNamedSharedIDsDB(t *testing.T) {
 			result, err := f.service.ProcessWithProviders(ctx, ProcessRequest{
 				ContentID: source, Language: "en", Mode: ModeScheduledRefresh,
 			}, chain)
-			if tc.merges {
+			if !tc.edit {
 				if err != nil || result.ContentID != owner {
 					t.Fatalf("refresh = %+v, %v, want the copy merged into %s", result, err, owner)
 				}

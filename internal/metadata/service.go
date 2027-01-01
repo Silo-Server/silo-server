@@ -1794,6 +1794,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	quarantinedProviderIDKeys := make(map[string]struct{})
 	replacedProviderIDKeys := make(map[string]struct{})
 	rejectedIdentityIDs := make(providerIDValueSet)
+	// omitShared checks each answer's IDs as it arrives. Only an ordinary
+	// refresh of a matched item leaves any out (omitSharedCrossReferences).
+	omitShared := func(sources []string, supplied, ids map[string]string) error { return nil }
 	// skipLocalProvider leaves the local (identity-hint) provider out of every
 	// item-level phase: an Identify, and a refresh whose local files conflict
 	// with an admin's Identify choice.
@@ -2357,7 +2360,6 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			localHints = nil
 		}
 		wonHints := applyLocalIdentityHints(ctx, localHints, accumulatedIDs, protectedKeys)
-		req.declaredIDs = wonHints
 		// A scoped retry of a rejected movie uses scheduled refresh. It
 		// must apply the same duration guard as the original queue attempt.
 		if req.Mode == ModeScheduledRefresh && contentType == matchContentTypeMovie && isProvisionalOwnershipStatus(existing.Status) {
@@ -2376,6 +2378,11 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			}
 			searchQuery.ProviderIDs = accumulatedIDs
 			rejectIdentityProviderIDs(rejectedIdentityIDs, hinted, storedIdentityProviderIDs(existing), req.durableProviderIDs)
+		}
+		if isConfirmedOwnershipStatus(existing.Status) && !req.identityCorrection && !req.clearsUnsentValues() {
+			omitShared = func(sources []string, supplied, ids map[string]string) error {
+				return s.omitSharedCrossReferences(ctx, existing, req.durableProviderIDs, wonHints, sources, supplied, ids)
+			}
 		}
 		searchQuery = suppressTitleYearFallbackForTrustedIDs(searchQuery)
 		allResults := make([]SearchResult, 0)
@@ -2428,6 +2435,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if winner != nil {
 			maps.Copy(replacedProviderIDKeys,
 				applyCandidateProviderIDConsensus(accumulatedIDs, winner, quarantinedProviderIDKeys))
+			if err := omitShared(winner.Sources, winner.ProviderIDs, accumulatedIDs); err != nil {
+				return nil, fmt.Errorf("checking the IDs found for %s: %w", req.ContentID, err)
+			}
 		}
 	}
 	if req.Mode != ModeIdentify {
@@ -2549,6 +2559,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			nfoVerifiedIDs = recordVerifiedIDs(nfoVerifiedIDs, result.ProviderIDs, nfoHintIDs)
 		}
 		foldProviderResult(accumulator, result, req.Language, p.Slug(), isIdentityHinter, quarantinedProviderIDKeys)
+		if err := omitShared([]string{p.Slug()}, result.ProviderIDs, accumulator.ProviderIDs); err != nil {
+			return nil, fmt.Errorf("checking the IDs %s sent for %s: %w", p.Slug(), req.ContentID, err)
+		}
 		// Bootstrap: feed new IDs to subsequent providers.
 		accumulatedIDs = accumulator.ProviderIDs
 	}
@@ -3472,14 +3485,6 @@ func (s *MetadataService) mergeAndPersist(
 	// item would drop its field locks.
 	if req.Mode == ModeIdentify && !isNew && contentID != "" && existingItem == nil {
 		return nil, fmt.Errorf("identify target %q: %w", contentID, catalog.ErrItemNotFound)
-	}
-	// Check before a rebind or rename can commit a move based on the shared
-	// ID. After a rebind the lookup describes the source, not necessarily the
-	// survivor, so a later merge refusal must still stop that write.
-	if req.canOmitSharedIDs() && existingItem != nil && isConfirmedOwnershipStatus(existingItem.Status) {
-		if err := s.omitSharedRefreshIDs(ctx, existingItem, durableIDs, req.declaredIDs, accumulator.ProviderIDs); err != nil {
-			return nil, fmt.Errorf("checking provider IDs for refresh of %s: %w", contentID, err)
-		}
 	}
 	// A correction to a different show clears the edits on its seasons and
 	// episodes, which describe the old show, in the transaction that stores the
@@ -4641,7 +4646,6 @@ func (s *MetadataService) refreshItem(ctx context.Context, req ProcessRequest, i
 			"component", "metadata", "content_id", contentID,
 			"error", logredact.RedactSecretAssignments(logredact.SanitizeURLError(err).Error()))
 		req.rebuildMatch = false
-		req.rebuildFallback = true
 		result, err = s.Process(ctx, req)
 	}
 	if err != nil {

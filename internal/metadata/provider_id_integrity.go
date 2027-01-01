@@ -16,6 +16,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
+	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -427,44 +428,48 @@ func (r *ProviderIDIntegrityRepairer) moveProvisionalProviderClaim(ctx context.C
 	return true, nil
 }
 
-// omitSharedRefreshIDs drops a newly offered ID that another matched title
-// holds when both titles have content, the case in which canonicalization
-// refuses to merge them. stored holds the item's provider ID rows and declared
-// the IDs its local files name. Two kinds of shared ID stay in offered, so the
-// usual conflict handling decides on them:
+// omitSharedCrossReferences keeps a refresh of a matched item from taking an ID
+// that another matched title holds when both have content. Canonicalization
+// refuses to merge the two, so the whole refresh would fail (#6414). It checks
+// the IDs of one answer (supplied) from the providers in sources and deletes the
+// shared ones from ids before another provider is asked with them. stored holds
+// the item's provider ID rows and declared the IDs its local files name.
 //
-//   - An ID the item names itself, in its local files or in a column (an admin's
-//     edit to a held ID is stored only there). Dropping it would undo that
-//     choice without telling anyone.
-//   - The IDs of an item that has no stored ID, when they derive the other
-//     title's own content ID. The item is then a second copy of that title,
-//     identified for the first time, and joins it as it would at a first match.
-func (s *MetadataService) omitSharedRefreshIDs(ctx context.Context, item *models.MediaItem, stored, declared, offered map[string]string) error {
+// It only deletes cross-references. These stay for the usual conflict handling:
+//
+//   - The IDs of an answer whose provider's own ID is shared. That answer
+//     describes the other title, and saving it would mix the two.
+//   - The IDs of an item that has none yet, when they include the one its type
+//     anchors on first. It is a second copy of the title and joins it.
+//   - An ID the item names itself, in its local files or its columns. An admin's
+//     edit to a held ID is stored only in the column, so deleting it would erase
+//     the edit.
+func (s *MetadataService) omitSharedCrossReferences(ctx context.Context, item *models.MediaItem, stored, declared map[string]string, sources []string, supplied, ids map[string]string) error {
 	if s.dbPool == nil {
 		return nil
 	}
 	columns := storedIdentityProviderIDs(item)
 	var keys, values []string
-	for key, value := range offered {
+	for key, value := range supplied {
 		id := normalizeProviderIDComparisonValue(key, value)
-		holds := func(ids map[string]string) bool {
-			return id == normalizeProviderIDComparisonValue(key, ids[key])
+		names := func(own map[string]string) bool {
+			return id == normalizeProviderIDComparisonValue(key, own[key])
 		}
-		if id == "" || isEphemeralProviderIDKey(key) || holds(stored) || holds(columns) || holds(declared) {
+		if id == "" || ids[key] != value || isEphemeralProviderIDKey(key) || names(stored) || names(columns) || names(declared) {
 			continue
 		}
 		keys = append(keys, key)
-		values = append(values, strings.TrimSpace(value))
+		values = append(values, value)
 	}
 	if len(keys) == 0 {
 		return nil
 	}
 
-	// Count the source and holder only if each has a live file or membership.
+	// Count the item and the holder only if each has a live file or membership.
 	rows, err := s.dbPool.Query(ctx, `
 		SELECT offered.provider, pid.content_id
 		FROM unnest($3::text[], $4::text[]) AS offered(provider, provider_id)
-		JOIN media_item_provider_ids pid ON pid.provider = btrim(offered.provider)
+		JOIN media_item_provider_ids pid ON pid.provider = offered.provider
 			AND pid.provider_id = offered.provider_id AND pid.item_type = $2
 		JOIN media_items mi ON mi.content_id IN ($1, pid.content_id)
 		WHERE pid.content_id <> $1 AND mi.status = 'matched'
@@ -481,19 +486,16 @@ func (s *MetadataService) omitSharedRefreshIDs(ctx context.Context, item *models
 	if err != nil {
 		return err
 	}
-	if len(shared) > 0 && len(stored) == 0 {
-		anchor, err := deriveLogicalContentID(item.Type, providerIDsStruct(offered), "")
-		if err != nil {
-			return err
-		}
-		if slices.ContainsFunc(shared, func(id sharedID) bool { return id.Owner == anchor }) {
+	unidentified := len(stored) == 0 && len(canonicalIdentityProviderIDs(columns)) == 0
+	for _, id := range shared {
+		if slices.Contains(sources, id.Key) || unidentified && id.Key == contentid.AnchorPrecedence(item.Type)[0] {
 			return nil
 		}
 	}
 	for _, id := range shared {
 		slog.WarnContext(ctx, "metadata: left a provider ID with the other title that holds it", "component", "metadata",
-			"content_id", item.ContentID, "provider", id.Key, "provider_id", offered[id.Key], "owner_content_id", id.Owner)
-		delete(offered, id.Key)
+			"content_id", item.ContentID, "provider", id.Key, "provider_id", ids[id.Key], "owner_content_id", id.Owner)
+		delete(ids, id.Key)
 	}
 	return nil
 }
