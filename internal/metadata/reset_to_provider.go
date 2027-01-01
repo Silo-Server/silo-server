@@ -9,8 +9,6 @@ import (
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-
-	"github.com/Silo-Server/silo-server/internal/scanbatch"
 )
 
 // ResetTargetForLibrary is Reset to Provider for an item, season or episode: a
@@ -130,10 +128,10 @@ func (e unansweredLookupError) Unwrap() error { return e.err }
 // from one it failed to send, so it runs as an ordinary refresh instead.
 func (s *MetadataService) RebuildItemForLibrary(ctx context.Context, contentID string, folderID int) error {
 	return s.refreshItem(ctx, ProcessRequest{
-		ContentID:    contentID,
-		FolderID:     formatFolderID(folderID),
-		Mode:         ModeManualRefresh,
-		rebuildMatch: true,
-		rebuildJobID: scanbatch.RefreshJobID(ctx),
+		ContentID:       contentID,
+		FolderID:        formatFolderID(folderID),
+		Mode:            ModeManualRefresh,
+		rebuildMatch:    true,
+		completeRefresh: true,
 	}, true)
 }

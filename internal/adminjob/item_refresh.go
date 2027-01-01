@@ -701,9 +701,6 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 			// The scan's match may have merged onto an item holding values from a
 			// match the admin has since removed; the rebuild keeps only today's.
 			refreshTarget = func(ctx context.Context, _, contentID string, folderID int) error {
-				if req.RequestedType == "series" && contentID == req.RequestedContentID {
-					ctx = scanbatch.WithRefreshJobID(ctx, req.JobID)
-				}
 				return e.refresher.RebuildItemForLibrary(ctx, contentID, folderID)
 			}
 		}

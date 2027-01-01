@@ -45,6 +45,14 @@ Seasons chain and the files name. A full refresh then still lists the rows at
 its numbers. When a scan finds a file named for an unlisted row's numbers, it
 lists the row again so the file links to it (`relistDefaultOrderEpisodeSlot`).
 
+A Complete Refresh links every file again, so after a library switches providers
+a file named by date can land on the new provider's row while viewers' progress,
+history and ratings stay on the old, now unlisted one. The refresh that ends it
+moves that state to the listed row of the same air date that has the file
+(`completeRefreshMoves`), also when an earlier Complete Refresh left it behind.
+It needs a matching title, or a play of that file on the old row. When several
+rows could match, or the old row's file is only missing, the state stays.
+
 A match or scheduled refresh of a whole series otherwise only fills empty
 fields, but it can move an unlocked stored air date to the one from the
 numbering provider or a local NFO. When libraries use different installations

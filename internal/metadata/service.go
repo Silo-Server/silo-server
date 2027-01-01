@@ -2976,14 +2976,8 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 				preferred := firstRemoteEpisodeProvider(chain)
 				structure.reviseDates = preferred == "" // Local NFOs are the only source.
 				structure.defaultOrder, structure.defaultListing = defaultOrderMarking(structures, preferred)
-				// Only the final rebuild knows both the job that cleared these
-				// files and the numbering provider's fresh list, without NFOs.
-				if listing := structure.defaultListing; req.rebuildJobID != "" && listing != nil &&
-					listing.shownSeasons != nil && !isEpisodeOrderProvider(preferred) {
-					listing.rebuild = &datedEpisodeRebuild{
-						jobID: req.rebuildJobID, folderID: scopeFolderID, seriesID: req.ContentID,
-						roots: libraryRoots, episodes: structures.list[structures.index[preferred]].episodes,
-					}
+				if req.completeRefresh {
+					structure.moves = &completeRefreshMoves{folderID: scopeFolderID, roots: libraryRoots, structures: structures}
 				}
 				if structures.artworkPlugin(preferred) {
 					// A numbering plugin may have no translations. Only the
@@ -8419,7 +8413,9 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 			err = s.reconcileDefaultOrderListing(ctx, seriesID, *listing, false)
 		}
 		if err != nil {
-			if structure.defaultListing != nil && structure.defaultListing.rebuild != nil {
+			// The admin has to run a Complete Refresh again, or the watch
+			// state its scan left behind stays out of sight.
+			if structure.moves != nil && isCanonicalWrite {
 				return seriesChildWrites{}, true, err
 			}
 			slog.WarnContext(ctx, "metadata: marking default-order episode listing failed", "component", "metadata",

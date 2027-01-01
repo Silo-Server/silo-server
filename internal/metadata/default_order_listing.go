@@ -28,7 +28,6 @@ type defaultOrderListing struct {
 	listed        []EpisodeResult
 	loadedSeasons []int32
 	shownSeasons  []int32
-	rebuild       *datedEpisodeRebuild
 }
 
 // defaultOrderListingFor finds the provider that numbers a default-order
@@ -476,16 +475,23 @@ func (s *MetadataService) reconcileDefaultOrderListing(ctx context.Context, seri
 		}
 		return err
 	}
-	moved := false
-	if rebuild := listing.rebuild; rebuild != nil && rebuild.seriesID == seriesID {
-		moved, err = rebuild.relink(ctx, tx, listing)
-		if err != nil {
-			return fmt.Errorf("rebuilding dated episodes: %w", err)
-		}
+	// A Complete Refresh moves files first, so the marks hide the episodes they
+	// leave, and then the watch state of the hidden ones.
+	moves := episodeStructureOf(ctx).moves
+	relinked, err := moves.relinkFiles(ctx, tx, seriesID, listing)
+	if err != nil {
+		return fmt.Errorf("default listing: %w", err)
 	}
 	marked, err := markDefaultListedEpisodes(ctx, tx, seriesID, listing)
-	if err != nil || (marked == 0 && !moved) {
+	if err != nil {
 		return err
+	}
+	moved, err := moves.moveState(ctx, tx, seriesID, relinked)
+	if err != nil {
+		return fmt.Errorf("default listing: %w", err)
+	}
+	if marked == 0 && moved == 0 && len(relinked) == 0 {
+		return nil
 	}
 	if err := catalog.RefreshSeriesAirDates(ctx, tx, []string{seriesID}); err != nil {
 		return fmt.Errorf("default listing: refresh series air dates: %w", err)

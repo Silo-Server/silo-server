@@ -256,6 +256,8 @@ type episodeStructure struct {
 	defaultOrder      bool
 	defaultListing    *defaultOrderListing
 	canonicalFallback *defaultOrderListing
+	// moves is set only on the refresh that ends a Complete Refresh.
+	moves *completeRefreshMoves
 }
 
 func (s episodeStructure) canonicalListing() *defaultOrderListing {

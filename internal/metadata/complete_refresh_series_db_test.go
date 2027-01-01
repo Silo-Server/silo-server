@@ -620,51 +620,83 @@ func (p channelProvider) GetEpisodes(_ context.Context, req metadata.EpisodesReq
 	return nil, nil
 }
 
-// The real scan, match queue and final rebuild take a few seconds. On
-// the ordinary path the scan can link the new episode before the rebuild.
-// A tagged folder can reuse the stored series and link the old one.
+// A Complete Refresh after a provider switch must take each viewer's state to
+// the episode the file is on now, and never to another one. The scan links a
+// file by date to the new episode itself, or back to the old one when the
+// folder names the old provider's ID, so the two cases reach different code.
 func TestCompleteRefreshDatedEpisodeDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("SILO_TEST_DATABASE_URL is not set")
 	}
-	for _, tagged := range []bool{false, true} {
-		t.Run(fmt.Sprintf("tagged=%t", tagged), func(t *testing.T) {
+	const (
+		question = "2020-01-02 - Why does this work [a1BcD2Ef0Gh].mkv"
+		evening  = "2020-01-02 - Evening build [b1BcD2Ef0Gh].mkv"
+		stream   = "2020-01-03 - Livestream [c1BcD2Ef0Gh].mkv"
+	)
+	upload := func(season, episode int, date, title string) metadata.EpisodeResult {
+		return metadata.EpisodeResult{SeasonNumber: season, EpisodeNumber: episode, AirDate: date, Title: title}
+	}
+	for i, tc := range []struct {
+		name     string
+		tagged   bool
+		old, new []metadata.EpisodeResult
+		// Each file's numbers after the refresh, 0 when its state has to stay
+		// on the old episode.
+		want map[string]int
+	}{
+		{
+			name: "scan moved the files",
+			old: []metadata.EpisodeResult{
+				upload(2020, 1, "2020-01-02", "Why does this work?"),
+				upload(2020, 2, "2020-01-02", "Evening build"),
+				upload(2020, 3, "2020-01-03", "Livestream"),
+			},
+			new: []metadata.EpisodeResult{
+				upload(1, 2020010201, "2020-01-02", "Evening build"),
+				upload(1, 2020010202, "2020-01-02", "Why does this work?"),
+				// Which of these the file is can't be told.
+				upload(1, 2020010301, "2020-01-03", "Livestream"),
+				upload(1, 2020010302, "2020-01-03", "Livestream"),
+			},
+			want: map[string]int{question: 2020010202, evening: 2020010201, stream: 0},
+		},
+		{
+			name: "scan kept the old episode", tagged: true,
+			old:  []metadata.EpisodeResult{upload(2020, 1, "2020-01-02", "Why does this work?")},
+			new:  []metadata.EpisodeResult{upload(1, 2020010201, "2020-01-02", "Why does this work?")},
+			want: map[string]int{question: 2020010201},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			ctx := t.Context()
-			id := strconv.FormatInt(600_000_000+time.Now().UnixNano()%100_000_000, 10)
-			const title = "Building a weather station"
-			const date = "2020-01-02"
-			const file = date + " - " + title + " [a1BcD2Ef0Gh]"
-			old := channelProvider{"tvdb", id, []metadata.EpisodeResult{{
-				SeasonNumber: 2020, EpisodeNumber: 2, Title: title, AirDate: date,
-				ProviderIDs: map[string]string{"tvdb": id + "11"},
-			}}}
-			uploads := channelProvider{"uploads", id, []metadata.EpisodeResult{{
-				SeasonNumber: 1, EpisodeNumber: 2020010201, Title: title, AirDate: date, Overview: "Upload",
-			}}}
-			h := newSeriesRefreshHarness(t, dsn, old)
+			id := strconv.FormatInt(600_000_000+time.Now().UnixNano()%100_000_000/10*10+int64(i), 10)
+			for n := range tc.old {
+				tc.old[n].ProviderIDs = map[string]string{"tvdb": fmt.Sprintf("%s%d", id, n)}
+			}
+			h := newSeriesRefreshHarness(t, dsn, channelProvider{"tvdb", id, tc.old})
 			h.refreshed.live = h.service
 			root := t.TempDir()
 			dir := filepath.Join(root, "Sample Channel")
-			if tagged {
+			if tc.tagged {
 				dir += " {tvdb-" + id + "}"
 			}
-			writeFixtureFile(t, filepath.Join(dir, file+".mkv"), "sample "+id)
-			writeFixtureFile(t, filepath.Join(dir, file+".nfo"), "<episodedetails><title>"+title+
-				"</title><season>2020</season><episode>3</episode><aired>"+date+"</aired></episodedetails>")
+			for file := range tc.want {
+				writeFixtureFile(t, filepath.Join(dir, file), file+id)
+			}
 			folder, err := h.folders.Create(ctx, catalog.CreateFolderInput{Name: "Channel " + id, Type: "series", Paths: []string{root}})
 			if err != nil {
 				t.Fatal(err)
 			}
 			seriesID := "series-tvdb-" + id
-			var userID int
+			var userID, installation int
 			t.Cleanup(func() {
 				bg := context.Background()
-				_, _ = h.pool.Exec(bg, "DELETE FROM user_watch_history WHERE user_id=$1", userID)
-				_, _ = h.pool.Exec(bg, "DELETE FROM user_watch_progress WHERE user_id=$1", userID)
 				_, _ = h.pool.Exec(bg, "DELETE FROM users WHERE id=$1", userID)
 				_, _ = h.pool.Exec(bg, "DELETE FROM media_items WHERE content_id=$2 OR content_id IN (SELECT content_id FROM media_item_libraries WHERE media_folder_id=$1)", folder.ID, seriesID)
 				_, _ = h.pool.Exec(bg, "DELETE FROM media_folders WHERE id=$1", folder.ID)
+				_, _ = h.pool.Exec(bg, "DELETE FROM plugin_installations WHERE id=$1", installation)
 			})
 			if _, err := h.scan.ScanFolder(ctx, folder); err != nil {
 				t.Fatal(err)
@@ -675,72 +707,91 @@ func TestCompleteRefreshDatedEpisodeDB(t *testing.T) {
 			if _, err := h.worker.ProcessAllByFolderAndPathPrefix(ctx, folder.ID, root, time.Time{}); err != nil {
 				t.Fatal(err)
 			}
-			from := h.links(t, folder.ID)[file+".mkv"]
-			if from[0] != seriesID || from[1] == "" {
-				t.Fatalf("initial link %v", from)
-			}
 			if err := h.pool.QueryRow(ctx, "INSERT INTO users(username,role) VALUES($1,'user') RETURNING id", "channel-"+id).Scan(&userID); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := h.pool.Exec(ctx, `
-				WITH p AS (
-					INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds)
-					VALUES ($1, gen_random_uuid()::text, $2, 45, 120) RETURNING user_id, profile_id, media_item_id
-				)
-				INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, completed)
-				SELECT gen_random_uuid()::text, user_id, profile_id, media_item_id, true FROM p`, userID, from[1]); err != nil {
-				t.Fatal(err)
+			before := h.links(t, folder.ID)
+			for file := range tc.want {
+				if before[file][0] != seriesID || before[file][1] == "" {
+					t.Fatalf("initial link of %s: %v", file, before[file])
+				}
+				// Two profiles at different positions, named after the file.
+				if _, err := h.pool.Exec(ctx, `
+					WITH p AS (
+						INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds)
+						SELECT $1, $3 || profile, $2, 40 + profile, 120 FROM generate_series(1, 2) AS profile
+						RETURNING user_id, profile_id, media_item_id
+					), r AS (
+						INSERT INTO user_ratings (user_id, profile_id, media_item_id, rating)
+						SELECT user_id, profile_id, media_item_id, 8 FROM p
+					), f AS (
+						INSERT INTO user_favorites (user_id, profile_id, media_item_id)
+						SELECT user_id, profile_id, media_item_id FROM p
+					)
+					INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, completed)
+					SELECT gen_random_uuid()::text, user_id, profile_id, media_item_id, true FROM p`, userID, before[file][1], file); err != nil {
+					t.Fatal(err)
+				}
 			}
-			var installation int
 			if err := h.pool.QueryRow(ctx, `INSERT INTO plugin_installations (plugin_id,version,install_path)
 				VALUES ($1,'1','fixture') RETURNING id`, "channel-"+id).Scan(&installation); err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() {
-				_, _ = h.pool.Exec(context.Background(), "DELETE FROM plugin_installations WHERE id=$1", installation)
-			})
 			if err := metadata.NewChainRepository(h.pool).SetChain(ctx, folder.ID, []metadata.ChainEntry{
 				{PluginInstallationID: installation, ContentLevel: "episode", CapabilityID: "uploads", Enabled: true},
 				{PluginInstallationID: installation, ContentLevel: "episode", CapabilityID: "tvdb", Priority: 1},
 			}); err != nil {
 				t.Fatal(err)
 			}
-			h.service.SetStaticProviders("en", nfo.NewProvider(), uploads)
-			for _, mode := range []adminjob.ItemRefreshMode{adminjob.ItemRefreshModeQuick, adminjob.ItemRefreshModeComplete} {
-				req, err := h.resolver.ResolveScope(ctx, seriesID, folder.ID, mode)
+			h.service.SetStaticProviders("en", nfo.NewProvider(), channelProvider{"uploads", id, tc.new})
+			refresh := func(job string) {
+				t.Helper()
+				req, err := h.resolver.ResolveScope(ctx, seriesID, folder.ID, adminjob.ItemRefreshModeComplete)
 				if err != nil {
 					t.Fatal(err)
 				}
-				req.JobID = "refresh-" + id
+				req.JobID = job + id
 				if _, err := h.refresh.Execute(ctx, *req, nil); err != nil {
 					t.Fatal(err)
 				}
-				got := h.links(t, folder.ID)[file+".mkv"]
-				if mode == adminjob.ItemRefreshModeQuick && got != from {
-					t.Fatalf("quick refresh moved file to %v", got)
+				links := h.links(t, folder.ID)
+				for file, number := range tc.want {
+					want := before[file][1]
+					if number != 0 {
+						ep, err := catalog.NewEpisodeRepository(h.pool).GetBySeriesAndNumber(ctx, seriesID, 1, number)
+						if err != nil {
+							t.Fatal(err)
+						}
+						want = ep.ContentID
+						if links[file][1] != want {
+							t.Errorf("%s is on %q, want %s", file, links[file][1], want)
+						}
+					}
+					var kept int
+					if err := h.pool.QueryRow(ctx, `
+						SELECT count(*) FROM user_watch_progress p
+						JOIN user_watch_history h USING (user_id, profile_id, media_item_id)
+						JOIN user_ratings r USING (user_id, profile_id, media_item_id)
+						JOIN user_favorites f USING (user_id, profile_id, media_item_id)
+						WHERE p.user_id = $1 AND p.media_item_id = $2 AND p.profile_id = $3 || (p.position_seconds - 40)::int`,
+						userID, want, file).Scan(&kept); err != nil {
+						t.Fatal(err)
+					}
+					if kept != 2 {
+						t.Errorf("%s: %d of 2 profiles have their state on %s", file, kept, want)
+					}
 				}
 			}
-			var link, progress, history string
-			err = h.pool.QueryRow(ctx, `
-				SELECT f.episode_id, p.media_item_id, h.media_item_id
-				FROM media_files f JOIN episode_libraries el USING (episode_id, media_folder_id)
-				CROSS JOIN user_watch_progress p JOIN user_watch_history h USING (user_id, profile_id)
-				WHERE f.media_folder_id = $1 AND p.user_id = $2 AND p.position_seconds = 45 AND h.completed`,
-				folder.ID, userID).Scan(&link, &progress, &history)
-			if err != nil {
-				t.Fatal(err)
+			refresh("first-")
+			// An earlier Complete Refresh, or one that stopped halfway, left
+			// state on the old episode. The next one, a new job, brings it back.
+			for _, table := range []string{"user_watch_progress", "user_watch_history", "user_ratings", "user_favorites"} {
+				if _, err := h.pool.Exec(ctx, "UPDATE "+table+" SET media_item_id = $1 WHERE user_id = $2 AND profile_id LIKE $3 || '%'",
+					before[question][1], userID, question); err != nil {
+					t.Fatal(err)
+				}
 			}
-			to, err := catalog.NewEpisodeRepository(h.pool).GetBySeriesAndNumber(ctx, seriesID, 1, 2020010201)
-			if err != nil {
-				t.Fatal(err)
-			}
-			source, err := catalog.NewEpisodeRepository(h.pool).GetByID(ctx, from[1])
-			if err != nil || !source.Unlisted || to.Unlisted {
-				t.Errorf("want only the replacement episode listed, lookup error %v", err)
-			}
-			if link != to.ContentID || progress != link || history != link {
-				t.Errorf("file %s, progress %s, history %s, want all on %s", link, progress, history, to.ContentID)
-			}
+			refresh("second-")
 		})
 	}
 }

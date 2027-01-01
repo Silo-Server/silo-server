@@ -102,9 +102,10 @@ type ProcessRequest struct {
 	// cleared and every unlocked field takes the providers' value, empty
 	// included. See resetToProvider in mergeAndPersist.
 	resetToProvider bool
-	// The job still owns its cleared links if an unanswered lookup
-	// downgrades the rebuild to a fill-only refresh.
-	rebuildJobID string
+	// completeRefresh stays set when an unanswered lookup turns the rebuild
+	// into an ordinary refresh: the scan has moved the files by then, so their
+	// watch state still has to follow them (completeRefreshMoves).
+	completeRefresh bool
 	// rebuildMatch marks the refresh that ends a Complete Refresh
 	// (RebuildItemForLibrary): like a reset, every unlocked field takes the
 	// providers' value, empty included, but the item keeps its locks.

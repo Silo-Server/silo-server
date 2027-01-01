@@ -4048,20 +4048,6 @@ func clearContentLinksByPathPrefix(ctx context.Context, tx pgx.Tx, folderID int,
 		cleared AS (
 			UPDATE media_files
 			SET content_id = NULL,
-				refresh_unlink_episode_id = CASE
-					WHEN refresh_unlink_job_id = $4 THEN refresh_unlink_episode_id
-					-- A new job can retry a failed rebuild after the scan
-					-- already linked the file to the plugin's episode.
-					WHEN $4 <> '' AND refresh_unlink_episode_id IS NOT NULL AND EXISTS (
-						SELECT FROM episodes src JOIN episodes dst
-						  ON dst.series_id = src.series_id AND dst.air_date = src.air_date
-						WHERE src.content_id = media_files.refresh_unlink_episode_id
-						  AND dst.content_id = media_files.episode_id
-						  AND (src.tvdb_id <> '' OR src.tmdb_id <> '')
-						  AND dst.tvdb_id = '' AND dst.tmdb_id = '' AND dst.imdb_id = ''
-					) THEN refresh_unlink_episode_id
-					WHEN $4 <> '' THEN episode_id
-				END,
 				refresh_unlink_job_id = NULLIF($4, ''),
 				episode_id = NULL,
 				season_number = NULL,
