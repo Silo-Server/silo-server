@@ -5554,6 +5554,9 @@ func (s *MetadataService) syncRefreshDebtForItem(ctx context.Context, contentID 
 		if err != nil {
 			return err
 		}
+		if err := LoadEpisodeMatches(ctx, s.episodeRepo, episodes...); err != nil {
+			return err
+		}
 		for _, episode := range episodes {
 			if EpisodeHasActionableMetadataDebt(episode, now) {
 				actionable = append(actionable, episode)
@@ -5598,6 +5601,9 @@ func (s *MetadataService) syncRefreshDebtForSeason(ctx context.Context, seasonID
 		}
 		return err
 	}
+	if err := LoadEpisodeMatches(ctx, s.episodeRepo, episodes...); err != nil {
+		return err
+	}
 	reasonMask := int64(0)
 	now := time.Now().UTC()
 	var actionable []*models.Episode
@@ -5635,6 +5641,9 @@ func (s *MetadataService) syncRefreshDebtForEpisode(ctx context.Context, episode
 		if errors.Is(err, catalog.ErrEpisodeNotFound) {
 			return s.refreshDebtRepo.DeleteTargetDebt(ctx, RefreshTargetEpisode, episodeID)
 		}
+		return err
+	}
+	if err := LoadEpisodeMatches(ctx, s.episodeRepo, episode); err != nil {
 		return err
 	}
 	reasonMask := int64(0)
@@ -9304,6 +9313,9 @@ func (s *MetadataService) refreshSeriesEpisodeMetadataState(ctx context.Context,
 	}
 
 	episodes, err := s.episodeRepo.ListBySeries(ctx, seriesID)
+	if err == nil {
+		err = LoadEpisodeMatches(ctx, s.episodeRepo, episodes...)
+	}
 	if err != nil {
 		slog.WarnContext(ctx, "metadata: failed to list series episodes for completeness check", "component", "metadata",
 			"series_id", seriesID, "error", err)

@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"context"
 	"strings"
 	"time"
 
@@ -40,26 +41,29 @@ func episodeHasProviderMatch(ep *models.Episode) bool {
 	if ep == nil || strings.EqualFold(strings.TrimSpace(ep.MetadataSource), "scanner_fallback") {
 		return false
 	}
-	if strings.TrimSpace(ep.TmdbID) != "" ||
-		strings.TrimSpace(ep.TvdbID) != "" ||
-		strings.TrimSpace(ep.ImdbID) != "" {
-		return true
-	}
 	// A missing title is stored as "Episode N". A custom ID alone must
 	// not turn that placeholder into a completed episode.
-	if len(ep.CustomMatchSources) == 0 || titleutil.IsNumberedEpisodeTitle(ep.Title, ep.EpisodeNumber) {
-		return false
+	return ep.HasCatalogID() || ep.CustomMatch && !titleutil.IsNumberedEpisodeTitle(ep.Title, ep.EpisodeNumber)
+}
+
+// LoadEpisodeMatches marks the episodes a plugin's or an NFO's own ID matches.
+// Call it on episodes read from repo before EpisodeHasActionableMetadataDebt,
+// which otherwise takes them for unmatched. Ordinary reads skip its query.
+func LoadEpisodeMatches(ctx context.Context, repo any, episodes ...*models.Episode) error {
+	loader, ok := repo.(interface {
+		LoadCustomMatches(ctx context.Context, episodes []*models.Episode, eligible func(manifest []byte) bool) error
+	})
+	if !ok {
+		return nil
 	}
-	for _, manifest := range ep.CustomMatchSources {
-		if manifest == nil || providerEligibleForFallback(manifest, "episode") {
-			return true
-		}
-	}
-	return false
+	return loader.LoadCustomMatches(ctx, episodes, func(manifest []byte) bool {
+		return providerEligibleForFallback(manifest, "episode")
+	})
 }
 
 // EpisodeHasActionableMetadataDebt returns true when another provider refresh
-// can reasonably be expected to improve the episode metadata.
+// can reasonably be expected to improve the episode metadata. Load ep's matches
+// first (LoadEpisodeMatches).
 func EpisodeHasActionableMetadataDebt(ep *models.Episode, now time.Time) bool {
 	if ep == nil {
 		return false

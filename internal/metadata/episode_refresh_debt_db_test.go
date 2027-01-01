@@ -207,6 +207,9 @@ func TestCustomEpisodeMatchClearsDebtDB(t *testing.T) {
 	check := func(id string, incomplete bool) {
 		t.Helper()
 		ep, err := f.episodes.GetByID(ctx, id)
+		if err == nil {
+			err = LoadEpisodeMatches(ctx, f.episodes, ep)
+		}
 		if err != nil {
 			t.Fatal(err)
 		}

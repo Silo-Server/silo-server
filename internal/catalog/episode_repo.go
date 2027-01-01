@@ -1061,14 +1061,7 @@ func (r *EpisodeRepository) GetByID(ctx context.Context, contentID string) (*mod
 	query := `SELECT ` + episodeColumns + `
 		FROM episodes
 		WHERE content_id = $1`
-	ep, err := scanEpisode(r.pool.QueryRow(ctx, query, contentID))
-	if err != nil {
-		return nil, err
-	}
-	if err := r.loadEpisodeMatchSources(ctx, []*models.Episode{ep}); err != nil {
-		return nil, err
-	}
-	return ep, nil
+	return scanEpisode(r.pool.QueryRow(ctx, query, contentID))
 }
 
 // GetByIDs retrieves multiple episodes by their content IDs.
@@ -1212,7 +1205,7 @@ func (r *EpisodeRepository) ListBySeries(ctx context.Context, seriesID string) (
 	}
 	defer rows.Close()
 
-	return r.scanEpisodesForRefresh(ctx, rows)
+	return scanEpisodes(rows)
 }
 
 func (r *EpisodeRepository) ListBySeriesIDs(ctx context.Context, seriesIDs []string) (map[string][]*models.Episode, error) {
@@ -1494,7 +1487,7 @@ func (r *EpisodeRepository) ListBySeason(ctx context.Context, seriesID string, s
 	}
 	defer rows.Close()
 
-	return r.scanEpisodesForRefresh(ctx, rows)
+	return scanEpisodes(rows)
 }
 
 // ListAdjacentInSeries returns the episode at (seasonNumber, episodeNumber)
@@ -1572,7 +1565,7 @@ func (r *EpisodeRepository) ListBySeasonID(ctx context.Context, seasonID string)
 	}
 	defer rows.Close()
 
-	return r.scanEpisodesForRefresh(ctx, rows)
+	return scanEpisodes(rows)
 }
 
 // ListFilelessBySeasonID returns the season's listed episodes that have an
@@ -2051,17 +2044,6 @@ func (r *EpisodeRepository) ListAvailableIDsBySeriesPage(ctx context.Context, se
 	return ids, rows.Err()
 }
 
-func (r *EpisodeRepository) scanEpisodesForRefresh(ctx context.Context, rows pgx.Rows) ([]*models.Episode, error) {
-	episodes, err := scanEpisodes(rows)
-	if err != nil {
-		return nil, err
-	}
-	if err := r.loadEpisodeMatchSources(ctx, episodes); err != nil {
-		return nil, err
-	}
-	return episodes, nil
-}
-
 // episodeMatchSource is one provider in the episode chain of a library that
 // holds some of the episodes.
 type episodeMatchSource struct {
@@ -2070,18 +2052,23 @@ type episodeMatchSource struct {
 	Installation int
 	Slug         string
 	Builtin      bool
+	Fallback     bool
 	Manifest     []byte
 }
 
-// A series can span libraries with different episode chains. A custom match
-// counts only in a library holding this episode. Read the chains once for
-// the batch. A standard catalog ID is a match by itself, so episodes that have
-// one skip this query even when an NFO also names another ID.
-func (r *EpisodeRepository) loadEpisodeMatchSources(ctx context.Context, episodes []*models.Episode) error {
+// LoadCustomMatches sets CustomMatch on the episodes that a plugin's or an
+// NFO's own ID matches. A series can span libraries with different episode
+// chains, and a match counts only in a library holding the episode. eligible
+// tells from its manifest whether a default provider serves episodes.
+//
+// Only the checks for missing metadata need this, so ordinary reads leave it
+// out. An episode with a standard catalog ID is matched by that, even when an
+// NFO names another ID too, and costs no query.
+func (r *EpisodeRepository) LoadCustomMatches(ctx context.Context, episodes []*models.Episode, eligible func(manifest []byte) bool) error {
 	var ids []string
 	byID := make(map[string]*models.Episode)
 	for _, ep := range episodes {
-		if len(ep.CustomProviderIDs) != 0 && ep.TmdbID == "" && ep.TvdbID == "" && ep.ImdbID == "" {
+		if ep != nil && len(ep.CustomProviderIDs) != 0 && !ep.HasCatalogID() {
 			ids = append(ids, ep.ContentID)
 			byID[ep.ContentID] = ep
 		}
@@ -2100,7 +2087,7 @@ func (r *EpisodeRepository) loadEpisodeMatchSources(ctx context.Context, episode
 			-- its existing IDs in a library that still allows it.
 			SELECT id, kind FROM plugin_installations
 		), `+episodeProviderCandidates+`
-		SELECT f.id, f.episodes, c.installation, c.slug, c.builtin, c.metadata
+		SELECT f.id, f.episodes, c.installation, c.slug, c.builtin, c.fallback, c.metadata
 		FROM candidates c JOIN folders f ON f.id = c.folder`, ids)
 	if err != nil {
 		return fmt.Errorf("reading episode match sources: %w", err)
@@ -2109,6 +2096,9 @@ func (r *EpisodeRepository) loadEpisodeMatchSources(ctx context.Context, episode
 	if err != nil {
 		return fmt.Errorf("reading episode match sources: %w", err)
 	}
+	sources = slices.DeleteFunc(sources, func(source episodeMatchSource) bool {
+		return source.Fallback && !eligible(source.Manifest)
+	})
 	remote := make(map[int][]string)
 	for _, source := range sources {
 		if !source.Builtin {
@@ -2124,10 +2114,9 @@ func (r *EpisodeRepository) loadEpisodeMatchSources(ctx context.Context, episode
 		for _, id := range source.Episodes {
 			ep := byID[id]
 			supplied := ep.CustomProviderIDs[key]
-			if len(supplied) == 0 || (source.Builtin && !localIDSettles(supplied, remote[source.Folder])) {
-				continue
+			if len(supplied) > 0 && (!source.Builtin || localIDSettles(supplied, remote[source.Folder])) {
+				ep.CustomMatch = true
 			}
-			ep.CustomMatchSources = append(ep.CustomMatchSources, source.Manifest)
 		}
 	}
 	return nil

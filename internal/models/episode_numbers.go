@@ -2,6 +2,7 @@ package models
 
 import (
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -60,10 +61,14 @@ type Episode struct {
 	Unlisted bool `json:"-"`
 
 	CustomProviderIDs EpisodeProviderIDs `json:"-"`
-	// CustomMatchSources is populated on reads used to decide refresh debt.
-	// An explicit chain entry needs no manifest. Default candidates carry
-	// their manifest so metadata can apply the usual fallback rules.
-	CustomMatchSources [][]byte `json:"-"`
+	// CustomMatch reports that one of those IDs is a match in a library holding
+	// the episode. Only metadata.LoadEpisodeMatches sets it.
+	CustomMatch bool `json:"-"`
+}
+
+// HasCatalogID reports whether the episode carries a TMDB, TVDB or IMDb ID.
+func (e *Episode) HasCatalogID() bool {
+	return strings.TrimSpace(e.TmdbID) != "" || strings.TrimSpace(e.TvdbID) != "" || strings.TrimSpace(e.ImdbID) != ""
 }
 
 // ProviderNumbers are the episode's season and episode numbers in its
