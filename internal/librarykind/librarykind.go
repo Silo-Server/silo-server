@@ -52,6 +52,9 @@ func IsMovie(libraryType string) bool {
 	}
 }
 
+// HoldsMoviesSQL is the SQL form of IsMovie or IsMixed for a column named type.
+const HoldsMoviesSQL = "lower(btrim(type)) IN ('movie', 'movies', 'mixed')"
+
 // IsTV reports whether the library type is a dedicated TV/series library.
 func IsTV(libraryType string) bool {
 	switch normalize(libraryType) {

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/librarykind"
 )
 
 // A list sorted by release date, runtime or a rating reads and sorts every
@@ -31,7 +33,7 @@ const (
 	sortWindowPages = 8
 	// sortWindowMinTitles is the library size up to which the full query is
 	// quick enough to go without a window.
-	sortWindowMinTitles = 1000
+	sortWindowMinTitles = 2000
 )
 
 // sortWindowTypes are the types an untyped window counts. No other type sorts
@@ -164,8 +166,8 @@ func (e *QueryExecutor) sortWindowFor(def QueryDefinition, access AccessFilter, 
 }
 
 // condition limits the rows of alias mi to the window, numbering its parameters
-// from argIdx. It holds for no row when the libraries are small, or when fewer
-// titles than the window holds are left.
+// from argIdx. It holds for no row when the libraries are small or hold no
+// title it could count, or when fewer titles than the window holds are left.
 func (w *sortWindow) condition(argIdx int) (string, []any) {
 	near, far, order, first := ">=", "<=", w.column.ascending, w.column.least
 	if w.descending {
@@ -188,7 +190,13 @@ func (w *sortWindow) condition(argIdx int) (string, []any) {
 
 	var conditions []string
 	if len(w.libraryIDs) > 0 {
-		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM media_item_libraries WHERE media_folder_id = ANY(%s::int[]) OFFSET %d)", bind(w.libraryIDs), sortWindowMinTitles))
+		libraries := bind(w.libraryIDs)
+		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM media_item_libraries WHERE media_folder_id = ANY(%s::int[]) OFFSET %d)", libraries, sortWindowMinTitles))
+		if w.itemType == "" && w.column.name == querySortReleaseDate {
+			// Shows and books have no release date. Where movies do, those end
+			// the window before it holds a page of the others.
+			conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM media_folders WHERE id = ANY(%s::int[]) AND %s)", libraries, librarykind.HoldsMoviesSQL))
+		}
 	}
 	if w.itemType != "" {
 		// Written out, the type lets a generic plan use the movies-only index.
