@@ -481,14 +481,14 @@ func assertHistoryPageReads(t *testing.T, pool *pgxpool.Pool, req CatalogRequest
 	}
 }
 
-// personalPageSQLCapture keeps the last ordered catalog page statement a
-// connection sends, for EXPLAIN.
+// personalPageSQLCapture keeps the last catalog page statement a connection
+// sends, not its count, for EXPLAIN.
 type personalPageSQLCapture struct {
 	page playableTargetSQLCapture
 }
 
 func (c *personalPageSQLCapture) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
-	if strings.Contains(data.SQL, "personal_source") && strings.Contains(data.SQL, "ORDER BY") {
+	if strings.Contains(data.SQL, "personal_source") && !strings.Contains(data.SQL, "COUNT(") {
 		c.page = playableTargetSQLCapture{query: data.SQL, args: slices.Clone(data.Args)}
 	}
 	return ctx

@@ -106,17 +106,20 @@ func historyCursorProjection(access AccessFilter, snapshot *time.Time, scope str
 // no available episodes remains visible, and a newly available unwatched
 // episode makes a previously completed series visible again.
 //
-// The progress probe must stay one primary-key lookup per episode under the
-// generic plan that pgx's cached statement switches to. completed IS TRUE (the
-// column is NOT NULL, so the rows match) keeps it off the partial index
-// idx_uwp_profile_completed_cursor, which cannot seek the episode, and the
-// OFFSET 0 fence stops the planner from reading the profile's whole completed
-// history once and rescanning it for every episode.
+// The progress lookup is fenced with OFFSET 0 so that, under the generic plan
+// pgx's cached statement switches to, the planner cannot read the profile's
+// whole completed history once and rescan it for every episode. Without the
+// planner's extended statistics that rescan takes seconds for a long history.
+// completed IS TRUE (the column is NOT NULL, so the rows match) keeps the
+// lookup off the partial index idx_uwp_profile_completed_cursor, which cannot
+// seek the episode.
 //
-// Inside the fence, a subquery on user_history_hidden_items would be priced for
-// a single run, and the planner can choose, or keep from when the table was
-// small, a full scan for each completed episode. The profile's hidden plays are
-// instead read once per statement into a map from item to hidden_before.
+// Inside the fence the hidden-play lookup is priced for a single run, and as
+// plain equality it scans a user_history_hidden_items of a page or so whole,
+// once per completed episode. It takes the first row at or after the key in
+// primary-key order instead and checks that it is the key: with LIMIT 1 the
+// planner walks the primary key unless the table is nearly empty. any_hidden
+// runs once per statement and skips the lookup for a profile that hid nothing.
 const watchlistVisibleSeriesPredicate = `(mi.type <> 'series' OR NOT EXISTS (
  SELECT 1 FROM episodes ep WHERE ep.series_id=mi.content_id
  AND EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id=ep.content_id)
@@ -124,7 +127,10 @@ const watchlistVisibleSeriesPredicate = `(mi.type <> 'series' OR NOT EXISTS (
  SELECT 1 FROM episodes ep WHERE ep.series_id=mi.content_id
  AND EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id=ep.content_id)
  AND NOT EXISTS (SELECT 1 FROM user_watch_progress progress WHERE progress.user_id=$1 AND progress.profile_id=$2 AND progress.media_item_id=ep.content_id AND progress.completed IS TRUE
- AND (progress.updated_at <= ((SELECT jsonb_object_agg(hidden.media_item_id, hidden.hidden_before) FROM user_history_hidden_items hidden WHERE hidden.user_id=$1 AND hidden.profile_id=$2) ->> progress.media_item_id)::timestamptz) IS NOT TRUE
+ AND (NOT EXISTS (SELECT 1 FROM user_history_hidden_items any_hidden WHERE any_hidden.user_id=$1 AND any_hidden.profile_id=$2)
+  OR (SELECT (hidden.user_id, hidden.profile_id, hidden.media_item_id) = ($1, $2, progress.media_item_id) AND progress.updated_at <= hidden.hidden_before
+   FROM user_history_hidden_items hidden WHERE (hidden.user_id, hidden.profile_id, hidden.media_item_id) >= ($1, $2, progress.media_item_id)
+   ORDER BY hidden.user_id, hidden.profile_id, hidden.media_item_id LIMIT 1) IS NOT TRUE)
  OFFSET 0)
 ))`
 
