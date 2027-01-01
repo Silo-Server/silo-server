@@ -177,10 +177,11 @@ func (c *lineupCache) sleep() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if left := lineupCacheIdle - c.now().Sub(c.used); left > 0 {
-		c.idle = time.AfterFunc(left, c.sleep)
+		c.idle.Reset(left)
 		return
 	}
 	c.idle = nil
+	c.baseEpoch++ // a base still being read is not kept
 	c.releaseBaseLocked()
 	c.invalidateViewsLocked()
 }

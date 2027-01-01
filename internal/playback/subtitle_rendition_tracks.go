@@ -711,8 +711,10 @@ type renditionCueCache struct {
 	lru     *list.List // of renditionCueKey, most recent first
 	entries map[renditionCueKey]*renditionCueEntry
 	loading map[renditionCueKey]*renditionCueLoad
-	// idle forgets every window once none has been added for renditionCueIdle.
-	idle *time.Timer
+	// added is when the last window was, and idle the timer that forgets them
+	// all once none has been for renditionCueIdle.
+	added time.Time
+	idle  *time.Timer
 }
 
 type renditionCueEntry struct {
@@ -807,10 +809,16 @@ func (c *renditionCueCache) load(ctx context.Context, key renditionCueKey, load 
 	load.cues, load.err = read(ctx)
 }
 
-// forget drops every window.
+// forget drops every window when none has been added for renditionCueIdle,
+// and looks again later otherwise.
 func (c *renditionCueCache) forget() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if left := renditionCueIdle - time.Since(c.added); left > 0 {
+		c.idle.Reset(left)
+		return
+	}
+	c.idle = nil
 	c.used = 0
 	c.lru.Init()
 	c.entries = map[renditionCueKey]*renditionCueEntry{}
@@ -822,10 +830,9 @@ func (c *renditionCueCache) add(key renditionCueKey, cues []byte) {
 	if size > c.maxBytes {
 		return
 	}
+	c.added = time.Now()
 	if c.idle == nil {
 		c.idle = time.AfterFunc(renditionCueIdle, c.forget)
-	} else {
-		c.idle.Reset(renditionCueIdle)
 	}
 	c.entries[key] = &renditionCueEntry{cues: cues, elem: c.lru.PushFront(key)}
 	c.used += size

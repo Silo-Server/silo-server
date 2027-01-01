@@ -617,5 +617,16 @@ func TestLineupCacheLetsGoWhenIdle(t *testing.T) {
 		if base, views := held(); base || views != 0 {
 			t.Fatalf("base kept %v with %d views after the cache was idle again", base, views)
 		}
+
+		// A base still being read when the cache goes idle is answered, not kept.
+		if _, err := c.base(t.Context(), false, func(*lineupBase) (*lineupBase, error) {
+			time.Sleep(lineupCacheIdle + time.Second) //nolint:forbidigo // synctest fake clock.
+			return base, nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if base, _ := held(); base {
+			t.Fatal("kept a base with no timer left to let it go")
+		}
 	})
 }

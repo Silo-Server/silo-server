@@ -462,5 +462,10 @@ func TestRenditionCueCacheForgetsIdleWindows(t *testing.T) {
 		if reads != 3 {
 			t.Fatalf("%d reads after the windows were forgotten, want 3", reads)
 		}
+		time.Sleep(renditionCueIdle) //nolint:forbidigo // synctest fake clock.
+		synctest.Wait()
+		if len(c.entries) != 0 {
+			t.Fatalf("cache idle again holds %d windows", len(c.entries))
+		}
 	})
 }
