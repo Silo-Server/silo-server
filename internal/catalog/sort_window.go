@@ -19,9 +19,11 @@ import (
 // because the matches are few, far along or have no value, the full query runs
 // as it always has.
 //
-// Only where the window ends depends on a type of title or a library's kind. A
-// window holds titles of every type with a value in it, so a show in a movie
-// library keeps its place, and a wrong guess costs time and not titles.
+// The list of a library names no type, and any library can hold a few titles of
+// another one. Its window holds titles of every type, so a show in a movie
+// library keeps its place. Movies and shows, or titles with and without a
+// release date, are counted apart. The window ends where either count does, so it
+// stays small on a server with many more of one than of the other.
 
 const (
 	// sortWindowPages is how many pages of titles a window holds. A page fills
@@ -31,6 +33,10 @@ const (
 	// quick enough to go without a window.
 	sortWindowMinTitles = 1000
 )
+
+// sortWindowTypes are the types an untyped window counts. No other type sorts
+// by runtime or these ratings.
+var sortWindowTypes = []string{playableTypeMovie, playableTypeSeries}
 
 // sortWindowColumn is a media_items column that an index orders within a type.
 type sortWindowColumn struct {
@@ -43,7 +49,8 @@ type sortWindowColumn struct {
 }
 
 var sortWindowColumns = map[string]sortWindowColumn{
-	// idx_media_items_movie_release_date_desc_content
+	// idx_media_items_movie_release_date_desc_content, and
+	// idx_media_items_release_date for titles of any type
 	querySortReleaseDate: {name: "release_date", sqlType: "date", least: "-infinity", greatest: "infinity", descending: "DESC NULLS LAST", ascending: "ASC NULLS FIRST"},
 	// idx_media_items_type_runtime
 	querySortRuntime: {name: "runtime", sqlType: "integer", least: "-2147483648", greatest: "2147483647", descending: "DESC", ascending: "ASC"},
@@ -60,8 +67,7 @@ const undatedSortSQL = "NULLIF(BTRIM(%s.first_air_date), '')"
 type sortWindow struct {
 	column     sortWindowColumn
 	descending bool
-	// itemType is the type whose titles the window counts. Empty takes it from
-	// the kind of libraryIDs, and there is no window when their kinds differ.
+	// itemType is the only type of title listed, or empty.
 	itemType   string
 	libraryIDs []int
 	// from is the cursor's value of the column; nil on the first page.
@@ -122,13 +128,9 @@ func (e *QueryExecutor) sortWindowFor(def QueryDefinition, access AccessFilter, 
 	window := &sortWindow{column: column, itemType: def.MediaScope, descending: def.Sort.Order != querySortAsc, titles: sortWindowPages * (limit + 1)}
 	window.libraryIDs, _ = access.LibraryScope(def.LibraryIDs)
 	switch def.MediaScope {
-	case playableTypeMovie:
+	case playableTypeMovie, "":
 	case playableTypeSeries:
 		if def.Sort.Field == querySortReleaseDate {
-			return nil
-		}
-	case "":
-		if len(window.libraryIDs) == 0 {
 			return nil
 		}
 	default:
@@ -143,9 +145,10 @@ func (e *QueryExecutor) sortWindowFor(def QueryDefinition, access AccessFilter, 
 	}
 	switch def.Sort.Field {
 	case querySortReleaseDate:
-		// first_air_date is free text, so a cursor can hold any.
+		// first_air_date is free text, so a cursor can hold any. PostgreSQL has
+		// no year 0.
 		if window.from != nil {
-			if _, err := time.Parse(time.DateOnly, *window.from); err != nil {
+			if date, err := time.Parse(time.DateOnly, *window.from); err != nil || date.Year() < 1 {
 				return nil
 			}
 		}
@@ -161,8 +164,8 @@ func (e *QueryExecutor) sortWindowFor(def QueryDefinition, access AccessFilter, 
 }
 
 // condition limits the rows of alias mi to the window, numbering its parameters
-// from argIdx. It holds for no row when the window has no end: fewer titles than
-// it counts are left, or the libraries are small or not of one kind.
+// from argIdx. It holds for no row when the libraries are small, or when fewer
+// titles than the window holds are left.
 func (w *sortWindow) condition(argIdx int) (string, []any) {
 	near, far, order, first := ">=", "<=", w.column.ascending, w.column.least
 	if w.descending {
@@ -173,54 +176,63 @@ func (w *sortWindow) condition(argIdx int) (string, []any) {
 		args = append(args, value)
 		return fmt.Sprintf("$%d", argIdx+len(args)-1)
 	}
-	from := fmt.Sprintf("'%s'", first)
+	start := "'" + first + "'"
 	if w.from != nil {
-		from = bind(*w.from) + "::text"
+		start = bind(*w.from) + "::text"
 	}
-	start := from + "::" + w.column.sqlType
+	// end is the value of the last title counted, or NULL when too few are left.
+	end := func(counted, value, start, order string) string {
+		return fmt.Sprintf("(SELECT %[2]s FROM media_items win WHERE %[1]s AND %[2]s %[3]s %[4]s ORDER BY %[2]s %[5]s OFFSET $%[6]d LIMIT 1)",
+			counted, value, near, start, order, argIdx)
+	}
 
-	column := "win." + w.column.name
-	counted := []string{fmt.Sprintf("%s %s %s", column, near, start)}
-	if w.itemType != "" {
-		counted = append(counted, fmt.Sprintf("win.type = '%s'", w.itemType))
-	}
+	var conditions []string
 	if len(w.libraryIDs) > 0 {
-		libraries := bind(w.libraryIDs) + "::int[]"
-		counted = append(counted, fmt.Sprintf("EXISTS (SELECT 1 FROM media_item_libraries WHERE media_folder_id = ANY(%s) OFFSET %d)", libraries, sortWindowMinTitles))
-		switch {
-		case w.itemType != "":
-		case w.column.name == querySortReleaseDate:
-			// Written out, the type lets PostgreSQL use the movies-only index.
-			counted = append(counted, "win.type = 'movie'", libraryItemTypeSQL(libraries)+" = 'movie'")
-		default:
-			counted = append(counted, "win.type = "+libraryItemTypeSQL(libraries))
+		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM media_item_libraries WHERE media_folder_id = ANY(%s::int[]) OFFSET %d)", bind(w.libraryIDs), sortWindowMinTitles))
+	}
+	if w.itemType != "" {
+		// Written out, the type lets a generic plan use the movies-only index.
+		conditions = append(conditions, fmt.Sprintf("mi.type = '%s'", w.itemType))
+	}
+	typedStart := start + "::" + w.column.sqlType
+	if w.column.name == querySortReleaseDate {
+		counted := "win.release_date IS NOT NULL"
+		if w.itemType != "" {
+			counted = fmt.Sprintf("win.type = '%s'", w.itemType)
 		}
-	}
-	end := fmt.Sprintf("(SELECT %[1]s FROM media_items win WHERE %[2]s ORDER BY %[1]s %[3]s OFFSET $%[4]d LIMIT 1)",
-		column, strings.Join(counted, " AND "), order, argIdx)
-	inside := fmt.Sprintf("mi.%[1]s %[2]s %[3]s AND mi.%[1]s %[4]s %[5]s", w.column.name, near, start, far, end)
-	if w.column.name != querySortReleaseDate {
-		return inside, args
-	}
-
-	// Release dates sort as text, which orders them alike. A title without one
-	// sorts among them by its first_air_date (ReleaseDateSortSQL).
-	undated := fmt.Sprintf(undatedSortSQL, "mi")
-	if w.from == nil {
-		// Text has no greatest value to start from.
-		edge := "min"
+		datedEnd := end(counted, "win.release_date", typedStart, order)
+		// Release dates sort as text, which orders them alike. A title without
+		// one sorts among them by its first_air_date (ReleaseDateSortSQL). When
+		// too few of those are left, they don't end the window.
+		undated := fmt.Sprintf(undatedSortSQL, "mi")
+		undatedWin := fmt.Sprintf(undatedSortSQL, "win")
+		edge, direction, last := "min", cursorSQLAscending, "zzzz"
 		if w.descending {
-			edge = "max"
+			edge, direction, last = "max", cursorSQLDescending, ""
 		}
-		from = fmt.Sprintf("(SELECT %s(%s) FROM media_items win WHERE win.release_date IS NULL)", edge, fmt.Sprintf(undatedSortSQL, "win"))
+		if w.from == nil {
+			// Text has no least or greatest value to write out.
+			start = fmt.Sprintf("(SELECT %s(%s) FROM media_items win WHERE win.release_date IS NULL)", edge, undatedWin)
+		}
+		undatedEnd := fmt.Sprintf("COALESCE(%s, '%s')", end("win.release_date IS NULL", undatedWin, start, direction), last)
+		conditions = append(conditions, fmt.Sprintf(`((mi.release_date %[1]s %[3]s AND mi.release_date %[2]s %[4]s AND mi.release_date::text %[2]s %[5]s)
+			OR (mi.release_date IS NULL AND %[6]s %[1]s %[7]s AND %[6]s %[2]s %[4]s::text AND %[6]s %[2]s %[5]s))`,
+			near, far, typedStart, datedEnd, undatedEnd, undated, start))
+		return strings.Join(conditions, " AND "), args
 	}
-	return fmt.Sprintf("((%s) OR (mi.release_date IS NULL AND %s %s %s AND %s %s %s::text))", inside, undated, near, from, undated, far, end), args
-}
 
-// libraryItemTypeSQL is the type of title the libraries are for, or NULL when
-// they are not all movie or all TV libraries (see librarykind).
-func libraryItemTypeSQL(libraries string) string {
-	return fmt.Sprintf(`(SELECT CASE WHEN bool_and(lower(btrim(type)) IN ('movie', 'movies')) THEN 'movie'
-		WHEN bool_and(lower(btrim(type)) IN ('series', 'tv', 'show', 'tvshows')) THEN 'series' END
-		FROM media_folders WHERE id = ANY(%s))`, libraries)
+	types, nearest := []string{w.itemType}, "LEAST"
+	if w.itemType == "" {
+		types = sortWindowTypes
+	}
+	if w.descending {
+		nearest = "GREATEST"
+	}
+	ends := make([]string, len(types))
+	for i, itemType := range types {
+		ends[i] = end(fmt.Sprintf("win.type = '%s'", itemType), "win."+w.column.name, typedStart, order)
+	}
+	conditions = append(conditions, fmt.Sprintf("mi.%[1]s %[2]s %[3]s AND mi.%[1]s %[4]s %[5]s(%[6]s)",
+		w.column.name, near, typedStart, far, nearest, strings.Join(ends, ", ")))
+	return strings.Join(conditions, " AND "), args
 }

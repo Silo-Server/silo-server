@@ -73,8 +73,9 @@ func TestSortWindowPagesMatchFullQueryDB(t *testing.T) {
 	// A page of 3 has a window of 32. Runs of 20 movies share a runtime, a date
 	// and a rating, a run has none, and Far holds only the last of each order.
 	// No other test's movies come before them in descending order, so those
-	// pages can come from a window. Two of the movies without a release date sort
-	// by a first_air_date, one of them not a date. A show is in the movie library
+	// pages can come from a window. Three of the movies without a release date sort
+	// by a first_air_date. One is not a date, and a page ends at one PostgreSQL
+	// can't read. A show is in the movie library
 	// too. The other titles only make the libraries large enough for a window.
 	const movies = 80
 	for _, stmt := range []struct {
@@ -83,14 +84,14 @@ func TestSortWindowPagesMatchFullQueryDB(t *testing.T) {
 	}{
 		{`INSERT INTO media_items(content_id,type,title,sort_title,year,runtime,release_date,first_air_date,rating_imdb,genres,content_rating,content_rating_age)
 			SELECT $1::text || '-' || n, 'movie', 'Movie ' || n % 7, '', 2000, 100000 + n / 20, CASE WHEN n >= 20 THEN DATE '9000-01-01' + n / 20 END,
-				CASE n WHEN 4 THEN ' 9000-01-03 ' WHEN 6 THEN 'soon' END, CASE WHEN n >= 20 THEN 1000 + (n / 20) / 10.0 END,
+				CASE n WHEN 4 THEN ' 9000-01-03 ' WHEN 6 THEN 'soon' WHEN 8 THEN '0000-01-01' END, CASE WHEN n >= 20 THEN 1000 + (n / 20) / 10.0 END,
 				CASE WHEN n % 2 = 0 THEN ARRAY['Listed','Even'] WHEN n < 30 THEN ARRAY['Listed','Far'] ELSE ARRAY['Listed'] END,
 				CASE WHEN n % 3 = 0 THEN 'G' ELSE 'R' END, CASE WHEN n % 3 = 0 THEN 0 ELSE 17 END
 			FROM generate_series(0, $2::int - 1) n`, []any{prefix, movies}},
 		{`INSERT INTO media_items(content_id,type,title,sort_title,year,runtime,first_air_date,rating_imdb,genres,content_rating,content_rating_age)
 			VALUES($1::text || '-show', 'series', 'Show', '', 2000, 100002, '9000-01-03', 1000.2, ARRAY['Listed','Even'], 'G', 0)`, []any{prefix}},
 		{`INSERT INTO media_items(content_id,type,title,sort_title,year,runtime,genres,rating_imdb)
-			SELECT $1::text || '-' || type || n, type, 'Other', '', 2000, 1, '{}', CASE type WHEN 'series' THEN 1000 END
+			SELECT $1::text || '-' || type || n, type, 'Other', '', 2000, 1, '{}', CASE type WHEN 'series' THEN 1000.2 END
 			FROM generate_series(0, $2::int) n, unnest(ARRAY['movie','series']) type`, []any{prefix, sortWindowMinTitles}},
 		{`INSERT INTO media_item_libraries(content_id,media_folder_id)
 			SELECT content_id, CASE WHEN type = 'movie' OR title = 'Show' THEN $2::int ELSE $3::int END FROM media_items WHERE content_id LIKE $1`, []any{prefix + "-%", library, tvLibrary}},
