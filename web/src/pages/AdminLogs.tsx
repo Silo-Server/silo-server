@@ -163,6 +163,13 @@ function AdminLogsPage() {
   const activeHistory = tab === "app" ? appHistory : auditHistory;
   const appRows = browsingHistory ? (appHistory.data?.entries ?? []) : appLogs.rows;
   const auditRows = browsingHistory ? (auditHistory.data?.entries ?? []) : auditLogs.rows;
+  // A history cursor belongs to the selected tab. The other query can still have cached data.
+  const appLoaded = browsingHistory
+    ? tab === "app" && appHistory.data !== undefined
+    : appLogs.hasSnapshot;
+  const auditLoaded = browsingHistory
+    ? tab === "audit" && auditHistory.data !== undefined
+    : auditLogs.hasSnapshot;
 
   return (
     <div className="space-y-6">
@@ -215,8 +222,8 @@ function AdminLogsPage() {
       {playbackSessionID && (
         <PlaybackSessionSummary
           playbackSessionID={playbackSessionID}
-          appRows={appRows}
-          auditRows={auditRows}
+          appRows={appLoaded ? appRows : undefined}
+          auditRows={auditLoaded ? auditRows : undefined}
           component={component}
           onFilterFFmpeg={() =>
             updateSearchParam("component", component === "ffmpeg" ? "" : "ffmpeg")

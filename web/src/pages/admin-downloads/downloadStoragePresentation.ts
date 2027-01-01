@@ -5,6 +5,7 @@ import type {
   AdminDownloadStorageLocation,
 } from "@/api/v2/adminDownloadStorage";
 import { t, type MessageKey } from "@/i18n";
+import { episodeOwnTitle } from "@/lib/episodeCardLabels";
 import { formatDecimal } from "@/lib/numberFormat";
 
 /**
@@ -308,10 +309,11 @@ export function storageFileTitle(file: AdminDownloadStorageFile): string {
 export function storageFileSubtitle(file: AdminDownloadStorageFile): string {
   if (file.season_number != null && file.episode_number != null) {
     const values = { season: file.season_number, episode: file.episode_number };
-    return file.episode_title
+    const title = episodeOwnTitle(file.episode_number, file.episode_title);
+    return title
       ? t("web.admin.downloads.presentation.file.episodeWithTitle", {
           ...values,
-          title: file.episode_title,
+          title,
         })
       : t("web.admin.downloads.presentation.file.episode", values);
   }

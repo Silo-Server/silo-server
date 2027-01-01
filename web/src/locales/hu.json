@@ -2927,6 +2927,18 @@
       "value": "A fényerő csak ezen az eszközön van mentve. A többi eszköz a profil beállításait használja."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Válasszon előnyben részesített feliratnyelvet. Enélkül csak kényszerített feliratok jelenhetnek meg."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Válasszon feliratnyelvet"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3471,6 +3483,24 @@
     {
       "type": 0,
       "value": "Feliratfényerő"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Akkor használatos, ha egy címhez nincs felirat az Ön által előnyben részesített nyelven."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Tartalék feliratnyelv"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Nincs"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -27335,7 +27365,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Amikor valaki elindít egy epizódot, szüneteltet egy epizódot vagy filmet, vagy megnyitja a Felzárkózás funkciót, a Silo elküldi az adott tartalom és az általa összefoglalt korábbi epizódok feliratszövegét, valamint ezeknek az epizódoknak a leírását az AI-szolgáltatásokban beállított szöveges szolgáltatónak (jelenleg: "
+      "value": "Engedélyezi az AI-összefoglalókat és -válaszokat ebben a könyvtárban. Amikor a nézők tartalmat néznek vagy az Understoryt használják, a Silo elküldi a feliratszöveget, az epizódleírásokat és a nézők kérdéseit a(z) "
     },
     {
       "type": 1,
@@ -27343,39 +27373,19 @@
     },
     {
       "type": 0,
-      "value": "). A Silo összefoglalókat ír, lefordítja őket a néző alkalmazásának nyelvére, és ezen a szerveren tárolja őket. Amikor egy néző kérdést tesz fel a Kérdezés lapon, a Silo elküldi ugyanennek a szolgáltatónak a kérdést és a feliratszöveget addig a pontig, ahol a néző az adott tartalomban és annak korábbi epizódjaiban tart. A Silo nem tárolja sem a kérdést, sem a választ. Az Elhangzott funkció enélkül is működik."
+      "value": " szolgáltatónak."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Amikor valaki elindít egy epizódot, szüneteltet egy epizódot vagy filmet, vagy megnyitja a Felzárkózás funkciót, a Silo elküldi az adott tartalom és az általa összefoglalt korábbi epizódok feliratszövegét, valamint ezeknek az epizódoknak a leírását az AI-szolgáltatásokban beállított szöveges szolgáltatónak. A Silo összefoglalókat ír, lefordítja őket a néző alkalmazásának nyelvére, és ezen a szerveren tárolja őket. Amikor egy néző kérdést tesz fel a Kérdezés lapon, a Silo elküldi ugyanennek a szolgáltatónak a kérdést és a feliratszöveget addig a pontig, ahol a néző az adott tartalomban és annak korábbi epizódjaiban tart. A Silo nem tárolja sem a kérdést, sem a választ. Az Elhangzott funkció enélkül is működik."
+      "value": "Engedélyezi az AI-összefoglalókat és -válaszokat ebben a könyvtárban. Amikor a nézők tartalmat néznek vagy az Understoryt használják, a Silo elküldi a feliratszöveget, az epizódleírásokat és a nézők kérdéseit az AI-szolgáltatásokban beállított szöveges szolgáltatónak."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Párbeszédek feldolgozása"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Amikor valaki elindít egy epizódot, szüneteltet egy epizódot vagy filmet, vagy megnyitja a Felzárkózás ablakot, a Silo elküldi az adott cím és az általa összefoglalt korábbi epizódok feliratszövegét, valamint ezen epizódok leírását az AI-szolgáltatások között beállított szöveges szolgáltatónak (jelenleg: "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). A Silo összefoglalókat készít, lefordítja őket a néző alkalmazásának nyelvére, és ezen a szerveren tárolja őket. Az „Imént elhangzott” funkció enélkül is működik."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Amikor valaki elindít egy epizódot, szüneteltet egy epizódot vagy filmet, vagy megnyitja a Felzárkózás ablakot, a Silo elküldi az adott cím és az általa összefoglalt korábbi epizódok feliratszövegét, valamint ezen epizódok leírását az AI-szolgáltatások között beállított szöveges szolgáltatónak. A Silo összefoglalókat készít, lefordítja őket a néző alkalmazásának nyelvére, és ezen a szerveren tárolja őket. Az „Imént elhangzott” funkció enélkül is működik."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -30754,6 +30764,24 @@
     {
       "type": 0,
       "value": "Összes megtekintése"
+    }
+  ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Beállítás befejezése"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Amíg a beállítás nem fejeződik be, a Silo nem keresi meg online a bevezetők és a stáblisták átugrási időpontjait."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "A beállítás nincs befejezve"
     }
   ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
@@ -48466,7 +48494,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Adminisztrációs szakaszok keresése és megnyitása."
+      "value": "Egy beállítás vagy oldal megnyitásához írjon be egy nevet vagy egy kérdést."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48504,25 +48532,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Nincs egyező adminisztrációs szakasz"
+      "value": "Nincs egyező beállítás vagy oldal"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Saját beállítások"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Adminisztrációs szakaszok"
+      "value": "Beállítások és adminisztrációs oldalak"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Adminisztrációs szakaszok keresése"
+      "value": "Beállítások és adminisztrációs oldalak keresése"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Adminisztrációs szakaszok keresése…"
+      "value": "Keresés a beállításokban, vagy írjon be egy kérdést…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48560,7 +48594,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Adminisztrációs szakaszok keresése"
+      "value": "Beállítások és adminisztrációs oldalak keresése"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -49864,13 +49898,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion – Kérdezés"
+      "value": "Understory – Kérdezés"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companion-összefoglalók"
+      "value": "Understory-összefoglalók"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -53725,6 +53759,286 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.audience": [
+    {
+      "type": 0,
+      "value": "A legtöbbet lejátszó profilok megtekintési ideje"
+    }
+  ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "A hét legforgalmasabb napja és órája megtekintési idő szerint"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 0,
+      "value": "Az ebben az idősávban kezdődött munkamenetek megtekintési ideje: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Epizódlejátszások"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Filmlejátszások"
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódlejátszás"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódlejátszás"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Idézze fel az év megtekintési tevékenységét az összes profilban ezen a szerveren."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Itt a Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Server Wrapped megtekintése"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Film- és epizódlejátszások"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Az ismételt lejátszásokat is tartalmazza; a folytatások egy lejátszásnak számítanak."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmlejátszás"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmlejátszás"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "Egyidejű streamek csúcsértéke"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC szerinti nap szerveroldali mintákkal. A mintavételezés elszalaszthatja a rövid csúcsokat."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC szerinti nap szerveroldali mintákkal. A mintavételezés elszalaszthatja a rövid csúcsokat."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " egyidejű stream"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " egyidejű stream"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.people": [
+    {
+      "type": 0,
+      "value": "Az összes profil megtekintése az Elemzések oldalon"
+    }
+  ],
+  "web.admin.insights.wrapped.profiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aktív profil"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aktív profil"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.serverCoverage": [
+    {
+      "type": 0,
+      "value": "A szerver összesítései az összes rögzített munkamenetet tartalmazzák, azokat az elemeket is, amelyek már nem szerepelnek a személyes Előzményekben."
+    }
+  ],
+  "web.admin.insights.wrapped.serverRhythm": [
+    {
+      "type": 0,
+      "value": "Megtekintési idő havonta"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTime": [
+    {
+      "type": 0,
+      "value": "Megtekintési idő az összes profilon"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTitle": [
+    {
+      "type": 0,
+      "value": "Szerver Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "A katalógusban szereplő legnézettebb filmek megtekintési idő szerint"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "A katalógusban szereplő legnézettebb sorozatok megtekintési idő szerint"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -69992,6 +70306,44 @@
       "value": "A Szövegmodell használja. Csak csevegést támogat, beszédátírást és beágyazásokat nem."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Összefoglalókhoz és válaszokhoz használatos. Alapértelmezés szerint a szövegmodellt használja."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Szövegmodell ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Modell tesztelése"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Modell tesztelése…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Understory-modell"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -70080,6 +70432,12 @@
       "value": "Kérésre egy meglévő feliratsávot másik nyelvre fordít."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -70108,6 +70466,12 @@
     {
       "type": 0,
       "value": "Ki"
+    }
+  ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Megjeleníti a cselekmény összefoglalóit, az utoljára elhangzott sorokat és a kérdésekre adott válaszokat. AI-t csak azokban a könyvtárakban használ, ahol az Understory is be van kapcsolva."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -78608,6 +78972,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "A rendszer talált egy "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " videokártyát, de a Silo nem tudja használni."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -84332,6 +84710,18 @@
     {
       "type": 0,
       "value": "Valaki más módosította ezt. Ellenőrizze a beállításokat, és próbálja újra."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Meglévő beállítások importálása"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Átmásolja a Silo ehhez a bővítményhez engedélyezett szervereit az API-kulcsaikkal együtt, valamint a használatban lévő kompatibilis útválasztási szabályokat, az eredetiek módosítása nélkül."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -91769,13 +92159,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Keresés az adminisztrációs szakaszokban"
+      "value": "Beállítások és adminisztrációs oldalak keresése"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Keresés az adminisztrációs szakaszokban ("
+      "value": "Beállítások és adminisztrációs oldalak keresése ("
     },
     {
       "type": 1,
@@ -93616,6 +94006,12 @@
       "value": "Eltávolított média képeinek tisztítása"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Beolvasási futtatások tisztítása"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -93643,7 +94039,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Törli a lejárt tevékenység- és szabályzati naplókat, feladatelőzményeket, Autoscan-eseményeket, bejelentkezési munkameneteket, eszközbejelentkezési kéréseket, OAuth-bejelentkezési folyamatokat, keresésiindex-eseményeket és értesítéseket, valamint előkészíti a következő naplópartíciókat"
+      "value": "Törli a lejárt tevékenység- és szabályzati naplókat, feladatelőzményeket, Autoscan-eseményeket, beolvasási futtatásokat, bejelentkezési munkameneteket, eszközbejelentkezési kéréseket, OAuth-bejelentkezési folyamatokat, keresésiindex-eseményeket és értesítéseket, valamint előkészíti a következő naplópartíciókat"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -93787,7 +94183,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Összeveti a jóváhagyott és aktív médiakéréseket a Radarrral, a Sonarrral és a Silo katalógusával"
+      "value": "Összeveti a jóváhagyott és aktív médiakéréseket a kérésbővítményekkel és a Silo katalógusával"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -93859,7 +94255,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Frissíti azoknak a médiakéréseknek a letöltési állapotát, amelyeket a Radarr, a Sonarr vagy egy másik kérésbővítmény tölt le"
+      "value": "Frissíti azoknak a médiakéréseknek a letöltési állapotát, amelyeket egy kérésbővítmény tölt le"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -97377,7 +97773,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Módosítás után is végig lejátszódik, ami éppen műsoron van."
+      "value": "Ami éppen műsoron van, az végig lejátszódik, hacsak mentéskor le nem cseréli."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -97864,6 +98260,94 @@
       "value": "Új csatorna"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Lejátszás a végéig"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Jelenleg senki sem nézi ezt a csatornát."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "Műsoron: „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”, vége: "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Hagyja, hogy befejeződjön az új ütemezés indulása előtt, vagy cserélje le most."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Azonnali csere"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Lecseréli a most futó műsort?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Az azonnali csere "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " jelenlegi néző számára leállítja a lejátszást. Újra megnyithatja a csatornát."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Az azonnali csere mind a(z) "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " jelenlegi néző számára leállítja a lejátszást. Újra megnyithatják a csatornát."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -97990,6 +98474,12 @@
       "value": "Válasszon forrásokat, szűrjön szabályokkal, és adja meg a lejátszási sorrendet. Az előnézet azonnal frissül."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Azokat a könyvtárakat, amelyekből ez a csatorna játszik, törölték. Válassza ki, mely könyvtárakból játsszon mostantól."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -98000,6 +98490,12 @@
     {
       "type": 0,
       "value": "Szabályok"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Törölték az egyik könyvtárat, amelyből ez a csatorna játszott. A többiből továbbra is játszik."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -98700,6 +99196,12 @@
       "value": "Adjon meg érvényes minimális műsorújság-időtartamot."
     }
   ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Még nem menthető: válasszon könyvtárat."
+    }
+  ],
   "web.admin.tv.builder.save.needsName": [
     {
       "type": 0,
@@ -99024,6 +99526,48 @@
     {
       "type": 0,
       "value": "Nézőnként eltér, vagy egyes epizódokat tartalmaz"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Bármely verzió"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Minden egyező filmet és epizódot ütemez, azokat is, amelyek csak 4K-ban érhetők el."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "4K-s verzióval"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Csak a 4K-s verzióval rendelkező filmeket és epizódokat ütemezi. A nézők továbbra is kaphatnak kisebb felbontású verziót, ha van ilyen."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Csak 4K-sok kihagyása"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Kihagyja azokat a filmeket és epizódokat, amelyek csak 4K-ban léteznek. A nézők továbbra is nézhetik 4K-ban, ha van 4K-s verzió."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Elérhető verziók"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -103133,6 +103677,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Puffer induláskor"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Indulásig eltelt idő"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -109904,6 +110460,12 @@
     {
       "type": 0,
       "value": "Elsőként állna le"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "A most futó műsort a rendszer nem cserélte le. Végig lejátszódik."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -159900,6 +160462,30 @@
       "value": "Átkódolás"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Lemezpuffer"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " előre"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -162976,6 +163562,46 @@
     {
       "type": 0,
       "value": ": "
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nem elérhető könyvtár"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nem elérhető könyvtár"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Törölve vagy elrejtve"
     }
   ],
   "web.profiles.noLibraries": [
@@ -168072,6 +168698,18 @@
       "value": "Igényelhető címek böngészése, valamint médiakérések létrehozása, követése és visszavonása."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "A profil személyes TV-csatornáinak, ütemezési szabályainak és elérhető csatornabeállításainak megtekintése."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "A profil személyes TV-csatornáinak előnézete, létrehozása, szerkesztése és törlése. Ehhez a tv:channels:read engedély is szükséges."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -171363,7 +172001,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Próbáljon kategória-, funkció- vagy beállításnevet."
+      "value": "Próbálkozzon egy beállítás nevével, vagy írja le, mit szeretne módosítani."
     }
   ],
   "web.settings.interface.addLink": [
@@ -171928,6 +172566,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Tartalék felirat: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -174892,6 +175540,24 @@
     {
       "type": 0,
       "value": "Csak ebben a böngészőben mentve. A többi böngésző és alkalmazás megtartja a saját beállítását."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Videopuffer tárolása a lemezen, így a pufferelt részen belüli tekerés gyorsabb, és a lejátszás akkor is folytatódik, ha a kapcsolat lelassul vagy megszakad. A lejátszás végén törlődik, egyes fájlok pedig kevesebbet pufferelnek, vagy nem használják. A következő elindított videótól érvényes."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Lemezpuffer"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Ki"
     }
   ],
   "web.settings.playback.browser.title": [
@@ -180060,6 +180726,244 @@
       "value": "Rendszergazdai fiók létrehozása"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Fordítás gombot jelenít meg a címek oldalán, ha egy leírás nem a néző nyelvén érhető el."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Befejezés várakozás nélkül"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Csatlakoztassa az OpenAI-t, a Geminit vagy egy saját futtatású szolgáltatót, például az Ollamát, majd válassza ki, mire használja a Silo. Ez a lépés nem kötelező; később is beállíthatja vagy módosíthatja az Admin felületen."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Válasszon modellt."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Használandó modellek"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Nincs csatlakoztatott szolgáltató. A beállítás enélkül is befejezhető."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "MI-szolgáltató"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Az egyes felhasználók megtekintései alapján javasol címeket, amelyeket éjszaka készít elő. A szolgáltató minden cím nevét, műfajait, szereplőit és leírását megkapja, azt viszont nem, hogy ki mit nézett meg."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Eltávolítás: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "A beállítás befejezésekor a Silo néhány másodpercre újraindul. A folyamatban lévő beolvasások ezután folytatódnak."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "A Silo újraindul a beállítások alkalmazásához. Amint újra elérhető, a beállítás befejeződik."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Beállítások alkalmazása"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "MI-funkciók"
+    }
+  ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Minden nap 04:00-kor fut a szerver időzónája szerint, 7 példányt őriz meg, és frissítések előtt is készít biztonsági mentést."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "A Silo az adatbázisról és a feltöltött képekről, profilképekről és feliratokról készít biztonsági mentést, a médiafájlokról nem. Az ütemezést később módosíthatja az Admin felületen."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a szerver biztonsági mentési beállításait."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Használt bucket: "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Készítsen rendszeresen biztonsági mentést a szerverről"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "A meghívókban, e-mailekben és értesítésekben szereplő linkekhez; ha csak otthon használja, hagyja üresen. Ez nem teszi elérhetővé a Silót az internetről; ezt a domain vagy a fordított proxy végzi."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Adjon meg egy teljes címet, például: https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Webcím otthonon kívül"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Cím használata: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Beállítás befejezése"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "A Jellyfinhez készült alkalmazások, például az Infuse és a Swiftfin, bejelentkezhetnek a Silóba, és lejátszhatnak róla. Alapértelmezés szerint be van kapcsolva; a Silo saját alkalmazásainak nincs rá szükségük."
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Ezek bármelyikét később módosíthatja az Admin felületen."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a szerver beállításait."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Adjon meg egy teljes címet elérési út nélkül, például: http://192.168.1.20:8080."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "A Silo megkeresi, hol kezdődnek és végződnek a bevezetők, az összefoglalók és a stáblisták. Az online szolgáltatásoknak, például a TheIntroDB-nek a filmek és sorozatok azonosítóit küldi el, nem a fájlneveket."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Bevezetők és stáblisták átugrása"
+    }
+  ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Engedélyezés"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Tiltás"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "A Silo Push Relay szolgáltatást használja"
+    }
+  ],
+  "web.setup.choices.pushRequired": [
+    {
+      "type": 0,
+      "value": "Döntse el, engedélyezi-e a telefonos és táblagépes értesítéseket."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Push-értesítések engedélyezése"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Legújabb beállítások betöltése"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült menteni a választásokat."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Néhány döntés"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -180490,10 +181394,40 @@
       "value": "Az Ön könyvtárai"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Címek és borítóképek"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Mely szolgáltatókat kérdezze meg a Silo, milyen sorrendben, és beolvassa-e a média mellé mentett fájlokat."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Új könyvtár"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "A változások nem figyelhetők"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Előnézetek és átugorható részek felismerése"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Fejezetbélyegképek, előnézeti képek tekeréskor és az átugorható részek keresése. Ezek a háttérben, a processzoron futnak."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -180562,6 +181496,234 @@
       "value": "Média hozzáadása"
     }
   ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "A változások figyelése aktív"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült hozzáadni ezt a könyvtárat."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Mappák hozzáadása"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Hozzáadás…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Újraellenőrzés"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Ha a fájlok közvetlenül ebben a mappában vannak, használja úgy, ahogy van. Ha itt mappákra számított, ellenőrizze a MEDIA_ROOT elérési útját a .env fájlban."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "Nincsenek mappák itt: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "A Silo nem tudja olvasni ezt a mappát. Ellenőrizze, hogy a fióknak, amelynek nevében fut (PUID és PGID), van-e hozzáférése."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Egy könyvtárhoz tetszőleges számú mappa tartozhat, bármelyik meghajtón."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Címek és leírások nyelve"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "A beolvasás a könyvtár hozzáadásakor azonnal elindul. Ha később módosítja ezt, mindent újra le kell kérni."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Média hozzáadása később"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a könyvtárakat."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Hozzon létre egy könyvtárat minden médiatípushoz. A Silo csak olvassa a fájlokat, soha nem módosítja, helyezi át vagy törli őket."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült beolvasni a mappákat ezen a szerveren."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "A most hozzáadott könyvtárakban eleinte hiányozhatnak a poszterek és a leírások, mert az ezeket megkereső bővítmények még nincsenek telepítve. A Silo az első indításkor letölti ezeket a bővítményeket, amihez internetkapcsolat szükséges."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Ha a Silo Dockerben fut, a .env fájlban állítsa a MEDIA_ROOT értékét a szerver azon mappájára, amely a médiát tartalmazza, majd hozza létre újra a konténert. Ha a média máshová van csatolva, válassza ki azt a mappát."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Nem található médiamappa"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "További nyelvek"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Tartalék nyelv arra az esetre, ha egy cím hiányzik, valamint az első beolvasáskor mentendő további nyelvek."
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Ez átfedésben van ezzel: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". Válassza ki az egyiket."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Silo újraindítása"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "A poszterek és a képek ezen a szerveren tárolódnak. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "S3 használata helyette"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "A könyvtárak hozzáadása az újraindítás után lehetséges, így a képeik a megfelelő helyre kerülnek."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Az új tárhely használatához indítsa újra a Silót"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "A poszterek és a képek az S3-tárhelyen tárolódnak."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Nem sikerült ellenőrizni, hová kerülnek a képek, ezért a könyvtárak hozzáadása még nem lehetséges."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Média hozzáadása"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Válasszon könyvtártípust."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "A .env fájlban állítsa a PUID és a PGID értékét egy olyan fiókra, amely olvashatja a médiát, majd hozza létre újra a konténert."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "A Silo nem tudja olvasni: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "Mappa használata: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "A legtöbb fájl változtatás nélkül lejátszható. Ha egy eszköz nem tud lejátszani egy fájlt, a Silo megtekintés közben átalakítja. Egy videokártya ezt jelentősen felgyorsítja."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -180598,6 +181760,12 @@
       "value": "Hardver felismerése…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "A felhasználók filmeket és sorozatokat menthetnek offline megtekintésre. A Silo kisebb vagy kompatibilisebb másolatot készít, ha egy eszköznek erre van szüksége."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -180624,6 +181792,252 @@
       "value": "További beállítások: Adminisztráció › Beállítások › Lejátszás."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Nem minden eszköz tudja lejátszani a 4K-s fájlokat. Ezek megtekintés közbeni átalakítása a Silo legnagyobb terhelést jelentő feladata."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Engedélyezés"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Tiltás"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Ha nem engedélyezi, egy 4K-s fájl csak az azt támogató eszközökön játszható le, hacsak nincs alacsonyabb minőségű változata is."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Válassza ki, hogy a Silo átalakíthatja-e a 4K-s videókat."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Átalakíthatja a Silo a 4K-s videókat?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "A videokártyával ez jól megoldható, ezért ajánlott engedélyezni."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Videokártya nélkül a legtöbb szerver nem bírja a tempót, ezért a lejátszás megakadhat."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "A Silo még nem tudja használni a(z) "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " videokártyát"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Videokártya keresése…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "A lejátszási beállítások vagy az átkódolási csomópontok határozzák meg, hogyan alakítja át a Silo a videókat. Ezeket a kezdeti beállítás után az Admin területen módosíthatja."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "A videóátalakítás már be van állítva"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Hiba elrejtése"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Hiba megjelenítése"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "A Silo látja a videokártyát, de egy tesztátalakítás nem sikerült. Amíg ez nincs kijavítva, a Silo a processzoron alakítja át a videókat."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "A(z) "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " videokártya nem ment át a teszten"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "A videokártya nem ment át a teszten"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "A teljes útmutató elolvasása"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "A videokártya megtalálható ebben a szerverben, de az illesztőprogramja nem fut. Telepítse a(z) "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " illesztőprogramot a szerverre, majd indítsa újra a Silót."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "A videokártya megtalálható ebben a szerverben, de a fióknak, amelynek nevében a Silo fut, nincs engedélye a használatára."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "A Silo a processzoron alakítja át a videókat. Ez működik, bár 4K esetén akadozhat. Ha a szerverben van videokártya, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "adjon hozzáférést a Silónak"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Nem található videokártya"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "A videokártya megtalálható ebben a szerverben, de a Silo konténere nem fér hozzá."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "A Silo lefuttatott egy tesztátalakítást, és a videók átalakításakor ezt a kártyát fogja használni."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "A(z) "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " videokártya használatra kész"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "A videokártya használatra kész"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "A docker-compose.yml fájlban távolítsa el a # jelet a következő sorok elől. Ha a sorok nincsenek ott, adja hozzá őket a Silo szolgáltatása alá:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Ugyanebben a mappában futtassa a következőt:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Telepítse a szerverre az "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " csomagot."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "A Silo újraindul, és ez az oldal magától frissül."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "A Silo nem tudta ellenőrizni, van-e videokártya"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -180646,6 +182060,12 @@
     {
       "type": 0,
       "value": "Még nem található ellenőrzött hardveres tónusleképező; ha itt bekapcsolja, az nem okoz kárt."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Lejátszás beállítása"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -180740,6 +182160,48 @@
       "value": "Videóátkódolás"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Fiók"
+    }
+  ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "MI"
+    }
+  ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Biztonsági mentés"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Döntések"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Beállítás állapota"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Média"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Lejátszás"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -180798,6 +182260,346 @@
     {
       "type": 0,
       "value": "Feliratok"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Könyvtár hozzáadása"
+    }
+  ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Otthonon kívül"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Otthon"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Cím másolva"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Cím másolása"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Telepítse a Silo-alkalmazást, adja meg ezt a címet, és jelentkezzen be az imént létrehozott fiókkal."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Telepítse a Silo-alkalmazást, adja meg az egyik címet, és jelentkezzen be az imént létrehozott fiókkal."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Most magán a szerveren van, ezért a böngésző címe más eszközökön nem fog működni. Az alkalmazásban adja meg a szerver helyi hálózati IP-címét és ezt a portot: "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Nézze telefonon, táblagépen vagy TV-n"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Ugrás a Kezdőlapra"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "A címek folyamatosan érkeznek, miközben a Silo letölti a posztereket. Már most elkezdheti a megtekintést."
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "A média a helyén van. Ideje megnézni valamit."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Már csak valami nézhető hiányzik. Adjon hozzá egy könyvtárat, amikor a média készen áll."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "A Silo még nem talált egyetlen címet sem. Ellenőrizze alább a könyvtárakat."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "A Silo beolvassa a médiát. Amint megjelennek a címek, elkezdheti a megtekintést."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Könyvtárak"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Címek keresése…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Autoscan beállítása"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "A Sonarr, a Radarr és más alkalmazások jelezhetik a Silónak, ha új fájlok érkeznek"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Biztonsági mentési kulcs megerősítése"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Letöltések engedélyezése"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Filmek és sorozatok mentése offline megtekintéshez"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Videokártya használata"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "A Silo nem talált ilyet, ezért a processzoron alakítja át a videót"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Amíg nincs beállítva, a Silo a processzoron alakítja át a videókat"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Megtekintési előzmények áthozása"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Plexből, Jellyfinből vagy Embyből"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Felhasználók meghívása"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Mindenki saját fiókot kaphat"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Értesítések beállítása"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "E-mail, Discord, webhookok és böngészőértesítések"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Megtekintés otthonon kívül"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "A hálózaton kívülről használt cím beállítása"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Hiányzó feliratok keresése"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "OpenSubtitles, SubDL vagy SubSource csatlakoztatása"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Ha készen áll"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Beolvasva"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Még nincs beolvasva"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Beolvasás most"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Beolvasás: "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "Beolvasásra vár"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Beolvasás…"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Megtekintés indítása"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "A Silo teszteli a bucketet, menti ezeket a beállításokat, és magától újraindul, majd a beállítás folytatódik. Ha S3-at szeretne, most válassza; a későbbi átállás a fájlok átmásolásával jár."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Hagyja kikapcsolva a nyilvános hozzáférést. A Silo alapértelmezés szerint itt tárolja a privát fájlokat, és lejáró hivatkozásokat ad ki hozzájuk."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "A telefonok, TV-k és böngészők közvetlenül erről a címről töltik le a posztereket. Ne használjon olyan címet, amelyet csak ez a szerver ér el."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Nem kötelező. A Silo ezen belül létrehoz egy mappát a grafikáknak és egyet a privát fájloknak, vagy ha üresen hagyja, a bucket legfelső szintjén."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Adja meg a hozzáférési kulcsot és a titkos kulcsot."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "További lehetőségek"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bucket a privát fájlokhoz"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Profilképekhez és hibajelentésekhez; akkor szükséges, ha a fő bucketet bárki olvashatja. Ha üresen hagyja, ezek a saját mappájukban maradnak ugyanabban a bucketben."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "A privát fájlok bucketjének tesztje sikertelen: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "S3 tesztelése és használata"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Grafikák mentése S3-ba"
     }
   ],
   "web.setup.server.footnote": [
@@ -181406,6 +183208,168 @@
     {
       "type": 0,
       "value": "Hagyja üresen a mentett felhasználónév megtartásához."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Annak ellenőrzése, hogy a Silo figyelheti-e ezeket a mappákat…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "A Silo másodperceken belül frissíti ezt a könyvtárat, ha fájlokat adnak hozzá, neveznek át vagy távolítanak el."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "A Silo nem tudja figyelni ezt a mappát: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Az éjszakai beolvasás így is megtalálja az új fájlokat. Ha hamarabb szeretné észleltetni őket, a beállítás után állítsa be az Autoscant, hogy a Sonarr, a Radarr és más alkalmazások jelezzék a Silónak, ha fájlok érkeznek."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Ez a szerver elérte a figyelt mappák korlátját, ezért a Silo nem tudja figyelni ezt a mappát: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ": ez a mappa hálózati meghajtón található ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), amely nem jelzi a Silónak a változásokat, ezért a Silo nem tudja figyelni."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Eltelt egy perc, és a Silo nem észlelt változást ebben a mappában: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Új fájlokat csak az éjszakai beolvasás, az Autoscan vagy a „Beolvasás most” talál."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Ez a szerver lehetővé teszi, hogy a Silo figyelje ezeket a mappákat. Tesztelje, hogy biztosan átjönnek-e a változások."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Változások figyelése"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Figyelés tesztelése"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Újratesztelés"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Bármilyen változás számít, amely közvetlenül abban a mappában történik. A Silo egy percig vár, és amint észlel egyet, itt frissíti az eredményt."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "A Silónak nem sikerült lefuttatnia a tesztet."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Hozzon létre egy új mappát itt: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ": ez a mappa egyesített vagy megosztott meghajtón található ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Előfordulhat, hogy a csatolási ponton kívül végzett módosítások nem jutnak el a Silóhoz, ezért a biztonság kedvéért tesztelje."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "A Silo észlelte a változást ebben a mappában: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", tehát a figyelés működik. Ha tesztmappát hozott létre, most már törölheti."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
@@ -184960,6 +186924,256 @@
       "value": "Következik"
     }
   ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "Válassza ki, mely műfajokból legyen csatorna. A meglévő csatornák nincsenek bejelölve."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "Egyszerre legfeljebb "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": " csatornát hozhat létre."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "Ez a csatorna máshol módosult. A módosításai még megvannak. Az újratöltés elveti őket."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "Ez a csatorna máshol módosult. Törlés előtt ellenőrizze a frissített változatot."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "Ezzel eltávolítja a csatornát a műsorújságból és a kedvencek közül. A filmek, sorozatok és gyűjtemények változatlanok maradnak."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Törli a(z) "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " nevű csatornát?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "Csatorna szerkesztése"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "Nincsenek csatornák a műsorújságban"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "A Csatornák kezelése részben ellenőrizze, mely szervercsatornák és gyűjtemények rejtettek."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "Nincs adásban lévő személyes csatorna"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "Hozzon létre egy csatornát, vagy ellenőrizze az ütemezéseket a Csatornák kezelése részben."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "Személyes csatornák engedélyezése"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "Az összes csatornához hozzáféréssel rendelkező profilok privát csatornákat hozhatnak létre a számukra megtekinthető filmekből és sorozatokból. A gyermekprofilok nem hozhatnak létre ilyet. Ha kikapcsolja, a személyes csatornák elérhetetlenné válnak, de nem törlődnek."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "A kezdési időpontok becsültek, amíg a csatorna adásba nem kerül."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült összeállítani az ütemezést. Az újrapróbálkozáshoz szerkessze a csatornát."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "A Csatornák kezelése részben újra megjelenítheti."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "Csatorna elrejtése"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a csatornákat."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "Csatorna készítése"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "Csatornák kezelése"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "A műsorújság módosításai ennek a profilnak minden eszközén érvényesek."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "Saját csatornák"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "További találatok megjelenítése"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "Nincsenek lejátszható címek. Szerkessze a csatornát, és válassza ki, mi legyen műsoron."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "Új csatorna"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "Nem rejtett el egy csatornát sem."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "Nincs megjeleníthető szervercsatorna."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a lehetőségeket. Próbálja újra."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "Ütemezés összeállítása…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült frissíteni a csatornákat."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "Csatorna mentve. Az ütemezését a Csatornák kezelése részben ellenőrizheti."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "A csatornát csak ez a profil látja. A lejátszás akkor is folytatódik, amikor Ön nincs itt."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "Szervercsatornák keresése"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "Szervercsatornák"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "Egyes alkalmazások üres műsorújságot jeleníthetnek meg. A szervercsatornák újbóli megjelenítéséhez itt kapcsolja vissza őket."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "Ha kikapcsolja, az összes szervercsatorna rejtve lesz, a kedvencekkel és az újonnan hozzáadottakkal együtt. Az egyéni beállításai mentve maradnak."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "Szervercsatornák megjelenítése"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "Ha a csatorna még mindig hiányzik, ellenőrizze a rejtett gyűjteményeket."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Nem elérhető forrás"
+    }
+  ],
   "web.tv.picker.all": [
     {
       "type": 0,
@@ -185116,6 +187330,12 @@
     {
       "type": 0,
       "value": "A csatorna a következő műsorral folytatódik."
+    }
+  ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Ez a műsor csak 4K-ban érhető el, és ehhez az eszközhöz át kell kódolni, de ezen a szerveren ki van kapcsolva a 4K-átkódolás."
     }
   ],
   "web.tv.player.startFailed.retrying": [
@@ -188800,6 +191020,1370 @@
     {
       "type": 0,
       "value": "a házigazda"
+    }
+  ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "Leggyakrabban a képernyőjén"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " megnézett címben szerepelt"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " megnézett címben szerepelt"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Megtekintési napok"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Nem sikerült létrehozni az összefoglaló képet."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Csak az évet és az összesített számokat tartalmazza, profilnevek, címek és megtekintési dátumok nélkül."
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " egymást követő nap"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " egymást követő nap"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.coverage": [
+    {
+      "type": 0,
+      "value": "Az összesítések csak a látható, rögzített film- és epizódstreamelést tartalmazzák, az importálások és az offline megtekintés nélkül."
+    }
+  ],
+  "web.wrapped.days": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " megtekintési nap"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " megtekintési nap"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.decade": [
+    {
+      "type": 0,
+      "value": "Évtized: "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.wrapped.empty": [
+    {
+      "type": 0,
+      "value": "Erre az évre nincs rögzített megtekintés."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "Egy sorozat legtöbb különböző epizódja egy nap alatt"
+    }
+  ],
+  "web.wrapped.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.error": [
+    {
+      "type": 0,
+      "value": "Nem sikerült betölteni a Wrapped összefoglalót."
+    }
+  ],
+  "web.wrapped.estimated": [
+    {
+      "type": 0,
+      "value": "A régebbi megtekintési idő egy része becsült."
+    }
+  ],
+  "web.wrapped.finale": [
+    {
+      "type": 0,
+      "value": "Az év összefoglalója"
+    }
+  ],
+  "web.wrapped.first": [
+    {
+      "type": 0,
+      "value": "Az első rögzített stream a Silón"
+    }
+  ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "Az év első megtekintett címe"
+    }
+  ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Idei szokásai"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Megnézve az adás napján"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A(z) "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " című sorozat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódját az adás napján nézte meg."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A(z) "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " című sorozat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódját az adás napján nézte meg."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Egy-egy epizód"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Idén "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " sorozat közül "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sorozatnak csak egy epizódját nézte meg."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Idén "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " sorozat közül "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sorozatnak csak egy-egy epizódját nézte meg."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Teljes évad egyhuzamban"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A(z) "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " című sorozat "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": ". évadát ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " alatt fejezte be."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A(z) "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " című sorozat "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": ". évadát ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " alatt fejezte be."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "A legtöbb nézés napja"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "A legerősebb napja: "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": ", az év során összesen "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " nézéssel."
+    }
+  ],
+  "web.wrapped.imported": [
+    {
+      "type": 0,
+      "value": "Az első rögzített előzmények importálása, forrás: "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Idézze fel a történeteket, amelyek megtöltötték az évét, és nézze meg, mit árulnak el Önről."
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Talán később"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Itt az Ön Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " összefoglalója"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Saját Wrapped megtekintése"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "Az év legutóbbi megtekintett címe"
+    }
+  ],
+  "web.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Streamelt egyedi filmek és epizódok"
+    }
+  ],
+  "web.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Minden elem egyszer számít, ha idén befejezték, vagy legalább 30 másodpercig streamelték."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 0,
+      "value": "Összes megtekintési idő "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": " hónapban: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 0,
+      "value": "Ezzel a címmel töltött idő: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "Legnézettebb cím havonta"
+    }
+  ],
+  "web.wrapped.movies": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.next": [
+    {
+      "type": 0,
+      "value": "Következő jelenet"
+    }
+  ],
+  "web.wrapped.origins": [
+    {
+      "type": 0,
+      "value": "Ahol minden kezdődött"
+    }
+  ],
+  "web.wrapped.peakDay": [
+    {
+      "type": 0,
+      "value": "A legforgalmasabb nap: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " megtekintéssel."
+    }
+  ],
+  "web.wrapped.peakMonth": [
+    {
+      "type": 0,
+      "value": "A legforgalmasabb hónap: "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " megtekintéssel."
+    }
+  ],
+  "web.wrapped.previous": [
+    {
+      "type": 0,
+      "value": "Előző jelenet"
+    }
+  ],
+  "web.wrapped.replay": [
+    {
+      "type": 0,
+      "value": "Újrajátszás"
+    }
+  ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "Legtöbbször újranézett film"
+    }
+  ],
+  "web.wrapped.rhythm": [
+    {
+      "type": 0,
+      "value": "Az Ön éve hónapról hónapra"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "PNG mentése"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Kép megosztása"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Nem sikerült megosztani az összefoglaló képet. A letöltéshez használja a PNG mentése gombot."
+    }
+  ],
+  "web.wrapped.step": [
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": ". jelenet (összesen "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "Leghosszabb megtekintési széria"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Ezekben a napokban a legtöbbet nézett: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Csak még egy epizód"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A(z) "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " című sorozat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódját egyetlen nap alatt nézte meg."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A(z) "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " című sorozat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódját egyetlen nap alatt nézte meg."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Senki sem hiszi el, amikor azt mondja, hogy csak egy epizódot néz meg."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Nézési stílusom: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Csak az évet, az összesített számokat, egy havi diagramot és a nézési stílusát tartalmazza. Nem tartalmaz profilneveket, címeket és megtekintési dátumokat."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "A film az első"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Idén "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmet nézett meg."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Idén "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmet nézett meg."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Ha egy sorozat több évadot kíván, udvariasan inkább egy filmet választ."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Egy kicsit mindenből"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmet vagy epizódot nézett meg, és egyik szokás sem kerekedett felül."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " különböző filmet és epizódot nézett meg, és egyik szokás sem kerekedett felül."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Az előzményei alapján senki sem tudja kitalálni, mit indít el legközelebb."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Nézési stílusa"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Egész évben egy sorozat"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Idén összesen "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " időt töltött a(z) "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " című sorozat nézésével."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Valószínűleg már észre sem veszi, amikor a főcímdalt dúdolja."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Az újdonságok várhatnak"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "A legtöbb időt ebből az évtizedből származó címekkel töltötte: "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Hagyja, hogy mások teszteljék az újdonságokat, Ön pedig egyenesen a klasszikusokhoz nyúl."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Elsőként indítja el"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódot az adás napján nézett meg."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizódot az adás napján nézett meg."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Senkinek sincs esélye lelőni Önnek egy új epizód poénját."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "A kedvenc újra és újra"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A(z) "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " című filmet "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " alkalommal nézte meg az elejétől a végéig."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A(z) "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " című filmet "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " alkalommal nézte meg az elejétől a végéig."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Egy egész könyvtárnyi film vár, amelyet még sosem látott, és Ön mégis ezt választotta."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Mint az óramű"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A leghosszabb szériája "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " nap volt."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A leghosszabb szériája "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " egymást követő nap volt."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Minden nap megbízhatóbban indít lejátszást, mint ahogy a legtöbb vonat befut."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Minden sorozatba belekóstol"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Idén "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " sorozat közül "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sorozatnak egy epizódját nézte meg."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Idén "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " sorozat közül "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sorozatnak egy-egy epizódját nézte meg."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Sok sorozatnak ad esélyt, mielőtt eldönti, melyikhez tér vissza."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Teljes évad egy lendülettel"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A(z) "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " című sorozat egy teljes évadát ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " alatt fejezte be."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A(z) "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " című sorozat egy teljes évadát ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizód) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " alatt fejezte be."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Ha egy teljes évad készen áll, nem látja értelmét, hogy hónapokra széthúzza."
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "Az Ön ízlése megtekintési idő szerint"
+    }
+  ],
+  "web.wrapped.time": [
+    {
+      "type": 0,
+      "value": "Megtekintéssel töltött idő"
+    }
+  ],
+  "web.wrapped.title": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Legnézettebb filmek megtekintési idő szerint"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Legnézettebb sorozatok megtekintési idő szerint"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "A leggyakoribb kezdési óra: "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " külön megtekintés"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " külön megtekintés"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.year": [
+    {
+      "type": 0,
+      "value": "Wrapped-év"
     }
   ]
 }

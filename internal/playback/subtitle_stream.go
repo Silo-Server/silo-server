@@ -84,6 +84,10 @@ type StreamExtractOpts struct {
 	KeepOffset time.Duration
 	// KeepMaxBytes can lower the kept copy's cutoff; zero uses MaxDemuxCopyBytes.
 	KeepMaxBytes int64
+	// KeepIncomplete, when set, becomes true if the demuxer gave up on a
+	// damaged source: the extract still succeeds, but the copy at KeepPath
+	// is not the complete track and must not be kept as one.
+	KeepIncomplete *bool
 	// FFmpegPath overrides the ffmpeg binary lookup.
 	FFmpegPath string
 	// Writer receives ffmpeg's stdout bytes as they arrive. When it
@@ -95,7 +99,9 @@ type StreamExtractOpts struct {
 // StreamExtractSubtitle runs ffmpeg to extract a single subtitle track,
 // seeked to SeekSeconds, and pipes its stdout to opts.Writer. The process
 // exits when ffmpeg finishes; the function returns nil on clean exit or
-// an error that includes truncated ffmpeg stderr on failure.
+// an error that includes truncated ffmpeg stderr on failure. A clean exit
+// after a failed read of the source is errSourceCutOff, except for a window
+// bounded by DurationSeconds.
 //
 // Unlike ExtractSubtitle this does not buffer the full output — the
 // writer sees cues as ffmpeg emits them. The first cue typically lands
@@ -169,6 +175,25 @@ func StreamExtractSubtitle(ctx context.Context, opts StreamExtractOpts) error {
 	if feedErr != nil {
 		// ffmpeg converted what it got, but not the whole track.
 		return fmt.Errorf("write subtitle packets to ffmpeg: %w", feedErr)
+	}
+	input := opts.InputPath
+	if opts.Packets != nil {
+		input = ""
+	}
+	stopped, err := sourceDemuxStopped(ctx, stderrBuf.String(), input)
+	if err != nil {
+		if opts.DurationSeconds > 0 {
+			// FFmpeg reads past a window's end to the track's next cue, so
+			// the failed read may lie beyond a window that is all there.
+			// Windows are never cached or kept.
+			slog.WarnContext(ctx, "source read failed during a subtitle window", "component", "playback",
+				"track", opts.TrackIndex, "seek", opts.SeekSeconds, "error", err)
+			return nil
+		}
+		return err
+	}
+	if stopped && opts.KeepIncomplete != nil {
+		*opts.KeepIncomplete = true
 	}
 	return nil
 }

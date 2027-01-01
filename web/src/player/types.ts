@@ -328,6 +328,10 @@ export interface PlayerStartFailure {
    * failed, or it said its refusal is worth repeating (`retryable`).
    */
   transient: boolean;
+  /** The server's reason for refusing the plan, when it refused one. */
+  reason?: string;
+  /** Why, in words for the viewer, as a library title's error card says it. */
+  message?: string;
   /** How long the server asked to wait first (`Retry-After`), when it said. */
   retryAfterSeconds?: number;
 }
@@ -446,6 +450,7 @@ export interface WatchPageProps {
    */
   initialBitmapSubtitleTrackIndexByFileId?: Record<number, number>;
   preferredSubtitleLanguage?: string | null;
+  fallbackSubtitleLanguage?: string | null;
   preferredSubtitleTrackSignature?: PlayerSubtitleTrackSignature | null;
   subtitleMode?: SubtitleMode;
   showForcedSubtitles?: boolean;

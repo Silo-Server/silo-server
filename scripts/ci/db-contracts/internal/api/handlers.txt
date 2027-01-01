@@ -1,3 +1,6 @@
+# A paused session its app left behind ends once the device plays something else, and a session still in use stays.
+./internal/api/handlers TestLeftBehindSweepEndsPausedSessionsDB
+
 # A library's Watch Companion opt-in is off for a new library, create and update save it, an update that leaves it out keeps it, and the library list shows what was saved.
 ./internal/api/handlers TestLibraryDialogueProcessingPersistsDB
 
@@ -49,6 +52,9 @@
 # NULL in both tables and reads as a library play.
 ./internal/api/handlers TestPlaybackOriginIsStoredAndReadDB
 
+# A playback request from a former library must not hide a transferred file.
+./internal/api/handlers TestPlaybackPreflightKeepsTransferredFileDB
+
 # The admin's TV lineup writes: deleting a channel or a collection takes its
 # rule, slots, memberships, favorites, grants and hidden marks with it and
 # nothing else's; a bulk channel edit applies whole or not at all; a rule
@@ -66,6 +72,7 @@
 ./internal/api/handlers TestTVAdminCollectionDeleteCascadesDB
 ./internal/api/handlers TestTVAdminGrantShowsAChildExactlyThatCollectionDB
 ./internal/api/handlers TestTVAdminLineupLimitsDB
+./internal/api/handlers TestTVAdminReplaceOnAirDB
 ./internal/api/handlers TestTVAdminRuleEditKeepsTheSlotOnAirDB
 ./internal/api/handlers TestTVAdminRuleRefusesWhatTheCatalogLacksDB
 ./internal/api/handlers TestTVAdminTurningAChannelOnBuildsItsTimelineDB
@@ -188,3 +195,7 @@
 
 # Showing or hiding time without a listing drops the cached lineups.
 ./internal/api/handlers TestShowingTimeWithoutAListingDropsCachedLineupsDB
+
+# A private recap must exclude removed, restricted and other profiles’ viewing.
+./internal/api/handlers TestWrappedLateStopDB
+./internal/api/handlers TestWrappedProfileHistoryDB

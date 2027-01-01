@@ -1,5 +1,11 @@
 import { lazy, Suspense, useCallback, useMemo, useState } from "react";
-import { episodeAirDateLabel, episodeSubtitle, formatEpisodeCode } from "@/lib/episodeCardLabels";
+import {
+  episodeAirDateLabel,
+  episodeName,
+  episodeOwnTitle,
+  episodeSubtitle,
+  formatEpisodeCode,
+} from "@/lib/episodeCardLabels";
 import { useNavigate } from "react-router";
 import { leafUserData, type FileVersion, type ItemDetail, type EpisodeListItem } from "@/api/types";
 import type { PlayerSubtitleTrackSignature } from "@/player/types";
@@ -220,7 +226,8 @@ export default function EpisodeContent({
       ? `/watch/${item.content_id}?restart=1`
       : undefined;
 
-  const title = item.title ?? "";
+  const ownTitle = episodeOwnTitle(item.episode_number, item.title);
+  const title = episodeName(t, item.episode_number, item.title);
   const seriesTitle = series.title || item.series_title || t("web.detail.hero.typeSeries");
   const seasonNum = item.season_number;
   const episodeNum = item.episode_number;
@@ -234,6 +241,7 @@ export default function EpisodeContent({
         ? {
             content_id: item.content_id,
             title: item.title,
+            episode_number: item.episode_number,
             subtitle:
               item.season_number != null && item.episode_number != null
                 ? episodeSubtitle(
@@ -261,7 +269,7 @@ export default function EpisodeContent({
         ? formatEpisodeRangeCode(seasonNum, rangeRow)
         : formatEpisodeCode(seasonNum, episodeNum);
   const heading =
-    code && title ? `${code} ${t("web.detail.separator.dot")} ${title}` : code || title;
+    code && ownTitle ? `${code} ${t("web.detail.separator.dot")} ${ownTitle}` : code || title;
 
   return (
     <>
@@ -285,7 +293,7 @@ export default function EpisodeContent({
               <EpisodeRangeBadge episode={containingRow} />
               {t("web.detail.episodes.partOf", {
                 code: formatEpisodeRangeCode(seasonNum, containingRow),
-                title: containingRow.title,
+                title: episodeName(t, containingRow.episode_number, containingRow.title),
               })}
             </ViewTransitionLink>
           ) : undefined
@@ -438,6 +446,7 @@ export default function EpisodeContent({
             onSelectSubtitleOff={subtitleSelection.selectOff}
             onResetSubtitleSelection={subtitleSelection.reset}
             preferredSubtitleLanguage={item.effective_subtitle_language}
+            fallbackSubtitleLanguage={item.effective_subtitle_fallback_language}
             preferredSubtitleTrackSignature={preferredSubtitleTrackSignature}
             subtitleMode={item.effective_subtitle_mode as "off" | "auto" | "always" | undefined}
             showForcedSubtitles={item.effective_show_forced_subtitles}

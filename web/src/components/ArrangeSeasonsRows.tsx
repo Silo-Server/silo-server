@@ -8,7 +8,7 @@ import { type CustomSeasonEpisode } from "@/hooks/queries/episodeOrder";
 import { useFinePointer } from "@/hooks/useFinePointer";
 import { useMotionSafeSortable } from "@/hooks/useSortableList";
 import { useT } from "@/i18n";
-import { formatEpisodeCode } from "@/lib/episodeCardLabels";
+import { episodeName, formatEpisodeCode } from "@/lib/episodeCardLabels";
 import { seasonDisplayName } from "@/lib/seasonLabels";
 import { cn } from "@/lib/utils";
 
@@ -311,6 +311,7 @@ export function EpisodeRow({
   onSplit?: () => void;
 }) {
   const t = useT();
+  const title = episodeName(t, episode.provider_episode, episode.title);
   const fine = useFinePointer(true);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useMotionSafeSortable({
@@ -333,12 +334,12 @@ export function EpisodeRow({
         onClick={(ev) => onToggle(ev.shiftKey)}
         className="size-4 shrink-0"
         style={{ accentColor: "var(--primary)" }}
-        aria-label={t("web.item.arrangeSeasons.select", { title: episode.title })}
+        aria-label={t("web.item.arrangeSeasons.select", { title })}
       />
       <button
         type="button"
         className="text-muted-foreground/50 hover:text-foreground cursor-grab touch-none"
-        aria-label={t("web.item.arrangeSeasons.drag", { name: episode.title })}
+        aria-label={t("web.item.arrangeSeasons.drag", { name: title })}
         {...attributes}
         {...listeners}
       >
@@ -405,7 +406,9 @@ export function EpisodeSummary({
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-sm font-medium">{episode.title}</span>
+          <span className="truncate text-sm font-medium">
+            {episodeName(t, episode.provider_episode, episode.title)}
+          </span>
           {episode.placed_automatically && (
             <span className="bg-primary/15 text-primary flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[0.625rem] font-medium">
               <Sparkles className="size-3" aria-hidden="true" />

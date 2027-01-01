@@ -44,6 +44,12 @@ const deleteBatchSize = 10000
 // finished.
 const partitionLockTimeout = 5 * time.Second
 
+// maintenanceLockTimeout bounds the wait for vacuums and index builds in
+// waitForMaintenance. PostgreSQL cancels an autovacuum for a session that has
+// waited deadlock_timeout, one second by default, so a shorter wait, or
+// NOWAIT, never gets past one.
+const maintenanceLockTimeout = 2 * time.Second
+
 var partitionBoundsRE = regexp.MustCompile(`FROM \('([^']+)'\) TO \('([^']+)'\)`)
 
 type Granularity int
@@ -140,6 +146,9 @@ func (m *Manager) createPartition(ctx context.Context, name string, lower, upper
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	if err := m.waitForDefaultMaintenance(ctx, tx); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, fmt.Sprintf(
 		`CREATE TABLE IF NOT EXISTS public.%s PARTITION OF public.%s FOR VALUES FROM (%s) TO (%s)`,
 		quoteIdent(name),
@@ -177,6 +186,10 @@ func (m *Manager) healDefaultConflict(ctx context.Context, name string, lower, u
 	// Another server may have created the partition between the failed create
 	// and this transaction.
 	if exists, err := partitionExists(ctx, tx, name); err != nil || exists {
+		return err
+	}
+
+	if err := m.waitForDefaultMaintenance(ctx, tx); err != nil {
 		return err
 	}
 
@@ -320,10 +333,50 @@ func (m *Manager) dropPartition(ctx context.Context, name string) error {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	if err := m.waitForMaintenance(ctx, tx, "ONLY public."+quoteIdent(name)); err != nil {
+		return err
+	}
+	if err := m.waitForDefaultMaintenance(ctx, tx); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, "DROP TABLE public."+quoteIdent(name)); err != nil {
 		return markBusy(err)
 	}
 	return tx.Commit(ctx)
+}
+
+// waitForDefaultMaintenance is waitForMaintenance for the default partition,
+// if the table has one. Creating or dropping any partition changes its bounds.
+func (m *Manager) waitForDefaultMaintenance(ctx context.Context, tx pgx.Tx) error {
+	name := m.defaultPartitionName()
+	if exists, err := partitionExists(ctx, tx, name); err != nil || !exists {
+		return err
+	}
+	return m.waitForMaintenance(ctx, tx, "ONLY public."+quoteIdent(name))
+}
+
+// waitForMaintenance locks target against vacuums and index builds until the
+// transaction ends. Take it before any lock that blocks the table's readers or
+// writers: a concurrent index build can hold its partition for as long as the
+// oldest transaction in the database runs, and all traffic would queue behind
+// a parent lock held during that wait. Waiting here blocks neither. An
+// autovacuum in the way is canceled; a build returns ErrPartitionBusy.
+func (m *Manager) waitForMaintenance(ctx context.Context, tx pgx.Tx, target string) error {
+	if err := setLockTimeout(ctx, tx, min(m.lockWait, maintenanceLockTimeout)); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, "LOCK TABLE "+target+" IN SHARE UPDATE EXCLUSIVE MODE"); err != nil {
+		return fmt.Errorf("wait for table maintenance: %w", markBusy(err))
+	}
+	return setLockTimeout(ctx, tx, m.lockWait)
+}
+
+// setLockTimeout bounds each later lock wait of the transaction.
+func setLockTimeout(ctx context.Context, tx pgx.Tx, wait time.Duration) error {
+	if _, err := tx.Exec(ctx, `SELECT set_config('lock_timeout', $1, true)`, strconv.FormatInt(max(wait.Milliseconds(), 1), 10)); err != nil {
+		return fmt.Errorf("set lock timeout: %w", err)
+	}
+	return nil
 }
 
 // partitionExists reports whether a table with the partition's name exists. It
@@ -351,9 +404,9 @@ func (m *Manager) beginWithLockTimeout(ctx context.Context) (pgx.Tx, error) {
 	if err != nil {
 		return nil, fmt.Errorf("begin: %w", err)
 	}
-	if _, err := tx.Exec(ctx, `SELECT set_config('lock_timeout', $1, true)`, strconv.FormatInt(max(m.lockWait.Milliseconds(), 1), 10)); err != nil {
+	if err := setLockTimeout(ctx, tx, m.lockWait); err != nil {
 		_ = tx.Rollback(ctx)
-		return nil, fmt.Errorf("set lock timeout: %w", err)
+		return nil, err
 	}
 	if err := m.lockPartitions(ctx, tx); err != nil {
 		_ = tx.Rollback(ctx)

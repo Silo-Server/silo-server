@@ -256,15 +256,18 @@ Blob keys come from the snapshot's references, never from listing the store:
 | Branding assets (`branding.*_ref` settings, `branding.AssetObjectKey`) | assets |
 | Card overlay images (`overlay_images.ref` under `overlays.ImageKeyPrefix`) | assets |
 | Uploaded profile avatars (`user_profiles.avatar` starting `upload:`) | operational |
-| Uploaded subtitles (`downloaded_subtitles.s3_key` with provider `upload`), always: they cannot be fetched again | assets |
-| Downloaded subtitles (`downloaded_subtitles.s3_key` from a provider), unless `backup.include_subtitles` is off | assets |
+| Uploaded and generated subtitles (`downloaded_subtitles.s3_key` with provider `upload`, `transcribed` or `translated`), always | assets |
+| Tracks from subtitle sites, unless `backup.include_subtitles` is off | assets |
 
 A backup taken with `backup.include_subtitles` off still dumps every
-`downloaded_subtitles` row. A full restore deletes the provider rows whose
-object is not in the storage the restored server uses (in separate mode,
-all of them), so players do not list tracks with no content; Silo downloads
-them again when they are chosen. Storing a subtitle whose row exists but
-whose object is gone writes the object back under the row.
+`downloaded_subtitles` row. Before writing the files, a full restore checks
+the subtitle keys in `blobs.tar` and, in swap mode, in the live store.
+It removes non-upload tracks missing from both, so players don't list
+downloaded or generated tracks that have no file. A before-upgrade backup
+holds no files, so restoring one removes no tracks. Older backups could omit
+generated tracks along with downloads. Restoring those tracks requires a new
+transcription or translation job if the files are gone. Uploading or
+downloading a subtitle again writes back a missing file under its existing row.
 
 For an artwork original (`.../original[.<revision>].<ext>`) the copy also
 takes the stored variants of the same revision in its directory. Only the
@@ -382,7 +385,7 @@ is no separate backup key, and the UI never shows or offers `SECRET_KEY`.
 copy of `SECRET_KEY` off the server: `POST /admin/backups/s3/acknowledge-key`
 records this server's check value in `backup.s3.key_acknowledged`, a row only
 that endpoint writes. A settings save that switches `backup.destination` to
-`s3` is refused (409, `backup_key_not_confirmed`) unless that row holds the
+`s3` is refused (`409 conflict`) unless that row holds the
 current check value, and needs an endpoint and a bucket. The `default`
 destination on the private bucket needs no setting change: its backups wait,
 paused, until the key is confirmed. When `SECRET_KEY` changes, or was never
@@ -797,7 +800,10 @@ instead of failing on what it does not know, and a set that claims an older
 version while holding something added later (`users` in version 1,
 `home_sections` or template collections in version 2, a `web_only` section
 in version 3, a `title_key` section in version 5, a library episode order in
-version 7) is refused. A set without
+version 7) is refused. The reader rejects a set older than version 9 if a
+library sets `trickplay_generate` to `true` or `false`. If the field is absent
+or `null`, Silo defaults it to `true` when it creates the library.
+A set without
 `web_only` reads it as false, the column's default. A set without `title_key`
 reads every title as typed text, so a restored title never gains a key; a
 keyed title keeps its key and arguments when a restore creates or replaces the
@@ -1431,7 +1437,7 @@ nothing.
 
 | Data type | Owner | Tables | Merge rule |
 |---|---|---|---|
-| `watch_history` | `watchstate` | `user_watch_progress`, `user_watch_history`, `user_history_hidden_items` | progress: one upsert takes the backup's row only when it is newer (`updated_at`) than the row as committed, so a playback heartbeat landing meanwhile wins; plays: added unless the profile has a play of the item at the same second, whatever its source, except that a partial play does not stand in for a completed one (a partial and a completed play in one second are both kept, as live history records them); a play's source is a fixed one (`playback`, `import`, …) or a watch-sync plugin's, `plugin:<installation id>:<capability id>` (`userstore.ParsePluginWatchSource`; the capability id a lowercase slug of at most 128 characters), which stays on the server that wrote it, elsewhere names the one installation here of the same plugin (from the restore set's plugins section) with that capability, and otherwise becomes `import`, as does any source the reader would refuse when it is exported; history hides: `hidden_before` and `removed_before` each keep the later cutoff, independently (a legacy NULL `removed_before` reads as its `hidden_before`), and `-infinity`/`infinity` cutoffs round-trip as those strings. Plays and hides merge under the profile's history lock (`userstore.LockImportedHistory`) |
+| `watch_history` | `watchstate` | `user_watch_progress`, `user_watch_history`, `user_history_hidden_items` | progress: one upsert takes the backup's row only when it is newer (`updated_at`) than the row as committed, so a playback save committed before the restore takes the profile's history lock wins if newer, while one sent during the restore waits for the restore to commit and then applies; plays: added unless the profile has a play of the item at the same second, whatever its source, except that a partial play does not stand in for a completed one (a partial and a completed play in one second are both kept, as live history records them); a play's source is a fixed one (`playback`, `import`, …) or a watch-sync plugin's, `plugin:<installation id>:<capability id>` (`userstore.ParsePluginWatchSource`; the capability id a lowercase slug of at most 128 characters), which stays on the server that wrote it, elsewhere names the one installation here of the same plugin (from the restore set's plugins section) with that capability, and otherwise becomes `import`, as does any source the reader would refuse when it is exported; history hides: `hidden_before` and `removed_before` each keep the later cutoff, independently (a legacy NULL `removed_before` reads as its `hidden_before`), and `-infinity`/`infinity` cutoffs round-trip as those strings. Progress, plays, and hides merge under the profile's history lock (`userstore.LockImportedHistory`), held exclusively by the restore and in shared mode by live playback saves |
 | `ratings` | `catalog` | `user_ratings` | only where the profile has no rating; an entry's `score` is 1 to 10, and an entry from a restore set before version 7 or a profile export before version 2 carries whole stars as `rating`, restored at twice the stars |
 | `favorites` | `watchlist` | `user_favorites`, `user_watchlist`, `user_watchlist_titles` | added where missing; restored watchlist entries sort as local additions; a watchlisted title outside the library travels by its TMDB, IMDb, and TVDB ids and display snapshot and is attached as the watchlist adds one (`watchlist.AddSnapshotInTx`): to the title here holding its TMDB id, current or former, or a new title the watchlist's TMDB checks then refresh |
 | `collections` | `usercollections` | `user_personal_collections`, `user_personal_collection_items`, `user_personal_collection_profiles`, `user_collection_groups` | by name among the profile's own collections: none creates it (new id, uploaded poster copied under it, in its shelf group, found by slug or label or created), one gains missing items, sharing, and its group when ungrouped here, several leave it out. The smart query, display filter, and sync source are all remapped to this server's libraries (`userdata.RemapQueryLibraries`); a definition that would lose its whole library scope leaves the collection out, never widened to every library |
@@ -1463,11 +1469,12 @@ row (`userdata.Preparer`, `internal/backup/users_locks.go`):
 2. each data type's own locks over every profile of the import: the
    profiles' history locks in profile id order (`watch_history`), then every
    watchlist title the import names, in media type and TMDB id order, created
-   when this server lacks it (`watchlist.EnsureTitlesInTx`, `favorites`). A
-   profile's own export (`userdata.Target.Untrusted`) creates no title and
-   writes none of its snapshot to one other accounts read: it only locks and
-   links titles this server already has (`watchlist.LockTitlesInTx`,
-   `LinkExistingTitleInTx`), and reports the rest as left out;
+   when this server lacks it (`watchlist.EnsureTitlesInTx`, `favorites`).
+   Importing a profile's own export (`userdata.Target.Untrusted`) skips these
+   title locks. For watchlist titles outside the library, `importTitles`
+   leaves titles the profile already lists unchanged and reports the rest
+   as left out. It never creates a title, links one to the profile or writes
+   the exported snapshot to a shared title.
 3. the data rows.
 
 Ordinary writers take a subset of these in the same order (checked: profile
@@ -1697,13 +1704,15 @@ taken before either opens a transaction. An import's slot is taken before
 its body is read (an operation middleware on `importProfile`), so a busy
 server buffers nothing; the import parses the document once into its
 top-level members, once strictly, and runs each data type's checks once.
+Export runs the same data checks before returning a file so a profile can
+import what it downloads.
 
 Every imported document, and every account document of a restore set,
 passes one bounds check after it decodes (`userdata.CheckBounds`): a
 string is at most 1 KiB, a map 64 entries, a list `userdata.MaxEntries`,
 and raw JSON 64 KiB and valid, unless a field's `bound` tag sets its
-editor's limit (a collection's description 8 KiB, source URL 2 KiB, and
-rules 1 MiB; a subtitle path 4 KiB; a section override's configuration
+editor's limit (a collection's name, description, poster and rules each 1 MiB,
+source URL 2 KiB, a subtitle path 4 KiB, a section override's configuration
 64 KiB). Track signatures are decoded into their types and stored as the
 playback writer encodes them. A new field in an importer's document or an
 account document needs a bound too. A carried
@@ -1732,7 +1741,8 @@ counting the ones it has (read under the account's import lock): past
 these, a collection is left out or created without its schedule, and the
 result says so. An imported collection's sort and sync source are decoded
 into their types, refusing members they lack, and stored as the editors
-encode them; each list URL its sync fetches goes through its editor's
+encode them (a sort that names no field is stored as `{}`, without its
+other members); each list URL its sync fetches goes through its editor's
 canonicalizer (`collectionutil.CanonicalCollectionSource`), and a document
 with any other is refused. The
 collection editor has no such limit. From a backup this server cannot

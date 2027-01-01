@@ -57,6 +57,7 @@ type Stream struct {
 	Height             int               `json:"height"`
 	DisplayAspectRatio string            `json:"display_aspect_ratio"`
 	FieldOrder         string            `json:"field_order"`
+	RFrameRate         string            `json:"r_frame_rate"`
 	AvgFrameRate       string            `json:"avg_frame_rate"`
 	StartTime          string            `json:"start_time"`
 	Duration           string            `json:"duration"`
@@ -229,7 +230,7 @@ func NormalizeVideoTrack(stream Stream) models.VideoTrack {
 		Height:              stream.Height,
 		AspectRatio:         stream.DisplayAspectRatio,
 		Interlaced:          isInterlaced(stream.FieldOrder),
-		FrameRate:           normalizeFrameRate(stream.AvgFrameRate),
+		FrameRate:           videoFrameRate(stream),
 		Bitrate:             parseNumeric(stream.BitRate) / 1000,
 		VideoRange:          videoRangeLabel(stream, dvProfile),
 		VideoRangeType:      videoRangeType(stream, dvProfile, dvConfig.DVBLCompatID, hdr10Plus),
@@ -478,6 +479,20 @@ func bitrateKbps(raw string) int {
 func parseNumeric(raw string) int {
 	value, _ := strconv.Atoi(raw)
 	return value
+}
+
+func videoFrameRate(stream Stream) string {
+	average := normalizeFrameRate(stream.AvgFrameRate)
+	if average != "" || stream.CodecName != "wmv3" {
+		return average
+	}
+	// ASF can omit the average for WMV3. FFprobe's base rate can also
+	// describe a timestamp clock, so keep the planner's plausibility bound.
+	rate := normalizeFrameRate(stream.RFrameRate)
+	if fps, err := strconv.ParseFloat(rate, 64); err == nil && fps > 0 && fps <= 240 {
+		return rate
+	}
+	return ""
 }
 
 func normalizeFrameRate(raw string) string {

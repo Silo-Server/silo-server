@@ -3,8 +3,20 @@
 # one does not lose the book.
 ./internal/scanner TestAudiobookInfoFilesDB
 
+# Batched audiobook skip checks preserve every skip-eligibility condition
+# across single-file, multipart, identity, tag reread, title/status, and
+# book_info_files recovery paths.
+./internal/scanner TestAudiobookSkipBatchParityDB
+
+# A failed audiobook skip batch read neither stops the scan nor re-probes its
+# books.
+./internal/scanner TestAudiobookSkipBatchReadFailureDB
+
 # An admin's edit of a book and a scan of it wait for each other.
 ./internal/scanner TestBookScanWaitsForAdminEditDB
+
+# A series refresh retries if an episode membership returns during the unlink.
+./internal/scanner TestClearSeriesDuringMembershipRestoreDB
 
 # An ebook file that leaves or moves takes along what only it or its info file gave.
 ./internal/scanner TestEbookFileLeavesWithItsInfoDB
@@ -27,6 +39,26 @@
 # Two identical ebooks never share an item, though one joined it while the other was away.
 ./internal/scanner TestEbookBackBesideItsCopyDB
 
+# An unchanged podcast show starts no FFprobe, also while the row of a deleted episode remains.
+./internal/scanner TestPodcastRescanProbesOnlyChangedShowsDB
+# A show written from an outdated listing can keep wrong episode numbers for good.
+./internal/scanner TestPodcastShowWrittenFromOldListingIsReadAgainDB
+
+# A failed probe does not let an older full scan hide a file that is there.
+./internal/scanner TestFailedProbeKeepsFileFromOlderFullScanDB
+
+# Losing the inventory lock must stop a full scan before it sweeps missing files.
+./internal/scanner TestFullScanStopsCleanupWhenInventoryLockDropsDB
+
+# A subtitle that a folder scan stored during a full scan stays in the catalog.
+./internal/scanner TestFullScanKeepsSubtitleStoredSinceItsWalkDB
+
+# Every rescan parses the evidence of every unchanged file again.
+./internal/scanner TestIdentityEvidenceKeepsStoredLayoutDB
+
+# Removing a library path can leave stale snapshots or delete a file another library still serves.
+./internal/scanner TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB
+
 # A scan that publishes a book never waits for a second connection.
 ./internal/scanner TestMovedBookNeedsOneConnectionDB
 
@@ -46,3 +78,12 @@
 ./internal/scanner TestOverlappingEbookReadsDB
 # A manga chapter keeps ignoring its info file after the file was repaired.
 ./internal/scanner TestMangaChapterReadsRepairedInfoFileDB
+
+# Without these, files no season lists drop off the list that reports them.
+./internal/scanner TestListUnlinkedEpisodeFilesDB
+# Films matched while their scan runs use the artwork in their folder instead of
+# downloading provider art, and a folder's poster never goes to one of its films.
+./internal/scanner TestScanSavesLocationsBeforeMatchingDB
+# A failed scan leaves half of a large library's snapshots updated.
+./internal/scanner TestSnapshotPartsCommitTogetherDB
+

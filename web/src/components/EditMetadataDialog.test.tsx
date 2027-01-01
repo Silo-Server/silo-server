@@ -18,18 +18,20 @@ describe("EditMetadataPanel", () => {
     type: "movie",
     title: "Arrival",
     overview: "Linguist meets visitors.",
-    locked_fields: [],
+    // The list this browser read. Another editor may have changed it since.
+    locked_fields: [1, 14],
   } as unknown as ItemDetail;
 
   function showPanel() {
     v2Recorder.answer("PATCH /api/v2/admin/items/{id}/metadata", movie);
-    render(
-      <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
-        <EditMetadataPanel item={movie} />
-      </QueryClientProvider>,
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const panel = (item: ItemDetail) => (
+      <QueryClientProvider client={client}>
+        <EditMetadataPanel item={item} />
+      </QueryClientProvider>
     );
+    const { rerender } = render(panel(movie));
+    return (item: ItemDetail) => rerender(panel(item));
   }
 
   it("offers Save only after a change, and saves just that field with its lock", async () => {
@@ -44,7 +46,26 @@ describe("EditMetadataPanel", () => {
     );
     expect(v2Recorder.callsOf("PATCH /api/v2/admin/items/{id}/metadata")[0]?.body).toEqual({
       overview: "New overview",
-      locked_fields: [1],
+      lock_fields: [1],
+    });
+  });
+
+  it("saves only its own lock changes after toggles are put back and another editor changes both", async () => {
+    const update = showPanel();
+    fireEvent.change(screen.getByLabelText("Overview"), { target: { value: "New overview" } });
+    for (const name of ["Lock Overview", "Lock Overview", "Lock Title", "Lock Title"]) {
+      fireEvent.click(screen.getByRole("button", { name }));
+    }
+    update({ ...movie, locked_fields: [0, 14] });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Save Changes" }));
+
+    await vi.waitFor(() =>
+      expect(v2Recorder.callsOf("PATCH /api/v2/admin/items/{id}/metadata")).toHaveLength(1),
+    );
+    expect(v2Recorder.callsOf("PATCH /api/v2/admin/items/{id}/metadata")[0]?.body).toEqual({
+      overview: "New overview",
+      lock_fields: [1],
     });
   });
 });

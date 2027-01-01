@@ -51,6 +51,7 @@ export async function resolvePartyCard(
     content_id: target.content_id,
     library_id: libraryId,
     title: target.title,
+    episode_number: target.episode_number,
     subtitle,
     poster_url:
       target.type === "movie"

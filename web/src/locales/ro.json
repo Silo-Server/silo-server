@@ -2963,6 +2963,18 @@
       "value": "Luminozitatea este salvată doar pe acest dispozitiv. Celelalte dispozitive folosesc setările profilului."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Alegeți o limbă preferată pentru subtitrări. Fără aceasta, pot apărea doar subtitrările forțate."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Alegeți o limbă pentru subtitrări"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3507,6 +3519,24 @@
     {
       "type": 0,
       "value": "Luminozitatea subtitrărilor"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Se folosește când un titlu nu are subtitrări în limba preferată."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Limba de rezervă pentru subtitrări"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Niciuna"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -29745,7 +29775,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Când cineva pornește un episod, întrerupe un episod sau un film ori deschide „Catch me up”, Silo trimite textul subtitrărilor din titlul respectiv și din episoadele anterioare pe care le recapitulează, împreună cu descrierile acestor episoade, furnizorului de text setat în Servicii AI (în prezent, furnizorul "
+      "value": "Permite recapitulări și răspunsuri generate de AI pentru această bibliotecă. Când spectatorii vizionează conținut sau folosesc Understory, Silo trimite furnizorului "
     },
     {
       "type": 1,
@@ -29753,39 +29783,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo scrie recapitulările, le traduce în limba aplicației spectatorului și le stochează pe acest server. Când un spectator pune o întrebare în fila Întrebări, Silo trimite aceluiași furnizor întrebarea și textul subtitrărilor până la punctul în care se află spectatorul în titlul respectiv și în episoadele anterioare ale acestuia. Silo nu stochează întrebarea sau răspunsul. „Just said” funcționează și fără această opțiune."
+      "value": " textul subtitrărilor, descrierile episoadelor și întrebările spectatorilor."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Când cineva pornește un episod, întrerupe un episod sau un film ori deschide „Catch me up”, Silo trimite textul subtitrărilor din titlul respectiv și din episoadele anterioare pe care le recapitulează, împreună cu descrierile acestor episoade, furnizorului de text setat în Servicii AI. Silo scrie recapitulările, le traduce în limba aplicației spectatorului și le stochează pe acest server. Când un spectator pune o întrebare în fila Întrebări, Silo trimite aceluiași furnizor întrebarea și textul subtitrărilor până la punctul în care se află spectatorul în titlul respectiv și în episoadele anterioare ale acestuia. Silo nu stochează întrebarea sau răspunsul. „Just said” funcționează și fără această opțiune."
+      "value": "Permite recapitulări și răspunsuri generate de AI pentru această bibliotecă. Când spectatorii vizionează conținut sau folosesc Understory, Silo trimite furnizorului de text setat în Servicii AI textul subtitrărilor, descrierile episoadelor și întrebările spectatorilor."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Procesarea dialogului"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Când cineva pornește un episod, întrerupe un episod sau un film ori deschide „Puneți-mă la curent”, Silo trimite textul subtitrărilor din titlul respectiv și din episoadele anterioare pe care le rezumă, împreună cu descrierile acestor episoade, furnizorului de AI pentru text setat în Servicii AI (în prezent: "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo scrie rezumate, le traduce în limba aplicației spectatorului și le stochează pe acest server. Funcția „Tocmai s-a spus” funcționează și fără această opțiune."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Când cineva pornește un episod, întrerupe un episod sau un film ori deschide „Puneți-mă la curent”, Silo trimite textul subtitrărilor din titlul respectiv și din episoadele anterioare pe care le rezumă, împreună cu descrierile acestor episoade, furnizorului de AI pentru text setat în Servicii AI. Silo scrie rezumate, le traduce în limba aplicației spectatorului și le stochează pe acest server. Funcția „Tocmai s-a spus” funcționează și fără această opțiune."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -33670,6 +33680,24 @@
     {
       "type": 0,
       "value": "Vedeți tot"
+    }
+  ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Finalizați configurarea"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Silo nu va căuta online momentele de omitere a introducerii și a genericului până când configurarea nu este finalizată."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "Configurarea nu este finalizată"
     }
   ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
@@ -54058,7 +54086,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Căutați și deschideți secțiuni de administrare."
+      "value": "Introduceți un nume sau o întrebare pentru a deschide o setare sau o pagină."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -54107,25 +54135,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Nicio secțiune de administrare corespunzătoare"
+      "value": "Nicio setare sau pagină corespunzătoare"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Setările dvs."
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Secțiuni de administrare"
+      "value": "Setări și pagini de administrare"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Căutați secțiuni de administrare"
+      "value": "Căutați în setări și în paginile de administrare"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Căutați secțiuni de administrare…"
+      "value": "Căutați în setări sau introduceți o întrebare…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -54174,7 +54208,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Căutați secțiuni de administrare"
+      "value": "Căutați în setări și în paginile de administrare"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -55782,13 +55816,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion: Întrebări"
+      "value": "Understory: Întrebări"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Rezumate Watch Companion"
+      "value": "Understory: Rezumate"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -59949,6 +59983,341 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.audience": [
+    {
+      "type": 0,
+      "value": "Profilurile cu cele mai multe redări, cu timpul de vizionare"
+    }
+  ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "Cea mai activă zi a săptămânii și oră, după timpul de vizionare"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 0,
+      "value": "Timp vizionat în sesiunile începute în acest interval orar: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Redări de episoade"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Redări de filme"
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " redare de episod"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " redări de episoade"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de redări de episoade"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Revedeți activitatea de vizionare a anului pentru toate profilurile de pe acest server."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "A sosit Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Vizionați Server Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Redări de filme și de episoade"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Include redările repetate; reluările se grupează într-o singură redare."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " redare de film"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " redări de filme"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de redări de filme"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "Vârf de streamuri simultane"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " zi UTC cu eșantioane de la server. Eșantionarea poate rata vârfurile scurte."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " zile UTC cu eșantioane de la server. Eșantionarea poate rata vârfurile scurte."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de zile UTC cu eșantioane de la server. Eșantionarea poate rata vârfurile scurte."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " stream simultan"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " streamuri simultane"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de streamuri simultane"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.people": [
+    {
+      "type": 0,
+      "value": "Vedeți toate profilurile în Insights"
+    }
+  ],
+  "web.admin.insights.wrapped.profiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " profil activ"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " profiluri active"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de profiluri active"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.serverCoverage": [
+    {
+      "type": 0,
+      "value": "Totalurile serverului includ toate sesiunile înregistrate, inclusiv elementele care nu mai apar în istoricul personal."
+    }
+  ],
+  "web.admin.insights.wrapped.serverRhythm": [
+    {
+      "type": 0,
+      "value": "Timp de vizionare pe luni"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTime": [
+    {
+      "type": 0,
+      "value": "Timpul de vizionare al tuturor profilurilor"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Filmele din catalog cu cel mai mult timp de vizionare"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Serialele din catalog cu cel mai mult timp de vizionare"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -77600,6 +77969,44 @@
       "value": "Folosit de Model text. Acceptă doar chat, nu și conversie vorbire-text sau încorporări."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Folosit pentru rezumate și răspunsuri. Implicit, se folosește modelul text."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Model text ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Testați modelul"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Se testează modelul…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Model pentru Understory"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -77688,6 +78095,12 @@
       "value": "Traduce o pistă de subtitrări existentă în altă limbă, la cerere."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -77716,6 +78129,12 @@
     {
       "type": 0,
       "value": "Dezactivat"
+    }
+  ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Afișează recapitulări ale poveștii, ultimele replici rostite și răspunsuri la întrebări. Folosește AI doar în bibliotecile în care este activată și opțiunea Understory."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -86454,6 +86873,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "S-a găsit o placă grafică "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", dar Silo nu o poate folosi."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -92277,6 +92710,18 @@
     {
       "type": 0,
       "value": "Altcineva a modificat această setare. Verificați setările și încercați din nou."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Importarea setărilor existente"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Copiază serverele activate din Silo pentru acest plugin, inclusiv cheile lor API, precum și regulile de rutare compatibile aflate în uz, fără a modifica originalele."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -99969,13 +100414,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Căutați în secțiunile de administrare"
+      "value": "Căutați în setări și în paginile de administrare"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Căutați în secțiunile de administrare ("
+      "value": "Căutați în setări și în paginile de administrare ("
     },
     {
       "type": 1,
@@ -101890,6 +102335,12 @@
       "value": "Curățare imagini media eliminate"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Curățare rulări de scanare"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -101917,7 +102368,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Elimină jurnalele expirate de activitate și de politici, istoricul sarcinilor, evenimentele Autoscan, sesiunile de conectare, cererile de conectare de pe dispozitive, fluxurile de conectare OAuth, evenimentele indexului de căutare și notificările, apoi pregătește partițiile de jurnal următoare"
+      "value": "Elimină jurnalele expirate de activitate și de politici, istoricul sarcinilor, evenimentele Autoscan, rulările de scanare, sesiunile de conectare, cererile de conectare de pe dispozitive, fluxurile de conectare OAuth, evenimentele indexului de căutare și notificările, apoi pregătește partițiile de jurnal următoare"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -102061,7 +102512,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Verifică cererile de conținut aprobate și active față de Radarr, Sonarr și catalogul Silo"
+      "value": "Verifică cererile de conținut aprobate și active față de pluginurile de cereri și catalogul Silo"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -102133,7 +102584,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Reîmprospătează progresul descărcării pentru cererile de conținut pe care le descarcă Radarr, Sonarr sau alt plugin de cereri"
+      "value": "Reîmprospătează progresul descărcării pentru cererile de conținut pe care le descarcă un plugin de cereri"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -106195,7 +106646,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "După o modificare, ce rulează acum se redă în continuare până la final."
+      "value": "Programul care rulează acum se redă până la final, dacă nu îl înlocuiți la salvare."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -106694,6 +107145,110 @@
       "value": "Canal nou"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Lăsați-l să se termine"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Nimeni nu vizionează acest canal în acest moment."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "Programul „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” rulează până la "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Lăsați-l să se termine înainte de începerea noii programări sau înlocuiți-l acum."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Înlocuiți-l acum"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Înlocuiți programul care rulează acum?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dacă îl înlocuiți acum, redarea se va opri pentru "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " persoană care vizionează canalul. Canalul poate fi deschis din nou."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dacă îl înlocuiți acum, redarea se va opri pentru toate cele "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " persoane care vizionează canalul. Canalul poate fi deschis din nou."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dacă îl înlocuiți acum, redarea se va opri pentru toate cele "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " de persoane care vizionează canalul. Canalul poate fi deschis din nou."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -106820,6 +107375,12 @@
       "value": "Alegeți surse, filtrați cu reguli și alegeți o ordine de redare. Previzualizarea se actualizează în timp real."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Bibliotecile din care redă acest canal au fost șterse. Alegeți din ce biblioteci să redea de acum."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -106830,6 +107391,12 @@
     {
       "type": 0,
       "value": "Reguli"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "O bibliotecă din care reda acest canal a fost ștearsă. Canalul redă în continuare din celelalte."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -107626,6 +108193,12 @@
       "value": "Introduceți o durată minimă validă pentru ghid."
     }
   ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Nu se poate salva încă: alegeți o bibliotecă."
+    }
+  ],
   "web.admin.tv.builder.save.needsName": [
     {
       "type": 0,
@@ -107962,6 +108535,48 @@
     {
       "type": 0,
       "value": "Diferă în funcție de spectator sau conține episoade individuale"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Orice versiune"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Programează fiecare film și episod care se potrivește, inclusiv pe cele disponibile doar în 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Cu 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Programează doar filmele și episoadele care au o versiune 4K. Spectatorii pot primi în continuare o versiune cu rezoluție mai mică, atunci când există una."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Fără titluri doar 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Exclude filmele și episoadele care există doar în 4K. Spectatorii pot viziona în continuare în 4K atunci când există o versiune 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Versiuni disponibile"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -112649,6 +113264,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Buffer la pornire"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Timp până la pornire"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -120471,6 +121098,12 @@
     {
       "type": 0,
       "value": "S-ar opri primul"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Programul care rulează acum nu a fost înlocuit. Se redă până la final."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -174991,6 +175624,30 @@
       "value": "Transcodare"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Buffer pe disc"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " în avans"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -178367,6 +179024,58 @@
     {
       "type": 0,
       "value": ": "
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " bibliotecă indisponibilă"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " biblioteci indisponibile"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " de biblioteci indisponibile"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Șterse sau ascunse"
     }
   ],
   "web.profiles.noLibraries": [
@@ -183703,6 +184412,18 @@
       "value": "Răsfoiți titlurile care pot fi solicitate și creați, urmăriți și anulați cereri de conținut."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "Vedeți canalele TV personale ale profilului, regulile de programare și opțiunile de canal disponibile."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "Previzualizați, creați, editați și ștergeți canalele TV personale ale profilului. Necesită tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -187238,7 +187959,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Încercați numele unei categorii, al unei funcții sau al unei setări."
+      "value": "Încercați numele unei setări sau descrieți ce doriți să modificați."
     }
   ],
   "web.settings.interface.addLink": [
@@ -187811,6 +188532,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Subtitrări de rezervă: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -190857,6 +191588,24 @@
     {
       "type": 0,
       "value": "Se salvează doar în acest browser. Celelalte browsere și aplicații își păstrează propria alegere."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Păstrează un buffer video pe disc, astfel încât derularea în cadrul acestuia să fie mai rapidă, iar redarea să continue dacă conexiunea dvs. devine lentă sau se întrerupe. Se golește la încheierea redării, iar unele fișiere folosesc un buffer mai mic sau nu îl folosesc deloc. Se aplică de la următorul videoclip pe care îl porniți."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Buffer pe disc"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Dezactivat"
     }
   ],
   "web.settings.playback.browser.title": [
@@ -196268,6 +197017,244 @@
       "value": "Creați contul de administrator"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Adaugă un buton „Traduceți” pe paginile titlurilor atunci când o descriere nu este în limba utilizatorului."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Finalizați fără să așteptați"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Conectați OpenAI, Gemini sau un furnizor pe care îl rulați dvs., cum ar fi Ollama, apoi alegeți pentru ce îl folosește Silo. Acest pas este opțional; îl puteți configura sau modifica mai târziu, în Administrare."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Alegeți un model."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Modele de folosit"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Niciun furnizor conectat. Puteți finaliza configurarea și fără unul."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Furnizor AI"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Sugerează titluri în funcție de ce vizionează fiecare persoană, pregătite peste noapte. Furnizorul primește numele, genurile, distribuția și descrierea fiecărui titlu, nu și cine ce a vizionat."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Eliminați furnizorul "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Silo repornește timp de câteva secunde când se finalizează configurarea. Orice scanare în curs se reia."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo repornește pentru a aplica setările. Configurarea se finalizează când serverul revine."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Se aplică setările"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Funcții AI"
+    }
+  ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Rulează la 04:00, în fusul orar al serverului, păstrează 7 copii și face backup înainte de actualizări."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo face backup pentru baza de date și pentru imaginile, avatarurile și subtitrările încărcate, nu pentru fișierele media. Puteți modifica programul mai târziu, în Administrare."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca setările de backup ale serverului."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Se folosește bucketul "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Păstrați copii de rezervă ale serverului"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Pentru linkurile din invitații, e-mailuri și notificări; lăsați necompletat dacă folosiți serverul doar acasă. Acest câmp nu face Silo accesibil din internet; acest lucru îl face domeniul dvs. sau proxy-ul invers."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Introduceți o adresă completă, cum ar fi https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Adresă web în afara casei"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Folosiți "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Finalizați configurarea"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Aplicațiile create pentru Jellyfin, cum ar fi Infuse și Swiftfin, se pot conecta și pot reda conținut din Silo. Opțiune activată implicit; aplicațiile Silo nu au nevoie de ea."
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Puteți modifica oricare dintre acestea mai târziu, în Administrare."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca setările serverului."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Introduceți o adresă completă, cum ar fi http://192.168.1.20:8080, fără cale."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo caută momentele în care încep și se termină introducerile, rezumatele și genericele. Trimite către servicii online precum TheIntroDB ID-urile filmelor și serialelor, nu numele fișierelor."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Omiterea introducerilor și a genericelor"
+    }
+  ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Permiteți"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Nu permiteți"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Folosește serviciul Silo Push Relay"
+    }
+  ],
+  "web.setup.choices.pushRequired": [
+    {
+      "type": 0,
+      "value": "Alegeți dacă permiteți notificările pe telefon și tabletă."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Notificări push"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Încărcați cele mai recente setări"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut salva opțiunile."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Câteva opțiuni"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -196698,10 +197685,40 @@
       "value": "Bibliotecile dvs."
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Titluri și imagini"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Ce furnizori consultă Silo, în ce ordine și dacă se citesc fișierele salvate lângă conținutul media."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Bibliotecă nouă"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Modificările nu pot fi monitorizate"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Previzualizări și detectarea părților de omis"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Miniaturi pentru capitole, previzualizări la derulare și găsirea părților de omis. Acestea rulează pe procesor, în fundal."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -196782,6 +197799,234 @@
       "value": "Adăugați conținutul media"
     }
   ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Se monitorizează modificările"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut adăuga această bibliotecă."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Adăugați dosare"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Se adaugă…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Verificați din nou"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Dacă fișierele dvs. se află direct în acest dosar, folosiți-l așa cum este. Dacă vă așteptați să existe dosare aici, verificați calea MEDIA_ROOT din fișierul .env."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "Niciun dosar în "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo nu poate citi acest dosar. Verificați dacă are acces contul sub care rulează Silo (PUID și PGID)."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "O bibliotecă poate avea oricâte dosare doriți, pe orice unitate de stocare."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Titluri și descrieri în"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "Scanarea începe imediat ce adăugați o bibliotecă. Dacă modificați această opțiune mai târziu, totul va fi preluat din nou."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Adăugați conținut media mai târziu"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca bibliotecile."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Creați câte o bibliotecă pentru fiecare tip de conținut media. Silo doar citește fișierele și nu le modifică, nu le mută și nu le șterge niciodată."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut citi dosarele de pe acest server."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "Este posibil ca bibliotecile adăugate acum să nu aibă la început afișe sau descrieri, deoarece pluginurile care le găsesc nu sunt încă instalate. Silo descarcă aceste pluginuri la prima pornire, ceea ce necesită o conexiune la internet."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Dacă Silo rulează în Docker, setați MEDIA_ROOT din fișierul .env la dosarul de pe server care conține conținutul media, apoi recreați containerul. Dacă conținutul media este montat în altă parte, alegeți dosarul respectiv."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Nu s-a găsit niciun dosar media"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Alte limbi"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Limba de rezervă atunci când lipsește un titlu și limbile suplimentare de salvat la prima scanare."
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Acesta se suprapune cu "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". Alegeți unul dintre ele."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Reporniți Silo"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Afișele și imaginile sunt salvate pe acest server. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Folosiți S3 în schimb"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "Bibliotecile pot fi adăugate după repornire, astfel încât imaginile lor să ajungă unde trebuie."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Reporniți Silo pentru a folosi noua stocare"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Afișele și imaginile sunt salvate în stocarea dvs. S3."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut verifica unde vor fi salvate imaginile, deci bibliotecile nu pot fi adăugate încă."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Adăugați conținutul media"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Alegeți un tip de bibliotecă."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "Setați PUID și PGID din fișierul .env la un cont care poate citi conținutul media, apoi recreați containerul."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo nu poate citi "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "Folosiți "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Majoritatea fișierelor se redau așa cum sunt. Când un dispozitiv nu poate reda un fișier, Silo îl convertește în timp ce vizionați. O placă grafică face acest proces mult mai rapid."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -196818,6 +198063,12 @@
       "value": "Se detectează hardware-ul…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Utilizatorii pot salva filme și seriale pentru a le viziona offline. Silo creează o copie mai mică sau mai compatibilă când un dispozitiv are nevoie de una."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -196844,6 +198095,248 @@
       "value": "Mai multe în Administrare › Setări › Redare."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Nu orice dispozitiv poate reda fișiere 4K. Conversia lor în timp ce vizionați este cea mai solicitantă sarcină pe care o face Silo."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Permiteți"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Nu permiteți"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Dacă nu permiteți, un fișier 4K se redă doar pe dispozitivele care îl acceptă, cu excepția cazului în care aveți și o versiune de calitate mai scăzută."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Alegeți dacă Silo poate converti video 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Permiteți ca Silo să convertească video 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Placa dvs. grafică face acest lucru posibil în practică, așa că se recomandă să permiteți."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Fără o placă grafică, majoritatea serverelor nu pot ține pasul, așa că redarea se poate întrerupe."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo nu poate folosi încă placa grafică "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Se caută o placă grafică…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Setările de redare sau nodurile de transcodare stabilesc modul în care Silo convertește video. Le puteți modifica în Admin după configurare."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Conversia video este deja configurată"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Ascundeți eroarea"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Afișați eroarea"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo o poate detecta, dar o conversie de test nu a reușit. Până la remedierea problemei, Silo convertește video pe procesor."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Placa grafică "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " nu a trecut testul"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Placa grafică nu a trecut testul"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Citiți ghidul complet"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Este instalată în acest server, dar driverul ei nu rulează. Configurați driverul "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " pe server, apoi reporniți Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Este instalată în acest server, dar contul sub care rulează Silo nu are permisiunea de a o folosi."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo convertește video pe procesor. Funcționează, deși conversia 4K poate fi dificilă. Dacă acest server are o placă grafică, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "acordați-i acces serverului Silo"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Nu s-a găsit nicio placă grafică"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Este instalată în acest server, dar containerul Silo nu are acces la ea."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo a rulat o conversie de test și va folosi placa la conversia video."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Placa grafică "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " este pregătită"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Placa grafică este pregătită"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "În fișierul docker-compose.yml, eliminați # din fața acestor rânduri. Dacă nu există, adăugați-le sub serviciul Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "În același dosar, rulați:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Instalați "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " pe server."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo repornește, iar această pagină se actualizează automat."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo nu a putut verifica dacă există o placă grafică"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -196866,6 +198359,12 @@
     {
       "type": 0,
       "value": "Nu s-a găsit încă nicio mapare hardware a tonurilor validată; activarea opțiunii aici nu strică."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Configurați redarea"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -196960,6 +198459,48 @@
       "value": "Transcodare video"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Cont"
+    }
+  ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Backup"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Opțiuni"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Progresul configurării"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Media"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Redare"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -197018,6 +198559,346 @@
     {
       "type": 0,
       "value": "Subtitrări"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Adăugați o bibliotecă"
+    }
+  ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "În afara casei"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Acasă"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Adresa a fost copiată"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Copiați adresa"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Instalați aplicația Silo, introduceți această adresă și conectați-vă cu contul pe care tocmai l-ați creat."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Instalați aplicația Silo, introduceți una dintre aceste adrese și conectați-vă cu contul pe care tocmai l-ați creat."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Folosiți chiar serverul, deci adresa din acest browser nu va funcționa pe alte dispozitive. În aplicație, folosiți adresa IP a serverului din rețeaua dvs. cu portul "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Vizionați pe telefon, tabletă sau televizor"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Accesați ecranul Acasă"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Titlurile apar pe măsură ce Silo preia afișele. Puteți începe vizionarea acum."
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "Conținutul media a fost adăugat. E timpul să vizionați ceva."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Nu mai lipsește decât ceva de vizionat. Adăugați o bibliotecă atunci când conținutul media este pregătit."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo nu a găsit încă niciun titlu. Verificați bibliotecile de mai jos."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo scanează conținutul media. Puteți începe vizionarea imediat ce apar titlurile."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Bibliotecile dvs."
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Se caută titlurile…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Configurați Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Permiteți aplicațiilor Sonarr, Radarr și altora să anunțe Silo când apar fișiere noi"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Confirmați cheia de backup"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Permiteți descărcările"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Salvați filme și seriale pentru vizionare offline"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Folosiți placa grafică"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo nu a găsit nicio placă grafică, deci convertește videoclipurile pe procesor"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Până la configurare, Silo convertește video pe procesor"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Aduceți istoricul vizionărilor"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Din Plex, Jellyfin sau Emby"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Invitați persoane"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Oferiți fiecărei persoane propriul cont"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Configurați notificările"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "Notificări prin e-mail, Discord, webhookuri și în browser"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Vizionați departe de casă"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Setați adresa folosită în afara rețelei dvs."
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Găsiți subtitrările lipsă"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "Conectați OpenSubtitles, SubDL sau SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Când sunteți pregătit"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Scanată"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Nescanată încă"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Scanați acum"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Se scanează: "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "În așteptarea scanării"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Se scanează…"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Începeți vizionarea"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo testează bucketul, salvează aceste setări și repornește automat, apoi configurarea continuă. Alegeți S3 acum dacă doriți să îl folosiți; o mutare ulterioară înseamnă copierea fișierelor."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Păstrați accesul public dezactivat. Implicit, Silo stochează aici fișierele private și generează linkuri care expiră."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Telefoanele, televizoarele și browserele descarcă afișele direct de la această adresă. Nu folosiți o adresă la care are acces doar acest server."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Opțional. Silo creează în acest dosar un dosar pentru imagini și unul pentru fișierele private sau, dacă îl lăsați necompletat, în rădăcina bucketului."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Introduceți cheia de acces și cheia secretă."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Mai multe opțiuni"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bucket pentru fișiere private"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Pentru fotografiile de profil și rapoartele de probleme; necesar dacă oricine poate citi bucketul principal. Lăsați necompletat pentru a le păstra într-un dosar separat din același bucket."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Testarea bucketului pentru fișiere private nu a reușit: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Testați și folosiți S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Salvați imaginile în S3"
     }
   ],
   "web.setup.server.footnote": [
@@ -197638,6 +199519,176 @@
     {
       "type": 0,
       "value": "Lăsați necompletat pentru a păstra numele de utilizator salvat."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Se verifică dacă Silo poate monitoriza aceste dosare…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo actualizează această bibliotecă în câteva secunde atunci când fișierele sunt adăugate, redenumite sau eliminate."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo nu poate monitoriza dosarul "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Scanarea nocturnă va găsi în continuare fișierele noi. Pentru a le prelua mai repede, configurați Autoscan după finalizarea configurării, astfel încât Sonarr, Radarr și alte aplicații să anunțe Silo când apar fișiere."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Acest server a atins limita de dosare monitorizate, deci Silo nu poate monitoriza dosarul "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Dosarul "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " se află pe o unitate de rețea ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), care nu anunță Silo despre modificări, deci Silo nu îl poate monitoriza."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "A trecut un minut și Silo nu a observat nicio modificare în dosarul "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Fișierele noi vor fi găsite doar de scanarea nocturnă, de Autoscan sau de „Scanați acum”."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Acest server permite ca Silo să monitorizeze aceste dosare. Testați monitorizarea pentru a vă asigura că modificările ajung la Silo."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Monitorizarea modificărilor"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Testați monitorizarea"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Testați din nou"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Contează orice modificare făcută direct în acel dosar. Silo va aștepta un minut și va actualiza aici imediat ce observă una."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo nu a putut rula testul."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Creați un dosar nou în dosarul "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Dosarul "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " se află pe o unitate comasată sau partajată ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Este posibil ca modificările făcute în afara acestui punct de montare să nu ajungă la Silo, deci testați monitorizarea pentru a vă asigura."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo a observat modificarea din dosarul "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", deci monitorizarea funcționează. Dacă ați creat un dosar de test, îl puteți șterge acum."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
@@ -201421,6 +203472,256 @@
       "value": "Urmează"
     }
   ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "Alegeți genurile din care să creați canale. Canalele existente nu sunt bifate inițial."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "Numărul maxim de canale pe care le puteți crea odată: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "Acest canal a fost modificat în altă parte. Modificările dvs. sunt încă aici. Dacă reîncărcați, le veți pierde."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "Acest canal a fost modificat în altă parte. Verificați versiunea actualizată înainte de a-l șterge."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "Canalul va fi eliminat din ghidul dvs. și din favorite. Filmele, serialele și colecțiile dvs. rămân neschimbate."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Ștergeți canalul "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "Editare canal"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "Niciun canal în ghidul dvs."
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "Verificați în „Gestionați canalele” ce canale de server și colecții sunt ascunse."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "Niciun canal personal în emisie"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "Creați un canal sau verificați programele în „Gestionați canalele”."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "Permiterea canalelor personale"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "Profilurile cu acces la toate canalele pot crea canale private din filmele și serialele pe care le pot viziona. Profilurile pentru copii nu le pot crea. Dacă dezactivați această opțiune, canalele personale devin indisponibile, fără a fi șterse."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "Orele de început sunt estimative până când canalul intră în emisie."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut crea programul. Editați acest canal pentru a încerca din nou."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Afișați-l din nou din „Gestionați canalele”."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "Ascundeți canalul"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca canalele."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "Creați un canal"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "Gestionați canalele"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "Modificările ghidului se aplică acestui profil pe toate dispozitivele."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "Canalele mele"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "Afișați mai multe rezultate"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "Niciun titlu care poate fi redat. Editați acest canal pentru a alege ce să se redea."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "Canal nou"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "Nu ați ascuns niciun canal."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "Nu există canale de server de afișat."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut încărca opțiunile. Încercați din nou."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "Se creează programul…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-au putut actualiza canalele."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "Canalul a fost salvat. Verificați-i programul în „Gestionați canalele”."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "Numai acest profil poate vedea canalul. Acesta continuă să ruleze cât timp lipsiți."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "Căutați canale de server"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "Canale de server"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "Unele aplicații pot afișa un ghid gol. Reactivați aici canalele de server pentru a le vedea din nou."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "Dacă dezactivați această opțiune, se ascund toate canalele de server, inclusiv favoritele și cele adăugate recent. Alegerile dvs. individuale sunt salvate."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "Afișare canale de server"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "Dacă tot nu vedeți canalul, verificați colecțiile ascunse."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Sursă indisponibilă"
+    }
+  ],
   "web.tv.picker.all": [
     {
       "type": 0,
@@ -201577,6 +203878,12 @@
     {
       "type": 0,
       "value": "Canalul continuă cu emisiunea următoare."
+    }
+  ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Această emisiune este disponibilă doar în 4K și trebuie transcodată pentru acest dispozitiv, dar transcodarea 4K este dezactivată pe acest server."
     }
   ],
   "web.tv.player.startFailed.retrying": [
@@ -205651,6 +207958,1709 @@
     {
       "type": 0,
       "value": "gazda"
+    }
+  ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "Cel mai des pe ecranul dvs."
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A apărut în "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titlu vizionat de dvs."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A apărut în "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " titluri vizionate de dvs."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "A apărut în "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de titluri vizionate de dvs."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Zile de vizionare"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut crea imaginea rezumatului."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Include doar anul și totalurile din rezumat, fără nume de profiluri, titluri sau date de vizionare."
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " zi consecutivă"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " zile consecutive"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de zile consecutive"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.coverage": [
+    {
+      "type": 0,
+      "value": "Totalurile includ doar streamingul vizibil și înregistrat de filme și episoade, fără importuri și vizionare offline."
+    }
+  ],
+  "web.wrapped.days": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " zi de vizionare"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " zile de vizionare"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de zile de vizionare"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.decade": [
+    {
+      "type": 0,
+      "value": "Anii "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.wrapped.empty": [
+    {
+      "type": 0,
+      "value": "Nicio vizionare înregistrată în acest an."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "Cele mai multe episoade distincte dintr-un serial într-o zi"
+    }
+  ],
+  "web.wrapped.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episod"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episoade"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de episoade"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.error": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut încărca Wrapped."
+    }
+  ],
+  "web.wrapped.estimated": [
+    {
+      "type": 0,
+      "value": "Pentru o parte din timpul de vizionare mai vechi se folosesc estimări."
+    }
+  ],
+  "web.wrapped.finale": [
+    {
+      "type": 0,
+      "value": "Retrospectiva anului"
+    }
+  ],
+  "web.wrapped.first": [
+    {
+      "type": 0,
+      "value": "Primul stream înregistrat în Silo"
+    }
+  ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "Primul titlu al anului"
+    }
+  ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Obiceiurile dvs. din acest an"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Vizionate în ziua difuzării"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ați vizionat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episod din serialul "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " în ziua în care a fost difuzat."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ați vizionat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episoade din serialul "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " în ziua în care au fost difuzate."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ați vizionat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de episoade din serialul "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " în ziua în care au fost difuzate."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Câte un episod"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anul acesta ați vizionat un singur episod din "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " serial din totalul de "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anul acesta ați vizionat doar câte un episod din "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriale din totalul de "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anul acesta ați vizionat doar câte un episod din "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de seriale din totalul de "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Sezon complet, fără pauză"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ați terminat sezonul "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " din serialul "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episod) în "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ați terminat sezonul "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " din serialul "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episoade) în "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ați terminat sezonul "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " din serialul "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de episoade) în "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Ziua cu cele mai multe vizionări"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "Ziua dvs. de vârf a fost "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": ", cu un total de "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " pe parcursul anului."
+    }
+  ],
+  "web.wrapped.imported": [
+    {
+      "type": 0,
+      "value": "Primul istoric înregistrat, importat din "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Revedeți poveștile care v-au umplut anul și descoperiți ce spun ele despre dvs."
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Poate mai târziu"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "A sosit Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " al dvs."
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Vizionați Wrapped-ul dvs."
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "Ultimul titlu al anului"
+    }
+  ],
+  "web.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Filme și episoade distincte redate în streaming"
+    }
+  ],
+  "web.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Fiecare element se numără o singură dată dacă a fost finalizat sau redat în streaming cel puțin 30 de secunde în acest an."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 0,
+      "value": "Total în luna "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 0,
+      "value": "Timp petrecut cu acest titlu: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "Cel mai vizionat titlu din fiecare lună"
+    }
+  ],
+  "web.wrapped.movies": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filme"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de filme"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.next": [
+    {
+      "type": 0,
+      "value": "Scena următoare"
+    }
+  ],
+  "web.wrapped.origins": [
+    {
+      "type": 0,
+      "value": "Unde a început totul"
+    }
+  ],
+  "web.wrapped.peakDay": [
+    {
+      "type": 0,
+      "value": "Cea mai activă zi a fost "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ", cu un timp de vizionare de "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.peakMonth": [
+    {
+      "type": 0,
+      "value": "Cea mai activă lună a fost "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ", cu un timp de vizionare de "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.previous": [
+    {
+      "type": 0,
+      "value": "Scena anterioară"
+    }
+  ],
+  "web.wrapped.replay": [
+    {
+      "type": 0,
+      "value": "Redați din nou"
+    }
+  ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "Filmul revăzut de cele mai multe ori"
+    }
+  ],
+  "web.wrapped.rhythm": [
+    {
+      "type": 0,
+      "value": "Anul dvs., lună de lună"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Salvați PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Distribuiți imaginea"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut partaja imaginea rezumatului. Folosiți „Salvați PNG” pentru a o descărca."
+    }
+  ],
+  "web.wrapped.step": [
+    {
+      "type": 0,
+      "value": "Scena "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " din "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "Cea mai lungă serie de zile de vizionare"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Titlul cel mai vizionat în acele zile: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Doar încă un episod"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ați vizionat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episod din serialul "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " într-o singură zi."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ați vizionat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episoade din serialul "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " într-o singură zi."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ați vizionat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de episoade din serialul "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " într-o singură zi."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Nimeni nu vă mai crede când spuneți că vă uitați doar la un episod."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Stilul meu de vizionare: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Include doar anul, totalurile din rezumat, un grafic lunar și stilul dvs. de vizionare. Nu include numele profilurilor, titlurile sau datele vizionărilor."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Filmele, pe primul loc"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anul acesta ați vizionat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anul acesta ați vizionat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filme."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anul acesta ați vizionat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de filme."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Când un serial vă cere mai multe sezoane, alegeți politicos un film."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Câte puțin din toate"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ați vizionat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film sau episod și niciun tipar nu a ieșit în față."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ați vizionat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filme și episoade diferite și niciun tipar nu a ieșit în față."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ați vizionat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de filme și episoade diferite și niciun tipar nu a ieșit în față."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Nimeni care se uită la istoricul dvs. nu poate ghici ce veți reda în continuare."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Stilul dvs. de vizionare"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Un singur serial tot anul"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Anul acesta ați petrecut "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " vizionând serialul "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Probabil fredonați melodia de generic fără să vă dați seama."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Noutățile mai pot aștepta"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Ați petrecut mai mult timp cu titluri din "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": " decât din orice alt deceniu."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Îi lăsați pe ceilalți să testeze noutățile, iar dvs. mergeți direct la clasice."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Play din ziua premierei"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ați vizionat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episod în ziua în care a fost difuzat."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ați vizionat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episoade în ziua în care au fost difuzate."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ați vizionat "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de episoade în ziua în care au fost difuzate."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Nimeni nu apucă să vă dea spoilere despre un episod nou."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Filmul preferat, în buclă"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ați vizionat titlul "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " de la început până la sfârșit "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dată."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ați vizionat titlul "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " de la început până la sfârșit de "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ori."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ați vizionat titlul "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " de la început până la sfârșit de "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de ori."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Aveți o bibliotecă întreagă de filme nevăzute și tot pe acesta l-ați ales."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Zi de zi, fără greș"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Cea mai lungă serie de vizionări a fost de "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " zi."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Cea mai lungă serie de vizionări a fost de "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " zile la rând."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Cea mai lungă serie de vizionări a fost de "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de zile la rând."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Apăsați Play în fiecare zi mai punctual decât sosesc majoritatea trenurilor."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Un episod din fiecare serial"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anul acesta ați vizionat un episod din "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " serial din totalul de "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anul acesta ați vizionat câte un episod din "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriale din totalul de "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Anul acesta ați vizionat câte un episod din "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de seriale din totalul de "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Dați o șansă multor seriale înainte să decideți la care merită să reveniți."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Un sezon întreg, dintr-o suflare"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ați terminat un sezon întreg din serialul "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episod) în "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ați terminat un sezon întreg din serialul "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " episoade) în "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ați terminat un sezon întreg din serialul "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de episoade) în "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Când un sezon întreg este gata, nu vedeți de ce l-ați întinde pe luni de zile."
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "Gusturile dvs., după timpul de vizionare"
+    }
+  ],
+  "web.wrapped.time": [
+    {
+      "type": 0,
+      "value": "Timpul dvs. de vizionare"
+    }
+  ],
+  "web.wrapped.title": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Filmele cu cel mai mult timp de vizionare"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Serialele cu cel mai mult timp de vizionare"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "Ora la care ați început cel mai des vizionarea a fost "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " vizionare separată"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " vizionări separate"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " de vizionări separate"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.year": [
+    {
+      "type": 0,
+      "value": "Anul Wrapped"
     }
   ]
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/config"
@@ -134,4 +135,36 @@ func TestRouterIdentifiesNativeAPIV2RequestsOnCompatListener(t *testing.T) {
 			t.Errorf("body = %q, want plain Go 404", got)
 		}
 	})
+}
+
+// The Jellyfin Xbox app sends HEAD to the address a person typed, follows
+// redirects, and takes the API base from the final URL by removing "/web/".
+// Without the redirect it asks for "//System/Info/Public" and rejects the
+// server.
+func TestServerAddressHeadLeadsToAPIBase(t *testing.T) {
+	cfg, err := config.LoadFromDB(map[string]string{})
+	if err != nil {
+		t.Fatalf("LoadFromDB: %v", err)
+	}
+	server := httptest.NewServer(NewRouter(Dependencies{Config: cfg}))
+	defer server.Close()
+
+	for _, address := range []string{"/", "/web"} {
+		t.Run(address, func(t *testing.T) {
+			head, err := server.Client().Head(server.URL + address)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = head.Body.Close()
+			base := strings.TrimSuffix(head.Request.URL.String(), "/web/")
+			info, err := server.Client().Get(base + "/System/Info/Public")
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = info.Body.Close()
+			if info.StatusCode != http.StatusOK {
+				t.Fatalf("GET %s = %d, want 200", info.Request.URL.Path, info.StatusCode)
+			}
+		})
+	}
 }

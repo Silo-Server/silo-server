@@ -2979,6 +2979,18 @@
       "value": "Spilgtums tiek saglabāts tikai šajā ierīcē. Citās ierīcēs tiek izmantoti profila iestatījumi."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Izvēlieties vēlamo subtitru valodu. Ja tā nav izvēlēta, var tikt rādīti tikai piespiedu subtitri."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Izvēlieties subtitru valodu"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3523,6 +3535,24 @@
     {
       "type": 0,
       "value": "Subtitru spilgtums"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Tiek izmantota, ja vienumam nav subtitru jūsu vēlamajā valodā."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Rezerves subtitru valoda"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Nav"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -30497,7 +30527,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Kad kāds sāk atskaņot epizodi, pauzē epizodi vai filmu vai atver sadaļu „Atgādināt notikušo”, Silo nosūta subtitru tekstu no šī vienuma un iepriekšējām epizodēm, kuras tas apkopo, kā arī šo epizožu aprakstus teksta nodrošinātājam, kas iestatīts AI pakalpojumu iestatījumos (pašlaik: "
+      "value": "Atļauj AI kopsavilkumus un atbildes šajā bibliotēkā. Kad skatītāji skatās saturu vai izmanto Understory, Silo nosūta subtitru tekstu, epizožu aprakstus un viņu jautājumus nodrošinātājam "
     },
     {
       "type": 1,
@@ -30505,39 +30535,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo raksta kopsavilkumus, tulko tos skatītāja lietotnes valodā un glabā tos šajā serverī. Kad skatītājs uzdod jautājumu sadaļā „Jautāt”, Silo nosūta tam pašam nodrošinātājam jautājumu un subtitru tekstu līdz vietai, kur skatītājs atrodas šajā vienumā un tā iepriekšējās epizodēs. Silo neglabā ne jautājumu, ne atbildi. Funkcija „Tikko teiktais” darbojas arī bez šī."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Kad kāds sāk atskaņot epizodi, pauzē epizodi vai filmu vai atver sadaļu „Atgādināt notikušo”, Silo nosūta subtitru tekstu no šī vienuma un iepriekšējām epizodēm, kuras tas apkopo, kā arī šo epizožu aprakstus teksta nodrošinātājam, kas iestatīts AI pakalpojumu iestatījumos. Silo raksta kopsavilkumus, tulko tos skatītāja lietotnes valodā un glabā tos šajā serverī. Kad skatītājs uzdod jautājumu sadaļā „Jautāt”, Silo nosūta tam pašam nodrošinātājam jautājumu un subtitru tekstu līdz vietai, kur skatītājs atrodas šajā vienumā un tā iepriekšējās epizodēs. Silo neglabā ne jautājumu, ne atbildi. Funkcija „Tikko teiktais” darbojas arī bez šī."
+      "value": "Atļauj AI kopsavilkumus un atbildes šajā bibliotēkā. Kad skatītāji skatās saturu vai izmanto Understory, Silo nosūta subtitru tekstu, epizožu aprakstus un viņu jautājumus teksta nodrošinātājam, kas iestatīts AI pakalpojumu iestatījumos."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Apstrādāt dialogus"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Kad kāds sāk skatīties epizodi, pauzē epizodi vai filmu vai atver „Atgādināt notikušo”, Silo nosūta šī vienuma un to iepriekšējo epizožu subtitru tekstu, kuras tiek apkopotas, kā arī šo epizožu aprakstus teksta nodrošinātājam, kas iestatīts AI pakalpojumu iestatījumos (pašlaik "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Tā tiek izveidoti kopsavilkumi, kas tiek pārtulkoti skatītāja lietotnes valodā un saglabāti šajā serverī. „Tikko teiktais” darbojas arī bez šīs opcijas."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Kad kāds sāk skatīties epizodi, pauzē epizodi vai filmu vai atver „Atgādināt notikušo”, Silo nosūta šī vienuma un to iepriekšējo epizožu subtitru tekstu, kuras tiek apkopotas, kā arī šo epizožu aprakstus teksta nodrošinātājam, kas iestatīts AI pakalpojumu iestatījumos. Tā tiek izveidoti kopsavilkumi, kas tiek pārtulkoti skatītāja lietotnes valodā un saglabāti šajā serverī. „Tikko teiktais” darbojas arī bez šīs opcijas."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -34458,6 +34468,24 @@
     {
       "type": 0,
       "value": "Skatīt visu"
+    }
+  ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Pabeigt iestatīšanu"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Silo nemeklēs tiešsaistē ievadu un titru izlaišanas laikus, kamēr iestatīšana nebūs pabeigta."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "Iestatīšana nav pabeigta"
     }
   ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
@@ -54965,7 +54993,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Meklējiet un atveriet administrēšanas sadaļas."
+      "value": "Ievadiet nosaukumu vai jautājumu, lai atvērtu iestatījumu vai lapu."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -55014,25 +55042,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Nav atbilstošu administrēšanas sadaļu"
+      "value": "Nav atbilstošu iestatījumu vai lapu"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Jūsu iestatījumi"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Administrēšanas sadaļas"
+      "value": "Iestatījumi un administrēšanas lapas"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Meklēt administrēšanas sadaļās"
+      "value": "Meklēt iestatījumos un administrēšanas lapās"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Meklēt administrēšanas sadaļās…"
+      "value": "Meklēt iestatījumos vai ievadīt jautājumu…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -55081,7 +55115,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Meklēt administrēšanas sadaļās"
+      "value": "Meklēt iestatījumos un administrēšanas lapās"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -56673,13 +56707,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion: Jautāt"
+      "value": "Understory: Jautāt"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companion kopsavilkumi"
+      "value": "Understory kopsavilkumi"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -60876,6 +60910,345 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.audience": [
+    {
+      "type": 0,
+      "value": "Populārākie profili pēc atskaņojumiem ar skatīšanās laiku"
+    }
+  ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "Noslogotākā nedēļas diena un stunda pēc skatīšanās laika"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 0,
+      "value": "Sesijās, kas sākās šajā laika intervālā, noskatīts: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Epizožu atskaņojumi"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Filmu atskaņojumi"
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizožu atskaņojumi"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodes atskaņojums"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizožu atskaņojumi"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Atskatieties uz visu šī servera profilu skatīšanās aktivitāti gada garumā."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " ir klāt"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Skatīt Server Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Filmu un epizožu atskaņojumi"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Ietver atkārtotus atskaņojumus, un atsākšanas tiek apvienotas vienā atskaņojumā."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmu atskaņojumi"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmas atskaņojums"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmu atskaņojumi"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "Maksimālais vienlaicīgo straumju skaits"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC dienas ar servera paraugiem. Paraugu ņemšanā var netikt fiksēti īsi maksimumi."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC diena ar servera paraugiem. Paraugu ņemšanā var netikt fiksēti īsi maksimumi."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC dienas ar servera paraugiem. Paraugu ņemšanā var netikt fiksēti īsi maksimumi."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " vienlaicīgas straumes"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " vienlaicīga straume"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " vienlaicīgas straumes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.people": [
+    {
+      "type": 0,
+      "value": "Skatīt visus profilus sadaļā „Ieskati”"
+    }
+  ],
+  "web.admin.insights.wrapped.profiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aktīvi profili"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aktīvs profils"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aktīvi profili"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.serverCoverage": [
+    {
+      "type": 0,
+      "value": "Servera kopsummās ir ieskaitītas visas reģistrētās sesijas, arī vienumi, kas vairs nav personīgajā sadaļā „Vēsture”."
+    }
+  ],
+  "web.admin.insights.wrapped.serverRhythm": [
+    {
+      "type": 0,
+      "value": "Skatīšanās laiks pa mēnešiem"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTime": [
+    {
+      "type": 0,
+      "value": "Skatīšanās laiks visos profilos"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTitle": [
+    {
+      "type": 0,
+      "value": "Servera Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Populārākās kataloga filmas pēc skatīšanās laika"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Populārākie kataloga seriāli pēc skatīšanās laika"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -78717,6 +79090,44 @@
       "value": "Izmanto: Teksta modelis. Atbalsta tikai tērzēšanu, nevis runu vai iegulumus."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Tiek izmantots kopsavilkumiem un atbildēm. Pēc noklusējuma tiek izmantots teksta modelis."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Teksta modelis ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Testēt modeli"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Notiek modeļa testēšana…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Understory modelis"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -78805,6 +79216,12 @@
       "value": "Pēc pieprasījuma pārvērš esošu subtitru celiņu citā valodā."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -78833,6 +79250,12 @@
     {
       "type": 0,
       "value": "Izslēgts"
+    }
+  ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Rāda stāsta kopsavilkumus, pēdējās izrunātās rindiņas un atbildes uz jautājumiem. AI tiek izmantots tikai tajās bibliotēkās, kurās ir ieslēgts arī Understory."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -87579,6 +88002,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Atrasta "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " grafikas karte, taču Silo to nevar izmantot."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -93426,6 +93863,18 @@
     {
       "type": 0,
       "value": "Kāds cits to mainīja. Pārbaudiet iestatījumus un mēģiniet vēlreiz."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Importēt esošos iestatījumus"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Kopē šim spraudnim iespējotos Silo serverus, tostarp to API atslēgas, un izmantotās saderīgās maršrutēšanas kārtulas, nemainot oriģinālus."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -101122,13 +101571,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Meklēt administrēšanas sadaļās"
+      "value": "Meklēt iestatījumos un administrēšanas lapās"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Meklēt administrēšanas sadaļās ("
+      "value": "Meklēt iestatījumos un administrēšanas lapās ("
     },
     {
       "type": 1,
@@ -103059,6 +103508,12 @@
       "value": "Noņemtās multivides attēlu tīrīšana"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Skenēšanas izpilžu tīrīšana"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -103086,7 +103541,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Dzēš novecojušos darbību un politiku žurnālus, uzdevumu vēsturi, Autoscan notikumus, pierakstīšanās sesijas, ierīču pierakstīšanās pieprasījumus, OAuth pierakstīšanās plūsmas, meklēšanas indeksa notikumus un paziņojumus, kā arī sagatavo nākamos žurnālu nodalījumus"
+      "value": "Dzēš novecojušos darbību un politiku žurnālus, uzdevumu vēsturi, Autoscan notikumus, skenēšanas izpildes, pierakstīšanās sesijas, ierīču pierakstīšanās pieprasījumus, OAuth pierakstīšanās plūsmas, meklēšanas indeksa notikumus un paziņojumus, kā arī sagatavo nākamos žurnālu nodalījumus"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -103230,7 +103685,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Pārbauda apstiprinātos un aktīvos multivides pieprasījumus, salīdzinot ar Radarr, Sonarr un Silo katalogu"
+      "value": "Pārbauda apstiprinātos un aktīvos multivides pieprasījumus, salīdzinot ar pieprasījumu spraudņiem un Silo katalogu"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -103302,7 +103757,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Atsvaidzina lejupielādes progresu multivides pieprasījumiem, kurus lejupielādē Radarr, Sonarr vai cits pieprasījumu spraudnis"
+      "value": "Atsvaidzina lejupielādes progresu multivides pieprasījumiem, kurus lejupielādē pieprasījumu spraudnis"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -107348,7 +107803,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Pēc izmaiņām pašlaik rādītais tiek atskaņots līdz beigām."
+      "value": "Pašlaik rādītais raidījums tiek atskaņots līdz beigām, ja vien saglabāšanas laikā to neaizstājat."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -107851,6 +108306,110 @@
       "value": "Jauns kanāls"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Ļaut pabeigt"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Pašlaik šo kanālu neviens neskatās."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "Raidījums „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” tiek rādīts līdz "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Ļaujiet tam beigties, pirms sākas jaunais grafiks, vai aizstājiet to tūlīt."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Aizstāt tūlīt"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Vai aizstāt pašlaik rādīto raidījumu?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ja aizstāsiet to tūlīt, atskaņošana tiks pārtraukta visiem "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pašreizējiem skatītājiem. Viņi var atkal atvērt kanālu."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ja aizstāsiet to tūlīt, atskaņošana tiks pārtraukta "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pašreizējam skatītājam. Skatītājs var atkal atvērt kanālu."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ja aizstāsiet to tūlīt, atskaņošana tiks pārtraukta visiem "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " pašreizējiem skatītājiem. Viņi var atkal atvērt kanālu."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -107977,6 +108536,12 @@
       "value": "Izvēlieties avotus, filtrējiet ar noteikumiem un izvēlieties atskaņošanas secību. Priekšskatījums atjauninās uzreiz."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Bibliotēkas, no kurām šis kanāls atskaņo saturu, ir izdzēstas. Izvēlieties, no kurām bibliotēkām tam tagad jāatskaņo saturs."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -107987,6 +108552,12 @@
     {
       "type": 0,
       "value": "Noteikumi"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Viena no bibliotēkām, no kurām šis kanāls atskaņoja saturu, ir izdzēsta. Kanāls turpina atskaņot saturu no pārējām."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -108791,6 +109362,12 @@
       "value": "Ievadiet derīgu minimālo TV programmas ilgumu."
     }
   ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Vēl nevar saglabāt: izvēlieties bibliotēku."
+    }
+  ],
   "web.admin.tv.builder.save.needsName": [
     {
       "type": 0,
@@ -109131,6 +109708,48 @@
     {
       "type": 0,
       "value": "Atšķiras atkarībā no skatītāja vai satur atsevišķas epizodes"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Jebkura versija"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Ieplāno visas atbilstošās filmas un epizodes, arī tās, kas pieejamas tikai 4K kvalitātē."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Ir 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Ieplāno tikai filmas un epizodes, kurām ir 4K versija. Skatītāji joprojām var saņemt versiju ar mazāku izšķirtspēju, ja tāda ir."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Izlaist, ja tikai 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Izlaiž filmas un epizodes, kas pieejamas tikai 4K kvalitātē. Skatītāji joprojām var skatīties 4K kvalitātē, ja ir 4K versija."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Pieejamās versijas"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -113990,6 +114609,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Buferis sākumā"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Laiks līdz sākšanai"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -122012,6 +122643,12 @@
     {
       "type": 0,
       "value": "Tiktu apturēts pirmais"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Pašlaik rādītais raidījums netika aizstāts. Tas tiek atskaņots līdz beigām."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -177197,6 +177834,30 @@
       "value": "Pārkodēšana"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Diska buferis"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " uz priekšu"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -180581,6 +181242,58 @@
     {
       "type": 0,
       "value": ": "
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nepieejamas bibliotēkas"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nepieejama bibliotēka"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nepieejamas bibliotēkas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Izdzēšanas vai paslēpšanas dēļ"
     }
   ],
   "web.profiles.noLibraries": [
@@ -186001,6 +186714,18 @@
       "value": "Pārlūkot pieprasāmos nosaukumus, izveidot un atcelt multivides pieprasījumus un sekot tiem."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "Skatīt profila personīgos TV kanālus, plānošanas kārtulas un pieejamās kanālu opcijas."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "Priekšskatīt, izveidot, rediģēt un dzēst profila personīgos TV kanālus. Nepieciešama atļauja tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -189584,7 +190309,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Mēģiniet ievadīt kategorijas, funkcijas vai iestatījuma nosaukumu."
+      "value": "Ievadiet iestatījuma nosaukumu vai aprakstiet, ko vēlaties mainīt."
     }
   ],
   "web.settings.interface.addLink": [
@@ -190161,6 +190886,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Rezerves subtitri: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -193215,6 +193950,24 @@
     {
       "type": 0,
       "value": "Saglabāts tikai šajā pārlūkā. Citi pārlūki un lietotnes saglabā savu izvēli."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Glabā video buferi diskā, lai pārtīšana tā robežās būtu ātrāka un atskaņošana turpinātos, ja jūsu savienojums palēninās vai pārtrūkst. Buferis tiek notīrīts, kad atskaņošana beidzas, un dažiem failiem tas ir mazāks vai netiek izmantots vispār. Attiecas, sākot ar nākamo palaisto video."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Diska buferis"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Izslēgts"
     }
   ],
   "web.settings.playback.browser.title": [
@@ -198666,6 +199419,244 @@
       "value": "Izveidojiet administratora kontu"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Pievieno vienumu lapām pogu „Tulkot”, ja apraksts nav skatītāja valodā."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Pabeigt, negaidot"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Savienojiet OpenAI, Gemini vai nodrošinātāju, ko darbināt jūs, piemēram, Ollama, un pēc tam izvēlieties, kam Silo to izmantos. Šis solis nav obligāts; to var iestatīt vai mainīt vēlāk administrēšanas sadaļā."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Izvēlieties modeli."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Izmantojamie modeļi"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Nav savienots neviens nodrošinātājs. Iestatīšanu varat pabeigt arī bez tā."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "MI nodrošinātājs"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Iesaka saturu, ņemot vērā to, ko skatās katrs cilvēks; ieteikumi tiek sagatavoti naktī. Nodrošinātājs saņem katra vienuma nosaukumu, žanrus, aktierus un aprakstu, bet ne informāciju par to, kurš ko skatījās."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Noņemt nodrošinātāju "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Kad iestatīšana būs pabeigta, Silo serveris uz dažām sekundēm restartēsies. Notiekošā skenēšana pēc tam turpināsies."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo serveris restartējas, lai lietotu jūsu iestatījumus. Iestatīšana tiks pabeigta, kad tas atkal darbosies."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Notiek iestatījumu lietošana…"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "MI funkcijas"
+    }
+  ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Darbojas plkst. 04:00 servera laika joslā, glabā 7 kopijas un izveido dublējumu pirms jaunināšanas."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo dublē datubāzi un augšupielādētos attēlus, avatārus un subtitrus, bet ne jūsu multivides failus. Grafiku vēlāk varat mainīt administrēšanas sadaļā."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt servera dublēšanas iestatījumus."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Tiek izmantots kauss "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Regulāri dublējiet savu serveri"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Saitēm uzaicinājumos, e-pasta ziņojumos un paziņojumos; atstājiet tukšu, ja izmantojat tikai mājās. Tas nepadara Silo pieejamu no interneta – to dara jūsu domēns vai reversais starpniekserveris."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Ievadiet pilnu adresi, piemēram, https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Tīmekļa adrese ārpus mājām"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Izmantot "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Pabeigt iestatīšanu"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Jellyfin paredzētās lietotnes, piemēram, Infuse un Swiftfin, var pierakstīties un atskaņot saturu no Silo servera. Ieslēgts pēc noklusējuma; pašām Silo lietotnēm tas nav nepieciešams."
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Jebkuru no šīm opcijām vēlāk varat mainīt administrēšanas sadaļā."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt servera iestatījumus."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Ievadiet pilnu adresi bez ceļa, piemēram, http://192.168.1.20:8080."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo noskaidro, kad sākas un beidzas ievadi, atkārtojumi un titri. Tiešsaistes pakalpojumiem, piemēram, TheIntroDB, tas nosūta filmu un seriālu ID, nevis failu nosaukumus."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Izlaist ievadus un titrus"
+    }
+  ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Atļaut"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Neatļaut"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Izmanto pakalpojumu Silo Push Relay"
+    }
+  ],
+  "web.setup.choices.pushRequired": [
+    {
+      "type": 0,
+      "value": "Izvēlieties, vai atļaut paziņojumus tālrunī un planšetdatorā."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Iespējot push paziņojumus"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Ielādēt jaunākos iestatījumus"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās saglabāt izvēlētās opcijas."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Dažas opcijas"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -199104,10 +200095,40 @@
       "value": "Jūsu bibliotēkas"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Nosaukumi un attēli"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Kuriem nodrošinātājiem Silo vaicā, kādā secībā un vai lasīt failus, kas saglabāti blakus jūsu multividei."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Jauna bibliotēka"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Nevar uzraudzīt izmaiņas"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Priekšskatījumi un izlaižamo daļu noteikšana"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Nodaļu sīktēli, pārtīšanas priekšskatījumi un izlaižamo daļu atrašana. Tie darbojas procesorā fonā."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -199188,6 +200209,238 @@
       "value": "Pievienojiet savu multividi"
     }
   ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Izmaiņas tiek uzraudzītas"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās pievienot šo bibliotēku."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Pievienot mapes"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Notiek pievienošana…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Pārbaudīt vēlreiz"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Ja jūsu faili atrodas tieši šajā mapē, izmantojiet to tādu, kāda tā ir. Ja šeit gaidījāt mapes, pārbaudiet MEDIA_ROOT ceļu failā .env."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "Direktorijā "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " nav mapju"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo nevar nolasīt šo mapi. Pārbaudiet, vai kontam, ar kuru tas darbojas (PUID un PGID), ir piekļuve."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Bibliotēkā var būt tik daudz mapju, cik vēlaties, jebkurā diskā."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Nosaukumi un apraksti valodā"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "Skenēšana sākas, tiklīdz pievienojat bibliotēku. Ja vēlāk to maināt, viss būs jāielādē vēlreiz."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Pievienot multividi vēlāk"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt jūsu bibliotēkas."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Izveidojiet bibliotēku katram multivides veidam. Silo tikai nolasa jūsu failus un nekad tos nemaina, nepārvieto un nedzēš."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās nolasīt mapes šajā serverī."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "Bibliotēkām, ko pievienosiet tagad, sākumā var nebūt plakātu vai aprakstu, jo spraudņi, kas tos atrod, vēl nav instalēti. Silo lejupielādē šos spraudņus pirmajā palaišanas reizē, un tam nepieciešams interneta savienojums."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Ja Silo darbojas Docker vidē, failā .env iestatiet MEDIA_ROOT uz mapi jūsu serverī, kurā atrodas jūsu multivide, un pēc tam izveidojiet konteineru no jauna. Ja jūsu multivide ir pievienota citur, izvēlieties šo mapi."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Multivides mape nav atrasta"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Citas valodas"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Rezerves valoda, ja trūkst nosaukuma, un papildu valodas, ko saglabāt pirmās skenēšanas laikā."
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Šī mape pārklājas ar mapi "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". Izvēlieties vienu no tām."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Restartēt Silo"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Plakāti un attēli tiek saglabāti šajā serverī. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Izmantot S3"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "Bibliotēkas varēs pievienot pēc restartēšanas, lai to attēli tiktu saglabāti pareizajā vietā."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Restartējiet Silo, lai izmantotu jauno krātuvi"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Plakāti un attēli tiek saglabāti jūsu S3 krātuvē."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Neizdevās pārbaudīt, kur tiks saglabāti attēli, tāpēc bibliotēkas vēl nevar pievienot."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Pievienojiet multividi"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Izvēlieties bibliotēkas veidu."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "Failā .env iestatiet PUID un PGID uz kontu, kas var nolasīt jūsu multividi, un pēc tam izveidojiet konteineru no jauna."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo nevar nolasīt direktoriju "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "Izmantot direktoriju "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Lielākā daļa failu tiek atskaņoti tādi, kādi tie ir. Ja ierīce kādu failu nevar atskaņot, Silo to pārkodē skatīšanās laikā. Ar grafikas karti tas notiek daudz ātrāk."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -199224,6 +200477,12 @@
       "value": "Notiek aparatūras noteikšana…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Lietotāji var saglabāt filmas un seriālus, lai tos skatītos bezsaistē. Ja ierīcei tas nepieciešams, Silo izveido mazāku vai saderīgāku kopiju."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -199250,6 +200509,252 @@
       "value": "Vairāk opciju sadaļā „Administrēšana › Iestatījumi › Atskaņošana”."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Ne visas ierīces var atskaņot 4K failus. To pārkodēšana skatīšanās laikā ir smagākais darbs, ko veic Silo."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Atļaut"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Neatļaut"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Ja to neatļausiet, 4K fails tiks atskaņots tikai ierīcēs, kas to atbalsta, ja vien jums nav arī zemākas kvalitātes versijas."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Izvēlieties, vai Silo drīkst pārkodēt 4K video."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Vai ļaut Silo pārkodēt 4K video?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Ar jūsu grafikas karti tas ir praktiski izdarāms, tāpēc ieteicams to atļaut."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Bez grafikas kartes lielākā daļa serveru netiek līdzi, tāpēc atskaņošana var apstāties."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo vēl nevar izmantot jūsu "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " grafikas karti"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Notiek grafikas kartes pārbaude…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Jūsu atskaņošanas iestatījumi vai pārkodēšanas mezgli nosaka, kā Silo pārkodē video. Pēc iestatīšanas tos varat mainīt administrēšanas sadaļā."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Video pārkodēšana jau ir iestatīta"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Paslēpt kļūdu"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Rādīt kļūdu"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo to redz, taču testa pārkodēšana neizdevās. Kamēr tas nav novērsts, Silo pārkodē video ar procesoru."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Jūsu "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " grafikas karte neizturēja testu"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Jūsu grafikas karte neizturēja testu"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Lasīt pilno ceļvedi"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Tā ir šajā serverī, taču tās draiveris nedarbojas. Iestatiet serverī "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " draiveri un pēc tam restartējiet Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Tā ir šajā serverī, taču kontam, ar kuru darbojas Silo, nav atļaujas to izmantot."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo pārkodē video ar procesoru. Tas darbojas, lai gan ar 4K var rasties grūtības. Ja šajā serverī ir grafikas karte, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "piešķiriet Silo piekļuvi tai"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Grafikas karte nav atrasta"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Tā ir šajā serverī, taču Silo konteineram nav piekļuves tai."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo veica testa pārkodēšanu un izmantos šo karti, pārkodējot video."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Jūsu "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " grafikas karte ir gatava"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Jūsu grafikas karte ir gatava"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Failā docker-compose.yml noņemiet simbolu # šo rindiņu sākumā. Ja šo rindiņu tur nav, pievienojiet tās Silo pakalpojuma sadaļā:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Tajā pašā mapē izpildiet:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Instalējiet serverī "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo tiks restartēts, un šī lapa atjaunināsies automātiski."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo neizdevās pārbaudīt, vai ir grafikas karte"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -199272,6 +200777,12 @@
     {
       "type": 0,
       "value": "Pārbaudīts aparatūras toņu kartētājs vēl nav atrasts; ieslēgt to šeit nekaitēs."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Atskaņošanas iestatīšana"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -199366,6 +200877,48 @@
       "value": "Video pārkodēšana"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Konts"
+    }
+  ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "MI"
+    }
+  ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Dublējumi"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Opcijas"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Iestatīšanas norise"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Multivide"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Atskaņošana"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -199424,6 +200977,346 @@
     {
       "type": 0,
       "value": "Subtitri"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Pievienot bibliotēku"
+    }
+  ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Ārpus mājām"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Mājās"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Adrese nokopēta"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Kopēt adresi"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Instalējiet Silo lietotni, ievadiet šo adresi un pierakstieties ar tikko izveidoto kontu."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Instalējiet Silo lietotni, ievadiet vienu no šīm adresēm un pierakstieties ar tikko izveidoto kontu."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Jūs atrodaties pašā serverī, tāpēc šīs pārlūkprogrammas adrese citās ierīcēs nedarbosies. Lietotnē izmantojiet servera IP adresi savā tīklā ar portu "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Skatieties tālrunī, planšetdatorā vai televizorā"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Atvērt sadaļu „Sākums”"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Kamēr Silo ielādē plakātus, parādās pirmie vienumi. Varat sākt skatīties jau tagad."
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "Jūsu multivide ir pievienota. Laiks kaut ko noskatīties."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Trūkst tikai satura, ko skatīties. Pievienojiet bibliotēku, kad jūsu multivide būs gatava."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo pagaidām neko neatrada. Pārbaudiet tālāk norādītās bibliotēkas."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo skenē jūsu multividi. Varat sākt skatīties, tiklīdz parādās pirmās filmas vai seriāli."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Jūsu bibliotēkas"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Notiek jūsu satura meklēšana…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Iestatīt Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Ļaujiet Sonarr, Radarr un citām lietotnēm paziņot Silo, kad pienāk jauni faili"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Apstiprināt dublējumu atslēgu"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Atļaut lejupielādes"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Saglabājiet filmas un seriālus skatīšanai bezsaistē"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Izmantot grafikas karti"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo to neatrada, tāpēc video tiek konvertēts procesorā"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Kamēr karte nav iestatīta, Silo pārkodē video ar procesoru"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Pārnest skatīšanās vēsturi"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "No Plex, Jellyfin vai Emby"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Uzaicināt cilvēkus"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Piešķiriet katram savu kontu"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Iestatīt paziņojumus"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "E-pasts, Discord, webhook un pārlūkprogrammas paziņojumi"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Skatīties ārpus mājām"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Iestatiet adresi, ko izmanto ārpus jūsu tīkla"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Atrast trūkstošos subtitrus"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "Savienojiet OpenSubtitles, SubDL vai SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Kad jums būs laiks"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Skenēšana pabeigta"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Skenēšana vēl nav veikta"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Skenēt tūlīt"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Notiek skenēšana, "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "Gaida skenēšanu"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Notiek skenēšana…"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Sākt skatīties"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo pārbauda krātuvi, saglabā šos iestatījumus un automātiski restartējas, pēc tam iestatīšana turpinās. Ja vēlaties izmantot S3, izvēlieties to tagad; vēlāka pāreja nozīmē failu kopēšanu."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Atstājiet publisko piekļuvi izslēgtu. Silo pēc noklusējuma šeit glabā privātos failus un izsniedz saites, kuru derīgums beidzas."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Tālruņi, televizori un pārlūkprogrammas lejupielādē plakātus tieši no šīs adreses. Neizmantojiet adresi, kurai var piekļūt tikai šis serveris."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Nav obligāti. Silo tajā izveido mapi attēliem un vēl vienu privātiem failiem vai, ja lauks ir tukšs, krātuves augšējā līmenī."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Ievadiet piekļuves atslēgu un slepeno atslēgu."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Citas opcijas"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Krātuve privātiem failiem"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Profila attēliem un problēmu ziņojumiem; nepieciešama, ja galveno krātuvi var lasīt jebkurš. Atstājiet tukšu, lai tos glabātu atsevišķā mapē tajā pašā krātuvē."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Privāto failu krātuves pārbaude neizdevās: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Pārbaudīt un izmantot S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Saglabāt attēlus S3 krātuvē"
     }
   ],
   "web.setup.server.footnote": [
@@ -200044,6 +201937,176 @@
     {
       "type": 0,
       "value": "Atstājiet tukšu, lai paturētu saglabāto lietotājvārdu."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Notiek pārbaude, vai Silo var uzraudzīt šīs mapes…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo dažu sekunžu laikā atjaunina šo bibliotēku, kad faili tiek pievienoti, pārdēvēti vai noņemti."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo nevar uzraudzīt mapi "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Jaunos failus joprojām atradīs iknakts skenēšana. Lai tos pamanītu ātrāk, pēc iestatīšanas pabeigšanas iestatiet Autoscan, lai Sonarr, Radarr un citas lietotnes paziņotu Silo, kad pienāk faili."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Šis serveris ir sasniedzis uzraudzīto mapju ierobežojumu, tāpēc Silo nevar uzraudzīt mapi "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Mape "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " atrodas tīkla diskā ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), kas neziņo Silo par izmaiņām, tāpēc Silo to nevar uzraudzīt."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Pagāja minūte, bet Silo nekonstatēja nekādas izmaiņas mapē "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Jaunus failus atradīs tikai iknakts skenēšana, Autoscan vai poga „Skenēt tūlīt”."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Šis serveris ļauj Silo uzraudzīt šīs mapes. Veiciet pārbaudi, lai pārliecinātos, ka izmaiņas tiek konstatētas."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Izmaiņu uzraudzība"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Pārbaudīt uzraudzību"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Pārbaudīt vēlreiz"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Tiek ņemtas vērā jebkuras izmaiņas tieši šajā mapē. Silo gaidīs vienu minūti un atjauninās šo informāciju, tiklīdz konstatēs izmaiņas."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo neizdevās veikt pārbaudi."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Izveidojiet jaunu mapi mapē "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Mape "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " atrodas apvienotā vai koplietotā diskā ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Izmaiņas, kas veiktas ārpus šī piesaistes punkta, var nesasniegt Silo, tāpēc veiciet pārbaudi, lai pārliecinātos."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo konstatēja izmaiņas mapē "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", tātad uzraudzība darbojas. Ja izveidojāt pārbaudes mapi, tagad varat to dzēst."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
@@ -203843,6 +205906,256 @@
       "value": "Nākamais"
     }
   ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "Izvēlieties, no kuriem žanriem izveidot kanālus. Esošie kanāli sākumā nav atzīmēti."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "Vienlaikus izveidojamo kanālu maksimālais skaits: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "Šis kanāls ir mainīts citur. Jūsu labojumi joprojām ir šeit. Ielādējot vēlreiz, tie tiks atmesti."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "Šis kanāls ir mainīts citur. Pirms dzēšanas pārbaudiet atjaunināto versiju."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "Kanāls tiks noņemts no jūsu programmas un izlases. Jūsu filmas, seriāli un kolekcijas paliks nemainīgas."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Vai dzēst kanālu „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "Rediģēt kanālu"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "Jūsu programmā nav kanālu"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "Sadaļā „Pārvaldīt kanālus” pārbaudiet, kuri servera kanāli un kolekcijas ir paslēpti."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "Ēterā nav personīgo kanālu"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "Izveidojiet kanālu vai pārbaudiet grafikus sadaļā „Pārvaldīt kanālus”."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "Atļaut personīgos kanālus"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "Profili, kuriem ir piekļuve visiem kanāliem, var izveidot privātus kanālus no filmām un seriāliem, ko tie drīkst skatīties. Bērnu profili tos izveidot nevar. Izslēdzot šo opciju, personīgie kanāli kļūst nepieejami, bet netiek dzēsti."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "Sākuma laiki ir aptuveni, līdz kanāls sāk raidīt."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "Neizdevās izveidot grafiku. Rediģējiet šo kanālu, lai mēģinātu vēlreiz."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Atkal parādiet to sadaļā „Pārvaldīt kanālus”."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "Paslēpt kanālu"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt jūsu kanālus."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "Izveidot kanālu"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "Pārvaldīt kanālus"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "Programmas izmaiņas attiecas uz šo profilu visās ierīcēs."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "Mani kanāli"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "Rādīt vairāk rezultātu"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "Nav atskaņojamu nosaukumu. Rediģējiet šo kanālu, lai izvēlētos, ko atskaņot."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "Jauns kanāls"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "Jūs neesat paslēpuši nevienu kanālu."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "Nav servera kanālu, ko rādīt."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt opcijas. Mēģiniet vēlreiz."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "Notiek grafika izveide…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "Neizdevās atjaunināt jūsu kanālus."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "Kanāls ir saglabāts. Pārbaudiet tā grafiku sadaļā „Pārvaldīt kanālus”."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "Kanālu var redzēt tikai šis profils. Tas turpina raidīt arī tad, kad jūs to neskatāties."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "Meklēt servera kanālus"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "Servera kanāli"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "Dažas lietotnes var rādīt tukšu programmu. Lai atkal redzētu servera kanālus, ieslēdziet tos šeit."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "Izslēdzot šo opciju, tiek paslēpti visi servera kanāli, arī izlasē esošie un jaunpievienotie. Jūsu atsevišķās izvēles tiek saglabātas."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "Rādīt servera kanālus"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "Ja kanāla joprojām nav, pārbaudiet savas paslēptās kolekcijas."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Nepieejams avots"
+    }
+  ],
   "web.tv.picker.all": [
     {
       "type": 0,
@@ -203999,6 +206312,12 @@
     {
       "type": 0,
       "value": "Kanāls turpināsies ar nākamo raidījumu."
+    }
+  ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Šis raidījums ir pieejams tikai 4K kvalitātē, un šai ierīcei tas ir jātranskodē, taču 4K transkodēšana šajā serverī ir izslēgta."
     }
   ],
   "web.tv.player.startFailed.retrying": [
@@ -208085,6 +210404,1705 @@
     {
       "type": 0,
       "value": "rīkotājs"
+    }
+  ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "Visbiežāk jūsu ekrānā"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Piedalījās "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmās un seriālos, ko skatījāties"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Piedalījās "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmā vai seriālā, ko skatījāties"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Piedalījās "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmās un seriālos, ko skatījāties"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Skatīšanās dienas"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Neizdevās izveidot kopsavilkuma attēlu."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Ietver tikai gadu un kopsavilkuma skaitļus, bez profilu vārdiem, satura nosaukumiem vai skatīšanās datumiem."
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dienas pēc kārtas"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " diena pēc kārtas"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dienas pēc kārtas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.coverage": [
+    {
+      "type": 0,
+      "value": "Kopsummās ir ieskaitīta tikai redzamā, reģistrētā filmu un epizožu straumēšana, neieskaitot importus un skatīšanos bezsaistē."
+    }
+  ],
+  "web.wrapped.days": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " skatīšanās dienas"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " skatīšanās diena"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " skatīšanās dienas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.decade": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": ". gadi"
+    }
+  ],
+  "web.wrapped.empty": [
+    {
+      "type": 0,
+      "value": "Šajā gadā nav reģistrētas skatīšanās."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "Visvairāk dažādu viena seriāla epizožu vienā dienā"
+    }
+  ],
+  "web.wrapped.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodes"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizode"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.error": [
+    {
+      "type": 0,
+      "value": "Neizdevās ielādēt Wrapped."
+    }
+  ],
+  "web.wrapped.estimated": [
+    {
+      "type": 0,
+      "value": "Daļa vecākā skatīšanās laika ir aplēsta."
+    }
+  ],
+  "web.wrapped.finale": [
+    {
+      "type": 0,
+      "value": "Gada kopsavilkums"
+    }
+  ],
+  "web.wrapped.first": [
+    {
+      "type": 0,
+      "value": "Pirmā reģistrētā straume Silo serverī"
+    }
+  ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "Gada pirmais nosaukums"
+    }
+  ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Jūsu ieradumi šogad"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Pirmizrādes dienā"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriāla „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” epizodes to pirmizrādes dienā."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriāla „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” epizodi tās pirmizrādes dienā."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriāla „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” epizodes to pirmizrādes dienā."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Pa vienai epizodei"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šogad "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriālos no "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " jūs noskatījāties tikai pa vienai epizodei."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šogad "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriālā no "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " jūs noskatījāties tikai vienu epizodi."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šogad "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriālos no "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " jūs noskatījāties tikai pa vienai epizodei."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Visa sezona pēc kārtas"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs pabeidzāt seriāla „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": ". sezonu ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodes) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " laikā."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs pabeidzāt seriāla „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": ". sezonu ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizode) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " laikā."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs pabeidzāt seriāla „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": ". sezonu ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodes) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " laikā."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Aktīvākā diena"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "Jūsu aktīvākā diena bija "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": ": gada laikā kopā "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.imported": [
+    {
+      "type": 0,
+      "value": "Pirmā reģistrētā vēsture, kas importēta no "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Atskatieties uz stāstiem, kas piepildīja jūsu gadu, un uzziniet, ko tie stāsta par jums."
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Varbūt vēlāk"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Jūsu Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " ir klāt"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Skatīt manu Wrapped"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "Gada pēdējais nosaukums"
+    }
+  ],
+  "web.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Straumētās unikālās filmas un epizodes"
+    }
+  ],
+  "web.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Katrs vienums tiek skaitīts vienreiz, ja šogad tas ir pabeigts vai straumēts vismaz 30 sekundes."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ": kopā "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 0,
+      "value": "Šim nosaukumam veltītais laiks: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "Visvairāk skatītais katrā mēnesī"
+    }
+  ],
+  "web.wrapped.movies": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmas"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filma"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.next": [
+    {
+      "type": 0,
+      "value": "Nākamā aina"
+    }
+  ],
+  "web.wrapped.origins": [
+    {
+      "type": 0,
+      "value": "Kur viss sākās"
+    }
+  ],
+  "web.wrapped.peakDay": [
+    {
+      "type": 0,
+      "value": "Aktīvākā diena bija "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ", skatīšanās laiks – "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.peakMonth": [
+    {
+      "type": 0,
+      "value": "Aktīvākais mēnesis bija "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ", skatīšanās laiks – "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.previous": [
+    {
+      "type": 0,
+      "value": "Iepriekšējā aina"
+    }
+  ],
+  "web.wrapped.replay": [
+    {
+      "type": 0,
+      "value": "Atskaņot vēlreiz"
+    }
+  ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "Visvairāk atkārtoti skatītā filma"
+    }
+  ],
+  "web.wrapped.rhythm": [
+    {
+      "type": 0,
+      "value": "Jūsu gads pa mēnešiem"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Saglabāt PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Kopīgot attēlu"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Neizdevās kopīgot kopsavilkuma attēlu. Izmantojiet pogu „Saglabāt PNG”, lai to lejupielādētu."
+    }
+  ],
+  "web.wrapped.step": [
+    {
+      "type": 0,
+      "value": "Aina "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " no "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "Garākā skatīšanās sērija"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Šajās dienās visvairāk skatījāties: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Vēl tikai vienu epizodi"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vienā dienā jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriāla „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” epizodes."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vienā dienā jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriāla „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” epizodi."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vienā dienā jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriāla „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” epizodes."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Neviens netic, kad sakāt, ka skatīsieties tikai vienu epizodi."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Mans skatīšanās stils: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Ietver tikai gadu, kopsavilkuma skaitļus, mēnešu diagrammu un jūsu skatīšanās stilu. Neietver profilu nosaukumus, filmu un seriālu nosaukumus un skatīšanās datumus."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Filmas pirmajā vietā"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šogad jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmas."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šogad jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmu."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šogad jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmas."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Kad seriāls prasa vairākas sezonas, jūs pieklājīgi izvēlaties filmu."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Mazliet no visa"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dažādas filmas un epizodes, un neviens ieradums nedominēja."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmu vai epizodi, un neviens ieradums nedominēja."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dažādas filmas un epizodes, un neviens ieradums nedominēja."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Neviens, kas skatās jūsu vēsturi, nevar uzminēt, ko jūs atskaņosiet nākamo."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Jūsu skatīšanās stils"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Viens seriāls visu gadu"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Šogad jūs pavadījāt "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": ", skatoties seriālu „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Jūs droši vien pat nemanot dungojat seriāla tēmas dziesmu."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Jaunumi var pagaidīt"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Nevienai citai desmitgadei jūs neveltījāt tik daudz laika kā šai: "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Jūs ļaujat citiem izmēģināt jaunumus, kamēr jūs dodaties taisni pie klasikas."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Uzreiz pēc pirmizrādes"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodes to pirmizrādes dienā."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodi tās pirmizrādes dienā."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodes to pirmizrādes dienā."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Nevienam nav izdevības jums iepriekš atklāt jaunas epizodes sižetu."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Mīļākā filma atkal un atkal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties filmu „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” no sākuma līdz beigām "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " reizes."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties filmu „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” no sākuma līdz beigām "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " reizi."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties filmu „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” no sākuma līdz beigām "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " reizes."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Jums ir vesela bibliotēka neredzētu filmu, bet jūs tik un tā izvēlējāties šo."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Precīzi pēc grafika"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūsu garākā nepārtrauktā skatīšanās ilga "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dienas pēc kārtas."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūsu garākā nepārtrauktā skatīšanās ilga "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dienu."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūsu garākā nepārtrauktā skatīšanās ilga "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dienas pēc kārtas."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Jūs katru dienu sākat atskaņošanu uzticamāk, nekā vairums vilcienu ierodas laikā."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Iespēja katram seriālam"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šogad "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriālos no "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " jūs noskatījāties pa vienai epizodei."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šogad "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriālā no "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " jūs noskatījāties vienu epizodi."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šogad "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriālos no "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " jūs noskatījāties pa vienai epizodei."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Jūs dodat iespēju daudziem seriāliem, pirms izlemjat, kuri ir pelnījuši atgriešanos."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Visa sezona vienā piegājienā"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties visu seriāla „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” sezonu ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodes) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " laikā."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties visu seriāla „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” sezonu ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizode) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " laikā."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jūs noskatījāties visu seriāla „"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "” sezonu ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " epizodes) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " laikā."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Kad visa sezona ir pieejama, jūs neredzat iemeslu to izstiept vairāku mēnešu garumā."
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "Jūsu gaume pēc skatīšanās laika"
+    }
+  ],
+  "web.wrapped.time": [
+    {
+      "type": 0,
+      "value": "Jūsu skatīšanās laiks"
+    }
+  ],
+  "web.wrapped.title": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Populārākās filmas pēc skatīšanās laika"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Populārākie seriāli pēc skatīšanās laika"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "Jūsu biežākā sākuma stunda: "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "zero": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " atsevišķas skatīšanās reizes"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " atsevišķa skatīšanās reize"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " atsevišķas skatīšanās reizes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.year": [
+    {
+      "type": 0,
+      "value": "Wrapped gads"
     }
   ]
 }

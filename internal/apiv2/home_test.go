@@ -195,3 +195,23 @@ func TestHomeCapabilities(t *testing.T) {
 		}
 	}
 }
+
+// An event arriving during the read must make the opening marker differ
+// from the subsequent subscription, even if the response finishes later.
+func TestHomeLayoutCapturesUserStateBeforeReadingItems(t *testing.T) {
+	deps, home := homeDeps(t)
+	deps.UserStateMarker = func(_ context.Context, userID int, profileID string) string {
+		if userID != 1 || profileID != "p-owner" || home.lastInclude != 0 {
+			t.Fatal("marker sampled for the wrong viewer or after reading cards")
+		}
+		return "before"
+	}
+	h := NewHandler(deps)
+	const header = "X-Silo-User-State-Marker"
+	const path = Prefix + "/home/layout?include_items=1"
+	viewer := with(bearer("tok-events"), "X-Profile-Id", "p-owner")
+	rec := do(t, h, http.MethodGet, path, "", with(viewer, "X-Silo-Client-Family", "web"))
+	if rec.Code != http.StatusOK || rec.Header().Get(header) != "before" || home.lastInclude != 1 {
+		t.Fatalf("layout returned %d with marker %q", rec.Code, rec.Header().Get(header))
+	}
+}

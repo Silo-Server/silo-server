@@ -1,3 +1,5 @@
+# Merging duplicate provider IDs brings a removed play back into the profile's recap.
+./internal/metadata TestCanonicalizePreservesHistoryRemovalPostgres
 # Merging two books keeps the work id the moved files name over the one a
 # provider gave the surviving book.
 ./internal/metadata TestMergeKeepsFileWorkIDDB
@@ -10,6 +12,14 @@
 # Refreshing one episode leaves a running show's next episodes off the calendar,
 # or a Reset to Provider of one episode changes the rest of its season.
 ./internal/metadata TestEpisodeRefreshQueuesSeasonForNewEpisodesDB
+# A refresh downloads unchanged artwork again after the 30-day cleanup.
+./internal/metadata TestImageCacheRefreshAfterCleanupDB
+# Titles waiting in a library without its own providers stay unmatched after a
+# plugin that knows them is installed or updated.
+./internal/metadata TestMatchQueueFingerprintFollowsFallbackProvidersDB
+# A manual refresh during a storage outage runs until storage is back, and blocks
+# the server's other admin jobs.
+./internal/metadata TestManualRefreshTriesWaitingArtworkOnceDB
 # Two passes matching one new show at once leave an empty copy that holds its
 # episodes' provider IDs, so the real show keeps titles like "Episode 1".
 ./internal/metadata TestRebindDeletesSourceMatchedMeanwhileDB
@@ -19,12 +29,27 @@
 # A refresh in another language puts back a poster that was just replaced, or
 # replaces the kept item's artwork when two copies of a title merge.
 ./internal/metadata TestRefreshInAnotherLanguageKeepsStoredArtworkDB
+# A library in a language the provider has no description in shows English ones
+# that AI translation never picks up.
+./internal/metadata TestFallbackDescriptionIsTranslatedDB
+# Every scan searches the providers again for each title they don't know, or a
+# corrected title is not tried again until a week later.
+./internal/metadata TestScanSkipsWaitingTitlesDB
+# A title that its queue's search misses, such as while another provider is down,
+# is left unmatched for a week.
+./internal/metadata TestQueuedMatchFindsTitleDB
 # The refresh task refreshes a show in DVD or custom order again on every run,
 # for good.
 ./internal/metadata TestScheduledSeasonRefreshOfReorderedSeriesSettlesDB
+# A scheduled series refresh leaves a rescheduled episode on its old calendar date.
+./internal/metadata TestScheduledSeriesRefreshUpdatesEpisodeAirDatesDB
+# A scoped refresh overwrites the air date of an episode another library just reclaimed.
+./internal/metadata TestScopedRefreshKeepsRestoredLibraryDateDB
 # A folder override that names a matched show's ID wipes the show's title,
 # overview and match when no provider answers.
 ./internal/metadata TestSeriesQueueGroupOverrideKeepsTheMatchedShowPostgres
 
 # A live TV image missing from storage is fetched again.
 ./internal/metadata TestArtworkReconcileClearsAMissingTVImageDB
+# A canceled library scan takes connections meant for the people browsing.
+./internal/metadata TestCanceledScanReleasesLeasesWithinItsShareDB

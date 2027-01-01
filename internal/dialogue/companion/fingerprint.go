@@ -46,6 +46,8 @@ type sourceDoc struct {
 	Source   *dialogue.Source   `json:"source,omitempty"`
 	Cuts     [][2]int64         `json:"cuts,omitempty"`
 	Synopsis string             `json:"synopsis,omitempty"`
+	// Listing is the hash of what a digest reads of Source.Listing.
+	Listing string `json:"listing,omitempty"`
 }
 
 type fingerprintDoc struct {
@@ -70,7 +72,7 @@ func (p RecapPlan) fingerprint(env fingerprintEnv, descriptors map[int]dialogue.
 	doc.Payload = env.payload
 	doc.Kind = string(p.kind)
 	for _, s := range p.sources {
-		sd := sourceDoc{File: s.File.ID, Synopsis: s.Synopsis}
+		sd := sourceDoc{File: s.File.ID, Synopsis: s.Synopsis, Listing: listingKey(s.Listing)}
 		for _, c := range s.Cuts {
 			sd.Cuts = append(sd.Cuts, [2]int64{c.Start.Milliseconds(), c.End.Milliseconds()})
 		}
@@ -89,21 +91,34 @@ func (p RecapPlan) fingerprint(env fingerprintEnv, descriptors map[int]dialogue.
 
 // DigestFingerprint hashes what the digest of one file of the plan is written
 // from: the file's identity and transcript descriptor, the layout version, the file's cut
-// spans and the prompt version.
+// spans, its listing and the prompt version.
 func (p RecapPlan) DigestFingerprint(fileID int, descriptor dialogue.Source) (string, error) {
 	src, ok := p.source(fileID)
 	if !ok || src.SynopsisOnly {
 		return "", fmt.Errorf("fingerprint: file %d is not a text source of the plan", fileID)
 	}
-	return digestFingerprint(src.File, src.Cuts, descriptor), nil
+	return digestFingerprint(src.File, src.Cuts, listingKey(src.Listing), descriptor), nil
 }
 
-// digestFingerprint is DigestFingerprint of a file with the cut spans cuts,
-// for a reader that holds no recap plan.
-func digestFingerprint(file *models.MediaFile, cuts []Span, descriptor dialogue.Source) string {
+// listingKey is the hash of a listing, "" for none. A reader of digests keeps
+// the hash, so the listing itself cannot reach its prompt.
+func listingKey(listing []listed) string {
+	if len(listing) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, 2*len(listing))
+	for _, l := range listing {
+		parts = append(parts, l.label, l.synopsis)
+	}
+	return hashParts(parts...)
+}
+
+// digestFingerprint is DigestFingerprint of a file with the cut spans cuts and
+// a listing of key listing, for a reader that holds no recap plan.
+func digestFingerprint(file *models.MediaFile, cuts []Span, listing string, descriptor dialogue.Source) string {
 	doc := fingerprintDoc{Prompt: liveEnv.prompt, Payload: liveEnv.payload, Kind: "digest"}
 	ident := dialogue.IdentityOf(file)
-	sd := sourceDoc{File: file.ID, Identity: &ident, Source: &descriptor}
+	sd := sourceDoc{File: file.ID, Identity: &ident, Source: &descriptor, Listing: listing}
 	for _, c := range cuts {
 		sd.Cuts = append(sd.Cuts, [2]int64{c.Start.Milliseconds(), c.End.Milliseconds()})
 	}

@@ -15,7 +15,10 @@ import { Button } from "@/components/ui/button";
 import CatalogFiltersPanel from "@/components/catalog/CatalogFiltersPanel";
 import SearchScopeChips from "@/components/catalog/SearchScopeChips";
 import { useCatalogWindow } from "@/hooks/queries/catalog";
-import { useSetCollectionSortPreference } from "@/hooks/queries/collections";
+import {
+  useClearCollectionSortPreference,
+  useSetCollectionSortPreference,
+} from "@/hooks/queries/collections";
 import { querySortToSelectValue } from "@/lib/collectionSortConfig";
 import { useSearchScopeChips } from "@/hooks/useSearchMediaScope";
 import { useRemoveHistory } from "@/hooks/queries/history";
@@ -24,6 +27,7 @@ import { useRequestFeatureStatus } from "@/hooks/queries/useRequests";
 import { useWatchlistTitles } from "@/hooks/queries/watchlistTitles";
 import WatchlistTabs, { WatchlistTabPanel } from "@/components/watchlist/WatchlistTabs";
 import WatchlistTitlesTab from "@/components/watchlist/WatchlistTitlesTab";
+import { WrappedLauncher } from "@/components/wrapped/WrappedLauncher";
 import {
   parseWatchlistTab,
   WATCHLIST_NOT_IN_LIBRARY_TAB,
@@ -128,7 +132,11 @@ function CatalogResults({
   const removeHistory = useRemoveHistory();
   const { startShuffle, isStarting: isStartingShuffle } = useStartShuffle();
   const [selectionMode, setSelectionMode] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  // Each selected title's type by content ID. The grid keeps only the pages near
+  // the viewport, so a title scrolled away can't be looked up there later.
+  const [selectedHistory, setSelectedHistory] = useState<ReadonlyMap<string, BrowseItem["type"]>>(
+    new Map(),
+  );
   const [removeConfirmOpen, setRemoveConfirmOpen] = useState(false);
 
   const buildSearchHref = useCallback(
@@ -255,13 +263,10 @@ function CatalogResults({
     });
     return items;
   }, [catalogQuery.data?.pages, isHistorySource]);
-  const selectedHistoryItems = useMemo(
-    () => loadedHistoryItems.filter((item) => selectedIds.has(item.content_id)),
-    [loadedHistoryItems, selectedIds],
-  );
+  const selectedIds = useMemo(() => new Set(selectedHistory.keys()), [selectedHistory]);
   const selectedHistoryTargets = useMemo(
-    () => selectedHistoryItems.map((item) => buildHistoryRemovalTarget(item.content_id, item.type)),
-    [selectedHistoryItems],
+    () => Array.from(selectedHistory, ([id, type]) => buildHistoryRemovalTarget(id, type)),
+    [selectedHistory],
   );
   // A collection the viewer cannot reach answers 404, the same for a deleted
   // collection and one they were never shown, so the page says neither.
@@ -276,6 +281,21 @@ function CatalogResults({
       : null;
   const collectionAccess = useCollectionPageAccess(collectionTarget);
   const collectionHeader = useCollectionPageHeader(collectionUnavailable ? null : collectionTarget);
+  const clearCollectionSortPreference = useClearCollectionSortPreference();
+  // The sort leaves the URL first, as a picked one enters it, so a slow request
+  // can't change a page the viewer has since moved on from.
+  const returnToDefaultSort = (collection: CollectionPageTarget) => {
+    if (!state.uses_source_order) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("sort");
+      next.delete("order");
+      setSearchParams(next);
+    }
+    void clearCollectionSortPreference({
+      collection_kind: collection.scope === "server" ? "library" : "user",
+      collection_id: collection.id,
+    });
+  };
   const title = collectionUnavailable
     ? t("web.catalog.page.notFound")
     : (catalogQuery.data?.title ?? state.title ?? defaultCatalogTitle(t, state.source, state.q));
@@ -284,17 +304,15 @@ function CatalogResults({
 
   useEffect(() => {
     setSelectionMode(false);
-    setSelectedIds(new Set());
+    setSelectedHistory(new Map());
     setRemoveConfirmOpen(false);
   }, [searchKey, isHistorySource]);
 
   const toggleHistorySelection = useCallback((item: BrowseItem) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(item.content_id)) {
-        next.delete(item.content_id);
-      } else {
-        next.add(item.content_id);
+    setSelectedHistory((prev) => {
+      const next = new Map(prev);
+      if (!next.delete(item.content_id)) {
+        next.set(item.content_id, item.type);
       }
       return next;
     });
@@ -353,6 +371,7 @@ function CatalogResults({
         <PageHeader
           className="mb-6"
           title={title}
+          actions={isHistorySource ? <WrappedLauncher /> : null}
           // Holds its line until the count is known, so the grid doesn't move.
           subtitle={
             requestTotal ? (
@@ -424,6 +443,14 @@ function CatalogResults({
                 setSearchParams(nextSearchParams);
               }
             }}
+            collectionDefaultSort={
+              collectionTarget && collectionHeader.status === "ready"
+                ? {
+                    field: collectionHeader.defaultSortField,
+                    onSelect: () => returnToDefaultSort(collectionTarget),
+                  }
+                : undefined
+            }
             allowLibrarySelection={!isCollectionSource}
             allowPersonalizedFilters={allowPersonalizedOverlayControls}
             allowPersonalizedSorts={
@@ -458,12 +485,18 @@ function CatalogResults({
                       variant="outline"
                       size="sm"
                       onClick={() =>
-                        setSelectedIds(new Set(loadedHistoryItems.map((item) => item.content_id)))
+                        setSelectedHistory((prev) => {
+                          const next = new Map(prev);
+                          loadedHistoryItems.forEach((item) =>
+                            next.set(item.content_id, item.type),
+                          );
+                          return next;
+                        })
                       }
                     >
                       {t("web.catalog.page.selectLoaded")}
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={() => setSelectedIds(new Set())}>
+                    <Button variant="ghost" size="sm" onClick={() => setSelectedHistory(new Map())}>
                       {t("web.catalog.page.clearSelection")}
                     </Button>
                     <Button
@@ -480,7 +513,7 @@ function CatalogResults({
                       size="sm"
                       onClick={() => {
                         setSelectionMode(false);
-                        setSelectedIds(new Set());
+                        setSelectedHistory(new Map());
                       }}
                     >
                       <X className="size-4" />
@@ -543,7 +576,7 @@ function CatalogResults({
             onSuccess: () => {
               setRemoveConfirmOpen(false);
               setSelectionMode(false);
-              setSelectedIds(new Set());
+              setSelectedHistory(new Map());
             },
           });
         }}

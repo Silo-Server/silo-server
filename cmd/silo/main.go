@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"log"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -81,12 +82,12 @@ import (
 	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/downloads"
 	"github.com/Silo-Server/silo-server/internal/ebooks"
-	"github.com/Silo-Server/silo-server/internal/envutil"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/extrastills"
 	"github.com/Silo-Server/silo-server/internal/historyimport"
 	"github.com/Silo-Server/silo-server/internal/idgen"
 	"github.com/Silo-Server/silo-server/internal/imagecache"
+	"github.com/Silo-Server/silo-server/internal/imageutil"
 	"github.com/Silo-Server/silo-server/internal/intromarkers"
 	"github.com/Silo-Server/silo-server/internal/jellycompat"
 	"github.com/Silo-Server/silo-server/internal/keptsub"
@@ -1003,6 +1004,8 @@ func main() {
 	transcodeNode := transcodeNodeMode(*envFile) && serving
 	// After transcodeNodeMode, which loads .env: it can set GOGC and
 	// GOMEMLIMIT, for a migration too.
+	procmem.RegisterNativeTrim(imageutil.TrimNativeMemory)
+	procmem.RegisterQuietHook(database.ResetOpenPools)
 	procmem.Configure()
 	if serving {
 		go procmem.ReleaseWhenQuiet(ctx)
@@ -1134,6 +1137,7 @@ func main() {
 	}
 
 	if *migrateOnly {
+		startupMigrations.RequireAll = true
 		if migErr := database.MigrateAtStartup(ctx, pool, migrations.FS, "sql", startupMigrations); migErr != nil {
 			log.Fatalf("failed to run migrations: %v", migErr)
 		}
@@ -1151,7 +1155,7 @@ func main() {
 		if migErr := database.MigrateAtStartup(ctx, pool, migrations.FS, "sql", startupMigrations); migErr != nil {
 			log.Fatalf("failed to run migrations: %v", migErr)
 		}
-		slog.Info("database migrations applied")
+		slog.Info("database startup checks complete")
 	} else if bc.Mode == "frontend" {
 		// Frontends serve catalog requests but leave migrations to the primary.
 		if err := catalog.CheckRuleFunctions(ctx, pool); err != nil {
@@ -1208,6 +1212,7 @@ func main() {
 	}
 
 	// Step 5: Build config from DB
+	startSettings := maps.Clone(settings)
 	cfg, err := config.LoadFromDB(settings)
 	if err != nil {
 		log.Fatalf("building config: %v", err)
@@ -1237,11 +1242,12 @@ func main() {
 	// the recommendations engine: forgetting the builder call at a construction
 	// site fails silently (unrated titles hidden, no error).
 	unratedContent := config.NewUnratedContentPolicy(settingsRepo)
-	// One snapshot of the administrator's setting defaults (the Next Up and
-	// title-art defaults), shared by every resolver on this node so Home,
-	// Jellyfin clients and the settings pages agree. Admin writes refresh it in
-	// the router; other nodes' writes refresh it from the settings-changed event
-	// subscribed below, before clients are told to re-read.
+	// One snapshot of the administrator's setting defaults (Next Up, title-art,
+	// poster overlays, and playback progress thresholds), shared across this
+	// node so Home, playback, Jellyfin clients, and the settings pages agree.
+	// Admin writes refresh it in the router; other nodes' writes refresh it
+	// from the settings-changed event subscribed below, before clients are
+	// told to re-read.
 	adminDefaults := config.NewAdminDefaults(settingsRepo)
 	nodeID := resolveNodeIdentity()
 	// Lease a Sonyflake machine ID before anything generates IDs, so replicas
@@ -1891,7 +1897,9 @@ func main() {
 		configureS3Clients(cfg, &deps)
 	}
 	// Runs after configureS3Clients: an S3 backend takes both buckets from deps.
-	if err := configureBlobStorage(appCtx, mode, cfg, &deps, settingsRepo); err != nil {
+	if err := configureBlobStorage(appCtx, mode, cfg, &deps, settingsRepo, func(saved map[string]string) bool {
+		return handlers.StorageLocationChanged(startSettings, saved)
+	}); err != nil {
 		fatalf("configure blob storage: %v", err)
 	}
 	if needsWorkers && deps.DB != nil {
@@ -2578,6 +2586,9 @@ func main() {
 			// library's roots. The process whose refresh discovers a sidecar
 			// copies it, so a server without the library mount never has to.
 			metadataImageCacheProcessor.SetLibraryRootResolver(deps.FolderRepo)
+			metadataImageCacheProcessor.SetStorageCheck(func(ctx context.Context) error {
+				return blobstore.CheckWritable(ctx, deps.Blobs.Assets)
+			})
 			metadataService.SetLocalArtworkCopier(metadataImageCacheProcessor)
 			// The admin image picker previews and applies the same local files,
 			// under the same confinement.
@@ -2669,6 +2680,7 @@ func main() {
 		personRefreshConfig := worker.DefaultPersonRefreshWorkerConfig()
 		personRefreshConfig.OnDemandOnly = quietSandbox
 		personRefreshConfig.ClaimLease = catalog.PersonRefreshAttemptLease
+		personRefreshConfig.Matching = metadataService.Matching
 		personRefreshQueue := worker.NewPersonRefreshWorker(personRefreshService, personRefreshConfig)
 		personRefreshQueue.SetRatePerMinute(cfg.Metadata.PersonRefreshPerMinute)
 		configWatcher.OnChange(func(_, updated *config.Config) {
@@ -2848,7 +2860,8 @@ func main() {
 		if policySystem != nil {
 			return policy.NewViewerResolver(users, userStoreProvider, tokens, policySystem.PDP(), accessGroupStore).
 				WithUnratedContentPolicy(unratedContent).
-				WithAdminDefaults(adminDefaults)
+				WithAdminDefaults(adminDefaults).
+				WithSharedTables(deps.DB)
 		}
 		// Legacy resolver: proxy/test wiring without a policy system. Production integrated/api modes always take the policy path. Removed with the legacy cleanup phase.
 		return access.NewResolver(users, userStoreProvider, tokens, accessGroupStore).
@@ -3283,17 +3296,21 @@ func main() {
 				})
 			deps.RecWorker = recWorker
 			settingsRecWorker = recWorker
-			// Watch-provider syncs rebuild a profile's recommendations once
-			// per run that imported something.
-			if watchProviderService != nil {
-				watchProviderService.WithSignalsChangedNotifier(recWorker)
-			}
 			// A scope policy can change every profile's scope, and cached
 			// rows are built under it. The first node to load a new policy
 			// generation marks every profile stale; refreshes wait until
 			// their node has loaded it (WithPolicyCheck above).
 			policySystem.OnChangeApplied(recWorker.NotifyPolicyChanged)
 		}
+	}
+	// Watch-provider syncs tell open pages, and rebuild a profile's
+	// recommendations when they are on, once per run that imported something.
+	if watchProviderService != nil {
+		var recSignals evt.SignalsNotifier
+		if deps.RecWorker != nil {
+			recSignals = deps.RecWorker
+		}
+		watchProviderService.WithSignalsChangedNotifier(evt.NewImportedStateNotifier(deps.EventsHub, recSignals))
 	}
 
 	// Client IP resolver with trusted proxy config.
@@ -3804,7 +3821,10 @@ func main() {
 			))
 		}
 		maintenanceSteps = append(maintenanceSteps, tasks.NewActivityLogCleanupTask(deps.DB, settingsRepo, activityPM))
-		taskMgr.Register(tasks.NewOperationalLogCleanupTask(deps.DB, settingsRepo, opsPM))
+		logCleanup := tasks.NewOperationalLogCleanupTask(deps.DB, settingsRepo, opsPM)
+		stopLogIndexes := logCleanup.StartIndexMaintenance(appCtx)
+		defer stopLogIndexes()
+		taskMgr.Register(logCleanup)
 		// Registered on its own, not as a maintenance step, so its hourly
 		// trigger applies: challenges live two minutes.
 		taskMgr.Register(tasks.NewAppKeyChallengeCleanupTask(auth.NewKeyChallenges(deps.DB), auth.NewAppKeyRepository(deps.DB)))
@@ -4438,9 +4458,7 @@ func main() {
 		}
 	}
 
-	// Dialogue transcripts are off unless the operator sets the variable; the
-	// index reader needs no kept-track store, so every API server gets one.
-	deps.DialogueEnabled = envutil.BoolDefault("SILO_DIALOGUE_ENABLED", false)
+	// The index reader needs no kept-track store, so every API server gets one.
 	deps.DialogueIndex = keptsub.NewIndexReader(func() string { return deps.CurrentConfig().Playback.FFmpegPath })
 
 	router := api.NewRouter(deps)
@@ -4817,6 +4835,7 @@ func main() {
 				}()
 			}
 			slog.Info("deferred startup init completed", "steps", len(backgroundInit), "duration", time.Since(start))
+			procmem.ReleaseNow()
 		}()
 	}
 
@@ -5208,13 +5227,15 @@ func trickplayURLResolver(deps *api.Dependencies) artworkurl.Resolver {
 
 // configureBlobStorage initializes blob storage only in processes that own the
 // catalog. Workers share settings but do not have storage clients.
-func configureBlobStorage(ctx context.Context, mode string, cfg *config.Config, deps *api.Dependencies, settings blobstore.SettingsStore) error {
+//
+// locationPending is blobstore.Options.LocationPending.
+func configureBlobStorage(ctx context.Context, mode string, cfg *config.Config, deps *api.Dependencies, settings blobstore.SettingsStore, locationPending func(map[string]string) bool) error {
 	if mode != "integrated" && mode != "api" {
 		return nil
 	}
 	stores, backend, err := blobstore.Open(ctx, blobstore.Options{
 		Backend: cfg.Artwork.StorageBackend, LocalPath: cfg.Artwork.LocalPath,
-		S3: deps.S3Public, S3Private: deps.S3Private, Settings: settings,
+		S3: deps.S3Public, S3Private: deps.S3Private, Settings: settings, LocationPending: locationPending,
 	})
 	if err != nil {
 		return err

@@ -133,12 +133,16 @@ func TestStorageTransitionJobProjectsSafeProgressAndFailure(t *testing.T) {
 		}
 	}
 	job.Status = adminjob.StatusFailed
-	job.ResultPayload = json.RawMessage(`{"phase":"secret endpoint","verified_objects":19,"failure_category":"target_check_failed"}`)
+	job.ResultPayload = json.RawMessage(`{"phase":"secret endpoint","verified_objects":19,"failure_category":"target_check_failed","failure_reason":"not_writable"}`)
 	response := do(t, h, http.MethodGet, path, "", bearer(adminToken))
 	var failed AdminTaskJob
 	decodeJSON(t, response.Body, &failed)
-	if response.Code != http.StatusOK || failed.StorageTransitionResult == nil || failed.StorageTransitionResult.Phase != "failed" || failed.StorageTransitionResult.FailureCategory != "target_check_failed" || strings.Contains(response.Body.String(), "secret endpoint") {
+	if response.Code != http.StatusOK || failed.StorageTransitionResult == nil || failed.StorageTransitionResult.Phase != "failed" || failed.StorageTransitionResult.FailureCategory != "target_check_failed" || failed.StorageTransitionResult.FailureReason != "not_writable" || strings.Contains(response.Body.String(), "secret endpoint") {
 		t.Fatalf("safe failure projection = %d %s", response.Code, response.Body)
+	}
+	job.ResultPayload = json.RawMessage(`{"phase":"failed","failure_category":"target_check_failed","failure_reason":"secret endpoint"}`)
+	if response = do(t, h, http.MethodGet, path, "", bearer(adminToken)); strings.Contains(response.Body.String(), "failure_reason") {
+		t.Fatalf("unknown failure reason was exposed: %s", response.Body)
 	}
 }
 
@@ -156,6 +160,27 @@ func TestJobPollsFollowActingProfile(t *testing.T) {
 		requireProblem(t, do(t, h, http.MethodGet, path, "", child), TypeNotFound)
 		if rec := do(t, h, http.MethodGet, path, "", primary); rec.Code != http.StatusOK {
 			t.Fatalf("%s as the primary profile: %d %s", path, rec.Code, rec.Body)
+		}
+	}
+}
+
+// Saved history rows keep only the sentence, so rewording it would leave every
+// run already recorded without a stop_reason.
+func TestTaskExecutionReadsMaxRuntimeFromSavedMessage(t *testing.T) {
+	for message, want := range map[string][2]any{
+		"Stopped after reaching the max runtime of 1h30m0.5s":  {"max_runtime", 5_400_500.0},
+		"Stopped after reaching the max runtime of an unknown": {nil, nil},
+	} {
+		body, err := json.Marshal(taskExecutionOf(taskmanager.ExecutionResult{StartedAt: fixedTime(), CompletedAt: fixedTime(), Status: adminjob.StatusCancelled, ErrorMessage: message}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(body, &got); err != nil {
+			t.Fatal(err)
+		}
+		if got["error_message"] != message || got["stop_reason"] != want[0] || got["max_runtime_ms"] != want[1] {
+			t.Errorf("want stop_reason %v and max_runtime_ms %v: %s", want[0], want[1], body)
 		}
 	}
 }

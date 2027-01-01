@@ -57,17 +57,19 @@ func buildLiveTVDelivery(deps Dependencies, core *liveTV) error {
 var liveFetchRate = ratelimit.Rate{RequestsPerSecond: 100, RequestsPerMinute: 6000, Burst: 1200}
 
 // admitFetch is apiv2.Dependencies.TVLiveFetch. A made-up grant goes no further
-// than the server it reached. A request that a peer forwarded has spent its
-// session's budget there.
-func (c *liveTV) admitFetch(r *http.Request) (wait time.Duration, err error) {
+// than the server it reached. Only the viewer-facing server charges the
+// session's budget and records its egress.
+func (c *liveTV) admitFetch(r *http.Request) (viewerSessionID string, wait time.Duration, err error) {
 	grant, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, livetv.DeliveryPrefix), "/")
 	sessionID, err := c.Grants.Verify(grant)
-	if err != nil || c.fetchLimiter == nil || (c.coordinator != nil && c.coordinator.verifiedHop(r)) {
-		return 0, err
+	if err != nil || (c.coordinator != nil && c.coordinator.verifiedHop(r)) {
+		return "", 0, err
 	}
-	result := c.fetchLimiter.Allow(r.Context(), "livetv:"+sessionID, liveFetchRate)
-	if result.Allowed {
-		return 0, nil
+	if c.fetchLimiter != nil {
+		result := c.fetchLimiter.Allow(r.Context(), "livetv:"+sessionID, liveFetchRate)
+		if !result.Allowed {
+			return "", max(result.RetryAfter, time.Second), nil
+		}
 	}
-	return max(result.RetryAfter, time.Second), nil
+	return sessionID, 0, nil
 }
