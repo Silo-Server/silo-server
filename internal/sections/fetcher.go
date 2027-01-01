@@ -74,8 +74,9 @@ const recentSeasonPremiereBadgeWindowDays = 14
 const editorialCandidateCacheTTL = 24 * time.Hour
 
 // editorialCandidateCacheMax bounds the scopes a server remembers. Each
-// distinct set of libraries and viewing limits is one scope per subject.
-const editorialCandidateCacheMax = 512
+// distinct set of libraries and viewing limits is one scope per subject, and
+// takes about 2.5 KB.
+const editorialCandidateCacheMax = 2048
 
 // fetchAllMaxConcurrency bounds how many sections FetchAll resolves in parallel.
 // Each concurrent section holds a pgxpool connection, so this is also per-request
