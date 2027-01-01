@@ -9,6 +9,9 @@ type CollectionFit struct {
 	// profile, is not in its account's access, above its rating limit, or
 	// waits.
 	Ready, NotInAccount, AboveLimit, Waiting int
+	// Adds counts those of Ready a limited profile doesn't have through its
+	// limit already. For a group or an account it is Ready.
+	Adds int
 	// CoveredBy is a source that is chosen and has all its channels, "" for
 	// none.
 	CoveredBy string
@@ -18,20 +21,28 @@ type CollectionFit struct {
 type Draft struct {
 	// Channels counts what the subject could watch now.
 	Channels int
+	// Virtual counts all virtual channels.
+	Virtual int
 	// Automatic are the virtual channels a limited profile has through its
 	// limit.
 	Automatic   []string
 	Collections []CollectionFit
+	// Single are the channels to choose one by one in place of a target
+	// (the expand argument): what it gives the subject beside what is
+	// automatic.
+	Single []string
 }
 
-// DraftSetting is what setting would give a group or an account.
-func (s *State) DraftSetting(setting Setting) Draft {
+// DraftSetting is what setting would give a group or an account. expand, if
+// not zero, is a target to list the channels of (Draft.Single).
+func (s *State) DraftSetting(setting Setting, expand Target) Draft {
 	x := NewIndex(s.Channels, s.Collections)
-	out := Draft{Channels: x.Reach(setting).Without(x.off).Len()}
+	out := Draft{Channels: x.Reach(setting).Without(x.off).Len(), Virtual: x.virtual.Len(), Single: x.IDs(x.target(expand))}
 	for _, c := range s.Collections {
 		all := x.collections[c.ID].all
 		fit := CollectionFit{CollectionID: c.ID, Channels: all.Len(), Off: all.And(x.off).Len()}
 		fit.Ready = fit.Channels - fit.Off
+		fit.Adds = fit.Ready
 		if setting.Mode == ModeChosen && fit.Channels > 0 {
 			for _, t := range setting.Targets {
 				if (t.Kind == TargetSource || t.Kind == TargetVirtual) && all.Without(x.target(t)).Len() == 0 {
@@ -50,7 +61,7 @@ func (s *State) DraftSetting(setting Setting) Draft {
 // DraftProfile is what targets would give a limited profile. A collection
 // that would be the first such profile's gives the channels it holds now, as
 // saving allows them (Approve).
-func (s *State) DraftProfile(key ProfileKey, targets []Target) Draft {
+func (s *State) DraftProfile(key ProfileKey, targets []Target, expand Target) Draft {
 	before, after := *s, *s
 	p := s.Profiles[key]
 	p.Targets = nil
@@ -66,7 +77,9 @@ func (s *State) DraftProfile(key ProfileKey, targets []Target) Draft {
 	side := newSide(&after)
 	x := side.x
 	a := side.access(key)
-	out := Draft{Channels: a.Channels.Without(x.off).Len(), Automatic: x.IDs(a.Automatic.Without(x.off))}
+	out := Draft{Channels: a.Channels.Without(x.off).Len(), Virtual: x.virtual.Len(), Automatic: x.IDs(a.Automatic.Without(x.off))}
+	ready, _ := x.profileTarget(expand)
+	out.Single = x.IDs(a.Channels.And(ready).Without(a.Automatic))
 
 	holders := s.holders()
 	account := side.reaches[key.UserID]
@@ -79,10 +92,13 @@ func (s *State) DraftProfile(key ProfileKey, targets []Target) Draft {
 		could := on.And(account)
 		fit.AboveLimit = could.Without(within).Len()
 		could = could.And(within)
+		ready := could
 		if len(holders[c.ID]) > 0 {
-			fit.Waiting = could.And(m.waiting).Len()
+			ready = could.Without(m.waiting)
 		}
-		fit.Ready = could.Len() - fit.Waiting
+		fit.Ready = ready.Len()
+		fit.Waiting = could.Len() - fit.Ready
+		fit.Adds = ready.Without(a.Automatic).Len()
 		out.Collections = append(out.Collections, fit)
 	}
 	return out

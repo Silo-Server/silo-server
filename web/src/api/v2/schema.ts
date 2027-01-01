@@ -33936,7 +33936,7 @@ export interface components {
     AdminTVLiveAccessDraft: {
       /** @description For a profile: virtual channels it has through its rating limit */
       automatic: components["schemas"]["LiveAccessChannelList"];
-      /** @description The channels automatic names. Empty, never null */
+      /** @description The channels automatic and single name. Empty, never null */
       channel_details: components["schemas"]["LiveAccessChannel"][];
       /**
        * Format: int64
@@ -33947,8 +33947,17 @@ export interface components {
       collections: components["schemas"]["AdminTVLiveAccessDraftCollection"][];
       /** @description For a profile: the rating limit Live applies, PG for a kids profile without one */
       content_rating?: string;
+      /** @description With expand: the channels it gives the subject beside automatic ones. At most 200 are named */
+      single: components["schemas"]["LiveAccessChannelList"];
+      /**
+       * Format: int64
+       * @description How many virtual channels there are
+       */
+      virtual_channels: number;
     };
     AdminTVLiveAccessDraftBody: {
+      /** @description A target to list the channels of, to choose them one by one in its place */
+      expand?: components["schemas"]["LiveAccessTarget"];
       /**
        * @description chosen for a profile. For an account that follows its group, send the group's setting
        * @enum {string}
@@ -33972,6 +33981,11 @@ export interface components {
        * @description For a profile: those above its rating limit
        */
       above_limit: number;
+      /**
+       * Format: int64
+       * @description Those of ready the subject would not have anyway: a limited profile has virtual channels within its rating limit automatically
+       */
+      adds: number;
       /**
        * Format: int64
        * @description All the channels it holds

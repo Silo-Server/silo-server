@@ -35886,7 +35886,7 @@
             "description": "For a profile: virtual channels it has through its rating limit"
           },
           "channel_details": {
-            "description": "The channels automatic names. Empty, never null",
+            "description": "The channels automatic and single name. Empty, never null",
             "items": {
               "$ref": "#/components/schemas/LiveAccessChannel"
             },
@@ -35907,10 +35907,21 @@
           "content_rating": {
             "description": "For a profile: the rating limit Live applies, PG for a kids profile without one",
             "type": "string"
+          },
+          "single": {
+            "$ref": "#/components/schemas/LiveAccessChannelList",
+            "description": "With expand: the channels it gives the subject beside automatic ones. At most 200 are named"
+          },
+          "virtual_channels": {
+            "description": "How many virtual channels there are",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
           "channels",
+          "virtual_channels",
+          "single",
           "automatic",
           "collections",
           "channel_details"
@@ -35920,6 +35931,10 @@
       "AdminTVLiveAccessDraftBody": {
         "additionalProperties": false,
         "properties": {
+          "expand": {
+            "$ref": "#/components/schemas/LiveAccessTarget",
+            "description": "A target to list the channels of, to choose them one by one in its place"
+          },
           "mode": {
             "description": "chosen for a profile. For an account that follows its group, send the group's setting",
             "enum": [
@@ -35963,6 +35978,11 @@
         "properties": {
           "above_limit": {
             "description": "For a profile: those above its rating limit",
+            "format": "int64",
+            "type": "integer"
+          },
+          "adds": {
+            "description": "Those of ready the subject would not have anyway: a limited profile has virtual channels within its rating limit automatically",
             "format": "int64",
             "type": "integer"
           },
@@ -36013,6 +36033,7 @@
           "channels",
           "ready",
           "off",
+          "adds",
           "not_in_account",
           "above_limit",
           "waiting"

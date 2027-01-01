@@ -158,6 +158,7 @@ type AdminTVLiveAccessDraftBody struct {
 	ProfileID *ID                `json:"profile_id,omitempty" doc:"The limited profile the draft is for; absent for an access group or an account"`
 	Mode      string             `json:"mode" enum:"all,chosen,none" doc:"chosen for a profile. For an account that follows its group, send the group's setting"`
 	Targets   []LiveAccessTarget `json:"targets,omitempty" maxItems:"2000"`
+	Expand    *LiveAccessTarget  `json:"expand,omitempty" doc:"A target to list the channels of, to choose them one by one in its place"`
 }
 type AdminTVLiveAccessDraftInput struct{ Body AdminTVLiveAccessDraftBody }
 
@@ -168,6 +169,7 @@ type AdminTVLiveAccessDraftCollection struct {
 	Channels     int    `json:"channels" doc:"All the channels it holds"`
 	Ready        int    `json:"ready" doc:"Those the subject has through it once it is added"`
 	Off          int    `json:"off" doc:"Those that are switched off"`
+	Adds         int    `json:"adds" doc:"Those of ready the subject would not have anyway: a limited profile has virtual channels within its rating limit automatically"`
 	NotInAccount int    `json:"not_in_account" doc:"For a profile: those its account has no access to"`
 	AboveLimit   int    `json:"above_limit" doc:"For a profile: those above its rating limit"`
 	Waiting      int    `json:"waiting" doc:"For a profile: those that wait until an administrator allows them"`
@@ -178,9 +180,11 @@ type AdminTVLiveAccessDraftCollection struct {
 type AdminTVLiveAccessDraft struct {
 	Channels       int                                `json:"channels" doc:"How many channels it gives now"`
 	ContentRating  string                             `json:"content_rating,omitempty" doc:"For a profile: the rating limit Live applies, PG for a kids profile without one"`
+	Virtual        int                                `json:"virtual_channels" doc:"How many virtual channels there are"`
+	Single         LiveAccessChannelList              `json:"single" doc:"With expand: the channels it gives the subject beside automatic ones. At most 200 are named"`
 	Automatic      LiveAccessChannelList              `json:"automatic" doc:"For a profile: virtual channels it has through its rating limit"`
 	Collections    []AdminTVLiveAccessDraftCollection `json:"collections" doc:"Every collection, in guide order. Empty, never null"`
-	ChannelDetails []LiveAccessChannel                `json:"channel_details" doc:"The channels automatic names. Empty, never null"`
+	ChannelDetails []LiveAccessChannel                `json:"channel_details" doc:"The channels automatic and single name. Empty, never null"`
 }
 type AdminTVLiveAccessDraftOutput struct{ Body AdminTVLiveAccessDraft }
 
@@ -514,6 +518,10 @@ func registerAdminTVLiveAccessLists(reg *Registry) {
 		for i, t := range in.Body.Targets {
 			targets[i] = t.target()
 		}
+		var expand liveaccess.Target
+		if in.Body.Expand != nil {
+			expand = in.Body.Expand.target()
+		}
 		var out AdminTVLiveAccessDraft
 		var made liveaccess.Draft
 		if in.Body.ProfileID != nil {
@@ -528,23 +536,27 @@ func registerAdminTVLiveAccessLists(reg *Registry) {
 			if !state.Profiles[key].Limited {
 				return nil, liveAccessProblem(tv.ErrAccessNotSettable, adminTVProfileNoun)
 			}
-			made = state.DraftProfile(key, targets)
+			made = state.DraftProfile(key, targets, expand)
 			out.ContentRating = state.Profiles[key].Limits.MaxContentRating
 		} else {
-			made = state.DraftSetting(liveaccess.Setting{Mode: liveaccess.Mode(in.Body.Mode), Targets: targets})
+			made = state.DraftSetting(liveaccess.Setting{Mode: liveaccess.Mode(in.Body.Mode), Targets: targets}, expand)
 		}
-		out.Channels = made.Channels
-		out.Automatic = LiveAccessChannelList{Count: len(made.Automatic), ChannelIDs: []ID{}}
+		out.Channels, out.Virtual = made.Channels, made.Virtual
 		out.ChannelDetails = []LiveAccessChannel{}
-		for _, id := range made.Automatic[:min(len(made.Automatic), liveAccessReviewChannels)] {
-			c := state.Names.Channels[id]
-			out.Automatic.ChannelIDs = append(out.Automatic.ChannelIDs, ID(id))
-			out.ChannelDetails = append(out.ChannelDetails, LiveAccessChannel{ID: ID(id), Number: c.Number, Name: c.Name, SourceID: ID(c.SourceID)})
+		list := func(ids []string, most int) LiveAccessChannelList {
+			l := LiveAccessChannelList{Count: len(ids), ChannelIDs: []ID{}}
+			for _, id := range ids[:min(len(ids), most)] {
+				c := state.Names.Channels[id]
+				l.ChannelIDs = append(l.ChannelIDs, ID(id))
+				out.ChannelDetails = append(out.ChannelDetails, LiveAccessChannel{ID: ID(id), Number: c.Number, Name: c.Name, SourceID: ID(c.SourceID)})
+			}
+			return l
 		}
+		out.Automatic, out.Single = list(made.Automatic, liveAccessReviewChannels), list(made.Single, tv.MaxAccessTargets)
 		out.Collections = make([]AdminTVLiveAccessDraftCollection, len(made.Collections))
 		for i, c := range made.Collections {
 			out.Collections[i] = AdminTVLiveAccessDraftCollection{CollectionID: ID(c.CollectionID), Name: state.Names.Collections[c.CollectionID], Channels: c.Channels,
-				Ready: c.Ready, Off: c.Off, NotInAccount: c.NotInAccount, AboveLimit: c.AboveLimit, Waiting: c.Waiting, CoveredBy: c.CoveredBy}
+				Ready: c.Ready, Adds: c.Adds, Off: c.Off, NotInAccount: c.NotInAccount, AboveLimit: c.AboveLimit, Waiting: c.Waiting, CoveredBy: c.CoveredBy}
 		}
 		return &AdminTVLiveAccessDraftOutput{Body: out}, nil
 	})
