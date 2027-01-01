@@ -11,7 +11,7 @@ import { AccessForDialog } from "./AccessForDialog";
 import { LiveAccessEditor } from "./LiveAccessEditor";
 import { useTargetNames } from "./targetText";
 
-/** What a setting holds, in a line: “Virtual channels, Sports in Playlist A”. */
+/** What a setting holds, in a line: “All virtual channels, Sports in Playlist A”. */
 function useSettingText() {
   const t = useT();
   const { shortList } = useTargetNames();

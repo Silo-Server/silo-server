@@ -108652,13 +108652,19 @@
   "web.admin.tv.liveAccess.mode.chosen": [
     {
       "type": 0,
-      "value": "Only chosen channels"
+      "value": "Choose what to include"
     }
   ],
   "web.admin.tv.liveAccess.mode.none": [
     {
       "type": 0,
       "value": "No channels"
+    }
+  ],
+  "web.admin.tv.liveAccess.names.allVirtual": [
+    {
+      "type": 0,
+      "value": "All virtual channels"
     }
   ],
   "web.admin.tv.liveAccess.names.gone": [

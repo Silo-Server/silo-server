@@ -117820,13 +117820,19 @@
   "web.admin.tv.liveAccess.mode.chosen": [
     {
       "type": 0,
-      "value": "⟦Öñļý çĥöšéñ çĥåññéļš~~~~~~~~⟧"
+      "value": "⟦Çĥööšé ŵĥåţ ţö îñçļûđé~~~~~~~~~⟧"
     }
   ],
   "web.admin.tv.liveAccess.mode.none": [
     {
       "type": 0,
       "value": "⟦Ñö çĥåññéļš~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.names.allVirtual": [
+    {
+      "type": 0,
+      "value": "⟦Åļļ ṽîŕţûåļ çĥåññéļš~~~~~~~~⟧"
     }
   ],
   "web.admin.tv.liveAccess.names.gone": [

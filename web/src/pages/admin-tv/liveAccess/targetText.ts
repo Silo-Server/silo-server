@@ -6,7 +6,7 @@ import { joinList } from "@/lib/appLocale";
 export function useTargetNames() {
   const t = useT();
   const nameOf = (target: LiveAccessTarget): string => {
-    if (target.kind === "virtual") return t("web.admin.tv.liveAccess.names.virtual");
+    if (target.kind === "virtual") return t("web.admin.tv.liveAccess.names.allVirtual");
     const name = target.name || t("web.admin.tv.liveAccess.names.gone");
     return target.kind === "source_group"
       ? t("web.admin.tv.liveAccess.names.groupIn", { group: target.group ?? "", source: name })
