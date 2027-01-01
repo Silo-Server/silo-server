@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -96,18 +97,16 @@ func TestPrepareTransportV3ClientCacheListsTheWholeTitle(t *testing.T) {
 	}
 }
 
-// The HLS copy for a client that keeps segments replaces a file it could play
-// directly, so a server that cannot run the copy sends the file.
-func TestRefusedClientCacheCopyFallsBackToTheOriginal(t *testing.T) {
-	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
-	file := v3HandlerFixtureFile(t)
+// hlsCopyInputV3 plans file for a client that plays it over one direct delivery
+// and over HLS.
+func hlsCopyInputV3(file *models.MediaFile, direct string, directFeatures []string, hlsFeatures ...string) playback.PlannerInputV3 {
 	route := playback.DeliveryCapabilityV3{
-		Enabled: true, SupportedOnDevice: true, Containers: []string{file.Container},
-		VideoCodecs: []string{file.CodecVideo}, AudioDecodeCodecs: []string{file.CodecAudio},
+		Enabled: true, SupportedOnDevice: true, Containers: []string{file.Container, "mp4"},
+		VideoCodecs: []string{file.CodecVideo}, AudioDecodeCodecs: []string{file.CodecAudio}, Features: directFeatures,
 	}
 	hls := route
-	hls.Containers, hls.Features = []string{"hls"}, []string{playback.FeatureHLSClientCacheV3}
-	input := playback.PlannerInputV3{
+	hls.Containers, hls.Features = []string{"hls"}, hlsFeatures
+	return playback.PlannerInputV3{
 		RequestedFile: file, EffectiveFile: file, Settings: playback.PlannerSettingsV3{TranscodeEnabled: true},
 		Registry: playback.NewTransformationRegistryV3(nil),
 		Request: playback.StartRequestV3{
@@ -117,10 +116,18 @@ func TestRefusedClientCacheCopyFallsBackToTheOriginal(t *testing.T) {
 				CodecsVideo: route.VideoCodecs, CodecsAudio: route.AudioDecodeCodecs, Containers: route.Containers, MaxResolution: "2160p",
 			},
 			ClientPlaybackContext: playback.ClientPlaybackContextV3{Deliveries: map[string]playback.DeliveryCapabilityV3{
-				playback.DeliveryClassOriginalHTTPV3: route, playback.DeliveryClassHLSV3: hls,
+				direct: route, playback.DeliveryClassHLSV3: hls,
 			}},
 		},
 	}
+}
+
+// The HLS copy for a client that keeps segments replaces a file it could play
+// directly, so a server that cannot run the copy sends the file.
+func TestRefusedClientCacheCopyFallsBackToTheOriginal(t *testing.T) {
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
+	file := v3HandlerFixtureFile(t)
+	input := hlsCopyInputV3(file, playback.DeliveryClassOriginalHTTPV3, nil, playback.FeatureHLSClientCacheV3)
 	copied, err := handler.planPlaybackWithCapabilitiesV3(t.Context(), input)
 	if err != nil || copied.Plan == nil || copied.Plan.Delivery != playback.DeliveryRemuxHLSV3 {
 		t.Fatalf("plan = %s, %v; want the HLS copy", playback.ExplainPlannerResultV3(copied), err)
@@ -130,6 +137,27 @@ func TestRefusedClientCacheCopyFallsBackToTheOriginal(t *testing.T) {
 		func() (playback.PlannerInputV3, bool) { return input, true }, copied, refusal)
 	if !ok || original.Plan.Delivery != playback.DeliveryOriginalHTTPV3 {
 		t.Fatalf("fallback = %v %s, want the original file", ok, playback.ExplainPlannerResultV3(original))
+	}
+}
+
+// A server that leaves every copy to transcode nodes has no progressive remux to
+// fall back to. A refused HLS copy then stays refused: the next route would
+// encode the video.
+func TestRefusedHLSCopyWithoutARemuxRouteIsNotEncoded(t *testing.T) {
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0))
+	policy := config.DefaultPlaybackRoutingPolicy()
+	policy.RemuxExecution = config.PlaybackExecutionWorkerOnly
+	handler.PlaybackConfig = func() config.PlaybackConfig { return config.PlaybackConfig{Routing: policy} }
+	file := v3HandlerFixtureFile(t)
+	input := hlsCopyInputV3(file, playback.DeliveryClassProgressiveV3, []string{playback.FeatureProgressiveRangeRefusalV3})
+	copied, err := handler.planPlaybackWithCapabilitiesV3(t.Context(), input)
+	if err != nil || copied.Plan == nil || copied.Plan.Delivery != playback.DeliveryRemuxHLSV3 {
+		t.Fatalf("plan = %s, %v; want the HLS copy", playback.ExplainPlannerResultV3(copied), err)
+	}
+	refusal := routePreparationErrorV3(&transportErrorV3{reason: "capacity_unavailable"})
+	if fallback, ok := handler.replanWithoutOptionalRouteV3(t.Context(), mediaAuthModeV3{},
+		func() (playback.PlannerInputV3, bool) { return input, true }, copied, refusal); ok {
+		t.Fatalf("fallback = %s, want the refusal to stand", playback.ExplainPlannerResultV3(fallback))
 	}
 }
 

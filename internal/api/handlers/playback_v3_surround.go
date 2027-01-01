@@ -67,6 +67,12 @@ func (h *PlaybackHandler) replanWithoutOptionalRouteV3(ctx context.Context, mode
 	if fallback.OptionalRoute() {
 		return result, false
 	}
+	// Without a reachable progressive remux, the preferred copy was the only
+	// copy route, and the escalation below would encode the video instead.
+	if result.PreferredHLSCopy && fallback.Plan.Delivery == playback.DeliveryRemuxProgressiveV3 &&
+		!h.progressiveRemuxRouteAvailableV3(ctx, mode) {
+		return result, false
+	}
 	fallback, escalateErr := h.escalateRefusedProgressiveRemuxV3(ctx, mode, func() playback.PlannerInputV3 { return next }, fallback)
 	if escalateErr != nil {
 		return result, false
