@@ -328,7 +328,7 @@ func (r *feedRun) failed(err error, version time.Time) (done bool, end error) {
 		return true, livetv.ErrUnsupportedSource
 	}
 	// A channel that has played is not judged by one scrambled dial.
-	if isPermanent(err) && !(r.ran && errors.Is(err, errScrambled)) {
+	if isPermanent(err) && (!r.ran || !errors.Is(err, errScrambled)) {
 		f.slowDown(ctx, r.pacing, r.outage, r.target, err, false)
 		if errors.Is(err, livetv.ErrUnsupportedSource) {
 			f.markUnplayable(ctx, r.target.ChannelID, version, err)
