@@ -180,6 +180,12 @@ type WatchlistTitle struct {
 	// FormerTMDBIDs are IDs TMDB replaced; a request made under one of them
 	// is still the title's request.
 	FormerTMDBIDs []int
+	// Synced marks an automatic import. A provider can list a title again
+	// after its request was declined, withdrawn or removed.
+	Synced bool
+	// FollowOnly allows following an open request without creating another
+	// when the profile has requested this title before.
+	FollowOnly bool
 }
 
 // tmdbIDs returns the title's current TMDB ID followed by its former ones.
@@ -337,6 +343,9 @@ func (s *Service) applyWatchlistRequest(ctx context.Context, viewer Viewer, titl
 		s.followFromWatchlist(ctx, viewer, title, req)
 		return "", nil
 	}
+	if title.FollowOnly {
+		return "", nil
+	}
 	input := CreateRequestInput{
 		MediaType:    title.MediaType,
 		TMDBID:       title.TMDBID,
@@ -469,6 +478,25 @@ func (s *Service) WithdrawProfileWatchlistRequests(ctx context.Context, userID i
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// OpenTitles returns which titles have an open request here, whoever made it.
+func (s *Service) OpenTitles(ctx context.Context, titles []WatchlistKey) (map[WatchlistKey]bool, error) {
+	ids := map[MediaType][]int{}
+	for _, title := range titles {
+		ids[title.MediaType] = append(ids[title.MediaType], title.TMDBID)
+	}
+	out := map[WatchlistKey]bool{}
+	for mediaType, group := range ids {
+		active, err := s.store.ListActiveByTMDB(ctx, mediaType, group)
+		if err != nil {
+			return nil, err
+		}
+		for tmdbID := range active {
+			out[WatchlistKey{MediaType: mediaType, TMDBID: tmdbID}] = true
+		}
+	}
+	return out, nil
 }
 
 // WatchlistRequestStates returns the request state of each watchlist title for

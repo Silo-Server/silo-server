@@ -14,11 +14,9 @@ import {
   conditionRows,
   fourKCaption,
   initialChoices,
-  offersAnimeSeriesType,
   passThroughLabel,
   ruleBody,
   rowsToConditions,
-  serverOverrideFields,
   type ConditionRow,
   type DestinationChoice,
   type Tier,
@@ -30,7 +28,6 @@ import {
   type RulePreset,
   type RulePresetId,
 } from "./requestRoutingPresets";
-import { serverKind } from "./requestServerModel";
 
 /**
  * "Add a rule": pick a common rule (or a custom one), then, for a common
@@ -104,8 +101,7 @@ export function AddRuleFlow({
 
 /**
  * A common rule's second step: where its requests go. Its conditions are
- * set, and can be changed. The Anime rule sets Sonarr's series type to Anime
- * on a Sonarr server that offers it.
+ * set, and can be changed.
  */
 function PresetStep({
   scope,
@@ -123,40 +119,14 @@ function PresetStep({
   const [rows, setRows] = useState<ConditionRow[]>(() => conditionRows(preset.conditions));
   const [changing, setChanging] = useState(false);
   const [choices, setChoices] = useState(() => initialChoices(null));
-  const [setByPreset, setSetByPreset] = useState<Record<Tier, boolean>>({ hd: false, uhd: false });
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const createRoute = useCreateRequestRoute();
 
-  /** Anime on a Sonarr server that has the Anime series type: set it. */
-  function withPresetOverrides(tier: Tier, next: DestinationChoice): DestinationChoice {
-    const previous = choices[tier].dest.integration_id;
-    const server = scope.allServers.find((candidate) => candidate.id === next.dest.integration_id);
-    if (preset.id !== "anime" || mediaType !== "series" || !server) return next;
-    if (next.dest.integration_id === previous) return next;
-    if (serverKind(server) !== "sonarr") return next;
-    if (!offersAnimeSeriesType(serverOverrideFields(server, scope.installations))) return next;
-    setSetByPreset((current) => ({ ...current, [tier]: true }));
-    return {
-      ...next,
-      dest: { ...next.dest, overrides: { ...next.dest.overrides, series_type: "anime" } },
-    };
-  }
-
   function choose(tier: Tier, next: DestinationChoice) {
     setFieldErrors({});
     setFormError(null);
-    if (next.dest.integration_id !== choices[tier].dest.integration_id) {
-      setSetByPreset((current) => ({ ...current, [tier]: false }));
-    }
-    const value = withPresetOverrides(tier, next);
-    setChoices((current) => ({ ...current, [tier]: value }));
-  }
-
-  function note(tier: Tier) {
-    return setByPreset[tier] && choices[tier].dest.overrides.series_type === "anime"
-      ? t("web.admin.settings.requests.presets.animeSeriesTypeNote")
-      : undefined;
+    setChoices((current) => ({ ...current, [tier]: next }));
   }
 
   function add() {
@@ -256,7 +226,6 @@ function PresetStep({
           installations={scope.installations}
           value={choices.hd}
           onChange={(next) => choose("hd", next)}
-          note={note("hd")}
           errors={fieldErrors}
         />
         <RouteDestinationEditor
@@ -270,7 +239,6 @@ function PresetStep({
           allowSkip
           passLabel={passThroughLabel("uhd", [], scope.fallback, scope.allServers)}
           caption={fourKCaption(scope.forceDual)}
-          note={note("uhd")}
           errors={fieldErrors}
         />
       </div>

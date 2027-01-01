@@ -2081,7 +2081,7 @@ export interface RequestIntegration {
   api_key_ref?: string;
   has_api_key?: boolean;
   // Two-tier plugin-driven connection model. Generic fields above are owned by
-  // the host; the arr-specific config now lives in plugin_config. Optional for
+  // the host; the plugin's settings live in plugin_config. Optional for
   // backward-compatible reads of legacy rows that predate the refactor.
   capability_id?: string;
   installation_id?: number;
@@ -2096,14 +2096,11 @@ export interface RequestIntegration {
 export type RequestIntegrationOptions = Record<string, SchemaOption[]>;
 
 export interface LoadRequestIntegrationOptionsRequest {
-  // Vestigial: the backend resolves the plugin via installation_id +
-  // plugin_config and ignores this. Optional and no longer sent by the client.
-  kind?: "radarr" | "sonarr";
   base_url: string;
   api_key_ref?: string;
   // For unsaved connections the host cannot backfill from a stored row, so the
   // body must carry enough to resolve the plugin (installation + capability +
-  // arr-specific config) when testing the connection.
+  // config) when testing the connection.
   capability_id?: string;
   installation_id?: number;
   plugin_config?: Record<string, unknown>;
@@ -2380,6 +2377,8 @@ export interface AutoscanScan {
 }
 
 export interface RequestListParams {
+  /** Leaves out the requests a plugin runs. */
+  system?: "built_in";
   status?: MediaRequestStatus | "all";
   outcome?: MediaRequestOutcome | "all";
   limit?: number;
@@ -2933,6 +2932,8 @@ export interface NotificationReasonFlags {
   reason?: string;
   /** request.fulfilled sent to a profile that followed the title, not requested it. */
   follower?: boolean;
+  /** request.* from a request plugin: its own words for what happened. */
+  message?: string;
   // issue.resolved / issue.dismissed / issue.reply: the report it is about.
   // title, the season and episode, and note are present only while the
   // recipient can still open the title.
@@ -3733,11 +3734,22 @@ export interface PluginConfigSchema {
   json_schema: string;
   required: boolean;
   admin_form?: PluginAdminForm;
+  /** Saving runs the plugin's check first and stores nothing when it fails. */
+  check_before_save?: boolean;
+  /** The fields that decide where the entry's secrets are sent. */
+  destination_fields?: string[];
 }
 
 export interface ConnectionCheckResponse {
   success: boolean;
   message: string;
+}
+
+/** A plugin's answer to a check of one configuration entry. */
+export interface PluginConfigCheckResponse extends ConnectionCheckResponse {
+  /** Choices for the entry's `dynamic_options` fields, also from a failed check. */
+  options?: Record<string, { value: string; label: string }[]>;
+  field_errors?: Record<string, string>;
 }
 
 export interface AdminSettingsConnectionCheckRequest {

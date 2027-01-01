@@ -1,15 +1,17 @@
 # Media requests
 
-A user asks for a movie or series the server does not have, an admin approves it
-(or the user's policy approves it automatically), a request-router plugin sends it
-to a downstream service such as Sonarr or Radarr, and the request completes when
-the media is in the library. The code lives in `internal/requests`; the reconcile
-pass is the `reconcile_requests` task in `internal/taskmanager/tasks`, and the
-download refresh pass is `refresh_request_downloads` beside it. The Discover
-page people request from follows an admin-defined layout; see
-[Request Discover rows](request-discover-rows.md), whose list rows the
-`refresh_request_discover_lists` task keeps (under snapshot leases, not the
-reconcile locks).
+This page documents Silo's built-in request system, covering manual requests and
+legacy `request_router.v1` router plugins. For plugin-run request systems built
+on `request_system.v1`, see [Request systems](request-systems.md). In the
+built-in system, a user asks for a movie or series the server does not have, an
+admin or the user's auto-approve policy approves it, an optional request-router
+plugin sends it to a downstream service, and the request completes when the
+media reaches the library. The code lives in `internal/requests`, with the
+`reconcile_requests` and `refresh_request_downloads` tasks in
+`internal/taskmanager/tasks`. The Discover page follows an admin-defined layout
+described in [Request Discover rows](request-discover-rows.md), and the
+`refresh_request_discover_lists` task updates its list rows under snapshot
+leases.
 
 ## State
 
@@ -41,8 +43,8 @@ Anime means Japanese animation (`internal/requests/anime.go`). TMDB's anime
 keyword alone misses about one anime series in eight and one film in three, so
 a title also counts when TMDB files it as Animation in Japanese or from Japan,
 or when an AniDB-based list names it (a series also needs to be in Japanese or
-from Japan, since the list names some Western series and a series' anime flag
-can set Sonarr's series type). The list is Kometa's Anime-IDs, matched
+from Japan, since the list includes some Western series and the anime flag can
+drive downstream routing and series handling). The list is Kometa's Anime-IDs, matched
 on the TVDB series ID (series) or IMDb ID TMDB reports; the "Refresh Anime
 List" task (`internal/animeids`) downloads it daily into `anime_ids`, one
 server at a time under a lease, keeping the stored copy when a download fails
@@ -106,122 +108,87 @@ request is never sent nowhere. The admin preview explains a decision route by ro
 conditions each failed and what it did per tier (sent, skipped, passed on, did
 not match, came after the tier was decided).
 
-A routed submission calls the plugin once per tier with only the chosen server.
-Its config carries the route's overrides and marks it the tier's default in the
-Sonarr/Radarr plugin's terms, with the plugin's own anime overlay off, so the
-existing plugin follows the route without knowing about routing. Each target
-records the route that sent it. A server a route sends to cannot be deleted
-until the route stops using it, so deleting a server never silently reroutes
-titles. An enabled server with queued or downloading targets cannot be deleted
-either, since it can still finish them. A disabled server is never asked about
-its targets again, and no plugin reports on a server whose installation is gone
-(after [rebinding](#without-a-router), which a delete runs first), so deleting
-either one fails its queued and downloading targets and settles their requests
-from what is left, leaving them retryable. A server also
-cannot be switched to the type the route's media type cannot use
-(Sonarr for movies, Radarr for series) or stop taking that media type. A chosen
-server that is disabled, not set up (no installation, or no key when its plugin
-needs one; see [Without a router](#without-a-router)), of the wrong type
-or not taking the media type anyway is an admin-fixable
-problem: when nothing has been
-sent yet, the submission retries with backoff; a later tier that fails that way
-becomes a failed target. Status checks go through the plugin installation that
-owns each target's server, and one plugin failing does not discard the statuses
-another reported. A media type with no routes keeps the plugin's own routing:
-every usable connection is handed over and the plugin picks. Without
-`force_dual_quality`, the request asks such a plugin for 4K only when one of
-those connections says it takes 4K (a Sonarr/Radarr `is_default_4k`, or the
-Seerr plugin's `supports_4k` switch), so a Seerr without 4K does not leave a
-failed 4K target beside a finished HD copy. A plugin whose connections carry
-none of these keys is still asked for 4K and decides itself.
+A routed submission calls the plugin once per tier with only the chosen server
+and records the route on each target. Connections that set `service_kind` must
+specify `movie`, `series`, or both in `supported_media_types` when saved through
+the API, while self-routed connections may leave that list empty. Legacy
+connections that set `service_kind` route per tier, while connections without
+`service_kind` self-route and choose their own destination. Legacy `is_4k` and
+`is_default_4k` flags mark a connection as 4K. The host clones the server's
+saved plugin config, merges only the route's explicit overrides, and sets the
+tier default flags (`is_default`, `is_default_4k`, and `is_4k`) on tiered
+connections alone. On existing `request_router.v1` tiered connections, the host
+disables legacy anime overlays so a route's explicit overrides stay intact. For
+Standard series submissions on those connections, it enables only legacy anime
+detection and omits old folder, profile, and tag overrides, keeping prior anime
+episode numbering behavior in the plugin. Third-party `request_system.v1`
+plugins are unaffected. A migration populates `supported_media_types` from the
+legacy `service_kind` on API-saved connections that stored an empty list, and
+the web admin lets an administrator select the media type manually for legacy
+routers that omit those declarations. If the chosen server is missing, disabled,
+unbound, missing a required key, or no longer takes the media type, submission
+retries with backoff when nothing has been sent yet and fails that tier when
+another tier already succeeded. Status checks run through the plugin
+installation owning each target's server, so a failing plugin leaves other
+plugins' statuses intact. A media type with no routes passes every usable
+connection to the plugin so it can route itself. Without `force_dual_quality`,
+Silo asks a self-routed plugin for 4K when any usable connection declares 4K
+support through `is_default_4k` or `supports_4k`, or when none of its
+connections carry those keys.
 
-Admins manage routes through `/api/v2/admin/request-routes` (in the web admin,
-Settings › Requests, which also hides the server switches routing now owns).
-Each media type
-always has its fallback ("Everything else"); until it is saved it has no servers
-and routing leaves the media type to the plugin. Saving it requires an HD server,
-since a saved fallback moves the media type to Silo's routing. A rule cannot be added before
-the fallback has an HD server, because the first rule switches the media type to
-Silo's routing and titles no rule matches would otherwise have nowhere to go.
-The first Radarr (Sonarr) server added becomes Everything else for movies
-(series) in the same transaction, unless another enabled server already takes
-that media type (another of the kind, or a Seerr connection) or the new one is
-flagged 4K; a migration did the same for installs with exactly one usable
-server of a kind, so a single-server setup needs no routing. Deleting the last server of a kind removes that Everything else with
-it when no rule routes the media type; otherwise the delete is refused.
-Rules must narrow (at least one condition) and must do something (a destination,
-or skip 4K), and cannot override the config keys routing sets itself.
-Routing facts hold networks for series and studios for movies, so a network
-condition on a movie rule or a studio condition on a series rule is refused, as
-a status condition on a movie rule is. A saved rule that already has such a
-network or studio condition keeps it, and can still be switched, reordered and
-edited as long as that condition is unchanged or removed.
-A Radarr or Sonarr takes one version only: 4K versions go only to a server
-marked 4K (the plugin's `is_4k` switch, or its older `is_default_4k`), HD
-versions only to one that is not. Saving a route that breaks this is refused,
-and so, under Advanced, is changing a server's 4K switch while a route sends it
-the other version. A server of another plugin (Seerr) takes either version.
-Changing a server's type or media types while a route sends it a media type it
-would no longer take is refused too. A route save and a server save each check
-the other again with the server row locked, so two admins saving at once
-cannot leave a route pointing at a server that no longer fits.
-
-The migration that introduced routes carried the Sonarr/Radarr plugin's routing
-over unchanged: each media type's first usable default and default-4K servers
-(by name) became its fallback route, and a default server's anime settings
-became an Anime route. Once a media type has routes, the connections' own
-default and anime switches no longer decide anything.
-
-A request created before facts were captured, or while TMDB was unreachable, has
-them fetched when it is first routed; if TMDB still cannot answer, the
-submission retries rather than route on missing facts, unless no enabled route
-of its media type has a condition (Everything else alone decides), when it
-goes without them. Standard needs only the anime fact, so without TMDB it
-routes on the anime flag stored with the request.
+Admins manage routes through the existing `/api/v2/admin/request-routes` API and
+**Settings > Requests**. Each media type has a fallback route ("Everything
+else") that stays inactive until saved, and saving it or adding a rule requires
+an HD server on the fallback so unmatched titles still have a destination. Under
+the routing-mode advisory lock, adding the first eligible enabled tiered non-4K
+server seeds "Everything else" for each media type it supports only when no
+other enabled server takes that type. Rules require at least one condition and
+either a destination or `skip_uhd`. Routing facts hold networks for series and
+studios for movies, so a network condition on a movie rule or a studio condition
+on a series rule is refused, as a status condition on a movie rule is. A saved
+rule that already has such a network or studio condition keeps it, and can still
+be switched, reordered and edited as long as that condition is unchanged or
+removed. Tiered connections accept only their own
+version (HD or 4K), while self-routed connections accept either. Route saves and
+server saves recheck media types and tier compatibility under the routing-mode
+lock and server row lock so concurrent edits cannot mismatch a route and its
+server. Existing delete protections stay in place. Deleting a server used by a
+route is refused, except deleting the sole server for a media type with no rules
+removes its fallback too. Deleting an enabled bound server with queued or
+downloading targets is refused, while deleting a disabled or unbound server
+(after rebinding) fails its live targets so their requests settle and can be
+retried. If a request lacks routing facts when first routed, Silo fetches them
+from TMDB and retries on failure unless no enabled route for that media type has
+conditions.
 
 ### Standard and Advanced
 
-`request_routing` holds the routing mode (`internal/requests/routing_mode.go`).
-Advanced routes with the rules above. Standard pauses the rules (they stay
-stored and apply again under Advanced) and sends each media type to its one
-enabled server that is not marked 4K, and its 4K copies to its one enabled
-server marked 4K (the Sonarr/Radarr plugin's `is_4k` switch), with each
-server's own settings: Everything else's overrides do not apply. Anime series
-(see "Routing facts") go to the same servers with Sonarr's anime series type,
-as Seerr sends them. With no server
-marked 4K there is no 4K copy, even with `force_dual_quality`; with only a
-server marked 4K there is no HD copy, and a requester without 4K gets a failed
-HD tier, as under Advanced. A media type
-whose server is another plugin (Seerr) keeps that plugin's own routing. Targets
-record the route as "Standard".
+`request_routing` stores the routing mode (`internal/requests/routing_mode.go`).
+Advanced evaluates enabled routes per tier in position order with "Everything
+else" last. Standard pauses stored rules and routes each media type to at most
+one enabled normal server and one enabled 4K server (marked by `is_4k` or
+`is_default_4k`), using each server's own config without fallback overrides.
+When either server for a media type is self-routed, both must belong to the same
+plugin installation and capability, and that media type keeps the plugin's own
+routing. Under Standard, having no 4K server omits 4K even with
+`force_dual_quality`, having only a 4K server omits HD and fails HD for
+requesters without 4K, and targets record the route as "Standard".
 
-Standard needs at most one normal and one 4K enabled server per media type,
-counting other plugins that take it. When one of them is a plugin that picks
-its own server (Seerr), both must be connections of that one plugin: Standard
-hands such a plugin the whole request, so a 4K Radarr beside it would never be
-used. Switching to Standard is refused
-otherwise, and adding or enabling a server that breaks the rule turns Advanced
-on in the same transaction, with Everything else given the servers Standard was
-using where it has none, so requests keep going where they went. Only Radarr
-and Sonarr servers that still take the media type after the save are carried
-over; a media type another plugin routed stays with it. When that media type
-has no rule and another plugin installation would now also take it, the save
-is refused: with no rule, the first connection by name would get its requests.
-The admin switches to Advanced and sets Everything else first. Switching to
-Advanced by hand carries servers over the same way. Standard lets a server's
-4K switch change even while a paused route sends it the other version, since
-those routes cannot be edited there; turning Advanced on, either way, first
-clears every route destination whose server no longer fits its version, so that
-version falls through to Everything else and its carried-over server. Nothing switches back to Standard on its own. Every
-server write and mode switch takes one advisory lock first, so a server added
-while Standard is being turned on cannot leave Standard on with two servers of
-a kind; Standard read with two servers anyway routes with the rules. Under
-Standard, Everything else does not keep a server from being deleted (the
-reference is cleared); a paused rule still does. The migration put installs on
-Advanced when Standard would send a request elsewhere (an enabled rule, two
-servers of a kind, or an Everything else with overrides, a 4K server, an HD
-server other than the media type's one Radarr or Sonarr, or no 4K server while
-one marked 4K exists) and everyone else on Standard.
+Switching to Standard is refused whenever a media type exceeds those limits.
+Adding or enabling a server that breaks Standard switches the server to Advanced
+in the same transaction, carries Standard's tiered servers into empty slots on
+"Everything else", and clears any paused route destination whose server changed
+tier while rules were paused. If a media type was handled by a self-routed
+plugin with no rules and another plugin would now also take it, the save is
+refused so the admin can switch to Advanced and set "Everything else" first.
+Manual switches to Advanced carry servers over the same way, and nothing
+switches back to Standard automatically. Every server write and mode switch
+takes one advisory lock first, and if Standard is ever read with conflicting
+servers it falls back to rule evaluation. Under Standard, the hidden fallback
+reference is cleared when deleting a server, while paused rules still block
+deletion. Existing migrations treated prior configurations conservatively,
+carrying legacy default and anime settings forward and placing servers on
+Advanced whenever Standard would route any request differently.
 
 ## Transitions are guarded
 
@@ -316,16 +283,12 @@ plugin, including every one built before the flag existed, ignores the seasons
 and takes the whole series. The host reads the flag from the capability
 metadata stored at install, so checking it never launches the plugin.
 
-Season numbers are TMDB's, and download services number some series
-differently (often anime: one 24-episode TMDB season can be two 12-episode
-seasons on Sonarr). So the request also carries each requested season's TMDB
-first air date and episode count (`RequestDescriptor.season_details`), stored
-with the request when it is made (`media_requests.season_details`). A plugin
-matches the season as the first `episode_count` regular episodes, in airing
-order, that its service lists as airing on or after `first_air_date`. When
-fewer match, it uses the ones it finds; it falls back to the season number
-when the detail has no date or count, or when no episode matches. A season
-TMDB lists without an air date yet goes with neither. A request without
+Season numbers are TMDB's, and downstream services can split or combine seasons
+differently. To help plugins map them, Silo stores each requested season's TMDB
+`first_air_date` and `episode_count` in `media_requests.season_details` and
+sends them in `RequestDescriptor.season_details`. The host provides those season
+facts, and each router plugin decides how to match them to its service's
+numbering or fall back to the season number. A request without
 routing facts (made while TMDB was unreachable, or before the facts were
 kept) gets its details when a routed submission reads TMDB for the facts.
 Other requests made before the details were kept carry none and are matched
@@ -468,7 +431,7 @@ page's titles from one read of their targets.
 
 ## Without a router
 
-Requests do not need Sonarr, Radarr or any other router plugin. When no
+Requests work without a router plugin. When no
 enabled router connection serves the request's media type, approval (by an
 admin or by the requester's auto-approve policy) leaves the request `approved`,
 and the reconcile pass completes it once the title is in the library. A
@@ -769,6 +732,10 @@ the stored row only, so it answers while requests are turned off. See
 [admin request posters](../images-api.md#admin-request-posters).
 
 ## Who can request
+
+These rules hold for the built-in request system and for a plugin that replaces
+it. A plugin can add permissions, such as 4K, on top; see
+[request system permissions](request-systems.md#permissions).
 
 Whether an account may request, whether its requests need approval, and how
 many it may make resolve in layers: the account's own settings, then its

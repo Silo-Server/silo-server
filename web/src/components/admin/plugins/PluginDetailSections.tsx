@@ -11,12 +11,7 @@ import type {
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import {
-  useSavePluginAuthBinding,
-  useSavePluginConfig,
-  useSavePluginTaskBinding,
-  useTestPluginConfig,
-} from "@/hooks/queries/admin/plugins";
+import { useSavePluginAuthBinding, useSavePluginTaskBinding } from "@/hooks/queries/admin/plugins";
 import { useT, type MessageKey } from "@/i18n";
 import { formatDate, formatDateTime } from "@/lib/datetime";
 import {
@@ -30,10 +25,9 @@ import {
 } from "@/lib/pluginPresentation";
 import { describeTrigger, pluginTaskPath, pluginTaskTrigger } from "@/lib/taskTrigger";
 
-import { humanizeConfigKey } from "./configSchemaAdminForm";
-import { PluginConfigForm } from "./PluginConfigForm";
+import { configTitle } from "./configSchemaAdminForm";
+import { PluginConfigEntry } from "./PluginConfigEntry";
 import { PluginMarkdown } from "./PluginMarkdown";
-import { ownValue } from "./schemaFormUtils";
 
 export function DetailPanel({
   id,
@@ -64,10 +58,6 @@ export function DetailPanel({
   );
 }
 
-function configTitle(schema: PluginConfigSchema): string {
-  return schema.title?.trim() || humanizeConfigKey(schema.key);
-}
-
 /** Every settings panel an installed plugin declares, or a note when it has none. */
 export function PluginSettingsPanels({
   installation,
@@ -78,12 +68,9 @@ export function PluginSettingsPanels({
 }) {
   const t = useT();
   const bindingNotePrefix = useId();
-  const saveConfig = useSavePluginConfig();
-  const testConfig = useTestPluginConfig();
   const saveAuthBinding = useSavePluginAuthBinding();
   const saveTaskBinding = useSavePluginTaskBinding();
   const capabilities = installation.capabilities ?? [];
-  const globalConfigs = installation.global_configs ?? [];
   const globalConfigSchema = installation.global_config_schema ?? [];
   const authBindings = installation.auth_bindings ?? [];
   const taskBindings = installation.task_bindings ?? [];
@@ -106,7 +93,6 @@ export function PluginSettingsPanels({
   return (
     <>
       {globalConfigSchema.map((schema) => {
-        const saved = globalConfigs.find((entry) => entry.key === schema.key);
         return (
           <DetailPanel
             key={schema.key}
@@ -124,30 +110,7 @@ export function PluginSettingsPanels({
               ) : null
             }
           >
-            <PluginConfigForm
-              bare
-              schema={schema}
-              value={saved?.value}
-              configuredSecrets={saved?.configured_secrets}
-              managedFields={ownValue(installation.env_managed?.config_fields, schema.key)}
-              isSaving={saveConfig.isPending}
-              isTesting={testConfig.isPending}
-              onTest={
-                installation.connection_check_supported
-                  ? (key, nextValue, clearSecrets) =>
-                      testConfig.mutateAsync({
-                        id: installation.id,
-                        body: { key, value: nextValue, clear_secrets: clearSecrets },
-                      })
-                  : undefined
-              }
-              onSave={(key, nextValue, clearSecrets) =>
-                saveConfig.mutate({
-                  id: installation.id,
-                  body: { key, value: nextValue, clear_secrets: clearSecrets },
-                })
-              }
-            />
+            <PluginConfigEntry installation={installation} schema={schema} />
           </DetailPanel>
         );
       })}

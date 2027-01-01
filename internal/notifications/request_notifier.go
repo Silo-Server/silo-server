@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/requests"
@@ -28,6 +29,10 @@ const (
 	// DeliveryTypeRequestDeclined notifies the requesting profile that an
 	// admin declined their request.
 	DeliveryTypeRequestDeclined = "request.declined"
+	// DeliveryTypeRequestUpdate carries a request plugin's own words where no
+	// other type fits: to an approver, or that a request failed
+	// (internal/requestsystem/notices).
+	DeliveryTypeRequestUpdate = "request.update"
 )
 
 // followedTitleAvailable heads a request.fulfilled copy sent to a follower.
@@ -50,7 +55,14 @@ type RequestFlags struct {
 	// the title rather than requested it, so the copy does not say "your
 	// request".
 	Follower bool `json:"follower,omitempty"`
+	// RecordID and Message are set on a request plugin's notices, which have
+	// no RequestID. Message is the plugin's plain text.
+	RecordID string `json:"record_id,omitempty"`
+	Message  string `json:"message,omitempty"`
 }
+
+// line is the plugin's text on one line.
+func (f RequestFlags) line() string { return strings.Join(strings.Fields(f.Message), " ") }
 
 // parseRequestFlags decodes a request.* delivery's reason_flags; other types
 // decode to the zero value.
@@ -66,7 +78,8 @@ func parseRequestFlags(raw []byte) RequestFlags {
 // notice rendered from RequestFlags alone (no catalog join exists yet).
 func isRequestLifecycleType(deliveryType string) bool {
 	return deliveryType == DeliveryTypeRequestApproved ||
-		deliveryType == DeliveryTypeRequestDeclined
+		deliveryType == DeliveryTypeRequestDeclined ||
+		deliveryType == DeliveryTypeRequestUpdate
 }
 
 // RequestFulfillmentNotifier adapts the notification system to

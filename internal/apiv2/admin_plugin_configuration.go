@@ -3,7 +3,9 @@ package apiv2
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
@@ -43,6 +45,9 @@ type AdminPluginConfigInput struct {
 type AdminPluginConnectionCheck struct {
 	Success bool   `json:"success"`
 	Message string `json:"message"`
+	// Options and FieldErrors only name fields the entry's admin_form declares.
+	Options     map[string][]AdminFormOption `json:"options,omitempty" doc:"The plugin's choices for the entry's dynamic_options fields, by field key. A failed check may carry them too."`
+	FieldErrors map[string]string            `json:"field_errors,omitempty" doc:"What to change in the entry, by field key."`
 }
 type AdminPluginConnectionCheckOutput struct{ Body AdminPluginConnectionCheck }
 
@@ -113,6 +118,9 @@ func adminPluginMutationProblem(err error) error {
 		return NewProblem(TypeValidationFailed, packageErr.Message).
 			WithErrors(ProblemError{Location: locationBody, Code: codeInvalid, Detail: packageErr.Message})
 	}
+	if refused, ok := errors.AsType[*plugins.ConnectionTestError](err); ok {
+		return adminPluginRefusedConfigProblem(refused)
+	}
 	var validation *plugins.ConfigValidationError
 	switch {
 	case errors.Is(err, plugins.ErrInstallationNotFound):
@@ -137,13 +145,42 @@ func adminPluginMutationProblem(err error) error {
 	return serviceProblem(err)
 }
 
+func adminPluginConnectionCheckOf(result handlers.PluginConnectionCheckResult) AdminPluginConnectionCheck {
+	out := AdminPluginConnectionCheck{Success: result.Success, Message: result.Message, FieldErrors: result.FieldErrors}
+	if len(result.Options) > 0 {
+		out.Options = make(map[string][]AdminFormOption, len(result.Options))
+	}
+	for field, options := range result.Options {
+		choices := make([]AdminFormOption, 0, len(options))
+		for _, option := range options {
+			choices = append(choices, AdminFormOption{Value: option.Value, Label: option.Label})
+		}
+		out.Options[field] = choices
+	}
+	return out
+}
+
+// adminPluginRefusedConfigProblem reports an entry its plugin refused before
+// it was saved, at the fields to change when the plugin named them.
+func adminPluginRefusedConfigProblem(refused *plugins.ConnectionTestError) error {
+	if len(refused.Fields) == 0 {
+		return NewProblem(TypeValidationFailed, refused.Message).
+			WithErrors(ProblemError{Location: locationBody + ".value", Code: codeInvalid, Detail: refused.Message})
+	}
+	details := make([]ProblemError, 0, len(refused.Fields))
+	for _, field := range slices.Sorted(maps.Keys(refused.Fields)) {
+		details = append(details, ProblemError{Location: locationBody + ".value." + field, Code: codeInvalid, Detail: refused.Fields[field]})
+	}
+	return NewProblem(TypeValidationFailed, refused.Message).WithErrors(details...)
+}
+
 func registerAdminPluginConfiguration(reg *Registry) {
 	op := func(method, path, id, summary string, safety RetrySafety) Operation {
 		o := Operation{Operation: humaOp(method, Prefix+"/admin/plugins/installations/{id}/"+path, id, "admin-plugins", summary), Class: ClassActingAdmin, DemoRestricted: isMutatingMethod(method), ServiceBacked: true, RetrySafety: safety}
 		o.Errors = []int{http.StatusNotFound, http.StatusConflict}
 		return o
 	}
-	write := op("PUT", "config", "updateAdminPluginInstallationConfig", "Replace one global configuration entry after validating it against the plugin manifest, then stop the running plugin so it rebinds. Omitted fields keep their stored values. A declared non-secret top-level field sent as null or a blank string is removed from the stored entry, so the plugin default applies; undeclared fields are kept. Blank secret fields keep stored secrets; only clear_secrets removes them. Repeating the same request converges on one stored entry.", RetrySafetyNaturalIdempotent)
+	write := op("PUT", "config", "updateAdminPluginInstallationConfig", "Replace one global configuration entry after validating it against the plugin manifest, then stop the running plugin so it rebinds. Omitted fields keep their stored values. A declared non-secret top-level field sent as null or a blank string is removed from the stored entry, so the plugin default applies; undeclared fields are kept. Blank secret fields keep stored secrets; clear_secrets removes them, and so does changing one of the entry's destination_fields without sending the secret again. An entry with check_before_save is first checked by a temporary plugin instance, which contacts the plugin's provider; when the plugin refuses it, the result is 422 with an error for each field to change and nothing is stored. Repeating the same request converges on one stored entry.", RetrySafetyNaturalIdempotent)
 	write.DefaultStatus = http.StatusNoContent
 	Register(reg, write, func(ctx context.Context, in *AdminPluginConfigInput) (*struct{}, error) {
 		if reg.deps.AdminPluginConfiguration == nil {
@@ -183,7 +220,7 @@ func registerAdminPluginConfiguration(reg *Registry) {
 		if err != nil {
 			return nil, adminPluginMutationProblem(err)
 		}
-		return &AdminPluginConnectionCheckOutput{Body: AdminPluginConnectionCheck{Success: result.Success, Message: result.Message}}, nil
+		return &AdminPluginConnectionCheckOutput{Body: adminPluginConnectionCheckOf(result)}, nil
 	})
 	auth := op("PUT", "auth-binding", "updateAdminPluginAuthBinding", "Replace the auth provider binding for one capability. Sign-in providers rebuild on every node without a restart. Enabling a binding while another one is enabled is 409 provider_already_enabled. Turning off the last OIDC or LDAP binding people can sign in with while auth.local_password_login is off is 409 sign_in_provider_required. The whole row is assigned, so repeating the request converges on one stored binding.", RetrySafetyNaturalIdempotent)
 	auth.DefaultStatus = http.StatusNoContent

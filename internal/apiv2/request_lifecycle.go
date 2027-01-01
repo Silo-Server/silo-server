@@ -238,7 +238,7 @@ func registerRequestLifecycle(reg *Registry, requests RequestLifecycleService, p
 			Capability:                 Capability{State: enabledCapabilityState(status.RequestsEnabled), Allowed: &allowed},
 			RequestsEnabled:            status.RequestsEnabled,
 			RatingRestrictionsEnforced: status.RatingRestrictionsEnforced,
-			FollowSupported:            reg.memberPermitted(ctx, "getRequestStatus follow_supported"),
+			FollowSupported:            !status.FollowUnavailable && reg.memberPermitted(ctx, "getRequestStatus follow_supported"),
 			SeasonRequestsSupported:    true,
 			MissingSeasonsRequestable:  status.MissingSeasonsRequestable,
 			DownloadProgressSupported:  true,

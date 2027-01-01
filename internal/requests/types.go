@@ -215,7 +215,10 @@ type Settings struct {
 }
 
 type FeatureStatus struct {
-	RequestsEnabled bool `json:"requests_enabled"`
+	// FollowUnavailable reports that the active request system has no
+	// followers (v2 only).
+	FollowUnavailable bool `json:"-"`
+	RequestsEnabled   bool `json:"requests_enabled"`
 	// RatingRestrictionsEnforced advertises that discovery/search results are
 	// filtered by the profile's max content rating and that over-ceiling
 	// detail (404) and create (403) requests are rejected. Additive v1
@@ -255,6 +258,9 @@ type EffectivePolicy struct {
 	Used            int
 	Remaining       int
 	WindowStart     time.Time
+	// LimitElsewhere says another system takes the requests and holds them to
+	// its own limits, which can differ by media type. Used counts what it took.
+	LimitElsewhere bool
 }
 
 type Request struct {
@@ -316,11 +322,8 @@ type Request struct {
 
 	// externalIDsResolved marks a request whose external IDs were just looked
 	// up in this call (CreateRequest), so an immediate submission does not
-	// repeat the provider searches. tvdbLookupFailed records that the latest
-	// TVDB lookup hit a provider error rather than a confirmed miss. Neither is
-	// persisted or serialized.
+	// repeat the provider searches.
 	externalIDsResolved bool
-	tvdbLookupFailed    bool
 }
 
 // StateGuard names the states a transition may start from. The store applies
@@ -565,6 +568,9 @@ type ListFilter struct {
 	// service sets it for a profile blocked from requests; no client input
 	// reaches it.
 	RequestedByProfileID string
+	// BuiltInOnly leaves out the requests a plugin runs. This service has no
+	// others; requestsystem/bridge, which adds a plugin's, reads it.
+	BuiltInOnly bool
 	// AvailableCandidates narrows the list to requests whose state can be
 	// available: completed ones, and season requests past pending, which
 	// turn available once their seasons are in (Request.State).
@@ -629,21 +635,6 @@ type Integration struct {
 	InstallationID      *int           `json:"installation_id,omitempty"`
 	SupportedMediaTypes []string       `json:"supported_media_types"`
 	PluginConfig        map[string]any `json:"plugin_config"`
-}
-
-type FulfillmentResult struct {
-	IntegrationKind string
-	ExternalID      string
-	ExternalStatus  string
-}
-
-type FulfillmentStatus struct {
-	Status          Status
-	Outcome         Outcome
-	IntegrationKind string
-	ExternalID      string
-	ExternalStatus  string
-	Message         string
 }
 
 type ReconcileResult struct {

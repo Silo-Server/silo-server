@@ -75,7 +75,7 @@ func collateEmailItems(rows []DeliveryRow) emailItems {
 			}
 			items.series[idx].episodes = append(items.series[idx].episodes, row)
 			items.episodes++
-		case DeliveryTypeRequestFulfilled, DeliveryTypeRequestApproved, DeliveryTypeRequestDeclined:
+		case DeliveryTypeRequestFulfilled, DeliveryTypeRequestApproved, DeliveryTypeRequestDeclined, DeliveryTypeRequestUpdate:
 			// Key by (type, request): one request may legitimately produce an
 			// approved row and a fulfilled row in the same window.
 			key := row.ID
@@ -139,6 +139,12 @@ func requestLine(row DeliveryRow) string {
 	title := row.SeriesTitle
 	if title == "" {
 		title = flags.Title
+	}
+	if flags.Message != "" {
+		if title == "" {
+			title = requestUpdateTitle
+		}
+		return title + " — " + flags.line()
 	}
 	switch row.Type {
 	case DeliveryTypeRequestApproved:

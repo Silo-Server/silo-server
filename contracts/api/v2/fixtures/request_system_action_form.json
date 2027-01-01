@@ -1,0 +1,28 @@
+{
+  "result": "form",
+  "form": {
+    "title": "Request Example Movie",
+    "submit_label": "Request",
+    "fields": [
+      {
+        "id": "version",
+        "type": "select",
+        "label": "Version",
+        "required": true,
+        "default": "hd",
+        "options": [
+          {
+            "value": "hd",
+            "label": "HD"
+          },
+          {
+            "value": "uhd",
+            "label": "4K",
+            "disabled_reason": "You can't request 4K."
+          }
+        ],
+        "reloads": true
+      }
+    ]
+  }
+}

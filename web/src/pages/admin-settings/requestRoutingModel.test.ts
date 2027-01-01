@@ -3,6 +3,8 @@ import type { RequestRouteConditions } from "@/api/v2/adminRequests";
 
 import { conditionRows, rowsToConditions } from "./requestRoutingModel";
 import { conditionsCover } from "./requestRoutingWarnings";
+import { supportedMediaTypesForConfig } from "./requestIntegrationMediaTypes";
+import { serverServesMediaType } from "./requestServerModel";
 
 describe("condition rows", () => {
   it("round-trips includes, exclusions, years and a rating", () => {
@@ -61,4 +63,29 @@ describe("never-used rules", () => {
       conditionsCover({ exclude_series_statuses: ["ended"] }, { series_statuses: ["returning"] }),
     ).toBe(true);
   });
+});
+
+it("takes a connection's media types from its plugin and keeps older connections scoped", () => {
+  const config = { service_kind: "index" };
+  const saved = {
+    id: "1",
+    name: "Index",
+    enabled: true,
+    base_url: "",
+    plugin_config: config,
+    supported_media_types: ["movie"],
+  };
+  const options = {
+    service_kind: [{ value: "index", label: "Index" }],
+    supported_media_types: [{ value: "series", label: "Series" }],
+  };
+  expect(supportedMediaTypesForConfig(config, saved, options)).toEqual(["series"]);
+  expect(serverServesMediaType(saved, "series")).toBe(false);
+  expect(supportedMediaTypesForConfig(config, saved)).toEqual(["movie"]);
+  expect(supportedMediaTypesForConfig(config, null)).toBeUndefined();
+  expect(
+    supportedMediaTypesForConfig(config, { ...saved, supported_media_types: [] }),
+  ).toBeUndefined();
+  expect(supportedMediaTypesForConfig({ service_kind: "new" }, saved, options)).toBeUndefined();
+  expect(supportedMediaTypesForConfig({}, null)).toEqual([]);
 });

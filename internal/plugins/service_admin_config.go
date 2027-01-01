@@ -68,17 +68,16 @@ func (s *Service) SetGlobalConfigWithClears(
 		}
 		secretPaths := GlobalConfigSecretPaths(manifest, key)
 
-		merged, expectedUpdatedAt, err := s.mergeStoredConfig(
-			ctx,
-			installationID,
-			key,
-			value,
-			secretPaths,
-		)
+		stored, expectedUpdatedAt, err := s.storedGlobalConfigEntry(ctx, installationID, key, len(secretPaths) > 0)
 		if err != nil {
 			return err
 		}
+		merged := mergeConfigOverStored(stored, value, secretPaths)
 		removeGlobalConfigClears(manifest, key, merged, value, clearSet)
+		// A saved secret does not follow the entry to another destination.
+		if configDestinationChanged(globalConfigSchema(manifest, key).GetDestinationFields(), merged, stored) {
+			keepOnlySubmittedSecrets(merged, value, secretPaths, clearSet)
+		}
 		validate := func() error {
 			if _, err := validatedSecretClearSet(key, GlobalConfigSecretFields(manifest, key), clearSecrets); err != nil {
 				return &ConfigValidationError{Message: err.Error(), Cause: err}
@@ -87,6 +86,14 @@ func (s *Service) SetGlobalConfigWithClears(
 				return &ConfigValidationError{Message: err.Error(), Cause: err}
 			}
 			return nil
+		}
+		if globalConfigSchema(manifest, key).GetCheckBeforeSave() {
+			if err := validate(); err != nil {
+				return err
+			}
+			if err := s.checkBeforeSave(ctx, installationID, key, merged); err != nil {
+				return err
+			}
 		}
 
 		swapped, err := s.swapValidatedGlobalConfig(ctx, installation, key, merged, expectedUpdatedAt, clearSet, validate)
@@ -170,20 +177,6 @@ func (s *Service) preserveStoredSecrets(
 		return nil, nil, err
 	}
 	return mergeConfigOverStored(stored, value, secretPaths), stored, nil
-}
-
-func (s *Service) mergeStoredConfig(
-	ctx context.Context,
-	installationID int,
-	key string,
-	value map[string]any,
-	secretPaths [][]string,
-) (map[string]any, *time.Time, error) {
-	existing, expectedUpdatedAt, err := s.storedGlobalConfigEntry(ctx, installationID, key, len(secretPaths) > 0)
-	if err != nil {
-		return nil, nil, err
-	}
-	return mergeConfigOverStored(existing, value, secretPaths), expectedUpdatedAt, nil
 }
 
 // storedGlobalConfigEntry loads one saved entry and its version. Without a

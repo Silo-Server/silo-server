@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import type {
-  ConnectionCheckResponse,
   PluginAdminForm,
   PluginAdminFormField,
+  PluginConfigCheckResponse,
   PluginConfigSchema,
 } from "@/api/types";
 import { ConnectionCheckAction } from "@/components/admin/ConnectionCheckAction";
@@ -16,6 +16,7 @@ import { SavedSecretsList } from "./SavedSecrets";
 import { SchemaForm } from "./SchemaForm";
 import {
   buildSchemaValues,
+  isSecretField,
   parseFieldTypes,
   withSavedSecrets,
   type BuildSchemaValuesOptions,
@@ -25,6 +26,7 @@ type PluginConfigValue = Record<string, unknown>;
 
 const EMPTY_FIELDS: PluginAdminFormField[] = [];
 const NO_MANAGED_FIELDS: readonly string[] = [];
+const NO_ERRORS: Record<string, string> = {};
 // Global config saves merge into the stored value, so an emptied field must
 // be sent as an explicit clear or the stored value stays.
 const SAVE_OPTIONS: BuildSchemaValuesOptions = { explicitClears: true };
@@ -34,12 +36,19 @@ type Props = {
   value?: PluginConfigValue;
   configuredSecrets?: string[];
   managedFields?: readonly string[];
-  onSave: (key: string, value: PluginConfigValue, clearSecrets: string[]) => void;
+  /** Saves the entry. A refused save answers with what to change, by field. */
+  onSave: (
+    key: string,
+    value: PluginConfigValue,
+    clearSecrets: string[],
+  ) => void | Promise<Record<string, string>>;
+  /** Offers to take the whole entry away, in place of clearing its secrets one by one. */
+  onRemove?: () => void;
   onTest?: (
     key: string,
     value: PluginConfigValue,
     clearSecrets: string[],
-  ) => Promise<ConnectionCheckResponse>;
+  ) => Promise<PluginConfigCheckResponse>;
   isSaving?: boolean;
   isTesting?: boolean;
   /**
@@ -60,12 +69,19 @@ type Props = {
   idPrefix?: string;
 };
 
+/**
+ * A plugin's settings entry. When the plugin offers live choices (the folders
+ * on a server), the form asks for them with the connection check: at once for
+ * a saved entry, else once the administrator has filled in the connection.
+ * Until they are there it shows only the connection itself.
+ */
 export function PluginConfigForm({
   schema,
   value,
   configuredSecrets = [],
   managedFields = NO_MANAGED_FIELDS,
   onSave,
+  onRemove,
   onTest,
   isSaving = false,
   isTesting = false,
@@ -103,8 +119,32 @@ export function PluginConfigForm({
 
   const savedValues = useMemo(() => formValuesFromConfig(fields, value), [fields, value]);
   const [values, setValues] = useState<PluginConfigValue>(savedValues);
-  const [testResult, setTestResult] = useState<ConnectionCheckResponse | null>(null);
+  const [testResult, setTestResult] = useState<PluginConfigCheckResponse | null>(null);
   const [clearSecrets, setClearSecrets] = useState<Set<string>>(new Set());
+  const [errors, setErrors] = useState(NO_ERRORS);
+  const [choices, setChoices] = useState<PluginConfigCheckResponse["options"]>();
+
+  const connectionKeys = useMemo(
+    () =>
+      new Set([
+        ...(schema.destination_fields ?? []),
+        ...fields.filter(isSecretField).map((field) => field.key),
+      ]),
+    [fields, schema.destination_fields],
+  );
+  const needsChoices =
+    onTest !== undefined &&
+    Boolean(schema.destination_fields?.length) &&
+    fields.some((field) => field.dynamic_options);
+  const [loadingSaved, setLoadingSaved] = useState(
+    needsChoices && (Object.keys(value ?? {}).length > 0 || configuredSecrets.length > 0),
+  );
+  const waitingForChoices = needsChoices && choices === undefined;
+  const hiddenKeys = waitingForChoices
+    ? fields.filter((field) => !connectionKeys.has(field.key)).map((field) => field.key)
+    : undefined;
+  // Counts connections: an answer about an earlier one is dropped.
+  const connection = useRef(0);
 
   useEffect(() => {
     setValues(savedValues);
@@ -124,6 +164,17 @@ export function PluginConfigForm({
 
   function handleChange(next: PluginConfigValue) {
     setTestResult(null);
+    const edited = Object.keys(next).filter((key) => next[key] !== values[key]);
+    if (edited.some((key) => key in errors)) {
+      setErrors(
+        Object.fromEntries(Object.entries(errors).filter(([key]) => !edited.includes(key))),
+      );
+    }
+    // Another server has other folders.
+    if (edited.some((key) => connectionKeys.has(key))) {
+      connection.current += 1;
+      setChoices(undefined);
+    }
     setValues(next);
     const updated = new Set(clearSecrets);
     for (const key of configuredSecrets) {
@@ -144,20 +195,41 @@ export function PluginConfigForm({
     onDraftChange?.(schema.key, stagedValue(values), editableClears(updated));
   }
 
-  async function handleTest() {
-    if (!onTest) {
-      return;
-    }
-
+  async function check(): Promise<void> {
+    if (!onTest) return;
+    const asked = connection.current;
+    let result: PluginConfigCheckResponse;
     try {
-      setTestResult(await onTest(schema.key, stagedValue(values), editableClears(clearSecrets)));
+      result = await onTest(schema.key, stagedValue(values), editableClears(clearSecrets));
     } catch (error) {
-      setTestResult({
+      result = {
         success: false,
         message:
           error instanceof Error ? error.message : t("web.admin.plugins.configForm.checkFailed"),
-      });
+      };
     }
+    if (asked !== connection.current) return;
+    setTestResult(result);
+    setErrors(result.field_errors ?? NO_ERRORS);
+    if (result.success || result.options) setChoices(result.options ?? {});
+  }
+
+  // The saved settings bring their choices along as the form opens.
+  const loadSavedChoices = useEffectEvent(() => {
+    if (loadingSaved) void check().finally(() => setLoadingSaved(false));
+  });
+  useEffect(() => loadSavedChoices(), []);
+
+  async function handleTest() {
+    // It answers for what is in the form now, not for what was saved.
+    connection.current += 1;
+    await check();
+  }
+
+  async function handleSave() {
+    setErrors(NO_ERRORS);
+    const refused = await onSave(schema.key, stagedValue(values), editableClears(clearSecrets));
+    if (refused) setErrors(refused);
   }
 
   if (!supported) {
@@ -173,7 +245,7 @@ export function PluginConfigForm({
 
   return (
     <fieldset
-      disabled={isSaving || isTesting}
+      disabled={isSaving || (isTesting && !loadingSaved)}
       className={bare ? "space-y-3" : "space-y-3 rounded-md border p-3"}
     >
       {bare ? null : (
@@ -191,15 +263,20 @@ export function PluginConfigForm({
         onChange={handleChange}
         idPrefix={idPrefix ?? schema.key}
         lockedKeys={lockedKeys}
+        errors={errors}
+        dynamicOptions={choices}
+        hiddenKeys={hiddenKeys}
       />
 
-      <SavedSecretsList
-        fields={fields}
-        savedSecrets={configuredSecrets}
-        clearing={clearSecrets}
-        locked={managedFields}
-        onToggle={toggleClearSecret}
-      />
+      {onRemove ? null : (
+        <SavedSecretsList
+          fields={fields}
+          savedSecrets={configuredSecrets}
+          clearing={clearSecrets}
+          locked={managedFields}
+          onToggle={toggleClearSecret}
+        />
+      )}
 
       <div className="flex flex-wrap items-center gap-3">
         {onTest ? (
@@ -210,14 +287,21 @@ export function PluginConfigForm({
             disabled={isSaving}
           />
         ) : null}
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={isSaving || isTesting || allFieldsManaged}
-          onClick={() => onSave(schema.key, stagedValue(values), editableClears(clearSecrets))}
-        >
-          {schema.admin_form?.submit_label || t("web.admin.plugins.configForm.save")}
-        </Button>
+        {waitingForChoices ? null : (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={isSaving || isTesting || allFieldsManaged}
+            onClick={() => void handleSave()}
+          >
+            {schema.admin_form?.submit_label || t("web.admin.plugins.configForm.save")}
+          </Button>
+        )}
+        {onRemove ? (
+          <Button size="sm" variant="ghost" className="text-destructive" onClick={onRemove}>
+            {t("web.admin.plugins.configForm.remove")}
+          </Button>
+        ) : null}
       </div>
     </fieldset>
   );

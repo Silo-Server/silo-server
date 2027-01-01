@@ -46,3 +46,18 @@ func TestWatchlistRemoveCancelsOnlyUnsentWatchlistRequests(t *testing.T) {
 		}
 	}
 }
+
+func TestWatchlistImportCanStillFollow(t *testing.T) {
+	store := newFakeStore()
+	service := newWatchlistTestService(store)
+	viewer := testViewer(1)
+	title := WatchlistTitle{MediaType: MediaTypeMovie, TMDBID: 550, Title: "Film", FollowOnly: true}
+	if _, err := service.RequestFromWatchlist(t.Context(), viewer, title); err != nil || len(store.created) > 0 {
+		t.Fatalf("reimport created %d requests, error %v", len(store.created), err)
+	}
+	store.active[title.MediaType][title.TMDBID] = &Request{ID: "other", MediaType: title.MediaType, TMDBID: title.TMDBID,
+		RequestedByUserID: 2, Status: StatusPending, Outcome: OutcomeActive}
+	if state, err := service.RequestFromWatchlist(t.Context(), viewer, title); err != nil || !state.Following || len(store.follows) != 1 {
+		t.Errorf("import with someone else's request = %+v, %v, want following", state, err)
+	}
+}

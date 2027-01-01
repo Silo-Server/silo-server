@@ -52,8 +52,9 @@ func BuildNotificationDisplay(row DeliveryRow) NotificationDisplay {
 		if row.SeriesTitle != "" {
 			display.Title = row.SeriesTitle + " is now available"
 		}
-		if flags.RequestID != "" {
-			display.ThreadID = "request:" + flags.RequestID
+		display.Body = requestMessage(flags, display.Body)
+		if thread := requestThreadID(flags); thread != "" {
+			display.ThreadID = thread
 		} else if row.SeriesID != nil && *row.SeriesID != "" {
 			display.ThreadID = "item:" + *row.SeriesID
 		}
@@ -78,7 +79,7 @@ func BuildNotificationDisplay(row DeliveryRow) NotificationDisplay {
 		if flags.Title != "" {
 			display.Title = flags.Title + " was approved"
 		}
-		display.Body = "Your media request was approved."
+		display.Body = requestMessage(flags, "Your media request was approved.")
 		display.ThreadID = requestThreadID(flags)
 	case DeliveryTypeRequestDeclined:
 		flags := parseRequestFlags(row.ReasonFlags)
@@ -93,7 +94,20 @@ func BuildNotificationDisplay(row DeliveryRow) NotificationDisplay {
 			// notification bodies bounded.
 			display.Body = "Reason: " + truncateDisplayText(flags.Reason, displayBodyMaxLen)
 		}
+		display.Body = requestMessage(flags, display.Body)
 		display.ThreadID = requestThreadID(flags)
+	case DeliveryTypeRequestUpdate:
+		flags := parseRequestFlags(row.ReasonFlags)
+		display.Category = "request_update"
+		display.Title = requestUpdateTitle
+		if flags.Title != "" {
+			display.Title = flags.Title
+		}
+		display.Body = requestMessage(flags, "")
+		display.ThreadID = requestThreadID(flags)
+		if row.SeriesID != nil && *row.SeriesID != "" {
+			display.URL = "/item/" + *row.SeriesID
+		}
 	case DeliveryTypeIssueResolved, DeliveryTypeIssueDismissed, DeliveryTypeIssueReply:
 		display = issueDisplay(row, display)
 	case DeliveryTypeWebhookAutoDisabled:
@@ -161,9 +175,23 @@ func truncateDisplayText(s string, max int) string {
 	return strings.TrimSpace(string(runes[:max-1])) + "…"
 }
 
+const requestUpdateTitle = "Request update"
+
+// requestMessage is a request plugin's text, or fallback without one.
+func requestMessage(flags RequestFlags, fallback string) string {
+	if flags.Message == "" {
+		return fallback
+	}
+	return truncateDisplayText(flags.Message, displayBodyMaxLen)
+}
+
 func requestThreadID(flags RequestFlags) string {
-	if flags.RequestID == "" {
+	id := flags.RequestID
+	if id == "" {
+		id = flags.RecordID
+	}
+	if id == "" {
 		return ""
 	}
-	return "request:" + flags.RequestID
+	return "request:" + id
 }

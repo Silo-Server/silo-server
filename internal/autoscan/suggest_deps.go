@@ -5,18 +5,19 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/httpclient"
+
 	"github.com/Silo-Server/silo-server/internal/catalog"
-	"github.com/Silo-Server/silo-server/internal/requests/arrclient"
 )
 
 // rootFolderTimeout is generous: Radarr/Sonarr compute unmappedFolders by
 // scanning every root folder (often slow network shares), so a large library's
-// /api/v3/rootfolder can take 20-30s+ — well past arrclient's 30s default.
+// /api/v3/rootfolder can take 20-30s+ — longer than a status probe.
 const rootFolderTimeout = 2 * time.Minute
 
 type arrRootFolderClient struct{ httpClient *http.Client }
 
-// NewArrRootFolderClient returns a RootFolderClient backed by the shared arrclient.
+// NewArrRootFolderClient returns a RootFolderClient for autoscan setup.
 // When no client is given it uses a long timeout, since the root-folder scan is slow.
 func NewArrRootFolderClient(httpClient *http.Client) RootFolderClient {
 	if httpClient == nil {
@@ -26,9 +27,11 @@ func NewArrRootFolderClient(httpClient *http.Client) RootFolderClient {
 }
 
 func (c *arrRootFolderClient) RootFolders(ctx context.Context, baseURL, apiKey string) ([]string, error) {
-	client := arrclient.New(baseURL, apiKey, c.httpClient)
-	folders, err := arrclient.ListRootFolders(ctx, client)
-	if err != nil {
+	client := httpclient.New(baseURL, apiKey, c.httpClient)
+	var folders []struct {
+		Path string `json:"path"`
+	}
+	if err := client.GetJSON(ctx, "/api/v3/rootfolder", &folders); err != nil {
 		return nil, err
 	}
 	paths := make([]string, 0, len(folders))
@@ -51,7 +54,7 @@ const statusTimeout = 10 * time.Second
 // a liveness probe).
 func (c *arrRootFolderClient) SystemStatus(ctx context.Context, baseURL, apiKey string) (string, error) {
 	httpClient := &http.Client{Timeout: statusTimeout}
-	client := arrclient.New(baseURL, apiKey, httpClient)
+	client := httpclient.New(baseURL, apiKey, httpClient)
 	var status struct {
 		Version string `json:"version"`
 	}

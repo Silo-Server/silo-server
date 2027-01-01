@@ -5,6 +5,8 @@ import { useToggleFavorite } from "@/hooks/queries/favorites";
 import { useDeleteRating, useSetRating } from "@/hooks/queries/ratings";
 import { useToggleWatchlist } from "@/hooks/queries/watchlist";
 import { canMarkNotInterested, useToggleNotInterested } from "@/hooks/queries/notInterested";
+import { useLibraryTitleRequest } from "@/hooks/useLibraryTitleRequest";
+import { useRequestAction } from "@/hooks/useRequestAction";
 import AllowTitleDialog from "@/components/profiles/AllowTitleDialog";
 import {
   hasAllowableProfile,
@@ -90,10 +92,22 @@ export default function MediaUserActionBar({ item, ...props }: MediaUserActionBa
     [deleteRating, setRating],
   );
 
+  const mediaType = item.type === "series" ? "series" : "movie";
+  const tmdbID = item.type === "series" || item.type === "movie" ? Number(item.tmdb_id) || 0 : 0;
+  const libraryRequest = useLibraryTitleRequest(mediaType, tmdbID);
+  const requestControls = useRequestAction();
+
   return (
     <>
       <ActionBar
         {...props}
+        onRequestMore={
+          libraryRequest.requestable
+            ? () => requestControls.start({ type: "create", mediaType, tmdbID, title: item.title })
+            : undefined
+        }
+        // The plugin's own form picks seasons.
+        onRequestSeasons={libraryRequest.plugin ? undefined : props.onRequestSeasons}
         {...watchedActions}
         itemTitle={episodeName(t, item.episode_number, item.title)}
         reportSubject={props.reportKind ? issueTargetOfItem(item, props.reportKind) : undefined}
@@ -115,6 +129,7 @@ export default function MediaUserActionBar({ item, ...props }: MediaUserActionBa
         onRatingChange={handleRatingChange}
         {...catchUp.actions}
       />
+      {requestControls.dialog}
       {catchUp.dialog}
       {showAllowFor && (
         <AllowTitleDialog

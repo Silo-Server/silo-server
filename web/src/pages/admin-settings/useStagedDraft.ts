@@ -11,6 +11,8 @@ export interface StagedDraft<B, D> {
   reset: () => void;
   /** Starts over from a newer record: after a save, or an explicit reload. */
   adopt: (base: B) => void;
+  /** Lets go of the record and its edits, when it is no longer the one to edit. */
+  clear: () => void;
 }
 
 /**
@@ -53,6 +55,8 @@ export function useStagedDraft<B extends { etag?: string }, D>(
     // eslint-disable-next-line react-hooks/exhaustive-deps -- toDraft is a module-level function at every call site
   }, []);
 
+  const clear = useCallback(() => setState(null), []);
+
   return {
     base: current?.base,
     draft: current?.draft,
@@ -60,5 +64,6 @@ export function useStagedDraft<B extends { etag?: string }, D>(
     update,
     reset,
     adopt,
+    clear,
   };
 }

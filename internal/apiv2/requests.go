@@ -193,7 +193,7 @@ type RequestTarget struct {
 	ID              ID      `json:"id" example:"42"`
 	RequestID       ID      `json:"request_id" example:"1834729"`
 	IntegrationID   string  `json:"integration_id,omitempty" doc:"Admins only: the download server holding this target"`
-	IntegrationKind string  `json:"integration_kind,omitempty" doc:"Admins only: the download server's kind" example:"radarr"`
+	IntegrationKind string  `json:"integration_kind,omitempty" doc:"Admins only: the download server's kind" example:"download"`
 	InstanceName    string  `json:"instance_name,omitempty" doc:"Admins only, and left out of the admin request list for API keys with scopes: the download server's name"`
 	Quality         string  `json:"quality" example:"1080p"`
 	IsAnime         bool    `json:"is_anime"`
@@ -232,7 +232,7 @@ type MediaRequest struct {
 	Source               string                  `json:"source" doc:"What created the request: direct (the Request button or an API create) or watchlist (adding a title that is not in the library to a watchlist); more values may be added" example:"direct"`
 	RequestedByUserID    ID                      `json:"requested_by_user_id,omitempty" example:"1"`
 	RequestedByProfileID ID                      `json:"requested_by_profile_id,omitempty" example:"p-owner"`
-	IntegrationKind      string                  `json:"integration_kind,omitempty" doc:"Admins only: the download server's kind" example:"radarr"`
+	IntegrationKind      string                  `json:"integration_kind,omitempty" doc:"Admins only: the download server's kind" example:"download"`
 	IsAnime              bool                    `json:"is_anime"`
 	Targets              []RequestTarget         `json:"targets" doc:"Empty, never null"`
 	ExternalID           string                  `json:"external_id,omitempty" doc:"Admins only: the integration's own identifier"`
@@ -282,6 +282,7 @@ type MediaRequestCreateInput struct {
 type MediaRequestListInput struct {
 	Status  string `query:"status" enum:"pending,approved,queued,downloading,completed" doc:"Only requests in this status" example:"pending"`
 	Outcome string `query:"outcome" enum:"active,declined,cancelled,failed" doc:"Only requests with this outcome" example:"active"` //nolint:misspell // the store's spelling
+	System  string `query:"system" enum:"built_in" doc:"built_in: leave out the requests a plugin runs, which listRequestSystemRecords lists in full. Both systems' requests when left out" example:"built_in"`
 	Limit   int    `query:"limit" minimum:"1" maximum:"50" default:"50" doc:"Page size; default 50, maximum 50" example:"50"`
 	Cursor  string `query:"cursor" doc:"Opaque cursor from page.next_cursor" example:"eyJvIjo1MH0"`
 }
@@ -560,10 +561,14 @@ func (reg *Registry) listMyRequests(ctx context.Context, cursors *Cursors, in *M
 	if p != nil {
 		return nil, p
 	}
+	filter := in.Status + "|" + in.Outcome
+	if in.System != "" {
+		filter += "|" + in.System
+	}
 	scope := CursorScope{
 		OperationID: opListMyRequests,
 		Security:    strconv.Itoa(viewer.UserID) + "/" + viewer.ProfileID,
-		Filter:      in.Status + "|" + in.Outcome,
+		Filter:      filter,
 		Sort:        "-created_at",
 		Tiebreaker:  "id",
 	}
@@ -578,10 +583,11 @@ func (reg *Registry) listMyRequests(ctx context.Context, cursors *Cursors, in *M
 		}
 	}
 	rows, err := svc.ListMine(ctx, viewer, mediarequests.ListFilter{
-		Status:  mediarequests.Status(in.Status),
-		Outcome: mediarequests.Outcome(in.Outcome),
-		Limit:   in.Limit + 1,
-		Before:  before,
+		Status:      mediarequests.Status(in.Status),
+		Outcome:     mediarequests.Outcome(in.Outcome),
+		BuiltInOnly: in.System != "",
+		Limit:       in.Limit + 1,
+		Before:      before,
 	})
 	if err != nil {
 		return nil, requestProblem(err)

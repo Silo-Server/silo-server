@@ -191,7 +191,7 @@ export function UpcomingEpisodeCard({
  */
 export type MissingRequestState =
   | { kind: "requestable"; seasonLabel: string; pending: boolean; onRequest: () => void }
-  | { kind: "requested" }
+  | { kind: "requested"; label?: string }
   | {
       kind: "followable";
       seasonLabel: string;
@@ -265,9 +265,11 @@ function MissingRequestChip({ request }: { request: MissingRequestState }) {
   }
   if (request.kind === "requested") {
     return (
-      <span className={`${chip} text-muted-foreground`}>
-        <Clock className="h-3.5 w-3.5" aria-hidden />
-        {t("web.detail.missing.requested")}
+      <span className={`${chip} text-muted-foreground max-w-[calc(100%-1rem)]`}>
+        <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        <span dir="auto" className="truncate" title={request.label}>
+          {request.label ?? t("web.detail.missing.requested")}
+        </span>
       </span>
     );
   }

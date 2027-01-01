@@ -37,6 +37,8 @@ import { useNotificationCapability } from "@/hooks/queries/notificationWebhooks"
 import { usePluginSettingsList } from "@/hooks/queries/pluginSettings";
 import { useCriticalContentLoaded } from "@/lib/startupPriority";
 import { useMyMediaRequests, useRequestFeatureStatus } from "@/hooks/queries/useRequests";
+import { useRequestSystemStatus } from "@/hooks/queries/useRequestSystem";
+import { WaitingRequestsText } from "@/components/requests/WaitingRequestsText";
 import { canReportIssues } from "@/api/v2/issues";
 import { useIssueStatus } from "@/hooks/queries/issues";
 import { useSidebarPins, useToggleSidebarPin } from "@/hooks/queries/sidebarPins";
@@ -126,6 +128,32 @@ function SidebarLabel({
     <span
       dir={dir}
       className={`sidebar-fade max-w-[180px] truncate ${show ? "opacity-100" : "opacity-0"}`}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** Marks an icon whose item has a count, while the collapsed sidebar hides the count. */
+function SidebarCountDot({ show }: { show: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`sidebar-fade absolute -end-0.5 -top-0.5 h-2 w-2 rounded-full ${
+        show ? "opacity-100" : "opacity-0"
+      }`}
+      style={{ background: "var(--primary)" }}
+    />
+  );
+}
+
+function SidebarCount({ children, show }: { children: ReactNode; show: boolean }) {
+  return (
+    <span
+      className={`sidebar-fade ms-auto rounded-full px-1.5 py-0.5 text-[0.625rem] leading-none font-semibold ${
+        show ? "opacity-100" : "opacity-0"
+      }`}
+      style={{ background: "var(--primary)", color: "var(--primary-foreground)" }}
     >
       {children}
     </span>
@@ -294,8 +322,17 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
       pollDownloads: false,
     },
   );
+  // A blocked profile can still be the one who approves requests.
+  const requestSystem = useRequestSystemStatus({
+    enabled: criticalContentLoaded && requestsEnabled,
+    poll: true,
+  });
   const showRequestsNav =
-    requestsEnabled && (!profileRequestsBlocked || (ownRequests.data?.length ?? 0) > 0);
+    requestsEnabled &&
+    (!profileRequestsBlocked ||
+      (ownRequests.data?.length ?? 0) > 0 ||
+      (requestSystem.data?.approves.length ?? 0) > 0);
+  const waitingRequests = requestSystem.data?.waiting ?? 0;
   const showIssuesNav = canReportIssues(useIssueStatus({ enabled: criticalContentLoaded }).data);
   // Hidden until the capability says TV channels are on and this profile may
   // use them, so the entry never shows and then goes.
@@ -927,10 +964,18 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
                           style={{ background: "var(--primary)" }}
                         />
                       )}
-                      <Send className="h-[18px] w-[18px] shrink-0" />
+                      <span className="relative shrink-0">
+                        <Send className="h-[18px] w-[18px] shrink-0" />
+                        {waitingRequests > 0 && <SidebarCountDot show={!showLabels} />}
+                      </span>
                       <SidebarLabel show={showLabels}>
                         {t("web.shell.sidebar.requests")}
                       </SidebarLabel>
+                      {waitingRequests > 0 && (
+                        <SidebarCount show={showLabels}>
+                          <WaitingRequestsText count={waitingRequests} />
+                        </SidebarCount>
+                      )}
                     </ViewTransitionLink>
                   </li>
                 )}
@@ -990,33 +1035,17 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
                       )}
                       <span className="relative shrink-0">
                         <Bell className="h-[18px] w-[18px] shrink-0" />
-                        {(unreadNotifications ?? 0) > 0 && (
-                          <span
-                            aria-hidden="true"
-                            className={`sidebar-fade absolute -end-0.5 -top-0.5 h-2 w-2 rounded-full ${
-                              showLabels ? "opacity-0" : "opacity-100"
-                            }`}
-                            style={{ background: "var(--primary)" }}
-                          />
-                        )}
+                        {(unreadNotifications ?? 0) > 0 && <SidebarCountDot show={!showLabels} />}
                       </span>
                       <SidebarLabel show={showLabels}>
                         {t("web.shell.sidebar.notifications")}
                       </SidebarLabel>
                       {(unreadNotifications ?? 0) > 0 && (
-                        <span
-                          className={`sidebar-fade ms-auto rounded-full px-1.5 py-0.5 text-[0.625rem] leading-none font-semibold ${
-                            showLabels ? "opacity-100" : "opacity-0"
-                          }`}
-                          style={{
-                            background: "var(--primary)",
-                            color: "var(--primary-foreground)",
-                          }}
-                        >
+                        <SidebarCount show={showLabels}>
                           {(unreadNotifications ?? 0) > 99
                             ? t("web.shell.sidebar.unreadOverflow")
                             : unreadNotifications}
-                        </span>
+                        </SidebarCount>
                       )}
                     </ViewTransitionLink>
                   </li>

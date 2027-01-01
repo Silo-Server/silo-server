@@ -1,0 +1,43 @@
+{
+  "plugin_id": "silo.requests.example",
+  "capability_id": "requests",
+  "media_types": [
+    "movie",
+    "series"
+  ],
+  "permissions": [
+    {
+      "key": "request.approve",
+      "shared": true,
+      "name": "Approve requests",
+      "description": "Approve and decline other people’s requests.",
+      "media_types": [
+        "movie",
+        "series"
+      ],
+      "suggested": "off"
+    },
+    {
+      "key": "request.4k",
+      "shared": true,
+      "name": "Request in 4K",
+      "description": "Ask for the 4K version of a title.",
+      "media_types": [
+        "movie",
+        "series"
+      ],
+      "suggested": "approval"
+    },
+    {
+      "key": "dubbed",
+      "shared": false,
+      "name": "Dubbed versions",
+      "description": "",
+      "media_types": [
+        "movie"
+      ],
+      "suggested": "allowed"
+    }
+  ],
+  "suggestions_accepted": false
+}

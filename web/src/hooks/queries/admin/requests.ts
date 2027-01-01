@@ -400,8 +400,7 @@ export function useRequestIntegrations() {
   });
 }
 
-// A saved server's connection may have changed, so the root folders, quality
-// profiles, and tags read from it are stale too. Adding or deleting a server
+// A saved server's connection may have changed, so its options are stale. Adding or deleting a server
 // can also set or clear a media type's Everything else, so the routes are read
 // again as well.
 function invalidateRequestServers(queryClient: ReturnType<typeof useQueryClient>) {
@@ -411,12 +410,6 @@ function invalidateRequestServers(queryClient: ReturnType<typeof useQueryClient>
   void invalidateRequestRoutes(queryClient);
   // A server can turn Advanced on, and changes where Standard sends requests.
   void queryClient.invalidateQueries({ queryKey: adminKeys.requestRouting() });
-}
-
-/** "radarr" or "sonarr" for the toast's select (movies, series), "other" for anything else. */
-function serverKind(saved: RequestIntegration): string {
-  const kind = saved.plugin_config?.service_kind;
-  return kind === "radarr" || kind === "sonarr" ? kind : "other";
 }
 
 /**
@@ -441,7 +434,7 @@ async function savedServerMessage(
       staleTime: 0,
     });
     if (before?.mode === "standard" && routing.mode === "advanced") {
-      const values = { name: saved.name, kind: serverKind(saved) };
+      const values = { name: saved.name, kind: "other" };
       return added
         ? t("web.admin.requests.toast.serverAddedAdvanced", values)
         : t("web.admin.requests.toast.serverSavedAdvanced", values);
@@ -539,7 +532,7 @@ export function useDeleteRequestIntegration() {
 }
 
 /**
- * The root folders, quality profiles, and tags a saved server offers, read
+ * The choices a saved server offers, read
  * through the server's own stored connection. A routing destination picks its
  * overrides from these.
  */

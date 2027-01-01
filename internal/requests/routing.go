@@ -18,22 +18,14 @@ import (
 // route (no conditions) comes last. A media type with no routes keeps the
 // plugin's own routing (every connection is handed over and the plugin picks).
 
-// The Sonarr/Radarr plugin's config keys and kinds that routing sets or reads.
+// Compatibility keys for legacy request_router.v1 connections only.
 const (
-	configServiceKind  = "service_kind"
-	configIsDefault    = "is_default"
-	configIsDefault4K  = "is_default_4k"
-	configIs4K         = "is_4k"
-	configAnimeEnabled = "anime_enabled"
-	configSeriesType   = "series_type"
-	seriesTypeAnime    = "anime"
-	kindRadarr         = "radarr"
-	kindSonarr         = "sonarr"
+	configServiceKind = "service_kind"
+	configIsDefault   = "is_default"
+	configIsDefault4K = "is_default_4k"
+	configIs4K        = "is_4k"
+	configSupports4K  = "supports_4k"
 )
-
-// configSupports4K is the Seerr plugin's "This Seerr handles 4K requests"
-// switch. The plugin returns no 4K target from a connection without it.
-const configSupports4K = "supports_4k"
 
 // fallbackRouteName names a media type's fallback until an admin renames it.
 const fallbackRouteName = "Everything else"
@@ -378,11 +370,7 @@ func traceRoutes(routes []Route, req Request, qualities []Quality) (map[Quality]
 	return decisions, traces
 }
 
-// routedConnection builds the one connection a routed tier is sent to. The
-// route already chose the server, so the connection says so in the Sonarr/
-// Radarr plugin's own terms: it is the tier's default, and the plugin's anime
-// overlay is off because the route's overrides replace it. A plugin without
-// those keys ignores them.
+// routedConnection applies only explicit overrides and the legacy tier selection.
 func (s *Service) routedConnection(ctx context.Context, fc *fulfillContext, d RouteDecision, mediaType MediaType, q Quality) (ResolvedRouterConnection, int, string, error) {
 	var in *Integration
 	for i := range fc.integrations {
@@ -409,22 +397,23 @@ func (s *Service) routedConnection(ctx context.Context, fc *fulfillContext, d Ro
 		// The server's media types can change after a route points at it.
 		return ResolvedRouterConnection{}, 0, "", fmt.Errorf("route %q sends %s to %q, which does not take them", d.RouteName, mediaTypePlural(mediaType), in.Name)
 	}
-	// A server can be switched to the other kind after a route points at it.
-	if kind, _ := in.PluginConfig[configServiceKind].(string); kind != "" {
-		if want := map[MediaType]string{MediaTypeMovie: kindRadarr, MediaTypeSeries: kindSonarr}[mediaType]; want != "" && kind != want {
-			return ResolvedRouterConnection{}, 0, "", fmt.Errorf("route %q sends %s to %q, a %s server", d.RouteName, mediaType, in.Name, kind)
-		}
-	}
 	config := maps.Clone(in.PluginConfig)
 	if config == nil {
 		config = map[string]any{}
 	}
 	maps.Copy(config, d.Overrides)
-	config[configIsDefault] = q == Quality1080p
-	config[configIsDefault4K] = q == Quality2160p
-	// The server's own 4K flag must not follow an HD copy there.
-	config[configIs4K] = q == Quality2160p
-	config[configAnimeEnabled] = false
+	if !selfRouted(*in) {
+		config[configIsDefault] = q == Quality1080p
+		config[configIsDefault4K] = q == Quality2160p
+		config[configIs4K] = q == Quality2160p
+		// Old tiered routers apply a second set of settings after routing.
+		// Standard series still need their anime episode numbering. Never
+		// let the old settings override the destination selected above.
+		config["anime_enabled"] = d.RouteID == standardRouteID(MediaTypeSeries)
+		delete(config, "anime_root_folder")
+		delete(config, "anime_quality_profile_id")
+		delete(config, "anime_tags")
+	}
 	return ResolvedRouterConnection{
 		ID:      in.ID,
 		BaseURL: in.BaseURL,

@@ -14,6 +14,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/requests"
+	"github.com/Silo-Server/silo-server/internal/requestsystem/permissions"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
@@ -29,6 +30,9 @@ type accountAuthority struct {
 	// requests is its request policy (requests.LayeredPolicy): whether and
 	// how often it may request titles, and whether they auto-approve.
 	requests requests.EffectivePolicy
+	// requestPermissions is what it may use of the request systems'
+	// permissions, such as 4K, and whether it may approve requests.
+	requestPermissions permissions.Policy
 	// libraries are the libraries it can see: its policy's, or, when that
 	// names none (every library), every enabled library of its server, so
 	// a server with more libraries counts as wider.
@@ -48,6 +52,8 @@ type profileLimits struct {
 	advisoryAge        *int
 	requireAdvisoryAge bool
 	requestsBlocked    bool
+	// requestPermissions is what the household narrowed for the profile.
+	requestPermissions permissions.Narrowing
 	// excludedTags are the custom tags the profile may not see.
 	excludedTags []string
 	restricted   bool
@@ -178,6 +184,14 @@ func readAuthority(ctx context.Context, tx pgx.Tx, ids []int) (map[int]accountAu
 		}
 		if a.profiles, err = readProfileLimits(ctx, tx, id, allowSQL, requestsBlocked, excludedTags, evaluatedSmart); err != nil {
 			return nil, err
+		}
+		var narrowed map[string]permissions.Narrowing
+		if a.requestPermissions, narrowed, err = permissions.ReadAuthority(ctx, tx, user); err != nil {
+			return nil, fmt.Errorf("reading account %d's request permissions: %w", id, err)
+		}
+		for profile, limits := range a.profiles {
+			limits.requestPermissions = narrowed[profile]
+			a.profiles[profile] = limits
 		}
 		out[id] = a
 	}
@@ -448,7 +462,7 @@ func allowanceSQL(ctx context.Context, q queryer) (allowanceSQLExprs, error) {
 func (restored accountAuthority) widerThan(live accountAuthority) bool {
 	if restored.rank > live.rank || restored.enabled && !live.enabled || restored.breakGlass && !live.breakGlass ||
 		len(access.WiderThan(restored.policy, live.policy)) > 0 || requestsWider(restored.requests, live.requests) ||
-		restored.openManager() && !live.openManager() {
+		restored.requestPermissions.WiderThan(live.requestPermissions) || restored.openManager() && !live.openManager() {
 		return true
 	}
 	for _, id := range restored.libraries {
@@ -484,7 +498,7 @@ func (p profileLimits) looserThan(live profileLimits) bool {
 		return true
 	}
 	if live.pin && !p.pin || p.primary && !live.primary || live.child && !p.child || live.requireAdvisoryAge && !p.requireAdvisoryAge ||
-		live.requestsBlocked && !p.requestsBlocked {
+		live.requestsBlocked && !p.requestsBlocked || p.requestPermissions.LooserThan(live.requestPermissions) {
 		return true
 	}
 	if ceiling := access.NormalizePlaybackQuality(live.quality); ceiling != "" {
@@ -775,17 +789,18 @@ func grantOf(table string, row map[string]any) (inviteeGrant, bool) {
 }
 
 // grantPolicy is what an account created from a grant would get: its
-// effective access policy, its request policy, and its Live reach
-// (tvInviteeReach).
+// effective access policy, its request policy request permissions and Live reach.
 type grantPolicy struct {
-	access   access.EffectiveUserPolicy
-	requests requests.EffectivePolicy
-	tvReach  tvReach
+	access             access.EffectiveUserPolicy
+	requests           requests.EffectivePolicy
+	requestPermissions permissions.Policy
+	tvReach            tvReach
 }
 
 // widerThan reports whether the policy grants anything live does not.
 func (p grantPolicy) widerThan(live grantPolicy) bool {
 	return len(access.WiderThan(p.access, live.access)) > 0 || requestsWider(p.requests, live.requests) ||
+		p.requestPermissions.WiderThan(live.requestPermissions) ||
 		p.tvReach.widerThan(live.tvReach)
 }
 
@@ -801,8 +816,12 @@ func inviteePolicy(ctx context.Context, tx pgx.Tx, g inviteeGrant) (grantPolicy,
 	if err != nil {
 		return grantPolicy{}, err
 	}
+	held, _, err := permissions.ReadAuthority(ctx, tx, user)
+	if err != nil {
+		return grantPolicy{}, err
+	}
 	reach, err := tvInviteeReach(ctx, tx, user)
-	return grantPolicy{access: policy, requests: reqs, tvReach: reach}, err
+	return grantPolicy{access: policy, requests: reqs, tvReach: reach, requestPermissions: held}, err
 }
 
 // inviteeAccess is the account an account created now from g would be,

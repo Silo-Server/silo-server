@@ -1,5 +1,4 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { joinList } from "@/lib/appLocale";
 import { Plus, Trash2 } from "lucide-react";
 import { Link } from "react-router";
 
@@ -86,13 +85,8 @@ import {
 } from "./requestServerModel";
 import { SETTINGS_CONTROL_WIDTH, SettingFieldRow } from "./SettingField";
 
-const KIND_TILE_CLASSES: Record<string, string> = {
-  radarr: "bg-amber-500/20 text-amber-700 dark:text-amber-300",
-  sonarr: "bg-sky-500/20 text-sky-700 dark:text-sky-300",
-};
-
 /** An example address for the URL field. */
-const URL_PLACEHOLDER = "http://192.168.1.10:8989";
+const URL_PLACEHOLDER = "https://example.com";
 
 /** The plugin config key that marks a server as the 4K one. */
 const FOUR_K_KEY = "is_4k";
@@ -101,7 +95,7 @@ const FOUR_K_KEY = "is_4k";
 const RETIRED_DEFAULT_KEYS = ["is_default", "is_default_4k"] as const;
 
 /**
- * The service the plugin found at the address, e.g. Sonarr 4.0.14. Plugins
+ * The service the plugin found at the address. Plugins
  * that detect it answer one `service_kind` option; older ones answer none.
  */
 function detectedService(options: RequestIntegrationOptions) {
@@ -109,37 +103,11 @@ function detectedService(options: RequestIntegrationOptions) {
   return found?.length === 1 ? found[0] : undefined;
 }
 
-/**
- * The Test result in words. Sonarr and Radarr answer with their quality
- * profiles and root folders; another plugin's options are just counted.
- */
 function connectedMessage(t: Translate, options: RequestIntegrationOptions): string {
-  const profiles = options.quality_profile_id?.length;
-  const folders = options.root_folder?.length;
-  const parts = [
-    profiles !== undefined
-      ? t("web.admin.settings.requests.serverEditor.qualityProfiles", {
-          count: profiles,
-          count_text: profiles,
-        })
-      : null,
-    folders !== undefined
-      ? t("web.admin.settings.requests.serverEditor.rootFolders", {
-          count: folders,
-          count_text: folders,
-        })
-      : null,
-  ].filter((part): part is string => Boolean(part));
   const detected = detectedService(options);
-  const lead = detected
+  return detected
     ? t("web.admin.settings.requests.serverEditor.testDetected", { service: detected.label })
     : t("web.admin.settings.requests.serverEditor.testConnected");
-  return parts.length > 0
-    ? t("web.admin.settings.requests.serverEditor.testResult", {
-        result: lead,
-        details: joinList(parts),
-      })
-    : lead;
 }
 
 /**
@@ -192,10 +160,7 @@ function ServerTile({
       name={server.name}
       tagline={type}
       monogram={providerMonogram(type)}
-      monogramClass={
-        KIND_TILE_CLASSES[serverKind(server)] ??
-        "bg-violet-500/20 text-violet-700 dark:text-violet-300"
-      }
+      monogramClass="bg-violet-500/20 text-violet-700 dark:text-violet-300"
       state={failing ? "error" : ready ? "connected" : "not_connected"}
       statePill={
         !server.enabled
@@ -339,8 +304,7 @@ export function RequestServersGroup({
   );
 }
 
-// Host-owned connection chrome; everything *arr-specific is the plugin's
-// config, rendered from its form descriptor by SchemaForm.
+// The plugin renders the rest of the connection through its form descriptor.
 interface ServerFormState {
   id: string;
   name: string;
@@ -376,10 +340,9 @@ function serverForm(
 type OptionsStatus = "idle" | "loading" | "error";
 
 /**
- * Keeps the plugin form's dynamic choices (root folders, quality profiles,
- * tags) loaded for the connection being edited. The probe is keyed on the
+ * Keeps the plugin form's dynamic choices current. The probe is keyed on the
  * connection itself (URL, key, plugin), not on the rest of the config, so
- * choosing a quality profile does not call the server again; the latest probe
+ * changing an unrelated field does not call the server again; the latest probe
  * wins. `probe` runs one now, for the Test button.
  */
 function useServerOptions(
@@ -462,6 +425,7 @@ function useServerOptions(
   // waits out the debounce.
   useEffect(() => {
     connRef.current += 1;
+    setOptions({});
     setProblem(null);
     setStatus("idle");
   }, [sig]);
@@ -491,7 +455,7 @@ interface TestResult {
 /**
  * Adds or edits one request server: which plugin serves it, how to reach it,
  * and the plugin's own settings. The keys routing owns (default and 4K
- * switches, the anime overlay) stay hidden; routing decides those now.
+ * switches) stay hidden; routing decides those now.
  */
 export function RequestServerEditor({
   source,
@@ -516,7 +480,9 @@ export function RequestServerEditor({
   const [pluginConfig, setPluginConfig] = useState<Record<string, unknown>>(() => ({
     ...(source?.plugin_config ?? {}),
   }));
-  const [etag, setETag] = useState(source?.etag);
+  const [saved, setSaved] = useState(source);
+  const etag = saved?.etag;
+  const [mediaChoice, setMediaChoice] = useState("");
   const [conflict, setConflict] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -538,8 +504,7 @@ export function RequestServerEditor({
             (route.hd.integration_id === source.id || route.uhd.integration_id === source.id),
         )?.media_type
       : undefined;
-  // Nor does it let a routed server change type (Sonarr ↔ Radarr): the routes
-  // pointing at it are for one media type.
+  // A server already in use keeps its type until its routes are updated.
   const typeLock = routedBy
     ? t("web.admin.settings.requests.serverEditor.typeLocked", { routes: routedBy })
     : undefined;
@@ -562,11 +527,8 @@ export function RequestServerEditor({
   const { descriptor, jsonSchema } = serverConfigSchema(selected);
   const needsBaseURL = serverNeedsBaseURL(selected);
   const needsAPIKey = serverNeedsAPIKey(selected);
-  const connectionFields =
-    needsBaseURL && needsAPIKey ? "both" : needsBaseURL ? "url" : needsAPIKey ? "key" : "none";
   const fieldTypes = useMemo(() => parseFieldTypes(jsonSchema), [jsonSchema]);
-  // The Sonarr/Radarr plugin's "4K instance" switch. Routing owns the
-  // plugin's other default switches, so the editor shows this one itself.
+  // Only tiered routers declare this switch.
   const offers4K = Boolean(descriptor?.fields?.some((field) => field.key === FOUR_K_KEY));
   const is4K = [FOUR_K_KEY, "is_default_4k"].some(
     (key) => pluginConfig[key] === true || pluginConfig[key] === "true",
@@ -590,8 +552,7 @@ export function RequestServerEditor({
   });
 
   // Once the server's choices arrive, fill each empty single choice with the
-  // first one (the root folder and quality profile a new server needs). A
-  // choice the admin already made is never replaced.
+  // first one. A choice the admin already made is never replaced.
   // Both this and detection below update from the latest config, so the
   // first probe's defaults and detected type land together.
   useEffect(() => {
@@ -611,7 +572,7 @@ export function RequestServerEditor({
     });
   }, [options, descriptor]);
 
-  // A plugin that tells Sonarr from Radarr sets the type from what answered,
+  // A plugin that detects a service sets the type from what answered,
   // and names an unnamed server after it. A server routing sends requests to
   // keeps its type; a different answer is only shown as a warning.
   const detected = detectedService(options);
@@ -621,17 +582,21 @@ export function RequestServerEditor({
     detectedKind && kindField?.options?.some((option) => option.value === detectedKind),
   );
   const currentKind = serverKind({ plugin_config: pluginConfig });
+  useEffect(() => {
+    setMediaChoice("");
+  }, [currentKind, form.base_url, form.installation_id, form.capability_id]);
   const kindMismatch =
     detectsKind && typeLock !== undefined && currentKind !== "" && currentKind !== detectedKind
       ? t("web.admin.settings.requests.serverEditor.kindMismatch", {
           detected: detected?.label ?? "",
-          current: serviceKindLabel(currentKind) || currentKind,
+          current: serviceKindLabel(currentKind, descriptor),
           lock: typeLock,
         })
       : undefined;
   // The name detection last filled in: a later detection may replace it, but
   // never a name the admin typed.
   const autoNameRef = useRef("");
+  const detectedLabel = serviceKindLabel(detectedKind, descriptor);
   useEffect(() => {
     if (!detectsKind || typeLock !== undefined) return;
     setPluginConfig((current) =>
@@ -639,15 +604,13 @@ export function RequestServerEditor({
         ? current
         : { ...current, [SERVICE_KIND_KEY]: detectedKind },
     );
-    const label = serviceKindLabel(detectedKind);
-    if (!label) return;
-    const name = is4K ? `${label} 4K` : label;
+    const name = is4K ? `${detectedLabel} 4K` : detectedLabel;
     setForm((current) => {
       if (current.name.trim() && current.name !== autoNameRef.current) return current;
       autoNameRef.current = name;
       return { ...current, name };
     });
-  }, [detectsKind, detectedKind, typeLock, is4K]);
+  }, [detectsKind, detectedKind, typeLock, is4K, detectedLabel]);
   const schemaErrors = useMemo(
     () =>
       kindMismatch && !fieldErrors[SERVICE_KIND_KEY]
@@ -685,9 +648,10 @@ export function RequestServerEditor({
   async function reload() {
     try {
       const latest = await getAdminRequestIntegrationV2(form.id);
+      setSaved(latest);
+      setMediaChoice("");
       setForm(serverForm(latest, sole));
       setPluginConfig({ ...(latest.plugin_config ?? {}) });
-      setETag(latest.etag);
       setConflict(false);
       clearSaveErrors();
     } catch (error) {
@@ -722,26 +686,32 @@ export function RequestServerEditor({
     }
   }
 
+  const nextConfig = descriptor
+    ? buildSchemaValues(descriptor, pluginConfig, fieldTypes)
+    : { ...pluginConfig };
+  const samePlugin =
+    saved?.installation_id === installationID && saved?.capability_id === selected?.capability.id;
+  const mediaTypes = supportedMediaTypesForConfig(nextConfig, samePlugin ? saved : null, options);
   const hasKey = form.api_key_ref.trim().length > 0 || form.has_api_key;
   const saving = createServer.isPending || updateServer.isPending;
   const canSave =
     !conflict &&
+    !kindMismatch &&
     (isNew || Boolean(etag)) &&
     form.name.trim().length > 0 &&
     (form.base_url.trim().length > 0 || !needsBaseURL) &&
     (hasKey || !needsAPIKey) &&
     hasInstallation &&
+    (mediaTypes !== undefined || !!mediaChoice) &&
     (!descriptor || schemaValid);
 
   function save() {
-    const nextConfig = descriptor
-      ? buildSchemaValues(descriptor, pluginConfig, fieldTypes)
-      : { ...pluginConfig };
+    if (!canSave) return;
     // The plugin still allows one default per kind and checks it on save. A
     // server that changes kind would carry its hidden default switches into
     // the other kind, where they can clash with a server the admin cannot fix
     // from here. Routing decides defaults now, so they are dropped.
-    if (source && serverKind(source) !== serverKind({ plugin_config: nextConfig })) {
+    if (saved && serverKind(saved) !== serverKind({ plugin_config: nextConfig })) {
       for (const key of RETIRED_DEFAULT_KEYS) {
         if (nextConfig[key] === true || nextConfig[key] === "true") nextConfig[key] = false;
       }
@@ -755,7 +725,7 @@ export function RequestServerEditor({
       api_key_ref: form.api_key_ref.trim() || undefined,
       capability_id: selected?.capability.id ?? "",
       installation_id: hasInstallation ? installationID : undefined,
-      supported_media_types: supportedMediaTypesForConfig(nextConfig, source),
+      supported_media_types: mediaTypes ?? [mediaChoice],
       plugin_config: nextConfig,
     };
     setFieldErrors({});
@@ -867,7 +837,7 @@ export function RequestServerEditor({
             placeholder={
               typeLabel
                 ? t("web.admin.settings.requests.serverEditor.namePlaceholder", { type: typeLabel })
-                : t("web.admin.settings.requests.serverEditor.namePlaceholderRadarr")
+                : undefined
             }
             aria-invalid={Boolean(fieldErrors.name)}
             className={SETTINGS_CONTROL_WIDTH}
@@ -909,7 +879,7 @@ export function RequestServerEditor({
             form.has_api_key
               ? t("web.admin.settings.requests.serverEditor.apiKeySaved")
               : needsAPIKey
-                ? t("web.admin.settings.requests.serverEditor.apiKeyHint")
+                ? undefined
                 : t("web.admin.settings.requests.serverEditor.apiKeyNotNeeded")
           }
           status={<FieldError>{keyError}</FieldError>}
@@ -924,6 +894,28 @@ export function RequestServerEditor({
             onCheckedChange={(enabled) => patch({ enabled })}
           />
         </SettingFieldRow>
+        {mediaTypes === undefined ? (
+          <SettingFieldRow
+            label={t("web.admin.settings.requests.routing.mediaType")}
+            htmlFor={`${typeId}-media`}
+          >
+            <Select value={mediaChoice} onValueChange={setMediaChoice}>
+              <SelectTrigger id={`${typeId}-media`} className={SETTINGS_CONTROL_WIDTH}>
+                <SelectValue
+                  placeholder={t("web.admin.settings.requests.serverEditor.typePlaceholder")}
+                />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="movie">
+                  {t("web.admin.settings.requests.routing.movies")}
+                </SelectItem>
+                <SelectItem value="series">
+                  {t("web.admin.settings.requests.routing.series")}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </SettingFieldRow>
+        ) : null}
         {offers4K ? (
           <SettingFieldRow
             label={t("web.admin.settings.requests.serverEditor.uhdServer")}
@@ -967,10 +959,7 @@ export function RequestServerEditor({
           !test &&
           (probeError?.message || Object.keys(probeError?.fields ?? {}).length === 0) ? (
             <p className="text-xs text-amber-600 dark:text-amber-400">
-              {probeError?.message ||
-                t("web.admin.settings.requests.serverEditor.optionsFailed", {
-                  fields: connectionFields,
-                })}
+              {probeError?.message || t("web.admin.settings.requests.general.loadFailed")}
             </p>
           ) : null}
           {optionsStatus === "idle" && detected && !test && !kindMismatch ? (

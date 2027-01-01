@@ -61,6 +61,9 @@ type Config struct {
 	// InstanceState persists ReadInstanceState / WriteInstanceState for this
 	// process's host scope. When nil, both RPCs fail with FailedPrecondition.
 	InstanceState InstanceStateStore
+	// RequestRecords serves RequestSystemHost to plugins that declare
+	// request_system.v1. When nil, no plugin gets that service.
+	RequestRecords RequestRecordStore
 	// RuntimeHostForStart binds host identity and state together for each launch.
 	RuntimeHostForStart func(context.Context) (HostInfoFunc, InstanceStateStore, error)
 	// NetworkAccess issues the ingress token for every network access provider
@@ -106,6 +109,7 @@ type Host struct {
 	globalConfigSetter  GlobalConfigSetter
 	hostInfo            HostInfoFunc
 	instanceState       InstanceStateStore
+	requestRecords      RequestRecordStore
 	runtimeHostForStart func(context.Context) (HostInfoFunc, InstanceStateStore, error)
 	networkAccess       NetworkAccessBroker
 
@@ -183,6 +187,7 @@ func NewHost(cfg Config) *Host {
 		globalConfigSetter:  cfg.GlobalConfigSetter,
 		hostInfo:            cfg.HostInfo,
 		instanceState:       cfg.InstanceState,
+		requestRecords:      cfg.RequestRecords,
 		runtimeHostForStart: cfg.RuntimeHostForStart,
 		networkAccess:       cfg.NetworkAccess,
 		instances:           make(map[int]*instance),
@@ -299,7 +304,7 @@ func (h *Host) Start(ctx context.Context, req StartRequest) (*Client, error) {
 		return nil, fmt.Errorf("unexpected plugin runtime client type %T", rawClient)
 	}
 
-	if err := h.bindRuntimeHost(ctx, rpcClient, used, req.Manifest.GetPluginId(), req.InstallationID, provider, ingressToken, hostInfo, instanceState); err != nil {
+	if err := h.bindRuntimeHost(ctx, rpcClient, used, req.Manifest, req.InstallationID, provider, ingressToken, hostInfo, instanceState); err != nil {
 		_ = protocol.Close()
 		return nil, fmt.Errorf("bind runtime host: %w", err)
 	}
@@ -619,11 +624,14 @@ func (h *Host) teardown(instance *instance, graceful bool) {
 // bindRuntimeHost stands up a RuntimeHost gRPC server on a fresh broker
 // stream and tells the plugin its stream ID via Runtime.BindHostBroker. The
 // broker stream lives for the plugin's lifetime; closing the plugin process
-// tears it down.
+// tears it down. A plugin that runs requests gets RequestSystemHost on the
+// same connection.
 //
-// Skipped when no RuntimeHost services are configured.
-func (h *Host) bindRuntimeHost(ctx context.Context, sdkClient *sdkruntime.Client, used *activity, pluginID string, installationID int, provider, ingressToken string, hostInfo HostInfoFunc, instanceState InstanceStateStore) error {
-	if h.eventPublisher == nil && h.libraryLister == nil && h.catalogPresence == nil && h.installedPlugins == nil && h.globalConfigSetter == nil &&
+// Skipped when no host services are configured.
+func (h *Host) bindRuntimeHost(ctx context.Context, sdkClient *sdkruntime.Client, used *activity, manifest *pluginv1.PluginManifest, installationID int, provider, ingressToken string, hostInfo HostInfoFunc, instanceState InstanceStateStore) error {
+	pluginID := manifest.GetPluginId()
+	requests := h.requestSystemServer(manifest, installationID)
+	if requests == nil && h.eventPublisher == nil && h.libraryLister == nil && h.catalogPresence == nil && h.installedPlugins == nil && h.globalConfigSetter == nil &&
 		hostInfo == nil && instanceState == nil && h.networkAccess == nil {
 		return nil
 	}
@@ -654,6 +662,9 @@ func (h *Host) bindRuntimeHost(ctx context.Context, sdkClient *sdkruntime.Client
 			IngressToken:          ingressToken,
 		})
 		pluginv1.RegisterRuntimeHostServer(s, srv)
+		if requests != nil {
+			pluginv1.RegisterRequestSystemHostServer(s, requests)
+		}
 		return s
 	})
 

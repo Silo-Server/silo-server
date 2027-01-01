@@ -47,6 +47,7 @@ import { AllowedTitlesSection } from "@/components/profiles/AllowedTitlesSection
 import { ProfileExcludedTags } from "@/components/profiles/ProfileExcludedTags";
 import { ProfileLibraryAccess } from "@/components/profiles/ProfileLibraryAccess";
 import { ProfileSwitchCard } from "@/components/profiles/ProfileSwitchCard";
+import { useProfileRequestPermissions } from "./useProfileRequestPermissions";
 import {
   profileHasMaturityLimit,
   useCanManageTitleAllowances,
@@ -231,6 +232,13 @@ function ProfileEditorForm({
     profile.id !== activeProfile?.id &&
     profileHasMaturityLimit(profile);
 
+  const requestPermissions = useProfileRequestPermissions(
+    // As the server has it: the main profile narrows its household's others.
+    mode === "edit" && !save && profile && !profile.is_primary && activeProfile?.is_primary
+      ? profile.id
+      : undefined,
+  );
+
   const nameId = useId();
   const pinId = useId();
   const contentRatingId = useId();
@@ -335,6 +343,8 @@ function ProfileEditorForm({
     if (Object.keys(nextErrors).length > 0) {
       return;
     }
+
+    if (draft.requestsAllowed && !(await requestPermissions.save())) return;
 
     const pin = canEditPin ? draft.pin.trim() : "";
     // With save, the update removes the upload itself (avatar: null); the
@@ -763,13 +773,15 @@ function ProfileEditorForm({
         ) : null}
       </section>
 
+      {draft.requestsAllowed ? requestPermissions.section : null}
+
       {showAllowedTitles && profile ? <AllowedTitlesSection profileId={profile.id} /> : null}
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
           {t("common.cancel")}
         </Button>
-        <Button type="submit" disabled={isPending}>
+        <Button type="submit" disabled={isPending || requestPermissions.isSaving}>
           {isPending ? t("web.profiles.editor.saving") : t("web.profiles.editor.save")}
         </Button>
       </DialogFooter>

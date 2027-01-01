@@ -50,9 +50,7 @@ type SeasonPresenceResolver interface {
 // SeasonDetail is one requested season as TMDB numbers it: its first air
 // date (YYYY-MM-DD, empty when unknown) and episode count when the request
 // was made. Download services split or merge some series' seasons
-// differently (one 24-episode TMDB season is two 12-episode seasons on
-// Sonarr), so router plugins match a season's episodes by air date with it
-// rather than by number.
+// differently, so plugins can match episodes by air date and count.
 type SeasonDetail struct {
 	Number       int    `json:"number"`
 	FirstAirDate string `json:"first_air_date,omitempty"`

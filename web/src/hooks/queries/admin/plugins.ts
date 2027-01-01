@@ -12,7 +12,7 @@ import {
   type ProfileRequestContextSnapshot,
 } from "@/api/client";
 import type {
-  ConnectionCheckResponse,
+  PluginConfigCheckResponse,
   CreatePluginRepositoryRequest,
   InstallPluginRequest,
   PluginCatalogEntry,
@@ -968,7 +968,7 @@ export function useTestPluginConfig() {
       id,
       body,
       profileContext,
-    }: PluginInstallationIntent<SavePluginConfigRequest>): Promise<ConnectionCheckResponse> => {
+    }: PluginInstallationIntent<SavePluginConfigRequest>): Promise<PluginConfigCheckResponse> => {
       if (!isCapturedProfileAuthorityActive(profileContext))
         throw new StaleApiRequestContextError();
       const result = await v2("POST /api/v2/admin/plugins/installations/{id}/config/test", {

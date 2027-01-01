@@ -138,6 +138,8 @@ func discordEmbedAuthorLine(row DeliveryRow) string {
 		return "Your request was approved on Silo"
 	case DeliveryTypeRequestDeclined:
 		return "Your request was declined on Silo"
+	case DeliveryTypeRequestUpdate:
+		return requestUpdateTitle + " on Silo"
 	case DeliveryTypeIssueResolved:
 		return "Your issue was resolved on Silo"
 	case DeliveryTypeIssueDismissed:
@@ -209,6 +211,12 @@ func buildDiscordDigestEntry(row DeliveryRow, test bool) discordDigestEntry {
 			fields = append(fields, discordEmbedField{Name: "Type", Value: mediaType, Inline: true})
 		}
 	}
+	if requestFlags.Message != "" {
+		fields = append(fields, discordEmbedField{
+			Name:  "Details",
+			Value: truncateWithEllipsis(discordMarkdown.Replace(requestFlags.Message), discordFieldValueLimit),
+		})
+	}
 	if row.Type == DeliveryTypeRequestDeclined && requestFlags.Reason != "" {
 		fields = append(fields, discordEmbedField{
 			Name:  "Reason",
@@ -248,6 +256,10 @@ func buildDiscordDigestEntry(row DeliveryRow, test bool) discordDigestEntry {
 	return newDiscordDigestEntry(embed, overview, ids)
 }
 
+// discordMarkdown shows a plugin's text as it was written: no links or styles.
+var discordMarkdown = strings.NewReplacer(`\`, `\\`, "*", `\*`, "_", `\_`, "~", `\~`, "`", "\\`", "|", `\|`, ">", `\>`,
+	"#", `\#`, "[", `\[`, "]", `\]`, "<", `\<`, ":", `\:`)
+
 func discordEmbedTitle(row DeliveryRow) string {
 	switch row.Type {
 	case DeliveryTypeRequestFulfilled:
@@ -267,7 +279,7 @@ func discordEmbedTitle(row DeliveryRow) string {
 			return subject
 		}
 		return "Issue update"
-	case DeliveryTypeRequestApproved, DeliveryTypeRequestDeclined:
+	case DeliveryTypeRequestApproved, DeliveryTypeRequestDeclined, DeliveryTypeRequestUpdate:
 		// No catalog join exists for an unfulfilled request; the title rides
 		// in the reason flags.
 		flags := parseRequestFlags(row.ReasonFlags)

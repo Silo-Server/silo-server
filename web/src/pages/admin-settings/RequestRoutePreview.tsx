@@ -30,7 +30,7 @@ import type { RoutingScope } from "./RequestRuleEditor";
 import {
   destinationSentence,
   factsSentence,
-  SERVER_NAMED_OVERRIDES,
+  needsOverrideOptions,
   serverOverrideFields,
   traceLine,
   type RoutingNames,
@@ -91,11 +91,10 @@ function TierLine({
 }) {
   const t = useT();
   const server = servers.find((candidate) => candidate.id === tier.integration_id);
-  const needsNames = Object.keys(tier.overrides ?? {}).some((key) =>
-    SERVER_NAMED_OVERRIDES.has(key),
-  );
-  const options = useRequestIntegrationOptions(needsNames && server ? server.id : undefined);
   const fields = server ? serverOverrideFields(server, installations) : [];
+  const options = useRequestIntegrationOptions(
+    needsOverrideOptions(fields, tier.overrides) ? server?.id : undefined,
+  );
   const decider = deciderLabel(t, preview, tier.route_id);
   let outcome: string;
   if (tier.integration_id) {

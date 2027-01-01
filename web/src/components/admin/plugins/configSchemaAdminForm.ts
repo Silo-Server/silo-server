@@ -1,4 +1,9 @@
-import type { PluginAdminForm, PluginAdminFormField, PluginConfigSchema } from "@/api/types";
+import type {
+  PluginAdminForm,
+  PluginAdminFormField,
+  PluginConfigSchema,
+  PluginInstallation,
+} from "@/api/types";
 
 export function humanizeConfigKey(value: string) {
   return value
@@ -126,4 +131,19 @@ export function formValuesFromConfig(
   saved?: Record<string, unknown>,
 ): Record<string, unknown> {
   return Object.fromEntries(fields.map((field) => [field.key, formValueForField(field, saved)]));
+}
+
+export function configTitle(schema: PluginConfigSchema): string {
+  return schema.title?.trim() || humanizeConfigKey(schema.key);
+}
+
+/** What is saved for one of a plugin's settings, without its secrets. */
+export function savedEntry(installation: PluginInstallation, key: string) {
+  return installation.global_configs?.find((entry) => entry.key === key);
+}
+
+/** Whether anything is saved for one of a plugin's settings. */
+export function isConfigured(installation: PluginInstallation, key: string): boolean {
+  const saved = savedEntry(installation, key);
+  return Object.keys(saved?.value ?? {}).length > 0 || Boolean(saved?.configured_secrets?.length);
 }

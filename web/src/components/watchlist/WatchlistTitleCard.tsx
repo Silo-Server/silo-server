@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { WatchlistTitle } from "@/api/v2/watchlistTitles";
 import MediaCardArtwork, {
   MEDIA_CARD_CAPTION_CLASS,
@@ -8,6 +9,7 @@ import CardOverlays from "@/components/overlays/CardOverlays";
 import { RequestDownloadBar } from "@/components/overlays/RequestDownloadBar";
 import { RequestAction, WatchlistAction } from "@/components/RequestPosterCard";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
+import { useMoreToRequest, usePluginTitle } from "@/hooks/queries/useRequestSystem";
 import { numberText, useT } from "@/i18n";
 import {
   formatMediaType,
@@ -20,6 +22,7 @@ import {
   requestDownloadBarPercent,
   type CardOverlayPrefs,
 } from "@/lib/overlays";
+import { isOpenRecord, recordText } from "@/lib/requestSystem";
 import { cn } from "@/lib/utils";
 import type { WatchlistTitleStatus } from "@/lib/watchlistTitles";
 
@@ -31,10 +34,11 @@ import type { WatchlistTitleStatus } from "@/lib/watchlistTitles";
  */
 export default function WatchlistTitleCard({
   title,
-  status,
+  status: titleStatus,
   overlayPrefs,
   onRequest,
   isRequesting = false,
+  requestDisabled = false,
   onRemove,
   isRemoving = false,
 }: {
@@ -45,11 +49,34 @@ export default function WatchlistTitleCard({
   /** Requests the title from the hover action; shown only on a requestable card. */
   onRequest?: () => void;
   isRequesting?: boolean;
+  /** Another title's request is on its way first. */
+  requestDisabled?: boolean;
   /** Removes the title from the watchlist from the hover corner action. */
   onRemove?: () => void;
   isRemoving?: boolean;
 }) {
   const t = useT();
+  const plugin = usePluginTitle(title);
+  // A title with an open request can have more to ask for, which only the
+  // plugin can say. The button shows on hover and focus, so it is asked then,
+  // not for every card of the list.
+  const [approached, setApproached] = useState(false);
+  const open = plugin?.record !== undefined && isOpenRecord(plugin.record);
+  const moreToRequest = useMoreToRequest(title, approached && open && plugin.requestable);
+  // A plugin that runs requests says in its own words where the title stands.
+  // A title TMDB lost has to be found again first.
+  const status: WatchlistTitleStatus =
+    plugin && !titleStatus.attention
+      ? {
+          ...titleStatus,
+          ...(plugin.record && {
+            badge: recordText(t, plugin.record),
+            badgeIcon: null,
+            caption: recordText(t, plugin.record),
+          }),
+          requestable: open ? moreToRequest : plugin.requestable,
+        }
+      : titleStatus;
   const href = requestDetailHref(title.media_type, title.tmdb_id);
   const meta = [formatMediaType(title.media_type), title.year ? numberText(title.year) : null]
     .filter(Boolean)
@@ -61,7 +88,12 @@ export default function WatchlistTitleCard({
     : null;
 
   return (
-    <div className="media-card group/card w-full" data-testid="watchlist-title-card">
+    <div
+      className="media-card group/card w-full"
+      data-testid="watchlist-title-card"
+      onPointerEnter={() => setApproached(true)}
+      onFocus={() => setApproached(true)}
+    >
       <div className="group/media relative">
         <ViewTransitionLink
           to={href}
@@ -86,7 +118,12 @@ export default function WatchlistTitleCard({
           </MediaCardArtwork>
         </ViewTransitionLink>
         {status.requestable && onRequest ? (
-          <RequestAction title={label} pending={isRequesting} onRequest={onRequest} />
+          <RequestAction
+            title={label}
+            pending={isRequesting}
+            disabled={requestDisabled}
+            onRequest={onRequest}
+          />
         ) : null}
         {onRemove ? (
           // eslint-disable-next-line silo/no-physical-direction -- on the poster artwork, which doesn't mirror; matches CardOverlays and CardWatchStatus

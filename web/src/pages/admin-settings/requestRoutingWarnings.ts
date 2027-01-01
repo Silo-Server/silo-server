@@ -1,4 +1,4 @@
-import type { PluginAdminFormField, RequestIntegration } from "@/api/types";
+import type { RequestIntegration } from "@/api/types";
 import type {
   RequestRoute,
   RequestRouteConditions,
@@ -10,18 +10,19 @@ import {
   cleanConditions,
   decidesTier,
   LIST_CONDITION_FIELDS,
-  offersAnimeSeriesType,
   ratingAge,
   type Tier,
 } from "./requestRoutingModel";
-import { serverKind, serverReady, type RequestRouterInstallation } from "./requestServerModel";
+import {
+  serverServesMediaType,
+  serverReady,
+  type RequestRouterInstallation,
+} from "./requestServerModel";
 
 /** A one-click fix a warning offers. */
 export type RoutingWarningFix =
   /** Move the rule directly above another one. */
   | { kind: "move-above"; targetId: string }
-  /** Set Sonarr's series type to Anime on the rule's Sonarr destinations. */
-  | { kind: "set-anime-series-type" }
   /** Open Everything else's editor. */
   | { kind: "edit-fallback" };
 
@@ -39,8 +40,6 @@ export interface RoutingWarningInput {
   servers: readonly RequestIntegration[];
   /** The request_router.v1 capabilities, for which servers need a key. */
   installations: readonly RequestRouterInstallation[];
-  /** The plugin form fields a server's destination can set. */
-  serverFields: (server: RequestIntegration) => readonly PluginAdminFormField[];
   /** The admin's language, as the Foreign-language preset uses it. */
   language: string;
   /** "Also request a 4K version of every title" is on (as saved). */
@@ -128,9 +127,6 @@ function ruleShadows(above: RequestRoute, below: RequestRoute): boolean {
 /* Warnings                                                                  */
 /* ------------------------------------------------------------------------ */
 
-const KIND_LABEL: Record<string, string> = { radarr: "Radarr", sonarr: "Sonarr" };
-const WANTED_KIND: Record<RequestRouteMediaType, string> = { movie: "radarr", series: "sonarr" };
-
 function destinationServers(route: RequestRoute): string[] {
   return [
     ...new Set([route.hd.integration_id, route.uhd.integration_id].filter(Boolean)),
@@ -146,7 +142,6 @@ function serverWarnings(
   scope: OffServerScope,
 ): RoutingWarning[] {
   const out: RoutingWarning[] = [];
-  const wanted = WANTED_KIND[input.mediaType];
   for (const id of destinationServers(route)) {
     const server = input.servers.find((candidate) => candidate.id === id);
     if (!server) {
@@ -156,18 +151,7 @@ function serverWarnings(
       });
       continue;
     }
-    const kind = serverKind(server);
-    if (KIND_LABEL[kind] && kind !== wanted) {
-      out.push({
-        key: `kind-${id}`,
-        text: t("web.admin.settings.requests.warnings.serverWrongKind", {
-          server: server.name,
-          kind: KIND_LABEL[kind],
-          media_type: input.mediaType,
-          wanted_kind: KIND_LABEL[wanted]!,
-        }),
-      });
-    } else if (!server.enabled) {
+    if (!server.enabled) {
       out.push({
         key: `off-${id}`,
         text: t(
@@ -177,7 +161,10 @@ function serverWarnings(
           { server: server.name },
         ),
       });
-    } else if (!serverReady(server, input.installations)) {
+    } else if (
+      !serverServesMediaType(server, input.mediaType) ||
+      !serverReady(server, input.installations)
+    ) {
       out.push({
         key: `setup-${id}`,
         text: t("web.admin.settings.requests.warnings.serverNeedsSetup", { server: server.name }),
@@ -185,19 +172,6 @@ function serverWarnings(
     }
   }
   return out;
-}
-
-/** The rule's Sonarr destinations that would add anime as a standard series. */
-export function animeSeriesTypeTiers(route: RequestRoute, input: RoutingWarningInput): Tier[] {
-  if (input.mediaType !== "series" || route.conditions.anime !== true) return [];
-  return TIERS.filter((tier) => {
-    const dest = tier === "hd" ? route.hd : route.uhd;
-    const server = input.servers.find((candidate) => candidate.id === dest.integration_id);
-    if (!server || serverKind(server) !== "sonarr") return false;
-    if (!offersAnimeSeriesType(input.serverFields(server))) return false;
-    const type = dest.overrides?.series_type ?? server.plugin_config?.series_type;
-    return type !== "anime";
-  });
 }
 
 const LANGUAGE_KEYS: ReadonlySet<string> = new Set([
@@ -244,13 +218,6 @@ export function routingWarnings(input: RoutingWarningInput): Map<string, Routing
       }
     }
     warnings.push(...serverWarnings(rule, input, "rule"));
-    if (animeSeriesTypeTiers(rule, input).length > 0) {
-      warnings.push({
-        key: "anime-series-type",
-        text: t("web.admin.settings.requests.warnings.animeSeriesType"),
-        fix: { kind: "set-anime-series-type" },
-      });
-    }
     if (warnings.length > 0) out.set(rule.id, warnings);
   });
 
@@ -274,8 +241,6 @@ export function fixLabel(fix: RoutingWarningFix): string {
   switch (fix.kind) {
     case "move-above":
       return t("web.admin.settings.requests.warnings.fixMoveAbove");
-    case "set-anime-series-type":
-      return t("web.admin.settings.requests.warnings.fixAnimeSeriesType");
     case "edit-fallback":
       return t("web.admin.settings.requests.warnings.fixChoose4KServer");
   }

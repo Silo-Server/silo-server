@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -104,6 +103,8 @@ type Service struct {
 	titleObserver     TitleObserver
 	discoverSnapshots DiscoverSnapshots
 	discoverRefresher DiscoverListRefresher
+	usageElsewhere    UsageElsewhere
+	seasonsElsewhere  func(context.Context) (supported, active bool, err error)
 	Now               func() time.Time
 }
 
@@ -145,6 +146,21 @@ func (s *Service) SetUserRepository(users access.UserRepository) { s.users = use
 // SetProfileStores wires the profile loader so a profile's own requests block
 // applies on top of the account's switch. Without it no profile is blocked.
 func (s *Service) SetProfileStores(stores userstore.UserStoreProvider) { s.profiles = stores }
+
+// UsageElsewhere counts what an account requested in the last days from the
+// system that takes requests instead of this one. ok is false while this one
+// takes them.
+type UsageElsewhere func(ctx context.Context, userID, days int) (used int, ok bool, err error)
+
+// SetUsageElsewhere makes an account's usage follow the system that takes its
+// requests. Whether that system's limit leaves room for a title is for its
+// caller to say.
+func (s *Service) SetUsageElsewhere(count UsageElsewhere) { s.usageElsewhere = count }
+
+// SetSeasonsElsewhere lets the active request system report its own season support.
+func (s *Service) SetSeasonsElsewhere(check func(context.Context) (supported, active bool, err error)) {
+	s.seasonsElsewhere = check
+}
 
 func (s *Service) SetRequesterIdentityResolver(r RequesterIdentityResolver) {
 	s.requesterIdentity = r
@@ -539,6 +555,11 @@ func (s *Service) unusableRouterMessage(ctx context.Context, fc *fulfillContext,
 // plugin that takes seasons. A request made before a server that cannot was
 // set up waits for the library (see submitApprovedRequest).
 func (s *Service) moreSeasonsRequestable(ctx context.Context) (bool, error) {
+	if s.seasonsElsewhere != nil {
+		if supported, active, err := s.seasonsElsewhere(ctx); active || err != nil {
+			return supported, err
+		}
+	}
 	if s.router == nil {
 		return true, nil
 	}
@@ -801,7 +822,7 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 	if err := s.ensureCreateAllowedByCeiling(ctx, viewer, normalized); err != nil {
 		return nil, err
 	}
-	tvdbLookupFailed := s.enrichExternalIDs(ctx, &normalized)
+	s.enrichExternalIDs(ctx, &normalized)
 
 	// A stale card must not restore a provider ID that an administrator removed.
 	if normalized.CatalogSeason != nil {
@@ -927,7 +948,6 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 		// approvals see it alongside the submission.
 		s.notifyApproval(ctx, *req, ApprovalOriginPolicy)
 		req.externalIDsResolved = true
-		req.tvdbLookupFailed = tvdbLookupFailed
 		return s.withLibraryContent(ctx, s.submitAfterCommit(ctx, *req, viewer)), nil
 	}
 	return s.withLibraryContent(ctx, req), nil
@@ -1600,7 +1620,7 @@ func (s *Service) validateViaPlugin(ctx context.Context, in Integration) error {
 			// A cleared URL is a change too, since the save stores it blank. A
 			// server saved without a key has none to protect.
 			if strings.TrimSpace(stored.APIKeyRef) != "" && !sameIntegrationBaseURL(in.BaseURL, stored.BaseURL) {
-				return &ValidationError{FieldErrors: map[string]string{fieldAPIKey: integrationKeyReentry}}
+				return &ValidationError{FieldErrors: map[string]string{integrationKeyField: integrationKeyReentry}}
 			}
 			in.APIKeyRef = stored.APIKeyRef
 			if in.PluginConfig == nil {
@@ -1659,18 +1679,16 @@ func validateInstance(in *Integration) error {
 	if strings.TrimSpace(in.Name) == "" {
 		return fmt.Errorf("%w: name is required", ErrInvalidInput)
 	}
-	// capability_id carries the capability SUB-ID ("arr"/"seerr"), not the type:
-	// the host resolves the plugin via requireCapability("request_router.v1", id),
-	// which keys on (type, id), so storing the type "request_router.v1" here
-	// resolves nothing. Matches the scan_source/metadata convention
-	// (autoscan_sources.capability_id = "arr"). The bound plugin's Validate RPC is
-	// the authority on whether the sub-id names a real capability.
+	// The plugin validates the capability sub-ID.
 	in.CapabilityID = strings.TrimSpace(in.CapabilityID)
 	if in.CapabilityID == "" {
 		return fmt.Errorf("%w: capability_id is required", ErrInvalidInput)
 	}
 	if in.InstallationID == nil {
 		return fmt.Errorf("%w: installation_id is required", ErrInvalidInput)
+	}
+	if !selfRouted(*in) && len(in.SupportedMediaTypes) == 0 {
+		return &ValidationError{FieldErrors: map[string]string{"supported_media_types": "Choose movies, series, or both for this connection."}}
 	}
 	// The is_default/is_4k/is_default_4k cross-field consistency check is owned by
 	// the request_router plugin's Validate RPC, which surfaces it as an inline
@@ -1721,7 +1739,7 @@ func (s *Service) LoadIntegrationOptions(ctx context.Context, viewer Viewer, int
 		return nil, err
 	}
 	if missing {
-		return nil, probeValidation(&ValidationError{FieldErrors: map[string]string{fieldAPIKey: integrationKeyMissing}})
+		return nil, probeValidation(&ValidationError{FieldErrors: map[string]string{integrationKeyField: integrationKeyMissing}})
 	}
 	if s.router == nil || integration.InstallationID == nil {
 		return nil, fmt.Errorf("no fulfillment backend configured")
@@ -1734,7 +1752,7 @@ func (s *Service) LoadIntegrationOptions(ctx context.Context, viewer Viewer, int
 	}
 	options, err := s.router.ListConfigOptions(ctx, *integration.InstallationID, integration.CapabilityID, conn)
 	if err != nil {
-		return nil, classifyIntegrationError(err, integration.CapabilityID)
+		return nil, classifyIntegrationError(err)
 	}
 	return options, nil
 }
@@ -1754,12 +1772,12 @@ func (s *Service) testIntegrationConnection(ctx context.Context, integration Int
 	case status.Code(err) == codes.Unimplemented:
 		return nil
 	case err != nil:
-		return classifyIntegrationError(err, integration.CapabilityID)
+		return classifyIntegrationError(err)
 	case !ok:
 		if strings.TrimSpace(message) == "" {
 			message = "connection test failed"
 		}
-		return classifyIntegrationError(errors.New(message), integration.CapabilityID)
+		return classifyIntegrationError(errors.New(message))
 	}
 	return nil
 }
@@ -1884,17 +1902,24 @@ func (s *Service) resolvePolicy(ctx context.Context, userID int) (EffectivePolic
 	policy := LayeredPolicy(settings, viewerAccess.allowed, group, limit, viewerAccess.admin)
 	policy.WindowStart = s.now().AddDate(0, 0, -policy.WindowDays)
 	if !policy.Unlimited {
-		used, err := s.store.CountUserRequestsSince(ctx, userID, policy.WindowStart)
+		policy.Used, policy.LimitElsewhere, err = s.requestsUsed(ctx, userID, policy)
 		if err != nil {
 			return EffectivePolicy{}, err
 		}
-		policy.Used = used
-		policy.Remaining = policy.MaxRequests - used
-		if policy.Remaining < 0 {
-			policy.Remaining = 0
-		}
+		policy.Remaining = max(0, policy.MaxRequests-policy.Used)
 	}
 	return policy, nil
+}
+
+// requestsUsed also reports whether another system took the requests.
+func (s *Service) requestsUsed(ctx context.Context, userID int, policy EffectivePolicy) (int, bool, error) {
+	if s.usageElsewhere != nil {
+		if used, ok, err := s.usageElsewhere(ctx, userID, policy.WindowDays); err != nil || ok {
+			return used, ok, err
+		}
+	}
+	used, err := s.store.CountUserRequestsSince(ctx, userID, policy.WindowStart)
+	return used, false, err
 }
 
 func (s *Service) enrichPage(ctx context.Context, viewer Viewer, raw *tmdb.MediaPage) (*MediaPage, error) {
@@ -2107,30 +2132,19 @@ func (s *Service) lookupAvailable(ctx context.Context, mediaType MediaType, ids 
 }
 
 // enrichExternalIDs fills missing IMDb and TVDB IDs from TMDB and, for a
-// series still without a TVDB ID, from the metadata providers. It reports
-// whether a series is left without a TVDB ID because a lookup (TMDB or a
-// metadata provider) failed, rather than because none exists.
-func (s *Service) enrichExternalIDs(ctx context.Context, input *CreateRequestInput) (tvdbLookupFailed bool) {
-	if input == nil {
-		return false
-	}
-	tmdbFailed := false
+// series still without a TVDB ID, from the metadata providers.
+func (s *Service) enrichExternalIDs(ctx context.Context, input *CreateRequestInput) {
 	// Only TMDB's own IMDb ID is trusted for the provider lookup. A
 	// caller-supplied one may be stale or belong to another series, and a TVDB
 	// match found by it can't always be checked against the TMDB ID.
 	lookupIMDbID := ""
 	if client, ok := s.tmdb.(TMDBExternalIDClient); ok {
 		externalIDs, err := client.GetExternalIDs(ctx, tmdbMediaType(input.MediaType), input.TMDBID)
-		tmdbFailed = err != nil
-		// A cached answer without a TVDB ID may predate the admin adding one
-		// on TMDB (the failure message asks them to), so ask TMDB again. If
-		// that fails, keep the cached IDs and record the failure.
+		// A cached answer may predate an ID correction.
 		if refresher, ok := s.tmdb.(TMDBExternalIDRefresher); ok && input.MediaType == MediaTypeSeries &&
 			input.TVDBID == nil && err == nil && (externalIDs == nil || externalIDs.TVDBID <= 0) {
 			if fresh, refreshErr := refresher.RefreshExternalIDs(ctx, tmdbMediaType(input.MediaType), input.TMDBID); refreshErr == nil {
 				externalIDs = fresh
-			} else {
-				tmdbFailed = true
 			}
 		}
 		if err == nil && externalIDs != nil {
@@ -2144,9 +2158,6 @@ func (s *Service) enrichExternalIDs(ctx context.Context, input *CreateRequestInp
 			}
 		}
 	}
-	// Sonarr adds series by TVDB ID only, and TMDB often lacks the
-	// cross-reference for new or regional series. Ask the metadata providers
-	// (TVDB's remote-ID search) before giving up.
 	if input.MediaType == MediaTypeSeries && input.TVDBID == nil && s.tvdbResolver != nil {
 		tvdbID, err := s.tvdbResolver.ResolveSeriesTVDBID(ctx, input.TMDBID, lookupIMDbID)
 		if tvdbID > 0 {
@@ -2154,10 +2165,8 @@ func (s *Service) enrichExternalIDs(ctx context.Context, input *CreateRequestInp
 		} else if err != nil {
 			slog.WarnContext(ctx, "requests: resolve series tvdb id via metadata providers failed", "component", "requests",
 				"tmdb_id", input.TMDBID, "err", err)
-			return true
 		}
 	}
-	return tmdbFailed && input.MediaType == MediaTypeSeries && input.TVDBID == nil
 }
 
 // ensureSeriesTVDBID looks up a series request's missing TVDB ID again right
@@ -2168,7 +2177,7 @@ func (s *Service) ensureSeriesTVDBID(ctx context.Context, req *Request) error {
 		return nil
 	}
 	input := CreateRequestInput{MediaType: req.MediaType, TMDBID: req.TMDBID, IMDbID: strings.TrimSpace(req.IMDbID)}
-	req.tvdbLookupFailed = s.enrichExternalIDs(ctx, &input)
+	s.enrichExternalIDs(ctx, &input)
 	if input.TVDBID == nil {
 		return nil
 	}
@@ -2185,34 +2194,6 @@ func (s *Service) ensureSeriesTVDBID(ctx context.Context, req *Request) error {
 		req.IMDbID = input.IMDbID
 	}
 	return nil
-}
-
-// missingTVDBIDMessage replaces a backend's "TVDB ID required" error (for
-// example "sonarr: tvdb_id is required") once every lookup has come up empty.
-const missingTVDBIDMessage = "No TVDB ID found for this series. TMDB has none, and the metadata providers found no match on TVDB, " +
-	"so the request backend can't add it. Add the TVDB ID on TMDB (or the TMDB or IMDb ID on TVDB), then retry."
-
-// tvdbLookupFailedMessage replaces the same error when TMDB or a metadata
-// provider failed during the lookup, so the admin isn't sent to fix IDs that
-// may exist.
-const tvdbLookupFailedMessage = "Couldn't look up a TVDB ID for this series because TMDB or a metadata provider failed during the lookup, " +
-	"so the request backend can't add it yet. Check TMDB and the metadata providers, then retry."
-
-// missingTVDBIDError matches backend errors about a missing TVDB ID, such as
-// "sonarr: tvdb_id is required", and not other TVDB failures such as a
-// missing API key.
-var missingTVDBIDError = regexp.MustCompile(`(?i)tvdb[ _-]?id\b.*\b(required|missing)\b|\b(missing|no)\b.*\btvdb[ _-]?id`)
-
-// explainSubmissionFailure turns a backend failure caused by a missing TVDB ID
-// into an explanation the admin can act on. Other failures pass through.
-func explainSubmissionFailure(req Request, msg string) string {
-	if req.MediaType != MediaTypeSeries || (req.TVDBID != nil && *req.TVDBID > 0) || !missingTVDBIDError.MatchString(msg) {
-		return msg
-	}
-	if req.tvdbLookupFailed {
-		return tvdbLookupFailedMessage
-	}
-	return missingTVDBIDMessage
 }
 
 // integrationSupportsMediaType reports whether a router connection serves the
@@ -2347,7 +2328,6 @@ func (s *Service) submitApprovedRequest(ctx context.Context, req Request, actor 
 	}
 	// The claim reloads the row; keep this call's external-ID lookup result.
 	claimed.externalIDsResolved = req.externalIDsResolved
-	claimed.tvdbLookupFailed = req.tvdbLookupFailed
 	var submitted *Request
 	var submitErr error
 	if noRouter {
@@ -2434,7 +2414,7 @@ func (s *Service) submitClaimed(ctx context.Context, req Request, actor Viewer, 
 		if msg == "" {
 			msg = "fulfillment backend created no targets"
 		}
-		return s.markSubmissionFailed(ctx, req, actor, errors.New(explainSubmissionFailure(req, msg)))
+		return s.markSubmissionFailed(ctx, req, actor, errors.New(msg))
 	}
 	return s.recordTargets(ctx, req, actor, plan, targets, connectionKindByID(conns), nil, nil)
 }
@@ -2617,12 +2597,6 @@ func (s *Service) ensureRoutingFacts(ctx context.Context, req *Request, routes [
 	}
 	detail := s.requestDetail(ctx, req.MediaType, req.TMDBID)
 	if detail == nil {
-		if isStandardRouting(routes, req.MediaType) {
-			// Standard's only condition is anime, which the request's stored
-			// anime flag already answers, so it is sent without the facts.
-			req.RoutingFacts.Anime = req.IsAnime
-			return nil
-		}
 		if !routesUseConditions(routes, req.MediaType) {
 			// Only Everything else decides: the facts would
 			// not change where the request goes, so it is sent without them.
@@ -2815,14 +2789,10 @@ func (s *Service) recordTargets(ctx context.Context, req Request, actor Viewer, 
 		// or that could not be checked, is recorded as queued rather than
 		// dropped; reconcile completes it once the seasons are in.
 		status = completion.reported(ctx, s, StatusQueued, status)
-		message := rt.Message
-		if status == StatusFailed {
-			message = explainSubmissionFailure(req, message)
-		}
 		record = append(record, Target{
 			IntegrationID: rt.ConnectionID, IntegrationKind: connKind[rt.ConnectionID],
 			Quality: rt.Quality, IsAnime: req.IsAnime, Status: status,
-			ExternalID: rt.ExternalID, ExternalStatus: rt.ExternalStatus, LastError: message,
+			ExternalID: rt.ExternalID, ExternalStatus: rt.ExternalStatus, LastError: rt.Message,
 			RouteID: decision.RouteID, RouteName: decision.RouteName,
 		})
 	}
@@ -2834,7 +2804,7 @@ func (s *Service) recordTargets(ctx context.Context, req Request, actor Viewer, 
 		if returned[q] {
 			continue
 		}
-		msg := explainSubmissionFailure(req, failures[q])
+		msg := failures[q]
 		if msg == "" {
 			msg = msgNoTargetForQuality
 		}
@@ -2858,14 +2828,13 @@ func (s *Service) recordTargets(ctx context.Context, req Request, actor Viewer, 
 }
 
 // connectionKindByID maps each connection id to its plugin-declared service kind
-// (e.g. "radarr"/"sonarr") from PluginConfig["service_kind"], for the
-// integration_kind column on persisted targets. Missing kinds map to "".
+// for the integration_kind column on persisted targets. Missing kinds map to "".
 func connectionKindByID(conns []ResolvedRouterConnection) map[string]string {
 	out := make(map[string]string, len(conns))
 	for _, c := range conns {
 		out[c.ID] = ""
 		if c.Config != nil {
-			if kind, ok := c.Config["service_kind"].(string); ok {
+			if kind, ok := c.Config[configServiceKind].(string); ok {
 				out[c.ID] = kind
 			}
 		}
@@ -2898,7 +2867,7 @@ func routerQualityConfigured(q Quality, conns []ResolvedRouterConnection) bool {
 		}
 	}
 	// Generic request_router implementations may not expose an HD/4K flag
-	// (arr-style defaults or Seerr's 4K switch). In that case, preserve the
+	// in their configuration. In that case, preserve the
 	// host's requested qualities and let the plugin decide what it can fulfill.
 	return !usesTieredDefaults
 }
@@ -3217,7 +3186,7 @@ func idleServer(fc *fulfillContext, mediaType MediaType, q Quality) bool {
 		return false
 	}
 	return slices.ContainsFunc(fc.integrations, func(in Integration) bool {
-		if (in.Enabled && in.InstallationID != nil) || !serverServes(in, mediaType) {
+		if (in.Enabled && in.InstallationID != nil) || !integrationSupportsMediaType(in, mediaType) {
 			return false
 		}
 		if q == Quality2160p {
@@ -3505,7 +3474,7 @@ const stalledDownloadHorizon = 72 * time.Hour
 
 // ExternalStatusPresenceConfirmed marks a target closed out by the presence
 // backstop rather than by a router-reported completion. Exported so clients can
-// distinguish "the arr said it finished" from "we found the media ourselves".
+// distinguish "the plugin said it finished" from "we found the media ourselves".
 const ExternalStatusPresenceConfirmed = "presence_confirmed"
 
 // retireStalledTargets is the backstop for a router that never reports
@@ -3617,7 +3586,7 @@ func requestStateFor(viewer Viewer, policy EffectivePolicy, available bool, req 
 		return RequestState{Requestable: false, Reason: "requests_disabled"}
 	case policy.Blocked:
 		return RequestState{Requestable: false, Reason: "blocked"}
-	case !policy.Unlimited && policy.Used >= policy.MaxRequests:
+	case !policy.Unlimited && !policy.LimitElsewhere && policy.Used >= policy.MaxRequests:
 		return RequestState{Requestable: false, Reason: "quota_exceeded"}
 	default:
 		return RequestState{Requestable: true}

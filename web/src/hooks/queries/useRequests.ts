@@ -43,12 +43,12 @@ import type {
 import { tmdbPageCount } from "@/lib/mediaRequests";
 import { useUnavailableEpisodesAvailable } from "./catalogRead";
 import { adminKeys, requestKeys, watchlistKeys } from "./keys";
+import { REQUEST_DOWNLOAD_REFETCH_INTERVAL, REQUESTS_STALE_TIME } from "./requestTiming";
 
-export const REQUESTS_STALE_TIME = 30_000;
+export { REQUEST_DOWNLOAD_REFETCH_INTERVAL, REQUESTS_STALE_TIME };
+
 const DISCOVER_BRAND_STALE_TIME = 24 * 60 * 60 * 1000;
 const BROWSE_STALE_TIME = 60 * 1000;
-/** How often a request surface is read again while something on it downloads. */
-export const REQUEST_DOWNLOAD_REFETCH_INTERVAL = 30_000;
 
 /**
  * Polls while a loaded request, or one of its servers, reports download
@@ -66,6 +66,7 @@ export function requestDownloadRefetchInterval(
 
 function listParamsKey(params: RequestListParams) {
   return {
+    system: params.system ?? "all",
     status: params.status ?? "all",
     outcome: params.outcome ?? "all",
     limit: params.limit ?? 50,
@@ -412,10 +413,24 @@ export function useMyMediaRequests(
 
 /** What a season's missing episode cards offer for requesting the season. */
 export type SeasonRequest =
-  | { kind: "requestable"; pending: boolean; request: () => void }
-  | { kind: "requested" }
+  | {
+      kind: "requestable";
+      pending: boolean;
+      request: () => void;
+      /** What `request` sends, for a request system with a form of its own. */
+      body?: V2Body<"POST /api/v2/requests">;
+      tmdbID?: number;
+    }
+  /** `label` replaces "Requested" with the request system's own words. */
+  | { kind: "requested"; tmdbID?: number; label?: string }
   /** Someone else's request covers the season: the viewer can follow it. */
-  | { kind: "followable"; following: boolean; pending: boolean; toggle: () => void }
+  | {
+      kind: "followable";
+      following: boolean;
+      pending: boolean;
+      toggle: () => void;
+      tmdbID?: number;
+    }
   | { kind: "none" };
 
 const NO_SEASON_REQUEST: SeasonRequest = { kind: "none" };
@@ -661,9 +676,12 @@ export function useSeasonRequest(
     const tmdbId = answer.tmdb_id;
     // Only someone else's request can be followed; an answer that does not say
     // whose it is reads plain Requested.
-    if (answer.requested_by_viewer !== false || !tmdbId) return SEASON_REQUESTED;
+    if (answer.requested_by_viewer !== false || !tmdbId) {
+      return { kind: "requested", tmdbID: tmdbId };
+    }
     return {
       kind: "followable",
+      tmdbID: tmdbId,
       following: answer.following,
       pending: followPending,
       toggle: () => {
@@ -683,6 +701,8 @@ export function useSeasonRequest(
   const body = answer.request;
   return {
     kind: "requestable",
+    body,
+    tmdbID: body.tmdb_id,
     pending: false,
     request: () => {
       if (sendingFor.current === seriesId) return;

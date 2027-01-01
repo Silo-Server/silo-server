@@ -41,7 +41,7 @@ const (
 // route cannot override them.
 var routingOwnedConfigKeys = []string{
 	configServiceKind, configIsDefault, configIsDefault4K, configIs4K,
-	configAnimeEnabled, "anime_root_folder", "anime_quality_profile_id", "anime_tags",
+	"anime_enabled", "anime_root_folder", "anime_quality_profile_id", "anime_tags",
 }
 
 var (
@@ -379,22 +379,7 @@ func (s *Service) routedServerProblem(ctx context.Context, fc *fulfillContext, i
 	case !integrationSupportsMediaType(*in, mediaType):
 		return in.Name + " does not take " + mediaTypePlural(mediaType) + fails
 	}
-	if kind := serverKindMismatch(*in, mediaType); kind != "" {
-		return fmt.Sprintf("%s is a %s server%s", in.Name, kind, fails)
-	}
 	return ""
-}
-
-// serverKindMismatch returns a server's type when it cannot take the media
-// type (a Sonarr server for movies, a Radarr server for series), and "" when
-// it can or does not say.
-func serverKindMismatch(in Integration, mediaType MediaType) string {
-	kind, _ := in.PluginConfig[configServiceKind].(string)
-	want := map[MediaType]string{MediaTypeMovie: kindRadarr, MediaTypeSeries: kindSonarr}[mediaType]
-	if kind == "" || want == "" || kind == want {
-		return ""
-	}
-	return kind
 }
 
 // ensureRoutesKeepServerKind refuses to switch a server to a type, or to media
@@ -441,23 +426,16 @@ func (s *Service) ensureRoutesKeepServerKind(ctx context.Context, in Integration
 // under the server's row lock (ensureRoutesStillFit), since a route save can
 // commit between this check and the server save.
 func routeKindConflicts(in Integration, routes []Route) map[string]string {
-	var wrongKind, unsupported []string
+	var unsupported []string
 	for _, r := range routes {
 		if r.HD.IntegrationID != in.ID && r.UHD.IntegrationID != in.ID {
 			continue
-		}
-		if serverKindMismatch(in, r.MediaType) != "" {
-			wrongKind = append(wrongKind, r.Name)
 		}
 		if !integrationSupportsMediaType(in, r.MediaType) {
 			unsupported = append(unsupported, r.Name)
 		}
 	}
 	fields := map[string]string{}
-	if len(wrongKind) > 0 {
-		fields["plugin_config."+configServiceKind] = "Routing sends requests of the other media type to this server (" +
-			strings.Join(wrongKind, ", ") + "); change those routes first."
-	}
 	if len(unsupported) > 0 {
 		fields["supported_media_types"] = "Routing sends a media type this server would no longer take to it (" +
 			strings.Join(unsupported, ", ") + "); change those routes first."
@@ -549,11 +527,7 @@ func (s *Service) validateRoute(ctx context.Context, route *Route, saved RouteCo
 	return nil
 }
 
-// tierMismatch explains why a Radarr or Sonarr can't take the HD or 4K
-// version: 4K versions go only to servers marked 4K, and HD versions only to
-// the others. It is empty when the server fits. A server of another plugin
-// (Seerr) has no 4K switch of ours and handles both versions itself, so it
-// fits either.
+// Legacy tiered servers accept one version. Self-routed plugins decide for themselves.
 func tierMismatch(in Integration, uhd bool) string {
 	if selfRouted(in) {
 		return ""
@@ -567,16 +541,8 @@ func tierMismatch(in Integration, uhd bool) string {
 	return ""
 }
 
-// destinationMismatch explains why a server can't take a route's HD or 4K
-// version: it is the other type of server, doesn't take the media type, or is
-// on the other side of the 4K switch. It is empty when the server fits.
+// A route must fit both the declared media types and the selected tier.
 func destinationMismatch(in Integration, mediaType MediaType, uhd bool) string {
-	if kind, _ := in.PluginConfig[configServiceKind].(string); kind != "" {
-		wantKind := map[MediaType]string{MediaTypeMovie: kindRadarr, MediaTypeSeries: kindSonarr}[mediaType]
-		if wantKind != "" && kind != wantKind {
-			return fmt.Sprintf("%s is a %s server; %s need %s.", in.Name, kindLabel(kind), mediaTypePlural(mediaType), kindLabel(wantKind))
-		}
-	}
 	if mediaType != "" && !integrationSupportsMediaType(in, mediaType) {
 		return fmt.Sprintf("%s does not take %s.", in.Name, mediaTypePlural(mediaType))
 	}
@@ -764,17 +730,6 @@ func conditionsEmpty(c RouteConditions) bool {
 		len(c.ExcludeOriginCountries) + len(c.ExcludeNetworkIDs) + len(c.ExcludeCompanyIDs) +
 		len(c.ExcludeRequesterUserIDs) + len(c.SeriesStatuses) + len(c.ExcludeSeriesStatuses)
 	return c.Anime == nil && lists == 0 && c.YearFrom == 0 && c.YearTo == 0 && c.MaxContentRating == ""
-}
-
-// kindLabel names a server kind as admins see it.
-func kindLabel(kind string) string {
-	switch kind {
-	case kindRadarr:
-		return "Radarr"
-	case kindSonarr:
-		return "Sonarr"
-	}
-	return kind
 }
 
 func (r *Repository) GetRoute(ctx context.Context, id string) (*Route, error) {

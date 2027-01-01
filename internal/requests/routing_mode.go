@@ -63,15 +63,6 @@ type RoutingModeStore interface {
 
 var standardMediaTypes = []MediaType{MediaTypeMovie, MediaTypeSeries}
 
-// serverServes reports whether a server takes a media type: a Radarr or
-// Sonarr by its kind, any other by the media types it lists.
-func serverServes(in Integration, mediaType MediaType) bool {
-	if kind, _ := in.PluginConfig[configServiceKind].(string); kind != "" {
-		return kind == map[MediaType]string{MediaTypeMovie: kindRadarr, MediaTypeSeries: kindSonarr}[mediaType]
-	}
-	return integrationSupportsMediaType(in, mediaType)
-}
-
 // is4KServer reports whether a server is marked as the 4K one.
 func is4KServer(in Integration) bool {
 	for _, key := range []string{configIs4K, configIsDefault4K} {
@@ -89,8 +80,7 @@ func is4KServer(in Integration) bool {
 	return false
 }
 
-// selfRouted reports whether a server is a plugin that picks its own server
-// (Seerr) rather than a Radarr or Sonarr.
+// Legacy routers without a service kind choose a destination themselves.
 func selfRouted(in Integration) bool {
 	kind, _ := in.PluginConfig[configServiceKind].(string)
 	return kind == ""
@@ -99,8 +89,7 @@ func selfRouted(in Integration) bool {
 // splitServices reports whether a media type's normal and 4K servers cannot
 // both be used by Standard: when either is a plugin that routes itself, the
 // plugin is handed the whole request with no rule, so both tiers must be its
-// connections. Two Radarrs or Sonarrs are routed tier by tier and may belong
-// to different plugins.
+// connections. Other connections can be routed independently per tier.
 func splitServices(hd, uhd Integration) bool {
 	if !selfRouted(hd) && !selfRouted(uhd) {
 		return false
@@ -121,7 +110,7 @@ func standardLayout(integrations []Integration) ([]StandardDestination, string) 
 	for _, mediaType := range standardMediaTypes {
 		var hd, uhd []Integration
 		for _, in := range integrations {
-			if !in.Enabled || !serverServes(in, mediaType) {
+			if !in.Enabled || !integrationSupportsMediaType(in, mediaType) {
 				continue
 			}
 			if is4KServer(in) {
@@ -187,11 +176,7 @@ func standardRouteID(mediaType MediaType) string { return "standard-" + string(m
 // standardRouteName is how targets and the preview name Standard's route.
 const standardRouteName = "Standard"
 
-// standardRoutes is Standard's routing for a media type as one fallback
-// route: its normal server for HD and its 4K server for 4K, with no
-// overrides; for series, an anime route ahead of it sets Sonarr's anime
-// series type. A media type whose server is not a Radarr or Sonarr gets none, so
-// that plugin keeps routing it itself.
+// Standard supplies a fallback without rewriting plugin-specific settings.
 func standardRoutes(integrations []Integration, layout []StandardDestination, mediaType MediaType) []Route {
 	for _, dest := range layout {
 		if dest.MediaType != mediaType {
@@ -204,29 +189,12 @@ func standardRoutes(integrations []Integration, layout []StandardDestination, me
 				}
 			}
 		}
-		routes := []Route{{
+		return []Route{{
 			ID: standardRouteID(mediaType), MediaType: mediaType, Position: 1000, Name: standardRouteName,
 			Enabled: true, IsFallback: true,
 			HD:  RouteDestination{IntegrationID: dest.HDIntegrationID},
 			UHD: RouteDestination{IntegrationID: dest.UHDIntegrationID},
 		}}
-		if mediaType == MediaTypeSeries {
-			// Anime goes to the same servers with Sonarr's anime series type,
-			// which numbers episodes the way anime releases do; Seerr does
-			// the same. Other settings stay the server's own.
-			anime := func(id string) RouteDestination {
-				if id == "" {
-					return RouteDestination{}
-				}
-				return RouteDestination{IntegrationID: id, Overrides: map[string]any{configSeriesType: seriesTypeAnime}}
-			}
-			routes = append([]Route{{
-				ID: standardRouteID(mediaType) + "-anime", MediaType: mediaType, Position: 0, Name: standardRouteName,
-				Enabled: true, Conditions: RouteConditions{Anime: new(true)},
-				HD: anime(dest.HDIntegrationID), UHD: anime(dest.UHDIntegrationID),
-			}}, routes...)
-		}
-		return routes
 	}
 	return nil
 }
@@ -358,17 +326,8 @@ func setRoutingMode(ctx context.Context, tx pgx.Tx, mode RoutingMode) (RoutingSe
 // seedAdvancedFromStandard gives Everything else the servers Standard was
 // using, where it has none, so turning Advanced on sends requests where they
 // went before. That includes a 4K server an admin once cleared from
-// Everything else: Standard was sending 4K copies there since. Only Radarr and
-// Sonarr servers that still take the media type, as saved now, are used; a
-// media type another plugin (Seerr) routed itself stays with that plugin (see
-// ensureSelfRoutedOwnerKept).
-// Each tier is carried on its own, so a server that no longer fits one tier
-// does not drop the other tier's server.
-//
-// A Radarr or Sonarr whose 4K switch changed under Standard can still be a
-// paused route's destination for the other version (see
-// ensureRoutesKeepServerKind). Those destinations are cleared first, so that
-// version falls through to Everything else, which then gets Standard's server.
+// Everything else. A self-routed plugin keeps choosing its own connections.
+// Clear destinations whose tier changed while the rules were paused.
 func seedAdvancedFromStandard(ctx context.Context, tx pgx.Tx, layout []StandardDestination, integrations []Integration) error {
 	marked, unmarked := []string{}, []string{}
 	for _, in := range integrations {
@@ -394,8 +353,7 @@ func seedAdvancedFromStandard(ctx context.Context, tx pgx.Tx, layout []StandardD
 			if in.ID != id {
 				continue
 			}
-			kind, _ := in.PluginConfig[configServiceKind].(string)
-			if kind != "" && in.Enabled && serverServes(in, mediaType) && is4KServer(in) == fourK {
+			if !selfRouted(in) && in.Enabled && integrationSupportsMediaType(in, mediaType) && is4KServer(in) == fourK {
 				return &id
 			}
 			return nil
@@ -519,18 +477,18 @@ func ensureSelfRoutedOwnerKept(ctx context.Context, tx pgx.Tx, before []Standard
 	for _, dest := range before {
 		owners := map[service]bool{}
 		var ownerNames []string
-		selfRouted := false
+		picksOwn := false
 		for _, in := range integrations {
 			if in.ID != dest.HDIntegrationID && in.ID != dest.UHDIntegrationID || in.InstallationID == nil {
 				continue
 			}
-			if kind, _ := in.PluginConfig[configServiceKind].(string); kind == "" {
-				selfRouted = true
+			if selfRouted(in) {
+				picksOwn = true
 			}
 			owners[service{*in.InstallationID, in.CapabilityID}] = true
 			ownerNames = append(ownerNames, in.Name)
 		}
-		if !selfRouted {
+		if !picksOwn {
 			continue
 		}
 		var routed bool

@@ -1176,7 +1176,7 @@ func (r *Repository) insertIntegration(ctx context.Context, exec requestExecutor
 	if err != nil {
 		return nil, fmt.Errorf("marshal plugin config: %w", err)
 	}
-	// capability_id is the capability sub-id ("arr"/"seerr"), validated non-empty
+	// capability_id is the capability sub-id, validated non-empty
 	// upstream in validateInstance; persist it verbatim (never default it to the
 	// capability type, which the plugin runtime can't resolve).
 	capabilityID := strings.TrimSpace(i.CapabilityID)
@@ -1214,7 +1214,7 @@ func (r *Repository) updateIntegration(ctx context.Context, exec requestExecutor
 	if err != nil {
 		return nil, fmt.Errorf("marshal plugin config: %w", err)
 	}
-	// capability_id is the capability sub-id ("arr"/"seerr"), validated non-empty
+	// capability_id is the capability sub-id, validated non-empty
 	// upstream in validateInstance; persist it verbatim (never default it to the
 	// capability type, which the plugin runtime can't resolve).
 	capabilityID := strings.TrimSpace(i.CapabilityID)
@@ -1243,7 +1243,7 @@ func (r *Repository) updateIntegration(ctx context.Context, exec requestExecutor
 			return nil, fmt.Errorf("lock request integration: %w", err)
 		}
 		if hasKey && !sameIntegrationBaseURL(i.BaseURL, storedBaseURL) {
-			return nil, &ValidationError{FieldErrors: map[string]string{fieldAPIKey: integrationKeyReentry}}
+			return nil, &ValidationError{FieldErrors: map[string]string{integrationKeyField: integrationKeyReentry}}
 		}
 	}
 	row := exec.QueryRow(ctx, `
@@ -1302,50 +1302,28 @@ func (r *Repository) SaveIntegrationWithDefaults(ctx context.Context, in Integra
 	return out, nil
 }
 
-// otherServerServes is true when an enabled request server other than $1
-// takes the media type $2 ('movie' or 'series'): one of the matching kind, or
-// a connection of another plugin (Seerr, say) that serves it.
-const otherServerServes = `EXISTS (
-	SELECT 1 FROM request_integrations i
-	WHERE i.id <> $1 AND i.enabled
-	  AND CASE WHEN coalesce(i.plugin_config->>'service_kind', '') <> ''
-	           THEN i.plugin_config->>'service_kind' = CASE $2::text WHEN 'movie' THEN 'radarr' ELSE 'sonarr' END
-	           ELSE cardinality(i.supported_media_types) = 0 OR $2::text = ANY(i.supported_media_types) END)`
-
-// lockServerRouting orders adding and deleting the servers of a kind, so
-// deleting the only Radarr while another is added cannot leave movies with no
-// Everything else.
-func lockServerRouting(ctx context.Context, tx pgx.Tx, kind string) error {
-	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('request-routes-first-server:' || $1))`, kind)
-	return err
-}
-
-// defaultFirstServer makes the first Radarr (Sonarr) server added the
-// destination of Everything else for movies (series), when that media type has
-// none and no other server takes it: a single-server setup then needs no
-// routing. A server flagged 4K is left alone, since Everything else needs an
-// HD server. Later servers change nothing.
+// defaultFirstServer runs under the routing mode lock. Seed a fallback only
+// for types the first tiered connection serves. A self-routed plugin gets
+// all its connections and makes this choice itself.
 func defaultFirstServer(ctx context.Context, tx pgx.Tx, in *Integration) error {
-	kind, _ := in.PluginConfig[configServiceKind].(string)
-	mediaType := map[string]MediaType{kindRadarr: MediaTypeMovie, kindSonarr: MediaTypeSeries}[kind]
-	if mediaType == "" || !in.Enabled {
+	if !in.Enabled || selfRouted(*in) || is4KServer(*in) {
 		return nil
 	}
-	for _, key := range []string{configIs4K, configIsDefault4K} {
-		if flagged, _ := in.PluginConfig[key].(bool); flagged {
-			return nil
+	for _, mediaType := range standardMediaTypes {
+		if !integrationSupportsMediaType(*in, mediaType) {
+			continue
 		}
-	}
-	if err := lockServerRouting(ctx, tx, kind); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO request_routes (id, media_type, position, name, is_fallback, hd_integration_id)
-		SELECT $3, $2::text, 1000, $4, true, $1
-		WHERE NOT `+otherServerServes+`
-		ON CONFLICT DO NOTHING
-	`, in.ID, mediaType, FallbackRouteID(mediaType), fallbackRouteName); err != nil {
-		return fmt.Errorf("route everything else to the first %s server: %w", kind, err)
+		if _, err := tx.Exec(ctx, `
+            INSERT INTO request_routes (id, media_type, position, name, is_fallback, hd_integration_id)
+            SELECT $3, $2::text, 1000, $4, true, $1
+            WHERE NOT EXISTS (
+                SELECT 1 FROM request_integrations i
+                WHERE i.id <> $1 AND i.enabled
+                  AND (cardinality(i.supported_media_types) = 0 OR $2::text = ANY(i.supported_media_types)))
+            ON CONFLICT DO NOTHING
+        `, in.ID, mediaType, FallbackRouteID(mediaType), fallbackRouteName); err != nil {
+			return fmt.Errorf("route everything else to the first %s server: %w", mediaType, err)
+		}
 	}
 	return nil
 }
@@ -1406,15 +1384,6 @@ func (r *Repository) deleteIntegration(ctx context.Context, tx pgx.Tx, id string
 	// The last server of its kind can go with the Everything else that
 	// only it served (made for it when it was added), as long as no rule
 	// routes that media type; the media type then has no routing.
-	var kind string
-	if err := tx.QueryRow(ctx, `SELECT coalesce(plugin_config->>'service_kind', '') FROM request_integrations WHERE id = $1`, id).Scan(&kind); err != nil {
-		return fmt.Errorf("read request integration kind: %w", err)
-	}
-	if kind != "" {
-		if err := lockServerRouting(ctx, tx, kind); err != nil {
-			return err
-		}
-	}
 	if _, err := tx.Exec(ctx, `
 		DELETE FROM request_routes f
 		WHERE f.is_fallback
@@ -1425,7 +1394,7 @@ func (r *Repository) deleteIntegration(ctx context.Context, tx pgx.Tx, id string
 		  AND NOT EXISTS (
 			SELECT 1 FROM request_integrations i
 			WHERE i.id <> $1
-			  AND i.plugin_config->>'service_kind' = CASE f.media_type WHEN 'movie' THEN 'radarr' ELSE 'sonarr' END)
+			  AND (cardinality(i.supported_media_types) = 0 OR f.media_type = ANY(i.supported_media_types)))
 	`, id); err != nil {
 		return fmt.Errorf("clear sole server's route: %w", err)
 	}

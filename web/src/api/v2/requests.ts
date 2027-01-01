@@ -103,7 +103,13 @@ export async function listMyMediaRequestsV2(
   let cursor: string | undefined;
   while (out.length < wanted) {
     const page = await v2("GET /api/v2/requests/mine", {
-      query: { status, outcome, limit: Math.min(50, wanted - out.length), cursor },
+      query: {
+        system: params.system,
+        status,
+        outcome,
+        limit: Math.min(50, wanted - out.length),
+        cursor,
+      },
     });
     out.push(...page.items.map(mediaRequestFromV2));
     if (!page.page?.has_more || !page.page.next_cursor) break;

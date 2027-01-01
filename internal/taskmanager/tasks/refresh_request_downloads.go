@@ -45,7 +45,7 @@ func NewRefreshRequestDownloadsTask(refresher RequestDownloadRefresher, limit in
 func (t *RefreshRequestDownloadsTask) Key() string  { return "refresh_request_downloads" }
 func (t *RefreshRequestDownloadsTask) Name() string { return "Refresh Request Downloads" }
 func (t *RefreshRequestDownloadsTask) Description() string {
-	return "Refreshes the download progress of media requests that Radarr, Sonarr, or another request plugin is downloading"
+	return "Refreshes download progress for media requests that a request plugin is downloading"
 }
 func (t *RefreshRequestDownloadsTask) Category() taskmanager.TaskCategory {
 	return taskmanager.TaskCategoryLibrary

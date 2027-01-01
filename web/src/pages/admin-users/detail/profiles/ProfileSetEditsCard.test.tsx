@@ -82,6 +82,13 @@ vi.mock("@/hooks/queries/profiles", () => ({
   useDeleteProfileAvatar: () => ({}),
 }));
 vi.mock("@/hooks/queries/titleAllowances", () => ({ useCanManageTitleAllowances: () => false }));
+vi.mock("@/components/profiles/useProfileRequestPermissions", () => ({
+  useProfileRequestPermissions: () => ({
+    section: null,
+    isSaving: false,
+    save: () => Promise.resolve(true),
+  }),
+}));
 vi.mock("@/hooks/useAuth", () => ({
   useOptionalAuth: () => ({ isImpersonating: false }),
 }));

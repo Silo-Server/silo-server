@@ -618,9 +618,7 @@ export const ADMIN_SETTINGS_NAV: AdminSettingsSearchItem[] = [
     keywords: [
       "requests",
       "media requests",
-      "sonarr",
-      "radarr",
-      "arr",
+      "request plugins",
       "request servers",
       "routing",
       "routes",
@@ -631,10 +629,6 @@ export const ADMIN_SETTINGS_NAV: AdminSettingsSearchItem[] = [
       "approval",
       "auto approve",
       "4k",
-      "root folder",
-      "quality profile",
-      "overseerr",
-      "jellyseerr",
       "watchlist",
     ],
     settings: [

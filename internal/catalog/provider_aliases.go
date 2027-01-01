@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/Silo-Server/silo-server/internal/bookid"
 	"github.com/Silo-Server/silo-server/internal/contentid"
 )
 
@@ -27,12 +29,12 @@ type ProviderAlias struct {
 // its providers rejected (stale_media_ids), so a library item that carries or
 // once carried a since-deleted duplicate ID still matches. Each source is its
 // own branch so every lookup uses its index. Only items of the alias's media
-// type with a row in an enabled folder count. Each row reports whether a TMDB
-// alias matched and the item's own provider IDs (columns and durable rows, as
-// "provider:id"), which ResolveProviderAliases checks an IMDb or TVDB match
-// against. Values a provider rejected are not the item's IDs, so they are left
-// out of that list.
-func resolveProviderAliasesSQL() string {
+// type with a row in an enabled folder count, or in a disabled one when
+// enabled is false. Each row reports whether a TMDB alias matched and the
+// item's own provider IDs (columns and durable rows, as "provider:id"), which
+// ResolveProviderAliases checks an IMDb or TVDB match against. Values a
+// provider rejected are not the item's IDs, so they are left out of that list.
+func resolveProviderAliasesSQL(enabled bool) string {
 	return `
 		WITH requested(key, media_type, provider, provider_id) AS (
 			SELECT * FROM unnest($1::bigint[], $2::text[], $3::text[], $4::text[])
@@ -82,7 +84,7 @@ func resolveProviderAliasesSQL() string {
 			FROM media_item_libraries mil
 			JOIN media_folders mf ON mf.id = mil.media_folder_id
 			WHERE mil.content_id = mi.content_id
-			  AND mf.enabled = true
+			  AND mf.enabled = ` + strconv.FormatBool(enabled) + `
 		)
 		GROUP BY m.key, mi.content_id
 		ORDER BY m.key, mi.content_id`
@@ -107,6 +109,17 @@ func (r *ItemRepository) ResolveProviderAliases(ctx context.Context, aliases []P
 // ResolveProviderAliasesOn is ResolveProviderAliases on q, so a caller can
 // resolve inside its own transaction.
 func ResolveProviderAliasesOn(ctx context.Context, q rowQuerier, aliases []ProviderAlias) (map[int64][]string, error) {
+	return resolveProviderAliases(ctx, q, aliases, true)
+}
+
+// ResolveDisabledProviderAliasesOn is ResolveProviderAliasesOn for items in
+// disabled folders. Nothing there is available to anyone; it tells a title
+// whose folder is turned off from one that is gone.
+func ResolveDisabledProviderAliasesOn(ctx context.Context, q rowQuerier, aliases []ProviderAlias) (map[int64][]string, error) {
+	return resolveProviderAliases(ctx, q, aliases, false)
+}
+
+func resolveProviderAliases(ctx context.Context, q rowQuerier, aliases []ProviderAlias, enabled bool) (map[int64][]string, error) {
 	keys := make([]int64, 0, len(aliases))
 	mediaTypes := make([]string, 0, len(aliases))
 	providers := make([]string, 0, len(aliases))
@@ -131,7 +144,7 @@ func ResolveProviderAliasesOn(ctx context.Context, q rowQuerier, aliases []Provi
 	if len(keys) == 0 {
 		return out, nil
 	}
-	rows, err := q.Query(ctx, resolveProviderAliasesSQL(), keys, mediaTypes, providers, providerIDs)
+	rows, err := q.Query(ctx, resolveProviderAliasesSQL(enabled), keys, mediaTypes, providers, providerIDs)
 	if err != nil {
 		return nil, fmt.Errorf("resolving provider aliases: %w", err)
 	}
@@ -160,6 +173,52 @@ func ResolveProviderAliasesOn(ctx context.Context, q rowQuerier, aliases []Provi
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterating provider alias matches: %w", err)
+	}
+	return out, nil
+}
+
+// ResolveProviderIDsOn returns, per alias key, the catalog items of any other
+// media type, such as audiobooks, that carry one of the key's provider IDs and
+// have a row in an enabled folder, or in a disabled one when enabled is false.
+// Each key's content IDs are sorted.
+//
+// Any shared ID is a match. The providers of these types name an edition, and
+// a library that has another edition of a book has the book.
+func ResolveProviderIDsOn(ctx context.Context, q rowQuerier, aliases []ProviderAlias, enabled bool) (map[int64][]string, error) {
+	out := make(map[int64][]string)
+	if len(aliases) == 0 {
+		return out, nil
+	}
+	keys := make([]int64, len(aliases))
+	mediaTypes, providers, ids := make([]string, len(aliases)), make([]string, len(aliases)), make([]string, len(aliases))
+	for i, alias := range aliases {
+		keys[i], mediaTypes[i] = alias.Key, alias.MediaType
+		providers[i] = strings.ToLower(strings.TrimSpace(alias.Provider))
+		ids[i] = bookid.CanonicalProviderID(providers[i], strings.TrimSpace(alias.ProviderID)) // as the catalog stores it
+	}
+	rows, err := q.Query(ctx, `
+		SELECT DISTINCT r.key, mi.content_id
+		FROM unnest($1::bigint[], $2::text[], $3::text[], $4::text[]) AS r(key, media_type, provider, provider_id)
+		JOIN media_item_provider_ids mip ON mip.provider = r.provider AND mip.provider_id = r.provider_id AND mip.item_type = r.media_type
+		JOIN media_items mi ON mi.content_id = mip.content_id AND mi.type = r.media_type
+		WHERE EXISTS (
+			SELECT 1 FROM media_item_libraries mil JOIN media_folders mf ON mf.id = mil.media_folder_id
+			WHERE mil.content_id = mi.content_id AND mf.enabled = $5)
+		ORDER BY r.key, mi.content_id`, keys, mediaTypes, providers, ids, enabled)
+	if err != nil {
+		return nil, fmt.Errorf("resolving provider ids: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var key int64
+		var contentID string
+		if err := rows.Scan(&key, &contentID); err != nil {
+			return nil, fmt.Errorf("scanning provider id match: %w", err)
+		}
+		out[key] = append(out[key], contentID)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating provider id matches: %w", err)
 	}
 	return out, nil
 }
