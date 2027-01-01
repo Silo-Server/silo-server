@@ -328,7 +328,7 @@ func (s *sim) stop(c *simScreen) {
 }
 
 func (s *sim) sync(c *simScreen) {
-	req := SyncRequest{Name: c.name, Platform: c.platform}
+	req := SyncRequest{Name: c.name, Platform: c.platform, Revision: c.snap.Revision}
 	if p := c.p; p != nil && p.shown {
 		req.SessionID, req.ContentID, req.Position, req.Paused = p.session, p.content, p.now(s.now), p.paused
 		req.ChannelID = p.channel
@@ -704,6 +704,11 @@ func (s *sim) checkSettled() {
 		}
 	}
 	excused := map[string]bool{}
+	for _, op := range s.room.Operations { // The server's own stop for a start it gave up on.
+		if op.Owner == "" && failed[op.State.ID] {
+			excused[op.Request.SessionID] = true
+		}
+	}
 	for _, stop := range s.stops {
 		for _, session := range stop.who {
 			excused[session] = excused[session] || failed[stop.op]

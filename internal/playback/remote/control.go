@@ -97,11 +97,18 @@ type device struct {
 	// Unconfirmed marks a player whose start was withdrawn before the screen
 	// said it plays. It is only here to be stopped.
 	Unconfirmed bool `json:",omitempty"`
-	// Heard is set once the screen was handed its command, and Seen is the
-	// session of its latest sync after that, also of one that had to wait for
-	// the reply. What it reported before it knew of a command answers nothing.
-	Heard bool    `json:",omitempty"`
-	Seen  *string `json:",omitempty"`
+	// Carried is the first revision that held the screen's command, and Seen is
+	// its latest sync since then, also one that had to wait for the reply.
+	Carried int64     `json:",omitempty"`
+	Seen    *sighting `json:",omitempty"`
+}
+
+// sighting is what a screen reported while it owed an answer. Heard says that
+// it had received the command by then. An answer can be lost on the way.
+type sighting struct {
+	SessionID string
+	ChannelID string `json:",omitempty"`
+	Heard     bool   `json:",omitempty"`
 }
 
 // membership remembers a group across the gap between two episodes.
@@ -193,7 +200,11 @@ func (r *room) snapshot(self string, now int64) Snapshot {
 		}
 		if cmd, ok := op.Commands[self]; ok {
 			result.Commands = append(result.Commands, cmd)
-			r.Devices[self].Heard = true
+		}
+		for id := range op.Commands {
+			if d := r.Devices[id]; d != nil && d.Carried == 0 {
+				d.Carried = r.Revision
+			}
 		}
 	}
 	return result
@@ -357,7 +368,17 @@ func (r *room) begin(op *operation, now int64) error {
 	targets := req.TargetIDs
 	// Shared controls act a moment later, where the source will be by then.
 	ahead := r.commanded(src, now+transportLeadMS)
-	if err := r.supersede(op, now); err != nil {
+	free, busy := targets, []string(nil)
+	if req.Action == actionMove || req.Action == actionAdd {
+		free, busy = r.split(op.Owner, targets)
+	}
+	if len(busy) > 0 && len(free) == 0 {
+		// Nobody is left to ask, so nothing that is under way has to give way.
+		r.invite(op, nil, now)
+		r.refuse(op, busy, now)
+		return nil
+	}
+	if err := r.supersede(op, free, now); err != nil {
 		return err
 	}
 	switch req.Action {
@@ -365,7 +386,6 @@ func (r *room) begin(op *operation, now int64) error {
 		if !op.validDestinations(r.joining(op.Members)) {
 			return ErrInvalid
 		}
-		free, busy := r.split(op.Owner, targets)
 		if !r.idle(free, now) || src.ChannelID != "" && !r.playChannels(free) {
 			return ErrConflict
 		}
@@ -423,8 +443,8 @@ func (op *operation) involves(id string) bool {
 // supersede settles the pending work a new request replaces. A newer seek
 // replaces the last one, and so does a newer Play or Pause. Screens still
 // joining do not lock the controls of those already playing.
-func (r *room) supersede(op *operation, now int64) error {
-	ids := append(slices.Clone(op.Members), op.Request.TargetIDs...)
+func (r *room) supersede(op *operation, targets []string, now int64) error {
+	ids := append(slices.Clone(op.Members), targets...)
 	for _, prev := range r.Operations {
 		if prev.State.Status != statusPending || !slices.ContainsFunc(ids, prev.involves) {
 			continue
@@ -435,7 +455,7 @@ func (r *room) supersede(op *operation, now int64) error {
 		case prev.changesScreens() && op.changesScreens():
 			// Several rooms can change at once, each by one request. remove
 			// settles the case of a screen that is still joining.
-			if op.Request.Action == actionAdd && slices.ContainsFunc(op.Request.TargetIDs, r.busy) {
+			if op.Request.Action == actionAdd && slices.ContainsFunc(targets, r.busy) {
 				return ErrConflict
 			}
 		case stopping && (transport(op.Request.Action) || op.Request.Action == actionStopAll):
@@ -698,7 +718,7 @@ func (r *room) dispatch(op *operation, stage string, ids []string, now int64) {
 
 func (r *room) issue(op *operation, stage, id string, now int64) {
 	d := r.Devices[id]
-	d.Heard, d.Seen = false, nil
+	d.Carried, d.Seen = 0, nil
 	cmd := RemoteCommand{OperationAction: op.Request.Action, ID: uuid.NewString(), OperationID: op.State.ID, Action: stage, RemotePlayback: op.Playback, ExpiresAtMS: now + commandMS, RequestedBy: op.By, RequestedByName: op.ByName}
 	if source, _ := op.source(); r.Devices[source] != nil {
 		cmd.SourceName = r.Devices[source].Name
@@ -720,6 +740,10 @@ func (r *room) issue(op *operation, stage, id string, now int64) {
 			cmd.Paused = false // A channel opens live. matchTransport pauses it after.
 		}
 	default:
+		if stage == commandStop {
+			// The source can have left the title this screen still plays.
+			cmd.RemotePlayback = d.at(now)
+		}
 		if op.Request.Action == actionNext {
 			// Name the episode this screen still plays, not the next one.
 			cmd.RemotePlayback = d.at(now)
@@ -885,6 +909,9 @@ func (r *room) apply(op *operation, cmd RemoteCommand, who string, resp Response
 		d.show(op.Channel)
 		if resp.Position != nil && d.ChannelID == "" {
 			d.Position, d.SampleMS = *resp.Position, sampled(resp.SampledAtMS, now)
+		}
+		if d.Was != nil && !d.Was.is(d.title()) {
+			d.Was = nil // Sent to another title, so its last group goes on without it.
 		}
 		if op.fansOut() && r.join(op, d, now) {
 			op.Joined++

@@ -279,10 +279,10 @@ func (op *operation) fits(ctx context.Context, tx pgx.Tx, user int, allowed allo
 }
 
 // checkCapacity ends the newest request if the account has no stream for the
-// screens it asks for.
+// screens it invites.
 func (r *room) checkCapacity(ctx context.Context, tx pgx.Tx, a Actor, allowed allowance, now int64) error {
 	op := r.Operations[len(r.Operations)-1]
-	fits, err := op.fits(ctx, tx, a.UserID, allowed, len(op.Request.TargetIDs))
+	fits, err := op.fits(ctx, tx, a.UserID, allowed, len(op.Commands))
 	if err == nil && !fits && op.State.Status == statusPending {
 		op.finish(reasonStreamLimit, now)
 	}

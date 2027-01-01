@@ -101,7 +101,7 @@ func (r *room) follow(d *device, was membership, now int64) {
 	op.Members = []string{d.ID}
 	for id, peer := range r.Devices {
 		cmd, busy := op.Commands[id]
-		if id == d.ID || !busy && !peer.belongs(was.GroupID, now) || peer.Until <= now || r.outstanding(id) == commandStop {
+		if id == d.ID || peer.ChannelID != "" || !busy && !peer.belongs(was.GroupID, now) || peer.Until <= now || r.outstanding(id) == commandStop {
 			continue
 		}
 		op.Members = append(op.Members, id)

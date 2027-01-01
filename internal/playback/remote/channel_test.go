@@ -26,17 +26,17 @@ func newChannelRooms(t *testing.T) *rooms {
 func (r *rooms) report(id, viewing, channel string) {
 	r.Helper()
 	r.expire(r.now)
-	req := SyncRequest{SessionID: viewing, ChannelID: channel}
+	req := SyncRequest{SessionID: viewing, ChannelID: channel, Revision: r.heard[id]}
 	if channel != "" {
 		req.Channel = &Channel{ID: channel, Name: "News " + channel, Number: "5"}
 	}
 	r.must(r.room.report(context.Background(), nil, Actor{}, r.Devices[id], req, r.now))
-	r.snapshot(id, r.now)
+	r.receive(id)
 }
 
 func (r *rooms) command(id, want string) RemoteCommand {
 	r.Helper()
-	cmds := r.snapshot(id, r.now).Commands
+	cmds := r.receive(id).Commands
 	if len(cmds) != 1 || cmds[0].Action != want {
 		r.Fatalf("%s expected %s, got %+v", id, want, cmds)
 	}
@@ -131,12 +131,34 @@ func TestMoveOfAChannelSurvivesLostReplies(t *testing.T) {
 		},
 		"the destination falls silent": func(r *rooms) {
 			starting(r)
-			r.after(startupMS, "den")
+			r.after(startupMS-5000, "den")
+			r.after(5000)      // Another device's sync brings the deadline.
 			r.after(commandMS) // What it said before the stop does not answer it.
 			r.ended(statusFailed, reasonTimeout)
 			if len(r.snapshot("bed", r.now).Commands) != 0 {
 				r.Fatal("both screens may play now")
 			}
+		},
+		"the destination never hears of the stop": func(r *rooms) {
+			starting(r)
+			r.after(startupMS-1, "den")
+			for range 3 { // Every answer with the stop is lost on the way.
+				heard := r.heard["den"]
+				r.now += 5000
+				r.report("den", "", "")
+				r.heard["den"] = heard
+			}
+			r.after(commandMS)
+			r.ended(statusFailed, reasonTimeout)
+			if len(r.snapshot("bed", r.now).Commands) != 0 {
+				r.Fatal("the source starts while the destination may still open")
+			}
+		},
+		"the destination reports the viewing on another channel": func(r *rooms) {
+			viewing := starting(r)
+			r.report("den", viewing, "ch-9")
+			r.after(startupMS)
+			r.command("bed", commandRestore)
 		},
 		"the destination is gone": func(r *rooms) {
 			starting(r)
@@ -242,6 +264,41 @@ func TestRoomJoinsAPausedChannel(t *testing.T) {
 	r.command("den", actionPause)
 }
 
+// A screen is told to stop what it plays, which the source may have left.
+func TestStopNamesWhatTheScreenPlays(t *testing.T) {
+	r := newChannelRooms(t)
+	r.must(r.ask(actionAdd, "bed", "den"))
+	start := r.command("den", commandStart)
+	r.detach(r.Devices["bed"], r.now)
+	r.Devices["bed"].RemotePlayback = RemotePlayback{SessionID: "film", FileID: "1", ContentID: "film", Position: 60}
+	r.must(r.ask(actionStopAll, "bed"))
+	if stop := r.command("den", commandStop); stop.SessionID != start.PlaybackAttemptID || stop.ChannelID != "ch-5" || stop.ContentID != "" || stop.FileID != "" {
+		t.Errorf("the den opens a channel and is told %+v", stop.RemotePlayback)
+	}
+	if stop := r.command("bed", commandStop); stop.ContentID != "film" || stop.ChannelID != "" {
+		t.Errorf("the bedroom plays a film and is told %+v", stop.RemotePlayback)
+	}
+}
+
+// The group it left a moment ago goes on to the next episode without it.
+func TestLaunchedChannelStaysWhenTheLastGroupMovesOn(t *testing.T) {
+	r := newRooms(t)
+	r.join("bed", "den")
+	r.Devices["den"].Channels = true
+	r.leave(r.Devices["den"], r.now)
+	r.must(r.operate("phone", OperationRequest{ID: uuid.NewString(), Action: actionLaunch, TargetIDs: []string{"den"}, ChannelID: "ch-5"}, r.now))
+	r.answer("den", commandOffer, resultReady)
+	r.answer("den", commandStart, resultStarted)
+	bed := r.Devices["bed"]
+	r.leave(bed, r.now)
+	was := *bed.Was
+	bed.RemotePlayback = RemotePlayback{SessionID: "bed-2", ContentID: "sequel"}
+	r.follow(bed, was, r.now)
+	if cmds := r.snapshot("den", r.now).Commands; len(cmds) != 0 || r.Devices["den"].GroupID != "" {
+		t.Fatalf("the den is taken off its channel: %+v", cmds)
+	}
+}
+
 // To an app from before channels a screen on one is idle, and busy when asked.
 func TestOlderAppSeesAScreenOnAChannelAsIdle(t *testing.T) {
 	r := newChannelRooms(t)
@@ -259,6 +316,14 @@ func TestOlderAppSeesAScreenOnAChannelAsIdle(t *testing.T) {
 		t.Errorf("one busy screen decides for the others: %+v", op.State)
 	}
 	r.answer("attic", commandStart, resultStarted)
+	// Being refused changes nothing for the screen that was busy.
+	r.Devices["phone"].Channels = true
+	r.must(r.ask(actionPause, "bed"))
+	r.Devices["phone"].Channels = false
+	r.must(r.operate("phone", launchOn("bed"), r.now))
+	r.command("bed", actionPause)
+	r.must(r.ask(actionMove, "phone", "bed"))
+	r.command("bed", actionPause)
 }
 
 func TestChannelRequestsThatCannotWork(t *testing.T) {
@@ -306,6 +371,11 @@ func TestChannelMovesOnAOneStreamAccountDB(t *testing.T) {
 	if _, err := api.Sync(ctx, office, unseen); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("a channel the profile cannot see: %v", err)
 	}
+	unlisted := watching
+	unlisted.Features = nil
+	if _, err := api.Sync(ctx, office, unlisted); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("a channel on an app that lists none: %v", err)
+	}
 	dst, err := api.Sync(ctx, bedroom, idle)
 	must(err)
 	src, err := api.Sync(ctx, office, watching)
@@ -350,5 +420,27 @@ func TestChannelMovesOnAOneStreamAccountDB(t *testing.T) {
 	must(pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM playback_remote_capacity WHERE user_id=$1)+(SELECT count(*) FROM playback_remote_history WHERE user_id=$1)`, user).Scan(&rows))
 	if rows != 0 {
 		t.Fatalf("a channel left %d reservations or history entries", rows)
+	}
+}
+
+// An older app is shown a screen on a channel as idle. It starts nothing
+// there, so the screen that is invited still fits the account.
+func TestBusyChannelScreenTakesNoStreamFromTheInvitedDB(t *testing.T) {
+	ctx := t.Context()
+	pool, user, _, title, start, must := transferFixture(t)
+	api := New(pool, playback.NewSessionManager(2, 0))
+	actor := func() Actor { return Actor{user, "viewer", uuid.NewString()} }
+	busy, err := api.Sync(ctx, actor(), SyncRequest{Name: "Office", Platform: platformTVOS, Features: []string{featureChannels}, SessionID: uuid.NewString(), ChannelID: "ch-5", Channel: &Channel{ID: "ch-5", Name: "News"}})
+	must(err)
+	free, err := api.Sync(ctx, actor(), SyncRequest{Name: "Bedroom", Platform: platformTVOS})
+	must(err)
+	phone := actor()
+	session := start(phone, uuid.NewString())
+	src, err := api.Sync(ctx, phone, SyncRequest{Name: "Phone", Platform: "ios", SessionID: session, ContentID: title})
+	must(err)
+	snap, err := api.Operate(ctx, phone, OperationRequest{ID: uuid.NewString(), Action: actionAdd, SourceID: src.SelfID, SessionID: session, TargetIDs: []string{busy.SelfID, free.SelfID}})
+	must(err)
+	if op := snap.Operations[0]; op.Status != statusPending || !slices.Equal(op.Skipped, []string{"Office"}) {
+		t.Fatalf("the add ended as %+v", op)
 	}
 }
