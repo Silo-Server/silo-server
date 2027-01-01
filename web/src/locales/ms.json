@@ -94384,7 +94384,7 @@
   "web.admin.tv.collections.filter.help": [
     {
       "type": 0,
-      "value": "Tetapan ini juga mengawal baris Sedang Disiarkan bagi koleksi ini di Laman Utama. Tetapan ini tidak mengubah akses saluran, yang anda urus dalam Pengguna dan Kumpulan akses."
+      "value": "Tetapan ini juga mengawal baris Sedang disiarkan bagi koleksi ini di Laman Utama. Tetapan ini tidak mengubah akses saluran, yang anda urus dalam Pengguna dan Kumpulan akses."
     }
   ],
   "web.admin.tv.collections.filter.limited": [

@@ -103250,7 +103250,7 @@
   "web.admin.tv.collections.filter.help": [
     {
       "type": 0,
-      "value": "Denne indstilling styrer også samlingens række ”Vises nu” på Hjem. Den ændrer ikke kanaladgangen, som du administrerer under Brugere og Adgangsgrupper."
+      "value": "Denne indstilling styrer også samlingens række Sendes nu på Hjem. Den ændrer ikke kanaladgangen, som du administrerer under Brugere og Adgangsgrupper."
     }
   ],
   "web.admin.tv.collections.filter.limited": [

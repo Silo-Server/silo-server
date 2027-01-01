@@ -122092,7 +122092,7 @@
   "web.admin.tv.collections.filter.help": [
     {
       "type": 0,
-      "value": "Toto nastavenie ovláda aj rad kolekcie Práve vysielané na obrazovke Domov. Nemení prístup ku kanálom, ktorý spravujete v častiach Používatelia a Prístupové skupiny."
+      "value": "Toto nastavenie ovláda aj rad kolekcie Práve beží na obrazovke Domov. Nemení prístup ku kanálom, ktorý spravujete v častiach Používatelia a Prístupové skupiny."
     }
   ],
   "web.admin.tv.collections.filter.limited": [

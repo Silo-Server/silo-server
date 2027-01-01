@@ -103082,7 +103082,7 @@
   "web.admin.tv.collections.filter.help": [
     {
       "type": 0,
-      "value": "Diese Einstellung steuert auch die Reihe „Jetzt läuft“ der Sammlung auf der Startseite. Sie ändert nicht den Zugriff auf Sender; diesen verwaltest du unter Benutzer und Zugriffsgruppen."
+      "value": "Diese Einstellung steuert auch die Reihe „Läuft jetzt“ der Sammlung auf der Startseite. Sie ändert nicht den Zugriff auf Sender; diesen verwaltest du unter Benutzer und Zugriffsgruppen."
     }
   ],
   "web.admin.tv.collections.filter.limited": [

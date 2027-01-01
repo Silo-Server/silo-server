@@ -112617,7 +112617,7 @@
   "web.admin.tv.collections.filter.help": [
     {
       "type": 0,
-      "value": "Această setare controlează și rândul On Now al colecției de pe ecranul Acasă. Nu modifică accesul la canale, pe care îl gestionați în Utilizatori și Grupuri de acces."
+      "value": "Această setare controlează și rândul Acum la TV al colecției de pe ecranul Acasă. Nu modifică accesul la canale, pe care îl gestionați în Utilizatori și Grupuri de acces."
     }
   ],
   "web.admin.tv.collections.filter.limited": [
