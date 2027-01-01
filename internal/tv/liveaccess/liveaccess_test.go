@@ -174,7 +174,7 @@ func TestWaiting(t *testing.T) {
 		after.edit("kids", func(c *Collection) { c.Allowed = append(slices.Clone(c.Allowed), "midnight") })
 	})
 	for _, change := range Diff(before, s) {
-		want(t, "allowing it, "+change.Profile.ProfileID, fmt.Sprint(change.Added, change.Opened), "[midnight] []")
+		want(t, "allowing it, "+change.Profile.ProfileID, fmt.Sprint(change.Added.IDs, change.Opened.IDs), "[midnight] []")
 	}
 
 	// Following another group allows its channels, not the one that waits.
@@ -242,14 +242,14 @@ func TestDiff(t *testing.T) {
 		after.Groups[groupFriends] = chosen(Target{Kind: TargetVirtual}, Target{Kind: TargetSourceGroup, SourceID: "list", Group: "Sports"})
 	})
 	want(t, "who changes", fmt.Sprint(len(got)), "1")
-	want(t, "added", fmt.Sprint(got["jo"].Added, got["jo"].Removed), "[fight] []")
+	want(t, "added", fmt.Sprint(got["jo"].Added.IDs, got["jo"].Removed.IDs), "[fight] []")
 	if stays := got["jo"].Stays; len(stays) != 2 || stays[0].ChannelID != "one" || stays[0].Via[0].Kind != TargetSourceGroup {
 		t.Errorf("stays: %+v", stays)
 	}
 
 	// A channel that is off is seen later.
 	got = change(func(after *State) { after.Accounts[userJo] = Account{Own: &Setting{Mode: ModeAll}} })
-	want(t, "all channels", fmt.Sprint(got["jo"].Added, got["jo"].LaterAdded, got["jo"].Stays), "[news fight toons teen] [weather] []")
+	want(t, "all channels", fmt.Sprint(got["jo"].Added.IDs, got["jo"].LaterAdded.IDs, got["jo"].Stays), "[news fight toons teen] [weather] []")
 
 	// The same channel by a target that is not strict opens programs, though
 	// the list of channels stays the same.
@@ -259,7 +259,7 @@ func TestDiff(t *testing.T) {
 		after.Profiles[robin] = p
 		after.edit("game", func(c *Collection) { c.Allowed = []string{"one"} })
 	})
-	want(t, "opened", fmt.Sprint(got["robin"].Added, got["robin"].Opened, got["robin"].ChangesAccess()), "[] [one] true")
+	want(t, "opened", fmt.Sprint(got["robin"].Added.IDs, got["robin"].Opened.IDs, got["robin"].ChangesAccess()), "[] [one] true")
 
 	// So does a rating on the channel, which its unrated programs take, and a
 	// looser limit opens rated ones.
@@ -267,7 +267,7 @@ func TestDiff(t *testing.T) {
 		after.Channels[slices.IndexFunc(after.Channels, func(c Channel) bool { return c.ID == "one" })].Rating = "TV-PG"
 	}
 	got = change(rate)
-	want(t, "opened by a rating", fmt.Sprint(got["robin"].Opened, got["robin"].ChangesAccess(), len(got["jo"].Opened)), "[one] true 0")
+	want(t, "opened by a rating", fmt.Sprint(got["robin"].Opened.IDs, got["robin"].ChangesAccess(), len(got["jo"].Opened.IDs)), "[one] true 0")
 	got = change(func(after *State) {
 		p := after.Profiles[robin]
 		p.Limits.MaxContentRating = "R"
@@ -289,8 +289,19 @@ func TestDiff(t *testing.T) {
 		s.Profiles[robin] = Profile{Limited: true, Limits: access.MaturityLimits{MaxContentRating: "PG-13"},
 			Targets: []ProfileTarget{{Target: channel("one"), Strict: s == before}}}
 	}
-	if changes := Diff(before, after); len(changes) != 1 || !changes[0].ChangesAccess() || len(changes[0].Opened) != 0 {
+	if changes := Diff(before, after); len(changes) != 1 || !changes[0].ChangesAccess() || changes[0].Opened.Count != 0 {
 		t.Errorf("a strict target that is opened: %+v", changes)
+	}
+
+	// The reverse is reported too, and switching a channel off is no change of
+	// anybody's access.
+	if changes := Diff(after, before); len(changes) != 1 || changes[0].Ungranted.Count != 1 {
+		t.Errorf("a grant that becomes strict: %+v", changes)
+	}
+	after = server()
+	after.Channels[slices.IndexFunc(after.Channels, func(c Channel) bool { return c.ID == "one" })].Off = true
+	if changes := Diff(server(), after); len(changes) != 0 {
+		t.Errorf("a channel switched off: %+v", changes)
 	}
 
 	// A channel the profile could not watch before is added, and only that.
@@ -300,14 +311,14 @@ func TestDiff(t *testing.T) {
 		after.Profiles[robin] = p
 		after.Channels[slices.IndexFunc(after.Channels, func(c Channel) bool { return c.ID == "fight" })].Rating = "TV-PG"
 	})
-	want(t, "added", fmt.Sprint(got["robin"].Added, got["robin"].Stays), "[fight] []")
+	want(t, "added", fmt.Sprint(got["robin"].Added.IDs, got["robin"].Stays), "[fight] []")
 
 	// A deleted source takes its channels from everyone who had them.
 	got = change(func(after *State) {
 		after.Channels = slices.DeleteFunc(after.Channels, func(c Channel) bool { return c.SourceID == "list" })
 	})
-	want(t, "a deleted source", fmt.Sprint(got["jo"].Removed, got["robin"].Removed), "[one two] [one]")
-	want(t, "a deleted profile", fmt.Sprint(change(func(after *State) { delete(after.Profiles, leo) })["leo"].Removed), "[cartoons slow]")
+	want(t, "a deleted source", fmt.Sprint(got["jo"].Removed.IDs, got["robin"].Removed.IDs), "[one two] [one]")
+	want(t, "a deleted profile", fmt.Sprint(change(func(after *State) { delete(after.Profiles, leo) })["leo"].Removed.IDs), "[cartoons slow]")
 }
 
 // TestPeopleAndChannels has who has a channel and what a profile has, through
@@ -334,8 +345,8 @@ func TestPeopleAndChannels(t *testing.T) {
 	want(t, "a channel that is off", describe(channel("weather")),
 		"leo 0/0off via 0 all true automatic false waiting 0 group 1; robin 0/0off via 0 all true automatic false waiting 0 group 1; jo 0/0off via 0 all false automatic false waiting 0 group 2")
 
-	first, more := s.ProfileChannels(leo, "", 7)
-	second, last := s.ProfileChannels(leo, first.Channels[6].ID, 7)
+	first, more := s.ProfileChannels(leo, 0, 7)
+	second, last := s.ProfileChannels(leo, 7, 7)
 	var got []string
 	for _, c := range append(first.Channels, second.Channels...) {
 		got = append(got, c.ID+":"+string(c.Reason))

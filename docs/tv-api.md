@@ -2453,9 +2453,12 @@ channels and 200 profiles. The counts and the token cover everything.
 This applies to the setting writes and `allowAdminTVCollectionChannels`; to a
 collection's contents, unlinking and deletion; to a channel's rating, collections
 and deletion; to deleting a source or an access group; to moving an account or
-changing its role; and to an administrator's change to a profile's limits. It does
+changing its role, or handing it to its sign-in provider's group rules; and to an
+administrator's change to a profile's limits, clearing an override of one
+included. It does
 not apply to creating channels, switching anything on or off, deleting channels by
-filter, or a household's own changes.
+filter, saving a sign-in provider's group rules or giving them accounts, or a
+household's own changes.
 
 **Lists.** `listAdminTVLiveAccessPeople` takes one of `source_id` (`scheduled` for the
 virtual channels), `collection_id` and `channel_id`, and lists every profile with

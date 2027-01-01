@@ -141,6 +141,7 @@ func registerAdminProfileSetEdits(reg *Registry) {
 	})
 
 	override := adminAccountOperation(http.MethodPatch, "/{id}/profiles/{profile_id}/overrides/{field}", "clearAdminUserProfileOverride", true)
+	override.ReviewsLiveAccess = true
 	override.GuardedReceipt = true
 	override.Summary = "Clear the owner's override of one field of a profile from the account's app."
 	override.Description = "Takes {\"state\": \"cleared\"}, the only state an override can be put in: this operation ends an override and does nothing else, and a different change to the override would be a new state added on purpose. " +

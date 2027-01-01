@@ -440,6 +440,9 @@ func (reg *Registry) documentOperation(op Operation, outType reflect.Type, descr
 		documentCapabilityScope(reg, op, outType)
 		documentDeclaredResponseDescriptions(reg.api.OpenAPI(), op, descriptions)
 		documentConcurrencyResponses(reg.api.OpenAPI(), op)
+		if op.ReviewsLiveAccess {
+			documentLiveAccessReview(reg.api.OpenAPI(), op)
+		}
 	}
 }
 

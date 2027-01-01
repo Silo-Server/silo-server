@@ -76,12 +76,13 @@ func TestAdminTVMutationsAreRefusedOnADemoServer(t *testing.T) {
 	// The live routes that reach out (a test, a discovery, a refresh) are
 	// refused too: a demo server's visitors must not make it connect
 	// anywhere.
-	want := []string{"bulkCreateAdminTVChannels", "bulkUpdateAdminTVChannels", "createAdminTVChannel", "createAdminTVCollection",
+	want := []string{"allowAdminTVCollectionChannels", "bulkCreateAdminTVChannels", "bulkUpdateAdminTVChannels", "createAdminTVChannel", "createAdminTVCollection",
 		"createAdminTVGuideSource", "createAdminTVSource", "deleteAdminTVChannel",
 		"deleteAdminTVChannelLogo", "deleteAdminTVChannelOnScreenLogo", "deleteAdminTVChannels", "deleteAdminTVCollection", "deleteAdminTVGuideSource", "deleteAdminTVSource", "discoverAdminTVTuners",
 		"duplicateAdminTVChannel", "lookupAdminTVGuideSourceAddress", "lookupAdminTVSourceAddress", "numberAdminTVChannels", "putAdminTVChannelDelay", "putAdminTVChannelGuide", "putAdminTVChannelLogo", "putAdminTVChannelOnScreenLogo", "putAdminTVScheduleRule",
 		"refreshAdminTVGuideSource", "refreshAdminTVSource",
 		"replaceAdminTVChannelCollections", "replaceAdminTVCollectionChannels", "replaceAdminTVCollectionContents", "replaceAdminTVCollectionProfiles", "replaceAdminTVGroupAccess", "replaceAdminTVHomeRows",
+		"replaceAdminTVLiveAccessGroup", "replaceAdminTVLiveAccessProfile", "replaceAdminTVLiveAccessUser",
 		"replaceAdminTVProfileAccess", "replaceAdminTVUserAccess",
 		"stopAdminTVStream", "switchAdminTVChannels", "switchAdminTVSourceChannels", "testAdminTVSource", "testAdminTVSourceDraft", "unfollowAdminTVCollection",
 		"updateAdminTVChannel", "updateAdminTVCollection", "updateAdminTVGuideSource", "updateAdminTVSettings", "updateAdminTVSource"}

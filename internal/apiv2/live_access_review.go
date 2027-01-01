@@ -2,7 +2,9 @@ package apiv2
 
 import (
 	"context"
+	"maps"
 	"net/http"
+	"reflect"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -26,7 +28,7 @@ const liveAccessPreview = "preview"
 // Bounds of a review in an answer. Its token stands for all of it.
 const (
 	liveAccessReviewProfiles = 200
-	liveAccessReviewChannels = 50
+	liveAccessReviewChannels = liveaccess.ListedChannels
 )
 
 // LiveAccessReviewer puts the review of a write on its context
@@ -66,6 +68,27 @@ func withLiveAccessReview[I, O any](reg *Registry, handler func(context.Context,
 		}
 		return out, err
 	}
+}
+
+// documentLiveAccessReview gives an operation's 409 a schema of its own: the
+// shared Problem with the review. Only operations an administrator alone may
+// call carry it, so the shared Problem doesn't say that it exists.
+func documentLiveAccessReview(oapi *huma.OpenAPI, op Operation) {
+	registered := registeredOperation(oapi, op)
+	if registered == nil || registered.Responses["409"] == nil {
+		return
+	}
+	const name = "LiveAccessReviewProblem"
+	schemas := oapi.Components.Schemas
+	if schemas.Map()[name] == nil {
+		problem := *schemas.Map()["Problem"]
+		problem.Properties = maps.Clone(problem.Properties)
+		review := *schemas.Schema(reflect.TypeFor[LiveAccessReview](), true, "LiveAccessReview")
+		problem.Properties["live_access_review"] = &review
+		problem.Description = "A problem that on live_access_review_required carries what the write does to who has which TV channels"
+		schemas.Map()[name] = &problem
+	}
+	registered.Responses["409"].Content = map[string]*huma.MediaType{problemContentType: {Schema: &huma.Schema{Ref: "#/components/schemas/" + name}}}
 }
 
 // LiveAccessReview is what a write does to who has which TV channels.
@@ -122,6 +145,7 @@ type LiveAccessProfileChange struct {
 	Opened       LiveAccessChannelList `json:"unrated_opened" doc:"Live channels it keeps, on which programs without a rating now play"`
 	Closed       LiveAccessChannelList `json:"unrated_closed" doc:"Live channels it keeps, on which programs without a rating no longer play"`
 	Granted      LiveAccessChannelList `json:"unrated_granted" doc:"Live channels it keeps, on which programs without a rating now play whatever rating the channel gets"`
+	Ungranted    LiveAccessChannelList `json:"unrated_ungranted" doc:"Live channels it keeps, on which programs without a rating now play only while the channel's own rating lets them"`
 	Waiting      LiveAccessChannelList `json:"waiting" doc:"Channels that now wait until an administrator allows them"`
 	Stays        []LiveAccessStay      `json:"stays" doc:"Channels it keeps although something that gave them goes, at most 50. Empty, never null"`
 	StayCount    int                   `json:"stay_count" doc:"How many there are in all"`
@@ -157,13 +181,18 @@ func liveAccessReviewOf(review *tv.AccessReview) *LiveAccessReview {
 		}
 		return l
 	}
+	cut := func(l liveaccess.ChannelList) LiveAccessChannelList {
+		out := list(l.IDs)
+		out.Count = l.Count
+		return out
+	}
 	for _, c := range review.Changes[:min(len(review.Changes), liveAccessReviewProfiles)] {
 		p := LiveAccessProfileChange{UserID: IDFromInt(int64(c.Profile.UserID)), UserName: review.Names.Accounts[c.Profile.UserID],
 			ProfileID: ID(c.Profile.ProfileID), ProfileName: review.Names.Profiles[c.Profile], Before: c.Before, After: c.After,
-			Added: list(c.Added), Removed: list(c.Removed), AddedLater: list(c.LaterAdded), RemovedLater: list(c.LaterRemoved),
-			Opened: list(c.Opened), Closed: list(c.Closed), Granted: list(c.Granted), Waiting: list(c.Waiting),
-			Stays: []LiveAccessStay{}, StayCount: len(c.Stays)}
-		for _, s := range c.Stays[:min(len(c.Stays), liveAccessReviewChannels)] {
+			Added: cut(c.Added), Removed: cut(c.Removed), AddedLater: cut(c.LaterAdded), RemovedLater: cut(c.LaterRemoved),
+			Opened: cut(c.Opened), Closed: cut(c.Closed), Granted: cut(c.Granted), Ungranted: cut(c.Ungranted), Waiting: cut(c.Waiting),
+			Stays: []LiveAccessStay{}, StayCount: c.Staying.Count}
+		for _, s := range c.Stays {
 			p.Stays = append(p.Stays, LiveAccessStay{ChannelID: name(s.ChannelID), Automatic: s.Automatic, Via: liveAccessTargetsOf(s.Via, review.Names)})
 		}
 		if c.Limits != nil {
@@ -190,7 +219,9 @@ func liveAccessLimitsOf(l liveaccess.ProgramLimits) *LiveAccessLimits {
 // includes it as a playlist's new channel does (a limited profile has a
 // virtual one only within its rating); switching anything on or off, which
 // changes nobody's access; and deleting channels by filter, which only takes
-// away and isn't one write a token could stand for.
+// away and isn't one write a token could stand for. Nor are a sign-in
+// provider's group rules, saved or given accounts: they go on placing accounts
+// at every sign-in, which nobody reviews. Handing one account to them is.
 var liveAccessReviewed = map[string]bool{
 	"deleteAdminTVChannel":             true,
 	"deleteAdminTVCollection":          true,

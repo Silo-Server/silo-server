@@ -21,9 +21,9 @@ type AdminTVLiveAccessService interface {
 	AdminTVLiveAccessActive() bool
 	// AdminTVLiveAccess is who has which channels, in one snapshot.
 	AdminTVLiveAccess(ctx context.Context) (*tv.AccessState, error)
-	AdminTVLiveAccessSetting(ctx context.Context, subject tv.AccessSubject) (tv.AccessSetting, error)
+	AdminTVLiveAccessSetting(ctx context.Context, subject tv.AccessSubject) (tv.AccessSetting, *tv.AccessState, error)
 	ReplaceAdminTVLiveAccessSetting(ctx context.Context, subject tv.AccessSubject, in tv.AccessSettingWrite, byUserID int,
-		guard func(tv.AccessSetting) error) (tv.AccessSetting, error)
+		guard func(tv.AccessSetting) error) (tv.AccessSetting, *tv.AccessState, error)
 	// AllowAdminTVCollectionChannels answers for channels that wait in a
 	// collection.
 	AllowAdminTVCollectionChannels(ctx context.Context, collectionID string, channelIDs []string) error
@@ -125,7 +125,7 @@ type AdminTVLiveAccessPerson struct {
 	All         bool               `json:"all" doc:"Its account has every channel"`
 	Automatic   bool               `json:"automatic" doc:"It has virtual channels among them through its rating limit"`
 	Waiting     int                `json:"waiting" doc:"How many wait until an administrator allows them"`
-	Reason      string             `json:"reason,omitempty" enum:"off,account,group,rating,waiting,not_added" doc:"Why it has none: they are off, its account or access group has none of them, they are above its rating limit, they wait, or none was added to it"`
+	Reason      string             `json:"reason,omitempty" enum:"empty,off,account,group,rating,waiting,not_added" doc:"Why it has none: there are no channels, they are off, its account or access group has none of them, they are above its rating limit, they wait, or none was added to it"`
 }
 
 type AdminTVLiveAccessPeople struct {
@@ -276,11 +276,11 @@ func readLiveAccessSetting(ctx context.Context, reg *Registry, subject tv.Access
 	if p != nil {
 		return nil, p
 	}
-	setting, err := svc.AdminTVLiveAccessSetting(ctx, subject)
+	setting, state, err := svc.AdminTVLiveAccessSetting(ctx, subject)
 	if err != nil {
 		return nil, liveAccessProblem(err, noun)
 	}
-	return liveAccessSettingOutput(ctx, svc, setting, noun)
+	return liveAccessSettingOutput(ctx, setting, state), nil
 }
 
 func replaceLiveAccessSetting(ctx context.Context, reg *Registry, subject tv.AccessSubject, p *Problem, raw []byte, body AdminTVLiveAccessSettingBody,
@@ -311,7 +311,7 @@ func replaceLiveAccessSetting(ctx context.Context, reg *Registry, subject tv.Acc
 			in.Targets[i].Group = *t.Group
 		}
 	}
-	setting, err := svc.ReplaceAdminTVLiveAccessSetting(ctx, subject, in, claimsFrom(ctx).UserID, func(current tv.AccessSetting) error {
+	setting, state, err := svc.ReplaceAdminTVLiveAccessSetting(ctx, subject, in, claimsFrom(ctx).UserID, func(current tv.AccessSetting) error {
 		tag := liveAccessSettingTag(ctx, current)
 		if p := EvaluateGuardedPreconditions(h.IfMatch, h.IfNoneMatch, tag); p != nil {
 			if p.Status == http.StatusPreconditionFailed {
@@ -324,18 +324,14 @@ func replaceLiveAccessSetting(ctx context.Context, reg *Registry, subject tv.Acc
 	if err != nil {
 		return nil, liveAccessProblem(err, noun)
 	}
-	return liveAccessSettingOutput(ctx, svc, setting, noun)
+	return liveAccessSettingOutput(ctx, setting, state), nil
 }
 
 func liveAccessSettingTag(ctx context.Context, s tv.AccessSetting) EntityTag {
 	return RenderETag(adminTVScope(ctx, "admin-tv-live-access"), s.Version(), 1)
 }
 
-func liveAccessSettingOutput(ctx context.Context, svc AdminTVLiveAccessService, setting tv.AccessSetting, noun string) (*AdminTVLiveAccessSettingOutput, error) {
-	state, err := svc.AdminTVLiveAccess(ctx)
-	if err != nil {
-		return nil, liveAccessProblem(err, noun)
-	}
+func liveAccessSettingOutput(ctx context.Context, setting tv.AccessSetting, state *tv.AccessState) *AdminTVLiveAccessSettingOutput {
 	subject := setting.Subject
 	info := tv.AccessSubjectInfo{AccessSubject: subject}
 	x := liveaccess.NewIndex(state.Channels, state.Collections)
@@ -363,7 +359,7 @@ func liveAccessSettingOutput(ctx context.Context, svc AdminTVLiveAccessService, 
 		out.Targets[i] = AdminTVLiveAccessSettingTarget{LiveAccessTarget: liveAccessTargetOf(t.Target, state.Names), UnratedBlocked: t.Strict,
 			Channels: on(x.Reach(liveaccess.Setting{Mode: liveaccess.ModeChosen, Targets: []liveaccess.Target{t.Target}}))}
 	}
-	return &AdminTVLiveAccessSettingOutput{ETag: liveAccessSettingTag(ctx, setting).String(), Body: out}, nil
+	return &AdminTVLiveAccessSettingOutput{ETag: liveAccessSettingTag(ctx, setting).String(), Body: out}
 }
 
 func liveAccessTargetOf(t liveaccess.Target, names tv.AccessNames) LiveAccessTarget {
@@ -454,7 +450,7 @@ func registerAdminTVLiveAccessLists(reg *Registry) {
 		key := liveaccess.ProfileKey{UserID: userID, ProfileID: in.ProfileID}
 		scope := CursorScope{OperationID: "listAdminTVLiveAccessProfileChannels", Security: adminTVScope(ctx, "live-access-channels"),
 			Filter: fmt.Sprintf("v1;%d;%s", userID, in.ProfileID), Sort: "lineup", Tiebreaker: "id"}
-		var after string
+		var after liveAccessChannelCursor
 		if in.Cursor != "" {
 			if p := cursors.Decode(scope, in.Cursor, &after); p != nil {
 				return nil, p
@@ -467,7 +463,11 @@ func registerAdminTVLiveAccessLists(reg *Registry) {
 		if _, ok := state.Profiles[key]; !ok {
 			return nil, NewProblem(TypeNotFound, adminTVProfileNoun+" not found.")
 		}
-		rows, more := state.ProfileChannels(key, after, in.Limit)
+		from := 0
+		if in.Cursor != "" {
+			from = state.PlaceAfter(tv.Channel{ID: after.ID, Number: after.Number, Name: after.Name})
+		}
+		rows, more := state.ProfileChannels(key, from, in.Limit)
 		out := AdminTVLiveAccessChannels{Channels: rows.Total, Items: make([]AdminTVLiveAccessProfileChannel, len(rows.Channels)), Page: &PageInfo{}}
 		for i, r := range rows.Channels {
 			c := state.Names.Channels[r.ID]
@@ -475,7 +475,8 @@ func registerAdminTVLiveAccessLists(reg *Registry) {
 				Access: r.Reason == "", Automatic: r.Automatic, Via: liveAccessTargetsOf(r.Via, state.Names), Reason: string(r.Reason)}
 		}
 		if more {
-			next, err := cursors.Encode(scope, rows.Channels[len(rows.Channels)-1].ID)
+			last := state.Names.Channels[rows.Channels[len(rows.Channels)-1].ID]
+			next, err := cursors.Encode(scope, liveAccessChannelCursor{ID: last.ID, Number: last.Number, Name: last.Name})
 			if err != nil {
 				return nil, serviceProblem(err)
 			}
@@ -484,6 +485,10 @@ func registerAdminTVLiveAccessLists(reg *Registry) {
 		return &AdminTVLiveAccessChannelsOutput{Body: out}, nil
 	})
 }
+
+// liveAccessChannelCursor is the last channel of a page by what orders the
+// lineup, so the next page is found also when that channel is gone.
+type liveAccessChannelCursor struct{ ID, Number, Name string }
 
 // liveAccessAsked is the target a people list is of, if it exists.
 func liveAccessAsked(state *tv.AccessState, in *AdminTVLiveAccessPeopleInput) (liveaccess.Target, bool) {

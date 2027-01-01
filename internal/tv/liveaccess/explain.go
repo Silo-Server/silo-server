@@ -20,6 +20,8 @@ const (
 	ReasonWaiting Reason = "waiting"
 	// ReasonNotAdded: it was not added to the limited profile.
 	ReasonNotAdded Reason = "not_added"
+	// ReasonEmpty: what was asked about holds no channel.
+	ReasonEmpty Reason = "empty"
 )
 
 // Person is a profile's access to some channels.
@@ -72,6 +74,9 @@ func (s *State) People(target Target, after *ProfileKey, limit int) (People, boo
 		if person.Channels == 0 {
 			// The reason of the channel that is closest to being had.
 			person.Reason = ReasonOff
+			if asked.Len() == 0 {
+				person.Reason = ReasonEmpty
+			}
 			rank := -1
 			on.each(func(place int) {
 				if r := side.reason(key, a, place); reasonRank(r) > rank {
@@ -100,27 +105,21 @@ type ProfileChannels struct {
 	Channels []ProfileChannel
 }
 
-// ProfileChannels lists the channels after the one with the id after, at most
+// ProfileChannels lists the channels from a place in Channels on, at most
 // limit, and reports whether more follow.
-func (s *State) ProfileChannels(key ProfileKey, after string, limit int) (ProfileChannels, bool) {
+func (s *State) ProfileChannels(key ProfileKey, from, limit int) (ProfileChannels, bool) {
 	side := newSide(s)
 	x := side.x
 	a := side.access(key)
 	gives := side.gives(key)
 	out := ProfileChannels{Total: a.Channels.Without(x.off).Len()}
-	from := 0
-	if place, ok := x.places[after]; ok && after != "" {
-		from = place + 1
-	}
 	for place := from; place < len(x.channels); place++ {
 		if len(out.Channels) == limit {
 			return out, true
 		}
-		one := x.none()
-		one.add(place)
 		c := ProfileChannel{ID: x.channels[place].ID, Automatic: a.Automatic.Has(place), Reason: side.reason(key, a, place)}
 		if a.Channels.Has(place) {
-			c.Via = via(gives, one)
+			c.Via = viaOf(gives, func(gave Set) bool { return gave.Has(place) })
 		}
 		out.Channels = append(out.Channels, c)
 	}
@@ -154,9 +153,13 @@ func reasonRank(r Reason) int {
 
 // via are the targets of gives that give any of has, in order.
 func via(gives map[Target]Set, has Set) []Target {
+	return viaOf(gives, has.meets)
+}
+
+func viaOf(gives map[Target]Set, match func(gave Set) bool) []Target {
 	out := []Target{}
 	for t, gave := range gives {
-		if gave.And(has).Len() > 0 {
+		if match(gave) {
 			out = append(out, t)
 		}
 	}

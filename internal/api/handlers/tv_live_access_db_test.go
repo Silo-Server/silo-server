@@ -68,6 +68,43 @@ func TestWritesElsewhereAreReviewedForLiveAccessDB(t *testing.T) {
 			})
 		}
 	}
+	// The account is pinned, and its sign-in provider's rules would put it in
+	// the group with the collection.
+	var provider int
+	if err := f.pool.QueryRow(ctx, `INSERT INTO plugin_installations (plugin_id, version, install_path, enabled) VALUES ($1, '1', '', true) RETURNING id`, f.prefix+"sso").Scan(&provider); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(`INSERT INTO plugin_auth_group_mappings (plugin_installation_id, state, fallback_access_group_id, source) VALUES ($1, 'on', $2, 'test')`, provider, closed)
+	f.exec(`INSERT INTO plugin_auth_group_rules (plugin_installation_id, position, provider_group_id, access_group_id) VALUES ($1, 0, 'tv', $2)`, provider, picks)
+	f.exec(`INSERT INTO plugin_auth_identities (plugin_installation_id, external_subject, user_id, group_membership, group_membership_source, group_membership_seen_at)
+		VALUES ($1, 'x', $2, '[{"id":"tv"}]', 'test', now())`, provider, account)
+	f.exec(`UPDATE users SET access_group_pinned = true WHERE id = $1`, account)
+	unpin := func(ctx context.Context) error {
+		_, err := auth.NewAccountResolver(f.pool, nil, nil).SetAccessGroupPinned(ctx, account, false)
+		return err
+	}
+	if refused, ok := errors.AsType[*tv.AccessReviewError](unpin(f.h.ReviewLiveAccess(ctx, "", false))); !ok || len(refused.Review.Changes) == 0 {
+		t.Fatalf("handed to the provider's rules without a review: %+v", refused)
+	}
+	var pinned bool
+	if err := f.pool.QueryRow(ctx, `SELECT access_group_pinned FROM users WHERE id = $1`, account).Scan(&pinned); err != nil || !pinned {
+		t.Fatalf("a refused handover unpinned the account (%v)", err)
+	}
+	f.exec(`DELETE FROM plugin_installations WHERE id = $1`, provider)
+	// What a profile set of the person's app holds, put back by an
+	// administrator: the profile's update is within the set's write.
+	sets, ok := store.(userstore.ProfileSetStore)
+	if !ok {
+		t.Fatal("the profile store has no profile set transaction")
+	}
+	restore := func(rating string) func(context.Context) error {
+		return func(ctx context.Context) error {
+			return sets.WithProfileSetTransaction(ctx, nil, func(w userstore.ProfileSetWriter) error {
+				return w.UpdateProfile(ctx, child.ProfileID, userstore.UpdateProfileInput{MaxContentRating: &rating})
+			})
+		}
+	}
+
 	for _, step := range []struct {
 		name           string
 		write          func(context.Context) error
@@ -77,6 +114,7 @@ func TestWritesElsewhereAreReviewedForLiveAccessDB(t *testing.T) {
 		{"the account moves to a group with the collection", move(picks), main.ProfileID, []string{channel.ID}, nil},
 		{"the child's limit admits its channel", limit("R"), child.ProfileID, []string{channel.ID}, nil},
 		{"the child's limit shuts it out", limit("PG"), child.ProfileID, nil, []string{channel.ID}},
+		{"a cleared override puts the child's limit back", restore("R"), child.ProfileID, []string{channel.ID}, nil},
 		{"the collection is deleted", func(ctx context.Context) error {
 			current, err := f.h.GetAdminTVCollection(ctx, collection.ID)
 			if err != nil {
@@ -95,7 +133,7 @@ func TestWritesElsewhereAreReviewedForLiveAccessDB(t *testing.T) {
 		i := slices.IndexFunc(refused.Review.Changes, func(c liveaccess.ProfileChange) bool {
 			return c.Profile == liveaccess.ProfileKey{UserID: account, ProfileID: step.profile}
 		})
-		if i < 0 || !slices.Equal(refused.Review.Changes[i].Added, step.added) && len(step.added) > 0 || !slices.Equal(refused.Review.Changes[i].Removed, step.removed) && len(step.removed) > 0 {
+		if i < 0 || !slices.Equal(refused.Review.Changes[i].Added.IDs, step.added) && len(step.added) > 0 || !slices.Equal(refused.Review.Changes[i].Removed.IDs, step.removed) && len(step.removed) > 0 {
 			t.Fatalf("%s: review %+v; want %v added, %v removed", step.name, refused.Review.Changes, step.added, step.removed)
 		}
 		if err := step.write(f.h.ReviewLiveAccess(ctx, refused.Review.Token, true)); err == nil {

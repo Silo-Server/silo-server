@@ -34,6 +34,19 @@ type AccessState struct {
 	Names AccessNames
 }
 
+// PlaceAfter is the place in Channels after where c, a channel that may be
+// gone, comes in lineup order.
+func (s *AccessState) PlaceAfter(c Channel) int {
+	key := keyOf(c, 0)
+	place, found := slices.BinarySearchFunc(s.Channels, key, func(have liveaccess.Channel, key channelKey) int {
+		return compareKeys(keyOf(s.Names.Channels[have.ID], 0), key)
+	})
+	if found {
+		place++
+	}
+	return place
+}
+
 // AccessFacts are what decides access beside the tables.
 type AccessFacts struct {
 	// LiveOffered says that tuner and playlist channels can be watched now.
@@ -412,8 +425,16 @@ func sameIDs(a, b []string) bool {
 	return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
 }
 
+// holdChannelGroups keeps the channels in the groups they are in until the
+// transaction ends: a refresh takes its source's row before it moves any.
+func (r *Repository) holdChannelGroups(ctx context.Context, channelIDs []string) error {
+	return exec(ctx, r.db, `
+		SELECT 1 FROM tv_sources WHERE id IN (SELECT source_id FROM tv_channels WHERE id = ANY ($1)) ORDER BY id FOR SHARE`, textArray(channelIDs))
+}
+
 // storeAllowed writes the answers that differ from those stored, each with the
-// group the channel was in when it was reviewed.
+// group the channel was in when it was reviewed. One a refresh moved since is
+// left to wait.
 func (r *Repository) storeAllowed(ctx context.Context, stored []liveaccess.Collection, wanted *liveaccess.State) error {
 	groupOf := make(map[string]string, len(wanted.Channels))
 	for _, c := range wanted.Channels {
@@ -433,6 +454,9 @@ func (r *Repository) storeAllowed(ctx context.Context, stored []liveaccess.Colle
 	if len(changed) == 0 {
 		return nil
 	}
+	if err := r.holdChannelGroups(ctx, channels); err != nil {
+		return err
+	}
 	return exec(ctx, r.db, `
 		WITH wanted AS (SELECT * FROM unnest($2::text[], $3::text[], $4::text[]) AS w (collection_id, channel_id, source_group)),
 		gone AS (
@@ -440,7 +464,8 @@ func (r *Repository) storeAllowed(ctx context.Context, stored []liveaccess.Colle
 				AND (a.collection_id, a.channel_id) NOT IN (SELECT collection_id, channel_id FROM wanted)
 		)
 		INSERT INTO tv_collection_allowed (collection_id, channel_id, source_group)
-		SELECT collection_id, channel_id, source_group FROM wanted
+		SELECT w.collection_id, w.channel_id, w.source_group FROM wanted w
+		JOIN tv_channels c ON c.id = w.channel_id AND c.source_group COLLATE "C" = w.source_group
 		ON CONFLICT (collection_id, channel_id) DO UPDATE SET source_group = EXCLUDED.source_group`,
 		changed, textArray(collections), textArray(channels), textArray(groups))
 }

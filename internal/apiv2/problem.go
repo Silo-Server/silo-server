@@ -255,8 +255,9 @@ type Problem struct {
 	Instance string         `json:"instance" format:"uri" doc:"urn:silo:request:<request-id>, matching the X-Request-ID response header" example:"urn:silo:request:000000000000000000000003"`
 	Errors   []ProblemError `json:"errors,omitempty" doc:"Field-level validation details"`
 	Reason   string         `json:"reason,omitempty" enum:"admin,no_progress" doc:"Who ended the session, on playback_session_ended from progress and replan when the server knows. admin: an administrator ended it. no_progress: the server ended it because it made no playback progress. Absent otherwise; more values may be added."`
-	// LiveAccessReview is on live_access_review_required alone.
-	LiveAccessReview *LiveAccessReview `json:"live_access_review,omitempty" doc:"On live_access_review_required: what the write does to who has which TV channels"`
+	// LiveAccessReview is on live_access_review_required alone, and in the
+	// contract of the operations that answer it (documentLiveAccessReview).
+	LiveAccessReview *LiveAccessReview `json:"live_access_review,omitempty" hidden:"true"`
 
 	headers http.Header
 }

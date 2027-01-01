@@ -83,7 +83,7 @@ func TestALiveAccessChangeIsSavedAsReviewedDB(t *testing.T) {
 	f := newLiveAccessFixture(t)
 	kids := f.add(liveaccess.Target{Kind: liveaccess.TargetCollection, CollectionID: f.kids})
 	first, err := f.save(t, "", kids)
-	if err != nil || first == nil || !slices.Equal(f.change(first).Added, []string{f.toons}) {
+	if err != nil || first == nil || !slices.Equal(f.change(first).Added.IDs, []string{f.toons}) {
 		t.Fatalf("the first try: review %+v, %v; want one that adds the channel within the limit", first, err)
 	}
 	if first.Names.Channels[f.toons].Name != "Toons" || first.Names.Profiles[f.change(first).Profile] == "" {
@@ -96,7 +96,7 @@ func TestALiveAccessChangeIsSavedAsReviewedDB(t *testing.T) {
 	second := f.addLive(t, "More", "")
 	f.exec(t, `UPDATE tv_channels SET source_group = 'Kids' WHERE id = $1`, second)
 	again, err := f.save(t, first.Token, kids)
-	if err != nil || again == nil || again.Token == first.Token || len(f.change(again).Added) != 2 {
+	if err != nil || again == nil || again.Token == first.Token || len(f.change(again).Added.IDs) != 2 {
 		t.Fatalf("with the token of an older result: review %+v, %v; want a new review of two channels", again, err)
 	}
 	if review, err := f.save(t, again.Token, kids); review != nil || err != nil {
@@ -136,7 +136,7 @@ func TestALiveAccessChangeIsSavedAsReviewedDB(t *testing.T) {
 		_, err = tx.ReplaceCollectionContents(t.Context(), f.kids, collection.Revision, CollectionContents{ChannelIDs: []string{f.toons, second, late}})
 		return err
 	})
-	if err != nil || !slices.Equal(f.change(review).Added, []string{late}) {
+	if err != nil || !slices.Equal(f.change(review).Added.IDs, []string{late}) {
 		t.Errorf("unlinking: review %+v, %v; want one that adds the waiting channel", review, err)
 	}
 }
@@ -157,7 +157,7 @@ func TestACarriedTargetStaysStrictDB(t *testing.T) {
 		return err
 	}
 	review, err := f.save(t, "", open)
-	if err != nil || !slices.Equal(f.change(review).Opened, []string{f.toons}) {
+	if err != nil || !slices.Equal(f.change(review).Opened.IDs, []string{f.toons}) {
 		t.Fatalf("opening: review %+v, %v", review, err)
 	}
 	if review, err := f.save(t, review.Token, open); review != nil || err != nil || f.targets(t)[0].Strict {
@@ -179,7 +179,7 @@ func TestASourceDeleteIsJudgedAsItIsDoneDB(t *testing.T) {
 
 	allow := func(tx *Repository) error { return tx.AllowCollectionChannels(ctx, f.kids, []string{f.toons}) }
 	review, err := f.save(t, "", allow)
-	if err != nil || !slices.Equal(f.change(review).Added, []string{f.toons}) {
+	if err != nil || !slices.Equal(f.change(review).Added.IDs, []string{f.toons}) {
 		t.Fatalf("allowing: review %+v, %v", review, err)
 	}
 	if review, err := f.save(t, review.Token, allow); review != nil || err != nil {
@@ -199,7 +199,7 @@ func TestASourceDeleteIsJudgedAsItIsDoneDB(t *testing.T) {
 		})
 	}
 	refused, ok := errors.AsType[*AccessReviewError](remove(""))
-	if !ok || !slices.Contains(f.change(refused.Review).Removed, f.toons) {
+	if !ok || !slices.Contains(f.change(refused.Review).Removed.IDs, f.toons) {
 		t.Fatalf("deleting without a review: %+v", refused)
 	}
 	if err := remove(refused.Review.Token); err != nil {

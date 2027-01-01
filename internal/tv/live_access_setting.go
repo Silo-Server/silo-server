@@ -268,6 +268,9 @@ func (r *Repository) AllowCollectionChannels(ctx context.Context, collectionID s
 	if _, err := queryOne(ctx, r.db, pgx.RowTo[string], `SELECT id FROM tv_collections WHERE id = $1 FOR UPDATE`, collectionID); err != nil {
 		return err
 	}
+	if err := r.holdChannelGroups(ctx, channelIDs); err != nil {
+		return err
+	}
 	followed, err := queryAll(ctx, r.db, pgx.RowTo[string], `
 		SELECT c.id FROM tv_channels c JOIN tv_collection_groups g ON g.source_id = c.source_id AND g.source_group COLLATE "C" = c.source_group COLLATE "C"
 		WHERE g.collection_id = $1 AND c.id = ANY ($2)
@@ -285,4 +288,17 @@ func (r *Repository) AllowCollectionChannels(ctx context.Context, collectionID s
 		INSERT INTO tv_collection_allowed (collection_id, channel_id, source_group)
 		SELECT $1, id, source_group FROM tv_channels WHERE id = ANY ($2)
 		ON CONFLICT (collection_id, channel_id) DO UPDATE SET source_group = EXCLUDED.source_group`, collectionID, channelIDs)
+}
+
+// LiveAccessSettingIn is LiveAccessSetting and the state it is part of, both
+// of one moment.
+func (r *Repository) LiveAccessSettingIn(ctx context.Context, subject AccessSubject, facts AccessFacts) (setting AccessSetting, state *AccessState, err error) {
+	err = r.snapshot(ctx, func(tx *Repository) error {
+		if setting, err = tx.liveAccessSetting(ctx, subject); err != nil {
+			return err
+		}
+		state, err = tx.LoadAccessState(ctx, facts)
+		return err
+	})
+	return setting, state, err
 }

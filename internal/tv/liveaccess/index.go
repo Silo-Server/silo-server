@@ -188,6 +188,16 @@ func (s Set) Without(other Set) Set {
 	return out
 }
 
+// meets reports whether the sets have a channel in common.
+func (s Set) meets(other Set) bool {
+	for i := range min(len(s), len(other)) {
+		if s[i]&other[i] != 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // Len is how many channels are in the set.
 func (s Set) Len() int {
 	n := 0

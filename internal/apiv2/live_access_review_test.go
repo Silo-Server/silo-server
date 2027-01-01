@@ -33,7 +33,10 @@ func newFakeLiveAccess(channels int) *fakeLiveAccess {
 		Stays:  []liveaccess.Stay{{ChannelID: "news", Via: []liveaccess.Target{{Kind: liveaccess.TargetSource, SourceID: "src-1"}}}}}
 	for i := range channels {
 		id := fmt.Sprintf("ch-%03d", i)
-		change.Added = append(change.Added, id)
+		change.Added.Count++
+		if change.Added.Count <= liveaccess.ListedChannels {
+			change.Added.IDs = append(change.Added.IDs, id)
+		}
 		state.Names.Channels[id] = tv.Channel{ID: id, Name: "Channel " + id, SourceID: "src-1"}
 	}
 	f.review = &tv.AccessReview{Token: "lar1-token", Changes: []liveaccess.ProfileChange{change},
@@ -75,7 +78,12 @@ func (f *fakeLiveAccess) write(ctx context.Context) error {
 	return nil
 }
 
-func (f *fakeLiveAccess) AdminTVLiveAccessSetting(_ context.Context, subject tv.AccessSubject) (tv.AccessSetting, error) {
+func (f *fakeLiveAccess) AdminTVLiveAccessSetting(_ context.Context, subject tv.AccessSubject) (tv.AccessSetting, *tv.AccessState, error) {
+	setting, err := f.setting(subject)
+	return setting, f.state(), err
+}
+
+func (f *fakeLiveAccess) setting(subject tv.AccessSubject) (tv.AccessSetting, error) {
 	switch subject.ID() {
 	case "group/3":
 		return tv.AccessSetting{Subject: subject, Mode: liveaccess.ModeChosen,
@@ -89,19 +97,19 @@ func (f *fakeLiveAccess) AdminTVLiveAccessSetting(_ context.Context, subject tv.
 }
 
 func (f *fakeLiveAccess) ReplaceAdminTVLiveAccessSetting(ctx context.Context, subject tv.AccessSubject, in tv.AccessSettingWrite, _ int,
-	guard func(tv.AccessSetting) error) (tv.AccessSetting, error) {
-	current, err := f.AdminTVLiveAccessSetting(ctx, subject)
+	guard func(tv.AccessSetting) error) (tv.AccessSetting, *tv.AccessState, error) {
+	current, err := f.setting(subject)
 	if err != nil {
-		return tv.AccessSetting{}, err
+		return tv.AccessSetting{}, nil, err
 	}
 	if err := guard(current); err != nil {
-		return tv.AccessSetting{}, err
+		return tv.AccessSetting{}, nil, err
 	}
 	if err := f.write(ctx); err != nil {
-		return tv.AccessSetting{}, err
+		return tv.AccessSetting{}, nil, err
 	}
 	f.saved = append(f.saved, in)
-	return current, nil
+	return current, f.state(), nil
 }
 
 func (f *fakeLiveAccess) AllowAdminTVCollectionChannels(ctx context.Context, _ string, _ []string) error {

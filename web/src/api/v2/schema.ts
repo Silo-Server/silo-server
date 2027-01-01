@@ -33917,10 +33917,10 @@ export interface components {
       profile_id: string;
       profile_name: string;
       /**
-       * @description Why it has none: they are off, its account or access group has none of them, they are above its rating limit, they wait, or none was added to it
+       * @description Why it has none: there are no channels, they are off, its account or access group has none of them, they are above its rating limit, they wait, or none was added to it
        * @enum {string}
        */
-      reason?: "off" | "account" | "group" | "rating" | "waiting" | "not_added";
+      reason?: "empty" | "off" | "account" | "group" | "rating" | "waiting" | "not_added";
       /**
        * @description Opaque identifier
        * @example 1
@@ -43531,6 +43531,8 @@ export interface components {
       unrated_granted: components["schemas"]["LiveAccessChannelList"];
       /** @description Live channels it keeps, on which programs without a rating now play */
       unrated_opened: components["schemas"]["LiveAccessChannelList"];
+      /** @description Live channels it keeps, on which programs without a rating now play only while the channel's own rating lets them */
+      unrated_ungranted: components["schemas"]["LiveAccessChannelList"];
       /**
        * @description Opaque identifier
        * @example 1
@@ -43556,6 +43558,45 @@ export interface components {
       profiles: components["schemas"]["LiveAccessProfileChange"][];
       /** @description Send it in Silo-Live-Access-Review to save exactly this. It stands for the whole result, also where the lists here are cut short */
       token: string;
+    };
+    /** @description A problem that on live_access_review_required carries what the write does to who has which TV channels */
+    LiveAccessReviewProblem: {
+      /**
+       * @description Safe occurrence-specific explanation; not for control flow
+       * @example The request did not pass validation; see errors.
+       */
+      detail: string;
+      /** @description Field-level validation details */
+      errors?: components["schemas"]["ProblemError"][];
+      /**
+       * Format: uri
+       * @description urn:silo:request:<request-id>, matching the X-Request-ID response header
+       * @example urn:silo:request:000000000000000000000003
+       */
+      instance: string;
+      live_access_review?: components["schemas"]["LiveAccessReview"];
+      /**
+       * @description Who ended the session, on playback_session_ended from progress and replan when the server knows. admin: an administrator ended it. no_progress: the server ended it because it made no playback progress. Absent otherwise; more values may be added.
+       * @enum {string}
+       */
+      reason?: "admin" | "no_progress";
+      /**
+       * Format: int64
+       * @description HTTP status code, equal to the response status
+       * @example 422
+       */
+      status: number;
+      /**
+       * @description Short summary fixed for the problem type
+       * @example Validation failed
+       */
+      title: string;
+      /**
+       * Format: uri
+       * @description Stable problem type URI; the final segment is the problem identifier
+       * @example https://siloserver.org/docs/api/v2/problems/validation_failed
+       */
+      type: string;
     };
     LiveAccessStay: {
       /** @description A virtual channel within the profile's rating limit */
@@ -47317,8 +47358,6 @@ export interface components {
        * @example urn:silo:request:000000000000000000000003
        */
       instance: string;
-      /** @description On live_access_review_required: what the write does to who has which TV channels */
-      live_access_review?: components["schemas"]["LiveAccessReview"];
       /**
        * @description Who ended the session, on playback_session_ended from progress and replan when the server knows. admin: an administrator ended it. no_progress: the server ended it because it made no playback progress. Absent otherwise; more values may be added.
        * @enum {string}
@@ -57514,7 +57553,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/problem+json": components["schemas"]["Problem"];
+          "application/problem+json": components["schemas"]["LiveAccessReviewProblem"];
         };
       };
       /** @description Precondition Failed */
@@ -119481,7 +119520,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/problem+json": components["schemas"]["Problem"];
+          "application/problem+json": components["schemas"]["LiveAccessReviewProblem"];
         };
       };
       /** @description Precondition Failed */
@@ -119640,7 +119679,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/problem+json": components["schemas"]["Problem"];
+          "application/problem+json": components["schemas"]["LiveAccessReviewProblem"];
         };
       };
       /** @description Precondition Failed */
@@ -119812,7 +119851,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/problem+json": components["schemas"]["Problem"];
+          "application/problem+json": components["schemas"]["LiveAccessReviewProblem"];
         };
       };
       /** @description Request Entity Too Large */
@@ -121423,7 +121462,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/problem+json": components["schemas"]["Problem"];
+          "application/problem+json": components["schemas"]["LiveAccessReviewProblem"];
         };
       };
       /** @description Precondition Failed */
@@ -122527,7 +122566,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/problem+json": components["schemas"]["Problem"];
+          "application/problem+json": components["schemas"]["LiveAccessReviewProblem"];
         };
       };
       /** @description Precondition Failed */
@@ -122844,7 +122883,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/problem+json": components["schemas"]["Problem"];
+          "application/problem+json": components["schemas"]["LiveAccessReviewProblem"];
         };
       };
       /** @description Request Entity Too Large */
@@ -123001,7 +123040,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/problem+json": components["schemas"]["Problem"];
+          "application/problem+json": components["schemas"]["LiveAccessReviewProblem"];
         };
       };
       /** @description Precondition Failed */
@@ -123178,7 +123217,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/problem+json": components["schemas"]["Problem"];
+          "application/problem+json": components["schemas"]["LiveAccessReviewProblem"];
         };
       };
       /** @description Precondition Failed */
@@ -123338,7 +123377,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/problem+json": components["schemas"]["Problem"];
+          "application/problem+json": components["schemas"]["LiveAccessReviewProblem"];
         };
       };
       /** @description Precondition Failed */
@@ -125496,7 +125535,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/problem+json": components["schemas"]["Problem"];
+          "application/problem+json": components["schemas"]["LiveAccessReviewProblem"];
         };
       };
       /** @description Precondition Failed */
@@ -125900,7 +125939,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/problem+json": components["schemas"]["Problem"];
+          "application/problem+json": components["schemas"]["LiveAccessReviewProblem"];
         };
       };
       /** @description Precondition Failed */
@@ -126191,7 +126230,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/problem+json": components["schemas"]["Problem"];
+          "application/problem+json": components["schemas"]["LiveAccessReviewProblem"];
         };
       };
       /** @description Precondition Failed */
@@ -127658,7 +127697,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/problem+json": components["schemas"]["Problem"];
+          "application/problem+json": components["schemas"]["LiveAccessReviewProblem"];
         };
       };
       /** @description Precondition Failed */
@@ -130087,7 +130126,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/problem+json": components["schemas"]["Problem"];
+          "application/problem+json": components["schemas"]["LiveAccessReviewProblem"];
         };
       };
       /** @description Precondition Failed */
@@ -130419,6 +130458,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Whether a write that changes who has which TV channels was reviewed. Without it such a write changes nothing and answers 409 live_access_review_required with the review. Send the review's token to save exactly that, or preview to get the review of any write and store nothing. It counts only while getAdminTVLiveAccess reports active. */
+        "Silo-Live-Access-Review"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
         /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
@@ -130497,6 +130538,15 @@ export interface operations {
         };
         content: {
           "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["LiveAccessReviewProblem"];
         };
       };
       /** @description Request Entity Too Large */
@@ -132809,7 +132859,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/problem+json": components["schemas"]["Problem"];
+          "application/problem+json": components["schemas"]["LiveAccessReviewProblem"];
         };
       };
       /** @description Request Entity Too Large */
@@ -139067,6 +139117,8 @@ export interface operations {
         "If-Match": string;
         /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
         "If-None-Match"?: string;
+        /** @description Whether a write that changes who has which TV channels was reviewed. Without it such a write changes nothing and answers 409 live_access_review_required with the review. Send the review's token to save exactly that, or preview to get the review of any write and store nothing. It counts only while getAdminTVLiveAccess reports active. */
+        "Silo-Live-Access-Review"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
         /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
@@ -139157,7 +139209,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/problem+json": components["schemas"]["Problem"];
+          "application/problem+json": components["schemas"]["LiveAccessReviewProblem"];
         };
       };
       /** @description Precondition Failed */

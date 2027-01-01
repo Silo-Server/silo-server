@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Silo-Server/silo-server/internal/access/review"
 	"github.com/Silo-Server/silo-server/internal/plugins"
 )
 
@@ -642,6 +643,23 @@ func (r *AccountResolver) AccountGroupManagement(ctx context.Context, userID int
 // transaction. Unpinning an unpinned account applies the rules again, so a
 // repeat finishes one whose application failed. Errors: ErrNotFound.
 func (r *AccountResolver) SetAccessGroupPinned(ctx context.Context, userID int, pinned bool) (AccountGroupManagement, error) {
+	if !pinned {
+		// The rules place the account in transactions of their own, later on
+		// for one whose groups the provider has yet to report. What they
+		// come to now is reviewed first.
+		expected, err := r.AccountGroupManagement(ctx, userID)
+		if err != nil {
+			return AccountGroupManagement{}, err
+		}
+		if p := expected.Provider; p != nil && p.MappingState == GroupMappingOn && p.ExpectedGroup != 0 {
+			if err := review.Check(ctx, r.pool, func(tx pgx.Tx) error {
+				_, err := tx.Exec(ctx, `UPDATE users SET access_group_id = $2 WHERE id = $1 AND role = 'user'`, userID, p.ExpectedGroup)
+				return err
+			}); err != nil {
+				return AccountGroupManagement{}, err
+			}
+		}
+	}
 	var changed bool
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		if err := lockAccessGroups(ctx, tx); err != nil {
