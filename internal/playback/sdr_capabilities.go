@@ -151,8 +151,12 @@ func resolveSDRCapabilitiesContext(ctx context.Context, opts TranscodeOpts) (Tra
 		ctx = context.Background()
 	}
 	// HDR tone-mapping retains its dedicated encoder/filter recipes untouched,
-	// so skip all SDR capability probes when ToneMapMode is active.
+	// so skip the SDR capability probes when ToneMapMode is active. VideoToolbox
+	// shares the SDR rate control (see toneMapVTSpeedTier) and needs its probe.
 	if opts.ToneMapMode != "" {
+		if opts.HWAccel == transcodeHWVideoToolbox {
+			return resolveVideoToolboxSDRCapabilities(ctx, opts, ResolveFFmpegPath(opts.FFmpegPath))
+		}
 		return opts, nil
 	}
 	codec := effectiveTargetVideoCodec(opts)

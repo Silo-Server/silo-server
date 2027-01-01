@@ -27,33 +27,11 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/naming"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
+	"github.com/Silo-Server/silo-server/internal/procmem"
 	"github.com/Silo-Server/silo-server/internal/rootcheck"
+	"github.com/Silo-Server/silo-server/internal/scanignore"
 	"github.com/Silo-Server/silo-server/internal/themesongs"
 )
-
-// ignoredDirNames holds the NAS and OS housekeeping directory names skipped
-// during scanning, lower case. Hidden directories are skipped by their dot
-// prefix (SkippedDirName), so none are listed here.
-var ignoredDirNames = map[string]bool{
-	"@recycle":     true,
-	"@eadir":       true,
-	"#recycle":     true,
-	"$recycle.bin": true,
-	// Left by unzipping an archive made on macOS.
-	"__macosx": true,
-}
-
-// ignoredMovieSupplementalDirNames holds movie-library directory names whose
-// contents are never playable content (noise). Extras-shaped directories
-// (Trailers/, Featurettes/, ...) are NOT in this set: they are walked and
-// classified via extrasDirKinds instead of discarded. Subtitle discovery
-// reads the subtitle folders (subtitleDirLabels) on its own.
-var ignoredMovieSupplementalDirNames = map[string]bool{
-	"sample":    true,
-	"samples":   true,
-	"subs":      true,
-	"subtitles": true,
-}
 
 // extraDirLabel and extrasDirLabel are the normalized names of an Extras/
 // folder, the one extras folder where an episode code can keep a file an
@@ -95,38 +73,16 @@ var extrasDirKinds = map[string]models.ExtraKind{
 	"shorts":            models.ExtraKindOther,
 }
 
-var scannerDirSeparators = strings.NewReplacer(".", " ", "_", " ", "-", " ")
-
 func normalizeScannerDirLabel(name string) string {
-	surface := strings.ToLower(strings.TrimSpace(name))
-	surface = scannerDirSeparators.Replace(surface)
-	return strings.Join(strings.Fields(surface), " ")
+	return scanignore.NormalizeDirLabel(name)
 }
 
 func shouldSkipMovieSupplementalDir(path string) bool {
-	label := normalizeScannerDirLabel(filepath.Base(path))
-	if label == "" {
-		return false
-	}
-	return ignoredMovieSupplementalDirNames[label]
+	return scanignore.MovieSupplementalDir(path)
 }
 
 func shouldSkipMovieSupplementalFile(path string) bool {
-	baseNoExt := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-	surface := normalizeScannerDirLabel(baseNoExt)
-	if surface == "" {
-		return false
-	}
-	if surface != "sample" && !strings.HasPrefix(surface, "sample ") && !strings.HasSuffix(surface, " sample") {
-		return false
-	}
-
-	parentTitle, parentYear, trusted := naming.ParseInferFolderTitleYear(filepath.Base(filepath.Dir(path)))
-	if !trusted {
-		return true
-	}
-	stem := naming.ParseInferMovieStem(baseNoExt, parentTitle, parentYear)
-	return stem.Title == "" || !naming.InferTitlesCoherent(parentTitle, stem.Title)
+	return scanignore.MovieSupplementalFile(path)
 }
 
 // Scanner discovers and indexes media files in media folders.
@@ -313,6 +269,17 @@ func (s *Scanner) SetEbookEnrichmentQueue(queue EbookEnrichmentQueue) {
 	s.ebookEnrichmentQueue = queue
 }
 
+const scanBurstMinChanges = 8
+
+func noteScanBurst(res *ScanResult) {
+	if res == nil {
+		return
+	}
+	if res.New+res.Updated+res.Missing+res.FilesDeleted+res.ItemsDeleted >= scanBurstMinChanges {
+		procmem.NoteBurst()
+	}
+}
+
 // ScanFolder walks a media folder's directory tree, discovers media files,
 // probes them for technical data, and upserts them into the database.
 // Files previously in the DB that no longer exist on disk are marked as missing.
@@ -320,7 +287,8 @@ func (s *Scanner) SetEbookEnrichmentQueue(queue EbookEnrichmentQueue) {
 // Audiobook libraries are handled by ScanAudiobookFolder and podcast
 // libraries by ScanPodcastFolder; both bypass the per-file movie/TV
 // pipeline entirely.
-func (s *Scanner) ScanFolder(ctx context.Context, folder *models.MediaFolder) (*ScanResult, error) {
+func (s *Scanner) ScanFolder(ctx context.Context, folder *models.MediaFolder) (res *ScanResult, retErr error) {
+	defer func() { noteScanBurst(res) }()
 	watchCtx, stopWatch := s.watchFolderContext(ctx, folder.ID)
 	defer stopWatch()
 
@@ -354,7 +322,9 @@ func (s *Scanner) ScanFolder(ctx context.Context, folder *models.MediaFolder) (*
 		return s.ScanEbookFolder(watchCtx, folder)
 	}
 
-	watchCtx = context.WithValue(watchCtx, walkListingsKey{}, newWalkListings())
+	listings := newWalkListings()
+	defer listings.release()
+	watchCtx = context.WithValue(watchCtx, walkListingsKey{}, listings)
 	result, err := s.scanPaths(watchCtx, folder, folder.Paths, folder.Paths, true)
 	if err == nil && result != nil && !result.EmptyRootGuarded {
 		err = s.scanOptionalThemeSongs(watchCtx, folder, "", false, result.UnreachableRoots)
@@ -366,7 +336,8 @@ func (s *Scanner) ScanFolder(ctx context.Context, folder *models.MediaFolder) (*
 // files that live beneath that subtree. subtreePath must lie under one of
 // folder's roots. A podcast library scans the whole show folder that holds
 // the subtree (see scanPodcastSubtree).
-func (s *Scanner) ScanSubtree(ctx context.Context, folder *models.MediaFolder, subtreePath string) (*ScanResult, error) {
+func (s *Scanner) ScanSubtree(ctx context.Context, folder *models.MediaFolder, subtreePath string) (res *ScanResult, retErr error) {
+	defer func() { noteScanBurst(res) }()
 	cleanSubtree := filepath.Clean(subtreePath)
 	if err := requirePathInLibrary(cleanSubtree, folder); err != nil {
 		return nil, err
@@ -430,7 +401,9 @@ func (s *Scanner) ScanSubtree(ctx context.Context, folder *models.MediaFolder, s
 	if librarykind.IsEbook(folder.Type) {
 		return s.scanEbookPaths(watchCtx, folder, []string{cleanSubtree}, false)
 	}
-	watchCtx = context.WithValue(watchCtx, walkListingsKey{}, newWalkListings())
+	listings := newWalkListings()
+	defer listings.release()
+	watchCtx = context.WithValue(watchCtx, walkListingsKey{}, listings)
 	result, err := s.scanPaths(watchCtx, folder, []string{cleanSubtree}, []string{cleanSubtree}, false)
 	if err == nil && result != nil && !result.EmptyRootGuarded {
 		err = s.scanOptionalThemeSongs(watchCtx, folder, cleanSubtree, false, nil)
@@ -528,7 +501,7 @@ func canonicalWalkPath(path string) (string, error) {
 // directory, as in Jellyfin, or a NAS or OS housekeeping folder. A configured
 // library root is walked whatever its name.
 func SkippedDirName(name string) bool {
-	return strings.HasPrefix(name, ".") || ignoredDirNames[strings.ToLower(name)]
+	return scanignore.SkippedDirName(name)
 }
 
 // SkippedFileName reports whether scans skip a file with this name (a base
@@ -536,7 +509,7 @@ func SkippedDirName(name string) bool {
 // covers the AppleDouble "._" file macOS writes beside every file it copies
 // to a network share, which keeps the original's extension.
 func SkippedFileName(name string) bool {
-	return strings.HasPrefix(filepath.Base(name), ".")
+	return scanignore.SkippedFileName(name)
 }
 
 // recordWalkFailure counts an entry the walk could not read or resolve.
@@ -1106,7 +1079,7 @@ func collectLogicalFilePathsAndSidecars(ctx context.Context, walkRoots []string,
 			slog.InfoContext(ctx, "scanner: scope no longer exists under its library root; reconciling it as empty", "component", "scanner", "path", cleanRoot)
 			continue
 		}
-		rules, ignored, err := ancestorIgnoreRules(cleanRoot, libraryRoots, scanWalkListings(ctx).readAndRemember, false, nil)
+		rules, ignored, err := ancestorIgnoreRules(cleanRoot, libraryRoots, scanWalkListings(ctx).readAncestor, false, nil)
 		if err != nil {
 			recordWalkFailure(&walkFailures, cleanRoot)
 			slog.WarnContext(ctx, "scanner: ignore ancestor read failed", "path", cleanRoot, "error", err)
@@ -1183,6 +1156,7 @@ func (s *Scanner) scanPaths(
 		return nil, fmt.Errorf("loading item statuses for folder %d: %w", folder.ID, err)
 	}
 
+	walkBegan := time.Now()
 	// Phase 1: Collect all media file paths.
 	reportProgress(ctx, ProgressUpdate{
 		Phase:        "walking",
@@ -1265,23 +1239,14 @@ func (s *Scanner) scanPaths(
 	}
 	pruneUnseen := len(walkFailures) == 0 && !anyPathWithinRoots(protectedRoots, reconcileRoots)
 
-	allowEmptyCleanup := false
-	if allowEmptyRootGuard && len(filePaths) == 0 && len(existingFiles) > 0 {
-		var err error
-		allowEmptyCleanup, err = s.folderRepo.ConsumeEmptyCleanupAllowance(ctx, folder.ID)
-		if err != nil {
-			return nil, fmt.Errorf("checking empty cleanup confirmation for folder %d: %w", folder.ID, err)
-		}
-		if !allowEmptyCleanup {
-			result.EmptyRootGuarded = true
-			if err := s.folderRepo.SetScanWarning(ctx, folder.ID,
-				"empty_root",
-				"Scan found 0 media files; cleanup was skipped until deletion is confirmed.",
-				time.Now().UTC(),
-			); err != nil {
-				return nil, fmt.Errorf("recording empty-root warning for folder %d: %w", folder.ID, err)
-			}
-			return result, nil
+	// Before any file is processed, as in saveNewLocations.
+	if s.locationRepo != nil && slices.ContainsFunc(primaryPaths, func(path string) bool {
+		file := existingByPath[path]
+		return file == nil || file.MissingSince != nil
+	}) {
+		locations := rowsWithinScope(groupInference.Locations, reconcileRoots[0], observedLocationSnapshot.scopePath)
+		if err := s.locationRepo.SaveBeforeFiles(ctx, folder.ID, locations, walkFailures, walkBegan); err != nil {
+			return nil, err
 		}
 	}
 
@@ -1510,15 +1475,10 @@ func (s *Scanner) scanPaths(
 	// directory is never scanned again, so its missing rows would otherwise
 	// wait for a full library scan. Protected roots are still exempt, and the
 	// reconcile above already checked the items of every missing row.
-	staleFileIDs := collectStaleRemovedPathFileIDs(existingPresence, seenPaths, reconcileRoots)
-	if len(filePaths) == 0 && allowEmptyCleanup {
-		staleFileIDs = make([]int, 0, len(existingFiles))
-		for _, existing := range existingFiles {
-			staleFileIDs = append(staleFileIDs, existing.ID)
-		}
-	}
-	s.finishDepartures(ctx, folder, departureCleanup{ids: staleFileIDs, sweep: s.emptyTrashAfterScan})
+	// Only a full scan reconciles removed roots and confirmed empty roots.
+	// A subtree's saved file IDs can already belong to another library.
 	if s.emptyTrashAfterScan {
+		s.finishDepartures(ctx, folder, departureCleanup{sweep: true})
 		trashed, err := s.fileRepo.DeleteMissingByFolder(ctx, folder.ID, s.fileRemovalGrace, protectedRoots)
 		if err != nil {
 			return nil, fmt.Errorf("emptying trash for folder %d: %w", folder.ID, err)
@@ -1528,12 +1488,6 @@ func (s *Scanner) scanPaths(
 		}
 		result.FilesDeleted += trashed
 	}
-
-	deletedFiles, err := s.fileRepo.DeleteByIDs(ctx, staleFileIDs)
-	if err != nil {
-		return nil, fmt.Errorf("deleting stale files for folder %d: %w", folder.ID, err)
-	}
-	result.FilesDeleted += deletedFiles
 
 	if s.seriesQueueSyncer != nil {
 		if allowEmptyRootGuard {
@@ -2281,6 +2235,7 @@ func (s *Scanner) scanScope(
 		return nil, fmt.Errorf("getting existing files for folder %d path %q: %w", folder.ID, reconcileRoots[0], err)
 	}
 
+	walkBegan := time.Now()
 	filePaths, walkFailures, listings, walkErr := collectLogicalFilePathsAndSidecars(ctx, walkRoots, folder.Type, folder.Paths)
 	if walkErr != nil {
 		return nil, fmt.Errorf("walking media roots for %q: %w", reconcileRoots[0], walkErr)
@@ -2297,7 +2252,7 @@ func (s *Scanner) scanScope(
 
 	// Extras count as seen (so reconciliation keeps their rows) but are
 	// partitioned out of identity inference and match processing.
-	unseenExisting := unseenScanPresence(existing, filePaths)
+	unseenExisting, addedPaths := unseenScanPresence(existing, filePaths)
 	existingCount := existing.count
 	primaryPaths, extraCandidates := partitionExtraPaths(filePaths, folder.Type, folder.Paths, walkRoots)
 	run, err := s.newScopeRun(ctx, folder, reconcileRoots, len(filePaths))
@@ -2306,6 +2261,15 @@ func (s *Scanner) scanScope(
 	}
 	reportProgress(ctx, run.progress("processing", "Processing discovered files"))
 
+	// An extra whose title is unknown has no row, so every scan finds it added.
+	extraPaths := make(map[string]bool, len(extraCandidates))
+	for _, extra := range extraCandidates {
+		extraPaths[extra.Path] = true
+	}
+	addedPaths = slices.DeleteFunc(addedPaths, func(path string) bool { return extraPaths[path] })
+	if err := s.saveNewLocations(ctx, run, primaryPaths, addedPaths, walkFailures, walkBegan); err != nil {
+		return nil, err
+	}
 	if err := s.processPrimaryPaths(ctx, run, primaryPaths); err != nil {
 		return nil, err
 	}
@@ -2420,7 +2384,7 @@ func (s *Scanner) applyScopedScan(
 	}
 	logProtectedMissingSkips(ctx, folder.ID, scope.result.MissingSkippedProtected, protectedRoots)
 	s.finishDepartures(ctx, folder, departureCleanup{ids: ids, idsBefore: inventoryAt, idsSpareHeld: len(protectedRoots) != 0})
-	deleted, missing, contentIDs, err := s.fileRepo.deleteEmptyRootFiles(ctx, ids, inventoryAt, len(protectedRoots) != 0)
+	deleted, missing, contentIDs, err := s.fileRepo.deleteEmptyRootFiles(ctx, folder.ID, ids, inventoryAt, len(protectedRoots) != 0)
 	if err != nil {
 		return fmt.Errorf("deleting stale files for scope %q: %w", scope.reconcileRoots[0], err)
 	}
@@ -2478,6 +2442,9 @@ func (s *Scanner) markMissingExcludingProtected(
 	result *ScanResult,
 ) {
 	now := time.Now().UTC()
+	// A subtree or incomplete inventory may miss a move's destination.
+	protectMoves := inventoryAt.IsZero() || len(protectedRoots) != 0
+	before := optionalTime(inventoryAt)
 	for _, existing := range existingFiles {
 		if seenPaths[existing.FilePath] {
 			continue
@@ -2491,13 +2458,7 @@ func (s *Scanner) markMissingExcludingProtected(
 		if existing.MissingSince != nil {
 			continue
 		}
-		var err error
-		if inventoryAt.IsZero() {
-			err = s.fileRepo.markMissing(ctx, existing.ID, existing.FilePath, now, true)
-		} else {
-			// A scoped scan can restore the same path while other roots walk.
-			err = s.fileRepo.markMissingWrittenBefore(ctx, existing.ID, existing.FilePath, now, inventoryAt, len(protectedRoots) != 0)
-		}
+		err := s.fileRepo.markMissing(ctx, folderID, existing.ID, existing.FilePath, now, before, protectMoves)
 		if err != nil {
 			if errors.Is(err, ErrFileNotFound) {
 				// The row was moved, protected or deleted after the walk.
@@ -2906,12 +2867,16 @@ func (s *Scanner) syncFolderScopedAudioLibraryState(ctx context.Context, folderI
 	// DISTINCT ON: inside, a root holding two items would swap its owner on
 	// every scan. The inner order keeps that owner fixed. The outer one has
 	// overlapping scans lock roots in the same order, so they don't deadlock.
+	// The inner sort reads every file, so it compares bytes: language rules take
+	// several times as long. The select list names the collation so that the sort
+	// holds each path once. The outer sort sees only the roots to write and keeps
+	// the database's order, in which older servers lock them.
 	if _, err := s.fileRepo.Pool().Exec(ctx, `
 		INSERT INTO media_item_roots (media_folder_id, canonical_root_path, content_id)
 		SELECT present.media_folder_id, present.canonical_root_path, present.content_id
 		FROM (
-			SELECT DISTINCT ON (mf.media_folder_id, mf.canonical_root_path)
-				mf.media_folder_id, mf.canonical_root_path, mf.content_id
+			SELECT DISTINCT ON (mf.media_folder_id, mf.canonical_root_path COLLATE "C")
+				mf.media_folder_id, mf.canonical_root_path COLLATE "C" AS canonical_root_path, mf.content_id
 			FROM media_files mf
 			JOIN media_items mi ON mi.content_id = mf.content_id
 			WHERE mf.media_folder_id = $1
@@ -2919,7 +2884,7 @@ func (s *Scanner) syncFolderScopedAudioLibraryState(ctx context.Context, folderI
 			  AND mf.content_id IS NOT NULL
 			  AND COALESCE(mf.canonical_root_path, '') <> ''
 			  AND mi.type IN ('audiobook', 'podcast')
-			ORDER BY mf.media_folder_id, mf.canonical_root_path, mf.content_id
+			ORDER BY mf.media_folder_id, mf.canonical_root_path COLLATE "C", mf.content_id
 		) present
 		WHERE NOT EXISTS (
 			SELECT 1 FROM media_item_roots mir
@@ -2927,7 +2892,7 @@ func (s *Scanner) syncFolderScopedAudioLibraryState(ctx context.Context, folderI
 			  AND mir.canonical_root_path = present.canonical_root_path
 			  AND mir.content_id = present.content_id
 		)
-		ORDER BY present.media_folder_id, present.canonical_root_path
+		ORDER BY present.media_folder_id, present.canonical_root_path COLLATE "default"
 		ON CONFLICT (media_folder_id, canonical_root_path)
 		DO UPDATE SET content_id = EXCLUDED.content_id,
 			last_seen_at = NOW()
@@ -3059,20 +3024,6 @@ func (s *Scanner) sweepMissingWithProtectedRoots(ctx context.Context, folder *mo
 		}
 	}
 	return trashed, removedMemberships, deletedItems, nil
-}
-
-func collectStaleRemovedPathFileIDs(existingFiles []scanPresence, seenPaths map[string]bool, roots []string) []int {
-	ids := make([]int, 0)
-	for _, existing := range existingFiles {
-		if seenPaths[existing.FilePath] {
-			continue
-		}
-		if pathWithinAnyRoot(existing.FilePath, roots) {
-			continue
-		}
-		ids = append(ids, existing.ID)
-	}
-	return ids
 }
 
 func collectScanStateContentIDs(files []*scanStateFile) []string {
@@ -3496,7 +3447,7 @@ func (s *Scanner) markVanishedFile(ctx context.Context, folder *models.MediaFold
 				return vanishedFileNeedsSweep, fmt.Errorf("media file %s not found, but its library root is unreachable or empty (lost mount?): %s; the file stays listed until the root is back, or until its cleanup is confirmed after a library scan",
 					filePath, strings.Join(offlineRoots, ", "))
 			}
-			err = s.fileRepo.MarkMissingWrittenBefore(ctx, file.ID, file.FilePath, time.Now().UTC(), checkedAt)
+			err = s.fileRepo.MarkMissingWrittenBefore(ctx, folder.ID, file.ID, file.FilePath, time.Now().UTC(), checkedAt)
 			if errors.Is(err, ErrFileNotFound) {
 				continue
 			}
@@ -3721,13 +3672,23 @@ func (s *Scanner) processFile(
 	var externalSubs []ExternalSubtitleInfo
 	externalSubsLoaded := false
 	externalSubsChecked := false
+	trustWalk := true
 	loadExternalSubs := func() []ExternalSubtitleInfo {
 		if externalSubsLoaded {
 			return externalSubs
 		}
 		externalSubsLoaded = true
+		// Only an unchanged video without stored subtitles takes the walk's
+		// word that it still has none.
+		detect := subtitleCache.Detect
+		stored := existingByPath[filePath]
+		trustWalk = trustWalk && stored != nil && stored.MissingSince == nil && len(stored.ExternalSubtitlePaths) == 0 &&
+			stored.FileSize == fileSize && sameFileModifiedAt(stored.FileModifiedAt, fileModifiedAt)
+		if trustWalk {
+			detect = subtitleCache.DetectUnchanged
+		}
 		var subErr error
-		externalSubs, subErr = subtitleCache.Detect(filePath)
+		externalSubs, subErr = detect(filePath)
 		if subErr != nil {
 			// Keep what was found (sidecars beside the video when only a
 			// Subs/ folder failed), but leave the set unchecked so the
@@ -3743,6 +3704,10 @@ func (s *Scanner) processFile(
 	// stores. After a failed listing it keeps the stored sidecars the scan
 	// could not see instead of storing only the ones it found.
 	externalSubsToStore := func() ([]models.ExternalSubtitle, error) {
+		if trustWalk {
+			// Another scan may have stored a subtitle since the walk.
+			trustWalk, externalSubsLoaded = false, false
+		}
 		found := externalSubtitleModels(loadExternalSubs())
 		if externalSubsChecked {
 			return found, nil
@@ -3891,6 +3856,7 @@ func (s *Scanner) processFile(
 					// preserve. Continue through the normal upsert path.
 				}
 			} else {
+				s.confirmAfterFailedProbe(ctx, folder.ID, filePath, fileSize, fileModifiedAt)
 				return actionUnchanged, updateReasons, nil
 			}
 		}
@@ -4639,8 +4605,12 @@ func scanStateGroupAssignmentChanged(existing *scanStateFile, assignment fileGro
 	return !identityEvidenceEqual(existing.IdentityJSON, assignment.EvidenceJSON)
 }
 
+// identityEvidenceEqual compares a row's stored evidence with the evidence of
+// this scan. Every unchanged file gets here, so naming writes the evidence the
+// way PostgreSQL returns it and the two normally differ only in spacing. The
+// rest, such as evidence an override rewrote, is parsed.
 func identityEvidenceEqual(existing, expected []byte) bool {
-	if bytes.Equal(existing, expected) {
+	if sameJSONText(existing, expected) {
 		return true
 	}
 	if len(bytes.TrimSpace(existing)) == 0 || len(bytes.TrimSpace(expected)) == 0 {
@@ -4657,6 +4627,33 @@ func identityEvidenceEqual(existing, expected []byte) bool {
 	}
 
 	return reflect.DeepEqual(existingValue, expectedValue)
+}
+
+// sameJSONText reports whether two valid JSON documents have the same text,
+// ignoring spaces between tokens.
+func sameJSONText(a, b []byte) bool {
+	inString, escaped := false, false
+	for {
+		if !inString {
+			a, b = bytes.TrimLeft(a, " "), bytes.TrimLeft(b, " ")
+		}
+		if len(a) == 0 || len(b) == 0 {
+			return len(a) == len(b)
+		}
+		c := a[0]
+		if c != b[0] {
+			return false
+		}
+		switch {
+		case escaped:
+			escaped = false
+		case inString && c == '\\':
+			escaped = true
+		case c == '"':
+			inString = !inString
+		}
+		a, b = a[1:], b[1:]
+	}
 }
 
 // applyProbeData copies normalized probe facts onto a media file.

@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -51,7 +53,7 @@ const episodeColumns = `content_id, series_id, season_id, season_number, episode
 	metadata_s3_path, metadata_etag, metadata_source,
 	created_at, updated_at, locked_fields,
 	sort_title, original_title, tagline,
-	provider_season_number, provider_episode_number, unlisted`
+	provider_season_number, provider_episode_number, unlisted, overview_language`
 
 // refreshSeriesAirDatesSQL maintains the denormalized media_items columns
 // last_air_date_at (newest regular episode aired on or before today) and
@@ -275,6 +277,7 @@ func scanEpisode(row pgx.Row) (*models.Episode, error) {
 		&ep.ProviderSeasonNumber,
 		&ep.ProviderEpisodeNumber,
 		&ep.Unlisted,
+		&ep.OverviewLanguage,
 	)
 	if seasonID != nil {
 		ep.SeasonID = *seasonID
@@ -365,6 +368,7 @@ func scanEpisodes(rows pgx.Rows) ([]*models.Episode, error) {
 			&ep.ProviderSeasonNumber,
 			&ep.ProviderEpisodeNumber,
 			&ep.Unlisted,
+			&ep.OverviewLanguage,
 		)
 		if seasonID != nil {
 			ep.SeasonID = *seasonID
@@ -410,24 +414,20 @@ func scanEpisodes(rows pgx.Rows) ([]*models.Episode, error) {
 	return episodes, nil
 }
 
-// episodeConflictAssignment is one column an episode upsert's conflict update
-// writes and the expression that gives it its new value.
-type episodeConflictAssignment struct{ column, expr string }
-
 // episodeConflictAssignments lists every column the conflict update of both
 // episode upserts writes, except updated_at, in write order. A field the row
 // locks and a still an admin picked (see lockedArtworkExpression) keep the stored
 // value; an empty incoming provider ID or language keeps it too.
-var episodeConflictAssignments = func() []episodeConflictAssignment {
-	list := []episodeConflictAssignment{{"season_id", "COALESCE(EXCLUDED.season_id, episodes.season_id)"}}
+var episodeConflictAssignments = func() []childConflictAssignment {
+	list := []childConflictAssignment{{"season_id", "COALESCE(EXCLUDED.season_id, episodes.season_id)"}}
 	for _, c := range episodeLockedColumns {
-		list = append(list, episodeConflictAssignment{c.column, lockedExpression(episodesTable, c)})
+		list = append(list, childConflictAssignment{c.column, lockedExpression(episodesTable, c)})
 	}
-	keepStoredWhenEmpty := func(column string) episodeConflictAssignment {
-		return episodeConflictAssignment{column, fmt.Sprintf("COALESCE(NULLIF(EXCLUDED.%[1]s, ''), episodes.%[1]s)", column)}
+	keepStoredWhenEmpty := func(column string) childConflictAssignment {
+		return childConflictAssignment{column, fmt.Sprintf("COALESCE(NULLIF(EXCLUDED.%[1]s, ''), episodes.%[1]s)", column)}
 	}
-	takeIncoming := func(column string) episodeConflictAssignment {
-		return episodeConflictAssignment{column, "EXCLUDED." + column}
+	takeIncoming := func(column string) childConflictAssignment {
+		return childConflictAssignment{column, "EXCLUDED." + column}
 	}
 	list = append(list,
 		keepStoredWhenEmpty("default_metadata_language"),
@@ -439,7 +439,7 @@ var episodeConflictAssignments = func() []episodeConflictAssignment {
 	)
 	artwork := childSlotLockedSQL(episodesTable, fieldStillLocked)
 	for _, column := range []string{"still_path", "still_source_path", "still_thumbhash"} {
-		list = append(list, episodeConflictAssignment{column, lockedArtworkExpression(episodesTable, artwork, column, "still_path")})
+		list = append(list, childConflictAssignment{column, lockedArtworkExpression(episodesTable, artwork, column, "still_path")})
 	}
 	return append(list,
 		takeIncoming("metadata_s3_path"),
@@ -448,31 +448,79 @@ var episodeConflictAssignments = func() []episodeConflictAssignment {
 	)
 }()
 
-// episodeConflictUpdate is the DO UPDATE clause of both episode upserts. Its
-// WHERE skips a conflicting row whose stored values already equal what SET would
-// write, so a refresh that changes nothing writes no row version. updated_at
-// takes no part in the compare: it changes on every write.
-var episodeConflictUpdate = renderEpisodeConflictUpdate(episodeConflictAssignments)
+var episodeConflictUpdate = renderChildConflictUpdate(episodesTable, episodeConflictAssignments)
 
-func renderEpisodeConflictUpdate(list []episodeConflictAssignment) string {
-	sets := make([]string, len(list))
-	stored := make([]string, len(list))
-	written := make([]string, len(list))
-	for i, a := range list {
-		sets[i] = a.column + " = " + a.expr
-		stored[i] = episodesTable + "." + a.column
-		written[i] = a.expr
+type episodeDateScopeKey struct{}
+
+type episodeDateScope struct {
+	folderID int
+	current  func([]EpisodeProvider) bool
+}
+
+// WithEpisodeDateScope marks a write that moves a stored date. The write keeps
+// stored dates if a scoped refresh missed another library's local metadata or
+// the numbering installation changed mid-refresh.
+func WithEpisodeDateScope(ctx context.Context, folderID int, current func([]EpisodeProvider) bool) context.Context {
+	return context.WithValue(ctx, episodeDateScopeKey{}, episodeDateScope{folderID, current})
+}
+
+// Read membership after taking the same series lock as membership writers,
+// in the transaction that will store the dates. Match the upsert's conflict
+// key because a proposed content ID need not be the stored ID.
+func sharedEpisodeDates(ctx context.Context, tx pgx.Tx, seriesID string, locked map[string]struct{}) (map[episodeKey]time.Time, error) {
+	scope, ok := ctx.Value(episodeDateScopeKey{}).(episodeDateScope)
+	if !ok || len(locked) == 0 {
+		return nil, nil
 	}
-	return "DO UPDATE SET\n\t\t\t" + strings.Join(sets, ",\n\t\t\t") + ",\n\t\t\tupdated_at = NOW()" +
-		"\n\t\tWHERE (" + strings.Join(stored, ", ") + ")\n\t\t\tIS DISTINCT FROM (" + strings.Join(written, ", ") + ")"
+	// Storing a new date locks the episode's catalog entries. A split locks
+	// the series before those, so take the series first here too.
+	if _, err := tx.Exec(ctx, lockSeriesAirDatesSQL, []string{seriesID}); err != nil {
+		return nil, fmt.Errorf("lock series for scoped episode dates: %w", err)
+	}
+	stale := false
+	if scope.current != nil {
+		providers, err := currentEpisodeProviders(ctx, tx, seriesID)
+		if err != nil {
+			return nil, fmt.Errorf("check episode date provider: %w", err)
+		}
+		stale = !scope.current(providers)
+	}
+	if !stale && scope.folderID == 0 {
+		return nil, nil
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT e.season_number, e.episode_number, e.air_date
+		FROM episodes e
+		WHERE e.content_id = ANY($1::text[]) AND e.air_date IS NOT NULL AND ($3 OR EXISTS (
+			SELECT 1 FROM episode_libraries el
+			WHERE el.episode_id = e.content_id AND el.media_folder_id <> $2
+		))`, slices.Collect(maps.Keys(locked)), scope.folderID, stale)
+	if err != nil {
+		return nil, fmt.Errorf("read shared episode dates: %w", err)
+	}
+	defer rows.Close()
+	dates := make(map[episodeKey]time.Time)
+	for rows.Next() {
+		var key episodeKey
+		var date time.Time
+		if err := rows.Scan(&key.sn, &key.en, &date); err != nil {
+			return nil, err
+		}
+		dates[key] = date
+	}
+	return dates, rows.Err()
 }
 
 // Upsert inserts a new episode or updates all mutable fields if the
 // (series_id, season_number, episode_number) natural key already exists. The
 // stored content ID is preserved on update and written back to ep.ContentID.
 func (r *EpisodeRepository) Upsert(ctx context.Context, ep *models.Episode) error {
-	return upsertEpisode(ctx, r.pool, ep, func(attempt func(pgx.Tx) error) error {
-		return pgx.BeginTxFunc(ctx, r.pool, artworkUpsertTxOptions, attempt)
+	return upsertEpisode(ctx, ep, func(attempt func(pgx.Tx) error) error {
+		// Two ID transfers can touch the same episodes in opposite order.
+		// Only the pool-backed writer owns the entire transaction to retry.
+		return retryOnDeadlock(ctx, func() error {
+			return pgx.BeginTxFunc(ctx, r.pool, artworkUpsertTxOptions, attempt)
+		})
 	})
 }
 
@@ -481,22 +529,16 @@ func (r *EpisodeRepository) Upsert(ctx context.Context, ep *models.Episode) erro
 // its snapshot after the artwork row lock. Each attempt runs in a savepoint, so
 // a retried attempt leaves nothing behind.
 func (r *EpisodeRepository) UpsertTx(ctx context.Context, tx pgx.Tx, ep *models.Episode) error {
-	return upsertEpisode(ctx, tx, ep, func(attempt func(pgx.Tx) error) error {
+	return upsertEpisode(ctx, ep, func(attempt func(pgx.Tx) error) error {
 		return pgx.BeginFunc(ctx, tx, attempt)
 	})
 }
 
-// episodeUpsertDB is a pool or a transaction.
-type episodeUpsertDB interface {
-	itemExecer
-	Begin(ctx context.Context) (pgx.Tx, error)
-}
-
-// upsertEpisode runs Upsert on db. inAttempt runs each artwork-locked upsert
-// attempt in a transaction of its own, or a savepoint of db's.
+// inAttempt runs each artwork-locked upsert in its own transaction or a
+// savepoint of the caller's transaction.
 //
-//nolint:funlen // Upsert's body, moved as is so UpsertTx can share it
-func upsertEpisode(ctx context.Context, db episodeUpsertDB, ep *models.Episode, inAttempt func(func(pgx.Tx) error) error) error {
+//nolint:funlen // Upsert and UpsertTx share the same sequence of writes.
+func upsertEpisode(ctx context.Context, ep *models.Episode, inAttempt func(func(pgx.Tx) error) error) error {
 	var seasonID *string
 	if ep.SeasonID != "" {
 		seasonID = &ep.SeasonID
@@ -515,16 +557,6 @@ func upsertEpisode(ctx context.Context, db episodeUpsertDB, ep *models.Episode, 
 		WHERE series_id = $1
 		  AND (season_number, episode_number) <> ($5, $6)
 		  AND (($2 <> '' AND imdb_id = $2) OR ($3 <> '' AND tmdb_id = $3) OR ($4 <> '' AND tvdb_id = $4))`
-	if _, err := db.Exec(ctx, clearQuery,
-		ep.SeriesID,
-		ep.ImdbID,
-		ep.TmdbID,
-		ep.TvdbID,
-		ep.SeasonNumber,
-		ep.EpisodeNumber,
-	); err != nil {
-		return fmt.Errorf("clearing stale episode external IDs: %w", err)
-	}
 
 	query := `
 		INSERT INTO episodes (
@@ -533,14 +565,14 @@ func upsertEpisode(ctx context.Context, db episodeUpsertDB, ep *models.Episode, 
 			rating_imdb, rating_tmdb,
 			imdb_id, tmdb_id, tvdb_id,
 			still_path, still_source_path, still_thumbhash,
-			metadata_s3_path, metadata_etag, metadata_source
+			metadata_s3_path, metadata_etag, metadata_source, overview_language
 		) VALUES (
 			$1, $2, $3, $4, $5,
 			$6, $7, $8, $9, $10,
 			$11, $12,
 			$13, $14, $15,
 			$16, $17, $18,
-			$19, $20, $21
+			$19, $20, $21, $22
 		)
 		ON CONFLICT (series_id, season_number, episode_number) ` + episodeConflictUpdate + `
 		RETURNING content_id, xmax = 0`
@@ -548,12 +580,25 @@ func upsertEpisode(ctx context.Context, db episodeUpsertDB, ep *models.Episode, 
 	var storedContentID string
 	err := retryArtworkUpsert(func() error {
 		return inAttempt(func(tx pgx.Tx) error {
+			// A failed upsert must leave each ID on its previous episode.
+			if _, err := tx.Exec(ctx, clearQuery, ep.SeriesID, ep.ImdbID, ep.TmdbID, ep.TvdbID,
+				ep.SeasonNumber, ep.EpisodeNumber); err != nil {
+				return fmt.Errorf("clearing stale episode external IDs: %w", err)
+			}
 			locked, err := lockArtworkRowsForUpsert(ctx, tx, `
 			SELECT content_id FROM episodes
 			WHERE series_id = $1 AND season_number = $2 AND episode_number = $3
 			FOR NO KEY UPDATE`, ep.SeriesID, ep.SeasonNumber, ep.EpisodeNumber)
 			if err != nil {
 				return err
+			}
+			shared, err := sharedEpisodeDates(ctx, tx, ep.SeriesID, locked)
+			if err != nil {
+				return err
+			}
+			airDate := ep.AirDate
+			if date, ok := shared[episodeKey{ep.SeasonNumber, ep.EpisodeNumber}]; ok {
+				airDate = &date
 			}
 			var inserted bool
 			err = tx.QueryRow(ctx, query,
@@ -565,7 +610,7 @@ func upsertEpisode(ctx context.Context, db episodeUpsertDB, ep *models.Episode, 
 				ep.Title,
 				ep.DefaultMetadataLanguage,
 				ep.Overview,
-				ep.AirDate,
+				airDate,
 				ep.Runtime,
 				ep.RatingIMDB,
 				ep.RatingTMDB,
@@ -578,6 +623,7 @@ func upsertEpisode(ctx context.Context, db episodeUpsertDB, ep *models.Episode, 
 				ep.MetadataS3Path,
 				ep.MetadataEtag,
 				ep.MetadataSource,
+				ep.OverviewLanguage,
 			).Scan(&storedContentID, &inserted)
 			if errors.Is(err, pgx.ErrNoRows) {
 				// The conflict update skipped a row that already holds these
@@ -588,22 +634,17 @@ func upsertEpisode(ctx context.Context, db episodeUpsertDB, ep *models.Episode, 
 			if err != nil {
 				return err
 			}
-			return checkArtworkRowLocked(locked, storedContentID, inserted)
+			if err := checkArtworkRowLocked(locked, storedContentID, inserted); err != nil {
+				return err
+			}
+			// Commit the episode and its series dates together, as BulkUpsert does.
+			return refreshSeriesAirDates(ctx, tx, []string{ep.SeriesID})
 		})
 	})
 	if err != nil {
 		return fmt.Errorf("upserting episode: %w", err)
 	}
 	ep.ContentID = storedContentID
-
-	// Maintain the denormalized media_items air-date columns for the parent
-	// series (audit 2026-05-01 §2.1 hot path #1).
-	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		return refreshSeriesAirDates(ctx, tx, []string{ep.SeriesID})
-	}); err != nil {
-		return fmt.Errorf("update series air dates: %w", err)
-	}
-
 	return nil
 }
 
@@ -780,6 +821,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 	metaS3Paths := make([]string, len(episodes))
 	metaEtags := make([]string, len(episodes))
 	metaSources := make([]string, len(episodes))
+	overviewLanguages := make([]string, len(episodes))
 
 	for i, ep := range episodes {
 		contentIDs[i] = ep.ContentID
@@ -805,6 +847,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 		metaS3Paths[i] = ep.MetadataS3Path
 		metaEtags[i] = ep.MetadataEtag
 		metaSources[i] = ep.MetadataSource
+		overviewLanguages[i] = ep.OverviewLanguage
 	}
 
 	query := `
@@ -814,7 +857,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 		rating_imdb, rating_tmdb,
 		imdb_id, tmdb_id, tvdb_id,
 		still_path, still_source_path, still_thumbhash,
-		metadata_s3_path, metadata_etag, metadata_source
+		metadata_s3_path, metadata_etag, metadata_source, overview_language
 	)
 	SELECT * FROM UNNEST(
 		$1::text[], $2::text[], $3::text[], $4::int[], $5::int[],
@@ -822,7 +865,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 		$11::float8[], $12::float8[],
 		$13::text[], $14::text[], $15::text[],
 		$16::text[], $17::text[], $18::text[],
-		$19::text[], $20::text[], $21::text[]
+		$19::text[], $20::text[], $21::text[], $22::text[]
 	)
 	ON CONFLICT (series_id, season_number, episode_number) ` + episodeConflictUpdate + `
 	RETURNING content_id, season_number, episode_number, xmax = 0`
@@ -836,13 +879,24 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 	if err != nil {
 		return err
 	}
+	shared, err := sharedEpisodeDates(ctx, tx, seriesID, locked)
+	if err != nil {
+		return err
+	}
+	if len(shared) != 0 {
+		for i, ep := range episodes {
+			if date, ok := shared[episodeKey{ep.SeasonNumber, ep.EpisodeNumber}]; ok {
+				airDates[i] = &date
+			}
+		}
+	}
 	rows, err := tx.Query(ctx, query,
 		contentIDs, epSeriesIDs, seasonIDs, seasonNums, episodeNums,
 		titles, defaultMetadataLanguages, overviews, airDates, runtimes,
 		ratingsIMDB, ratingsTMDB,
 		epImdbIDs, epTmdbIDs, epTvdbIDs,
 		stillPaths, stillSourcePaths, stillThumbs,
-		metaS3Paths, metaEtags, metaSources,
+		metaS3Paths, metaEtags, metaSources, overviewLanguages,
 	)
 	if err != nil {
 		return fmt.Errorf("bulk upserting episodes: %w", err)
@@ -1180,22 +1234,40 @@ func (r *EpisodeRepository) ListIDsBySeriesIDs(ctx context.Context, seriesIDs []
 	return r.listIDsByParent(ctx, "series_id", seriesIDs)
 }
 
+// LastIDsBySeriesIDs returns each series' last available episode by season and
+// episode number, in the shape of ListIDsBySeriesIDs.
+func (r *EpisodeRepository) LastIDsBySeriesIDs(ctx context.Context, seriesIDs []string) (map[string][]string, error) {
+	return r.queryIDsByParent(ctx, "series_id", `SELECT last.content_id, s.series_id
+		FROM unnest($1::text[]) AS s(series_id)
+		CROSS JOIN LATERAL (
+			SELECT episodes.content_id FROM episodes
+			WHERE episodes.series_id = s.series_id AND `+episodeAvailabilityPredicate+`
+			ORDER BY episodes.season_number DESC, episodes.episode_number DESC
+			LIMIT 1
+		) AS last`, seriesIDs)
+}
+
 // ListIDsBySeasonIDs is the season counterpart of ListIDsBySeriesIDs.
 func (r *EpisodeRepository) ListIDsBySeasonIDs(ctx context.Context, seasonIDs []string) (map[string][]string, error) {
 	return r.listIDsByParent(ctx, "season_id", seasonIDs)
 }
 
 func (r *EpisodeRepository) listIDsByParent(ctx context.Context, parentColumn string, parentIDs []string) (map[string][]string, error) {
-	result := make(map[string][]string, len(parentIDs))
-	if len(parentIDs) == 0 {
-		return result, nil
-	}
-
 	// parentColumn comes only from the two fixed-column wrappers above.
 	// Completion is order-independent; preserve the same availability rule
 	// as ListBySeriesIDs and ListBySeasonIDs, including missing-file rows.
 	query := fmt.Sprintf(`SELECT content_id, %s FROM episodes
 		WHERE %s = ANY($1) AND %s`, parentColumn, parentColumn, episodeAvailabilityPredicate)
+	return r.queryIDsByParent(ctx, parentColumn, query, parentIDs)
+}
+
+// queryIDsByParent groups the (episode ID, parent ID) rows of a query over
+// parentIDs by parent.
+func (r *EpisodeRepository) queryIDsByParent(ctx context.Context, parentColumn, query string, parentIDs []string) (map[string][]string, error) {
+	result := make(map[string][]string, len(parentIDs))
+	if len(parentIDs) == 0 {
+		return result, nil
+	}
 	rows, err := r.pool.Query(ctx, query, parentIDs)
 	if err != nil {
 		return nil, fmt.Errorf("listing episode ids by %s: %w", parentColumn, err)
@@ -1572,11 +1644,17 @@ func (r *EpisodeRepository) UpdateMetadata(ctx context.Context, contentID string
 	addString(childColumnSortTitle, upd.SortTitle)
 	addString(childColumnOriginalTitle, upd.OriginalTitle)
 	addString("overview", upd.Overview)
+	if upd.Overview != nil {
+		setClauses = append(setClauses, keepTextLanguageSQL(childColumnOverviewLanguage, childColumnOverview, argIdx-1))
+	}
 	addString(childColumnTagline, upd.Tagline)
-	if upd.LockedFields != nil {
-		setClauses = append(setClauses, fmt.Sprintf("locked_fields = $%d", argIdx))
-		args = append(args, lockableFields(*upd.LockedFields, episodeLockedColumns, episodeArtworkLocks))
-		argIdx++
+	if upd.changesLocks() {
+		var clause string
+		clause, args = upd.lockedFieldsClause(args, func(fields []int) []int {
+			return lockableFields(fields, episodeLockedColumns, episodeArtworkLocks)
+		})
+		setClauses = append(setClauses, clause)
+		argIdx = len(args) + 1
 	}
 	addInt("episode_number", upd.EpisodeNumber)
 	addInt("season_number", upd.SeasonNumber)
@@ -1699,13 +1777,13 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 		args = append(args, seriesID)
 		index++
 	}
+	inLibrary := "EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id=e.content_id)"
 	if filters.LibraryID > 0 {
-		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id=e.content_id AND el.media_folder_id=$%d)", index))
+		inLibrary = fmt.Sprintf("EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id=e.content_id AND el.media_folder_id=$%d)", index)
 		args = append(args, filters.LibraryID)
 		index++
-	} else {
-		conditions = append(conditions, "EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id=e.content_id)")
 	}
+	conditions = append(conditions, inLibrary)
 	if playable := EpisodePlayableUnderCeilingSQL("e.content_id", access, func(value any) int {
 		args = append(args, value)
 		index = len(args) + 1
@@ -1782,6 +1860,11 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 	if filters.Order == BrowseOrderDescending {
 		// Unrated and undated episodes stay last, as they do ascending.
 		order = strings.ReplaceAll(order, ",", " DESC NULLS LAST,") + " DESC NULLS LAST"
+	} else if filters.Sort == BrowseSortCreatedAt {
+		// The column holds no NULL, so NULLS FIRST moves no row. It keeps this
+		// sort of every match off the date index, which PostgreSQL would walk
+		// with no limit.
+		order = "e.created_at NULLS FIRST, e.content_id"
 	}
 	if startItemID != "" {
 		// StartItemId uses the natural episode queue. Other sorting still orders the
@@ -1792,16 +1875,35 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 	}
 	from := " FROM episodes e JOIN media_items s ON s.content_id=e.series_id WHERE " + strings.Join(conditions, " AND ")
 	limit, offset := min(filters.Limit, MaxEpisodePageSize), max(filters.Offset, 0)
-	list := r.bookmarks.open(filters, from, strings.ReplaceAll(order, "series_sort", episodeSeriesSortExpr), args, offset, limit)
+	list := r.bookmarks.open(filters, from, strings.NewReplacer("series_sort", episodeSeriesSortExpr, " NULLS FIRST", "").Replace(order), args, offset, limit)
+	countMatches := sync.OnceValues(func() (count int, err error) {
+		err = r.pool.QueryRow(ctx, "SELECT COUNT(*)"+from, args...).Scan(&count)
+		return count, err
+	})
 	total := func(more bool) (int, error) {
 		if !includeTotal {
 			return 0, nil
 		}
-		return list.total(ctx, r.pool, more, "SELECT COUNT(*)"+from, args)
+		return list.total(more, countMatches)
 	}
 	if limit <= 0 {
 		count, err := total(false)
 		return []*models.Episode{}, count, err
+	}
+	// The walk suits many series and many matches. Favorites and started episodes
+	// are few, and their own indexes find them.
+	walks := seriesID == "" && seasonID == "" && filters.ContentIDs == nil && !filters.IsFavorite && !filters.IsResumable &&
+		(filters.Sort == BrowseSortCreatedAt || filters.Sort == BrowseSortReleaseDate)
+	if walks && includeTotal {
+		// Without a remembered total this request counts anyway, so it can count first.
+		matches := list.knownTotal()
+		if matches == 0 {
+			var err error
+			if matches, err = countMatches(); err != nil {
+				return nil, 0, err
+			}
+		}
+		walks = matches > episodeDateWalkMinMatches
 	}
 	pageOrder := strings.ReplaceAll(order, "e.", "episode_page.")
 	pageOrder = strings.ReplaceAll(pageOrder, "series_sort", "episode_page.series_sort")
@@ -1811,23 +1913,34 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 		}
 		return strings.ReplaceAll(expression, "e.", "episode_page.")
 	})
+	walkColumns := episodeColumns + list.keyColumns(func(expression string) string { return expression })
 	var episodes []*models.Episode
-	read := func(seek string, seekArgs []any, skip int) (int, error) {
-		where, pageArgs := from, append(append(slices.Clone(args), seekArgs...), limit+1, skip)
-		if seek != "" {
-			where += " AND " + seek
-		}
-		query := "SELECT " + episodeColumns + keyColumns + " FROM (SELECT e.*, " + episodeSeriesSortExpr + " AS series_sort" + where + fmt.Sprintf(" ORDER BY %s LIMIT $%d OFFSET $%d", order, len(pageArgs)-1, len(pageArgs)) + ") episode_page" + " ORDER BY " + pageOrder
-		if seek != "" {
-			pageArgs = database.PlanPerRunArgs(r.pool, pageArgs)
-		}
-		rows, err := r.pool.Query(ctx, query, pageArgs...)
+	query := func(sql string, args []any) (int, error) {
+		rows, err := r.pool.Query(ctx, sql, args...)
 		if err != nil {
 			return 0, err
 		}
 		defer rows.Close()
 		episodes, err = scanEpisodes(list.keyedRows(rows))
 		return len(episodes), err
+	}
+	read := func(seek string, seekArgs []any, skip int) (int, error) {
+		pageArgs := append(slices.Clone(args), seekArgs...)
+		if walks && skip+limit < episodeDateWalkListed {
+			walk, walkArgs := episodeDateWalkSQL(filters, walkColumns, inLibrary, conditions, order, seek, pageArgs, limit+1, skip)
+			if got, err := query(walk, database.PlanPerRunArgs(r.pool, walkArgs)); err != nil || got > limit {
+				return got, err
+			}
+		}
+		where, pageArgs := from, append(pageArgs, limit+1, skip)
+		if seek != "" {
+			where += " AND " + seek
+		}
+		page := "SELECT " + episodeColumns + keyColumns + " FROM (SELECT e.*, " + episodeSeriesSortExpr + " AS series_sort" + where + fmt.Sprintf(" ORDER BY %s LIMIT $%d OFFSET $%d", order, len(pageArgs)-1, len(pageArgs)) + ") episode_page" + " ORDER BY " + pageOrder
+		if seek != "" {
+			pageArgs = database.PlanPerRunArgs(r.pool, pageArgs)
+		}
+		return query(page, pageArgs)
 	}
 	resumed, err := list.resume(index, read)
 	if err == nil && !resumed {
@@ -1846,6 +1959,58 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 		return nil, 0, err
 	}
 	return episodes, count, nil
+}
+
+// A date-sorted page reads this many episodes in date order, and checks this
+// many of those in a library against its filters, before it falls back to
+// sorting every match. Announced episodes without a file are often the newest,
+// so passing them has the larger allowance.
+//
+// Sorting episodeDateWalkMinMatches costs about what a walk that misses the page
+// does. A profile known to match fewer, like a child's, skips the walk, since a
+// miss would double its wait.
+const (
+	episodeDateWalkRows       = 10000
+	episodeDateWalkListed     = 2000
+	episodeDateWalkMinMatches = 50000
+)
+
+// episodeDateWalkSQL returns the statement that fills a page sorted by date
+// added or air date by walking a date index, and args with its own added.
+// PostgreSQL otherwise reads and sorts every episode on the server for one page.
+//
+// The rows are the page only when they fill it: matches may sit past the walk's
+// end, and undated episodes, which sort last, are never in it.
+//
+// A walk by air date keeps to the requested dates, and seek, when set, starts
+// either walk at a bookmark. Its order names no NULLS, so one index serves both
+// directions; its columns hold no NULL in the walk. OFFSET 0 keeps the tests a
+// check of each walked episode, so no estimate can turn the walk back into a
+// sort of every match.
+func episodeDateWalkSQL(filters BrowseFilters, columns, inLibrary string, conditions []string, order, seek string, args []any, limit, skip int) (string, []any) {
+	args = slices.Clone(args)
+	dated := []string{"TRUE"}
+	if filters.Sort == BrowseSortReleaseDate {
+		dated[0] = "e.air_date IS NOT NULL"
+		for _, bound := range [][2]string{{">=", filters.MinPremiereDate}, {"<=", filters.MaxPremiereDate}} {
+			// PostgreSQL has no year 0, which a zero date in a zone ahead of UTC becomes.
+			if bound[1] > "0001" {
+				args = append(args, bound[1])
+				dated = append(dated, fmt.Sprintf("e.air_date %s $%d::date", bound[0], len(args)))
+			}
+		}
+	}
+	if seek != "" {
+		dated = append(dated, seek)
+	}
+	args = append(args, limit, skip)
+	order = "ORDER BY " + strings.NewReplacer(" NULLS FIRST", "", " NULLS LAST", "").Replace(order)
+	walked := fmt.Sprintf("SELECT * FROM episodes e WHERE %s %s LIMIT %d", strings.Join(dated, " AND "), order, episodeDateWalkRows)
+	listed := fmt.Sprintf("SELECT e.* FROM (%s) e CROSS JOIN LATERAL (SELECT WHERE %s OFFSET 0) el %s LIMIT %d", walked, inLibrary, order, episodeDateWalkListed)
+	return fmt.Sprintf(`SELECT %s FROM (%s) e
+		CROSS JOIN LATERAL (SELECT FROM media_items s WHERE s.content_id = e.series_id AND %s OFFSET 0) s
+		%s LIMIT $%d OFFSET $%d`,
+		columns, listed, strings.Join(conditions, " AND "), order, len(args)-1, len(args)), args
 }
 
 // episodeSeriesSortExpr is the natural order's first key: the sort-title key of

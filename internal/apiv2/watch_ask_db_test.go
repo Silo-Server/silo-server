@@ -154,7 +154,7 @@ func newAskWorld(t *testing.T, pool *pgxpool.Pool, viewers *dialogueAccess) *ask
 		Node: "node-a", Stop: root.Done(), Store: companion.NewStore(pool),
 		Status: base.reads, Sources: lister, Transcripts: transcripts,
 		Payloads: base.reads, Freshness: lister, Chat: ai,
-		Consent: companion.Consent{Libraries: catalogpkg.NewFolderRepository(pool), Files: scanner.NewFileRepository(pool)},
+		Consent: companion.Consent{Enabled: func(context.Context) (bool, error) { return true, nil }, Libraries: catalogpkg.NewFolderRepository(pool), Files: scanner.NewFileRepository(pool)},
 		Slots:   base.slots,
 		Poll:    20 * time.Millisecond, SettleTimeout: time.Minute,
 	})
@@ -165,7 +165,7 @@ func newAskWorld(t *testing.T, pool *pgxpool.Pool, viewers *dialogueAccess) *ask
 	deps.CatalogItems = catalogH
 	deps.WatchCompanion = watch
 	deps.WatchRecaps = watch
-	deps.DialogueEnabled = true
+	deps.UnderstoryEnabled = func() bool { return true }
 	deps.CatalogSettings = scopedVersionSettings{}
 	base.h = newTestHandler(t, deps)
 	return &askWorld{recapWorld: base, model: model, ai: ai, service: service, watch: watch, transcripts: store}
@@ -394,8 +394,8 @@ func TestAskNeedsTheViewersLiveAttemptDB(t *testing.T) {
 	}
 }
 
-// TestAskQuestionLengthDB: a question of 2 code points once trimmed, and one of
-// 301, each answer 422 at body.question.
+// TestAskQuestionLengthDB: a question of 2 code points once trimmed, one of
+// only control characters, and one of 301, each answer 422 at body.question.
 func TestAskQuestionLengthDB(t *testing.T) {
 	pool := viewerAccessTestPool(t)
 	s := seedRecapSeries(t, pool, "PG", pgAge, plain)
@@ -404,7 +404,7 @@ func TestAskQuestionLengthDB(t *testing.T) {
 	file := s.files[0][0]
 	attempt := w.attemptAt(dialogueOwner, file, 100)
 
-	for _, question := range []string{"  ab  ", strings.Repeat("é", 301)} {
+	for _, question := range []string{"  ab  ", "\x00\x00\x00\x00", strings.Repeat("é", 301)} {
 		rec := w.askAs(memberToken, dialogueOwner, s.episodes[0], file, attempt, 100, question)
 		requireProblemAt(t, requireProblem(t, rec, TypeValidationFailed), locationBody+".question", codeInvalid)
 	}

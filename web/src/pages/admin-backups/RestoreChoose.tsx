@@ -16,6 +16,7 @@ import type {
   RestoreSectionId,
   RestoreSet,
 } from "@/api/v2/adminBackupRestore";
+import { BreakableKey } from "@/components/BreakableKey";
 import { SettingsGroup } from "@/components/settings/SettingsGroup";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -32,7 +33,7 @@ import { SettingFieldStatus } from "@/pages/admin-settings/SettingField";
 import { OmittedAccounts } from "./BackupWarningDetails";
 import { Disclosure } from "./Disclosure";
 import { PlanSentences } from "./RestoreReview";
-import { BreakableKey, ItemRow, SameRow, type ToggleKeys } from "./RestoreRows";
+import { ItemRow, SameRow, type ToggleKeys } from "./RestoreRows";
 import { AccountRow, DataTypesPanel } from "./RestoreUsers";
 import {
   FILTER_THRESHOLD,

@@ -46,13 +46,15 @@ type pausedAttemptExpirer interface {
 	ExpirePausedAttempt(ctx context.Context, sessionID, stopID string, mediaFileID int, timeout time.Duration) (bool, error)
 }
 
-// pausedTimeoutCandidate is a native session paused past the timeout whose
-// client is still reporting.
+// pausedTimeoutCandidate is a paused native session the sweep may end.
 type pausedTimeoutCandidate struct {
 	sessionID   string
 	mediaFileID int
 	// pausedSince is the lifecycle row's updated_at, the page cursor.
 	pausedSince time.Time
+	// userID and profileID are read only by the left-behind sweep.
+	userID    int
+	profileID string
 }
 
 // pausedTimeoutCursor is where the next candidate page starts: after the
@@ -110,7 +112,10 @@ func (h *PlaybackHandler) sweepPausedTimeouts(ctx context.Context, pool *pgxpool
 				// candidate, not past the rest of the page.
 				return
 			}
-			h.endPausedTimeout(ctx, expirer, c, files[c.mediaFileID], timeout)
+			stopID := pausedTimeoutStopID(c.sessionID)
+			h.endPausedSession(ctx, c, files[c.mediaFileID], "paused_timeout", func() (bool, error) {
+				return expirer.ExpirePausedAttempt(ctx, c.sessionID, stopID, c.mediaFileID, timeout)
+			})
 			if ctx.Err() != nil {
 				// The deadline may have cut this claim short: retry it next.
 				return
@@ -145,7 +150,8 @@ func (h *PlaybackHandler) heldNativeSessionIDs() []string {
 }
 
 // dropCopiesPausedOutElsewhere drops this server's copies of sessions whose
-// attempt another server stopped under pausedTimeoutStopID. That server
+// attempt another server stopped under pausedTimeoutStopID or
+// leftBehindStopID. That server
 // claims only a session nobody synced lately, so a holder whose sync stalled
 // can still hold a copy, with its transcode and its slots, until its own
 // reaper. The end is finished from this copy first when nobody has (under the
@@ -173,7 +179,7 @@ func (h *PlaybackHandler) dropCopiesPausedOutElsewhere(ctx context.Context, pool
 	}
 	for _, s := range stops {
 		h.dropControlOnly(s.sessionID)
-		if s.stopID != pausedTimeoutStopID(s.sessionID) {
+		if s.stopID != pausedTimeoutStopID(s.sessionID) && s.stopID != leftBehindStopID(s.sessionID) {
 			continue // other ends reach this copy through their own paths
 		}
 		teardown, cancel := context.WithTimeout(context.WithoutCancel(ctx), pausedTimeoutTeardownTimeout)
@@ -225,26 +231,26 @@ func loadPausedTimeoutCandidates(ctx context.Context, pool *pgxpool.Pool, timeou
 	})
 }
 
-// endPausedTimeout claims one candidate's end and finishes it: from the live
+// endPausedSession claims one candidate's end and finishes it: from the live
 // session when this server holds it, from the attempt row otherwise. An
 // audio-only file (an audiobook or podcast) is never ended by it, and a
 // candidate whose file could not be read (nil) waits for a later sweep.
-func (h *PlaybackHandler) endPausedTimeout(ctx context.Context, expirer pausedAttemptExpirer, c pausedTimeoutCandidate, file *models.MediaFile, timeout time.Duration) {
+func (h *PlaybackHandler) endPausedSession(ctx context.Context, c pausedTimeoutCandidate, file *models.MediaFile, cause string, claim func() (bool, error)) {
 	if file == nil || file.IsAudioOnly() {
 		return
 	}
-	stopped, err := expirer.ExpirePausedAttempt(ctx, c.sessionID, pausedTimeoutStopID(c.sessionID), c.mediaFileID, timeout)
+	stopped, err := claim()
 	if err != nil || !stopped {
 		if err != nil {
-			slog.WarnContext(ctx, "paused timeout sweep could not end a session", "component", "api", "session", c.sessionID, "error", err)
+			slog.WarnContext(ctx, "lifecycle sweep could not end a paused session", "component", "api", "session", c.sessionID, "error", err)
 		}
 		return
 	}
 	teardown, cancel := context.WithTimeout(context.WithoutCancel(ctx), pausedTimeoutTeardownTimeout)
 	defer cancel()
 	h.StreamDeny.Deny(teardown, c.sessionID)
-	slog.InfoContext(teardown, "ended a playback session paused too long", "component", "api", "session", c.sessionID,
-		"playback_session_id", c.sessionID, "timeout", timeout)
+	slog.InfoContext(teardown, "ended a paused playback session", "component", "api", "session", c.sessionID,
+		"playback_session_id", c.sessionID, "cause", cause)
 	h.finishInterruptedNativeEnd(teardown, c.sessionID)
 	h.dropUnfinishedPausedCopy(teardown, c.sessionID)
 }

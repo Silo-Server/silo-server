@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { buildPlaybackInfoSections, type RuntimePlaybackStats } from "../playback-info";
+import type { DiskBufferContents } from "../diskBuffer";
 import type { BrowserEngineOutput } from "../engine";
 import type { PlanV3 } from "../protocol-v3";
 import type { PlayerFileVersion } from "../types";
@@ -17,6 +18,7 @@ interface PlaybackInfoOverlayProps {
   /** True while the browser decode engine plays the stream. */
   browserEngine?: boolean;
   browserOutput?: BrowserEngineOutput;
+  diskBuffered?: DiskBufferContents | null;
   onClose: () => void;
 }
 
@@ -29,6 +31,7 @@ export function PlaybackInfoOverlay({
   requestedVersion,
   browserEngine = false,
   browserOutput,
+  diskBuffered,
   onClose,
 }: PlaybackInfoOverlayProps) {
   useAppLanguage();
@@ -52,6 +55,7 @@ export function PlaybackInfoOverlay({
         videoHeight: video.videoHeight || undefined,
         droppedFrames: quality?.droppedVideoFrames ?? null,
         corruptedFrames: quality?.corruptedVideoFrames ?? null,
+        currentTime: video.currentTime,
       });
     }
 
@@ -70,6 +74,7 @@ export function PlaybackInfoOverlay({
     runtimeStats,
     browserEngine,
     browserOutput,
+    diskBuffered,
   });
 
   return (

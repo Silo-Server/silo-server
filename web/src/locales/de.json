@@ -2927,6 +2927,18 @@
       "value": "Die Helligkeit wird nur auf diesem Gerät gespeichert. Andere Geräte verwenden die Einstellungen des Profils."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Wähle eine bevorzugte Untertitelsprache. Ohne sie können nur erzwungene Untertitel angezeigt werden."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Untertitelsprache wählen"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3471,6 +3483,24 @@
     {
       "type": 0,
       "value": "Untertitelhelligkeit"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Wird verwendet, wenn ein Titel keine Untertitel in deiner bevorzugten Sprache hat."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Ersatzsprache für Untertitel"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Keine"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -27243,7 +27273,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Wenn jemand eine Folge startet, eine Folge oder einen Film pausiert oder „Catch me up“ öffnet, sendet Silo den Untertiteltext dieses Titels und der früheren Folgen, die zusammengefasst werden, sowie die Beschreibungen dieser Folgen an den Textanbieter, der unter KI-Dienste festgelegt ist (derzeit "
+      "value": "Erlaubt KI-Rückblicke und -Antworten für diese Mediathek. Beim Schauen und bei der Nutzung von Understory sendet Silo Untertiteltext, Beschreibungen von Folgen und die Fragen der Zuschauenden an "
     },
     {
       "type": 1,
@@ -27251,39 +27281,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo erstellt daraus Zusammenfassungen, übersetzt sie in die App-Sprache der zuschauenden Person und speichert sie auf diesem Server. Wenn jemand in „Ask“ eine Frage stellt, sendet Silo die Frage und den Untertiteltext bis zur aktuellen Stelle in diesem Titel und seinen früheren Folgen an denselben Anbieter. Silo speichert weder die Frage noch die Antwort. „Just said“ funktioniert auch ohne diese Option."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Wenn jemand eine Folge startet, eine Folge oder einen Film pausiert oder „Catch me up“ öffnet, sendet Silo den Untertiteltext dieses Titels und der früheren Folgen, die zusammengefasst werden, sowie die Beschreibungen dieser Folgen an den Textanbieter, der unter KI-Dienste festgelegt ist. Silo erstellt daraus Zusammenfassungen, übersetzt sie in die App-Sprache der zuschauenden Person und speichert sie auf diesem Server. Wenn jemand in „Ask“ eine Frage stellt, sendet Silo die Frage und den Untertiteltext bis zur aktuellen Stelle in diesem Titel und seinen früheren Folgen an denselben Anbieter. Silo speichert weder die Frage noch die Antwort. „Just said“ funktioniert auch ohne diese Option."
+      "value": "Erlaubt KI-Rückblicke und -Antworten für diese Mediathek. Beim Schauen und bei der Nutzung von Understory sendet Silo Untertiteltext, Beschreibungen von Folgen und die Fragen der Zuschauenden an den Textanbieter, der unter KI-Dienste festgelegt ist."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Dialoge verarbeiten"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Wenn jemand eine Folge startet, eine Folge oder einen Film pausiert oder „Auf den Stand bringen“ öffnet, sendet Silo den Untertiteltext dieses Titels und der früheren Folgen, die zusammengefasst werden, sowie die Beschreibungen dieser Folgen an den unter KI-Dienste eingerichteten Textanbieter (derzeit "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Daraus entstehen Rückblicke, die in die App-Sprache der zuschauenden Person übersetzt und auf diesem Server gespeichert werden. „Gerade gesagt“ funktioniert auch ohne diese Option."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Wenn jemand eine Folge startet, eine Folge oder einen Film pausiert oder „Auf den Stand bringen“ öffnet, sendet Silo den Untertiteltext dieses Titels und der früheren Folgen, die zusammengefasst werden, sowie die Beschreibungen dieser Folgen an den unter KI-Dienste eingerichteten Textanbieter. Daraus entstehen Rückblicke, die in die App-Sprache der zuschauenden Person übersetzt und auf diesem Server gespeichert werden. „Gerade gesagt“ funktioniert auch ohne diese Option."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -30626,6 +30636,24 @@
     {
       "type": 0,
       "value": "Alle anzeigen"
+    }
+  ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Einrichtung abschließen"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Silo sucht erst online nach Zeiten zum Überspringen von Intro und Abspann, wenn die Einrichtung abgeschlossen ist."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "Die Einrichtung ist nicht abgeschlossen"
     }
   ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
@@ -48478,7 +48506,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Admin-Bereiche durchsuchen und öffnen."
+      "value": "Gib einen Namen oder eine Frage ein, um eine Einstellung oder Seite zu öffnen."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48516,25 +48544,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Keine passenden Admin-Bereiche"
+      "value": "Keine passenden Einstellungen oder Seiten"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Deine Einstellungen"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Admin-Bereiche"
+      "value": "Einstellungen und Admin-Seiten"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Admin-Bereiche durchsuchen"
+      "value": "Einstellungen und Admin-Seiten durchsuchen"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Admin-Bereiche durchsuchen…"
+      "value": "Einstellungen durchsuchen oder Frage eingeben…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48572,7 +48606,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Admin-Bereiche durchsuchen"
+      "value": "Einstellungen und Admin-Seiten durchsuchen"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -49844,13 +49878,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion Ask"
+      "value": "Understory: Fragen"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch-Companion-Rückblicke"
+      "value": "Understory-Rückblicke"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -53725,6 +53759,286 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.audience": [
+    {
+      "type": 0,
+      "value": "Top-Profile nach Wiedergaben, mit Wiedergabedauer"
+    }
+  ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "Aktivstes Zeitfenster (Wochentag und Stunde) nach Wiedergabedauer"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " Wiedergabedauer in Sitzungen, die in diesem Zeitfenster gestartet wurden."
+    }
+  ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Folgen-Wiedergaben"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Film-Wiedergaben"
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Folgenwiedergabe"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Folgenwiedergaben"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Lass die Wiedergabeaktivität des Jahres über alle Profile auf diesem Server Revue passieren."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " ist da"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Server Wrapped ansehen"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Wiedergaben von Filmen und Folgen"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Einschließlich wiederholter Wiedergaben; Fortsetzungen zählen als eine Wiedergabe."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Filmwiedergabe"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Filmwiedergaben"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "Spitze gleichzeitiger Streams"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC-Tag mit Server-Messwerten. Kurze Spitzen können bei der Messung fehlen."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC-Tage mit Server-Messwerten. Kurze Spitzen können bei der Messung fehlen."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " gleichzeitiger Stream"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " gleichzeitige Streams"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.people": [
+    {
+      "type": 0,
+      "value": "Alle Profile in Insights anzeigen"
+    }
+  ],
+  "web.admin.insights.wrapped.profiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aktives Profil"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aktive Profile"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.serverCoverage": [
+    {
+      "type": 0,
+      "value": "Die Server-Summen zählen alle erfassten Sitzungen, auch Titel, die nicht mehr im persönlichen Verlauf sind."
+    }
+  ],
+  "web.admin.insights.wrapped.serverRhythm": [
+    {
+      "type": 0,
+      "value": "Wiedergabedauer nach Monat"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTime": [
+    {
+      "type": 0,
+      "value": "Wiedergabedauer über alle Profile"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Top-Filme im Katalog nach Wiedergabedauer"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Top-Serien im Katalog nach Wiedergabedauer"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -69992,6 +70306,44 @@
       "value": "Verwendet von Textmodell. Unterstützt nur Chat, keine Sprache und keine Embeddings."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Wird für Rückblicke und Antworten verwendet. Standardmäßig wird das Textmodell verwendet."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Textmodell ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Modell testen"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Modell wird getestet…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Understory-Modell"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -70080,6 +70432,12 @@
       "value": "Überträgt auf Anfrage eine vorhandene Untertitelspur in eine andere Sprache."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -70108,6 +70466,12 @@
     {
       "type": 0,
       "value": "Aus"
+    }
+  ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Zeigt Rückblicke auf die Handlung, die zuletzt gesprochenen Zeilen und Antworten auf Fragen an. Verwendet KI nur in Mediatheken, in denen Understory ebenfalls eingeschaltet ist."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -78616,6 +78980,16 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-Grafikkarte gefunden, aber Silo kann sie nicht nutzen."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -84360,6 +84734,18 @@
     {
       "type": 0,
       "value": "Jemand anderes hat dies geändert. Prüfe die Einstellungen und versuche es erneut."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Vorhandene Einstellungen importieren"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Kopiert die aktivierten Server von Silo für dieses Plugin samt ihren API-Schlüsseln sowie die verwendeten kompatiblen Routing-Regeln, ohne die Originale zu ändern."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -91781,13 +92167,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Admin-Bereiche durchsuchen"
+      "value": "Einstellungen und Admin-Seiten durchsuchen"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Admin-Bereiche durchsuchen ("
+      "value": "Einstellungen und Admin-Seiten durchsuchen ("
     },
     {
       "type": 1,
@@ -93652,6 +94038,12 @@
       "value": "Bilder entfernter Medien bereinigen"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Scan-Durchläufe bereinigen"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -93679,7 +94071,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Entfernt abgelaufene Aktivitäts- und Richtlinienprotokolle, Aufgabenverlauf, Autoscan-Ereignisse, Anmeldesitzungen, Geräte-Anmeldeanfragen, OAuth-Anmeldevorgänge, Suchindex-Ereignisse und Benachrichtigungen und bereitet anstehende Protokollpartitionen vor"
+      "value": "Entfernt abgelaufene Aktivitäts- und Richtlinienprotokolle, Aufgabenverlauf, Autoscan-Ereignisse, Scan-Durchläufe, Anmeldesitzungen, Geräte-Anmeldeanfragen, OAuth-Anmeldevorgänge, Suchindex-Ereignisse und Benachrichtigungen und bereitet anstehende Protokollpartitionen vor"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -93823,7 +94215,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Gleicht genehmigte und aktive Medienanfragen mit Radarr, Sonarr und dem Silo-Katalog ab"
+      "value": "Gleicht genehmigte und aktive Medienanfragen mit Anfrage-Plugins und dem Silo-Katalog ab"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -93895,7 +94287,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Aktualisiert den Download-Fortschritt von Medienanfragen, die Radarr, Sonarr oder ein anderes Anfrage-Plugin herunterlädt"
+      "value": "Aktualisiert den Download-Fortschritt von Medienanfragen, die ein Anfrage-Plugin herunterlädt"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -97413,7 +97805,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Was gerade läuft, wird nach einer Änderung noch bis zum Ende gespielt."
+      "value": "Was gerade läuft, wird bis zum Ende gespielt, sofern du es beim Speichern nicht ersetzt."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -97892,6 +98284,94 @@
       "value": "Neuer Sender"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Zu Ende laufen lassen"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Gerade schaut niemand diesen Sender."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "„"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ läuft bis "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Lass die Sendung zu Ende laufen, bevor der neue Zeitplan beginnt, oder ersetze sie jetzt."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Jetzt ersetzen"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Die laufende Sendung ersetzen?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Wenn du sie jetzt ersetzt, wird die Wiedergabe für "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " Person beendet, die gerade schaut. Sie kann den Sender erneut öffnen."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Wenn du sie jetzt ersetzt, wird die Wiedergabe für alle "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " Personen beendet, die gerade schauen. Sie können den Sender erneut öffnen."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -98018,6 +98498,12 @@
       "value": "Wähle Quellen, filtere mit Regeln und lege eine Wiedergabereihenfolge fest. Die Vorschau aktualisiert sich sofort."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Die Mediatheken, aus denen dieser Sender spielt, wurden gelöscht. Wähle, aus welchen Mediatheken er ab jetzt spielen soll."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -98028,6 +98514,12 @@
     {
       "type": 0,
       "value": "Regeln"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Eine Mediathek, aus der dieser Sender gespielt hat, wurde gelöscht. Er spielt weiter aus den übrigen."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -98728,6 +99220,12 @@
       "value": "Gib eine gültige Mindestdauer für den Programmführer ein."
     }
   ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Speichern noch nicht möglich: Wähle eine Mediathek."
+    }
+  ],
   "web.admin.tv.builder.save.needsName": [
     {
       "type": 0,
@@ -99056,6 +99554,48 @@
     {
       "type": 0,
       "value": "Unterscheidet sich je nach Person oder enthält einzelne Folgen"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Jede Version"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Plant jeden passenden Film und jede passende Folge ein, auch solche, die nur in 4K vorliegen."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Mit 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Plant nur Filme und Folgen mit einer 4K-Version ein. Wer zuschaut, kann weiterhin eine Version mit geringerer Auflösung bekommen, sofern es eine gibt."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Nur-4K auslassen"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Lässt Filme und Folgen aus, die nur in 4K vorliegen. Wer zuschaut, kann weiterhin in 4K schauen, wenn es eine 4K-Version gibt."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Verfügbare Versionen"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -103149,6 +103689,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Puffer beim Start"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Zeit bis zum Start"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -109920,6 +110472,12 @@
     {
       "type": 0,
       "value": "Würde zuerst gestoppt"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Die laufende Sendung wurde nicht ersetzt. Sie läuft bis zum Ende."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -157532,7 +158090,7 @@
   "web.player.companion.ask.off": [
     {
       "type": 0,
-      "value": "„Ask“ ist gerade nicht verfügbar. Ein Admin kann die KI- und Mediathek-Einstellungen prüfen."
+      "value": "„Fragen“ ist gerade nicht verfügbar. Admins können die Einstellungen für KI und Mediatheken prüfen."
     }
   ],
   "web.player.companion.ask.pinAria": [
@@ -158775,7 +159333,7 @@
   "web.player.companion.tabs.ask": [
     {
       "type": 0,
-      "value": "Ask"
+      "value": "Fragen"
     }
   ],
   "web.player.companion.tabs.justSaid": [
@@ -159690,6 +160248,30 @@
     {
       "type": 0,
       "value": "Transkodierung"
+    }
+  ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Festplattenpuffer"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " im Voraus"
     }
   ],
   "web.player.info.droppedFrames": [
@@ -162804,6 +163386,46 @@
     {
       "type": 0,
       "value": ": "
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nicht verfügbare Mediathek"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nicht verfügbare Mediatheken"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Gelöscht oder ausgeblendet"
     }
   ],
   "web.profiles.noLibraries": [
@@ -167877,6 +168499,18 @@
       "value": "Anfragbare Titel durchsuchen sowie Medienanfragen erstellen, verfolgen und abbrechen."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "Die persönlichen TV-Sender des Profils, ihre Planungsregeln und die verfügbaren Senderoptionen ansehen."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "Persönliche TV-Sender des Profils in der Vorschau ansehen, erstellen, bearbeiten und löschen. Erfordert tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -171184,7 +171818,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Versuche es mit einer Kategorie, einer Funktion oder dem Namen einer Einstellung."
+      "value": "Versuche es mit dem Namen einer Einstellung oder beschreibe, was du ändern möchtest."
     }
   ],
   "web.settings.interface.addLink": [
@@ -171749,6 +172383,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Ersatz-Untertitel: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -174737,6 +175381,24 @@
     {
       "type": 0,
       "value": "Nur in diesem Browser gespeichert. Andere Browser und Apps behalten ihre eigene Auswahl."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Einen Videopuffer auf der Festplatte anlegen, damit das Spulen darin schneller geht und die Wiedergabe weiterläuft, wenn deine Verbindung langsamer wird oder abbricht. Er wird geleert, wenn die Wiedergabe endet, und manche Dateien puffern weniger oder nutzen ihn nicht. Gilt ab dem nächsten Video, das du startest."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Festplattenpuffer"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Aus"
     }
   ],
   "web.settings.playback.browser.title": [
@@ -179933,6 +180595,244 @@
       "value": "Erstelle das Admin-Konto"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Fügt Titelseiten die Schaltfläche „Übersetzen“ hinzu, wenn eine Beschreibung nicht in der Sprache der Person vorliegt, die zuschaut."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Ohne Warten abschließen"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Verbinde OpenAI, Gemini oder einen selbst betriebenen Anbieter wie Ollama und wähle dann, wofür Silo ihn verwendet. Dieser Schritt ist optional; du kannst ihn später unter Admin einrichten oder ändern."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Wähle ein Modell."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Zu verwendende Modelle"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Kein Anbieter verbunden. Du kannst die Einrichtung auch ohne abschließen."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "KI-Anbieter"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Schlägt Titel passend zu dem vor, was jede Person schaut, und bereitet sie über Nacht vor. Der Anbieter erhält Name, Genres, Besetzung und Beschreibung jedes Titels, aber nicht, wer was geschaut hat."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " entfernen"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Silo startet nach Abschluss der Einrichtung für ein paar Sekunden neu. Laufende Scans werden danach fortgesetzt."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo startet neu, um deine Einstellungen zu übernehmen. Die Einrichtung wird abgeschlossen, sobald Silo wieder da ist."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Deine Einstellungen werden übernommen"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "KI-Funktionen"
+    }
+  ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Läuft um 04:00 in der Zeitzone des Servers, behält 7 Kopien und erstellt vor Upgrades eine Sicherung."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo sichert die Datenbank sowie hochgeladene Bilder, Avatare und Untertitel, aber nicht deine Mediendateien. Den Zeitplan kannst du später unter Admin ändern."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Die Sicherungseinstellungen des Servers konnten nicht geladen werden."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": " wird verwendet."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Deinen Server regelmäßig sichern"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Für Links in Einladungen, E-Mails und Benachrichtigungen. Leer lassen, wenn du Silo nur zu Hause nutzt. Dadurch wird Silo nicht aus dem Internet erreichbar; das übernimmt deine Domain oder dein Reverse Proxy."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Gib eine vollständige Adresse ein, z. B. https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Webadresse für unterwegs"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 1,
+      "value": "address"
+    },
+    {
+      "type": 0,
+      "value": " verwenden"
+    }
+  ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Einrichtung abschließen"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Apps für Jellyfin wie Infuse und Swiftfin können sich bei Silo anmelden und Inhalte abspielen. Standardmäßig ein; die eigenen Apps von Silo brauchen das nicht."
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Du kannst all das später unter Admin ändern."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Die Einstellungen des Servers konnten nicht geladen werden."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Gib eine vollständige Adresse ohne Pfad ein, z. B. http://192.168.1.20:8080."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo ermittelt, wann Intros, Rückblicke und Abspanne beginnen und enden. Dazu sendet Silo IDs von Filmen und Serien, keine Dateinamen, an Onlinedienste wie TheIntroDB."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Intros und Abspann überspringen"
+    }
+  ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Erlauben"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Nicht erlauben"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Nutzt den Dienst Silo Push Relay"
+    }
+  ],
+  "web.setup.choices.pushRequired": [
+    {
+      "type": 0,
+      "value": "Wähle, ob Benachrichtigungen auf Smartphone und Tablet erlaubt werden sollen."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Push-Benachrichtigungen aktivieren"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Neueste Einstellungen laden"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Deine Auswahl konnte nicht gespeichert werden."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Ein paar Entscheidungen"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -180359,10 +181259,40 @@
       "value": "Deine Mediatheken"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Titel und Artwork"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Welche Anbieter Silo in welcher Reihenfolge fragt und ob Dateien gelesen werden, die neben deinen Medien gespeichert sind."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Neue Mediathek"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Änderungen können nicht überwacht werden"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Vorschauen und Erkennung überspringbarer Teile"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Kapitel-Miniaturansichten, Vorschauen beim Spulen und das Finden überspringbarer Teile. Das läuft im Hintergrund auf dem Prozessor."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -180431,6 +181361,238 @@
       "value": "Füge deine Medien hinzu"
     }
   ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Änderungen werden überwacht"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Diese Mediathek konnte nicht hinzugefügt werden."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Ordner hinzufügen"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Wird hinzugefügt…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Erneut prüfen"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Wenn deine Dateien direkt in diesem Ordner liegen, verwende ihn so, wie er ist. Wenn du hier Ordner erwartet hast, prüfe den Pfad MEDIA_ROOT in deiner .env-Datei."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "Keine Ordner in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo kann diesen Ordner nicht lesen. Prüfe, ob das Konto, unter dem Silo läuft (PUID und PGID), Zugriff hat."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Eine Mediathek kann beliebig viele Ordner auf beliebigen Laufwerken haben."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Titel und Beschreibungen auf"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "Der Scan beginnt, sobald du eine Mediathek hinzufügst. Wenn du das später änderst, wird alles erneut abgerufen."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Medien später hinzufügen"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Deine Mediatheken konnten nicht geladen werden."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Erstelle für jede Art von Medien eine Mediathek. Silo liest deine Dateien nur und ändert, verschiebt oder löscht sie nie."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Die Ordner auf diesem Server konnten nicht gelesen werden."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "Mediatheken, die du jetzt hinzufügst, haben anfangs möglicherweise keine Poster oder Beschreibungen, weil die Plugins, die sie finden, noch nicht installiert sind. Silo lädt diese Plugins beim ersten Start herunter, wofür eine Internetverbindung nötig ist."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Wenn Silo in Docker läuft, setze MEDIA_ROOT in deiner .env-Datei auf den Ordner auf deinem Server, der deine Medien enthält, und erstelle den Container dann neu. Wenn deine Medien woanders eingehängt sind, wähle diesen Ordner."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Kein Medienordner gefunden"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Weitere Sprachen"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Ersatzsprache, wenn ein Titel fehlt, und zusätzliche Sprachen, die beim ersten Scan gespeichert werden."
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Dieser Ordner überschneidet sich mit "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". Wähle einen der beiden."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Silo neu starten"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Poster und Bilder werden auf diesem Server gespeichert. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Stattdessen S3 verwenden"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "Mediatheken können nach dem Neustart hinzugefügt werden, damit ihre Bilder am richtigen Ort landen."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Starte Silo neu, um deinen neuen Speicher zu verwenden"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Poster und Bilder werden in deinem S3-Speicher gespeichert."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Es konnte nicht geprüft werden, wo Bilder gespeichert werden, daher können noch keine Mediatheken hinzugefügt werden."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Deine Medien hinzufügen"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Wähle eine Art von Mediathek."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "Setze PUID und PGID in deiner .env-Datei auf ein Konto, das deine Medien lesen kann, und erstelle den Container dann neu."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo kann "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " nicht lesen"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " verwenden"
+    }
+  ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Die meisten Dateien werden direkt abgespielt. Wenn ein Gerät eine Datei nicht abspielen kann, wandelt Silo sie während der Wiedergabe um. Mit einer Grafikkarte geht das deutlich schneller."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -180467,6 +181629,12 @@
       "value": "Hardware wird erkannt…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Zuschauende können Filme und Serien speichern, um sie offline anzusehen. Silo erstellt eine kleinere oder kompatiblere Kopie, wenn ein Gerät sie braucht."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -180493,6 +181661,252 @@
       "value": "Mehr unter Admin › Einstellungen › Wiedergabe."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Nicht jedes Gerät kann 4K-Dateien abspielen. Sie während der Wiedergabe umzuwandeln, ist die aufwendigste Arbeit, die Silo erledigt."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Erlauben"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Nicht erlauben"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Wenn du es nicht erlaubst, wird eine 4K-Datei nur auf Geräten abgespielt, die sie unterstützen – es sei denn, du hast zusätzlich eine Version in geringerer Qualität."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Wähle, ob Silo 4K-Videos umwandeln darf."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Darf Silo 4K-Videos umwandeln?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Mit deiner Grafikkarte ist das gut machbar, daher empfehlen wir, es zu erlauben."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Ohne Grafikkarte kommen die meisten Server nicht hinterher, sodass die Wiedergabe stocken kann."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo kann deine "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-Grafikkarte noch nicht nutzen"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Grafikkarte wird gesucht…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Deine Wiedergabe-Einstellungen oder die Knoten, die Videos transkodieren, legen fest, wie Silo Videos umwandelt. Du kannst sie nach der Einrichtung unter „Admin“ ändern."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Die Videoumwandlung ist bereits festgelegt"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Fehler ausblenden"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Fehler anzeigen"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo erkennt die Grafikkarte, aber eine Testumwandlung ist fehlgeschlagen. Bis das behoben ist, wandelt Silo Videos auf dem Prozessor um."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Deine "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-Grafikkarte hat den Test nicht bestanden"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Deine Grafikkarte hat den Test nicht bestanden"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Vollständige Anleitung lesen"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Sie steckt in diesem Server, aber ihr Treiber läuft nicht. Richte den "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-Treiber auf dem Server ein und starte Silo dann neu."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Sie steckt in diesem Server, aber das Konto, unter dem Silo läuft, darf sie nicht nutzen."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo wandelt Videos auf dem Prozessor um. Das funktioniert, aber bei 4K kann es eng werden. Wenn dieser Server eine Grafikkarte hat, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "gib Silo Zugriff darauf"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Keine Grafikkarte gefunden"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Sie steckt in diesem Server, aber der Docker-Container von Silo hat keinen Zugriff darauf."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo hat die Grafikkarte erfolgreich getestet und nutzt sie zum Umwandeln von Videos."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Deine "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "-Grafikkarte ist bereit"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Deine Grafikkarte ist bereit"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Entferne in docker-compose.yml das # vor diesen Zeilen. Falls sie fehlen, füge sie unter dem Service von Silo hinzu:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Führe im selben Ordner aus:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Installiere das "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " auf dem Server."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo startet neu und diese Seite aktualisiert sich von selbst."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo konnte nicht nach einer Grafikkarte suchen"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -180515,6 +181929,12 @@
     {
       "type": 0,
       "value": "Noch kein geprüfter Hardware-Tone-Mapper gefunden; die Aktivierung hier schadet nicht."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Wiedergabe einrichten"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -180609,6 +182029,48 @@
       "value": "Video-Transkodierung"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Konto"
+    }
+  ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "KI"
+    }
+  ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Sicherung"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Auswahl"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Fortschritt der Einrichtung"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Medien"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Wiedergabe"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -180667,6 +182129,346 @@
     {
       "type": 0,
       "value": "Untertitel"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Mediathek hinzufügen"
+    }
+  ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Unterwegs"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Zu Hause"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Adresse kopiert"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Adresse kopieren"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Installiere die Silo-App, gib diese Adresse ein und melde dich mit dem Konto an, das du gerade erstellt hast."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Installiere die Silo-App, gib eine dieser Adressen ein und melde dich mit dem Konto an, das du gerade erstellt hast."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Du bist direkt auf dem Server, daher funktioniert die Adresse dieses Browsers nicht auf anderen Geräten. Verwende in der App die IP-Adresse des Servers in deinem Netzwerk mit Port "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Auf Smartphone, Tablet oder Fernseher schauen"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Zur Startseite"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Titel erscheinen, während Silo Poster lädt. Du kannst schon jetzt loslegen."
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "Deine Medien sind da. Zeit, etwas zu schauen."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Jetzt fehlt nur noch etwas zum Schauen. Füge eine Mediathek hinzu, sobald deine Medien bereit sind."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo hat noch keine Titel gefunden. Prüfe unten deine Mediatheken."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo scannt deine Medien. Du kannst loslegen, sobald Titel erscheinen."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Deine Mediatheken"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Deine Titel werden gesucht…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Autoscan einrichten"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Sonarr, Radarr und andere Apps Silo mitteilen lassen, wenn neue Dateien ankommen"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Sicherungsschlüssel bestätigen"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Downloads erlauben"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Filme und Serien speichern, um sie offline zu schauen"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Grafikkarte verwenden"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo hat keine gefunden und wandelt Videos daher mit dem Prozessor um"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Bis sie eingerichtet ist, wandelt Silo Videos auf dem Prozessor um"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Wiedergabeverlauf übernehmen"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Aus Plex, Jellyfin oder Emby"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Personen einladen"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Allen ein eigenes Konto geben"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Benachrichtigungen einrichten"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "E-Mail, Discord, Webhooks und Browser-Benachrichtigungen"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Unterwegs schauen"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Adresse festlegen, die außerhalb deines Netzwerks verwendet wird"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Fehlende Untertitel finden"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "OpenSubtitles, SubDL oder SubSource verbinden"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Wenn du so weit bist"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Gescannt"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Noch nicht gescannt"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Jetzt scannen"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Wird gescannt, "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "Wartet auf Scan"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Wird gescannt…"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Jetzt schauen"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo testet den Bucket, speichert diese Einstellungen und startet selbst neu; danach geht die Einrichtung weiter. Wähle S3 jetzt, wenn du es nutzen willst; bei einem späteren Wechsel müssen die Dateien kopiert werden."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Lass den öffentlichen Zugriff deaktiviert. Silo speichert private Dateien standardmäßig hier und gibt Links heraus, die ablaufen."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Smartphones, Fernseher und Browser laden Poster direkt von dieser Adresse herunter. Verwende keine Adresse, die nur dieser Server erreicht."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Optional. Silo legt darin einen Ordner für Bildmaterial und einen für private Dateien an, oder auf oberster Ebene des Buckets, wenn das Feld leer bleibt."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Gib den Zugriffsschlüssel und den geheimen Schlüssel ein."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Weitere Optionen"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bucket für private Dateien"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Für Profilbilder und Problemberichte; nötig, wenn jeder den Haupt-Bucket lesen kann. Leer lassen, um sie in einem eigenen Ordner im selben Bucket zu speichern."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Test des Buckets für private Dateien fehlgeschlagen: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "S3 testen und verwenden"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Bildmaterial in S3 speichern"
     }
   ],
   "web.setup.server.footnote": [
@@ -181275,6 +183077,168 @@
     {
       "type": 0,
       "value": "Leer lassen, um den gespeicherten Benutzernamen zu behalten."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Es wird geprüft, ob Silo diese Ordner überwachen kann…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo aktualisiert diese Mediathek innerhalb von Sekunden, wenn Dateien hinzugefügt, umbenannt oder entfernt werden."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo kann "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " nicht überwachen."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Der nächtliche Scan findet neue Dateien trotzdem. Damit sie schneller erfasst werden, richte nach der Einrichtung Autoscan ein. Dann teilen Sonarr, Radarr und andere Apps Silo mit, wenn Dateien ankommen."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Dieser Server hat sein Limit an überwachten Ordnern erreicht, daher kann Silo "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " nicht überwachen."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " liegt auf einem Netzlaufwerk ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), das Silo keine Änderungen meldet, daher kann Silo den Ordner nicht überwachen."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Eine Minute ist vergangen, ohne dass Silo eine Änderung in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " bemerkt hat."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Nur der nächtliche Scan, Autoscan oder „Jetzt scannen“ finden neue Dateien."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Dieser Server erlaubt Silo, diese Ordner zu überwachen. Teste es, um sicherzugehen, dass Änderungen ankommen."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Änderungen überwachen"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Überwachung testen"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Erneut testen"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Jede Änderung direkt in diesem Ordner zählt. Silo wartet eine Minute und aktualisiert diese Anzeige, sobald eine erkannt wird."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo konnte den Test nicht ausführen."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Erstelle einen neuen Ordner in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " liegt auf einem zusammengefassten oder freigegebenen Laufwerk ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Änderungen außerhalb dieses Einhängepunkts erreichen Silo möglicherweise nicht, teste es also, um sicherzugehen."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo hat die Änderung in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " erkannt, die Überwachung funktioniert also. Wenn du einen Testordner erstellt hast, kannst du ihn jetzt löschen."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
@@ -184817,6 +186781,252 @@
       "value": "Als Nächstes"
     }
   ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "Wähle, aus welchen Genres Sender werden sollen. Bereits vorhandene Sender sind nicht ausgewählt."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "Du kannst bis zu "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": " Sender auf einmal erstellen."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "Dieser Sender wurde an anderer Stelle geändert. Deine Änderungen sind noch da. Beim Neuladen werden sie verworfen."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "Dieser Sender wurde an anderer Stelle geändert. Prüfe die aktualisierte Version, bevor du ihn löschst."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "Dadurch wird der Sender aus deinem Programm und deinen Favoriten entfernt. Deine Filme, Serien und Sammlungen bleiben unverändert."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " löschen?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "Sender bearbeiten"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "Keine Sender in deinem Programm"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "Sieh unter „Sender verwalten“ nach, welche Server-Sender und Sammlungen ausgeblendet sind."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "Keine persönlichen Sender auf Sendung"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "Erstelle einen Sender oder prüfe die Zeitpläne unter „Sender verwalten“."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "Persönliche Sender erlauben"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "Profile mit Zugriff auf alle Sender können private Sender aus Filmen und Serien erstellen, die sie ansehen dürfen. Kinderprofile können keine erstellen. Wenn du dies ausschaltest, sind persönliche Sender nicht mehr verfügbar, werden aber nicht gelöscht."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "Die Startzeiten sind geschätzt, bis der Sender auf Sendung geht."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "Der Zeitplan konnte nicht erstellt werden. Bearbeite diesen Sender, um es erneut zu versuchen."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Unter „Sender verwalten“ kannst du ihn wieder anzeigen."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "Sender ausblenden"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Deine Sender konnten nicht geladen werden."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "Sender erstellen"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "Sender verwalten"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "Änderungen an deinem Programm gelten für dieses Profil auf allen Geräten."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "Meine Sender"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "Mehr Ergebnisse anzeigen"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "Keine abspielbaren Titel. Bearbeite diesen Sender, um auszuwählen, was laufen soll."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "Neuer Sender"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "Du hast keine Sender ausgeblendet."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "Keine Server-Sender zum Anzeigen."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "Optionen konnten nicht geladen werden. Versuche es erneut."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "Zeitplan wird erstellt…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "Deine Sender konnten nicht aktualisiert werden."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "Sender gespeichert. Prüfe seinen Zeitplan unter „Sender verwalten“."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "Nur dieses Profil kann den Sender sehen. Er läuft weiter, während du weg bist."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "Server-Sender durchsuchen"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "Server-Sender"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "Manche Apps zeigen eventuell ein leeres Programm an. Schalte die Server-Sender hier wieder ein, um sie wieder zu sehen."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "Wenn du dies ausschaltest, werden alle Server-Sender ausgeblendet, auch Favoriten und neu hinzugefügte. Deine einzelnen Auswahlen bleiben gespeichert."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "Server-Sender anzeigen"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "Wenn der Sender weiterhin fehlt, prüfe deine ausgeblendeten Sammlungen."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Quelle nicht verfügbar"
+    }
+  ],
   "web.tv.picker.all": [
     {
       "type": 0,
@@ -184973,6 +187183,12 @@
     {
       "type": 0,
       "value": "Der Sender macht mit der nächsten Sendung weiter."
+    }
+  ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Diese Sendung ist nur in 4K verfügbar und muss für dieses Gerät transkodiert werden, aber die 4K-Transkodierung ist auf diesem Server ausgeschaltet."
     }
   ],
   "web.tv.player.startFailed.retrying": [
@@ -188721,6 +190937,1386 @@
     {
       "type": 0,
       "value": "der Gastgeber"
+    }
+  ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "Am häufigsten auf deinem Bildschirm"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zu sehen in "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Titel, den du geschaut hast"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zu sehen in "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Titeln, die du geschaut hast"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Wiedergabetage"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Das Übersichtsbild konnte nicht erstellt werden."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Enthält nur das Jahr und die Gesamtzahlen, ohne Profilnamen, Titel oder Datumsangaben zum Ansehen."
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Tag am Stück"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Tage am Stück"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.coverage": [
+    {
+      "type": 0,
+      "value": "Die Summen zählen nur sichtbares, erfasstes Streaming von Filmen und Folgen; Importe und Offline-Wiedergabe sind ausgenommen."
+    }
+  ],
+  "web.wrapped.days": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Wiedergabetag"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Wiedergabetage"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.decade": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": "er"
+    }
+  ],
+  "web.wrapped.empty": [
+    {
+      "type": 0,
+      "value": "Keine erfassten Wiedergaben in diesem Jahr."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "Die meisten verschiedenen Folgen einer Serie an einem Tag"
+    }
+  ],
+  "web.wrapped.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Folge"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Folgen"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.error": [
+    {
+      "type": 0,
+      "value": "Wrapped konnte nicht geladen werden."
+    }
+  ],
+  "web.wrapped.estimated": [
+    {
+      "type": 0,
+      "value": "Ein Teil der älteren Wiedergabedauer ist geschätzt."
+    }
+  ],
+  "web.wrapped.finale": [
+    {
+      "type": 0,
+      "value": "Jahresrückblick"
+    }
+  ],
+  "web.wrapped.first": [
+    {
+      "type": 0,
+      "value": "Erster erfasster Stream auf Silo"
+    }
+  ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "Erster Titel des Jahres"
+    }
+  ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Deine Gewohnheiten in diesem Jahr"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Am Ausstrahlungstag geschaut"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du hast "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Folge von "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " am Tag ihrer Ausstrahlung geschaut."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du hast "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Folgen von "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " am Tag ihrer Ausstrahlung geschaut."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Je eine Folge"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bei "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " von "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " Serien hast du dieses Jahr nur eine Folge geschaut."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bei "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " von "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " Serien hast du dieses Jahr jeweils nur eine Folge geschaut."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Ganze Staffel am Stück"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du hast Staffel "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " von "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Folge) in "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " durchgeschaut."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du hast Staffel "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " von "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Folgen) in "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " durchgeschaut."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Meistgeschauter Wochentag"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " war dein stärkster Tag, mit insgesamt "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " übers Jahr."
+    }
+  ],
+  "web.wrapped.imported": [
+    {
+      "type": 0,
+      "value": "Erster erfasster Verlauf, importiert aus "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Lass die Geschichten Revue passieren, die dein Jahr geprägt haben, und finde heraus, was sie über dich verraten."
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Vielleicht später"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Dein Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " ist da"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Mein Wrapped ansehen"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "Zuletzt gesehener Titel des Jahres"
+    }
+  ],
+  "web.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Verschiedene gestreamte Filme und Folgen"
+    }
+  ],
+  "web.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Jeder Titel zählt einmal, wenn er in diesem Jahr abgeschlossen oder mindestens 30 Sekunden lang gestreamt wurde."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " insgesamt im "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " mit diesem Titel verbracht"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "Am meisten gesehen pro Monat"
+    }
+  ],
+  "web.wrapped.movies": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Film"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Filme"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.next": [
+    {
+      "type": 0,
+      "value": "Nächste Szene"
+    }
+  ],
+  "web.wrapped.origins": [
+    {
+      "type": 0,
+      "value": "Wo alles begann"
+    }
+  ],
+  "web.wrapped.peakDay": [
+    {
+      "type": 0,
+      "value": "Am meisten geschaut wurde am "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.peakMonth": [
+    {
+      "type": 0,
+      "value": "Am meisten geschaut wurde im "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.previous": [
+    {
+      "type": 0,
+      "value": "Vorherige Szene"
+    }
+  ],
+  "web.wrapped.replay": [
+    {
+      "type": 0,
+      "value": "Erneut abspielen"
+    }
+  ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "Am häufigsten erneut angesehener Film"
+    }
+  ],
+  "web.wrapped.rhythm": [
+    {
+      "type": 0,
+      "value": "Dein Jahr, Monat für Monat"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "PNG speichern"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Bild teilen"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Das Übersichtsbild konnte nicht geteilt werden. Verwende „PNG speichern“, um es herunterzuladen."
+    }
+  ],
+  "web.wrapped.step": [
+    {
+      "type": 0,
+      "value": "Szene "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " von "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "Die meisten Wiedergabetage am Stück"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Am meisten geschaut in diesen Tagen: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Nur noch eine Folge"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du hast "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Folge von "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " an einem Tag geschaut."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du hast "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Folgen von "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " an einem Tag geschaut."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Niemand glaubt dir, wenn du sagst, dass du nur eine Folge schaust."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Mein Sehstil: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Enthält nur das Jahr, zusammengefasste Zahlen, ein Monatsdiagramm und deinen Sehstil. Enthält keine Profilnamen, Titel oder Angaben dazu, wann du geschaut hast."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Filme zuerst"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du hast dieses Jahr "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Film geschaut."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du hast dieses Jahr "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Filme geschaut."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Wenn eine Serie mehrere Staffeln verlangt, greifst du höflich lieber zu einem Film."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Von allem etwas"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du hast "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Film oder Folge geschaut, und kein Muster hat sich durchgesetzt."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du hast "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " verschiedene Filme und Folgen geschaut, und kein Muster hat sich durchgesetzt."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Wer sich deinen Verlauf ansieht, kann nicht erraten, was du als Nächstes abspielst."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Dein Sehstil"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Eine Serie, ein ganzes Jahr"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Du hast dieses Jahr "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " mit "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " verbracht."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Wahrscheinlich summst du die Titelmelodie, ohne es überhaupt zu merken."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Neuerscheinungen können warten"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Am meisten Zeit hast du mit Titeln aus diesem Jahrzehnt verbracht: "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Die Neuerscheinungen lässt du die anderen testen, während du direkt zu den Klassikern greifst."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Als Erstes auf Play"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du hast "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Folge am Tag ihrer Ausstrahlung geschaut."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du hast "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Folgen am Tag ihrer Ausstrahlung geschaut."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Niemand bekommt die Chance, dir eine neue Folge zu spoilern."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Lieblingsfilm in Dauerschleife"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du hast "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Mal von Anfang bis Ende geschaut."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du hast "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Mal von Anfang bis Ende geschaut."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Du hast eine ganze Mediathek voller Filme, die du nie gesehen hast, und wählst trotzdem diesen."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Voll im Zeitplan"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dein längster Lauf war "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Tag."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dein längster Lauf war "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Tage am Stück."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Du drückst jeden Tag zuverlässiger auf Play, als die meisten Züge ankommen."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Überall mal reinschauen"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bei "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " von "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " Serien hast du dieses Jahr eine Folge geschaut."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Bei "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " von "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " Serien hast du dieses Jahr jeweils eine Folge geschaut."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Du gibst vielen Serien eine Chance, bevor du entscheidest, welche einen zweiten Besuch verdienen."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Eine Staffel in einem Rutsch"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du hast eine ganze Staffel von "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Folge) in "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " geschaut."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Du hast eine ganze Staffel von "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " Folgen) in "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " geschaut."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Wenn eine ganze Staffel bereitsteht, siehst du keinen Grund, sie über Monate zu verteilen."
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "Dein Geschmack nach Wiedergabedauer"
+    }
+  ],
+  "web.wrapped.time": [
+    {
+      "type": 0,
+      "value": "Deine Wiedergabedauer"
+    }
+  ],
+  "web.wrapped.title": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Top-Filme nach Wiedergabedauer"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Top-Serien nach Wiedergabedauer"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "Deine häufigste Startzeit war "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " einzelne Wiedergabe"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " einzelne Wiedergaben"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.year": [
+    {
+      "type": 0,
+      "value": "Wrapped-Jahr"
     }
   ]
 }

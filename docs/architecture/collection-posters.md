@@ -99,6 +99,12 @@ A server collection's stored count is every member it has; a smart collection's
 `item_count_cached` is counted with no access filter. `catalog.SmartCountRefresher` recounts it
 when the collection is saved, about 10 seconds after a scan publishes `scan_complete` for a library
 its rule draws from (`catalog.SmartCountScheduler`, on the node that ran the scan), and hourly.
+After counting for scans, the scheduler skips counting for ten times as long as that took, at most
+15 minutes; libraries that change meanwhile are counted by the first refresh after that. Stored
+smart members (title-allowances.md) have a loop of their own, so a scan's titles never wait for a
+count. That loop refreshes a changed library once more after twice the longest count's duration
+(at least two minutes for a library not counted since the server started), to pick up titles
+edited just after the scan.
 Changes that are not scans, such as metadata edits or a date-based rule moving on, can leave it up
 to an hour old. The recounts are not ordered against each other: one that started earlier, on
 another pass or another node, can finish last and write an older number, which the next recount

@@ -183,7 +183,8 @@ func (f *mkvProbeFile) readChapters(p *ContainerProbe) bool {
 		return false
 	}
 	edition := false
-	return walkMKVValues(data, func(id uint64, b []byte) bool {
+	uids := make(map[uint64]bool)
+	if !walkMKVValues(data, func(id uint64, b []byte) bool {
 		if id != 0x45B9 || edition { // EditionEntry
 			return false
 		}
@@ -195,27 +196,51 @@ func (f *mkvProbeFile) readChapters(p *ContainerProbe) bool {
 			case 0x45BD, 0x45DD: // EditionFlagHidden, EditionFlagOrdered
 				return matroska.Uint(b) == 0
 			case 0xB6: // ChapterAtom
-				chapter, ok := readMKVChapter(b)
-				if ok && len(p.Chapters) < 1024 {
+				chapter, uid, ok := readMKVChapter(b)
+				// FFmpeg drops a chapter that has no ID or doesn't start after
+				// the one before it, and replaces one whose ID comes again.
+				// Leave such a list to FFprobe.
+				n := len(p.Chapters)
+				if ok && n < 1024 && uid != 0 && !uids[uid] && (n == 0 || chapter.Start > p.Chapters[n-1].Start) {
+					uids[uid] = true
 					p.Chapters = append(p.Chapters, chapter)
 					return true
 				}
 			}
 			return false
 		})
-	}) && edition
+	}) || !edition {
+		return false
+	}
+	// Like FFmpeg, end a chapter without an end time where the next one
+	// starts, or with the file.
+	for i := range p.Chapters {
+		c := &p.Chapters[i]
+		if !math.IsInf(c.End, 1) {
+			continue
+		}
+		c.End = p.Start + p.Duration
+		if i+1 < len(p.Chapters) {
+			c.End = min(c.End, p.Chapters[i+1].Start)
+		}
+		c.End = max(c.End, c.Start)
+	}
+	return true
 }
 
-func readMKVChapter(data []byte) (Chapter, bool) {
-	var c Chapter
+// readMKVChapter leaves End infinite for a chapter without an end time.
+func readMKVChapter(data []byte) (Chapter, uint64, bool) {
+	c := Chapter{End: math.Inf(1)}
+	var uid uint64
 	var hasStart bool
 	ok := walkMKVValues(data, func(id uint64, b []byte) bool {
 		switch id {
 		case 0x73C4: // ChapterUID
-		case 0x91: // ChapterTimeStart
-			c.Start, hasStart = float64(matroska.Uint(b))/1e9, len(b) > 0 && len(b) <= 8
+			uid = matroska.Uint(b)
+		case 0x91: // ChapterTimeStart; FFprobe multiplies too, which can round the other way.
+			c.Start, hasStart = float64(matroska.Uint(b))*1e-9, len(b) > 0 && len(b) <= 8
 		case 0x92: // ChapterTimeEnd
-			c.End = float64(matroska.Uint(b)) / 1e9
+			c.End = float64(matroska.Uint(b)) * 1e-9
 		case 0x98: // ChapterFlagHidden
 			return matroska.Uint(b) == 0
 		case 0x4598: // ChapterFlagEnabled
@@ -242,7 +267,14 @@ func readMKVChapter(data []byte) (Chapter, bool) {
 		}
 		return true
 	})
-	return c, ok && hasStart && c.End > c.Start && validTimeline(c.End)
+	last := c.End
+	if math.IsInf(last, 1) {
+		last = c.Start
+	}
+	// FFprobe prints a time below a microsecond as zero, and the scanner
+	// then reads the chapter's raw tick count as seconds.
+	tiny := func(t float64) bool { return t > 0 && t < 1e-6 }
+	return c, uid, ok && hasStart && !tiny(c.Start) && !tiny(c.End) && c.End > c.Start && last <= 1_000_000
 }
 
 func (f *mkvProbeFile) stream(t mkvProbeTrack) (Stream, bool) {
@@ -484,9 +516,9 @@ func (f *mkvProbeFile) audioStream(t mkvProbeTrack) (Stream, bool) {
 	var ok bool
 	switch t.entry.CodecID {
 	case "A_AAC":
-		s, ok = aacConfig(t.entry.CodecPrivate)
+		s, ok = aacStream(f.r, t.first, t.entry.CodecPrivate)
 	case "A_AC3":
-		s, ok = ac3Sample(f.r, t.first)
+		s, ok = t.ac3, !t.ac3Changes
 	case "A_EAC3":
 		s, ok = eac3Sample(f.r, t.first)
 	case "A_OPUS":

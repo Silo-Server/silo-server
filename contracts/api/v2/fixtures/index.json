@@ -3050,6 +3050,27 @@
       "body_file": "admin_person_refreshed.json"
     },
     {
+      "name": "admin_person_update_conflict",
+      "operation_id": "updateAdminPerson",
+      "scenario": "An external ID another person holds is refused, naming the holder.",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v2/admin/people/7",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        },
+        "body": "{\"tmdb_id\":\"16828\"}"
+      },
+      "expected_status": 409,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_person_update_conflict.json"
+    },
+    {
       "name": "admin_person_updated",
       "operation_id": "updateAdminPerson",
       "scenario": "Partial update returns after persistence; empty dates clear.",
@@ -4737,6 +4758,26 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminTVChannelNumbers",
       "body_file": "admin_tv_channel_numbers.json"
+    },
+    {
+      "name": "admin_tv_channel_on_air",
+      "operation_id": "getAdminTVChannelOnAir",
+      "scenario": "What a scheduled channel has on now and how many are watching it, read before a rule is saved with replace_program_id.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/channels/ch-1/on-air",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVChannelOnAir",
+      "body_file": "admin_tv_channel_on_air.json"
     },
     {
       "name": "admin_tv_channel_read",
@@ -6582,6 +6623,26 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/LibraryMountCheck",
       "body_file": "check_library_mount_ok.json"
+    },
+    {
+      "name": "check_realtime_monitoring_folder_missing",
+      "operation_id": "checkRealtimeMonitoringFolder",
+      "scenario": "The folder is not on the answering server.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/libraries/realtime-monitoring/check?path=/silo-fixture-missing",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/RealtimeMonitoringCheck",
+      "body_file": "check_realtime_monitoring_folder_missing.json"
     },
     {
       "name": "clear_device_settings_ok",
@@ -8780,7 +8841,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"fc801302e4e5a4044e4a1b377bf38410758977776b83eb6957405cc5dfb5300f\""
+        "ETag": "W/\"6fa67631f854e134103cba818832027031892954c205ca952e0ad075111e0cf3\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminInsightsCapabilities",
@@ -12037,6 +12098,70 @@
       "body_file": "get_watchlist_membership_not_member.json"
     },
     {
+      "name": "get_wrapped_capabilities_ok",
+      "operation_id": "getWrappedCapabilities",
+      "scenario": "The active profile can open Silo Wrapped.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/history/wrapped/capabilities",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json",
+        "ETag": "W/\"68a65e258f9be1dbb5c49de6a58e72626db83435cd5d9362669d51c8c141a6f9\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/WrappedCapabilities",
+      "body_file": "get_wrapped_capabilities_ok.json"
+    },
+    {
+      "name": "get_wrapped_ok",
+      "operation_id": "getWrapped",
+      "scenario": "A profile's year of streaming and its lifetime milestones.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/history/wrapped?year=2026&tz=UTC",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/WrappedReport",
+      "body_file": "get_wrapped_ok.json"
+    },
+    {
+      "name": "get_wrapped_profile_locked",
+      "operation_id": "getWrapped",
+      "scenario": "A locked profile requires its PIN before sharing its viewing history.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/history/wrapped?year=2026",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-locked"
+        }
+      },
+      "expected_status": 403,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "get_wrapped_profile_locked.json"
+    },
+    {
       "name": "guarded_delete_ok",
       "operation_id": null,
       "scenario": "A guarded DELETE whose If-Match names the current ETag: 204 with no body and no validator, since the representation is gone.",
@@ -14921,6 +15046,26 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "list_taste_seed_items_profile_header_required.json"
+    },
+    {
+      "name": "list_unlinked_episode_files_ok",
+      "operation_id": "listUnlinkedEpisodeFiles",
+      "scenario": "The first page of files that belong to a series but to no episode.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/libraries/unlinked-episode-files?limit=1",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/UnlinkedEpisodeFileCollection",
+      "body_file": "list_unlinked_episode_files_ok.json"
     },
     {
       "name": "list_unmatched_items_ok",
@@ -18961,7 +19106,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"d754da69fcbd084ef642a5406282942bff1f8a4ab4481d24677f286b566d6661\""
+        "ETag": "W/\"6d4700d08c0734eab421739a45bc35e70243d9acf3e0a16de77915acb6c352c3\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/TVCapabilities",
@@ -18983,7 +19128,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"a1b52ada2d10aac79aa446eb81d0b5802168c56128b42209506f98e119fb6086\""
+        "ETag": "W/\"f7c2050be44b9238a92cf90d208964c1b9500794907a99361be6f0d212804319\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/TVCapabilities",
@@ -19612,6 +19757,26 @@
       "body_file": "tv_live_session_channel_not_found.json"
     },
     {
+      "name": "tv_live_session_direct",
+      "operation_id": "getTVLiveSession",
+      "scenario": "A session that is ready and was given the channel as its source sends it: the stream to play, no master playlist, and nothing changed about the stream.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/sessions/session-7",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVLiveSession",
+      "body_file": "tv_live_session_direct.json"
+    },
+    {
       "name": "tv_live_session_heartbeat_unknown",
       "operation_id": "heartbeatTVLiveSession",
       "scenario": "A heartbeat for a session that is not the acting profile's, or that expired.",
@@ -20034,6 +20199,28 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "unsupported_media_type.json"
+    },
+    {
+      "name": "update_admin_wrapped_invitation_ok",
+      "operation_id": "updateAdminWrappedInvitation",
+      "scenario": "An acting administrator dismisses the Server Wrapped invitation.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/admin/insights/wrapped/invitation",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"year\":2026,\"tz\":\"UTC\",\"action\":\"dismiss\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/WrappedInvitation",
+      "body_file": "update_admin_wrapped_invitation_ok.json"
     },
     {
       "name": "update_audio_preference_profile_verification_required",
@@ -20522,6 +20709,28 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "update_subtitle_preference_validation_failed.json"
+    },
+    {
+      "name": "update_wrapped_invitation_ok",
+      "operation_id": "updateWrappedInvitation",
+      "scenario": "A profile claims its personal Wrapped invitation.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/history/wrapped/invitation",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"year\":2026,\"tz\":\"UTC\",\"action\":\"claim\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/WrappedInvitation",
+      "body_file": "update_wrapped_invitation_ok.json"
     },
     {
       "name": "upload_library_poster_ok",

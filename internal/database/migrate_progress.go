@@ -35,7 +35,7 @@ type migrationStepper interface {
 // Long data migrations written in Go should also log their own batch progress
 // (rows done, and the total when known), as the subtitle language backfill
 // does: the heartbeat can only report elapsed time.
-func applyMigrationsLogged(ctx context.Context, runner migrationStepper, logger *slog.Logger, heartbeat time.Duration) error {
+func applyMigrationsLogged(ctx context.Context, runner migrationStepper, logger *slog.Logger, heartbeat time.Duration, deferBusySort bool) error {
 	logger.InfoContext(ctx, "checking database migration status")
 	stop := startMigrationHeartbeat(heartbeat, func(elapsed string) {
 		logger.InfoContext(ctx, "database migration status check still running", "elapsed", elapsed)
@@ -69,7 +69,11 @@ func applyMigrationsLogged(ctx context.Context, runner migrationStepper, logger 
 		"to_version", pending[len(pending)-1].Version)
 	started := time.Now()
 	applied := 0
+	keysDeferred := false
 	for i, next := range pending {
+		if keysDeferred && next.Version == episodeSortIndexesVersion {
+			continue
+		}
 		progress := fmt.Sprintf("%d/%d", i+1, len(pending))
 		logger.InfoContext(ctx, "applying database migration",
 			"version", next.Version,
@@ -82,8 +86,22 @@ func applyMigrationsLogged(ctx context.Context, runner migrationStepper, logger 
 				"progress", progress,
 				"elapsed", elapsed)
 		})
-		result, err := runner.ApplyVersion(ctx, next.Version, true)
+		stepCtx := ctx
+		if deferBusySort && next.Version == episodeSortIndexesVersion {
+			stepCtx = context.WithValue(ctx, deferEpisodeIndexesKey{}, true)
+		}
+		result, err := runner.ApplyVersion(stepCtx, next.Version, true)
+		for !deferBusySort && next.Version == episodeSortKeysVersion && ctx.Err() == nil && episodeSortBusy(next.Version, err) {
+			// Explicit migrations keep waiting within the configured budget.
+			result, err = runner.ApplyVersion(ctx, next.Version, true)
+		}
 		stop()
+		if deferBusySort && ctx.Err() == nil && episodeSortBusy(next.Version, err) {
+			keysDeferred = next.Version == episodeSortKeysVersion
+			logger.WarnContext(ctx, "episode sorting upgrade deferred because the catalog is busy; retry on the next startup or with --migrate-only",
+				"version", next.Version)
+			continue
+		}
 		if errors.Is(err, goose.ErrAlreadyApplied) {
 			logger.InfoContext(ctx, "database migration already applied",
 				"version", next.Version,

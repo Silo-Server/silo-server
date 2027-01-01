@@ -357,6 +357,11 @@ func TestAnUnsafeCopyIsRememberedForItsChannel(t *testing.T) {
 	if plan, _ := p.Plan(info("a")); plan.VideoCopy {
 		t.Fatal("the channel found unsafe is copied")
 	}
+	fuller := info("a") // the audio's details are not always waited for
+	fuller.AudioChannels, fuller.AudioSampleRate, fuller.AudioCoreProfile = 2, 48000, "lc"
+	if plan, _ := p.Plan(fuller); plan.VideoCopy {
+		t.Error("it is copied once more is known of its audio")
+	}
 	if plan, _ := p.Plan(info("b")); !plan.VideoCopy {
 		t.Fatal("another channel that looks the same is transcoded")
 	}

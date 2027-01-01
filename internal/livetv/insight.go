@@ -229,7 +229,8 @@ type RenditionStats struct {
 	// GapSure says that Gap was measured for minutes: it holds even where a
 	// longer one was known before.
 	GapSure bool
-	// GapFalls is how often a player had to last UnevenGap or longer.
+	// GapFalls is how often there was a gap to last: UnevenGap or longer between
+	// whole segments, or a little less between the parts of them.
 	GapFalls int
 }
 
@@ -317,7 +318,10 @@ type PlaybackReport struct {
 	Decision              Decision
 	Stats                 RenditionStats
 	Health                IngestHealth
-	At                    time.Time
+	// Lead is how far ahead of playing its player got as it opened the stream, for
+	// a session that is given it as it came: its buffer. 0 until it has caught up.
+	Lead time.Duration
+	At   time.Time
 }
 
 // IngestReportOf is a hub's report of one ingest.

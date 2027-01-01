@@ -73,6 +73,15 @@ func (g *Guard) now() time.Time {
 
 // Authorize is livetv.FetchGuard.
 func (g *Guard) Authorize(ctx context.Context, sessionID string) (livetv.Session, error) {
+	return g.check(ctx, sessionID, true)
+}
+
+// Recheck is livetv.FetchGuard.
+func (g *Guard) Recheck(ctx context.Context, sessionID string) (livetv.Session, error) {
+	return g.check(ctx, sessionID, false)
+}
+
+func (g *Guard) check(ctx context.Context, sessionID string, fetched bool) (livetv.Session, error) {
 	p := g.Parts
 	if p == nil || p.SessionStore == nil || p.Access == nil {
 		return livetv.Session{}, fmt.Errorf("%w: %w", livetv.ErrCheckUnavailable, livetv.ErrNotAvailable)
@@ -109,13 +118,17 @@ func (g *Guard) Authorize(ctx context.Context, sessionID string) (livetv.Session
 		return livetv.Session{}, fmt.Errorf("%w: %w", livetv.ErrCheckUnavailable, err)
 	}
 
-	touched, err := p.SessionStore.Touch(ctx, sessionID, now.Add(livetv.SessionExpiry), func(held *livetv.Session) {
+	var expires time.Time // unchanged
+	if fetched {
+		expires = now.Add(livetv.SessionExpiry)
+	}
+	touched, err := p.SessionStore.Touch(ctx, sessionID, expires, func(held *livetv.Session) {
 		// Access admitted the profile again: the session continues under
 		// what it may watch now. Its window shrinks to what the profile is
 		// allowed now (a limit or a child profile allows none) and never
 		// widens while it runs; this fetch is served under it.
 		held.Watch.Activity(admitted.ProgramID, now)
-		held.Seen = held.Seen || !held.ReadyAt.IsZero()
+		held.Seen = held.Seen || fetched && !held.ReadyAt.IsZero()
 		held.AccessRevision, held.ProgramID = admitted.AccessRevision, admitted.ProgramID
 		held.Timeshift = min(held.Timeshift, admitted.Timeshift)
 	})
@@ -125,7 +138,7 @@ func (g *Guard) Authorize(ctx context.Context, sessionID string) (livetv.Session
 	case err != nil:
 		return livetv.Session{}, fmt.Errorf("%w: %w", livetv.ErrCheckUnavailable, err)
 	}
-	if touched.Replaces != "" && !session.Seen && p.Sessions != nil {
+	if fetched && touched.Replaces != "" && !session.Seen && p.Sessions != nil {
 		// Its player came for it: the channel it showed before is left now.
 		p.Sessions.TakeOver(ctx, touched)
 	}
