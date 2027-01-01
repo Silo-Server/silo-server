@@ -201,6 +201,17 @@ func TestScoreResultMatchesPunctuatedTitles(t *testing.T) {
 	}
 }
 
+func TestScoreResultPrefersMatchingReleaseGroup(t *testing.T) {
+	req := SearchRequest{Title: "The General", Year: 1926, MediaInfo: &MediaMatchInfo{ReleaseGroup: "GROUPA"}}
+	for _, suffix := range []string{"", ".en.srt", ".pt-BR"} {
+		match := ScoreResult(SubtitleResult{ReleaseName: "The.General.1926.1080p.BluRay.x264-GROUPA" + suffix}, req)
+		other := ScoreResult(SubtitleResult{ReleaseName: "The.General.1926.1080p.BluRay.x264-GROUPB" + suffix}, req)
+		if match <= other {
+			t.Errorf("suffix %q: matching group scored %.1f, other group %.1f", suffix, match, other)
+		}
+	}
+}
+
 func TestManagerUploadRejectsOversizedFile(t *testing.T) {
 	manager := NewManager(newMockSubtitleRepo(), newMockBlobStore())
 	cue := "1\n00:00:01,000 --> 00:00:02,000\nHello\n\n"
