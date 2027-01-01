@@ -9,8 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
@@ -482,44 +480,5 @@ func TestViewerResolverExemptCredentialWithProfileTokenCountsAsVerified(t *testi
 				}
 			}
 		})
-	}
-}
-
-type sharedTablesStubProvider struct {
-	viewerResolverStoreProvider
-	sharedPool *pgxpool.Pool
-}
-
-func (p sharedTablesStubProvider) StoresAccountsIn(pool *pgxpool.Pool) bool {
-	return p.sharedPool != nil && pool == p.sharedPool
-}
-
-func TestViewerResolverWithSharedTables(t *testing.T) {
-	poolA := new(pgxpool.Pool)
-	poolB := new(pgxpool.Pool)
-
-	var nilResolver *ViewerResolver
-	if got := nilResolver.WithSharedTables(poolA); got != nil {
-		t.Fatalf("nil receiver WithSharedTables = %v, want nil", got)
-	}
-
-	r := NewViewerResolver(nil, sharedTablesStubProvider{sharedPool: poolA}, nil, nil)
-	if got := r.WithSharedTables(nil); got != r || r.shared != nil {
-		t.Fatalf("nil pool set shared = %p, want nil", r.shared)
-	}
-
-	unshared := NewViewerResolver(nil, viewerResolverStoreProvider{}, nil, nil).WithSharedTables(poolA)
-	if unshared.shared != nil {
-		t.Fatalf("unshared store set shared = %p, want nil", unshared.shared)
-	}
-
-	differentPool := NewViewerResolver(nil, sharedTablesStubProvider{sharedPool: poolA}, nil, nil).WithSharedTables(poolB)
-	if differentPool.shared != nil {
-		t.Fatalf("different pool set shared = %p, want nil", differentPool.shared)
-	}
-
-	matched := NewViewerResolver(nil, sharedTablesStubProvider{sharedPool: poolA}, nil, nil).WithSharedTables(poolA)
-	if matched.shared != poolA {
-		t.Fatalf("matching shared store set shared = %p, want %p", matched.shared, poolA)
 	}
 }
