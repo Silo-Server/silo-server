@@ -553,4 +553,73 @@ func TestJellycompatPredicatesPostgres(t *testing.T) {
 			}
 		}
 	})
+	t.Run("date sorts across series walk a date index", func(t *testing.T) {
+		tracer := &listingCountTracer{}
+		cfg := pool.Config()
+		cfg.ConnConfig.Tracer = tracer
+		tracked, err := pgxpool.NewWithConfig(ctx, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(tracked.Close)
+		// One date for every episode leaves the whole order to the tie-breaks.
+		exec(`DELETE FROM episodes WHERE series_id=$1 AND NOT content_id=ANY($2)`, seriesID, episodeIDs)
+		exec(`UPDATE episodes SET created_at='2024-01-01', air_date='2024-01-01' WHERE content_id=ANY($1)`, episodeIDs)
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		// A table this small is cheaper to scan and sort, which a server's
+		// episodes are not.
+		if _, err := tx.Exec(ctx, "SET LOCAL enable_seqscan=off; SET LOCAL enable_bitmapscan=off; SET LOCAL enable_sort=off"); err != nil {
+			t.Fatal(err)
+		}
+		const added, aired = "idx_episodes_created_at_content", "idx_episodes_release_day"
+		for _, tt := range []struct {
+			name    string
+			filters BrowseFilters
+			walks   string // the index the page walks, if any
+			from    string // the index condition the walk starts at
+			want    []int
+		}{
+			{"oldest added", BrowseFilters{Sort: BrowseSortCreatedAt}, added, "", []int{0, 1, 2}},
+			{"newest added", BrowseFilters{Sort: BrowseSortCreatedAt, Order: BrowseOrderDescending}, added, "", []int{5, 4, 3}},
+			{"first aired", BrowseFilters{Sort: BrowseSortReleaseDate}, aired, "", []int{0, 1, 2}},
+			{"last aired", BrowseFilters{Sort: BrowseSortReleaseDate, Order: BrowseOrderDescending}, aired, "", []int{4, 3, 5}},
+			// Episodes announced after the date would otherwise use up the walk.
+			{"last aired by a date", BrowseFilters{Sort: BrowseSortReleaseDate, Order: BrowseOrderDescending, MaxPremiereDate: "2024-01-01"}, aired, "(air_date <= '2024-01-01'::date)", []int{4, 3, 5}},
+			{"first aired from a date", BrowseFilters{Sort: BrowseSortReleaseDate, MinPremiereDate: "2024-01-01"}, aired, "(air_date >= '2024-01-01'::date)", []int{0, 1, 2}},
+			{"before any date", BrowseFilters{Sort: BrowseSortReleaseDate, MaxPremiereDate: "0000-12-31"}, "", "", nil},
+			{"favorites", BrowseFilters{Sort: BrowseSortCreatedAt, IsFavorite: true}, "", "", []int{0, 1, 2}},
+			{"started", BrowseFilters{Sort: BrowseSortCreatedAt, IsResumable: true}, "", "", nil},
+			// A page past the walk sorts every match. Reading those in index order
+			// instead would check every episode on the server one at a time.
+			{"oldest past the walk", BrowseFilters{Sort: BrowseSortCreatedAt, Offset: episodeDateWalkListed}, "", "", nil},
+			{"newest past the walk", BrowseFilters{Sort: BrowseSortCreatedAt, Order: BrowseOrderDescending, Offset: episodeDateWalkListed}, "", "", nil},
+		} {
+			tracer.sent = nil
+			tt.filters.UserID, tt.filters.ProfileID, tt.filters.LibraryID, tt.filters.Limit = userID, profiles[0], libraryID, 3
+			items, _, err := NewEpisodeRepository(tracked).BrowseEpisodes(ctx, "", "", nil, "", tt.filters, access, false)
+			if err != nil {
+				t.Fatalf("%s: %v", tt.name, err)
+			}
+			var got []int
+			for _, item := range items {
+				got = append(got, slices.Index(episodeIDs, item.ContentID))
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("%s = %v, want %v", tt.name, got, tt.want)
+			}
+			page := tracer.sent[len(tracer.sent)-1]
+			plan := explainText(t, tx, page.SQL, page.Args)
+			if tt.walks == "" {
+				if !strings.Contains(plan, "Sort Key: e.") {
+					t.Errorf("%s does not sort its matches:\n%s", tt.name, plan)
+				}
+			} else if !strings.Contains(plan, tt.walks) || !strings.Contains(plan, tt.from) {
+				t.Errorf("%s does not walk %s from %q:\n%s", tt.name, tt.walks, tt.from, plan)
+			}
+		}
+	})
 }

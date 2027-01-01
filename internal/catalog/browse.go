@@ -195,7 +195,11 @@ func (r *BrowseRepository) browse(ctx context.Context, filters BrowseFilters, in
 			total = plan.offset + len(items)
 		default:
 			countSQL, countArgs := plan.countSQL()
-			if total, err = list.total(ctx, r.pool, hasExtraRow, countSQL, countArgs); err != nil {
+			total, err = list.total(hasExtraRow, func() (count int, err error) {
+				err = r.pool.QueryRow(ctx, countSQL, countArgs...).Scan(&count)
+				return count, err
+			})
+			if err != nil {
 				return nil, fmt.Errorf("count browse page: %w", err)
 			}
 		}
@@ -943,6 +947,17 @@ func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, medi
 	return fromClause, whereClause, args, false
 }
 
+// showValuesSource is filterWhereClauseForSource for the columns an episode
+// takes from its series, which it reads per series where it can.
+func showValuesSource(filters BrowseFilters, baseRelation, mediaScope string) (fromClause, whereClause string, args []any, empty bool) {
+	if isEpisodeCatalogScope(mediaScope) {
+		if fromClause, whereClause, args, ok := episodeShowValuesSource(filters); ok {
+			return fromClause, whereClause, args, false
+		}
+	}
+	return filterWhereClauseForSource(filters, baseRelation, mediaScope)
+}
+
 // listDistinctArrayColumn returns sorted distinct non-empty values from an
 // array column (genres, studios, networks, countries).
 func (r *BrowseRepository) listDistinctArrayColumn(ctx context.Context, column string, filters BrowseFilters) ([]string, error) {
@@ -957,7 +972,7 @@ func listDistinctArrayColumnWithSource(
 	baseRelation string,
 	mediaScope string,
 ) ([]string, error) {
-	fromClause, whereClause, args, empty := filterWhereClauseForSource(filters, baseRelation, mediaScope)
+	fromClause, whereClause, args, empty := showValuesSource(filters, baseRelation, mediaScope)
 	if empty {
 		return []string{}, nil
 	}
@@ -1014,7 +1029,7 @@ func listDistinctScalarColumnWithSource(
 	baseRelation string,
 	mediaScope string,
 ) ([]string, error) {
-	fromClause, whereClause, args, empty := filterWhereClauseForSource(filters, baseRelation, mediaScope)
+	fromClause, whereClause, args, empty := showValuesSource(filters, baseRelation, mediaScope)
 	if empty {
 		return []string{}, nil
 	}
