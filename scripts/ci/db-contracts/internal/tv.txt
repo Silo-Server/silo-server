@@ -274,3 +274,5 @@
 # A channel allowed for limited profiles waits again once its source moves it to
 # another group.
 ./internal/tv TestAMovedChannelWaitsAgainDB
+# A new access group does not hand its members the tuners and playlists.
+./internal/tv TestANewAccessGroupStartsWithoutLiveSourcesDB
