@@ -352,7 +352,10 @@ func TestServeExtractKeepsNoCopyInARefusedCacheDir(t *testing.T) {
 	var mu sync.Mutex
 	var calls []StreamExtractOpts
 	rec := serveText(t, c, StreamExtractOpts{InputPath: source, SourceCodec: "subrip", Embedded: testEmbeddedRef}, fakeConvert(&calls, &mu, false))
-	if rec.Body.String() != "demuxed" || len(calls) != 1 || calls[0].KeepPath != "" {
-		t.Fatalf("body %q, %d extracts, keep %q", rec.Body.String(), len(calls), calls[0].KeepPath)
+	if rec.Body.String() != "demuxed" || len(calls) != 1 {
+		t.Fatalf("body %q, %d extracts", rec.Body.String(), len(calls))
+	}
+	if calls[0].KeepPath != "" {
+		t.Fatalf("kept a copy at %q", calls[0].KeepPath)
 	}
 }

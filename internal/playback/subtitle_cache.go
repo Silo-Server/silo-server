@@ -356,19 +356,9 @@ func (s *skipWriter) Flush() {
 func (c *SubtitleCache) serveWindowedSUP(w http.ResponseWriter, r *http.Request, opts StreamExtractOpts, extract SUPExtractFunc) error {
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Cache-Control", "no-store")
-	var (
-		cachedPath string
-		firstCue   float64
-		cueErr     error
-	)
 	cachedEntry, _, cached := c.Lookup(opts.InputPath, opts.TrackIndex)
 	if cached {
-		// The reset scan and ffmpeg open the entry again by name. Lookup verified it as a
-		// regular file, and openDir checked that no other account can
-		// change the cache dir or the transcode dir above it.
-		cachedPath = cachedEntry.Name()
-		firstCue, cueErr = readSupFirstCue(cachedEntry)
-		_ = cachedEntry.Close()
+		defer func() { _ = cachedEntry.Close() }()
 	}
 	warm := c.readSourced(extract, false)
 	// A window open to the end is most of the track: the cached .sup answers
@@ -397,11 +387,14 @@ func (c *SubtitleCache) serveWindowedSUP(w http.ResponseWriter, r *http.Request,
 	}
 	if cached {
 		slog.DebugContext(r.Context(), "windowed subtitle extract using cached full track",
-			"input", opts.InputPath, "track", opts.TrackIndex, "cache_entry", cachedPath)
-		opts.InputPath = cachedPath
+			"input", opts.InputPath, "track", opts.TrackIndex, "cache_entry", cachedEntry.Name())
+		// The reset scan and ffmpeg open the entry again by name. Lookup
+		// verified it as a regular file, and openDir checked that no other
+		// account can change the cache dir or the transcode dir above it.
+		opts.InputPath = cachedEntry.Name()
 		opts.InputIsExtractedSup = true
 		opts = windowFromDecoderReset(r.Context(), opts, embeddedsub.PGSLeadInWait)
-		if cueErr == nil {
+		if firstCue, err := readSupFirstCue(cachedEntry); err == nil {
 			opts = windowFromCachedSup(opts, firstCue)
 		}
 	} else {
