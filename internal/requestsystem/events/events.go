@@ -229,19 +229,7 @@ func (o *Outbox) deliver(ctx context.Context, owner requestsystem.Owner, open Op
 	delivered := 0
 	// Each round removes or puts off every event it reads.
 	for {
-		// Starting the plugin, or the last round, can have taken so long that
-		// another server took over.
-		tag, err := o.pool.Exec(ctx, `
-			UPDATE request_system_turns SET deliver_until = now() + make_interval(secs => $4)
-			WHERE plugin_id = $1 AND capability_id = $2 AND deliver_claim = $3`,
-			owner.PluginID, owner.CapabilityID, claim, turn.Seconds())
-		if err != nil {
-			return delivered, fmt.Errorf("extending event delivery: %w", err)
-		}
-		if tag.RowsAffected() == 0 {
-			return delivered, nil
-		}
-		events, err := o.take(ctx, owner, claim, batch)
+		events, err := o.take(ctx, owner, claim, turn, batch)
 		if err != nil || len(events) == 0 {
 			return delivered, err
 		}
@@ -265,55 +253,74 @@ func (o *Outbox) deliver(ctx context.Context, owner requestsystem.Owner, open Op
 }
 
 // take returns the events that are due, oldest first, marked as in the hands of
-// this delivery.
-func (o *Outbox) take(ctx context.Context, owner requestsystem.Owner, claim string, limit int) ([]*pluginv1.RequestEvent, error) {
-	// Chosen by age, and then locked in the order writers take them.
-	rows, err := o.pool.Query(ctx, `
-		WITH due AS MATERIALIZED (
-			SELECT id FROM request_system_events
-			WHERE plugin_id = $1 AND capability_id = $2 AND retry_at <= now()
-			ORDER BY created_at, id
-			LIMIT $3
-		), taken AS (
-			UPDATE request_system_events e SET handed_claim = $4
-			FROM (SELECT id FROM request_system_events WHERE id IN (SELECT id FROM due) ORDER BY kind, subject FOR UPDATE) w
-			WHERE e.id = w.id
-			RETURNING e.id, e.kind, e.user_id, e.profile_id, e.title, e.created_at
-		)
-		SELECT id, kind, COALESCE(user_id::text, ''), COALESCE(profile_id, ''), COALESCE(title, '{}')
-		FROM taken ORDER BY created_at, id`, owner.PluginID, owner.CapabilityID, limit, claim)
-	if err != nil {
-		return nil, fmt.Errorf("reading request events: %w", err)
-	}
-	events, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*pluginv1.RequestEvent, error) {
-		event := &pluginv1.RequestEvent{}
-		var kind, account, profile string
-		var raw []byte
-		if err := row.Scan(&event.Id, &kind, &account, &profile, &raw); err != nil {
-			return nil, err
+// this delivery, and extends its turn. It returns none when another server took
+// over: starting the plugin, or the last round, can have taken that long.
+func (o *Outbox) take(ctx context.Context, owner requestsystem.Owner, claim string, turn time.Duration, limit int) (events []*pluginv1.RequestEvent, err error) {
+	err = pgx.BeginFunc(ctx, o.pool, func(tx pgx.Tx) error {
+		// The turn is locked before events, as library.Watcher does. Nobody takes
+		// it over while this waits for an event.
+		held, err := tx.Exec(ctx, `
+			SELECT FROM request_system_turns WHERE plugin_id = $1 AND capability_id = $2 AND deliver_claim = $3 FOR UPDATE`,
+			owner.PluginID, owner.CapabilityID, claim)
+		if err != nil || held.RowsAffected() == 0 {
+			return err
 		}
-		title := &pluginv1.RequestTitle{}
-		if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(raw, title); err != nil {
-			return nil, fmt.Errorf("title of request event %s: %w", event.Id, err)
+		// Chosen by age, and then locked in the order writers take them.
+		rows, err := tx.Query(ctx, `
+			WITH due AS MATERIALIZED (
+				SELECT id FROM request_system_events
+				WHERE plugin_id = $1 AND capability_id = $2 AND retry_at <= now()
+				ORDER BY created_at, id
+				LIMIT $3
+			), taken AS (
+				UPDATE request_system_events e SET handed_claim = $4
+				FROM (SELECT id FROM request_system_events WHERE id IN (SELECT id FROM due) ORDER BY kind, subject FOR UPDATE) w
+				WHERE e.id = w.id
+				RETURNING e.id, e.kind, e.user_id, e.profile_id, e.title, e.created_at
+			)
+			SELECT id, kind, COALESCE(user_id::text, ''), COALESCE(profile_id, ''), COALESCE(title, '{}')
+			FROM taken ORDER BY created_at, id`, owner.PluginID, owner.CapabilityID, limit, claim)
+		if err != nil {
+			return err
 		}
-		switch kind {
-		case kindLibraryChanged:
-			event.Event = &pluginv1.RequestEvent_LibraryChanged{LibraryChanged: title}
-		case kindPersonRemoved:
-			event.Event = &pluginv1.RequestEvent_PersonRemoved{PersonRemoved: &pluginv1.RequestPersonRemoved{
-				AccountId: account, ProfileId: profile,
-			}}
-		case kindWatchlistRemoved:
-			event.Event = &pluginv1.RequestEvent_WatchlistRemoved{WatchlistRemoved: &pluginv1.RequestWatchlistRemoved{
-				AccountId: account, ProfileId: profile, Title: title,
-			}}
+		if events, err = pgx.CollectRows(rows, scanEvent); err != nil {
+			return err
 		}
-		return event, nil
+		_, err = tx.Exec(ctx, `
+			UPDATE request_system_turns SET deliver_until = clock_timestamp() + make_interval(secs => $3)
+			WHERE plugin_id = $1 AND capability_id = $2`, owner.PluginID, owner.CapabilityID, turn.Seconds())
+		return err
 	})
 	if err != nil {
-		return nil, fmt.Errorf("reading request events: %w", err)
+		return nil, fmt.Errorf("taking request events: %w", err)
 	}
 	return events, nil
+}
+
+func scanEvent(row pgx.CollectableRow) (*pluginv1.RequestEvent, error) {
+	event := &pluginv1.RequestEvent{}
+	var kind, account, profile string
+	var raw []byte
+	if err := row.Scan(&event.Id, &kind, &account, &profile, &raw); err != nil {
+		return nil, err
+	}
+	title := &pluginv1.RequestTitle{}
+	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(raw, title); err != nil {
+		return nil, fmt.Errorf("title of request event %s: %w", event.Id, err)
+	}
+	switch kind {
+	case kindLibraryChanged:
+		event.Event = &pluginv1.RequestEvent_LibraryChanged{LibraryChanged: title}
+	case kindPersonRemoved:
+		event.Event = &pluginv1.RequestEvent_PersonRemoved{PersonRemoved: &pluginv1.RequestPersonRemoved{
+			AccountId: account, ProfileId: profile,
+		}}
+	case kindWatchlistRemoved:
+		event.Event = &pluginv1.RequestEvent_WatchlistRemoved{WatchlistRemoved: &pluginv1.RequestWatchlistRemoved{
+			AccountId: account, ProfileId: profile, Title: title,
+		}}
+	}
+	return event, nil
 }
 
 // settle removes the events the plugin acknowledged, reports how many, and
