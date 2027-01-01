@@ -67,6 +67,7 @@ type SectionItemMeta struct {
 	FilePositionSeconds *float64
 	ProgressUpdatedAt   *string
 	ItemSource          string    // "in_progress" or "next_up"
+	KeepWatched         bool      // a rewatch's next-up card, which home.hide_watched_items keeps
 	SortTimestamp       time.Time // orders Continue Watching: progress time, or a next-up row's catalog.NextUpResult.ActivityAt
 }
 
@@ -1035,6 +1036,7 @@ func (f *Fetcher) fetchNextUpItems(ctx context.Context, userID int, profileID st
 			continue
 		}
 		m.ItemSource = "next_up"
+		m.KeepWatched = enableRewatching
 		m.SortTimestamp = res.ActivityAt
 		meta[res.ContentID] = m
 
@@ -1251,7 +1253,7 @@ func (f *Fetcher) nextUpDismissedEpisodeIDs(ctx context.Context, userID int, pro
 		return ids
 	}
 	// Watching an episode keeps its dismissal, which would hide it from every
-	// later rewatch. One the profile finished since counts for nothing.
+	// later rewatch. As on Continue Watching, playing it again ends the dismissal.
 	progress, err := store.ListProgressByMediaItems(ctx, profileID, ids)
 	if err != nil {
 		slog.ErrorContext(ctx, "reading progress of next-up dismissals", "component", "sections", "profile_id", profileID, "error", err)

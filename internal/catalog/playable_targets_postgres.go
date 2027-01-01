@@ -56,7 +56,7 @@ func (r *PlayableTargetResolver) resolvePostgresTargets(ctx context.Context, arg
 	resumableSQL, rewatchNextSQL := "progress.position_seconds > 0 AND NOT progress.completed", ""
 	if rewatch.user != "" {
 		resumableSQL = fmt.Sprintf(`progress.position_seconds > 0
-			  AND (NOT progress.completed OR NOT %s AND NOT %s)`, rewatch.superseded("episode", "progress.updated_at"), rewatch.unfinished())
+			  AND (NOT progress.completed OR episode.season_number > 0 AND NOT %s AND NOT %s)`, rewatch.superseded("episode", "progress.updated_at"), rewatch.unfinished())
 		rewatchNextSQL = fmt.Sprintf(`
 				(SELECT next_ep.content_id FROM `+cardScopesSQL+` scope
 				 CROSS JOIN LATERAL (%s) next_ep LIMIT 1),`, rewatch.next(playableRewatchAnchorSQL(rewatch)))
@@ -236,9 +236,12 @@ func firstPlayableEpisodeSQL(episodeSQL string) string {
 // binds the user and profile from userArg on.
 func playableRewatchSQL(userArg int, file string) rewatchSQL {
 	return rewatchSQL{
-		user: fmt.Sprintf("$%d", userArg), profile: fmt.Sprintf("$%d", userArg+1), series: "scope.series_id", file: file,
+		user: fmt.Sprintf("$%d", userArg), profile: fmt.Sprintf("$%d", userArg+1), series: "scope.series_id",
 		inScope: func(alias string) string {
 			return alias + `.season_number BETWEEN GREATEST(COALESCE(scope.season_number, 1), 1) AND COALESCE(scope.season_number, 2147483647)`
+		},
+		hasFile: func(episodeID string) string {
+			return fmt.Sprintf(`EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = %s AND %s)`, episodeID, file)
 		},
 	}
 }

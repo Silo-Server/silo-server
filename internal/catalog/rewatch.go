@@ -1,9 +1,6 @@
 package catalog
 
-import (
-	"fmt"
-	"strings"
-)
+import "fmt"
 
 // rewatchSQL renders the rules a profile with ui.next_up_rewatch on adds to
 // Next Up and to series and season play targets, so both pick the same
@@ -11,16 +8,13 @@ import (
 // to the next episode with a file of its own: one that only a multi-episode
 // file spans was seen with that file's first episode.
 //
-// user, profile and series are SQL for the acting profile and the series. file
-// is the condition on media_files mf for a file the viewer can play, and inScope
-// one on an episodes alias.
+// user, profile and series are SQL for the acting profile and the series.
+// inScope is a condition on an episodes alias. hasFile holds for an episode ID
+// with a file of its own that its caller would offer on a first watch.
 type rewatchSQL struct {
-	user, profile, series, file string
-	inScope                     func(alias string) string
-}
-
-func (r rewatchSQL) hasFile(episodeID string) string {
-	return fmt.Sprintf(`EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = %s AND %s)`, episodeID, r.file)
+	user, profile, series string
+	inScope               func(alias string) string
+	hasFile               func(episodeID string) string
 }
 
 // finished reads alias "done", the profile's visible completion of episodeID.
@@ -57,7 +51,7 @@ func (r rewatchSQL) unfinished() string {
 func (r rewatchSQL) superseded(episode, updatedAt string) string {
 	return fmt.Sprintf(`EXISTS (
 			SELECT 1 FROM episodes ep CROSS JOIN LATERAL %[1]s
-			WHERE ep.series_id = %[2]s AND %[3]s AND %[4]s.season_number > 0
+			WHERE ep.series_id = %[2]s AND %[3]s
 			  AND (ep.season_number, ep.episode_number) > (%[4]s.season_number, %[4]s.episode_number)
 			  AND done.updated_at > %[5]s
 		)`, r.finished("ep.content_id"), r.series, r.inScope("ep"), episode, updatedAt)
@@ -91,7 +85,7 @@ func (r rewatchSQL) next(anchor string) string {
 				  AND EXISTS (
 					  SELECT 1 FROM user_watch_history earlier
 					  WHERE %[3]s
-					    AND earlier.id <> play.id AND earlier.watched_at <= play.watched_at
+					    AND earlier.watched_at < play.watched_at
 				  )
 				ORDER BY play.watched_at DESC
 				LIMIT 1
@@ -119,37 +113,42 @@ func (r rewatchSQL) next(anchor string) string {
 // nextUpRewatchSQL is the rewatch rules for a series' regular episodes, as the
 // viewer can play them.
 func nextUpRewatchSQL(series string, access AccessFilter, bind func(any) int) rewatchSQL {
-	file := append([]string{playableFileExists}, mediaFileAccessConditions("mf", access, bind)...)
 	return rewatchSQL{
-		user: "$1", profile: "$2", series: series, file: strings.Join(file, " AND "),
+		user: "$1", profile: "$2", series: series,
 		inScope: func(alias string) string { return alias + ".season_number > 0" },
+		hasFile: func(episodeID string) string {
+			return fmt.Sprintf(`(EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = %s AND mf.missing_since IS NULL) AND %s)`,
+				episodeID, episodePlayableSQL(episodeID, access, bind))
+		},
 	}
 }
 
 // nextUpWithRewatchSQL is nextUpUnwatchedSQL, or for a series the viewer has
 // nothing new to watch in, the episode after the one the profile replayed
-// last. At most one of the two has a row. An episode with a resume point is a
-// Continue Watching card already, so neither side returns one.
+// last. At most one of the two has a row. An episode whose resume point Continue
+// Watching shows is that card already, so the rewatch side leaves it out.
 func nextUpWithRewatchSQL(access AccessFilter, bind func(any) int) string {
+	rewatch := nextUpRewatchSQL("es.series_id", access, bind)
 	// OFFSET 0 keeps the lookup by episode. Before a new server's statistics
 	// exist, a plain join reads the profile's whole progress for each series.
-	paused := func(episodeID string) string {
+	paused := func(alias string) string {
 		return fmt.Sprintf(`EXISTS (
 				SELECT 1 FROM user_watch_progress uwp
 				WHERE uwp.user_id = $1 AND uwp.profile_id = $2
-				  AND uwp.media_item_id = %s AND uwp.position_seconds > 0
+				  AND uwp.media_item_id = %s.content_id AND uwp.position_seconds > 0
+				  AND NOT %s
 				OFFSET 0
-			)`, episodeID)
+			)`, alias, rewatch.superseded(alias, "uwp.updated_at"))
 	}
 	return fmt.Sprintf(`SELECT unwatched.* FROM (%s) unwatched WHERE %s
 			UNION ALL
 			SELECT rewatched.* FROM (%s) rewatched WHERE NOT %s`,
 		nextUpUnwatchedSQL, episodePlayableSQL("unwatched.content_id", access, bind),
-		nextUpRewatchSQL("es.series_id", access, bind).next(`(
+		rewatch.next(`(
 				SELECT e.content_id, e.season_number, e.episode_number
 				FROM episodes e
 				WHERE e.series_id = es.series_id AND e.season_number > 0
 				  AND e.season_number = es.season_number AND e.episode_number = es.episode_number
-				  AND NOT `+paused("e.content_id")+`
-			)`), paused("rewatched.content_id"))
+				  AND NOT `+paused("e")+`
+			)`), paused("rewatched"))
 }

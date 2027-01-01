@@ -142,7 +142,8 @@ func filterWatchedHomeSectionItems(
 		}
 		items := make([]*models.MediaItem, 0, len(section.Items))
 		for _, item := range section.Items {
-			if item != nil && userStates[item.ContentID] != nil && userStates[item.ContentID].Played {
+			watched := item != nil && userStates[item.ContentID] != nil && userStates[item.ContentID].Played
+			if watched && !section.ItemMeta[item.ContentID].KeepWatched {
 				continue
 			}
 			items = append(items, item)

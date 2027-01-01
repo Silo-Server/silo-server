@@ -840,9 +840,9 @@ func buildListNextUpQuery(q NextUpQuery, limit int, cursor *nextUpWalkCursor) (s
 // series with completed episodes go through the main query, and this branch
 // only contributes "started but no episode finished yet" series.
 //
-// With q.EnableRewatching a finished episode's resume point is a paused replay.
-// Both lookups offer it until the profile finishes a later episode, and never
-// past q.DateCutoff. Every other resume point keeps the rules above.
+// With q.EnableRewatching a finished regular episode's resume point is a paused
+// replay. Both lookups offer it until the profile finishes a later episode, and
+// never past q.DateCutoff. Every other resume point keeps the rules above.
 func buildListResumableFirstEpisodesQuery(q NextUpQuery, inProgressIDs []string) (string, []interface{}) {
 	args := []interface{}{q.UserID, q.ProfileID, inProgressIDs}
 	seriesFilter := ""
@@ -874,7 +874,7 @@ func buildListResumableFirstEpisodesQuery(q NextUpQuery, inProgressIDs []string)
 			replay += fmt.Sprintf(" AND uwp.updated_at >= $%d", len(args))
 		}
 		completedSeriesGate = fmt.Sprintf(`
-		  AND CASE WHEN uwp.completed THEN %s ELSE TRUE%s END`, replay, completedSeriesGate)
+		  AND CASE WHEN uwp.completed AND e.season_number > 0 THEN %s ELSE TRUE%s END`, replay, completedSeriesGate)
 	}
 	// Keep the started episode even when its file is missing or inaccessible.
 	// It holds its series back instead of letting a later episode take its place.

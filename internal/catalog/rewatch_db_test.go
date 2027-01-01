@@ -12,7 +12,7 @@ import (
 // rewatchShow is a show with three regular episodes, one file each, and what a
 // profile did with it, an hour apart: "1" plays S01E01 to the end, "m1" marks it
 // watched, "i1" imports a play, "p1" pauses it, "c1" clears its resume point,
-// "u1" marks it unwatched and "s" plays the special S00E01.
+// "u1" marks it unwatched and "s" in place of the number is the special S00E01.
 type rewatchShow struct {
 	name, history string
 	special       bool
@@ -37,8 +37,8 @@ func (s rewatchShow) seed(t *testing.T, f nextUpSpecialsFixture, id string) {
 		at = at.Add(time.Hour)
 		kind, number := event[:len(event)-1], event[len(event)-1:]
 		episode := id + "-s01e0" + number
-		if event == "s" {
-			kind, episode = "", id+"-s00e01"
+		if number == "s" {
+			episode = id + "-s00e01"
 		}
 		if kind == "u" {
 			f.exec(t, `DELETE FROM user_watch_progress WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3`, f.userID, f.profileID, episode)
@@ -87,10 +87,12 @@ func TestRewatchNextEpisodePostgres(t *testing.T) {
 		{name: "paused the replay", history: "1 2 3 p2", play: "2", resume: "2"},
 		{name: "paused the next one", history: "1 2 3 1 p2", play: "2", resume: "2"},
 		{name: "finished past a paused one", history: "1 2 3 p1 2", next: "3", play: "3", resume: "3"},
+		{name: "replayed after finishing past a paused one", history: "1 2 3 p2 3 1", next: "2", play: "2", resume: "2"},
 		{name: "paused a replay with one left", history: "1 2 p1", next: "3", play: "3", resume: "1"},
 		{name: "paused a first watch, replayed", history: "1 p2 1", next: "3", play: "2", resume: "2"},
 		{name: "special left to watch", special: true, history: "1 2 3 1", next: "2", play: "2", resume: "2"},
 		{name: "special after a replay", special: true, history: "1 2 3 1 s", next: "2", play: "2", resume: "2"},
+		{name: "paused the special again", special: true, history: "s 1 2 3 1 ps", next: "2", play: "2", resume: "s"},
 		{name: "special after the finale", special: true, history: "1 2 3 s", play: "1"},
 		{name: "next one above the limit", quality: "1080p", history: "1 2 3 1", next: "3", play: "3", resume: "3",
 			setup: `UPDATE media_files SET resolution = CASE WHEN episode_id = $1 || '-s01e02' THEN '2160p' ELSE '1080p' END WHERE episode_id LIKE $1 || '-%'`},
@@ -106,8 +108,11 @@ func TestRewatchNextEpisodePostgres(t *testing.T) {
 		t.Run(show.name, func(t *testing.T) {
 			access := AccessFilter{MaxPlaybackQuality: show.quality}
 			episode := func(number string) string {
-				if number == "" {
+				switch number {
+				case "":
 					return ""
+				case "s":
+					return id + "-s00e01"
 				}
 				return id + "-s01e0" + number
 			}
