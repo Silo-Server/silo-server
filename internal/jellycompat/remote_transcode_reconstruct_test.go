@@ -1,6 +1,7 @@
 package jellycompat
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,6 +18,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/nodeauth/nodeauthtest"
 	"github.com/Silo-Server/silo-server/internal/nodepool/nodepooltest"
 
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/nodepool"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -217,6 +219,183 @@ func TestMasterManifestGatesUnhealthyRemoteAdoption(t *testing.T) {
 				t.Fatal("rejected adoption left the published session in place")
 			}
 		})
+	}
+}
+
+// masterWorker is a transcode node that runs jobs and answers playlists.
+type masterWorker struct {
+	*httptest.Server
+	starts, stops atomic.Int32
+	onRead        func()
+}
+
+func newMasterWorker(t *testing.T) *masterWorker {
+	t.Helper()
+	worker := &masterWorker{}
+	worker.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/transcode/start":
+			worker.starts.Add(1)
+			writeJSON(w, http.StatusAccepted, transcodenode.TranscodeStartResponse{RequireAudioTrack: true})
+		case strings.HasSuffix(r.URL.Path, "/master.m3u8"):
+			if worker.onRead != nil {
+				worker.onRead()
+			}
+			_, _ = w.Write([]byte("#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nseg_00000.ts\n"))
+		case r.Method == http.MethodDelete:
+			worker.stops.Add(1)
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(worker.Close)
+	return worker
+}
+
+// newMasterPlays builds an API server over the shared store and the given
+// nodes, and a request for the master playlist of one of its plays.
+func newMasterPlays(t *testing.T, store *PlaybackSessionStore, workers *nodepool.TranscodePool, proxies *nodepool.ProxyPool) (*PlaybackHandler, func(play string) *httptest.ResponseRecorder) {
+	t.Helper()
+	handler, _, _ := newRemoteTranscodeHandler(t, "", &stubRecipeNodeStore{})
+	sessions := playback.NewSessionManager(0, 0)
+	handler.sessionMgr, handler.tm.Sessions, handler.playbackStore = sessions, sessions, store
+	handler.NodePlanner = nodepool.NewPlanner(proxies, workers)
+	return handler, func(play string) *httptest.ResponseRecorder {
+		viewer := &Session{Token: "compat-token", StreamAppUserID: 7, ProfileID: "profile-1"}
+		request := httptest.NewRequest(http.MethodGet, "/Videos/item/master.m3u8?PlaySessionId="+play+"&MediaSourceId="+testRemoteTranscodeSource().ID, nil)
+		recorder := httptest.NewRecorder()
+		handler.HandleMasterManifest(recorder, request.WithContext(context.WithValue(request.Context(), compatSessionKey, viewer)))
+		return recorder
+	}
+}
+
+func putMasterPlay(store *PlaybackSessionStore, id string) {
+	store.Put(PlaybackSession{ID: id, CompatToken: "compat-token", RouteItemID: "item", MediaSources: []PlaybackMediaSource{testRemoteTranscodeSource()}})
+}
+
+// A player may ask for its master playlist again at any time. The worker and
+// the proxy count its own stream by then, so a full one must not cost the
+// player that stream, while another play still finds no room.
+func TestRepeatedMasterManifestKeepsItsStream(t *testing.T) {
+	const proxyA, proxyB = "https://proxy-a.example", "https://proxy-b.example"
+	tests := []struct {
+		name                    string
+		execution               config.PlaybackExecutionPreference
+		egress                  config.PlaybackEgressPreference
+		workerDown, proxyADown  bool
+		wantStatus, otherStatus int
+		wantProxy               string
+	}{
+		{name: "full worker, only workers transcode", execution: config.PlaybackExecutionWorkerOnly, wantStatus: http.StatusOK, otherStatus: http.StatusServiceUnavailable},
+		{name: "full worker, default settings", wantStatus: http.StatusOK},
+		{name: "full proxy, only proxies deliver", egress: config.PlaybackEgressProxyOnly, wantStatus: http.StatusTemporaryRedirect, wantProxy: proxyA, otherStatus: http.StatusServiceUnavailable},
+		{name: "proxy down, only proxies deliver", egress: config.PlaybackEgressProxyOnly, proxyADown: true, wantStatus: http.StatusTemporaryRedirect, wantProxy: proxyB, otherStatus: http.StatusServiceUnavailable},
+		{name: "worker down", execution: config.PlaybackExecutionWorkerOnly, workerDown: true, wantStatus: http.StatusOK},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			worker, spare := newMasterWorker(t), newMasterWorker(t)
+			workers, proxies := nodepooltest.NewTranscodePool(), nodepool.NewProxyPool()
+			nodes := []*nodepool.Node{{ID: 1, URL: worker.URL, Enabled: true, Healthy: true, MaxJobs: new(1)}}
+			workers.SetNodes(nodes)
+			if tt.egress != "" {
+				proxies.SetNodes([]*nodepool.Node{{ID: 3, URL: proxyA, Enabled: true, Healthy: true, MaxJobs: new(1)}})
+			}
+			store := NewPlaybackSessionStore(time.Hour, nil)
+			putMasterPlay(store, "play-1")
+			putMasterPlay(store, "play-2")
+			handler, get := newMasterPlays(t, store, workers, proxies)
+			handler.FFmpegPath, _ = writeCompatFFmpegFailingOn(t, "never")
+			handler.TranscodeDir = t.TempDir()
+			handler.PlaybackConfig = func() config.PlaybackConfig {
+				policy := config.DefaultPlaybackRoutingPolicy()
+				policy.VideoTranscodeExecution = cmp.Or(tt.execution, policy.VideoTranscodeExecution)
+				policy.VideoTranscodeEgress = cmp.Or(tt.egress, policy.VideoTranscodeEgress)
+				return config.PlaybackConfig{Routing: policy}
+			}
+			if first := get("play-1"); first.Code != tt.wantStatus {
+				t.Fatalf("first playlist = %d %s", first.Code, first.Body)
+			}
+			play, _ := store.Get("play-1")
+			upstream := play.UpstreamSessionID
+			defer handler.tm.CloseTranscodeSession(upstream, "")
+
+			workers.ApplyHealthReport(1, worker.URL, nodepool.HealthReport{Healthy: !tt.workerDown, ActiveJobs: 1}, time.Now())
+			if tt.workerDown {
+				workers.SetNodes(append(nodes, &nodepool.Node{ID: 2, URL: spare.URL, Enabled: true, Healthy: true}))
+			}
+			if tt.egress != "" {
+				proxies.ApplyHealthReport(3, proxyA, nodepool.HealthReport{Healthy: !tt.proxyADown, ActiveJobs: 1}, time.Now())
+			}
+			if tt.proxyADown {
+				proxies.SetNodes(append(proxies.Nodes(), &nodepool.Node{ID: 4, URL: proxyB, Enabled: true, Healthy: true}))
+			}
+
+			if tt.otherStatus != 0 {
+				if other := get("play-2"); other.Code != tt.otherStatus {
+					t.Errorf("another play = %d, want %d", other.Code, tt.otherStatus)
+				}
+			}
+			repeat := get("play-1")
+			if repeat.Code != tt.wantStatus || !strings.HasPrefix(repeat.Header().Get("Location"), tt.wantProxy) {
+				t.Fatalf("repeated playlist = %d to %q %s", repeat.Code, repeat.Header().Get("Location"), repeat.Body)
+			}
+			play, ok := store.Get("play-1")
+			if !ok || play.UpstreamSessionID != upstream || handler.tm.GetTranscodeSession(upstream) != nil {
+				t.Fatalf("the repeat replaced the stream (play kept = %t)", ok)
+			}
+			if want := map[bool]string{false: worker.URL, true: spare.URL}[tt.workerDown]; play.Recipe.TranscodeNodeURL != want {
+				t.Fatalf("stream runs on %s, want %s", play.Recipe.TranscodeNodeURL, want)
+			}
+			if starts := worker.starts.Load() + spare.starts.Load(); starts != 1 || !tt.workerDown && worker.stops.Load() != 0 {
+				t.Fatalf("worker starts = %d, stops = %d", starts, worker.stops.Load())
+			}
+		})
+	}
+}
+
+// A stop can reach an API server that never served the play. The worker must
+// still end the job, and a late request must not bring the stream back.
+func TestStopOnAnotherServerEndsWorkerJob(t *testing.T) {
+	worker, workers := newMasterWorker(t), nodepooltest.NewTranscodePool()
+	workers.SetNodes([]*nodepool.Node{{ID: 1, URL: worker.URL, Enabled: true, Healthy: true}})
+	store := NewPlaybackSessionStore(time.Hour, nil)
+	putMasterPlay(store, "play-1")
+	_, get := newMasterPlays(t, store, workers, nodepool.NewProxyPool())
+	other, _ := newMasterPlays(t, store, workers, nodepool.NewProxyPool())
+	if first := get("play-1"); first.Code != http.StatusOK {
+		t.Fatalf("first playlist = %d %s", first.Code, first.Body)
+	}
+	stop := httptest.NewRequest(http.MethodDelete, "/Videos/ActiveEncodings?PlaySessionId=play-1", nil)
+	other.HandleDeleteActiveEncodings(httptest.NewRecorder(), withCompatSession(stop, "compat-token"))
+	if late := get("play-1"); late.Code != http.StatusNotFound || worker.stops.Load() != 1 || worker.starts.Load() != 1 {
+		t.Fatalf("late playlist = %d, worker starts = %d, stops = %d", late.Code, worker.starts.Load(), worker.stops.Load())
+	}
+}
+
+// The viewer picks another version while the old worker answers. Its late
+// playlist must not route the new stream to that worker, or end it.
+func TestLateMasterManifestLeavesReplacementAlone(t *testing.T) {
+	worker, workers := newMasterWorker(t), nodepooltest.NewTranscodePool()
+	workers.SetNodes([]*nodepool.Node{{ID: 1, URL: worker.URL, Enabled: true, Healthy: true}})
+	store := NewPlaybackSessionStore(time.Hour, nil)
+	putMasterPlay(store, "play-1")
+	_, get := newMasterPlays(t, store, workers, nodepool.NewProxyPool())
+	worker.onRead = func() {
+		if err := store.Update("play-1", func(play *PlaybackSession) error {
+			play.UpstreamSessionID, play.TranscodeStarted = "replacement", false
+			play.Recipe, play.RoutingAssignment = nil, nil
+			return nil
+		}); err != nil {
+			t.Error(err)
+		}
+	}
+	if late := get("play-1"); late.Code != http.StatusConflict {
+		t.Errorf("late playlist = %d, want 409", late.Code)
+	}
+	if play, ok := store.Get("play-1"); !ok || play.UpstreamSessionID != "replacement" || play.RoutingAssignment != nil {
+		t.Fatal("a late playlist changed the replacement stream")
 	}
 }
 

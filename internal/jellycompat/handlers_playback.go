@@ -270,6 +270,11 @@ func (h *PlaybackHandler) recordNodeRoutingAssignment(ctx context.Context, playS
 	assignment.NetworkProvider = new(netaccess.PathFromContext(ctx).Provider)
 	if h.playbackStore != nil {
 		if err := h.playbackStore.Update(playSessionID, func(current *PlaybackSession) error {
+			// A late playlist must not bind a worker the play has left.
+			if assignment.Execution == string(noderouting.ExecutionTranscode) && (current.UpstreamSessionID != sessionID ||
+				current.Recipe != nil && !sameCompatNode(current.Recipe.TranscodeNodeURL, assignment.ExecutionNodeURL)) {
+				return errUpstreamReplaced
+			}
 			committed := assignment
 			current.RoutingAssignment = &committed
 			return nil

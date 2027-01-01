@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
@@ -917,6 +918,14 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	// The worker died since the last request. Move the stream as a segment
+	// request would, rather than start the play over.
+	if node := compatRemoteWorkerURL(playSession); node != "" {
+		if health, ok := h.NodePlanner.(compatTranscodeNodeHealth); ok && !health.TranscodeNodeHealthy(node) {
+			playSession = h.moveRunningCompatWorker(r.Context(), playSession, node)
+		}
+	}
+
 	requiredToneMapMode := tonemap.Mode("")
 	excludedNodes := make(map[string]struct{})
 	excludedShapes := make(map[string]struct{})
@@ -926,7 +935,11 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 	var lastPreparationErr error
 	var stoppedNode string
 	for attempts := 0; attempts < 32; attempts++ {
-		decision, routeErr := h.resolveCompatHLSRouteWithPolicy(r.Context(), upstreamSession, file, *source, requiredToneMapMode, excludedNodes, excludedShapes, routingPolicy)
+		decision, running := h.runningCompatRoute(r.Context(), playSession, *source, excludedNodes, excludedShapes, routingPolicy)
+		var routeErr error
+		if !running {
+			decision, routeErr = h.resolveCompatHLSRouteWithPolicy(r.Context(), upstreamSession, file, *source, requiredToneMapMode, excludedNodes, excludedShapes, routingPolicy)
+		}
 		if routeErr != nil {
 			// A sibling can publish a worker during discovery, even after
 			// this reader had to abandon a different node.
@@ -940,6 +953,14 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 			return
 		}
 		if !decision.Selected() {
+			if _, serving := h.runningCompatWorker(playSession, excludedNodes); serving {
+				// Only the way to the worker is full or down. The stream still
+				// runs, so the player can ask again.
+				w.Header().Set("Retry-After", "5")
+				writeError(w, http.StatusServiceUnavailable, compatRouteOutcomeCode(decision.Outcome),
+					"The running transcode has no available route right now")
+				return
+			}
 			h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession, nil, nil)
 			if lastPreparationErr != nil {
 				writeCompatTranscodeError(w, lastPreparationErr)
@@ -964,7 +985,10 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 		tcNode := plan.TranscodeNode
 		initialSeekSeconds, _ := compatInitialTranscodePosition(*source, h.compatSegmentDuration(), playSession.InitialSeekSeconds)
 		remoteNodeURL := tcNode.URL
-		startErr := h.startRemoteTranscodeWithToneMapMode(r.Context(), playSession.ID, playSession.UpstreamSessionID, *source, file, initialSeekSeconds, tcNode.URL, requiredToneMapMode, false)
+		var startErr error
+		if !running {
+			startErr = h.startRemoteTranscodeWithToneMapMode(r.Context(), playSession.ID, playSession.UpstreamSessionID, *source, file, initialSeekSeconds, tcNode.URL, requiredToneMapMode, false)
+		}
 		if errors.Is(startErr, errRemoteStartAdoptedLocal) {
 			// Route resolution reserved the remote candidate before the concurrent
 			// local winner was observed. Neither the allowed local continuation nor
@@ -1032,6 +1056,10 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 					ExecutionNodeID: executionNodeID, ExecutionNodeURL: remoteNodeURL,
 					Egress: string(noderouting.EgressProxy), EgressNodeID: plan.ProxyNode.ID, EgressNodeURL: plan.ProxyNode.URL,
 				}); err != nil {
+					if errors.Is(err, errUpstreamReplaced) {
+						writeCompatUpstreamError(w, err)
+						return
+					}
 					h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession, nil, nil)
 					writeError(w, http.StatusInternalServerError, "ServerError", "Failed to bind playback route")
 					return
@@ -1058,9 +1086,19 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 				writeCompatTranscodeError(w, playback.ErrManifestNotReady)
 				return
 			}
+			if running && nodepool.IsConnectFailure(relayErr) && len(excludedNodes) < compatMaxMoveHops {
+				moved := h.moveRunningCompatWorker(r.Context(), playSession, remoteNodeURL, slices.Collect(maps.Keys(excludedNodes))...)
+				excludedNodes[strings.TrimRight(remoteNodeURL, "/")] = struct{}{}
+				if !sameCompatNode(compatRemoteWorkerURL(moved), remoteNodeURL) {
+					playSession = moved
+					continue
+				}
+			}
 			stoppedNode = remoteNodeURL
 			lastPreparationErr = relayErr
 			h.tm.StopRemoteTranscodeAfterFailure(playSession.UpstreamSessionID, remoteNodeURL, relayErr)
+			// Without this the next node adopts the job that was just stopped.
+			h.forgetStoppedCompatWorker(r.Context(), playSession, *source, remoteNodeURL)
 			h.releaseCompatSessionReservation(playSession.UpstreamSessionID)
 			excludedNodes[strings.TrimRight(remoteNodeURL, "/")] = struct{}{}
 			continue
@@ -1069,6 +1107,10 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 			Workload: string(decision.Shape.Workload), Execution: string(noderouting.ExecutionTranscode),
 			ExecutionNodeID: executionNodeID, ExecutionNodeURL: remoteNodeURL, Egress: string(noderouting.EgressAPI),
 		}); err != nil {
+			if errors.Is(err, errUpstreamReplaced) {
+				writeCompatUpstreamError(w, err)
+				return
+			}
 			h.teardownPlaySession(context.WithoutCancel(r.Context()), playSession, nil, nil)
 			writeError(w, http.StatusInternalServerError, "ServerError", "Failed to bind playback route")
 			return
@@ -1108,6 +1150,105 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 	}
 
 	writeCompatMasterManifest(w, r, manifest, playSession, *source, h.compatSegmentDuration())
+}
+
+// compatRemoteWorkerURL is the node play's published transcode runs on, if any.
+func compatRemoteWorkerURL(play *PlaybackSession) string {
+	if play == nil || !play.TranscodeStarted || play.Recipe == nil || play.RoutingAssignment == nil {
+		return ""
+	}
+	return play.Recipe.TranscodeNodeURL
+}
+
+// moveRunningCompatWorker moves play's transcode off a dead node and returns
+// the play as stored afterwards, which still names that node if nothing else
+// can take it.
+func (h *PlaybackHandler) moveRunningCompatWorker(ctx context.Context, play *PlaybackSession, node string, failed ...string) *PlaybackSession {
+	if _, err := h.moveCompatTranscodeOffNode(ctx, play.UpstreamSessionID, node, failed...); err != nil {
+		slog.InfoContext(ctx, "could not move a transcode off its dead node", "component", "jellycompat",
+			"playback_session_id", play.UpstreamSessionID, "error", logredact.SanitizeText(err.Error()))
+	}
+	return h.refreshPlaySession(play)
+}
+
+// runningCompatWorker returns the healthy node that already runs play's
+// transcode. A drained node runs no session, so its recorded job is gone.
+func (h *PlaybackHandler) runningCompatWorker(play *PlaybackSession, excluded map[string]struct{}) (*nodepool.Node, bool) {
+	nodeURL := compatRemoteWorkerURL(play)
+	if nodeURL == "" || play.RoutingAssignment.Execution != string(noderouting.ExecutionTranscode) ||
+		play.Recipe.SessionID != play.UpstreamSessionID || h.tm.GetTranscodeSession(play.UpstreamSessionID) != nil {
+		return nil, false
+	}
+	if _, failed := excluded[strings.TrimRight(nodeURL, "/")]; failed {
+		return nil, false
+	}
+	planner, ok := h.NodePlanner.(interface {
+		compatTranscodeNodeLookup
+		compatTranscodeNodeHealth
+		compatTranscodeNodeDrain
+	})
+	if !ok || !planner.TranscodeNodeHealthy(nodeURL) || planner.TranscodeNodeDrained(nodeURL) {
+		return nil, false
+	}
+	return planner.TranscodeNodeByURL(nodeURL)
+}
+
+// runningCompatRoute returns a legal route to the worker that already runs
+// source for play, over the proxy the play was given or through this server.
+// The worker and the proxy count this play in their job reports, so asking
+// the planner for a slot would refuse a play its own stream once they are full.
+func (h *PlaybackHandler) runningCompatRoute(ctx context.Context, play *PlaybackSession, source PlaybackMediaSource, excludedNodes, excludedShapes map[string]struct{}, policy config.PlaybackRoutingPolicy) (noderouting.Decision, bool) {
+	worker, ok := h.runningCompatWorker(play, excludedNodes)
+	if !ok || !compatRecipeMatchesSource(play.Recipe, source) || playback.ValidateCopyFMP4RecipeCard(*play.Recipe) != nil {
+		return noderouting.Decision{}, false
+	}
+	// Another API server may have started or moved the worker.
+	if upstream, err := h.sessionMgr.GetSession(play.UpstreamSessionID); err != nil {
+		return noderouting.Decision{}, false
+	} else if !sameCompatNode(upstream.TranscodeNodeURL, worker.URL) &&
+		h.sessionMgr.SetTranscodeNodeURL(play.UpstreamSessionID, worker.URL) != nil {
+		return noderouting.Decision{}, false
+	}
+	workload, delivery := noderouting.WorkloadRemux, noderouting.DeliveryHLSRemux
+	if !compatHLSCopiesVideo(source) {
+		workload, delivery = noderouting.WorkloadVideoTranscode, noderouting.DeliveryHLSVideo
+	}
+	legal, err := noderouting.Candidates(noderouting.Request{
+		Workload: workload, Delivery: delivery, Policy: policy, ProxyAllowed: h.JWTSecret != "",
+	})
+	if err != nil {
+		return noderouting.Decision{}, false
+	}
+	decision := noderouting.Decision{Plan: nodepool.Plan{TranscodeNode: worker}, Outcome: noderouting.OutcomeSelected}
+	path := netaccess.PathFromContext(ctx)
+	for _, shape := range legal.Candidates {
+		if _, excluded := excludedShapes[shape.ID]; excluded || shape.Execution != noderouting.ExecutionTranscode {
+			continue
+		}
+		decision.Shape = shape
+		if shape.Egress != noderouting.EgressProxy {
+			return decision, true
+		}
+		if proxies, ok := h.NodePlanner.(compatProxyNodeLookup); ok {
+			proxy, found := proxies.ProxyNodeByURL(play.RoutingAssignment.EgressNodeURL)
+			if found && proxy.Healthy && proxy.Enabled && proxy.ClientURLFor(path) != "" {
+				decision.Plan.ProxyNode = proxy
+				return decision, true
+			}
+		}
+	}
+	if decision.Shape.Egress != noderouting.EgressProxy {
+		return noderouting.Decision{}, false
+	}
+	// The play's proxy is gone and this server may not relay. Another proxy
+	// needs room for the play, but the worker already counts it.
+	decision.Plan.ProxyNode = noderouting.AdaptSessionPlanner(h.NodePlanner).PlanRoute(nodepool.RouteRequest{
+		SessionID: play.UpstreamSessionID, EstimatedBitrateKbps: source.Version.Bitrate, NeedsProxy: true,
+		ProxyEligible: nodepool.ClientReachableVia(path, func(proxy *nodepool.Node) bool {
+			return worker.Group == nil || proxy.Group != nil && *proxy.Group == *worker.Group
+		}),
+	}).ProxyNode
+	return decision, decision.Plan.ProxyNode != nil
 }
 
 // A failed relay has already stopped its worker. If the next route
@@ -2159,6 +2300,10 @@ func (h *PlaybackHandler) cleanupPlaySession(
 	transcodeNodeURL string,
 ) {
 	h.tm.CloseTranscodeSession(playSession.UpstreamSessionID, transcodeNodeURL)
+	if playSession.Recipe != nil && !sameCompatNode(playSession.Recipe.TranscodeNodeURL, transcodeNodeURL) {
+		// Another API server started or moved the worker.
+		h.tm.StopRemoteTranscode(playSession.UpstreamSessionID, playSession.Recipe.TranscodeNodeURL)
+	}
 	if h.sessionMgr != nil {
 		// The play is over, so finish rather than stop the native session: its
 		// finish hook records the play in watch and admin history. Mid-play
