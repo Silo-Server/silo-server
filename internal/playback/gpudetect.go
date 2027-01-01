@@ -769,7 +769,8 @@ func walkHWAccelBackends(ctx context.Context, ffmpegPath string, candidates hwCa
 				"backend", backend, "devices", entry.Devices,
 				"ffmpeg", normalizeFFmpegPath(ffmpegPath), "reason", entry.Reason)
 		} else {
-			if !stopAtFirstVerified && partialHWFailureChanged(entry) {
+			// A walk cut short may not have reached the failing device.
+			if !stopAtFirstVerified && probedFully && partialHWFailureChanged(entry) {
 				slog.WarnContext(ctx, "hw_accel: candidate GPU device probe failed while another device succeeded",
 					"backend", backend, "encoder", hardwareEncoder(backend),
 					"verified_device", entry.Device, "devices", entry.Devices,
