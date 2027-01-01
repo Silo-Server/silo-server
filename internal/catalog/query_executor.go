@@ -56,13 +56,19 @@ type QueryExecutor struct {
 	SeekAnchors *seekAnchorCache
 	// LetterIndexes, when set, caches LetterIndex answers per query.
 	LetterIndexes *letterIndexCache
+	// ListingEstimates, when set, caches what listingReadsLess asks PostgreSQL.
+	ListingEstimates *listingEstimateCache
 	// InlineRulePredicates renders the subtitle-language and Dolby Vision rules
 	// without the SQL functions of the index migration, for a schema older than
 	// it. Only a restore reading an old backup sets it; it runs those rules
 	// unindexed.
 	InlineRulePredicates bool
+	// historySource joins the profile's own plays, including removed titles.
+	historySource bool
 	// cursorPage is set on forCursorPage's copy.
 	cursorPage bool
+	// listedTitles is set on withListedMatches' copy.
+	listedTitles bool
 }
 
 func (e *QueryExecutor) Preview(ctx context.Context, def QueryDefinition, access AccessFilter, limit int) ([]*models.MediaItem, int, error) {
@@ -163,6 +169,20 @@ func (e *QueryExecutor) buildCountQuery(def QueryDefinition, access AccessFilter
 	if err != nil {
 		return "", nil, err
 	}
+	if len(def.LibraryIDs) == 1 && def.MediaScope == "" && len(def.Groups) == 0 && def.Limit == nil &&
+		!access.NarrowsCatalog() && access.NamePrefix == "" && e.SnapshotAt != nil && e.Scope == "" &&
+		e.SourceWhere == "" && len(e.SourceOrder) == 0 && len(plan.ctes) == 0 && plan.fromClauseCount == "FROM "+mediaItemsBaseRelation {
+		// Memberships are unique per library and reference media_items.
+		// Count them directly, then check only items newer than the cutoff.
+		// Both counts leave out chapters, including newly added ones.
+		return `WITH listed AS NOT MATERIALIZED (
+			SELECT mil.content_id FROM media_item_libraries mil
+			WHERE mil.media_folder_id = $1 AND ` + MangaChapterExclusionWhere("mil") + `
+		)
+		SELECT (SELECT count(*) FROM listed)
+			- (SELECT count(*) FROM media_items mi JOIN listed USING (content_id) WHERE mi.created_at > $2)`,
+			[]any{def.LibraryIDs[0], *e.SnapshotAt}, nil
+	}
 	if def.Limit != nil && !e.GroupByWork {
 		plan.maxResults = *def.Limit
 	}
@@ -210,7 +230,12 @@ func (e *QueryExecutor) PreviewPage(
 
 	}
 
-	build, err := e.buildPreviewPagePlan(def, access, limit, offset)
+	pageLimit, pageOffset, _ := normalizePreviewPageBounds(def, limit, offset)
+	reader, err := e.listingMatches(ctx, def, access, pageLimit+1, pageOffset)
+	if err != nil {
+		return nil, 0, false, err
+	}
+	build, err := reader.buildPreviewPagePlan(def, access, limit, offset)
 	if err != nil {
 		return nil, 0, false, err
 	}
@@ -315,6 +340,8 @@ type previewPagePlan struct {
 	// shows, when set, pages a date-added episode page shows first (see
 	// episode_date_added_page.go).
 	shows *episodeShowsPage
+	// episodeFilePage reads the ordered keys before hydrating the episodes.
+	episodeFilePage bool
 	// countAlternatives, when set, are plans that match between them what this
 	// plan matches; countSQL counts their union (see countAlternatives).
 	countAlternatives []previewPagePlan
@@ -469,6 +496,12 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		effectiveScope = def.MediaScope
 	}
 
+	if e.cursorPage && isEpisodeCatalogScope(effectiveScope) && len(libraryIDs) == 1 {
+		if plan, ok, err := e.episodeFileCursorPlan(def, access, limit); ok || err != nil {
+			return plan, err
+		}
+	}
+
 	baseRelation := e.BaseRelationSQL
 	baseArgs := []any(nil)
 	libraryScopeHandledInBaseRelation := false
@@ -481,6 +514,9 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 			e.pagesByDateAdded(def, libraryIDs),
 		)
 		libraryScopeHandledInBaseRelation = handled
+		if e.historySource && !handled && !libraryScopeEmpty {
+			baseRelation = episodeHistoryBaseRelation
+		}
 	}
 	if strings.TrimSpace(baseRelation) == "" {
 		baseRelation = mediaItemsBaseRelation
@@ -499,6 +535,9 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	}
 	if e.InlineRulePredicates {
 		builder.WithInlineRulePredicates()
+	}
+	if e.listedTitles {
+		builder.WithListedTitles()
 	}
 	if e.cursorPage && e.streamsDateViewed(def, effectiveScope, access) {
 		builder.WithDateViewedStream()
@@ -562,14 +601,22 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		)
 	}
 	if hasLibraryScope {
-		conditions = append(conditions, libScopeWhere)
-		args = append(args, libScopeArgs...)
-		argIdx += len(libScopeArgs)
+		// The single-library date sort inner joins this membership. Repeating
+		// it as an EXISTS makes PostgreSQL underestimate the matches and sort
+		// the library. Counts omit the sort join and still need the test.
+		// Keep it for a title filter too: without it, a filter few titles
+		// match, such as one year, walks the library in date order.
+		sortScopesPage := baseRelation == mediaItemsBaseRelation && !isEpisodeCatalogScope(def.MediaScope) &&
+			filterWhere == "" && e.pagesByDateAdded(def, libraryIDs) && len(access.DisabledLibraryIDs) == 0
+		if !sortScopesPage {
+			conditions = append(conditions, libScopeWhere)
+			args = append(args, libScopeArgs...)
+			argIdx += len(libScopeArgs)
+		}
 	} else if baseRelation == mediaItemsBaseRelation {
-		// No library named or denied: a media item must still belong to one.
 		// Other relations (episodes, the search cursor's pre-filtered union)
 		// carry their own membership.
-		conditions = append(conditions, InSomeLibraryWhere("mi.content_id"))
+		conditions = append(conditions, listingMembershipWhere(e.historySource))
 	}
 	if libraryScopeEmpty {
 		conditions = append(conditions, "1 = 0")

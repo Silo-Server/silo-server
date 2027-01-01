@@ -2,6 +2,7 @@ package events
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"sync"
 	"sync/atomic"
@@ -11,17 +12,28 @@ import (
 	"github.com/oklog/ulid/v2"
 )
 
+type viewer struct {
+	account int
+	profile string
+}
+
 type subscriber struct {
 	ch chan Envelope
+	// dropped is signaled when an envelope on one of watched was not
+	// handed to the subscriber because its buffer was full. Both are nil for
+	// a subscriber that did not ask.
+	dropped chan struct{}
+	watched map[EventChannel]struct{}
 }
 
 // Hub fans out multiplexed events locally and across nodes.
 type Hub struct {
-	mu          sync.RWMutex
-	subscribers map[*subscriber]struct{}
-	sourceID    string
-	eventBus    cache.EventBus
-	drops       map[EventChannel]uint64
+	mu               sync.RWMutex
+	subscribers      map[*subscriber]struct{}
+	sourceID         string
+	eventBus         cache.EventBus
+	drops            map[EventChannel]uint64
+	userStateMarkers map[viewer]string
 	// pluginSubscribers reports whether a plugin event has subscribers. It
 	// is nil until the plugin event dispatcher installs it.
 	pluginSubscribers atomic.Pointer[func(event string) bool]
@@ -29,10 +41,11 @@ type Hub struct {
 
 func NewHub(sourceID string, eventBus cache.EventBus) *Hub {
 	return &Hub{
-		subscribers: make(map[*subscriber]struct{}),
-		sourceID:    sourceID,
-		eventBus:    eventBus,
-		drops:       make(map[EventChannel]uint64),
+		subscribers:      make(map[*subscriber]struct{}),
+		sourceID:         sourceID,
+		eventBus:         eventBus,
+		drops:            make(map[EventChannel]uint64),
+		userStateMarkers: make(map[viewer]string),
 	}
 }
 
@@ -70,12 +83,31 @@ func (h *Hub) PluginEventWanted(event string) bool {
 }
 
 func (h *Hub) Subscribe() (<-chan Envelope, func()) {
+	envelopes, _, unsubscribe := h.SubscribeNotifyDrops()
+	return envelopes, unsubscribe
+}
+
+// SubscribeNotifyDrops subscribes as Subscribe does and also tells the
+// subscriber when it missed an envelope on one of the watched channels. A
+// subscriber that reads too slowly loses the envelopes published while its
+// buffer is full; dropped then holds one signal, however many were lost,
+// until the subscriber takes it. It says that something on a watched channel
+// was lost, not what, so it suits a channel whose envelopes only tell the
+// subscriber to read its state again.
+func (h *Hub) SubscribeNotifyDrops(watched ...EventChannel) (envelopes <-chan Envelope, dropped <-chan struct{}, unsubscribe func()) {
 	sub := &subscriber{ch: make(chan Envelope, 64)}
+	if len(watched) > 0 {
+		sub.dropped = make(chan struct{}, 1)
+		sub.watched = make(map[EventChannel]struct{}, len(watched))
+		for _, channel := range watched {
+			sub.watched[channel] = struct{}{}
+		}
+	}
 	h.mu.Lock()
 	h.subscribers[sub] = struct{}{}
 	h.mu.Unlock()
 
-	return sub.ch, func() {
+	return sub.ch, sub.dropped, func() {
 		h.mu.Lock()
 		if _, ok := h.subscribers[sub]; ok {
 			delete(h.subscribers, sub)
@@ -157,14 +189,55 @@ func (h *Hub) Dropped(channel EventChannel) uint64 {
 	return h.drops[channel]
 }
 
+// UserStateMarker lets the opening Home read and the first subscription
+// compare what this hub has observed for one viewer. No rows are stored.
+// Eviction, restart or a different server can only force a fresh read.
+func (h *Hub) UserStateMarker(userID int, profileID string) string {
+	if h == nil || userID <= 0 || profileID == "" {
+		return ""
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	key := viewer{userID, profileID}
+	if marker := h.userStateMarkers[key]; marker != "" {
+		return marker
+	}
+	const maxMarkers = 4096
+	if len(h.userStateMarkers) >= maxMarkers {
+		for k := range h.userStateMarkers {
+			delete(h.userStateMarkers, k)
+			break
+		}
+	}
+	marker := rand.Text()
+	h.userStateMarkers[key] = marker
+	return marker
+}
+
 func (h *Hub) publishLocal(env Envelope) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	// Both locally published and relayed events pass here, including events
+	// that arrive before a socket opens or while its buffer is full.
+	switch env.Channel {
+	case ChannelUserState:
+		delete(h.userStateMarkers, viewer{env.UserID, env.ProfileID})
+	case ChannelCatalog:
+		// Any Home can list the changed title, and the catalog channel sends
+		// no snapshot to a socket that opens after the event.
+		clear(h.userStateMarkers)
+	}
 	for sub := range h.subscribers {
 		select {
 		case sub.ch <- env:
 		default:
 			h.drops[env.Channel]++
+			if _, watched := sub.watched[env.Channel]; watched {
+				select {
+				case sub.dropped <- struct{}{}:
+				default:
+				}
+			}
 		}
 	}
 }

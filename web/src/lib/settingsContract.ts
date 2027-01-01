@@ -9,7 +9,7 @@
  */
 
 export const SETTINGS_API_VERSION = 1;
-export const SETTINGS_REVISION = 38;
+export const SETTINGS_REVISION = 40;
 
 export interface SettingSuggestedOption {
   value: string;
@@ -257,6 +257,8 @@ export const SETTING_KEYS = {
   PLAYBACK_SUBTITLE_APPEARANCE: "playback.subtitle_appearance",
   /** Subtitle brightness */
   PLAYBACK_SUBTITLE_BRIGHTNESS: "playback.subtitle_brightness",
+  /** Fallback subtitle language */
+  PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE: "playback.subtitle_fallback_language",
   /** Preferred subtitle language */
   PLAYBACK_SUBTITLE_LANGUAGE: "playback.subtitle_language",
   /** Subtitles */
@@ -303,6 +305,14 @@ export const SETTING_KEYS = {
   SEARCH_MEDIA_SCOPE: "search.media_scope",
   /** Match device caption settings */
   SUBTITLE_MATCHES_DEVICE: "subtitle.matches_device",
+  /** Last channel */
+  TV_LAST_CHANNEL: "tv.last_channel",
+  /** Live TV buffer */
+  TV_LIVE_BUFFER_SECONDS: "tv.live_buffer_seconds",
+  /** Channel logos on screen */
+  TV_ON_SCREEN_LOGOS: "tv.on_screen_logos",
+  /** TV time zone */
+  TV_TIMEZONE: "tv.timezone",
   /** App language */
   UI_APP_LANGUAGE: "ui.app_language",
   /** Poster badges */
@@ -984,6 +994,23 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     control: "panel",
     platforms: ["web", "ios", "tvos", "macos", "android", "android_tv"],
   },
+  "playback.subtitle_fallback_language": {
+    key: "playback.subtitle_fallback_language",
+    type: "language_tag",
+    nullable: true,
+    persistence: "remote",
+    introducedIn: 40,
+    scopes: ["profile", "profile_device", "profile_library", "profile_series"],
+    scopeIntroducedIn: [40, 40, 40, 40],
+    resolutionOrder: ["profile_series", "profile_library", "profile_device", "profile", "default"],
+    defaultValue: null,
+    label: "Fallback subtitle language",
+    description: "Used when a title has no subtitles in your preferred language.",
+    category: "playback",
+    control: "select",
+    suggestedOptions: "playback_subtitle_languages",
+    unsetLabel: "None",
+  },
   "playback.subtitle_language": {
     key: "playback.subtitle_language",
     type: "language_tag",
@@ -1432,6 +1459,73 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     category: "playback",
     control: "switch",
     platforms: ["ios", "tvos", "macos", "android", "android_tv"],
+  },
+  "tv.last_channel": {
+    key: "tv.last_channel",
+    type: "string",
+    nullable: true,
+    persistence: "remote",
+    introducedIn: 39,
+    scopes: ["profile_device"],
+    scopeIntroducedIn: [39],
+    resolutionOrder: ["profile_device", "default"],
+    defaultValue: null,
+    label: "Last channel",
+    description: "The channel this device tuned last.",
+    category: "tv",
+  },
+  "tv.live_buffer_seconds": {
+    key: "tv.live_buffer_seconds",
+    type: "enum",
+    nullable: false,
+    persistence: "remote",
+    introducedIn: 39,
+    scopes: ["profile", "profile_device"],
+    scopeIntroducedIn: [39, 39],
+    resolutionOrder: ["profile_device", "profile", "default"],
+    defaultValue: 0,
+    adminDefault: true,
+    label: "Live TV buffer",
+    description:
+      "Add extra buffer so playback stalls less on unstable channels. Channels take longer to open and play further behind live.",
+    category: "tv",
+    control: "select",
+    values: [
+      { value: 0, label: "Automatic", introducedIn: 39 },
+      { value: 5, label: "5 seconds extra", introducedIn: 39 },
+      { value: 10, label: "10 seconds extra", introducedIn: 39 },
+    ],
+  },
+  "tv.on_screen_logos": {
+    key: "tv.on_screen_logos",
+    type: "boolean",
+    nullable: false,
+    persistence: "remote",
+    introducedIn: 39,
+    scopes: ["profile", "profile_device"],
+    scopeIntroducedIn: [39, 39],
+    resolutionOrder: ["profile_device", "profile", "default"],
+    defaultValue: true,
+    label: "Channel logos on screen",
+    description:
+      "Show a channel's logo in the corner of the picture. Turn it off if you are worried about screen burn-in.",
+    category: "tv",
+    control: "switch",
+  },
+  "tv.timezone": {
+    key: "tv.timezone",
+    type: "string",
+    nullable: false,
+    persistence: "remote",
+    introducedIn: 39,
+    scopes: ["profile"],
+    scopeIntroducedIn: [39],
+    resolutionOrder: ["profile", "default"],
+    defaultValue: "UTC",
+    label: "TV time zone",
+    description: "The time zone the guide shows times in.",
+    category: "tv",
+    control: "select",
   },
   "ui.app_language": {
     key: "ui.app_language",

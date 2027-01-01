@@ -18,6 +18,7 @@ export type PolicyRowKey =
   | "libraries"
   | "maxQuality"
   | "maxStreams"
+  | "conditionalLiveStreams"
   | "videoTranscoding"
   | "audioTranscoding"
   | "remoteBitrate"
@@ -57,6 +58,8 @@ function rowOverridden(user: AdminUser, row: PolicyRowKey): boolean {
       return user.max_playback_quality !== null;
     case "maxStreams":
       return user.max_streams !== null;
+    case "conditionalLiveStreams":
+      return user.conditional_live_streams !== null;
     case "videoTranscoding":
       return user.transcode_allowed !== null || user.max_transcodes !== null;
     case "audioTranscoding":
@@ -130,6 +133,17 @@ function inlineAllowed(allowed: boolean): string {
     : t("web.admin.users.detail.access.inline.notAllowed");
 }
 
+/** Of the live stream counts 0 is none, and a negative one is unlimited. */
+function inlineLiveCount(n: number): string {
+  if (n === 0) return t("web.admin.users.detail.access.inline.notAllowed");
+  return n < 0 ? t("web.admin.users.detail.access.inline.unlimited") : String(n);
+}
+
+export function formatLiveCount(n: number): string {
+  if (n === 0) return t("web.profiles.userPolicy.notAllowed");
+  return n < 0 ? t("web.admin.users.detail.access.value.unlimited") : String(n);
+}
+
 function inlineBitrateCap(kbps: number): string {
   return kbps === 0
     ? t("web.admin.users.detail.access.inline.noCap")
@@ -177,6 +191,8 @@ function inheritedValue(
       return inline(hints.max_streams, (n) =>
         n === 0 ? t("web.admin.users.detail.access.inline.unlimited") : String(n),
       );
+    case "conditionalLiveStreams":
+      return inline(hints.conditional_live_streams, inlineLiveCount);
     case "videoTranscoding":
       return hints.transcode_allowed === undefined || hints.max_transcodes === undefined
         ? undefined
@@ -206,6 +222,7 @@ const POLICY_ROWS: PolicyRowKey[] = [
   "libraries",
   "maxQuality",
   "maxStreams",
+  "conditionalLiveStreams",
   "videoTranscoding",
   "audioTranscoding",
   "remoteBitrate",
@@ -244,6 +261,15 @@ export type VideoTranscoding =
 export function videoTranscodingFromEffective(allowed: boolean, max: number): VideoTranscoding {
   if (!allowed) return { mode: "off" };
   return max === 0 ? { mode: "unlimited" } : { mode: "limit", max };
+}
+
+/**
+ * What a limit on one kind of stream comes to: no more of a kind can play at
+ * once than the total of all streams allows.
+ */
+export function withinTotal(v: VideoTranscoding, total: number): VideoTranscoding {
+  if (v.mode === "off" || total === 0) return v;
+  return { mode: "limit", max: v.mode === "limit" ? Math.min(v.max, total) : total };
 }
 
 /** Off → false/null; Unlimited → true/0; Up to N → true/N; Default → null/null. */

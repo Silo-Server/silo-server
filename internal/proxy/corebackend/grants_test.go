@@ -59,6 +59,10 @@ func (c *fakeCore) LeaseDownloadBudget(context.Context, nodecontrol.DownloadBudg
 	return nil, errors.New("not served")
 }
 
+func (c *fakeCore) HoldDownloadTransfer(context.Context, nodecontrol.DownloadTransferRequest) (*nodecontrol.DownloadTransferResponse, error) {
+	return nil, errors.New("not served")
+}
+
 // allow answers every request with a grant for its session, from login
 // "login-<token>" of user 7, whose token expires at expiresAt (0: unknown).
 func allow(expiresAt int64) func(nodecontrol.ProxyAuthorizeRequest) (*nodecontrol.ProxyAuthorizeResponse, error) {

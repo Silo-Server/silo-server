@@ -231,10 +231,34 @@ func (r *room) reserve(ctx context.Context, tx pgx.Tx, a Actor) error {
 	return nil
 }
 
+// allowance is what an account may play at once and the live TV channels it
+// already plays. used cannot see those: they are not playback sessions.
+type allowance struct {
+	playback.SessionLimits
+	live int
+}
+
+// allowance is read before the transaction that takes the account lock. The
+// live count needs a connection of its own.
+func (s *Service) allowance(ctx context.Context, user int) (allowance, error) {
+	if s.sessions == nil {
+		return allowance{}, ErrForbidden
+	}
+	limits, err := s.sessions.LimitsForUser(ctx, user)
+	if err != nil {
+		return allowance{}, err
+	}
+	allowed := allowance{SessionLimits: limits}
+	if limits.MaxStreams > 0 {
+		allowed.live = s.sessions.OtherStreams(ctx, user)
+	}
+	return allowed, nil
+}
+
 // Check the selected set before inviting any device and each one again as it
 // accepts. reserve runs under this same transaction and account lock.
-func (op *operation) fits(ctx context.Context, tx pgx.Tx, user int, limits playback.SessionLimits, screens int) (bool, error) {
-	if limits.MaxStreams <= 0 {
+func (op *operation) fits(ctx context.Context, tx pgx.Tx, user int, allowed allowance, screens int) (bool, error) {
+	if allowed.MaxStreams <= 0 {
 		return true, nil
 	}
 	if err := lockAccount(ctx, tx, user); err != nil {
@@ -245,14 +269,14 @@ func (op *operation) fits(ctx context.Context, tx pgx.Tx, user int, limits playb
 		exclude = append(exclude, op.Request.SessionID)
 	}
 	streams, _, err := used(ctx, tx, user, exclude, "")
-	return streams+screens <= limits.MaxStreams, err
+	return streams+allowed.live+screens <= allowed.MaxStreams, err
 }
 
 // checkCapacity ends the newest request if the account has no stream for the
 // screens it asks for.
-func (r *room) checkCapacity(ctx context.Context, tx pgx.Tx, a Actor, limits playback.SessionLimits, now int64) error {
+func (r *room) checkCapacity(ctx context.Context, tx pgx.Tx, a Actor, allowed allowance, now int64) error {
 	op := r.Operations[len(r.Operations)-1]
-	fits, err := op.fits(ctx, tx, a.UserID, limits, len(op.Request.TargetIDs))
+	fits, err := op.fits(ctx, tx, a.UserID, allowed, len(op.Request.TargetIDs))
 	if err == nil && !fits {
 		op.finish(reasonStreamLimit, now)
 	}

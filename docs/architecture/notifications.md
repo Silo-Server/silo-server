@@ -19,9 +19,19 @@ initial availability seeding completes.
 Availability is recorded when a file links to an episode or item, which can
 happen long after the file arrived: a file can sit in the library unmatched
 until a parser fix or metadata correction. Content added more than 14 days
-before it became available is therefore recorded without a release event. The added time is the catalog's: `episode_libraries.first_seen_at`
-(taken from the earliest linked file) for episodes, and the earliest present
-file in the library for flat items. The window leaves room for new episodes
+before it became available is therefore recorded without a release event. The
+same holds for content already present when the library's first full scan ended,
+because that scan can end while titles it found are still waiting for a match.
+The scan stores when it ended (`notification_first_scans`) before it counts as
+completed, retries that write for up to a minute, and otherwise fails, so a later
+scan can't be taken for the first one. Two servers can finish full scans of one
+library at once; a lock per library stores their ends in order, and the earliest
+counts. Nothing is recorded before that. Libraries
+first scanned by an older build have no such time, and only the 14 days apply to
+them.
+The added time is the catalog's: `episode_libraries.first_seen_at` (taken from
+the earliest linked file) for episodes, and the earliest present file in the
+library for flat items. The window leaves room for new episodes
 whose metadata lands a few days after the file.
 
 The detector also stores that decision on the availability row: an episode's

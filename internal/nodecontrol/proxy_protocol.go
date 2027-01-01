@@ -12,6 +12,8 @@ const (
 	PathProxyRelayPermits    = "/api/internal/nodes/self/proxy/relay-permits"
 	PathProxyArtifactMissing = "/api/internal/nodes/self/proxy/artifact-missing"
 	PathProxyDownloadBudget  = "/api/internal/nodes/self/proxy/download-budget"
+
+	PathProxyDownloadTransfers = "/api/internal/nodes/self/proxy/download-transfers"
 )
 
 // Bounds of the proxy routes' requests. A proxy that has more sends several
@@ -165,6 +167,34 @@ type DownloadBudgetResponse struct {
 	RetryAfterMillis int `json:"retry_after_ms,omitempty"`
 }
 
+// DownloadTransferRequest takes, renews or gives back the slot of the
+// account's download limits a download must hold while the proxy sends it.
+// Exactly one of DownloadToken and TransferID is set.
+type DownloadTransferRequest struct {
+	// DownloadToken is the client's token as presented. It takes the slot for
+	// one response, which shares it with the others of that client and file.
+	DownloadToken string `json:"download_token,omitempty"`
+	// TransferID renews a slot this proxy took. The token may have expired.
+	TransferID string `json:"transfer_id,omitempty"`
+	// End ends one response of TransferID instead.
+	End *DownloadTransferEnd `json:"end,omitempty"`
+}
+
+// DownloadTransferEnd is how one response ended: whether the client got some
+// of the file, and whether it got all of it.
+type DownloadTransferEnd struct {
+	Sent  bool `json:"sent,omitempty"`
+	Whole bool `json:"whole,omitempty"`
+}
+
+// DownloadTransferResponse is a held slot. The proxy may send for HoldMillis
+// from when it asked. An empty TransferID means that nothing limits the
+// download.
+type DownloadTransferResponse struct {
+	TransferID string `json:"transfer_id,omitempty"`
+	HoldMillis int    `json:"hold_ms,omitempty"`
+}
+
 // Reasons a proxy route refuses a request, in the body of a 403, 404, 409 or
 // 410 (ProxyRefusal). They are about the request, never about the calling
 // proxy's key.
@@ -183,6 +213,10 @@ const (
 	// ProxyRefusalNodeUnavailable (409): no transcode node that the core
 	// can issue a relay permit for runs the transport or holds the artifact.
 	ProxyRefusalNodeUnavailable = "node_unavailable"
+	// ProxyRefusalConcurrentLimit and ProxyRefusalPeriodLimit (409): the
+	// account's download limits have no room for the transfer.
+	ProxyRefusalConcurrentLimit = "concurrent_limit"
+	ProxyRefusalPeriodLimit     = "period_limit"
 )
 
 // ProxyRefusal is the JSON body of a refused proxy route request.

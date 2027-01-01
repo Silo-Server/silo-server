@@ -39,7 +39,9 @@ BUILD_REVISION ?= $(shell git rev-parse HEAD 2>/dev/null)
 BUILD_DIRTY ?= $(shell test -n "$$(git status --porcelain 2>/dev/null)" && echo true || echo false)
 BUILD_NUMBER ?=
 BUILD_DATE ?=
-GO_LDFLAGS := -X $(BUILDINFO_PKG).revisionOverride=$(BUILD_REVISION) -X $(BUILDINFO_PKG).dirtyOverride=$(BUILD_DIRTY) -X $(BUILDINFO_PKG).buildNumberOverride=$(BUILD_NUMBER) -X $(BUILDINFO_PKG).builtAtOverride=$(BUILD_DATE)
+# A release version such as 0.24.0; release images get theirs from a file instead.
+BUILD_VERSION ?=
+GO_LDFLAGS := -X $(BUILDINFO_PKG).revisionOverride=$(BUILD_REVISION) -X $(BUILDINFO_PKG).dirtyOverride=$(BUILD_DIRTY) -X $(BUILDINFO_PKG).buildNumberOverride=$(BUILD_NUMBER) -X $(BUILDINFO_PKG).builtAtOverride=$(BUILD_DATE) -X $(BUILDINFO_PKG).versionOverride=$(BUILD_VERSION)
 
 # Build the frontend (requires pnpm)
 frontend:
@@ -181,10 +183,8 @@ test-web:
 # The client repos are siblings of this one (see CLAUDE.md); a missing checkout
 # is skipped rather than failing, so a server-only developer can still run this.
 #
-# The conformance fixture (contracts/settings/v1/conformance.json) travels with
-# the bindings: the vendored copy in web/src/lib is what the web runner reads.
-# The Kotlin and Swift copies land together with their runners in the client
-# repos, which will pick their own test-resource paths.
+# The conformance fixture (contracts/settings/v1/conformance.json) is not copied
+# here: the Kotlin and Swift copies live with their runners in the client repos.
 SILO_ANDROID_DIR ?= $(abspath ../silo-android)
 SILO_APPLE_DIR ?= $(abspath ../silo-apple)
 
@@ -194,7 +194,6 @@ settings-bindings:
 	gofmt -w internal/settingskeys/keys.go
 	go run ./cmd/settingsgen -lang ts -out web/src/lib/settingsContract.ts
 	@cd web && pnpm exec prettier --write src/lib/settingsContract.ts >/dev/null
-	cp contracts/settings/v1/conformance.json web/src/lib/settingsConformance.json
 	@if [ -d "$(SILO_ANDROID_DIR)" ]; then \
 		go run ./cmd/settingsgen -lang kotlin \
 			-out "$(SILO_ANDROID_DIR)/shared/src/commonMain/kotlin/org/siloserver/silo/model/settings/SettingKeys.kt"; \
@@ -221,8 +220,6 @@ verify-settings-bindings:
 	go run ./cmd/settingsgen -lang go | gofmt > "$$CHECK_DIR/keys.go" && \
 	diff -u internal/settingskeys/keys.go "$$CHECK_DIR/keys.go" \
 		|| { echo "::error::internal/settingskeys/keys.go is stale; run make settings-bindings"; exit 1; }
-	@diff -u web/src/lib/settingsConformance.json contracts/settings/v1/conformance.json \
-		|| { echo "::error::web/src/lib/settingsConformance.json is stale; run make settings-bindings"; exit 1; }
 	@echo "settings bindings are current"
 
 # The half that needs pnpm: regenerate the web binding, format it the way the
@@ -247,7 +244,7 @@ verify-settings-bindings-all: verify-settings-bindings verify-settings-bindings-
 # this would let the contract and the implementation drift apart in silence.
 PLAYBACK_FIXTURE_DIR := internal/playback/testdata/protocol_v3
 PLAYBACK_SCHEMA_FIXTURE_DIR := docs/design/schemas/playback-v3/v3/fixtures/valid
-PLAYBACK_WIRE_FIXTURES := start_request.json replan_request.json decision_response.json native-decision_response.json hls-subtitle-rendition-decision_response.json hls-subtitle-renditions-all-decision_response.json capability_response.json error_response.json route_event.json buffering-start_request.json buffering-replan_request.json learned-limit-decision_response.json plan-summary-route_event.json direct-start_request.json direct-decision_response.json
+PLAYBACK_WIRE_FIXTURES := start_request.json replan_request.json decision_response.json native-decision_response.json hls-subtitle-rendition-decision_response.json hls-subtitle-renditions-all-decision_response.json capability_response.json error_response.json route_event.json buffering-start_request.json buffering-replan_request.json learned-limit-decision_response.json plan-summary-route_event.json direct-start_request.json direct-decision_response.json tv-start_request.json
 
 playback-fixtures:
 	go run ./cmd/playbackfixtures -out $(PLAYBACK_FIXTURE_DIR)

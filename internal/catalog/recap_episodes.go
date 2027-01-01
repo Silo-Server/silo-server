@@ -78,6 +78,38 @@ func (r *EpisodeRepository) RecapSeasons(ctx context.Context, seriesID string, s
 	return out, nil
 }
 
+// EarlierSeriesEpisodes reads every episode of the series shown before episode
+// number of season, from every season, in the order the series is shown in: the
+// reach of a Watch Companion question, which RecapSeasons' two seasons do not
+// bound. Like RecapSeasons it lists only episodes in a library, and the rows,
+// specials and unlisted ones included, come as they are.
+func (r *EpisodeRepository) EarlierSeriesEpisodes(ctx context.Context, seriesID string, season, number int) ([]RecapEpisode, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT content_id, COALESCE(season_id, ''), season_number, episode_number, unlisted, COALESCE(overview, '')
+		FROM episodes
+		WHERE series_id = $1
+		  AND (season_number, episode_number) < ($2, $3)
+		  AND `+episodeAvailabilityPredicate+`
+		ORDER BY season_number ASC, episode_number ASC`, seriesID, season, number)
+	if err != nil {
+		return nil, fmt.Errorf("listing earlier episodes: %w", err)
+	}
+	defer rows.Close()
+
+	var out []RecapEpisode
+	for rows.Next() {
+		var e RecapEpisode
+		if err := rows.Scan(&e.ContentID, &e.SeasonID, &e.Season, &e.Number, &e.Unlisted, &e.Synopsis); err != nil {
+			return nil, fmt.Errorf("scanning earlier episode: %w", err)
+		}
+		out = append(out, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("listing earlier episodes: %w", err)
+	}
+	return out, nil
+}
+
 // ServedEpisodes lists, for each present file of fileIDs, every episode it
 // serves: the one it is linked to and the later ones a multi-episode file
 // spans (multi_episode_files.go). A missing file has no entry.

@@ -25,6 +25,7 @@ import {
 } from "@/api/client";
 import { endProfileEpoch, rereadProfileChoice, storage } from "@/utils/storage";
 import { forgetBandwidthEstimate } from "@/player/bandwidth-readings";
+import { forgetTVState } from "@/hooks/queries/tv";
 import { isProfileLaunchPending } from "@/lib/profileLaunch";
 import type { LoginResponse, Profile, User } from "@/api/types";
 import { v2, V2ProblemError, type V2Result } from "@/api/v2/request";
@@ -38,6 +39,7 @@ import {
 import { queryClient } from "@/lib/query-client";
 import { authProviderQueryOptions } from "@/hooks/queries/authProviders";
 import { homeLayoutQueryOptions } from "@/hooks/queries/sections";
+import { beginHomeLoad } from "@/lib/startupPriority";
 import { useFollowOtherTabs } from "@/hooks/useFollowOtherTabs";
 import {
   clearStoredImpersonationAdminSession,
@@ -57,10 +59,6 @@ interface AuthState {
   loading: boolean;
   setupLoading: boolean;
   setupRequired: boolean;
-  /** The first-run wizard was finished on this server; /setup must not reopen. */
-  setupCompleted: boolean;
-  /** Re-reads the public setup status, e.g. after the wizard records completion. */
-  refreshSetupStatus: () => Promise<void>;
   providers: AuthProviderOption[];
   /** Re-reads the server's current sign-in providers and local-password policy. */
   refreshSignInProviders: () => Promise<void>;
@@ -114,7 +112,14 @@ const AuthContext = createContext<AuthState | null>(null);
  */
 function prefetchStartupHome() {
   if (window.location.pathname !== "/" || !storage.get(storage.KEYS.PROFILE_ID)) return;
+  beginHomeLoad();
   void queryClient.prefetchQuery(homeLayoutQueryOptions(queryClient));
+}
+
+/** Empties the query cache for another account or profile, with what Live TV heard of the lineup in it. */
+function clearAccountCache() {
+  queryClient.clear();
+  forgetTVState(queryClient);
 }
 
 export function getBootstrapProfile(profiles: Profile[]): Profile | null {
@@ -323,7 +328,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [setupLoading, setSetupLoading] = useState(true);
   const [setupRequired, setSetupRequired] = useState(false);
-  const [setupCompleted, setSetupCompleted] = useState(false);
   // Public discovery is fetched explicitly at boot and when a sign-in surface
   // needs it. Clearing account caches must not start another public read.
   const providerQuery = useQuery({ ...authProviderQueryOptions(), enabled: false }, queryClient);
@@ -382,7 +386,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // cache before the new one renders, so the new account's reads start on
       // an empty cache instead of being thrown away a render later.
       if (signedInUserIdRef.current !== null && signedInUserIdRef.current !== data.user.id) {
-        queryClient.clear();
+        clearAccountCache();
         // The connection speed the server kept for the old account is not this one's.
         forgetBandwidthEstimate();
       }
@@ -407,7 +411,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessionRestoreUnavailable(false);
     endProfileEpoch();
     clearProfile();
-    queryClient.clear();
+    clearAccountCache();
     // A speed reading from before a sign-out is discarded.
     forgetBandwidthEstimate();
     setUser(null);
@@ -441,7 +445,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } else {
       markSignedOut();
     }
-    queryClient.clear();
+    clearAccountCache();
     // An open notice's Undo or Try again would run as the session followed here.
     toast.dismiss();
     setProfile(null);
@@ -504,7 +508,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         clearStoredImpersonationAdminSession();
         endProfileEpoch();
         clearProfile();
-        queryClient.clear();
+        clearAccountCache();
         setUser(restoredSession.user);
         setSetupRequired(false);
         return true;
@@ -543,7 +547,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw error;
       }
 
-      queryClient.clear();
+      clearAccountCache();
       applyAuthenticatedUser(data, {
         preserveStoredImpersonationAdminSession: true,
       });
@@ -568,16 +572,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [clearActiveAuthState, followBrowserSession, restoreAdminUser]);
 
   useFollowOtherTabs(followBrowserSession);
-
-  const refreshSetupStatus = useCallback(async () => {
-    try {
-      const status = await v2("GET /api/v2/system/setup");
-      setSetupRequired(status.needs_setup);
-      setSetupCompleted(status.wizard_completed === true);
-    } catch {
-      // Keep the last known status; the next app load re-reads it.
-    }
-  }, []);
 
   const endSession = useCallback(
     (withProvider: boolean) => {
@@ -620,7 +614,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProfileId(p.id);
       setProfileToken(profileToken ?? null);
       if (profileChanged) {
-        queryClient.clear();
+        // A sign-in can select the sole unlocked profile without ever
+        // mounting the picker. Leave in-place settings switches alone.
+        if (!profile?.id) beginHomeLoad();
+        clearAccountCache();
       }
       storage.set(storage.KEYS.CURRENT_PROFILE, JSON.stringify(p));
       setProfile(p);
@@ -677,8 +674,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async function loadSetupStatus() {
       try {
         // Independent reads: a failed provider list must not blank the setup
-        // status, or an admin visiting /setup during that outage would see
-        // the finished wizard again.
+        // status, or a new server would open on sign-in.
         const [status] = await Promise.allSettled([
           v2("GET /api/v2/system/setup"),
           queryClient.fetchQuery(authProviderQueryOptions()),
@@ -688,10 +684,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         if (status.status === "fulfilled") {
           setSetupRequired(status.value.needs_setup);
-          setSetupCompleted(status.value.wizard_completed === true);
         } else {
           setSetupRequired(false);
-          setSetupCompleted(false);
         }
       } finally {
         if (!cancelled) {
@@ -929,8 +923,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         setupLoading,
         setupRequired,
-        setupCompleted,
-        refreshSetupStatus,
         providers,
         refreshSignInProviders,
         sessionRestoreUnavailable,

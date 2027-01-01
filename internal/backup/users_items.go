@@ -13,12 +13,22 @@ import (
 	"github.com/Silo-Server/silo-server/internal/historyimport"
 )
 
+// Interactive profile imports can match only titles in a current library.
+// Administrative restores and export inventory include retained rows.
+type itemScope uint8
+
+const (
+	listedItems itemScope = iota
+	includeRetainedItems
+)
+
 // itemResolver maps a document's content ids to this server's catalog. A
 // content id this catalog holds is the same item (content ids are
 // deterministic); any other is matched by the provider ids the document
 // recorded, through the history import matcher. Items it cannot map are
 // recorded by title for the report.
 type itemResolver struct {
+	scope     itemScope
 	refs      map[string]ItemRef
 	present   map[string]bool
 	matched   map[string]string
@@ -26,14 +36,11 @@ type itemResolver struct {
 	hidden    map[string]string
 }
 
-// newItemResolver checks in one query which ids the catalog holds, every
-// ref and every extra id a document names, and matches every other ref by
-// its provider ids at once, in batched reads (historyimport.MatchAllOn), so
-// resolving reads nothing per item. Both read through q: the caller's
-// transaction already holds a connection, and a read that waited on the
-// pool for another could wait forever.
-func newItemResolver(ctx context.Context, q queryer, refs []ItemRef, extra []string) (*itemResolver, error) {
-	r := &itemResolver{refs: map[string]ItemRef{}, present: map[string]bool{}, matched: map[string]string{},
+// newItemResolver checks every ID in one read, then batches provider
+// lookups for remaining refs. Both use q so a transaction never waits on
+// a second connection from the same pool.
+func newItemResolver(ctx context.Context, q queryer, refs []ItemRef, extra []string, scope itemScope) (*itemResolver, error) {
+	r := &itemResolver{scope: scope, refs: map[string]ItemRef{}, present: map[string]bool{}, matched: map[string]string{},
 		unmatched: map[string]string{}, hidden: map[string]string{}}
 	ids := map[string]bool{}
 	for _, ref := range refs {
@@ -46,22 +53,36 @@ func newItemResolver(ctx context.Context, q queryer, refs []ItemRef, extra []str
 	if len(ids) == 0 {
 		return r, nil
 	}
-	// One index lookup per id in each table: written as EXISTS per id with
-	// OR, Postgres hashes every key of a large table for each account.
-	found, err := collectStringsArgs(ctx, q, `
-		SELECT content_id FROM media_items WHERE content_id = ANY($1::text[])
-		UNION ALL SELECT content_id FROM episodes WHERE content_id = ANY($1::text[])
-		UNION ALL SELECT content_id FROM seasons WHERE content_id = ANY($1::text[])`, slices.Collect(maps.Keys(ids)))
-	if err != nil {
-		return nil, fmt.Errorf("finding items: %w", err)
-	}
-	for _, id := range found {
-		r.present[id] = true
+	if err := r.findPresent(ctx, q, slices.Collect(maps.Keys(ids))); err != nil {
+		return nil, err
 	}
 	if err := r.matchAll(ctx, q); err != nil {
 		return nil, err
 	}
 	return r, nil
+}
+
+func (r *itemResolver) findPresent(ctx context.Context, q queryer, ids []string) error {
+	if r.scope == listedItems {
+		// Treat a removed ID as absent before deciding which refs need a
+		// provider lookup. The target profile's limits apply to both below.
+		found, err := catalog.FilterListedContentIDs(ctx, q, ids, access.Scope{})
+		r.present = found
+		return err
+	}
+	// One index lookup per id in each table: written as EXISTS per id with
+	// OR, Postgres hashes every key of a large table for each account.
+	found, err := collectStringsArgs(ctx, q, `
+		SELECT content_id FROM media_items WHERE content_id = ANY($1::text[])
+		UNION ALL SELECT content_id FROM episodes WHERE content_id = ANY($1::text[])
+		UNION ALL SELECT content_id FROM seasons WHERE content_id = ANY($1::text[])`, ids)
+	if err != nil {
+		return fmt.Errorf("finding items: %w", err)
+	}
+	for _, id := range found {
+		r.present[id] = true
+	}
+	return nil
 }
 
 // matchAll matches every ref the catalog does not hold by its provider
@@ -83,7 +104,11 @@ func (r *itemResolver) matchAll(ctx context.Context, q queryer) error {
 	if len(records) == 0 {
 		return nil
 	}
-	matches, err := historyimport.MatchAllOn(ctx, q, records)
+	match := historyimport.MatchAllOn
+	if r.scope == includeRetainedItems {
+		match = historyimport.MatchAllForRestore
+	}
+	matches, err := match(ctx, q, records)
 	if err != nil {
 		return fmt.Errorf("matching items: %w", err)
 	}
@@ -104,9 +129,8 @@ func (r *itemResolver) Resolve(ctx context.Context, source string) (string, bool
 	return local, ok, err
 }
 
-// contentFilter is what a profile may see: the canonical catalog visibility
-// (catalog.FilterAccessibleContentIDsInTransaction) with its libraries (nil
-// when unrestricted) and maturity limits.
+// contentFilter applies the profile's libraries (nil when unrestricted)
+// and maturity limits to the catalog chosen for this operation.
 type contentFilter struct {
 	libraries []int
 	limits    access.MaturityLimits
@@ -147,7 +171,15 @@ func (v *filteredItems) check(ctx context.Context, ids []string) error {
 	if len(todo) == 0 {
 		return nil
 	}
-	ok, err := catalog.FilterAccessibleContentIDsInTransaction(ctx, v.tx, todo, v.filter.libraries, nil, v.filter.limits)
+	var ok map[string]bool
+	var err error
+	if v.r.scope == listedItems {
+		ok, err = catalog.FilterListedContentIDs(ctx, v.tx, todo, access.Scope{
+			AllowedLibraryIDs: v.filter.libraries, MaturityLimits: v.filter.limits,
+		})
+	} else {
+		ok, err = catalog.FilterAccessibleContentIDsInTransaction(ctx, v.tx, todo, v.filter.libraries, nil, v.filter.limits)
+	}
 	if err != nil {
 		return fmt.Errorf("checking access to items: %w", err)
 	}

@@ -11,6 +11,7 @@ import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useOptionalAuth } from "@/hooks/useAuth";
 import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
 import { englishText, useT, type Translate } from "@/i18n";
+import { episodeName } from "@/lib/episodeCardLabels";
 import {
   copyWatchTogetherInvite,
   endWatchTogetherRoom,
@@ -318,7 +319,11 @@ export default function WatchTogetherRoomPage() {
             poster_url: choice.poster_url,
           }),
         );
-        toast.success(t("web.watchTogether.room.suggested", { title: choice.title }));
+        toast.success(
+          t("web.watchTogether.room.suggested", {
+            title: episodeName(t, choice.episode_number, choice.title),
+          }),
+        );
         setCandidate(null);
       } catch (error) {
         if (error instanceof StaleApiRequestContextError) return;

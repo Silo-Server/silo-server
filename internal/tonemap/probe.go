@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -53,6 +52,12 @@ type CommandRunner func(context.Context, string, ...string) ([]byte, error)
 // retryAt schedules a new probe. Only a Vulkan timeout leaves verified
 // routes available to callers during that retry, bounded by serveUntil.
 type probeCacheEntry struct {
+	// backend and device are the probe's arguments, as normalized for the cache
+	// key. tested
+	// is the devices it ran on, without those this process couldn't open.
+	backend, device string
+	tested          []string
+
 	result     ProbeResult
 	retryAt    time.Time
 	serveUntil time.Time
@@ -156,7 +161,7 @@ func probeCachedWithAccess(
 			return nil, err
 		}
 		logProbeResult(probeCtx, key, ffmpegPath, hardwareBackend, hardwareDevice, result, verdict)
-		entry := probeCacheEntry{result: result.Clone()}
+		entry := probeCacheEntry{backend: normalizeBackend(hardwareBackend), device: hardwareDevice, tested: verdict.devices, result: result.Clone()}
 		completed := now()
 		switch {
 		case result.VulkanTimedOut():
@@ -315,6 +320,10 @@ func (r *inventoryRunner) forKind(kind SourceKind) CommandRunner {
 	}
 }
 
+func normalizeBackend(backend string) string {
+	return strings.ToLower(strings.TrimSpace(backend))
+}
+
 // probeCacheKey binds reusable capabilities to the resolved FFmpeg binary and
 // the driver facts for every configured hardware device.
 func probeCacheKey(generation uint64, ffmpegPath, hardwareBackend, hardwareDevice string) string {
@@ -322,7 +331,7 @@ func probeCacheKey(generation uint64, ffmpegPath, hardwareBackend, hardwareDevic
 	if _, cacheKey, cacheable := FFmpegBinaryIdentity(binaryIdentity); cacheable {
 		binaryIdentity = cacheKey
 	}
-	backend := strings.ToLower(strings.TrimSpace(hardwareBackend))
+	backend := normalizeBackend(hardwareBackend)
 	device := strings.TrimSpace(hardwareDevice)
 	driverIdentities := make([]string, 0)
 	switch backend {
@@ -409,6 +418,67 @@ func ProbeRetryAt(ffmpegPath, hardwareBackend, hardwareDevice string) (time.Time
 		return time.Time{}, false
 	}
 	return entry.retryAt, true
+}
+
+// ExecutorAppliesRPU reports whether the executor running filter on
+// hardwareDevice passed the SourceDolbyVision conversion, so a graph may apply
+// an RPU there. It probes only when no cached inventory can say. A failed probe
+// means no, because the caller can still convert the base layer. The error is
+// ctx's own: the caller must not start work for a request that has ended.
+func ExecutorAppliesRPU(ctx context.Context, ffmpegPath string, mode Mode, hardwareBackend, hardwareDevice, filter string) (bool, error) {
+	executor := rpuExecutor{ffmpegPath: ffmpegPath, mode: mode, backend: normalizeBackend(hardwareBackend), device: hardwareDevice, filter: filter}
+	return executor.appliesRPU(ctx, runCommand, time.Now)
+}
+
+type rpuExecutor struct {
+	ffmpegPath              string
+	mode                    Mode
+	backend, device, filter string
+}
+
+func (e rpuExecutor) appliesRPU(ctx context.Context, run CommandRunner, now func() time.Time) (bool, error) {
+	applies, known := e.cachedRPUVerdict(now())
+	if !known {
+		// Judge the new result from the cache, with any inventory that finished
+		// or was invalidated while this probe ran.
+		if _, err := probeCachedWithAccess(ctx, e.ffmpegPath, e.backend, e.device, run, now, probeOptions{checkDeviceAccess: true, servePartial: true}); err == nil {
+			applies, _ = e.cachedRPUVerdict(now())
+		}
+	}
+	return applies, ctx.Err()
+}
+
+// cachedRPUVerdict reads every inventory ProbeAvailable would still serve that
+// tested this executor: a start runs on one device of the probed list, and
+// software is tested whatever the backend. All of them have to have passed,
+// since a list's inventory doesn't say which device failed. known is false when
+// there is none.
+func (e rpuExecutor) cachedRPUVerdict(at time.Time) (applies, known bool) {
+	devices := probeDevices(e.device, e.backend)
+	probeCache.Lock()
+	defer probeCache.Unlock()
+	for key, entry := range probeCache.entries {
+		if !probeCacheEntryCurrent(entry, at) && !at.Before(entry.serveUntil) {
+			continue
+		}
+		if e.mode == ModeHardware && (entry.backend != e.backend || !entry.testedAll(devices)) {
+			continue
+		}
+		// The key also holds the generation, the binary and the drivers.
+		if key != probeCacheKey(probeCache.generation, e.ffmpegPath, entry.backend, entry.device) {
+			continue
+		}
+		passed, tested := entry.result.rpuVerdict(e.mode, e.filter)
+		if tested && !passed {
+			return false, true
+		}
+		known = known || tested
+	}
+	return known, known
+}
+
+func (entry probeCacheEntry) testedAll(devices []string) bool {
+	return !slices.ContainsFunc(devices, func(device string) bool { return !slices.Contains(entry.tested, device) })
 }
 
 // CapabilitiesComplete reports whether discovery found a reusable result for
@@ -547,6 +617,8 @@ func ProbeWithRunner(
 // validate, for the line logProbeResult writes. Playback never reads it.
 type hardwareProbeVerdict struct {
 	filter string
+	// devices is the configured devices the probe could open and tested.
+	devices []string
 	// listed is true when the FFmpeg build lists every filter and the encoder
 	// the hardware graph needs, so the smoke conversions ran.
 	listed bool
@@ -581,7 +653,7 @@ func probeInventory(
 	}
 	backend := strings.ToLower(strings.TrimSpace(hardwareBackend))
 	devices := probeDevicesForHost(hardwareDevice, backend, checkDeviceAccess)
-	verdict := hardwareProbeVerdict{filter: hardwareFilterForDevices(backend, devices)}
+	verdict := hardwareProbeVerdict{filter: hardwareFilterForDevices(backend, devices), devices: devices}
 	filters, filterErr := runBounded(ctx, run.forKind(""), ffmpegPath, ffmpegHideBannerArg, "-filters")
 	encoders, encoderErr := runBounded(ctx, run.forKind(""), ffmpegPath, ffmpegHideBannerArg, "-encoders")
 	if filterErr != nil || encoderErr != nil {
@@ -1089,138 +1161,4 @@ func smokeSourceKinds(
 		}
 	}
 	return kinds, firstFailure
-}
-
-// maxSmokeFailureLineBytes bounds the FFmpeg error a probe log line carries.
-// The last line alone is often FFmpeg's generic "Error parsing global
-// options", so smokeFailureLine keeps the line before it too.
-const maxSmokeFailureLineBytes = 300
-
-// smokeFailureLine returns the last two non-empty lines FFmpeg printed, which name
-// the failing device or filter, or the process error when it printed nothing.
-func smokeFailureLine(output []byte, err error) string {
-	var lines []string
-	for _, candidate := range strings.Split(string(output), "\n") {
-		if trimmed := strings.TrimSpace(ffmpegContextAddress.ReplaceAllString(candidate, "")); trimmed != "" {
-			lines = append(lines, trimmed)
-		}
-	}
-	if len(lines) > 2 {
-		lines = lines[len(lines)-2:]
-	}
-	line := strings.Join(lines, " | ")
-	if line == "" && err != nil {
-		line = err.Error()
-	}
-	if len(line) > maxSmokeFailureLineBytes {
-		line = strings.ToValidUTF8(line[:maxSmokeFailureLineBytes], "")
-	}
-	return line
-}
-
-// ffmpegContextAddress matches the pointer FFmpeg prints in a log prefix such
-// as "[AVHWDeviceContext @ 0x55e4c6a3a2c0]". It differs on every run, so it is
-// dropped to keep an unchanged failure from looking like a new one.
-var ffmpegContextAddress = regexp.MustCompile(`\s*@\s*0x[0-9a-fA-F]+`)
-
-// probeResultLogged holds the last result line logged under each probe cache
-// key, which covers the FFmpeg binary, the hardware configuration, the driver
-// and the cache generation. A result that misses a configured hardware
-// executor is re-probed every probeNegativeTTL, so it is logged when it first
-// appears or changes, not on every retry. A re-probe after
-// InvalidateProbeCache has a new generation and so always logs.
-var probeResultLogged sync.Map
-
-// logProbeResult records which tone-map executors validated. Without it an
-// operator whose GPU fails the hardware smoke sees only software transcodes,
-// or a refused HDR playback, and nothing saying why.
-func logProbeResult(ctx context.Context, cacheKey, ffmpegPath, hardwareBackend, hardwareDevice string, result ProbeResult, verdict hardwareProbeVerdict) {
-	capabilities := result.Capabilities
-	backend := strings.ToLower(strings.TrimSpace(hardwareBackend))
-	device := strings.TrimSpace(hardwareDevice)
-	attrs := []any{"component", "tonemap", "ffmpeg", ffmpegPath}
-	software := capabilityFor(capabilities, ModeSoftware, BackendSoftware)
-	attrs = append(attrs, "software_filter", software.Filter, "software_kinds", joinSourceKinds(software.SourceKinds))
-	hardwareConfigured := false
-	switch backend {
-	case BackendQSV, BackendVAAPI, BackendNVENC, BackendVideoToolbox:
-		hardwareConfigured = true
-		hardware := capabilityFor(capabilities, ModeHardware, backend)
-		attrs = append(attrs,
-			"hardware_backend", backend, "hardware_device", device,
-			"hardware_filter", verdict.filter, "hardware_kinds", joinSourceKinds(hardware.SourceKinds))
-		if result.VulkanTimedOut() {
-			attrs = append(attrs, "timed_out", "Vulkan test conversion")
-		}
-		if len(hardware.SourceKinds) == 0 {
-			switch {
-			case verdict.listed:
-				attrs = append(attrs, "reason", "the hardware tone-map test conversion failed", "ffmpeg_error", verdict.failure)
-			case verdict.failure != "":
-				attrs = append(attrs, "reason", verdict.failure)
-			default:
-				attrs = append(attrs, "reason", "this FFmpeg build does not list the filters or encoder the hardware graph needs")
-			}
-		} else if verdict.failure != "" {
-			// Some kinds, or some devices, failed; say why.
-			attrs = append(attrs, "ffmpeg_error", verdict.failure)
-		}
-	}
-	summary := fmt.Sprint(attrs...)
-	if previous, loaded := probeResultLogged.Swap(cacheKey, summary); loaded && previous == summary {
-		return
-	}
-	if hardwareConfigured && len(capabilityFor(capabilities, ModeHardware, backend).SourceKinds) == 0 {
-		slog.WarnContext(ctx, "hardware HDR tone mapping is unavailable, so HDR transcodes tone map in software or are refused when software tone mapping is off", attrs...)
-		return
-	}
-	slog.InfoContext(ctx, "tone-map probe finished", attrs...)
-}
-
-// logProbeUnfinished records each distinct setup failure or deadline once.
-// An incomplete probe cannot replace a verified inventory.
-func logProbeUnfinished(ctx context.Context, cacheKey, ffmpegPath, hardwareBackend, hardwareDevice string, verdict hardwareProbeVerdict, err error) {
-	backend := strings.ToLower(strings.TrimSpace(hardwareBackend))
-	device := strings.TrimSpace(hardwareDevice)
-	errText := distinctErrorLines(err)
-	summary := verdict.timedOut + "\x00" + errText
-	// A slot of its own, so a probe that alternates between finishing and
-	// timing out does not log on every flip.
-	if previous, loaded := probeResultLogged.Swap(cacheKey+"\x00unfinished", summary); loaded && previous == summary {
-		return
-	}
-	slog.WarnContext(ctx, "tone-map probe did not finish",
-		"component", "tonemap", "ffmpeg", ffmpegPath, "hardware_backend", backend, "hardware_device", device,
-		"hardware_filter", verdict.filter, "timed_out", verdict.timedOut, "error", errText)
-}
-
-// distinctErrorLines collapses a joined error whose commands all timed out the
-// same way into one line per distinct cause.
-func distinctErrorLines(err error) string {
-	var lines []string
-	for _, line := range strings.Split(err.Error(), "\n") {
-		if line = strings.TrimSpace(line); line != "" && !slices.Contains(lines, line) {
-			lines = append(lines, line)
-		}
-	}
-	return strings.Join(lines, "; ")
-}
-
-// capabilityFor returns the capability for an executor, or the zero value.
-func capabilityFor(capabilities Capabilities, mode Mode, backend string) Capability {
-	for _, capability := range capabilities {
-		if capability.Mode == mode && capability.Backend == backend {
-			return capability
-		}
-	}
-	return Capability{}
-}
-
-// joinSourceKinds formats source kinds for a log attribute.
-func joinSourceKinds(kinds []SourceKind) string {
-	names := make([]string, len(kinds))
-	for i, kind := range kinds {
-		names[i] = string(kind)
-	}
-	return strings.Join(names, ",")
 }

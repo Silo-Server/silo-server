@@ -1122,7 +1122,7 @@ func (s *Scanner) reconcileAudiobookMissingFiles(ctx context.Context, folder *mo
 				continue
 			}
 			if mf.MissingSince == nil {
-				err := s.fileRepo.MarkMissingWrittenBefore(ctx, mf.ID, mf.FilePath, now, inventoryAt)
+				err := s.fileRepo.MarkMissingWrittenBefore(ctx, folder.ID, mf.ID, mf.FilePath, now, inventoryAt)
 				if errors.Is(err, ErrFileNotFound) {
 					// Another scan wrote, relinked, or deleted the row since it
 					// was listed. It is no longer this scan's to mark.

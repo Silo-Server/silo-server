@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { useQueries, useQuery, useQueryClient, type Query } from "@tanstack/react-query";
+import {
+  replaceEqualDeep,
+  useQueries,
+  useQuery,
+  useQueryClient,
+  type Query,
+} from "@tanstack/react-query";
 
 import type { CatalogFiltersResponse, CatalogResponse } from "@/api/types";
 import { catalogFiltersFromV2, catalogItemFromV2 } from "@/api/v2/catalog";
@@ -289,12 +295,16 @@ export function useCatalogWindow(
     return Array.from(indices).sort((a, b) => a - b);
   }, [endPage, startPage, lastKnownPage]);
 
-  const remainingPageOptions = {
+  const remainingPageOptions = (pageIndex: number) => ({
     staleTime: 10 * 60 * 1000,
     ...(isInteractiveSearch
       ? { gcTime: INTERACTIVE_SEARCH_GC_TIME_MS, retry: false as const }
       : {}),
-  };
+    // Titles that read the same under a new snapshot keep their objects, as
+    // page 0's do across a refetch, so their cards don't render again.
+    structuralSharing: (cached: unknown, incoming: unknown) =>
+      replaceEqualDeep(cached ?? earlierSnapshotPage(pageIndex), incoming),
+  });
   const pageKey = (pageIndex: number) =>
     pageIndex === 0
       ? page0Key
@@ -372,7 +382,7 @@ export function useCatalogWindow(
   const awaitPage = (pageIndex: number, signal: AbortSignal) => {
     const previous = queryClient
       .fetchQuery({
-        ...remainingPageOptions,
+        ...remainingPageOptions(pageIndex),
         queryKey: pageKey(pageIndex),
         queryFn: ({ signal: previousSignal }) => fetchRemainingPage(pageIndex, previousSignal),
       })
@@ -396,7 +406,7 @@ export function useCatalogWindow(
       return {
         queryKey: pageKey(pageIndex),
         queryFn: ({ signal }: { signal: AbortSignal }) => fetchRemainingPage(pageIndex, signal),
-        ...remainingPageOptions,
+        ...remainingPageOptions(pageIndex),
         placeholderData: () => earlierSnapshotPage(pageIndex),
         enabled:
           canFetchRemainingPages &&

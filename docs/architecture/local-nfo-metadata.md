@@ -452,6 +452,16 @@ precedence order, each tried with `.jpg`, `.jpeg`, `.png`, `.webp`, `.tbn`,
   folder that is the series root itself (a flat series) is not searched for
   season names, so the series' own `poster.jpg` is not reused as every
   season's poster.
+- A library or subtree scan saves rows in `observed_media_locations` for folders
+  with new files before processing any file, from the full walk list. Match
+  workers run during the scan as soon as a file is stored. Without a row showing
+  the observed root holds one content group, a match skips sidecar generic names
+  (`poster.jpg`) and `movie.nfo`/`tvshow.nfo`. It takes provider images, and the
+  post-scan check replaces them. A match must never treat a title as alone
+  beside files the walk did not count. First the scan drops pre-walk rows with
+  no present file (as from an interrupted scan); rows written during this walk
+  stay. It saves multi-group rows even with unreadable paths, and one-group rows
+  only for fully read folders with no row. Post-scan reconcile settles the rest.
 - Files must be regular (symlinked leaves are rejected), non-empty, and at most
   25 MiB (`metadata.MaxArtworkSourceBytes`, which also caps provider
   downloads in `internal/imagecache`). Skips an admin can fix (symlink, oversize, unreadable) log at
@@ -565,16 +575,17 @@ Caching and refresh:
   regular file with the size and modification time the directory listing gave.
   A file that became a link, or has another size or time, makes the scan keep
   that directory's saved themes as they were.
-- An admin's item Refresh, Reset or Complete Refresh reads local artwork files
-  again: the jobs it enqueues for the item, its extra backdrops, its seasons and
-  its episodes run again even when an earlier job for the same source
-  succeeded. A copy that is already running may have read the file before the
-  request, so the enqueue sets `rerun_requested` on its row; when that copy
-  finishes, succeeded or failed, `MarkSucceeded` or `MarkFailed` returns the row
-  to the queue with a fresh attempt budget and clears the flag, and a worker
-  claims the successor only after that, so its bytes publish last. Scans, the
-  scheduled refresh and the library refresh job set neither. A worker running
-  older code ignores the flag and finishes the row; the admin can ask again.
+- An admin's item Refresh, Reset or Complete Refresh rereads local artwork
+  (sidecar files and images an NFO names by URL): the jobs it enqueues for the
+  item, its extra backdrops, its seasons and its episodes run again even when
+  an earlier job for the same source succeeded. A copy that is already running
+  may have read the file before the request, so the enqueue sets
+  `rerun_requested` on its row; when that copy finishes, succeeded or failed,
+  `MarkSucceeded` or `MarkFailed` returns the row to the queue with a fresh
+  attempt budget and clears the flag, and a worker claims the successor only
+  after that, so its bytes publish last. Scans, the scheduled refresh and the
+  library refresh job set neither. A worker running older code ignores the
+  flag and finishes the row; the admin can ask again.
 - Local jobs refused under the earlier inode check
   (`local image is not a regular file`, `local image path outside library
   roots`) are requeued once, by the first image-cache drain that finds no live
@@ -691,15 +702,17 @@ reference is a path relative to the NFO or an http(s) URL:
   sidecar file: `isLocalImageSourcePath` counts it, it waits in
   `*_source_path` until the image cache downloads it through its
   public-address guard, it is never served to clients or fetched by
-  jellycompat's image proxy, and, like all local artwork, it is not used
-  while `metadata.cache_images` is off. Like a sidecar, it is re-copied by a
-  refresh or the ladder backfill, not by the provider-artwork sweeps. Its
-  copy is attributed to the `nfo` provider and keyed like a provider's
-  (`nfo/{contentType}/{contentID}/{imageType}/...`); only `file://` copies
-  use the content-hashed `local/` keys. `artworkkey.IsLocal` counts both as
-  library artwork, so a viewer's localized provider art does not replace
-  either. A refresh keeps the copy until it reads the NFO and the NFO no
-  longer names the URL: a fill-empty refresh that could not read the NFO
+  jellycompat's image proxy, and, like all local artwork, it is not used while
+  `metadata.cache_images` is off. Like a sidecar, it is copied again by an
+  admin's refresh, the ladder backfill, and the repair of a missing stored
+  image. A scan, scheduled refresh, or library refresh does not copy it again
+  while its stored copy and URL are unchanged; the provider-artwork sweeps
+  never do. Its copy is attributed to the `nfo` provider and keyed like a
+  provider's (`nfo/{contentType}/{contentID}/{imageType}/...`); only `file://`
+  copies use the content-hashed `local/` keys. `artworkkey.IsLocal` counts
+  both as library artwork, so a viewer's localized provider art does not
+  replace either. A refresh keeps the copy until it reads the NFO and the NFO
+  no longer names the URL: a fill-empty refresh that could not read the NFO
   (`withLocalMetadataUnreadable`) keeps it, as it keeps a sidecar copy on a
   share that does not answer.
 
@@ -868,8 +881,15 @@ refresh (`internal/metadata/local_sidecar.go`, `local_reapply.go`).
 
 The checks below skip unmatched items. A pending, unmatched or ambiguous item
 that no provider gives metadata still takes the sidecar poster, backdrop and
-logo beside it on each metadata run, which every library scan repeats for such
-items (`saveProvisionalLocalArtwork`, `internal/metadata/local_artwork_discovery.go`).
+logo beside it on each metadata run (`saveProvisionalLocalArtwork`,
+`internal/metadata/local_artwork_discovery.go`). An item whose title waits in
+a match queue gets a run from a library scan only when something changed (its
+files, NFO or sidecar images, its group override or the library's provider
+chain), or when a provider was unavailable at the last attempt and the next one
+is more than five minutes away. Otherwise the run comes with the queue's next
+attempt, or with a scan once the title has been parked for a week
+(`internal/metadata/match_queue_waiting.go`). An unmatched item not waiting in
+a match queue still gets a run from every library scan.
 The write touches only those artwork columns, and only while the row is still
 provisional and holds the sources and artwork locks of the slots it writes as the run read
 (`ItemRepository.UpdateProvisionalArtwork`), so a match, Identify or admin

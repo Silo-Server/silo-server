@@ -3,8 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setAccessToken, setProfileId } from "@/api/client";
 import { SETTING_KEYS } from "@/lib/settingsContract";
 import { v2Problem } from "@/api/v2/problems.test-support";
-import { type StoredSettingRow } from "@/lib/settingsResolve";
-import { createHarness, fakeSettingsServer } from "./settingsServer.test-support";
+import {
+  createHarness,
+  fakeSettingsServer,
+  type StoredSettingRow,
+} from "./settingsServer.test-support";
 import { useSubtitleBrightnessSetting } from "./subtitleBrightness";
 
 const v2Mock = vi.hoisted(() => vi.fn());

@@ -116,7 +116,7 @@ export function IntroSkipButton({
 
   return (
     <div
-      className="animate-in fade-in absolute right-[max(1rem,env(safe-area-inset-right))] z-50 flex flex-col items-end gap-1.5 transition-[bottom] duration-200 sm:right-[max(2rem,env(safe-area-inset-right))] rtl:right-auto rtl:left-[max(1rem,env(safe-area-inset-left))] sm:rtl:left-[max(2rem,env(safe-area-inset-left))]"
+      className="hud-skip-pill animate-in fade-in absolute right-[max(1rem,env(safe-area-inset-right))] z-50 flex flex-col items-end gap-1.5 transition-[bottom] duration-200 sm:right-[max(2rem,env(safe-area-inset-right))] rtl:right-auto rtl:left-[max(1rem,env(safe-area-inset-left))] sm:rtl:left-[max(2rem,env(safe-area-inset-left))]"
       style={{
         bottom:
           controlsVisible && dockHeight > 0

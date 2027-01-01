@@ -209,3 +209,39 @@ export function resolveActiveVersionMarkers(
     preview: version?.preview ?? null,
   };
 }
+
+/** Sets one chapter's thumbnail on the version it belongs to; the same array when nothing changed. */
+export function patchChapterThumbnail(
+  versions: PlayerFileVersion[],
+  fileId: number,
+  chapterIndex: number,
+  thumbnailUrl: string,
+  thumbnailThumbhash?: string,
+): PlayerFileVersion[] {
+  let changed = false;
+  const nextVersions = versions.map((version) => {
+    if (version.file_id !== fileId || !version.chapters?.length) return version;
+
+    let versionChanged = false;
+    const nextChapters = version.chapters.map((chapter) => {
+      if (chapter.index !== chapterIndex) return chapter;
+      if (
+        chapter.thumbnail_url === thumbnailUrl &&
+        chapter.thumbnail_thumbhash === thumbnailThumbhash
+      ) {
+        return chapter;
+      }
+      changed = true;
+      versionChanged = true;
+      return {
+        ...chapter,
+        thumbnail_url: thumbnailUrl,
+        thumbnail_thumbhash: thumbnailThumbhash,
+      };
+    });
+
+    return versionChanged ? { ...version, chapters: nextChapters } : version;
+  });
+
+  return changed ? nextVersions : versions;
+}
