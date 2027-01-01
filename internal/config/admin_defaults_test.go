@@ -5,6 +5,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/demomode"
@@ -262,46 +263,49 @@ func (g *gatedManyReader) GetMany(_ context.Context, _ ...string) (map[string]st
 // older read returns first, GetMany waits for the superseding refresh rather
 // than returning empty defaults while the database is healthy.
 func TestAdminDefaultsColdReadWaitsForSupersedingChanged(t *testing.T) {
-	reader := &gatedManyReader{
-		started1: make(chan struct{}),
-		release1: make(chan struct{}),
-		started2: make(chan struct{}),
-		release2: make(chan struct{}),
-		firstVal: map[string]string{
-			userstore.WatchedThresholdSettingKey: "75",
-		},
-		secondVal: map[string]string{
-			userstore.WatchedThresholdSettingKey: "82",
-		},
-	}
-	a := NewAdminDefaults(reader)
+	synctest.Test(t, func(t *testing.T) {
+		reader := &gatedManyReader{
+			started1: make(chan struct{}),
+			release1: make(chan struct{}),
+			started2: make(chan struct{}),
+			release2: make(chan struct{}),
+			firstVal: map[string]string{
+				userstore.WatchedThresholdSettingKey: "75",
+			},
+			secondVal: map[string]string{
+				userstore.WatchedThresholdSettingKey: "82",
+			},
+		}
+		a := NewAdminDefaults(reader)
 
-	gotCh := make(chan userstore.ProgressThresholds, 1)
-	go func() {
-		gotCh <- userstore.ThresholdsFromSettings(t.Context(), a)
-	}()
-	<-reader.started1
+		gotCh := make(chan userstore.ProgressThresholds, 1)
+		go func() {
+			gotCh <- userstore.ThresholdsFromSettings(t.Context(), a)
+		}()
+		<-reader.started1
 
-	changedDone := make(chan struct{})
-	go func() {
-		a.Changed(t.Context(), userstore.WatchedThresholdSettingKey)
-		close(changedDone)
-	}()
-	<-reader.started2
+		changedDone := make(chan struct{})
+		go func() {
+			a.Changed(t.Context(), userstore.WatchedThresholdSettingKey)
+			close(changedDone)
+		}()
+		<-reader.started2
 
-	// Let the older cold read finish first; the fence must discard it without
-	// releasing the caller to empty defaults.
-	close(reader.release1)
-	select {
-	case got := <-gotCh:
-		t.Fatalf("cold GetMany returned early while Changed was in flight: %+v", got)
-	case <-time.After(25 * time.Millisecond):
-	}
+		// Let the older cold read finish first; the fence must discard it
+		// while the caller stays blocked waiting for the superseding refresh.
+		close(reader.release1)
+		synctest.Wait()
+		select {
+		case got := <-gotCh:
+			t.Fatalf("cold GetMany returned early while Changed was in flight: %+v", got)
+		default:
+		}
 
-	close(reader.release2)
-	<-changedDone
-	got := <-gotCh
-	if got.WatchedPct != 82 {
-		t.Fatalf("cold GetMany after superseding Changed = %+v, want watched=82", got)
-	}
+		close(reader.release2)
+		<-changedDone
+		got := <-gotCh
+		if got.WatchedPct != 82 {
+			t.Fatalf("cold GetMany after superseding Changed = %+v, want watched=82", got)
+		}
+	})
 }

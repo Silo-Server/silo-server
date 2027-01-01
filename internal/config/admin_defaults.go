@@ -186,28 +186,17 @@ func (a *AdminDefaults) currentSnapshot(ctx context.Context) *adminDefaultsSnaps
 		}
 		return snap
 	}
-	// Nothing to serve yet: load it, or wait for the load already running.
+	// Nothing to serve yet: load it, or wait for the load already running (or
+	// for a superseding Changed refresh if this cold read was fenced off).
 	if generation != 0 {
 		a.read(context.WithoutCancel(ctx), generation)
-	} else if wait != nil {
-		select {
-		case <-wait:
-		case <-ctx.Done():
-			return a.snapshot.Load()
-		}
 	}
-	// If this cold read was fenced off by a concurrent Changed call, wait for
-	// the newer refresh to publish instead of returning nil (built-in defaults)
-	// while a healthy refresh is still in flight.
 	for {
-		if snap := a.snapshot.Load(); snap != nil {
-			return snap
-		}
 		a.mu.Lock()
-		wait = a.inflight
+		snap, wait := a.snapshot.Load(), a.inflight
 		a.mu.Unlock()
-		if wait == nil {
-			return a.snapshot.Load()
+		if snap != nil || wait == nil {
+			return snap
 		}
 		select {
 		case <-wait:
