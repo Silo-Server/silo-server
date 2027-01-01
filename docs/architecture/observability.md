@@ -774,7 +774,9 @@ bandwidth speed-test redirects, and rehome attempt-limit probes) do not incremen
 `outcome` is `selected`, `reason` is `selected` for the top-ranked legal candidate under the
 active policy and `fallback` when the resolver skipped a higher-ranked candidate (whether due to
 planner capacity/unavailability or caller-excluded shapes such as compatibility redirects or
-progressive remux without a recipe store). On failure, `reason` is `route_client_unsupported` when
+progressive remux without a recipe store). `fallback` is therefore not a fault by itself: under the
+default policy, which ranks node routes first, a server with no media nodes reports it for every
+start. On failure, `reason` is `route_client_unsupported` when
 every rejected shape failed only because the client does not accept proxy egress, and otherwise
 matches `outcome` (`routing_policy_unsatisfied` or `route_capacity_unavailable`).
 
