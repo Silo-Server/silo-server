@@ -1165,9 +1165,9 @@ describe("VideoPlayer lost connection", () => {
     const plan = fixturePlanV3({
       stream: { url, protocol: "hls", headers: {}, header_refresh: "none" },
     });
-    const { container } = renderPlayer({ plan, onPlanFailure });
+    const rendered = renderPlayer({ plan, onPlanFailure });
     await waitFor(() => expect(hlsJS.latest).not.toBeNull());
-    return { container, onPlanFailure };
+    return { ...rendered, plan, onPlanFailure };
   }
 
   it("loads the manifest again after a fatal manifest error, then reports the route failed", async () => {
@@ -1204,6 +1204,29 @@ describe("VideoPlayer lost connection", () => {
     act(() => hlsJS.latest?.emit("error", refused));
     expect(onPlanFailure).toHaveBeenCalledOnce();
     expect(onPlanFailure.mock.calls[0]?.[0]).toMatchObject({ classification: "decoder_error" });
+  });
+
+  it("recovers the next route's manifest right after a refused route", async () => {
+    const { plan, onPlanFailure, rerenderPlayer } = await renderHlsPlayer();
+    const refusedRoute = hlsJS.latest;
+    vi.spyOn(Date, "now").mockReturnValue(10_000);
+    const refused = { fatal: true, type: "mediaError", details: "bufferAddCodecError" };
+    for (let i = 0; i < 3; i++) act(() => refusedRoute?.emit("error", refused));
+    expect(onPlanFailure).toHaveBeenCalledOnce();
+
+    const url = "/playback/transcode/session-2/master.m3u8";
+    rerenderPlayer({
+      plan: { ...plan, plan_id: "plan-2", stream: { ...plan.stream, url } },
+      streamUrl: url,
+      planRevision: 2,
+    });
+    await waitFor(() => expect(hlsJS.latest).not.toBe(refusedRoute));
+    expect(hlsJS.loadSource).toHaveBeenCalledTimes(2);
+
+    vi.spyOn(Date, "now").mockReturnValue(11_000);
+    const failedManifest = { fatal: true, type: "networkError", details: "manifestLoadError" };
+    act(() => hlsJS.latest?.emit("error", failedManifest));
+    expect(hlsJS.loadSource).toHaveBeenCalledTimes(3);
   });
 
   it("recovers a playing stream once from media errors in quick succession", async () => {

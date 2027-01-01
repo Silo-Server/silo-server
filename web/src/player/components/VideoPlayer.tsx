@@ -3255,6 +3255,7 @@ export function VideoPlayer({
     };
 
     mediaRecoveryAttemptsRef.current = 0;
+    lastRecoveryRef.current = 0;
     setError(null);
     setAwaitingFirstFrame(true);
 
