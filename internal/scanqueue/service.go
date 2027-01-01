@@ -58,6 +58,7 @@ type Service struct {
 	queued                 workpoll.Signal // accepted runs to dispatch
 	active                 workpoll.Signal // runs to recover if their server dies
 	stop                   chan struct{}
+	done                   chan struct{} // see Done; nil until Start
 	stopOnce               sync.Once
 	runningMu              sync.Mutex
 	runningCancels         map[string]runningCancel
@@ -120,8 +121,23 @@ func (s *Service) Start(queues *workpoll.Poller) {
 		Every:   s.staleCheckInterval,
 	})
 
+	s.done = make(chan struct{})
 	go s.maintenanceLoop()
-	go s.dispatchLoop()
+	go func() {
+		defer close(s.done)
+		s.dispatchLoop()
+	}()
+}
+
+// Done returns a channel that closes once the service has stopped and its scans
+// have given back their runs and the match jobs they had claimed. The database
+// must stay open until then, or those jobs stay claimed for hours. The channel
+// is nil when Start started nothing.
+func (s *Service) Done() <-chan struct{} {
+	if s == nil {
+		return nil
+	}
+	return s.done
 }
 
 func (s *Service) wakeDispatcher() {
@@ -367,9 +383,13 @@ func (s *Service) stopped() bool {
 // wake it immediately, and s.queued when another server accepted a run; its own
 // poll backs off while idle so an empty queue does not keep multiple PostgreSQL
 // connections warm.
+//
+// It returns once the scans it started have ended.
 func (s *Service) dispatchLoop() {
 	workerCap := max(1, s.maxConcurrentLibraries+s.maxConcurrentScoped)
 	sem := make(chan struct{}, workerCap)
+	var scans sync.WaitGroup
+	defer scans.Wait()
 
 	base := s.pollInterval
 	if base <= 0 {
@@ -429,14 +449,14 @@ func (s *Service) dispatchLoop() {
 
 			claimedAny = true
 			holdingSlot = false
-			go func(claimed *models.ScanRun) {
+			scans.Go(func() {
 				defer func() {
 					<-sem
 					s.wakeDispatcher()
 				}()
-				s.publish(context.Background(), "scan.started", claimed)
-				s.process(claimed)
-			}(run)
+				s.publish(context.Background(), "scan.started", run)
+				s.process(run)
+			})
 		}
 		if holdingSlot {
 			<-sem

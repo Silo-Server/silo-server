@@ -231,10 +231,15 @@ func (r *SeriesRootMatchQueueRepository) claim(ctx context.Context, limit int, s
 	if limit <= 0 {
 		limit = 500
 	}
+	conn, ctx, done, err := r.startClaim(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 	leaseToken := uuid.NewString()
 	n := len(scopeArgs)
 
-	rows, err := r.pool.Query(ctx, `
+	rows, err := conn.Query(ctx, `
 		WITH candidates AS (
 			SELECT q.media_folder_id, q.observed_root_path,
 				(q.rerun_requested OR q.lease_forced_rerun) AS rerun_requested`+seriesRootQueueDue+scope+`
@@ -276,6 +281,7 @@ func (r *SeriesRootMatchQueueRepository) claim(ctx context.Context, limit int, s
 		return nil, fmt.Errorf("claiming series root queue rows: %w", err)
 	}
 	jobs, err := pgx.CollectRows(rows, pgx.RowToStructByPos[models.SeriesRootMatchJob])
+	conn.Release()
 	if err != nil {
 		return nil, r.releaseClaimAfterError(ctx, leaseToken, fmt.Errorf("reading claimed series root queue rows: %w", err))
 	}

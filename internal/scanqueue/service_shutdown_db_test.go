@@ -67,10 +67,12 @@ func (f overlapTestFolders) GetByID(context.Context, int) (*models.MediaFolder, 
 
 // shutdownTestIngester blocks every ingest until its context ends, as a long
 // scan does when the process shuts down. With block unset it returns err, or
-// completes when err is nil.
+// completes when err is nil. With cleanup set, a blocked ingest returns only
+// once that closes, as a scan does that still has to give back its match jobs.
 type shutdownTestIngester struct {
 	block   bool
 	started chan struct{}
+	cleanup chan struct{}
 	err     error
 }
 
@@ -83,6 +85,9 @@ func (i *shutdownTestIngester) ingest(ctx context.Context) (*libraryingest.Resul
 	}
 	close(i.started)
 	<-ctx.Done()
+	if i.cleanup != nil {
+		<-i.cleanup
+	}
 	return nil, ctx.Err()
 }
 
@@ -187,6 +192,42 @@ func TestShutdownRequeuesRunningScanWithFollowUpDB(t *testing.T) {
 	followUp := activeLibraryRun(t, repo, folderID)
 	if followUp == nil || followUp.ID == run.ID || followUp.Status != StatusAccepted || followUp.Trigger != "autoscan:sonarr" {
 		t.Fatalf("follow-up run = %#v, want a new accepted autoscan:sonarr run", followUp)
+	}
+}
+
+// TestStoppedServiceIsDoneOnceItsScanHasEndedDB pins that Done closes only
+// after a scan cut short by shutdown has cleaned up and its run is back in the
+// queue. The server closes the database after that, and what a scan could not
+// give back by then stays claimed for hours.
+func TestStoppedServiceIsDoneOnceItsScanHasEndedDB(t *testing.T) {
+	ctx, _, repo, folderID := openDirectRunTestRepository(t)
+	appCtx, shutdown := context.WithCancel(context.Background())
+	defer shutdown()
+	ingester := &shutdownTestIngester{block: true, started: make(chan struct{}), cleanup: make(chan struct{})}
+	cleanUp := sync.OnceFunc(func() { close(ingester.cleanup) })
+	defer cleanUp()
+	folder := &models.MediaFolder{ID: folderID, Type: "series", Enabled: true}
+	svc := NewService(repo, overlapTestFolders{folder: folder}, ingester, nil, appCtx, 1, 1)
+	run, _, err := repo.Create(ctx, CreateInput{LibraryID: folderID, Mode: ModeLibrary, Trigger: "scheduled"})
+	if err != nil {
+		t.Fatalf("create library run: %v", err)
+	}
+	svc.Start(nil)
+	waitProcessed(t, ingester.started)
+	if got, err := repo.GetByID(ctx, run.ID); err != nil || got.Status != StatusRunning {
+		t.Fatalf("run the service started = %#v, %v; want this one", got, err)
+	}
+
+	shutdown()
+	select {
+	case <-svc.Done():
+		t.Fatal("the service was done while its scan still cleaned up")
+	case <-time.After(50 * time.Millisecond):
+	}
+	cleanUp()
+	waitProcessed(t, svc.Done())
+	if got, err := repo.GetByID(ctx, run.ID); err != nil || got.Status != StatusAccepted {
+		t.Fatalf("run once the service was done = %#v, %v; want it back in the queue", got, err)
 	}
 }
 
