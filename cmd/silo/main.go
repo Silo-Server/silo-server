@@ -87,6 +87,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/historyimport"
 	"github.com/Silo-Server/silo-server/internal/idgen"
 	"github.com/Silo-Server/silo-server/internal/imagecache"
+	"github.com/Silo-Server/silo-server/internal/imageutil"
 	"github.com/Silo-Server/silo-server/internal/intromarkers"
 	"github.com/Silo-Server/silo-server/internal/jellycompat"
 	"github.com/Silo-Server/silo-server/internal/keptsub"
@@ -1003,6 +1004,8 @@ func main() {
 	transcodeNode := transcodeNodeMode(*envFile) && serving
 	// After transcodeNodeMode, which loads .env: it can set GOGC and
 	// GOMEMLIMIT, for a migration too.
+	procmem.RegisterNativeTrim(imageutil.TrimNativeMemory)
+	procmem.RegisterQuietHook(database.ResetOpenPools)
 	procmem.Configure()
 	if serving {
 		go procmem.ReleaseWhenQuiet(ctx)
@@ -2676,6 +2679,7 @@ func main() {
 		personRefreshConfig := worker.DefaultPersonRefreshWorkerConfig()
 		personRefreshConfig.OnDemandOnly = quietSandbox
 		personRefreshConfig.ClaimLease = catalog.PersonRefreshAttemptLease
+		personRefreshConfig.Matching = metadataService.Matching
 		personRefreshQueue := worker.NewPersonRefreshWorker(personRefreshService, personRefreshConfig)
 		personRefreshQueue.SetRatePerMinute(cfg.Metadata.PersonRefreshPerMinute)
 		configWatcher.OnChange(func(_, updated *config.Config) {
@@ -3290,17 +3294,21 @@ func main() {
 				})
 			deps.RecWorker = recWorker
 			settingsRecWorker = recWorker
-			// Watch-provider syncs rebuild a profile's recommendations once
-			// per run that imported something.
-			if watchProviderService != nil {
-				watchProviderService.WithSignalsChangedNotifier(recWorker)
-			}
 			// A scope policy can change every profile's scope, and cached
 			// rows are built under it. The first node to load a new policy
 			// generation marks every profile stale; refreshes wait until
 			// their node has loaded it (WithPolicyCheck above).
 			policySystem.OnChangeApplied(recWorker.NotifyPolicyChanged)
 		}
+	}
+	// Watch-provider syncs tell open pages, and rebuild a profile's
+	// recommendations when they are on, once per run that imported something.
+	if watchProviderService != nil {
+		var recSignals evt.SignalsNotifier
+		if deps.RecWorker != nil {
+			recSignals = deps.RecWorker
+		}
+		watchProviderService.WithSignalsChangedNotifier(evt.NewImportedStateNotifier(deps.EventsHub, recSignals))
 	}
 
 	// Client IP resolver with trusted proxy config.
@@ -4825,6 +4833,7 @@ func main() {
 				}()
 			}
 			slog.Info("deferred startup init completed", "steps", len(backgroundInit), "duration", time.Since(start))
+			procmem.ReleaseNow()
 		}()
 	}
 

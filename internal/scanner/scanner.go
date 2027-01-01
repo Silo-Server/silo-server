@@ -27,6 +27,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/naming"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
+	"github.com/Silo-Server/silo-server/internal/procmem"
 	"github.com/Silo-Server/silo-server/internal/rootcheck"
 	"github.com/Silo-Server/silo-server/internal/scanignore"
 	"github.com/Silo-Server/silo-server/internal/themesongs"
@@ -268,6 +269,17 @@ func (s *Scanner) SetEbookEnrichmentQueue(queue EbookEnrichmentQueue) {
 	s.ebookEnrichmentQueue = queue
 }
 
+const scanBurstMinChanges = 8
+
+func noteScanBurst(res *ScanResult) {
+	if res == nil {
+		return
+	}
+	if res.New+res.Updated+res.Missing+res.FilesDeleted+res.ItemsDeleted >= scanBurstMinChanges {
+		procmem.NoteBurst()
+	}
+}
+
 // ScanFolder walks a media folder's directory tree, discovers media files,
 // probes them for technical data, and upserts them into the database.
 // Files previously in the DB that no longer exist on disk are marked as missing.
@@ -275,7 +287,8 @@ func (s *Scanner) SetEbookEnrichmentQueue(queue EbookEnrichmentQueue) {
 // Audiobook libraries are handled by ScanAudiobookFolder and podcast
 // libraries by ScanPodcastFolder; both bypass the per-file movie/TV
 // pipeline entirely.
-func (s *Scanner) ScanFolder(ctx context.Context, folder *models.MediaFolder) (*ScanResult, error) {
+func (s *Scanner) ScanFolder(ctx context.Context, folder *models.MediaFolder) (res *ScanResult, retErr error) {
+	defer func() { noteScanBurst(res) }()
 	watchCtx, stopWatch := s.watchFolderContext(ctx, folder.ID)
 	defer stopWatch()
 
@@ -323,7 +336,8 @@ func (s *Scanner) ScanFolder(ctx context.Context, folder *models.MediaFolder) (*
 // files that live beneath that subtree. subtreePath must lie under one of
 // folder's roots. A podcast library scans the whole show folder that holds
 // the subtree (see scanPodcastSubtree).
-func (s *Scanner) ScanSubtree(ctx context.Context, folder *models.MediaFolder, subtreePath string) (*ScanResult, error) {
+func (s *Scanner) ScanSubtree(ctx context.Context, folder *models.MediaFolder, subtreePath string) (res *ScanResult, retErr error) {
+	defer func() { noteScanBurst(res) }()
 	cleanSubtree := filepath.Clean(subtreePath)
 	if err := requirePathInLibrary(cleanSubtree, folder); err != nil {
 		return nil, err
@@ -1142,6 +1156,7 @@ func (s *Scanner) scanPaths(
 		return nil, fmt.Errorf("loading item statuses for folder %d: %w", folder.ID, err)
 	}
 
+	walkBegan := time.Now()
 	// Phase 1: Collect all media file paths.
 	reportProgress(ctx, ProgressUpdate{
 		Phase:        "walking",
@@ -1223,6 +1238,17 @@ func (s *Scanner) scanPaths(
 		protectedRoots = append(append([]string(nil), protectedRoots...), walkFailures...)
 	}
 	pruneUnseen := len(walkFailures) == 0 && !anyPathWithinRoots(protectedRoots, reconcileRoots)
+
+	// Before any file is processed, as in saveNewLocations.
+	if s.locationRepo != nil && slices.ContainsFunc(primaryPaths, func(path string) bool {
+		file := existingByPath[path]
+		return file == nil || file.MissingSince != nil
+	}) {
+		locations := rowsWithinScope(groupInference.Locations, reconcileRoots[0], observedLocationSnapshot.scopePath)
+		if err := s.locationRepo.SaveBeforeFiles(ctx, folder.ID, locations, walkFailures, walkBegan); err != nil {
+			return nil, err
+		}
+	}
 
 	// Phase 2: Process files concurrently with a worker pool.
 	ctx, stopWrites := s.batchScanWrites(ctx)
@@ -2209,6 +2235,7 @@ func (s *Scanner) scanScope(
 		return nil, fmt.Errorf("getting existing files for folder %d path %q: %w", folder.ID, reconcileRoots[0], err)
 	}
 
+	walkBegan := time.Now()
 	filePaths, walkFailures, listings, walkErr := collectLogicalFilePathsAndSidecars(ctx, walkRoots, folder.Type, folder.Paths)
 	if walkErr != nil {
 		return nil, fmt.Errorf("walking media roots for %q: %w", reconcileRoots[0], walkErr)
@@ -2225,7 +2252,7 @@ func (s *Scanner) scanScope(
 
 	// Extras count as seen (so reconciliation keeps their rows) but are
 	// partitioned out of identity inference and match processing.
-	unseenExisting := unseenScanPresence(existing, filePaths)
+	unseenExisting, addedPaths := unseenScanPresence(existing, filePaths)
 	existingCount := existing.count
 	primaryPaths, extraCandidates := partitionExtraPaths(filePaths, folder.Type, folder.Paths, walkRoots)
 	run, err := s.newScopeRun(ctx, folder, reconcileRoots, len(filePaths))
@@ -2234,6 +2261,15 @@ func (s *Scanner) scanScope(
 	}
 	reportProgress(ctx, run.progress("processing", "Processing discovered files"))
 
+	// An extra whose title is unknown has no row, so every scan finds it added.
+	extraPaths := make(map[string]bool, len(extraCandidates))
+	for _, extra := range extraCandidates {
+		extraPaths[extra.Path] = true
+	}
+	addedPaths = slices.DeleteFunc(addedPaths, func(path string) bool { return extraPaths[path] })
+	if err := s.saveNewLocations(ctx, run, primaryPaths, addedPaths, walkFailures, walkBegan); err != nil {
+		return nil, err
+	}
 	if err := s.processPrimaryPaths(ctx, run, primaryPaths); err != nil {
 		return nil, err
 	}
@@ -3806,6 +3842,7 @@ func (s *Scanner) processFile(
 					// preserve. Continue through the normal upsert path.
 				}
 			} else {
+				s.confirmAfterFailedProbe(ctx, folder.ID, filePath, fileSize, fileModifiedAt)
 				return actionUnchanged, updateReasons, nil
 			}
 		}

@@ -14,7 +14,7 @@ spec.loader.exec_module(release)
 class CheckTest(unittest.TestCase):
     def test_first_release(self):
         self.assertEqual(
-            {"version": "0.24.0", "tag": "v0.24.0", "prerelease": "false", "previous_tag": ""},
+            {"version": "0.24.0", "tag": "v0.24.0", "prerelease": "false", "previous_tag": "", "notes_tag": ""},
             release.check(["v-not-a-release"], "0.24.0"),
         )
 
@@ -29,6 +29,14 @@ class CheckTest(unittest.TestCase):
     def test_stable_notes_start_at_the_previous_stable_release(self):
         tags = ["v0.24.0", "v1.0.0-rc.1", "v1.0.0-rc.2"]
         self.assertEqual("v0.24.0", release.check(tags, "1.0.0")["previous_tag"])
+
+    # A Saturday patch must not shrink Sunday's notes to one day, and the check
+    # for new commits still has to start at that patch.
+    def test_weekly_notes_cover_the_patch_releases_in_between(self):
+        tags = ["v0.24.0", "v0.25.0", "v0.25.1", "v0.25.2"]
+        weekly = release.check(tags, "0.26.0")
+        self.assertEqual(("v0.25.0", "v0.25.2"), (weekly["notes_tag"], weekly["previous_tag"]))
+        self.assertEqual("v0.25.2", release.check(tags, "0.25.3")["notes_tag"])
 
     def test_release_candidates_sort_numerically(self):
         tags = [f"v1.0.0-rc.{n}" for n in range(1, 10)]

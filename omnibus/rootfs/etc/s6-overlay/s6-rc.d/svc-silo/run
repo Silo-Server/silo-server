@@ -2,6 +2,15 @@
 # shellcheck shell=bash
 set -euo pipefail
 export HOME=/config/silo
+# Avoid allocating Go's 1.4 MiB heap-profile hash table before main when the
+# debug listener is off, unless the operator already configured memprofilerate
+# in the container environment (Go reads GODEBUG before .env is loaded).
+# SILO_MEMPROFILE_DEFERRED distinguishes this launcher-injected zero from an
+# operator's explicit GODEBUG=memprofilerate=0 if .env later enables debugging.
+if [[ -z "${SILO_DEBUG_LISTEN:-}" && ",${GODEBUG:-}," != *,memprofilerate=* ]]; then
+  export GODEBUG="${GODEBUG:+${GODEBUG},}memprofilerate=0"
+  export SILO_MEMPROFILE_DEFERRED=1
+fi
 # Silo reads an optional .env from its working directory.
 cd /config/silo
 # Pass an explicit NET_ADMIN grant across the uid change. Silo confines it to

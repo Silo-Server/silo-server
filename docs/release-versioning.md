@@ -84,11 +84,40 @@ digest when a deployment must not move with `latest` or `dev`.
 
 ## Release notes
 
-GitHub generates the initial notes from merged pull requests and contributors.
-The categories in [`.github/release.yml`](../.github/release.yml) group features,
-fixes, documentation, dependency updates, and uncategorized changes. Maintainers
-should review the generated text and add any important upgrade guidance before
-announcing a release.
+[`scripts/release/release_notes.py`](../scripts/release/release_notes.py) lays
+out the notes from GitHub's generated list of merged pull requests:
+
+1. The image tag.
+2. **Before you upgrade**, when a pull request title marks a breaking change
+   with `!`, such as `feat(proxy)!:`.
+3. **What's new**, a few plain bullets, when there is a summary.
+4. **All changes**, sorted by the `feat`, `fix` or `perf` that opens each title.
+   Labels don't matter.
+
+An `X.Y.0` release's notes start at the last `X.Y.0` release (the newest stable
+release when there is none), so a weekly release covers the whole week, patch releases included. Any other release's
+notes start at the previous release.
+
+**The summary.** For an `X.Y.0` release, weekly or by hand, Release asks Claude
+for it. It sends the titles of the features, fixes, performance changes and
+breaking changes with each pull request's Problem section, nothing else. A
+description edited after its pull request merged is left out, and so is a pull
+request renamed since, though **All changes** still lists it. For other
+releases, pass the bullets in **summary**. The daily agent does that.
+Update the product names and the features still in testing in
+`release_notes.py` when they change.
+
+A summary is published without review, so it can hold only bullets with a bold
+label. One with links, web addresses, mentions, issue references, code or HTML
+is refused. When Claude's fails or either is refused, the release goes out
+without one and the run shows a warning.
+
+**Key and cost.** The repository secret `ANTHROPIC_API_KEY` is optional. Without
+it, weekly notes have no summary. Each run's page shows the model, tokens and
+cost. None of that goes in the notes.
+
+Maintainers should review the notes and add any important upgrade guidance
+before announcing a release.
 
 ## Release schedule
 
@@ -113,8 +142,8 @@ still in progress. Neither makes the first release, a beta or release
 candidate, or any release from `v1.0.0` on. While a beta or release candidate is
 the newest release, both stop until the next release is made by hand.
 
-Scheduled releases are published with generated notes only, and `latest` moves
-to them straight away. Maintainers add upgrade, configuration, and
+Scheduled releases are published without review, including their What's new
+[summary](#release-notes), and `latest` moves to them straight away. Maintainers add upgrade, configuration, and
 compatibility notes to the published release afterwards when a change needs
 them. A release that needs those notes before anyone upgrades, such as one with
 a breaking change, is better made by hand as a draft.
@@ -139,18 +168,20 @@ a breaking change, is better made by hand as a draft.
    follows the new history, so check that the release can run on a database
    the old commit already migrated.
 
-With **publish** on, Release skips the draft: it publishes the release with
-generated notes and tags the image in the same run. A release with no earlier
+With **publish** on, Release skips the draft: it publishes the release and its
+notes unreviewed and tags the image in the same run. A release with no earlier
 release to start its notes from, such as the first one, can't be published this
 way, since its notes are written by hand.
 
 Release refuses an invalid version, a version that already exists or is older
 than the newest release, a run from a branch other than `main`, a run while
 another draft release exists, a commit with no new commits since the
-previous release, and a run while the previous release still has no image. Generated notes start at the previous
-release for a beta or release candidate, and at the previous stable release
-otherwise, so `v1.0.0` covers everything since the last `0.x` release, or is
-written by hand when there is none. If
+previous release, and a run while the previous release still has no image.
+Notes for a beta or release candidate start at the previous release of any
+kind. A stable release never starts at a beta or release candidate, so `v1.0.0`
+covers everything since the last `0.x.0` release, or since the newest stable
+release when there is no `0.x.0`. Its notes are written by hand when no stable
+release came before it. If
 tagging the image fails, run **Release published** again with the release's tag.
 A re-run never rebuilds a version that is already published: it points the
 tags at the existing version image.
