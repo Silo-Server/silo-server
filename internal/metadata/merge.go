@@ -536,8 +536,16 @@ func enrichPeople(target, source []models.ItemPerson) (unmatched []models.ItemPe
 			unmatched = append(unmatched, sp)
 			continue
 		}
+		// A character belongs to one credit: the one that names it, else the
+		// first that names none.
+		named := slices.ContainsFunc(person.slots, func(slot int) bool { return target[slot].Character == sp.Character })
 		for _, slot := range person.slots {
-			mergePersonFields(&target[slot], sp)
+			credit := sp
+			if named {
+				credit.Character = ""
+			}
+			mergePersonFields(&target[slot], credit)
+			named = named || target[slot].Character == sp.Character
 		}
 		// Another credit of this source person now matches by ID.
 		fillPersonIDs(&person.person, sp.Person)

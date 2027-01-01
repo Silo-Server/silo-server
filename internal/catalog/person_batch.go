@@ -49,7 +49,12 @@ type personBatch struct {
 	known  map[int64]*models.Person // rows plus what this batch's credits add to them
 	fills  []personEnrichment       // one per stored row
 	fillAt map[int64]int            // row id to its position in fills
+
+	unheld map[externalID]bool // ids a lookup found nobody holding
 }
+
+// externalID is a value of one of the uniquely indexed id columns.
+type externalID struct{ column, value string }
 
 // pendingPersonInsert is a person the batch is about to create, under the id it
 // will take, and the distinct credits that resolve to them.
@@ -93,6 +98,7 @@ func newPersonBatch(input []models.Person) *personBatch {
 		stored: map[int64]models.Person{},
 		known:  map[int64]*models.Person{},
 		fillAt: map[int64]int{},
+		unheld: map[externalID]bool{},
 	}
 	seen := make(map[dedupKey]int)
 	for _, i := range creditOrder(input) {
@@ -158,7 +164,11 @@ func (r *PersonRepository) matchBatchByID(ctx context.Context, b *personBatch, c
 	if err != nil {
 		return fmt.Errorf("batch lookup by %s: %w", column, err)
 	}
+	for id := range wanted {
+		b.unheld[externalID{column, id}] = true
+	}
 	for _, row := range rows {
+		delete(b.unheld, externalID{column, externalIDValue(row, column)})
 		for _, u := range wanted[externalIDValue(row, column)] {
 			if !ExternalIDsConflict(b.people[u], *b.candidate(row)) {
 				b.resolve(u, row, b.people[u])
@@ -166,6 +176,58 @@ func (r *PersonRepository) matchBatchByID(ctx context.Context, b *personBatch, c
 		}
 	}
 	return nil
+}
+
+// dropContestedIDs forgets each free TMDB or IMDb id that credits of different
+// people name. Nobody gets such an id, so no other credit may be matched on it.
+// It runs once the stored holders of the named ids are known.
+func (b *personBatch) dropContestedIDs() {
+	type claimant struct {
+		rowID  int64 // 0 for a credit that matched no stored person
+		person models.Person
+	}
+	for _, column := range []string{tmdbIDColumn, imdbIDColumn} {
+		held := map[string]bool{}
+		for _, row := range b.stored {
+			held[externalIDValue(row, column)] = true
+		}
+		claimants := map[string][]claimant{}
+		contested := map[string]bool{}
+		for u, p := range b.people {
+			c := claimant{b.ids[u], p}
+			if c.rowID != 0 {
+				c.person = *b.known[c.rowID]
+			}
+			id := externalIDValue(p, column)
+			if id == "" || held[id] || externalIDValue(c.person, column) != id {
+				continue
+			}
+			if slices.ContainsFunc(claimants[id], func(other claimant) bool {
+				return c.rowID != 0 && other.rowID != 0 && c.rowID != other.rowID ||
+					ExternalIDsConflict(c.person, other.person)
+			}) {
+				contested[id] = true
+			}
+			claimants[id] = append(claimants[id], c)
+		}
+		if len(contested) == 0 {
+			continue
+		}
+		forget := func(p *models.Person) {
+			if contested[externalIDValue(*p, column)] {
+				setExternalIDField(p, column, "")
+			}
+		}
+		for u := range b.people {
+			forget(&b.people[u])
+		}
+		for _, known := range b.known {
+			forget(known)
+		}
+		for i := range b.fills {
+			forget(&b.fills[i].incoming)
+		}
+	}
 }
 
 // matchBatchByName resolves the remaining credits onto the oldest namesake
@@ -345,9 +407,22 @@ func insertPeople(ctx context.Context, q rowQuerier, pending []*pendingPersonIns
 	return inserted, nil
 }
 
+// checkTakenIDs reports errPersonChanged when a fill lost an id to a person who
+// did not hold it at the lookup. Credits may have joined the filled person on
+// that id alone, so they have to be resolved again. An id already held at the
+// lookup matched its holder there.
+func (b *personBatch) checkTakenIDs() error {
+	for _, f := range b.fills {
+		if slices.ContainsFunc(f.taken, func(id externalID) bool { return b.unheld[id] }) {
+			return errPersonChanged
+		}
+	}
+	return nil
+}
+
 // insertIdentifiedPeople creates the people a unique index guards. Where
-// another writer holds one of a person's ids, that person resolves through
-// FindOrCreate instead.
+// another writer holds one of a person's ids, each of their credits resolves
+// through FindOrCreate instead: the id they shared may name the other person.
 func (r *PersonRepository) insertIdentifiedPeople(ctx context.Context, b *personBatch, pending []*pendingPersonInsert) error {
 	if len(pending) == 0 {
 		return nil
@@ -357,14 +432,22 @@ func (r *PersonRepository) insertIdentifiedPeople(ctx context.Context, b *person
 		return err
 	}
 	for _, n := range pending {
-		id := n.person.ID
-		if !inserted[id] {
-			if id, err = r.FindOrCreate(ctx, n.person); err != nil {
+		for _, u := range n.credits {
+			if inserted[n.person.ID] {
+				b.ids[u] = n.person.ID
+				continue
+			}
+			credit := b.people[u]
+			// An id dropped from the person is nobody's.
+			if n.person.TmdbID == "" {
+				credit.TmdbID = ""
+			}
+			if n.person.ImdbID == "" {
+				credit.ImdbID = ""
+			}
+			if b.ids[u], err = r.FindOrCreate(ctx, credit); err != nil {
 				return fmt.Errorf("batch insert people: %w", err)
 			}
-		}
-		for _, u := range n.credits {
-			b.ids[u] = id
 		}
 	}
 	return nil

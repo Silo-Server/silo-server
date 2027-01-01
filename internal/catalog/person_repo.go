@@ -247,6 +247,8 @@ type personEnrichment struct {
 	// id they may not take is dropped. writePersonEnrichment sets it; a row that
 	// now conflicts with it is someone else and gets nothing.
 	resolved models.Person
+	// taken lists the incoming ids dropped because another person holds them.
+	taken []externalID
 }
 
 // writePersonEnrichment runs write after dropping the provider ids it may not
@@ -353,9 +355,11 @@ func (r *PersonRepository) dropClaimedExternalIDs(ctx context.Context, fills []p
 		return fmt.Errorf("lookup external id holders: %w", err)
 	}
 	defer rows.Close()
-	held := func(takers map[string]int64, externalID string, holderID int64) {
-		if taker, ok := takers[externalID]; ok && taker != holderID {
-			takers[externalID] = 0
+	holders := map[externalID]int64{}
+	held := func(takers map[string]int64, column, id string, holderID int64) {
+		if taker, ok := takers[id]; ok && taker != holderID {
+			takers[id] = 0
+			holders[externalID{column, id}] = holderID
 		}
 	}
 	for rows.Next() {
@@ -363,14 +367,19 @@ func (r *PersonRepository) dropClaimedExternalIDs(ctx context.Context, fills []p
 		if err := rows.Scan(&holder.ID, &holder.TmdbID, &holder.ImdbID); err != nil {
 			return fmt.Errorf("scan external id holder: %w", err)
 		}
-		held(tmdb, holder.TmdbID, holder.ID)
-		held(imdb, holder.ImdbID, holder.ID)
+		held(tmdb, tmdbIDColumn, holder.TmdbID, holder.ID)
+		held(imdb, imdbIDColumn, holder.ImdbID, holder.ID)
 	}
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("lookup external id holders: %w", err)
 	}
 
 	for i := range fills {
+		for _, id := range []externalID{{tmdbIDColumn, fills[i].incoming.TmdbID}, {imdbIDColumn, fills[i].incoming.ImdbID}} {
+			if holder, ok := holders[id]; ok && holder != fills[i].stored.ID && externalIDValue(fills[i].stored, id.column) == "" {
+				fills[i].taken = append(fills[i].taken, id)
+			}
+		}
 		drop(tmdb, &fills[i].incoming.TmdbID, fills[i].stored.ID)
 		drop(imdb, &fills[i].incoming.ImdbID, fills[i].stored.ID)
 	}
@@ -486,6 +495,7 @@ func (r *PersonRepository) batchFindOrCreate(ctx context.Context, people []model
 			return nil, err
 		}
 	}
+	b.dropContestedIDs()
 	if err := r.matchBatchByName(ctx, b); err != nil {
 		return nil, err
 	}
@@ -498,6 +508,9 @@ func (r *PersonRepository) batchFindOrCreate(ctx context.Context, people []model
 	// Item-credit data fills gaps and may replace a photo that was never cached;
 	// a cached artwork key is immutable here. See personPhotoReplacePredicate.
 	err = r.writePersonEnrichment(ctx, b.fills, identified, func() error {
+		if err := b.checkTakenIDs(); err != nil {
+			return err
+		}
 		return r.execBatchPersonEnrichment(ctx, b.fills)
 	})
 	if err != nil {

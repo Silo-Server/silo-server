@@ -51,6 +51,12 @@ func TestMergePeopleByDistinctPerson(t *testing.T) {
 			want:   []models.ItemPerson{actorCredit("Chris Evans", "16828", "99", "Role 1", "photo"), actorCredit("Chris Evans", "16828", "99", "Role 2", "photo")},
 		},
 		{
+			name:   "an actor's second character fills the credit that names none",
+			target: []models.ItemPerson{actorCredit("Jane Doe", "55", "", "Role 1", ""), actorCredit("Jane Doe", "55", "", "", "")},
+			source: []models.ItemPerson{actorCredit("Jane Doe", "55", "", "Role 1", ""), actorCredit("Jane Doe", "55", "", "Role 2", "")},
+			want:   []models.ItemPerson{actorCredit("Jane Doe", "55", "", "Role 1", ""), actorCredit("Jane Doe", "55", "", "Role 2", "")},
+		},
+		{
 			name:   "two TVDB namesakes stay apart from a TMDB actor",
 			target: []models.ItemPerson{actorCredit("Chris Evans", "16828", "", "", "")},
 			source: []models.ItemPerson{actorCredit("Chris Evans", "", "1", "", ""), actorCredit("Chris Evans", "", "2", "", "")},

@@ -163,6 +163,7 @@ func TestPersonSaveKeepsConflictingPeopleApartPostgres(t *testing.T) {
 
 	checkCreditOrder(t, repo, suffix)
 	checkLostIDRaces(t, repo, suffix)
+	checkLostSharedIDs(t, repo, suffix)
 }
 
 // TestPersonBatchConcurrentNameLockedPostgres covers parallel batches creating
@@ -492,6 +493,63 @@ func checkCreditOrder(t *testing.T, repo *PersonRepository, suffix string) {
 				person.TvdbID != both.TvdbID || person.PlexGUID != both.PlexGUID {
 				t.Errorf("credit order %v = people %v, the first %+v; want one person with both IDs", order, got, person)
 			}
+		}
+	}
+}
+
+// checkLostSharedIDs covers a credit that matches a person only on an IMDb ID
+// another credit would give them, when they do not get that ID: two people
+// claim it, or another writer takes it first. The credit, bio included, must
+// not stay with the person who lost the ID.
+func checkLostSharedIDs(t *testing.T, repo *PersonRepository, suffix string) {
+	t.Helper()
+	ctx := t.Context()
+	id := func(value string) string { return value + " shared " + suffix }
+	create := func(p models.Person) int64 {
+		t.Helper()
+		got, err := repo.FindOrCreate(ctx, p)
+		if err != nil {
+			t.Fatalf("seed %s: %v", p.Name, err)
+		}
+		return got
+	}
+
+	older := create(models.Person{Name: id("Kim"), TmdbID: id("tmdb-1"), TvdbID: id("tvdb-1")})
+	newer := create(models.Person{Name: id("Kim"), TmdbID: id("tmdb-2"), TvdbID: id("tvdb-2")})
+	got, err := repo.BatchFindOrCreate(ctx, []models.Person{
+		{Name: id("Kim"), TmdbID: id("tmdb-1"), ImdbID: id("nm-both")},
+		{Name: id("Kim"), TmdbID: id("tmdb-2"), ImdbID: id("nm-both")},
+		{Name: id("Kim"), TvdbID: id("tvdb-2"), ImdbID: id("nm-both")},
+	})
+	if err != nil || !slices.Equal(got, []int64{older, newer, newer}) {
+		t.Errorf("credits of two stored people naming one IMDb ID = %v, %v; want %v", got, err, []int64{older, newer, newer})
+	}
+
+	for _, isStored := range []bool{true, false} {
+		name := func(value string) string { return fmt.Sprintf("%s %t", id(value), isStored) }
+		if isStored {
+			create(models.Person{Name: name("Lee"), TmdbID: name("tmdb-lee")})
+		}
+		var rival int64
+		got, err := behindUncommittedWriter(t, repo.pool, func(tx pgx.Tx) (err error) {
+			rival, err = insertPerson(ctx, tx, models.Person{Name: name("Max"), TmdbID: name("tmdb-max"), ImdbID: name("nm")})
+			return err
+		}, func() ([]int64, error) {
+			return repo.BatchFindOrCreate(ctx, []models.Person{
+				{Name: name("Lee"), TmdbID: name("tmdb-lee"), ImdbID: name("nm")},
+				{Name: name("Alias"), ImdbID: name("nm"), Bio: "alias bio"},
+			})
+		})
+		if err != nil || got[0] == rival || got[1] != rival {
+			t.Errorf("stored %t: credits = %v, %v; want the second on person %d, who took its IMDb ID", isStored, got, err, rival)
+			continue
+		}
+		person, err := repo.Get(ctx, got[0])
+		if err != nil {
+			t.Fatalf("Get: %v", err)
+		}
+		if person.Bio != "" || person.ImdbID != "" {
+			t.Errorf("stored %t: the person who lost the ID = imdb %q bio %q, want neither", isStored, person.ImdbID, person.Bio)
 		}
 	}
 }
