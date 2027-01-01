@@ -597,6 +597,8 @@ func scheduleResolvedListRefresh(key string, builtAt, now time.Time, emptyTTL, m
 		// rebuild would cache it. Expiry is checked at completion too: a
 		// refresh that started just before it may finish after it.
 		if len(items) == 0 {
+			// Read first, so an eviction after the lookup voids the write.
+			lookupEpoch := resolvedListEvictionEpoch.Load()
 			entry, ok := resolvedListGet(key)
 			// A missing entry was evicted during the load. What evicted it, such
 			// as a library refresh, can also have given the row titles, so the
@@ -607,7 +609,7 @@ func scheduleResolvedListRefresh(key string, builtAt, now time.Time, emptyTTL, m
 			// An empty list holds no item an eviction could have changed, so
 			// one that left this entry alone doesn't void it; the build-order
 			// check still applies.
-			resolvedListSet(key, items, total, now, emptyTTL, maxStale, resolvedListEvictionEpoch.Load(), revision)
+			resolvedListSet(key, items, total, now, emptyTTL, maxStale, lookupEpoch, revision)
 			return
 		}
 		resolvedListSet(key, items, total, now, resolvedListTTL, maxStale, epoch, revision)
