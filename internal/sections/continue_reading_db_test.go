@@ -107,6 +107,16 @@ func TestContinueWatchingSkipsEpisodesWithNoPresentFilePostgres(t *testing.T) {
 		exec(`WITH f AS (INSERT INTO media_files (content_id, episode_id, media_folder_id, file_path) VALUES ($1, $2, $3, $4) RETURNING episode_id, media_folder_id) INSERT INTO episode_libraries (episode_id, media_folder_id) SELECT episode_id, media_folder_id FROM f`, deleted+"-series", deleted, other, "/other/"+deleted+".mkv")
 	}
 
+	// Two started movies, one of them only in the second library.
+	shared, closed := prefix+"movie-shared", prefix+"movie-closed"
+	startMovies := func() {
+		for id, libraries := range map[string][]int{shared: {library, other}, closed: {other}} {
+			exec(`INSERT INTO media_items (content_id, type, title, status) VALUES ($1, 'movie', $1, 'matched')`, id)
+			exec(`INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at) SELECT $1, unnest($2::int[]), now()`, id, libraries)
+			exec(`INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds) VALUES ($1, 'p1', $2, 50, 120)`, userID, id)
+		}
+	}
+
 	fetcher.StoreProvider = pgstore.NewPostgresProvider(pool)
 	for _, tc := range []struct {
 		name         string
@@ -125,6 +135,9 @@ func TestContinueWatchingSkipsEpisodesWithNoPresentFilePostgres(t *testing.T) {
 		// Playback marks a file missing without a scan, so the membership stays
 		// until the next scan; the card still goes at once.
 		{"last file marked missing by playback", func() { exec(`UPDATE media_files SET missing_since = now() WHERE episode_id = $1`, present) }, nil, nil, catalog.AccessFilter{}, []string{deleted}},
+		// The row's own filter never brings back a title from a library the
+		// viewer can no longer open.
+		{"both libraries, a movie only in the one the viewer lost", startMovies, nil, []int{library, other}, catalog.AccessFilter{AllowedLibraryIDs: []int{library}}, []string{shared}},
 	} {
 		if tc.setup != nil {
 			tc.setup()
@@ -145,8 +158,7 @@ func TestContinueWatchingSkipsEpisodesWithNoPresentFilePostgres(t *testing.T) {
 }
 
 // continueWatchingRowConfig is a Continue Watching row's saved config, with a
-// library filter when libraryIDs is set. As on Home, the filter replaces the
-// viewer's library scope that the fetch is given.
+// library filter when libraryIDs is set.
 func continueWatchingRowConfig(t *testing.T, libraryIDs []int) json.RawMessage {
 	t.Helper()
 	if libraryIDs == nil {
