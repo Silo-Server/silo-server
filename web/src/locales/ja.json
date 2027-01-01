@@ -94483,6 +94483,48 @@
       "value": "チャンネルの順序"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "直接許可されたプロフィールにのみフィルターが表示されます。その他のプロフィールも、アクセスできるチャンネルは引き続き視聴できます。"
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "この設定は、ホームにあるこのコレクションの「放送中」行にも適用されます。チャンネルへのアクセスは変更されません。アクセスはユーザーとアクセスグループで管理します。"
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "直接許可されたプロフィールのみに番組表フィルターを表示"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "デフォルトで表示"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "コレクション内のチャンネルを視聴できるプロフィールにフィルターが表示されます。子ども用プロフィールには常に直接の許可が必要です。"
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "番組表フィルターをデフォルトで表示"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "番組表フィルター"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -94743,6 +94785,12 @@
       "value": "プレビュー"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "これらの許可は、ユーザーの各プロフィールのライブの権限にも表示されます。子ども用プロフィールには直接の許可が必要です。年齢制限とライブラリの制限は引き続き適用されます。"
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -94755,6 +94803,34 @@
     {
       "type": 0,
       "value": "件です。保存する前に、いくつかのプロフィールを外してください。"
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "プロフィールの権限"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を並べ替え"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "コレクションのリストが変更されました。最新の順序を確認して、もう一度お試しください。"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "コレクションの順序を保存できませんでした。"
     }
   ],
   "web.admin.tv.collections.saveDetails": [

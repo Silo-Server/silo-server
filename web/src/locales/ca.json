@@ -112584,6 +112584,48 @@
       "value": "Ordre dels canals"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Només els perfils amb un permís directe veuen el filtre. Els altres perfils poden continuar veient els canals als quals tenen accés."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Aquesta opció també controla la fila Ara en emissió de la col·lecció a Inici. No canvia l’accés als canals, que gestiones a Usuaris i a Grups d’accés."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Filtre de la guia només per als perfils amb permís"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Mostra per defecte"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Els perfils veuen el filtre si poden veure algun canal de la col·lecció. Els perfils infantils sempre necessiten un permís directe."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Filtre de la guia mostrat per defecte"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Filtre de la guia"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -112900,6 +112942,12 @@
       "value": "Previsualització"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Aquests permisos també apareixen a Usuaris, als permisos en directe de cada perfil. Els perfils infantils necessiten un permís directe. Els límits de qualificació per edats i de biblioteca continuen aplicant-se."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -112912,6 +112960,34 @@
     {
       "type": 0,
       "value": " perfils com a màxim. Treu alguns perfils abans de desar."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Permisos dels perfils"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Reordena la col·lecció "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "La llista de col·leccions ha canviat. Revisa l’ordre més recent i torna-ho a provar."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut desar l’ordre de les col·leccions."
     }
   ],
   "web.admin.tv.collections.saveDetails": [

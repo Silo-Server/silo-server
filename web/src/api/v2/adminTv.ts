@@ -663,6 +663,31 @@ export function listAdminTvCollections(profileContext = captureAdminTvAuthority(
   );
 }
 
+/** A drop is relative to the list the admin saw, even if the server has changed since. */
+export async function reorderAdminTvCollections(
+  before: string[],
+  after: string[],
+  profileContext = captureAdminTvAuthority(),
+) {
+  const { body, etag } = await withETag("GET /api/v2/admin/tv/collection-order", {
+    profileContext,
+  });
+  requireAdminAuthority(profileContext);
+  const matches = (ids: string[]) =>
+    ids.length === body.collection_ids.length &&
+    ids.every((id, i) => id === body.collection_ids[i]);
+  if (matches(after)) return true;
+  if (!matches(before)) return false;
+  await v2("PUT /api/v2/admin/tv/collection-order", {
+    body: { collection_ids: after },
+    headers: { "If-Match": etag },
+    profileContext,
+    retryAuthentication: false,
+  });
+  requireAdminAuthority(profileContext);
+  return true;
+}
+
 export async function getAdminTvCollection(
   id: string,
   profileContext = captureAdminTvAuthority(),

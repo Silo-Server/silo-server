@@ -102885,6 +102885,48 @@
       "value": "Kanaalvolgorde"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Alleen profielen met een directe toekenning zien het filter. Andere profielen kunnen nog steeds kanalen bekijken waartoe ze toegang hebben."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Deze instelling bepaalt ook de rij Nu op tv van de collectie op Home. De kanaaltoegang verandert niet; die beheer je in Gebruikers en Toegangsgroepen."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Gidsfilter alleen voor profielen met een toekenning"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Standaard tonen"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Profielen zien het filter als ze een kanaal in de collectie kunnen bekijken. Kinderprofielen hebben altijd een directe toekenning nodig."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Gidsfilter standaard getoond"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Gidsfilter"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -103169,6 +103211,12 @@
       "value": "Voorbeeld"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Deze toekenningen staan ook in Gebruikers onder Liverechten van elk profiel. Kinderprofielen hebben een directe toekenning nodig. Limieten voor leeftijdsclassificatie en bibliotheek blijven gelden."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -103181,6 +103229,34 @@
     {
       "type": 0,
       "value": " profielen toegang geven. Verwijder enkele profielen voordat je opslaat."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Profielrechten"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " herschikken"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "De collectielijst is gewijzigd. Bekijk de nieuwste volgorde en probeer het opnieuw."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Kan de volgorde van de collecties niet opslaan."
     }
   ],
   "web.admin.tv.collections.saveDetails": [

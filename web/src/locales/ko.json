@@ -95103,6 +95103,48 @@
       "value": "채널 순서"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "직접 허용받은 프로필만 필터를 볼 수 있어요. 다른 프로필도 접근 권한이 있는 채널은 계속 시청할 수 있어요."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "이 설정은 홈에 있는 이 컬렉션의 “지금 방송 중” 행에도 적용돼요. 채널 접근 권한은 바뀌지 않아요. 채널 접근 권한은 사용자 및 접근 그룹에서 관리하세요."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "직접 허용된 프로필에만 편성표 필터 표시"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "기본으로 표시"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "컬렉션의 채널을 시청할 수 있는 프로필에는 필터가 표시돼요. 어린이 프로필은 항상 직접 허용이 필요해요."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "편성표 필터 기본 표시"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "편성표 필터"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -95355,6 +95397,12 @@
       "value": "미리보기"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "이 허용 항목은 사용자에서 각 프로필의 라이브 권한에도 표시돼요. 어린이 프로필은 직접 허용이 필요해요. 관람 등급 및 라이브러리 제한은 계속 적용돼요."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -95367,6 +95415,34 @@
     {
       "type": 0,
       "value": "개까지 부여할 수 있어요. 저장하기 전에 일부 프로필을 제거하세요."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "프로필 권한"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 순서 변경"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "컬렉션 목록이 변경됐어요. 최신 순서를 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "컬렉션 순서를 저장할 수 없어요."
     }
   ],
   "web.admin.tv.collections.saveDetails": [

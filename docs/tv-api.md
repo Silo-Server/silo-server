@@ -2014,6 +2014,7 @@ server, except the preview.
 | `getAdminTVChannelOnAir` | GET `/api/v2/admin/tv/channels/{channel_id}/on-air` |
 | `putAdminTVScheduleRule` | PUT `/api/v2/admin/tv/channels/{channel_id}/schedule-rule` |
 | `previewAdminTVScheduleRule` | POST `/api/v2/admin/tv/schedule-rule-preview` |
+| `getAdminTVCollectionOrder`, `replaceAdminTVCollectionOrder` | GET, PUT `/api/v2/admin/tv/collection-order` |
 | `listAdminTVCollections`, `createAdminTVCollection` | GET, POST `/api/v2/admin/tv/collections` |
 | `getAdminTVCollection`, `updateAdminTVCollection`, `deleteAdminTVCollection` | GET, PATCH, DELETE `/api/v2/admin/tv/collections/{collection_id}` |
 | `replaceAdminTVCollectionChannels` | PUT `/api/v2/admin/tv/collections/{collection_id}/channels` |

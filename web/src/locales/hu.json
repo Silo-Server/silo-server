@@ -103073,6 +103073,48 @@
       "value": "Csatornasorrend"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Csak a közvetlen engedéllyel rendelkező profilok látják a szűrőt. A többi profil továbbra is nézheti azokat a csatornákat, amelyekhez hozzáfér."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Ez a beállítás a gyűjtemény „Most műsoron” sorát is szabályozza a Kezdőlapon. A csatornákhoz való hozzáférést nem módosítja; azt a Felhasználók és a Hozzáférési csoportok oldalon kezelheti."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Műsorújság-szűrő csak az engedéllyel rendelkező profiloknak"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Megjelenítés alapértelmezés szerint"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "A profilok akkor látják a szűrőt, ha nézhetnek egy csatornát a gyűjteményben. A gyermekprofiloknak mindig közvetlen engedély kell."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Műsorújság-szűrő alapértelmezés szerint megjelenítve"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Műsorújság-szűrő"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -103349,6 +103391,12 @@
       "value": "Előnézet"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Ezek az engedélyek a Felhasználók oldalon is megjelennek, az egyes profilok élő engedélyeinél. A gyermekprofiloknak közvetlen engedély kell. A korhatár-besorolási és a könyvtári korlátok továbbra is érvényesek."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -103361,6 +103409,34 @@
     {
       "type": 0,
       "value": " profil kaphat hozzáférést. Mentés előtt távolítson el néhány profilt."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Profilengedélyek"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Átrendezés: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "A gyűjtemények listája megváltozott. Tekintse át a legfrissebb sorrendet, és próbálja újra."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Nem sikerült menteni a gyűjtemények sorrendjét."
     }
   ],
   "web.admin.tv.collections.saveDetails": [

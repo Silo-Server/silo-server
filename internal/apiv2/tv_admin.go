@@ -70,6 +70,8 @@ type AdminTVService interface {
 	PreviewAdminTVScheduleRule(ctx context.Context, edit tv.RuleEdit, opts tv.PreviewOptions) (tv.RulePreview, error)
 
 	ListAdminTVCollections(ctx context.Context, after *tv.CollectionPageKey, limit int, summary bool) (collections []tv.AdminCollection, more bool, err error)
+	AdminTVCollectionOrder(ctx context.Context) ([]string, error)
+	ReplaceAdminTVCollectionOrder(ctx context.Context, expected, ids []string) error
 	GetAdminTVCollection(ctx context.Context, id string) (tv.AdminCollection, error)
 	CreateAdminTVCollection(ctx context.Context, in tv.Collection) (tv.AdminCollection, error)
 	UpdateAdminTVCollection(ctx context.Context, in tv.Collection) (tv.AdminCollection, error)

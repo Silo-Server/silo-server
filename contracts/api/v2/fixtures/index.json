@@ -5140,6 +5140,48 @@
       "body_file": "admin_tv_collection_following_created.json"
     },
     {
+      "name": "admin_tv_collection_order",
+      "operation_id": "getAdminTVCollectionOrder",
+      "scenario": "The whole collection order and its validator.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/collection-order",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVCollectionOrder",
+      "body_file": "admin_tv_collection_order.json"
+    },
+    {
+      "name": "admin_tv_collection_order_replaced",
+      "operation_id": "replaceAdminTVCollectionOrder",
+      "scenario": "Saving the full order keeps the channels of each collection in place.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/tv/collection-order",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"collection_ids\":[\"col-1\"]}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVCollectionOrder",
+      "body_file": "admin_tv_collection_order_replaced.json"
+    },
+    {
       "name": "admin_tv_collection_profiles_read",
       "operation_id": "listAdminTVCollectionProfiles",
       "scenario": "Every profile a collection is granted to.",

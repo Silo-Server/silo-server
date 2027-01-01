@@ -253,6 +253,7 @@ func registerAdminTVCollections(reg *Registry) {
 		return &AdminTVCollectionOutput{ETag: tag.String(), Body: adminTVCollectionOf(ctx, collection)}, nil
 	})
 
+	registerAdminTVCollectionOrder(reg)
 	registerAdminTVCollectionWrites(reg)
 }
 
