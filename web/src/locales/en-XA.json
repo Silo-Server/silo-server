@@ -118613,6 +118613,1550 @@
       "value": "⟦Ţéšţîñĝ~~~⟧"
     }
   ],
+  "web.admin.tv.liveAccess.badge.all": [
+    {
+      "type": 0,
+      "value": "⟦Ļîṽé: åļļ çĥåññéļš~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.badge.channels": [
+    {
+      "type": 0,
+      "value": "⟦Ļîṽé: "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " çĥåññéļ"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " çĥåññéļš"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.badge.none": [
+    {
+      "type": 0,
+      "value": "⟦Ñö Ļîṽé~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.card.accessFor": [
+    {
+      "type": 0,
+      "value": "⟦Åççéšš ƒöŕ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.card.administrator": [
+    {
+      "type": 0,
+      "value": "⟦Åđɱîñîšţŕåţöŕš ĥåṽé åççéšš ţö åļļ çĥåññéļš. Å ķîđš þŕöƒîļé, öŕ öñé ŵîţĥ å ļîɱîţ, ĥåš îţš öŵñ öñ ţĥé Þŕöƒîļéš ţåƀ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.card.edit": [
+    {
+      "type": 0,
+      "value": "⟦Éđîţ~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.card.editChannels": [
+    {
+      "type": 0,
+      "value": "⟦Éđîţ çĥåññéļš~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.card.editFor": [
+    {
+      "type": 0,
+      "value": "⟦Éđîţ çĥåññéļš ƒöŕ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.card.group": [
+    {
+      "type": 0,
+      "value": "⟦Ṁéɱƀéŕš ûšé ţĥéšé çĥåññéļš ûñļéšš ţĥéý ĥåṽé ţĥéîŕ öŵñ šéţţîñĝ.~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.card.loadFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđ ñöţ ļöåđ ţĥé çĥåññéļš.~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.card.noGroup": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ĥåš ñö åççéšš ĝŕöûþ åñđ ñö šéţţîñĝ ĥéŕé, šö ñö çĥåññéļš.~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.card.noStreamsGroup": [
+    {
+      "type": 0,
+      "value": "⟦Ṁéɱƀéŕš çåñ šéé ţûñéŕ åñđ þļåýļîšţ çĥåññéļš ƀûţ çåñ’ţ þļåý ţĥéɱ ŵîţĥöûţ å ŕéšéŕṽéđ ļîṽé šţŕéåɱ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.card.noStreamsUser": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " çåñ šéé ţûñéŕ åñđ þļåýļîšţ çĥåññéļš ƀûţ çåñ’ţ þļåý ţĥéɱ.~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.card.own": [
+    {
+      "type": 0,
+      "value": "⟦Öŵñ šéţţîñĝ · "
+    },
+    {
+      "type": 1,
+      "value": "channels"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.card.replaces": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš šéţţîñĝ ŕéþļåçéš ţĥé öñé ƒŕöɱ "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.card.sameAs": [
+    {
+      "type": 0,
+      "value": "⟦Šåɱé åš "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.count.channels": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " çĥåññéļ~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " çĥåññéļš~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.above": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "count_text"
+    },
+    {
+      "type": 0,
+      "value": " åƀöṽé "
+    },
+    {
+      "type": 1,
+      "value": "rating"
+    },
+    {
+      "type": 0,
+      "value": "~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.accessTo": [
+    {
+      "type": 0,
+      "value": "⟦Åççéšš ţö "
+    },
+    {
+      "type": 1,
+      "value": "ready_text"
+    },
+    {
+      "type": 0,
+      "value": " öƒ "
+    },
+    {
+      "type": 1,
+      "value": "total_text"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.adds": [
+    {
+      "type": 0,
+      "value": "⟦Åđđš "
+    },
+    {
+      "type": 1,
+      "value": "ready_text"
+    },
+    {
+      "type": 0,
+      "value": " öƒ "
+    },
+    {
+      "type": 1,
+      "value": "total_text"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.alreadyIncluded": [
+    {
+      "type": 0,
+      "value": "⟦Åļŕéåđý îñçļûđéđ îñ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.automaticHint": [
+    {
+      "type": 0,
+      "value": "⟦Åđđ öţĥéŕ çĥåññéļš "
+    },
+    {
+      "type": 1,
+      "value": "user"
+    },
+    {
+      "type": 0,
+      "value": " ĥåš åççéšš ţö. Þŕöĝŕåɱš ŕåţéđ åƀöṽé "
+    },
+    {
+      "type": 1,
+      "value": "rating"
+    },
+    {
+      "type": 0,
+      "value": " šţåý ƀļöçķéđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.automaticHintAny": [
+    {
+      "type": 0,
+      "value": "⟦Åđđ öţĥéŕ çĥåññéļš "
+    },
+    {
+      "type": 1,
+      "value": "user"
+    },
+    {
+      "type": 0,
+      "value": " ĥåš åççéšš ţö.~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.automaticNew": [
+    {
+      "type": 0,
+      "value": "⟦Ñéŵ öñéš åŕé åđđéđ ƀý ţĥéɱšéļṽéš~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.automaticNone": [
+    {
+      "type": 0,
+      "value": "⟦Ñö ɱåţçĥîñĝ çĥåññéļš ýéţ.~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.automaticTitle": [
+    {
+      "type": 0,
+      "value": "⟦Åûţöɱåţîç: ṽîŕţûåļ çĥåññéļš ûþ ţö "
+    },
+    {
+      "type": 1,
+      "value": "rating"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.automaticTitleAny": [
+    {
+      "type": 0,
+      "value": "⟦Åûţöɱåţîç: ṽîŕţûåļ çĥåññéļš ŵîţĥ å ŕåţîñĝ~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.automaticWithin": [
+    {
+      "type": 0,
+      "value": "⟦Åûţöɱåţîç, ŵîţĥîñ "
+    },
+    {
+      "type": 1,
+      "value": "rating"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.changedElsewhere": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš šéţţîñĝ ŵåš çĥåñĝéđ šöɱéŵĥéŕé éļšé. Çļöšé åñđ öþéñ îţ åĝåîñ.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.channelOff": [
+    {
+      "type": 0,
+      "value": "⟦Öƒƒ~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.channelsIn": [
+    {
+      "type": 0,
+      "value": "⟦Çĥåññéļš îñ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.choices": [
+    {
+      "type": 0,
+      "value": "⟦Çĥåññéļš~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.chooseGroup": [
+    {
+      "type": 0,
+      "value": "⟦Çĥööšé å þļåýļîšţ ĝŕöûþ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.collections": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ çöļļéçţîöñš~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.discard": [
+    {
+      "type": 0,
+      "value": "⟦Đîšçåŕđ~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.discardText": [
+    {
+      "type": 0,
+      "value": "⟦Ýöûŕ çĥåññéļ çĥöîçéš ĥåṽé ñöţ ƀééñ šåṽéđ.~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.discardTitle": [
+    {
+      "type": 0,
+      "value": "⟦Đîšçåŕđ çĥåñĝéš?~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.findChannel": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîñđ å çĥåññéļ~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.findGroup": [
+    {
+      "type": 0,
+      "value": "⟦Ƒîñđ å þļåýļîšţ ĝŕöûþ~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.groupGone": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": " îš ñö ļöñĝéŕ îñ "
+    },
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.groupsHint": [
+    {
+      "type": 0,
+      "value": "⟦Ñéŵ çĥåññéļš åŕé åûţöɱåţîçåļļý îñçļûđéđ. Ţö ļéåṽé šöɱé öûţ, ûšé å çöļļéçţîöñ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.included": [
+    {
+      "type": 0,
+      "value": "⟦Îñçļûđéđ îñ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.includedThrough": [
+    {
+      "type": 0,
+      "value": "⟦Îñçļûđéđ ţĥŕöûĝĥ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.keep": [
+    {
+      "type": 0,
+      "value": "⟦Ķééþ éđîţîñĝ~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.noChannelsIn": [
+    {
+      "type": 0,
+      "value": "⟦Ñö çĥåññéļš~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.nothingChosen": [
+    {
+      "type": 0,
+      "value": "⟦Çĥööšé åţ ļéåšţ öñé çĥåññéļ, öŕ šéļéçţ Ñö çĥåññéļš.~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.nothingFound": [
+    {
+      "type": 0,
+      "value": "⟦Ñö çĥåññéļš ƒöûñđ.~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.off": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "count_text"
+    },
+    {
+      "type": 0,
+      "value": " öƒƒ~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.playlistGroups": [
+    {
+      "type": 0,
+      "value": "⟦Þļåýļîšţ ĝŕöûþš~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.ratingAbove": [
+    {
+      "type": 0,
+      "value": "⟦Åƀöṽé "
+    },
+    {
+      "type": 1,
+      "value": "rating"
+    },
+    {
+      "type": 0,
+      "value": "~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.removeGroup": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéɱöṽé îţ~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.replaceGroup": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéþļåçé "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.replacesGroup": [
+    {
+      "type": 0,
+      "value": "⟦Å šéţţîñĝ ĥéŕé ŕéþļåçéš ţĥé åççéšš ĝŕöûþ’š.~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.results": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ŕéšûļţ~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ŕéšûļţš~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.reviewButton": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéṽîéŵ çĥåñĝéš~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.save": [
+    {
+      "type": 0,
+      "value": "⟦Šåṽé çĥåñĝéš~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.saveFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđ ñöţ šåṽé ţĥé çĥåññéļš.~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.saved": [
+    {
+      "type": 0,
+      "value": "⟦Çĥåññéļš šåṽéđ~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.singles": [
+    {
+      "type": 0,
+      "value": "⟦Šîñĝļé çĥåññéļš~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.sources": [
+    {
+      "type": 0,
+      "value": "⟦Šöûŕçéš~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.split": [
+    {
+      "type": 0,
+      "value": "⟦Åđđ îţš çĥåññéļš öñé ƀý öñé~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.splitNamed": [
+    {
+      "type": 0,
+      "value": "⟦Åđđ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " çĥåññéļš öñé ƀý öñé~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.splitNote": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " šţöþš ƒöļļöŵîñĝ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". Ñéŵ çĥåññéļš îñ îţ ŵöñ’ţ ƀé åđđéđ ţĥŕöûĝĥ îţ.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.splitTooMany": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ĥåš ţöö ɱåñý çĥåññéļš ţö åđđ öñé ƀý öñé.~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.title": [
+    {
+      "type": 0,
+      "value": "⟦Çĥåññéļš ƒöŕ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.userMissing": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "user"
+    },
+    {
+      "type": 0,
+      "value": " ĥåš ñö åççéšš ţö "
+    },
+    {
+      "type": 1,
+      "value": "count_text"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.userMissingRest": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "user"
+    },
+    {
+      "type": 0,
+      "value": " ĥåš ñö åççéšš ţö ţĥé öţĥéŕ "
+    },
+    {
+      "type": 1,
+      "value": "count_text"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.userNoAccess": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "user"
+    },
+    {
+      "type": 0,
+      "value": " ĥåš ñö åççéšš~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.waiting": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "count_text"
+    },
+    {
+      "type": 0,
+      "value": " ŵåîţîñĝ~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.mode.all": [
+    {
+      "type": 0,
+      "value": "⟦Åļļ çĥåññéļš~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.mode.chosen": [
+    {
+      "type": 0,
+      "value": "⟦Öñļý çĥöšéñ çĥåññéļš~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.mode.none": [
+    {
+      "type": 0,
+      "value": "⟦Ñö çĥåññéļš~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.names.gone": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéɱöṽéđ~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.names.groupIn": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": " îñ "
+    },
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": "~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.names.more": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " åñđ "
+    },
+    {
+      "type": 1,
+      "value": "count_text"
+    },
+    {
+      "type": 0,
+      "value": " ɱöŕé~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.names.virtual": [
+    {
+      "type": 0,
+      "value": "⟦Ṽîŕţûåļ çĥåññéļš~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.profiles.added": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "count_text"
+    },
+    {
+      "type": 0,
+      "value": " åđđéđ~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.profiles.automatic": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "count_text"
+    },
+    {
+      "type": 0,
+      "value": " åûţöɱåţîç~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.profiles.editorAfterSave": [
+    {
+      "type": 0,
+      "value": "⟦Šåṽîñĝ šĥöŵš ŵĥîçĥ çĥåññéļš åŕé åđđéđ öŕ ŕéɱöṽéđ.~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.profiles.editorKidsDefault": [
+    {
+      "type": 0,
+      "value": "⟦Ṽîŕţûåļ çĥåññéļš ûþ ţö ÞĜ åŕé åûţöɱåţîç. Ţĥåţ îš ţĥé ļîɱîţ ƒöŕ ķîđš ŵĥéñ ñöñé îš šéţ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.profiles.editorRegular": [
+    {
+      "type": 0,
+      "value": "⟦Šåɱé çĥåññéļš åš "
+    },
+    {
+      "type": 1,
+      "value": "user"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.profiles.editorTitle": [
+    {
+      "type": 0,
+      "value": "⟦Ļîṽé çĥåññéļš~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.profiles.editorUpTo": [
+    {
+      "type": 0,
+      "value": "⟦Ṽîŕţûåļ çĥåññéļš ûþ ţö "
+    },
+    {
+      "type": 1,
+      "value": "rating"
+    },
+    {
+      "type": 0,
+      "value": " åŕé åûţöɱåţîç.~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.profiles.label": [
+    {
+      "type": 0,
+      "value": "⟦Ļîṽé:~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.added": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " çĥåññéļ åđđéđ~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " çĥåññéļš åđđéđ~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.allowIn": [
+    {
+      "type": 0,
+      "value": "⟦Åļļöŵ îñ "
+    },
+    {
+      "type": 1,
+      "value": "collection"
+    },
+    {
+      "type": 0,
+      "value": " ƒöŕ ķîđš åñđ þŕöƒîļéš ŵîţĥ å ļîɱîţ~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.allowLater": [
+    {
+      "type": 0,
+      "value": "⟦Ñéŵ þļåýļîšţ çĥåññéļš ŵîļļ ŵåîţ ƒöŕ ýöû.~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.changed": [
+    {
+      "type": 0,
+      "value": "⟦Šöɱéţĥîñĝ çĥåñĝéđ ŵĥîļé ýöû ŵéŕé ŕéåđîñĝ. Ţĥîš îš ţĥé ñéŵ ļîšţ.~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.declined": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš çĥåñĝé ŵåš ñöţ šåṽéđ.~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.detached": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "user"
+    },
+    {
+      "type": 0,
+      "value": " ŵîļļ ĝéţ ţĥéîŕ öŵñ šéţţîñĝ åñđ šţöþ ƒöļļöŵîñĝ "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.laterText": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥéšé çĥåñĝéš çöûñţ öñçé ţĥé çĥåññéļš åŕé ţûŕñéđ öñ.~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.laterTitle": [
+    {
+      "type": 0,
+      "value": "⟦Çĥåññéļš ţĥåţ åŕé öƒƒ ñöŵ~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.limits": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé ñéŵ ļîɱîţ çĥåñĝéš ŵĥîçĥ þŕöĝŕåɱš çåñ þļåý.~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.more": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " åñđ "
+    },
+    {
+      "type": 1,
+      "value": "count_text"
+    },
+    {
+      "type": 0,
+      "value": " ɱöŕé~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.morePeople": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Åñđ "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ɱöŕé þŕöƒîļé~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Åñđ "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ɱöŕé þŕöƒîļéš~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.nothing": [
+    {
+      "type": 0,
+      "value": "⟦Ñö çĥåññéļš çĥåñĝé ŕîĝĥţ ñöŵ.~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.openUnrated": [
+    {
+      "type": 0,
+      "value": "⟦Åļšö åļļöŵ þŕöĝŕåɱš ŵîţĥöûţ å ŕåţîñĝ~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.openUnratedHint": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥéý ŵéŕé ƀļöçķéđ öñ ţĥéšé çĥåññéļš ƀéƒöŕé ţĥé ûþđåţé, åñđ šţåý ƀļöçķéđ ûñļéšš ýöû åļļöŵ ţĥéɱ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.profileOf": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "user"
+    },
+    {
+      "type": 0,
+      "value": ")~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.removed": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " çĥåññéļ ŕéɱöṽéđ~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " çĥåññéļš ŕéɱöṽéđ~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.removedAll": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " çĥåññéļ ŕéɱöṽéđ~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Åļļ "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " çĥåññéļš ŕéɱöṽéđ~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.stillAdded": [
+    {
+      "type": 0,
+      "value": "⟦Šţîļļ åđđéđ šéþåŕåţéļý: "
+    },
+    {
+      "type": 1,
+      "value": "channels"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.stillAutomatic": [
+    {
+      "type": 0,
+      "value": "⟦Šţîļļ åûţöɱåţîç: "
+    },
+    {
+      "type": 1,
+      "value": "channels"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.stillThrough": [
+    {
+      "type": 0,
+      "value": "⟦Šţîļļ ţĥéŕé ţĥŕöûĝĥ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "channels"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.title": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéṽîéŵ çĥåññéļ çĥåñĝéš~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.unratedClosed": [
+    {
+      "type": 0,
+      "value": "⟦Þŕöĝŕåɱš ŵîţĥöûţ å ŕåţîñĝ çåñ ñö ļöñĝéŕ þļåý: "
+    },
+    {
+      "type": 1,
+      "value": "channels"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.unratedGranted": [
+    {
+      "type": 0,
+      "value": "⟦Þŕöĝŕåɱš ŵîţĥöûţ å ŕåţîñĝ çåñ ķééþ þļåýîñĝ, ŵĥåţéṽéŕ ŕåţîñĝ ţĥéšé çĥåññéļš ĝéţ: "
+    },
+    {
+      "type": 1,
+      "value": "channels"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.unratedOpened": [
+    {
+      "type": 0,
+      "value": "⟦Þŕöĝŕåɱš ŵîţĥöûţ å ŕåţîñĝ çåñ ñöŵ þļåý: "
+    },
+    {
+      "type": 1,
+      "value": "channels"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.unratedUngranted": [
+    {
+      "type": 0,
+      "value": "⟦Þŕöĝŕåɱš ŵîţĥöûţ å ŕåţîñĝ çåñ þļåý öñļý ŵĥîļé ţĥé çĥåññéļ’š öŵñ ŕåţîñĝ åļļöŵš ţĥéɱ: "
+    },
+    {
+      "type": 1,
+      "value": "channels"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.waits": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ŵåîţš ƒöŕ ýöûŕ åñšŵéŕ: "
+            },
+            {
+              "type": 1,
+              "value": "channels"
+            },
+            {
+              "type": 0,
+              "value": "~~~~~~~~~~⟧"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "⟦Ŵåîţ ƒöŕ ýöûŕ åñšŵéŕ: "
+            },
+            {
+              "type": 1,
+              "value": "channels"
+            },
+            {
+              "type": 0,
+              "value": "~~~~~~~~~⟧"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.liveAccess.sees.all": [
+    {
+      "type": 0,
+      "value": "⟦Åļļ çĥåññéļš~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.sees.failed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđ ñöţ ļöåđ ţĥé ļîšţ.~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.sees.groupNoAccess": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": " ĥåš ñö åççéšš~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.sees.has": [
+    {
+      "type": 0,
+      "value": "⟦Ĥåš åççéšš · "
+    },
+    {
+      "type": 1,
+      "value": "count_text"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.sees.hasNot": [
+    {
+      "type": 0,
+      "value": "⟦Ñö åççéšš · "
+    },
+    {
+      "type": 1,
+      "value": "count_text"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.sees.more": [
+    {
+      "type": 0,
+      "value": "⟦Šĥöŵ ɱöŕé~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.sees.off": [
+    {
+      "type": 0,
+      "value": "⟦Çĥåññéļ öƒƒ~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.sees.sameAs": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "user"
+    },
+    {
+      "type": 0,
+      "value": " ĥåš ţĥé šåɱé åççéšš åš "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": ".~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.sees.through": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥŕöûĝĥ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.sees.waiting": [
+    {
+      "type": 0,
+      "value": "⟦Ŵåîţîñĝ~~~⟧"
+    }
+  ],
   "web.admin.tv.liveBuffer.help": [
     {
       "type": 0,

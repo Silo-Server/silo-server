@@ -85,6 +85,7 @@ export function ProfileEditorDialog({
   excludedTagsSupported = false,
   profileContext,
   save,
+  liveChannels,
   onOpenChange,
   className,
   onSaveSuccess,
@@ -133,6 +134,7 @@ export function ProfileEditorDialog({
             canListTags={!!profileContext || !!auth?.profile}
             profileContext={profileContext}
             save={save}
+            liveChannels={liveChannels}
             onOpenChange={onOpenChange}
             onSaveSuccess={onSaveSuccess}
           />
@@ -157,6 +159,7 @@ function ProfileEditorForm({
   canListTags,
   profileContext,
   save,
+  liveChannels,
   onOpenChange,
   onSaveSuccess,
 }: {
@@ -174,6 +177,7 @@ function ProfileEditorForm({
   canListTags: boolean;
   profileContext?: ProfileRequestContextSnapshot;
   save?: ProfileEditorSave;
+  liveChannels?: ProfileEditorDialogProps["liveChannels"];
   onOpenChange: (open: boolean) => void;
   onSaveSuccess?: (
     profile: Profile,
@@ -204,6 +208,7 @@ function ProfileEditorForm({
       ? { ...initial, libraryRestrictionsEnabled: false, allowedLibraryIDs: [] }
       : initial;
   });
+  const initial = useMemo(() => createProfileDraft(profile), [profile]);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarChanged, setAvatarChanged] = useState(false);
   const avatarCategories = useAvatarCategories(farmAvatarsSupported);
@@ -610,6 +615,18 @@ function ProfileEditorForm({
             onCheckedChange={handleKidsChange}
           />
         </div>
+
+        {liveChannels && profile
+          ? liveChannels({
+              kids: draft.isChild,
+              rating: draft.maxContentRating,
+              changed:
+                draft.isChild !== initial.isChild ||
+                draft.maxContentRating !== initial.maxContentRating ||
+                draft.maxAdvisoryAge !== initial.maxAdvisoryAge ||
+                draft.requireAdvisoryAge !== initial.requireAdvisoryAge,
+            })
+          : null}
 
         {/* grid-cols-1 holds the column to the section's width below sm. An
             implicit auto column grows to fit the longest rating label instead. */}

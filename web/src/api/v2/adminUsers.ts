@@ -1,3 +1,8 @@
+import {
+  LIVE_ACCESS_REVIEW_HEADER,
+  liveAccessReviewOf,
+  type LiveAccessReview,
+} from "./liveAccessReview";
 import type { ProfileRequestContextSnapshot } from "@/api/client";
 import type {
   AdminPolicyDefaultLayer,
@@ -6,7 +11,7 @@ import type {
   CreateUserRequest,
   UpdateUserRequest,
 } from "@/api/types";
-import { v2, type V2Body, type V2Result } from "./request";
+import { v2, V2ProblemError, type V2Body, type V2Result } from "./request";
 import { sessionFromTokenPair } from "./account";
 import {
   captureAdminAuthority,
@@ -181,7 +186,12 @@ export async function createAdminUser(
   requireAdminUserAuthority(profileContext);
   return { id: numericID(created.id) };
 }
-export async function updateAdminUser(editor: AdminUserEditor, input: UpdateUserRequest) {
+export async function updateAdminUser(
+  editor: AdminUserEditor,
+  input: UpdateUserRequest,
+  /** The token of the live access review the page has shown, if any. */
+  liveAccessReview?: string,
+) {
   requireAdminUserAuthority(editor.profileContext);
   const body = {
     ...policyWire(input),
@@ -193,8 +203,34 @@ export async function updateAdminUser(editor: AdminUserEditor, input: UpdateUser
     headers: { "If-Match": strongTag(editor.etag) },
     profileContext: editor.profileContext,
     retryAuthentication: false,
+    liveAccessReview,
   });
   requireAdminUserAuthority(editor.profileContext);
+}
+
+/** What moving a user to another access group does to live channels. Nothing is saved. */
+export async function previewAdminUserGroup(
+  editor: AdminUserEditor,
+  accessGroupId: number,
+): Promise<LiveAccessReview | null> {
+  requireAdminUserAuthority(editor.profileContext);
+  try {
+    await v2("PUT /api/v2/admin/users/{id}", {
+      path: { id: String(editor.user.id) },
+      body: policyWire({
+        access_group_id: accessGroupId,
+      }) as V2Body<"PUT /api/v2/admin/users/{id}">,
+      headers: { "If-Match": strongTag(editor.etag), [LIVE_ACCESS_REVIEW_HEADER]: "preview" },
+      profileContext: editor.profileContext,
+      retryAuthentication: false,
+    });
+  } catch (error) {
+    const review =
+      error instanceof V2ProblemError ? liveAccessReviewOf(error.problemType, error.problem) : null;
+    if (review) return review;
+    throw error;
+  }
+  throw new Error("The server saved a preview.");
 }
 export async function deleteAdminUser(editor: AdminUserEditor) {
   requireAdminUserAuthority(editor.profileContext);

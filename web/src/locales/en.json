@@ -109409,6 +109409,1306 @@
       "value": "Testing"
     }
   ],
+  "web.admin.tv.liveAccess.badge.all": [
+    {
+      "type": 0,
+      "value": "Live: all channels"
+    }
+  ],
+  "web.admin.tv.liveAccess.badge.channels": [
+    {
+      "type": 0,
+      "value": "Live: "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " channel"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " channels"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.liveAccess.badge.none": [
+    {
+      "type": 0,
+      "value": "No Live"
+    }
+  ],
+  "web.admin.tv.liveAccess.card.accessFor": [
+    {
+      "type": 0,
+      "value": "Access for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.liveAccess.card.administrator": [
+    {
+      "type": 0,
+      "value": "Administrators have access to all channels. A kids profile, or one with a limit, has its own on the Profiles tab."
+    }
+  ],
+  "web.admin.tv.liveAccess.card.edit": [
+    {
+      "type": 0,
+      "value": "Edit"
+    }
+  ],
+  "web.admin.tv.liveAccess.card.editChannels": [
+    {
+      "type": 0,
+      "value": "Edit channels"
+    }
+  ],
+  "web.admin.tv.liveAccess.card.editFor": [
+    {
+      "type": 0,
+      "value": "Edit channels for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.liveAccess.card.group": [
+    {
+      "type": 0,
+      "value": "Members use these channels unless they have their own setting."
+    }
+  ],
+  "web.admin.tv.liveAccess.card.loadFailed": [
+    {
+      "type": 0,
+      "value": "Could not load the channels."
+    }
+  ],
+  "web.admin.tv.liveAccess.card.noGroup": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " has no access group and no setting here, so no channels."
+    }
+  ],
+  "web.admin.tv.liveAccess.card.noStreamsGroup": [
+    {
+      "type": 0,
+      "value": "Members can see tuner and playlist channels but can’t play them without a reserved live stream."
+    }
+  ],
+  "web.admin.tv.liveAccess.card.noStreamsUser": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " can see tuner and playlist channels but can’t play them."
+    }
+  ],
+  "web.admin.tv.liveAccess.card.own": [
+    {
+      "type": 0,
+      "value": "Own setting · "
+    },
+    {
+      "type": 1,
+      "value": "channels"
+    }
+  ],
+  "web.admin.tv.liveAccess.card.replaces": [
+    {
+      "type": 0,
+      "value": "This setting replaces the one from "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.tv.liveAccess.card.sameAs": [
+    {
+      "type": 0,
+      "value": "Same as "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.liveAccess.count.channels": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " channel"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " channels"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.above": [
+    {
+      "type": 1,
+      "value": "count_text"
+    },
+    {
+      "type": 0,
+      "value": " above "
+    },
+    {
+      "type": 1,
+      "value": "rating"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.accessTo": [
+    {
+      "type": 0,
+      "value": "Access to "
+    },
+    {
+      "type": 1,
+      "value": "ready_text"
+    },
+    {
+      "type": 0,
+      "value": " of "
+    },
+    {
+      "type": 1,
+      "value": "total_text"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.adds": [
+    {
+      "type": 0,
+      "value": "Adds "
+    },
+    {
+      "type": 1,
+      "value": "ready_text"
+    },
+    {
+      "type": 0,
+      "value": " of "
+    },
+    {
+      "type": 1,
+      "value": "total_text"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.alreadyIncluded": [
+    {
+      "type": 0,
+      "value": "Already included in "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.automaticHint": [
+    {
+      "type": 0,
+      "value": "Add other channels "
+    },
+    {
+      "type": 1,
+      "value": "user"
+    },
+    {
+      "type": 0,
+      "value": " has access to. Programs rated above "
+    },
+    {
+      "type": 1,
+      "value": "rating"
+    },
+    {
+      "type": 0,
+      "value": " stay blocked."
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.automaticHintAny": [
+    {
+      "type": 0,
+      "value": "Add other channels "
+    },
+    {
+      "type": 1,
+      "value": "user"
+    },
+    {
+      "type": 0,
+      "value": " has access to."
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.automaticNew": [
+    {
+      "type": 0,
+      "value": "New ones are added by themselves"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.automaticNone": [
+    {
+      "type": 0,
+      "value": "No matching channels yet."
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.automaticTitle": [
+    {
+      "type": 0,
+      "value": "Automatic: virtual channels up to "
+    },
+    {
+      "type": 1,
+      "value": "rating"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.automaticTitleAny": [
+    {
+      "type": 0,
+      "value": "Automatic: virtual channels with a rating"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.automaticWithin": [
+    {
+      "type": 0,
+      "value": "Automatic, within "
+    },
+    {
+      "type": 1,
+      "value": "rating"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.changedElsewhere": [
+    {
+      "type": 0,
+      "value": "This setting was changed somewhere else. Close and open it again."
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.channelOff": [
+    {
+      "type": 0,
+      "value": "Off"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.channelsIn": [
+    {
+      "type": 0,
+      "value": "Channels in "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.choices": [
+    {
+      "type": 0,
+      "value": "Channels"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.chooseGroup": [
+    {
+      "type": 0,
+      "value": "Choose a playlist group"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.collections": [
+    {
+      "type": 0,
+      "value": "Your collections"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.discard": [
+    {
+      "type": 0,
+      "value": "Discard"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.discardText": [
+    {
+      "type": 0,
+      "value": "Your channel choices have not been saved."
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.discardTitle": [
+    {
+      "type": 0,
+      "value": "Discard changes?"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.findChannel": [
+    {
+      "type": 0,
+      "value": "Find a channel"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.findGroup": [
+    {
+      "type": 0,
+      "value": "Find a playlist group"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.groupGone": [
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": " is no longer in "
+    },
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.groupsHint": [
+    {
+      "type": 0,
+      "value": "New channels are automatically included. To leave some out, use a collection."
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.included": [
+    {
+      "type": 0,
+      "value": "Included in "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.includedThrough": [
+    {
+      "type": 0,
+      "value": "Included through "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.keep": [
+    {
+      "type": 0,
+      "value": "Keep editing"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.noChannelsIn": [
+    {
+      "type": 0,
+      "value": "No channels"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.nothingChosen": [
+    {
+      "type": 0,
+      "value": "Choose at least one channel, or select No channels."
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.nothingFound": [
+    {
+      "type": 0,
+      "value": "No channels found."
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.off": [
+    {
+      "type": 1,
+      "value": "count_text"
+    },
+    {
+      "type": 0,
+      "value": " off"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.playlistGroups": [
+    {
+      "type": 0,
+      "value": "Playlist groups"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.ratingAbove": [
+    {
+      "type": 0,
+      "value": "Above "
+    },
+    {
+      "type": 1,
+      "value": "rating"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.removeGroup": [
+    {
+      "type": 0,
+      "value": "Remove it"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.replaceGroup": [
+    {
+      "type": 0,
+      "value": "Replace "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.replacesGroup": [
+    {
+      "type": 0,
+      "value": "A setting here replaces the access group’s."
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.results": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " result"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " results"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.reviewButton": [
+    {
+      "type": 0,
+      "value": "Review changes"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.save": [
+    {
+      "type": 0,
+      "value": "Save changes"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.saveFailed": [
+    {
+      "type": 0,
+      "value": "Could not save the channels."
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.saved": [
+    {
+      "type": 0,
+      "value": "Channels saved"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.singles": [
+    {
+      "type": 0,
+      "value": "Single channels"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.sources": [
+    {
+      "type": 0,
+      "value": "Sources"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.split": [
+    {
+      "type": 0,
+      "value": "Add its channels one by one"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.splitNamed": [
+    {
+      "type": 0,
+      "value": "Add "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " channels one by one"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.splitNote": [
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " stops following "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ". New channels in it won’t be added through it."
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.splitTooMany": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " has too many channels to add one by one."
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.title": [
+    {
+      "type": 0,
+      "value": "Channels for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.userMissing": [
+    {
+      "type": 1,
+      "value": "user"
+    },
+    {
+      "type": 0,
+      "value": " has no access to "
+    },
+    {
+      "type": 1,
+      "value": "count_text"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.userMissingRest": [
+    {
+      "type": 1,
+      "value": "user"
+    },
+    {
+      "type": 0,
+      "value": " has no access to the other "
+    },
+    {
+      "type": 1,
+      "value": "count_text"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.userNoAccess": [
+    {
+      "type": 1,
+      "value": "user"
+    },
+    {
+      "type": 0,
+      "value": " has no access"
+    }
+  ],
+  "web.admin.tv.liveAccess.editor.waiting": [
+    {
+      "type": 1,
+      "value": "count_text"
+    },
+    {
+      "type": 0,
+      "value": " waiting"
+    }
+  ],
+  "web.admin.tv.liveAccess.mode.all": [
+    {
+      "type": 0,
+      "value": "All channels"
+    }
+  ],
+  "web.admin.tv.liveAccess.mode.chosen": [
+    {
+      "type": 0,
+      "value": "Only chosen channels"
+    }
+  ],
+  "web.admin.tv.liveAccess.mode.none": [
+    {
+      "type": 0,
+      "value": "No channels"
+    }
+  ],
+  "web.admin.tv.liveAccess.names.gone": [
+    {
+      "type": 0,
+      "value": "Removed"
+    }
+  ],
+  "web.admin.tv.liveAccess.names.groupIn": [
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": " in "
+    },
+    {
+      "type": 1,
+      "value": "source"
+    }
+  ],
+  "web.admin.tv.liveAccess.names.more": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " and "
+    },
+    {
+      "type": 1,
+      "value": "count_text"
+    },
+    {
+      "type": 0,
+      "value": " more"
+    }
+  ],
+  "web.admin.tv.liveAccess.names.virtual": [
+    {
+      "type": 0,
+      "value": "Virtual channels"
+    }
+  ],
+  "web.admin.tv.liveAccess.profiles.added": [
+    {
+      "type": 1,
+      "value": "count_text"
+    },
+    {
+      "type": 0,
+      "value": " added"
+    }
+  ],
+  "web.admin.tv.liveAccess.profiles.automatic": [
+    {
+      "type": 1,
+      "value": "count_text"
+    },
+    {
+      "type": 0,
+      "value": " automatic"
+    }
+  ],
+  "web.admin.tv.liveAccess.profiles.editorAfterSave": [
+    {
+      "type": 0,
+      "value": "Saving shows which channels are added or removed."
+    }
+  ],
+  "web.admin.tv.liveAccess.profiles.editorKidsDefault": [
+    {
+      "type": 0,
+      "value": "Virtual channels up to PG are automatic. That is the limit for kids when none is set."
+    }
+  ],
+  "web.admin.tv.liveAccess.profiles.editorRegular": [
+    {
+      "type": 0,
+      "value": "Same channels as "
+    },
+    {
+      "type": 1,
+      "value": "user"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.tv.liveAccess.profiles.editorTitle": [
+    {
+      "type": 0,
+      "value": "Live channels"
+    }
+  ],
+  "web.admin.tv.liveAccess.profiles.editorUpTo": [
+    {
+      "type": 0,
+      "value": "Virtual channels up to "
+    },
+    {
+      "type": 1,
+      "value": "rating"
+    },
+    {
+      "type": 0,
+      "value": " are automatic."
+    }
+  ],
+  "web.admin.tv.liveAccess.profiles.label": [
+    {
+      "type": 0,
+      "value": "Live:"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.added": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " channel added"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " channels added"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.allowIn": [
+    {
+      "type": 0,
+      "value": "Allow in "
+    },
+    {
+      "type": 1,
+      "value": "collection"
+    },
+    {
+      "type": 0,
+      "value": " for kids and profiles with a limit"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.allowLater": [
+    {
+      "type": 0,
+      "value": "New playlist channels will wait for you."
+    }
+  ],
+  "web.admin.tv.liveAccess.review.changed": [
+    {
+      "type": 0,
+      "value": "Something changed while you were reading. This is the new list."
+    }
+  ],
+  "web.admin.tv.liveAccess.review.declined": [
+    {
+      "type": 0,
+      "value": "This change was not saved."
+    }
+  ],
+  "web.admin.tv.liveAccess.review.detached": [
+    {
+      "type": 1,
+      "value": "user"
+    },
+    {
+      "type": 0,
+      "value": " will get their own setting and stop following "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.tv.liveAccess.review.laterText": [
+    {
+      "type": 0,
+      "value": "These changes count once the channels are turned on."
+    }
+  ],
+  "web.admin.tv.liveAccess.review.laterTitle": [
+    {
+      "type": 0,
+      "value": "Channels that are off now"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.limits": [
+    {
+      "type": 0,
+      "value": "The new limit changes which programs can play."
+    }
+  ],
+  "web.admin.tv.liveAccess.review.more": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " and "
+    },
+    {
+      "type": 1,
+      "value": "count_text"
+    },
+    {
+      "type": 0,
+      "value": " more"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.morePeople": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "And "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " more profile"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "And "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " more profiles"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.nothing": [
+    {
+      "type": 0,
+      "value": "No channels change right now."
+    }
+  ],
+  "web.admin.tv.liveAccess.review.openUnrated": [
+    {
+      "type": 0,
+      "value": "Also allow programs without a rating"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.openUnratedHint": [
+    {
+      "type": 0,
+      "value": "They were blocked on these channels before the update, and stay blocked unless you allow them."
+    }
+  ],
+  "web.admin.tv.liveAccess.review.profileOf": [
+    {
+      "type": 1,
+      "value": "profile"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "user"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.removed": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " channel removed"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " channels removed"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.removedAll": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " channel removed"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "All "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " channels removed"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.stillAdded": [
+    {
+      "type": 0,
+      "value": "Still added separately: "
+    },
+    {
+      "type": 1,
+      "value": "channels"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.stillAutomatic": [
+    {
+      "type": 0,
+      "value": "Still automatic: "
+    },
+    {
+      "type": 1,
+      "value": "channels"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.stillThrough": [
+    {
+      "type": 0,
+      "value": "Still there through "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "channels"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.title": [
+    {
+      "type": 0,
+      "value": "Review channel changes"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.unratedClosed": [
+    {
+      "type": 0,
+      "value": "Programs without a rating can no longer play: "
+    },
+    {
+      "type": 1,
+      "value": "channels"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.unratedGranted": [
+    {
+      "type": 0,
+      "value": "Programs without a rating can keep playing, whatever rating these channels get: "
+    },
+    {
+      "type": 1,
+      "value": "channels"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.unratedOpened": [
+    {
+      "type": 0,
+      "value": "Programs without a rating can now play: "
+    },
+    {
+      "type": 1,
+      "value": "channels"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.unratedUngranted": [
+    {
+      "type": 0,
+      "value": "Programs without a rating can play only while the channel’s own rating allows them: "
+    },
+    {
+      "type": 1,
+      "value": "channels"
+    }
+  ],
+  "web.admin.tv.liveAccess.review.waits": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Waits for your answer: "
+            },
+            {
+              "type": 1,
+              "value": "channels"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Wait for your answer: "
+            },
+            {
+              "type": 1,
+              "value": "channels"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.liveAccess.sees.all": [
+    {
+      "type": 0,
+      "value": "All channels"
+    }
+  ],
+  "web.admin.tv.liveAccess.sees.failed": [
+    {
+      "type": 0,
+      "value": "Could not load the list."
+    }
+  ],
+  "web.admin.tv.liveAccess.sees.groupNoAccess": [
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": " has no access"
+    }
+  ],
+  "web.admin.tv.liveAccess.sees.has": [
+    {
+      "type": 0,
+      "value": "Has access · "
+    },
+    {
+      "type": 1,
+      "value": "count_text"
+    }
+  ],
+  "web.admin.tv.liveAccess.sees.hasNot": [
+    {
+      "type": 0,
+      "value": "No access · "
+    },
+    {
+      "type": 1,
+      "value": "count_text"
+    }
+  ],
+  "web.admin.tv.liveAccess.sees.more": [
+    {
+      "type": 0,
+      "value": "Show more"
+    }
+  ],
+  "web.admin.tv.liveAccess.sees.off": [
+    {
+      "type": 0,
+      "value": "Channel off"
+    }
+  ],
+  "web.admin.tv.liveAccess.sees.sameAs": [
+    {
+      "type": 1,
+      "value": "user"
+    },
+    {
+      "type": 0,
+      "value": " has the same access as "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.tv.liveAccess.sees.through": [
+    {
+      "type": 0,
+      "value": "Through "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.liveAccess.sees.waiting": [
+    {
+      "type": 0,
+      "value": "Waiting"
+    }
+  ],
   "web.admin.tv.liveBuffer.help": [
     {
       "type": 0,

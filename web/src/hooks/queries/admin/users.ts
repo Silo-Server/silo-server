@@ -57,6 +57,7 @@ import {
 } from "./mirroredSettings";
 import { toast } from "sonner";
 import { t } from "@/i18n";
+import { invalidateLiveAccess } from "@/hooks/queries/admin/liveAccess";
 
 const ADMIN_STALE_TIME = 30_000;
 
@@ -372,6 +373,7 @@ export function useUpdateUser() {
       const scope = adminUserScope(editor.profileContext);
       void client.invalidateQueries({ queryKey: adminUsersKey(scope) });
       void client.invalidateQueries({ queryKey: [...adminKeys.accessGroups(), scope] });
+      void invalidateLiveAccess(client);
     },
   });
 }

@@ -22,6 +22,8 @@ import {
   useCreateAccessGroup,
 } from "@/hooks/queries/admin/accessGroups";
 import { useRequestGroupLimit } from "@/hooks/queries/admin/requests";
+import type { LiveAccessGroupSummary } from "@/api/v2/adminTvLiveAccess";
+import { useLiveAccessActive, useLiveAccessGroups } from "@/hooks/queries/admin/liveAccess";
 import { useGroupTvAccess, type GroupTvAccess } from "@/hooks/queries/admin/tvAccess";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { numberText, useT, type MessageKey } from "@/i18n";
@@ -65,8 +67,12 @@ function AccessGroupsPage() {
   const location = useLocation();
   const locationKey = useRef(location.key);
   const createGroup = useCreateAccessGroup();
+  const liveAccess = useLiveAccessActive();
+  const liveGroups = useLiveAccessGroups(liveAccess && selectedId === undefined).data;
   const tvAccess = useGroupTvAccess(
-    selectedId === undefined ? (groups.data ?? []).map((group) => String(group.id)) : [],
+    selectedId === undefined && !liveAccess
+      ? (groups.data ?? []).map((group) => String(group.id))
+      : [],
   );
 
   useEffect(() => {
@@ -240,7 +246,8 @@ function AccessGroupsPage() {
             <AccessGroupCard
               key={group.id}
               group={group}
-              tv={tvAccess(String(group.id))}
+              tv={liveAccess ? undefined : tvAccess(String(group.id))}
+              live={liveGroups?.find((summary) => summary.group_id === String(group.id))}
               onClick={() => select(group.id)}
             />
           ))}
@@ -253,11 +260,14 @@ function AccessGroupsPage() {
 function AccessGroupCard({
   group,
   tv,
+  live,
   onClick,
 }: {
   group: AccessGroup;
   /** What the group gives its members of Live TV; undefined where there is nothing to say. */
   tv?: GroupTvAccess;
+  /** Its live channels, once live access settings decide. */
+  live?: LiveAccessGroupSummary;
   onClick: () => void;
 }) {
   const t = useT();
@@ -285,6 +295,18 @@ function AccessGroupCard({
       ? t("web.admin.access.groups.card.requestsOn")
       : t("web.admin.access.groups.card.requestsOff"),
     ...(requestTerms ? [requestTerms] : []),
+    ...(live === undefined
+      ? []
+      : live.mode === "all"
+        ? [t("web.admin.tv.liveAccess.badge.all")]
+        : live.channels === 0
+          ? [t("web.admin.tv.liveAccess.badge.none")]
+          : [
+              t("web.admin.tv.liveAccess.badge.channels", {
+                count: live.channels,
+                count_text: numberText(live.channels),
+              }),
+            ]),
     ...(tv === undefined
       ? []
       : tv === "all"

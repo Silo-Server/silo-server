@@ -12,6 +12,7 @@ import {
   type AccessGroupEditor,
 } from "@/api/v2/accessGroups";
 import { adminKeys } from "../keys";
+import { invalidateLiveAccess } from "@/hooks/queries/admin/liveAccess";
 
 export const accessGroupsKey = (scope = accessGroupScope()) => [...adminKeys.accessGroups(), scope];
 export function useAccessGroups({ enabled = true }: { enabled?: boolean } = {}) {
@@ -56,6 +57,7 @@ export function useUpdateAccessGroup() {
       void queryClient.invalidateQueries({
         queryKey: [...adminKeys.users(), accessGroupScope(editor.profileContext)],
       });
+      void invalidateLiveAccess(queryClient);
     },
   });
 }
@@ -76,6 +78,7 @@ export function useDeleteAccessGroup() {
       void queryClient.invalidateQueries({
         queryKey: [...adminKeys.users(), accessGroupScope(editor.profileContext)],
       });
+      void invalidateLiveAccess(queryClient);
     },
   });
 }

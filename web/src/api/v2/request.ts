@@ -25,6 +25,12 @@ import {
 import { API_READ_TIMEOUT_MS, startRequestDeadline } from "../requestDeadline";
 import { serverText } from "@/i18n";
 import type { v2Operations } from "./operations";
+import {
+  LIVE_ACCESS_REVIEW_HEADER,
+  LiveAccessReviewDeclined,
+  liveAccessReviewOf,
+  sendReviewed,
+} from "./liveAccessReview";
 import { problemId } from "./problemId";
 import type { components, paths } from "./schema";
 
@@ -217,6 +223,11 @@ interface CommonOptions {
   keepalive?: boolean;
   /** Disable refresh-and-replay for a mutation that must be sent only once. */
   retryAuthentication?: boolean;
+  /**
+   * The token of a live access review the page has shown. A save that would do
+   * something else by now is reviewed again (see ./liveAccessReview.ts).
+   */
+  liveAccessReview?: string;
   /** Inspect metadata from a successfully decoded response, such as its ETag. */
   onResponse?: (response: Response) => void;
   /**
@@ -345,7 +356,9 @@ export function isNotFoundProblem(error: unknown): boolean {
  * developer English, not text written for the reader.
  */
 export function v2ErrorText(error: unknown, fallback: string): string {
-  return error instanceof V2ProblemError || error instanceof SessionRefreshUnavailableError
+  return error instanceof V2ProblemError ||
+    error instanceof SessionRefreshUnavailableError ||
+    error instanceof LiveAccessReviewDeclined
     ? error.message
     : fallback;
 }
@@ -582,13 +595,24 @@ export async function v2<K extends V2OperationKey>(
 
   const url = buildUrl(route, options.path, options.query);
   const timeoutMs = options.timeoutMs ?? defaultTimeoutMs(method, key);
-  if (timeoutMs === false) {
-    return sendV2(key, url, init, snapshot, options);
-  }
-  return withV2Deadline(key, timeoutMs, options.signal, (signal) => {
-    init.signal = signal;
-    return sendV2(key, url, init, snapshot, options);
-  });
+  const send = () => {
+    if (timeoutMs === false) return sendV2(key, url, init, snapshot, options);
+    return withV2Deadline(key, timeoutMs, options.signal, (signal) => {
+      init.signal = signal;
+      return sendV2(key, url, init, snapshot, options);
+    });
+  };
+  // A caller that sends the header itself shows the review itself.
+  if (method === "GET" || headers[LIVE_ACCESS_REVIEW_HEADER] !== undefined) return send();
+  return sendReviewed(
+    (token) => {
+      if (token !== undefined) headers[LIVE_ACCESS_REVIEW_HEADER] = token;
+      return send();
+    },
+    (error) =>
+      error instanceof V2ProblemError ? liveAccessReviewOf(error.problemType, error.problem) : null,
+    options.liveAccessReview,
+  );
 }
 
 /**
