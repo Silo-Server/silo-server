@@ -227,7 +227,12 @@ func parseEpisodeToken(name string, directories []string, rootRelative, allowNum
 			if bracketed {
 				start = open
 			}
-			token := finishEpisodeToken(name, episodeToken{season: season, seasonKnown: true, episode: parseEpisodeNumber(name[match[4]:match[5]]), start: start, end: match[5]})
+			maxDigits := maxEpisodeNumberDigits
+			if pattern == labeledEpisodeRe {
+				maxDigits = maxLabeledEpisodeNumberDigits
+			}
+			episode := parseEpisodeNumberUpTo(name[match[4]:match[5]], maxDigits)
+			token := finishEpisodeToken(name, episodeToken{season: season, seasonKnown: true, episode: episode, start: start, end: match[5]})
 			if bracketed {
 				token.end = closed
 			}
@@ -739,7 +744,11 @@ func nextEpisodeInRange(name string, offset int, season int, allowX bool) (int, 
 	if position == start {
 		return 0, 0, false
 	}
-	number := parseEpisodeNumber(name[start:position])
+	maxDigits := maxEpisodeNumberDigits
+	if marker == 'e' || marker == 'E' {
+		maxDigits = maxLabeledEpisodeNumberDigits
+	}
+	number := parseEpisodeNumberUpTo(name[start:position], maxDigits)
 	// A separated x264/x265 token names a codec even after an x-style
 	// coordinate. Adjacent continuations and repeated full coordinates keep
 	// supporting real ranges such as 1x263x264 and 1x02-1x264.
@@ -752,10 +761,13 @@ func nextEpisodeInRange(name string, offset int, season int, allowX bool) (int, 
 			return 0, 0, false
 		}
 		marked = true
+		if name[position] == 'e' || name[position] == 'E' {
+			maxDigits = maxLabeledEpisodeNumberDigits
+		}
 		position++
 		start = position
 		position = digitRunEnd(name, position)
-		number = parseEpisodeNumber(name[start:position])
+		number = parseEpisodeNumberUpTo(name[start:position], maxDigits)
 	}
 	if (!marked && (!separator || spaced || separatorByte == '_')) || number == 0 || !episodeNumberBoundary(name, position) {
 		return 0, 0, false
@@ -764,7 +776,11 @@ func nextEpisodeInRange(name string, offset int, season int, allowX bool) (int, 
 }
 
 func parseEpisodeNumber(digits string) int {
-	if len(digits) > maxEpisodeNumberDigits {
+	return parseEpisodeNumberUpTo(digits, maxEpisodeNumberDigits)
+}
+
+func parseEpisodeNumberUpTo(digits string, maxDigits int) int {
+	if len(digits) > maxDigits {
 		return 0
 	}
 	number, _ := strconv.Atoi(digits)

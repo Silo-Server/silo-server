@@ -17,6 +17,12 @@ import (
 // handed to the catalog, whose episode columns are 32-bit.
 const maxEpisodeNumberDigits = 5
 
+// maxLabeledEpisodeNumberDigits bounds the episode number of an S01E02 code.
+// The code leaves no doubt that the digits are an episode number, so it may be
+// built from a date: YouTube archivers write S2016E031399 (month, day, index)
+// or S01E20160313. Nine digits always fit the catalog's 32-bit columns.
+const maxLabeledEpisodeNumberDigits = 9
+
 const seriesContentType = "series"
 
 var (
