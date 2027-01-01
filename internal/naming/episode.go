@@ -427,7 +427,7 @@ func endsDatedEpisodeTitle(name string, match []int, season int, directories []s
 		return false
 	}
 	words := name[dateEnd:match[0]]
-	if strings.ContainsAny(words[len(words)-1:], " ._-)]") || findEpisodeTechnical(words) != nil {
+	if strings.ContainsAny(words[len(words)-1:], " ._-") || strings.ContainsAny(strings.TrimLeft(words, ")]"), "[]()") || findEpisodeTechnical(words) != nil {
 		return false
 	}
 	if !bracketedTagsRe.MatchString(name[match[5]:]) {
