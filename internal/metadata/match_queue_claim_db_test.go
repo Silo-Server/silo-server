@@ -2,7 +2,6 @@ package metadata
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -14,7 +13,6 @@ import (
 
 // A first scan claims a few titles at a time until its backlog is empty, so a
 // claim that reads the backlog makes matching quadratic in the library's size.
-// So does giving a claim's lease up, which follows every claim.
 func TestMatchClaimReadsOnlyWhatItLeasesDB(t *testing.T) {
 	shared := chainBuiltinTestPool(t)
 	ctx := t.Context()
@@ -40,14 +38,14 @@ func TestMatchClaimReadsOnlyWhatItLeasesDB(t *testing.T) {
 				SELECT id, media_folder_id FROM media_files WHERE media_folder_id = $1`,
 			func(folderID int, path string) (int, error) {
 				jobs, err := movies.ClaimByFolderAndPathPrefix(ctx, folderID, path, limit, time.Now().Add(time.Minute))
-				return len(jobs), errors.Join(err, movies.Release(ctx, jobs))
+				return len(jobs), err
 			}},
 		{"series", "series", "series_root_match_queue",
 			`INSERT INTO series_root_match_queue (media_folder_id, observed_root_path)
 				SELECT media_folder_id, observed_root_path FROM media_files WHERE media_folder_id = $1`,
 			func(folderID int, path string) (int, error) {
 				jobs, err := series.ClaimByFolderAndPathPrefix(ctx, folderID, path, limit, time.Now().Add(time.Minute))
-				return len(jobs), errors.Join(err, series.Release(ctx, jobs))
+				return len(jobs), err
 			}},
 	} {
 		t.Run(queue.folderType, func(t *testing.T) {
@@ -98,23 +96,18 @@ func TestMatchClaimReadsOnlyWhatItLeasesDB(t *testing.T) {
 			}{{root, limit}, {fmt.Sprintf("%s/Title %d", root, backlog-1), 1}} {
 				before := rowsRead()
 				got, err := queue.claim(folderID, scope.path)
-				read := rowsRead() - before
 				if err != nil {
 					t.Fatalf("claim: %v", err)
 				}
 				if got != scope.want {
 					t.Fatalf("claimed %d titles, want %d", got, scope.want)
 				}
-				var leased int
-				if err := pool.QueryRow(ctx, `SELECT count(*) FROM `+queue.table+` WHERE media_folder_id = $1 AND lease_token <> ''`, folderID).Scan(&leased); err != nil || leased != 0 {
-					t.Fatalf("%d titles still leased after giving them up: %v", leased, err)
-				}
 				// One show's claim still checks each queued root against its scope.
 				if scope.want == 1 && queue.folderType == "series" {
 					continue
 				}
-				if read > 20*limit {
-					t.Errorf("claiming and giving up %d of %d titles read %d rows", scope.want, backlog, read)
+				if read := rowsRead() - before; read > 20*limit {
+					t.Errorf("claiming %d of %d titles read %d rows", scope.want, backlog, read)
 				}
 			}
 		})

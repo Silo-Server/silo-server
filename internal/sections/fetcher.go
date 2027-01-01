@@ -21,7 +21,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/ctxerr"
-	"github.com/Silo-Server/silo-server/internal/database"
+	"github.com/Silo-Server/silo-server/internal/database/readtx"
 	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/ratingsources"
@@ -1248,9 +1248,8 @@ func (f *Fetcher) nextUpDismissedEpisodeIDs(ctx context.Context, userID int, pro
 }
 
 // FetchAll runs all section queries in parallel and returns sections with items.
-// The sections share one read of the profile's watched set, which For You and
-// Because You Watched would otherwise each make, and one of its dropped
-// series, which Continue Watching and Next Up would.
+// Sections that need the full watched set share one read. Continue Watching
+// and Next Up also share the profile's dropped series.
 func (f *Fetcher) FetchAll(ctx context.Context, resolved []ResolvedSection, libraryID *int, libraryIDs []int, userID int, profileID string, filter catalog.AccessFilter) []SectionWithItems {
 	start := time.Now()
 	ctx = WithCollectionCardGate(recommendations.WithSignalMemo(catalog.WithDroppedSeriesMemo(ctx)))
@@ -4376,6 +4375,10 @@ func (f *Fetcher) fetchAnniversaries(ctx context.Context, s ResolvedSection, lib
 	return items, len(items), nil
 }
 
+// A full probe means there may be more plays. Only a shorter probe can
+// identify every series the profile has watched.
+const returningShowsHistoryProbe = 512
+
 // fetchReturningShows returns series the profile has watched that received a
 // brand-new season (newer than any the profile has watched, with at least one
 // present file) within the lookback window, newest arrivals first.
@@ -4446,28 +4449,63 @@ func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, li
 		limit = 20
 	}
 
-	// `watched` reads the profile's history once: the series it has watched
-	// and the highest season watched in each. Correlating that lookup per
-	// series let Postgres's cached generic plan (which can't see how much
-	// history $1/$2 select) rescan the whole history once per watched series,
-	// turning a ~0.5s query into 10-40s for long-history profiles.
+	// Use the profile's plays themselves when the whole history fits in one
+	// bounded index read. Otherwise start from series with a release in the
+	// window and, as in seriesWatchCountsSQL, read the profile's plays of
+	// each by episode ID range, plus the IDs from
+	// idx_episodes_series_unanchored_id. An ID in range can now belong to
+	// another series, so check the current parent. OFFSET 0 keeps this a
+	// pair of index probes per candidate instead of allowing the planner to
+	// read the profile's entire history.
 	//
-	// `new_season` is the latest arrival among the seasons past that one. A
-	// season counts only if its earliest availability row is a release. The
-	// table keeps rows for deleted libraries, and for episodes a corrected
-	// match removed, so both are joined to leave those out. Episodes join by
-	// number: one created again keeps its row under the old ID.
+	// A season counts only if its earliest availability row is a release.
+	// The table keeps rows for deleted libraries and episodes removed by a
+	// match correction, so join both. Episodes join by number: one created
+	// again keeps its row under the old ID.
 	query := fmt.Sprintf(
-		`WITH watched AS MATERIALIZED (
+		`WITH plays AS MATERIALIZED (
+			SELECT user_id, profile_id, media_item_id, watched_at FROM user_watch_history
+			WHERE user_id = $1 AND profile_id = $2
+			ORDER BY media_item_id
+			LIMIT %[1]d
+		), candidates AS MATERIALIZED (
+			SELECT DISTINCT ea.series_id
+			FROM episode_availability ea
+			JOIN media_folders lib ON lib.id = ea.library_id
+			WHERE (SELECT COUNT(*) FROM plays) = %[1]d
+			  AND ea.released_at > NOW() - make_interval(days => $3)
+			  AND ea.season_number > 0%s
+		), watched AS MATERIALIZED (
 			SELECT we.series_id, MAX(we.season_number) AS max_season
-			FROM user_watch_history uwh
-			JOIN episodes we ON we.content_id = uwh.media_item_id
-			WHERE uwh.user_id = $1
-			  AND uwh.profile_id = $2
+			FROM plays uwh JOIN episodes we ON we.content_id = uwh.media_item_id
+			WHERE (SELECT COUNT(*) FROM plays) < %[1]d
 			  AND `+catalog.HistoryCountsAsWatchedSQL("uwh")+`
 			GROUP BY we.series_id
+			UNION ALL
+			SELECT s.series_id, MAX(we.season_number)
+			FROM candidates s
+			CROSS JOIN LATERAL (
+				SELECT h.user_id, h.profile_id, h.media_item_id, h.watched_at
+				FROM user_watch_history h
+				WHERE h.user_id = $1 AND h.profile_id = $2
+				  AND h.media_item_id >= ('episode-' || substr(s.series_id, 8) || '-') COLLATE "C"
+				  AND h.media_item_id < ('episode-' || substr(s.series_id, 8) || '.') COLLATE "C"
+				UNION ALL
+				SELECT h.user_id, h.profile_id, h.media_item_id, h.watched_at
+				FROM user_watch_history h
+				WHERE h.user_id = $1 AND h.profile_id = $2
+				  AND h.media_item_id = ANY(ARRAY(
+					SELECT e.content_id FROM episodes e
+					WHERE e.series_id = s.series_id
+					  AND NOT starts_with(e.content_id, 'episode-' || substr(e.series_id, 8) || '-')
+				  ))
+				OFFSET 0
+			) uwh
+			JOIN episodes we ON we.content_id = uwh.media_item_id AND we.series_id = s.series_id
+			WHERE `+catalog.HistoryCountsAsWatchedSQL("uwh")+`
+			GROUP BY s.series_id
 		)
-		SELECT %s FROM %s JOIN watched w ON w.series_id = mi.content_id
+		SELECT %[3]s FROM %s JOIN watched w ON w.series_id = mi.content_id
 		CROSS JOIN LATERAL (
 			SELECT MAX(s.arrived_at) AS arrived_at
 			FROM (
@@ -4495,21 +4533,22 @@ func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, li
 		WHERE %s
 		ORDER BY new_season.arrived_at DESC, mi.content_id ASC
 		LIMIT $%d`,
-		itemColumns("mi"), fromClause, arrivalScopeCond, fileScopeCond, strings.Join(conditions, " AND "), argIdx,
+		returningShowsHistoryProbe, arrivalScopeCond, itemColumns("mi"), fromClause,
+		arrivalScopeCond, fileScopeCond, strings.Join(conditions, " AND "), argIdx,
 	)
 	args = append(args, limit)
 
-	// A cached statement's generic plan assumes the average history: it reads
-	// the whole catalog for a short one and probes every play of a long one.
-	rows, err := f.pool.Query(ctx, query, database.PlanPerRunArgs(f.pool, args)...)
+	// The same plan now works for both short and long histories. PostgreSQL
+	// prices the lateral probes high enough to trigger JIT, which takes
+	// longer than the query itself.
+	var items []*models.MediaItem
+	err := readtx.Query(ctx, f.pool, query, args, func(rows pgx.Rows) error {
+		var err error
+		items, err = scanMediaItems(rows)
+		return err
+	}, readtx.NoJIT, readtx.GenericPlan)
 	if err != nil {
 		return nil, 0, fmt.Errorf("fetching returning shows: %w", err)
-	}
-	defer rows.Close()
-
-	items, err := scanMediaItems(rows)
-	if err != nil {
-		return nil, 0, err
 	}
 	return items, len(items), nil
 }

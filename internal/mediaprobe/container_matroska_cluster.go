@@ -13,7 +13,7 @@ import (
 func (f *mkvProbeFile) readCluster(ctx context.Context, body byteSpan, cues []mkvCue, needFirst bool, tailBuf []byte) bool {
 	var clock int64 = -1
 	for at, count := body.start, 0; at < body.end; count++ {
-		if count == 8192 {
+		if count == 8192 || ctx.Err() != nil {
 			return false
 		}
 		id, element, ok := f.readSpan(at, body.end)
@@ -67,7 +67,8 @@ func (f *mkvProbeFile) readCluster(ctx context.Context, body byteSpan, cues []mk
 
 func (f *mkvProbeFile) allMediaTracksHaveFirst() bool {
 	for _, t := range f.tracks {
-		if t.entry.Type != matroska.TrackTypeSubtitle && t.first.end == 0 {
+		if t.entry.Type != matroska.TrackTypeSubtitle && t.first.end == 0 ||
+			t.entry.CodecID == "A_AC3" && !t.ac3Changes && t.ac3Blocks < ac3OpeningBlocks {
 			return false
 		}
 	}
@@ -171,6 +172,13 @@ func (f *mkvProbeFile) readBlock(ctx context.Context, group mkvBlockGroup, clock
 		if needFirst && t.first.end == 0 {
 			t.first = firstSpan
 			t.start = ts
+			if t.entry.Type == matroska.TrackTypeAudio {
+				t.start = float64(pts) * f.tickSeconds // FFmpeg 8.1 adds the priming back.
+			}
+		}
+		if t.entry.CodecID == "A_AC3" && t.first.end != 0 &&
+			(tailBuf != nil || t.ac3Blocks < ac3OpeningBlocks) {
+			t.checkAC3(f.r, firstSpan)
 		}
 		if tailBuf != nil {
 			if !payload.readInto(ctx, f.r, tailBuf) {

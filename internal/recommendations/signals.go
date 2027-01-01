@@ -146,12 +146,9 @@ type signalRead[T any] struct {
 }
 
 // WithSignalMemo returns ctx carrying a memo for the signals recommendation
-// rows are filtered by: under it, a profile's watched set, Not interested
-// marks, exclusion set and rated titles are each read once however many
-// SignalReaders ask, so one request that filters rows and then blends airings
-// reads them once. A ctx that already carries a memo is returned as it is, so
-// the rows of one Home render share the memo it installed. A value read
-// through the memo is shared and must not be modified.
+// reads need for a whole profile. Each full set is read once, however many
+// SignalReaders ask. Candidate-only queries for cached rows never populate
+// the memo. Callers must not modify its shared values.
 func WithSignalMemo(ctx context.Context) context.Context {
 	if _, ok := ctx.Value(signalMemoContextKey{}).(*signalMemo); ok {
 		return ctx
@@ -201,9 +198,7 @@ func (s *SignalReader) WatchedItemIDSet(ctx context.Context, userID int, profile
 
 // readWatchedItemIDSet reads the watched set with one query when the store
 // keeps progress in the Postgres tables, and walks the store page by page
-// only when it lives outside them. On Postgres the walk is quadratic: no
-// index serves ListProgressPage's date_trunc keyset, so every page sorts the
-// profile's whole history again.
+// only when it lives outside them.
 func (s *SignalReader) readWatchedItemIDSet(ctx context.Context, userID int, profileID string) (map[string]struct{}, error) {
 	if !s.storeIsSeparate() {
 		return s.repo.GetWatchedItemIDSet(ctx, userID, profileID)
@@ -439,8 +434,7 @@ func (s *SignalReader) EbookProgress(ctx context.Context, userID int, profileID 
 // profile, a page at a time; EbookProgress has the rest of what it consumed.
 // page must not keep the slice. When the store keeps progress in the Postgres
 // tables they are read by primary key; only a store outside them is walked by
-// its own pages, since on Postgres that walk is quadratic (see
-// readWatchedItemIDSet).
+// its own pages.
 func (s *SignalReader) EachWatchProgressPage(ctx context.Context, userID int, profileID string, page func([]WatchProgressRow) error) error {
 	store, ok, err := s.storeForUser(ctx, userID)
 	if err != nil {
@@ -487,11 +481,10 @@ func watchProgressRow(wp userstore.WatchProgress) WatchProgressRow {
 // become anchors.
 //
 // When the store keeps progress in the Postgres tables this is one query,
-// as for readWatchedItemIDSet: walking the store there re-sorts the whole
-// history for every page, and a profile whose latest completions are many
-// episodes of few series reads every page before it finds limit titles.
-// Every caller takes the same path, so the reads and the worker choose
-// anchors from the same list.
+// as for readWatchedItemIDSet: walking the store, a profile whose latest
+// completions are many episodes of few series reads every page before it
+// finds limit titles. Every caller takes the same path, so the reads and the
+// worker choose anchors from the same list.
 func (s *SignalReader) RecentCompletedItemIDs(ctx context.Context, userID int, profileID string, limit int) ([]string, error) {
 	if limit <= 0 {
 		return []string{}, nil

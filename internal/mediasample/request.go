@@ -43,6 +43,9 @@ type Request struct {
 	// and leave the decoder at ffmpeg's default (see buildImageArgs). Zero
 	// leaves ffmpeg's default.
 	Threads int `json:"threads,omitempty"`
+	// Readers is how many ffmpeg processes a software Sheets list may be
+	// split between, sharing Threads (see sheets_split.go). Zero means one.
+	Readers int `json:"readers,omitempty"`
 	// VideoBitDepth is the bit depth of the input's first video stream, zero
 	// when unknown. A hardware attempt on VideoToolbox needs it to download
 	// the decoded surfaces, whose format follows the source's depth; an
@@ -310,6 +313,9 @@ func (r Request) Validate() error {
 	}
 	if r.Threads < 0 || r.Threads > maxThreads {
 		return fmt.Errorf("threads %d is outside 0..%d", r.Threads, maxThreads)
+	}
+	if r.Readers < 0 || r.Readers > maxThreads {
+		return fmt.Errorf("readers %d is outside 0..%d", r.Readers, maxThreads)
 	}
 	if r.VideoBitDepth < 0 || r.VideoBitDepth > maxVideoBitDepth {
 		return fmt.Errorf("video bit depth %d is outside 0..%d", r.VideoBitDepth, maxVideoBitDepth)

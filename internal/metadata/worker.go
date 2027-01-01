@@ -75,8 +75,7 @@ type MovieFileClaimer interface {
 	Discard(ctx context.Context, mediaFileID int, leaseToken string) error
 	UpdateError(ctx context.Context, mediaFileID int, leaseToken, errText string) error
 	UpdateFailure(ctx context.Context, mediaFileID int, leaseToken string, failure MatchFailure) error
-	// Release gives up what is left of one claim's lease.
-	Release(ctx context.Context, jobs []models.MovieMatchJob) error
+	ReleaseLease(ctx context.Context, leaseToken string) (int, error)
 }
 
 type SeriesRootClaimer interface {
@@ -85,8 +84,7 @@ type SeriesRootClaimer interface {
 	Delete(ctx context.Context, folderID int, observedRootPath, leaseToken string) error
 	UpdateError(ctx context.Context, folderID int, observedRootPath, leaseToken, errText string) error
 	UpdateFailure(ctx context.Context, folderID int, observedRootPath, leaseToken string, failure MatchFailure) error
-	// Release gives up what is left of one claim's lease.
-	Release(ctx context.Context, jobs []models.SeriesRootMatchJob) error
+	ReleaseLease(ctx context.Context, leaseToken string) (int, error)
 }
 
 // NewMatchWorker creates a new background match worker.
@@ -178,13 +176,13 @@ func (w *MatchWorker) processUnmatched(ctx context.Context) {
 }
 
 func (w *MatchWorker) processBackgroundSeriesQueue(ctx context.Context) {
-	if _, _, err := w.drainSeries(ctx, w.workerCount(), w.claimBatchSize(), w.seriesClaimer.Claim); err != nil && ctx.Err() == nil {
+	if _, _, err := w.drainSeries(ctx, w.claimBatchSize(), w.seriesClaimer.Claim); err != nil && ctx.Err() == nil {
 		slog.ErrorContext(ctx, "metadata: failed to process unmatched series roots", "component", "metadata", "error", err)
 	}
 }
 
 func (w *MatchWorker) processBackgroundMovieQueue(ctx context.Context) {
-	if _, _, err := w.drainMovies(ctx, w.workerCount(), w.claimBatchSize(), w.movieClaimer.Claim); err != nil && ctx.Err() == nil {
+	if _, _, err := w.drainMovies(ctx, w.claimBatchSize(), w.movieClaimer.Claim); err != nil && ctx.Err() == nil {
 		slog.ErrorContext(ctx, "metadata: failed to process queued movie files", "component", "metadata", "error", err)
 	}
 }
@@ -463,13 +461,13 @@ func (w *MatchWorker) HasWork(ctx context.Context) (bool, error) {
 // number of files processed.
 func (w *MatchWorker) ProcessBatch(ctx context.Context) (processed int, err error) {
 	if w.enableTVSeriesRootQueue && w.seriesClaimer != nil {
-		claimed, processed, err := w.drainSeries(ctx, w.workerCount(), w.claimBatchSize(), w.seriesClaimer.Claim)
+		claimed, processed, err := w.drainSeries(ctx, w.claimBatchSize(), w.seriesClaimer.Claim)
 		if claimed > 0 || err != nil {
 			return processed, err
 		}
 	}
 	if w.movieClaimer != nil {
-		claimed, processed, err := w.drainMovies(ctx, w.workerCount(), w.claimBatchSize(), w.movieClaimer.Claim)
+		claimed, processed, err := w.drainMovies(ctx, w.claimBatchSize(), w.movieClaimer.Claim)
 		if claimed > 0 || err != nil {
 			return processed, err
 		}
@@ -494,7 +492,7 @@ func (w *MatchWorker) ProcessBatchByFolderAndPathPrefix(ctx context.Context, fol
 		return 0, err
 	}
 	if useSeriesQueue {
-		_, processed, err := w.drainSeries(ctx, scopedRefill, w.claimBatchSize(), func(ctx context.Context, limit int) ([]models.SeriesRootMatchJob, error) {
+		_, processed, err := w.drainSeries(ctx, w.claimBatchSize(), func(ctx context.Context, limit int) ([]models.SeriesRootMatchJob, error) {
 			return w.seriesClaimer.ClaimByFolderAndPathPrefix(ctx, folderID, pathPrefix, limit, attemptBefore)
 		})
 		if processed > 0 || err != nil || !useMovieQueue {
@@ -502,7 +500,7 @@ func (w *MatchWorker) ProcessBatchByFolderAndPathPrefix(ctx context.Context, fol
 		}
 	}
 	if useMovieQueue {
-		_, processed, err := w.drainMovies(ctx, scopedRefill, w.claimBatchSize(), func(ctx context.Context, limit int) ([]models.MovieMatchJob, error) {
+		_, processed, err := w.drainMovies(ctx, w.claimBatchSize(), func(ctx context.Context, limit int) ([]models.MovieMatchJob, error) {
 			return w.movieClaimer.ClaimByFolderAndPathPrefix(ctx, folderID, pathPrefix, limit, attemptBefore)
 		})
 		if processed > 0 || err != nil || !useSeriesQueue {
@@ -539,7 +537,7 @@ func (w *MatchWorker) ProcessAllByFolderAndPathPrefix(ctx context.Context, folde
 		}
 
 		if useSeriesQueue {
-			claimed, settled, err := w.drainSeries(ctx, scopedRefill, w.claimBatchSize(), func(ctx context.Context, limit int) ([]models.SeriesRootMatchJob, error) {
+			claimed, settled, err := w.drainSeries(ctx, w.claimBatchSize(), func(ctx context.Context, limit int) ([]models.SeriesRootMatchJob, error) {
 				return w.seriesClaimer.ClaimByFolderAndPathPrefix(ctx, folderID, pathPrefix, limit, attemptBefore)
 			})
 			processed += settled
@@ -555,7 +553,7 @@ func (w *MatchWorker) ProcessAllByFolderAndPathPrefix(ctx context.Context, folde
 			if useSeriesQueue {
 				limit = min(limit, 8*w.workerCount()) // Shows go first, also those that become due meanwhile.
 			}
-			claimed, settled, err := w.drainMovies(ctx, scopedRefill, limit, func(ctx context.Context, limit int) ([]models.MovieMatchJob, error) {
+			claimed, settled, err := w.drainMovies(ctx, limit, func(ctx context.Context, limit int) ([]models.MovieMatchJob, error) {
 				return w.movieClaimer.ClaimByFolderAndPathPrefix(ctx, folderID, pathPrefix, limit, attemptBefore)
 			})
 			processed += settled
@@ -665,13 +663,17 @@ func (w *MatchWorker) isMatchSuppressed(ctx context.Context, file *models.MediaF
 }
 
 // drainMatchJobs matches a queue's jobs until it is empty, limit were claimed or
-// scanCtx ends, and returns its error then. Titles take very different times, so a worker that finds every
-// claimed job taken claims refill more, instead of waiting for the slowest title
-// of the last claim.
+// scanCtx ends, and returns its error then. Titles take very different times, so
+// a worker that finds every claimed job taken claims one for each worker, instead
+// of waiting for the slowest title of the last claim.
+//
+// A killed server leaves what it had claimed leased for hours. Claiming a single
+// title would leave fewer, but each claim reads past the titles waiting in the
+// library's other root folders and in disabled libraries.
 func drainMatchJobs[J any](
-	scanCtx context.Context, workers, refill, limit int,
+	scanCtx context.Context, workers, limit int,
 	claim func(ctx context.Context, limit int) ([]J, error),
-	release func([]J),
+	release func(ctx context.Context, jobs []J),
 	match func(ctx context.Context, job J, folders *sync.Map) (int, error),
 ) (claimed, processed int, err error) {
 	// The jobs of one claim share a lease, given up once all are done.
@@ -689,11 +691,11 @@ func drainMatchJobs[J any](
 		waiting []J // jobs of last that no worker has taken
 		empty   bool
 	)
-	next := func(want int) (job J, from *batch) {
+	next := func() (job J, from *batch) {
 		mu.Lock()
 		defer mu.Unlock()
 		if len(waiting) == 0 && !empty && claimed < limit && ctx.Err() == nil {
-			want = min(want, limit-claimed)
+			want := min(workers, limit-claimed)
 			jobs, claimErr := claim(ctx, want)
 			if claimErr != nil && err == nil {
 				err = claimErr
@@ -722,21 +724,21 @@ func drainMatchJobs[J any](
 			done := from.left == 0
 			mu.Unlock()
 			if done {
-				release(from.jobs)
+				release(ctx, from.jobs)
 			}
-			job, from = next(refill)
+			job, from = next()
 		}
 	}
 	// An empty queue costs one claim.
-	if job, from := next(workers); from != nil {
+	if job, from := next(); from != nil {
 		wg.Go(func() { work(job, from) })
 		for range workers - 1 {
-			wg.Go(func() { work(next(refill)) })
+			wg.Go(func() { work(next()) })
 		}
 	}
 	wg.Wait()
 	if len(waiting) > 0 {
-		release(last.jobs)
+		release(ctx, last.jobs)
 	}
 	if err == nil {
 		err = scanCtx.Err()
@@ -744,18 +746,10 @@ func drainMatchJobs[J any](
 	return claimed, processed, err
 }
 
-// scopedRefill makes a scan claim each title only when a worker is free for it.
-// The server may be killed, and what it had claimed but not started stays
-// unmatched until the lease ends, hours later.
-//
-// The match task refills by a claim for every worker instead. Each of its claims
-// reads past all due titles of disabled libraries, which can be many.
-const scopedRefill = 1
-
 // drainMovies matches up to limit queued films. See drainMatchJobs.
-func (w *MatchWorker) drainMovies(ctx context.Context, refill, limit int, claim func(context.Context, int) ([]models.MovieMatchJob, error)) (claimed, processed int, err error) {
+func (w *MatchWorker) drainMovies(ctx context.Context, limit int, claim func(context.Context, int) ([]models.MovieMatchJob, error)) (claimed, processed int, err error) {
 	// The drain's titles share one lookup of the catalog's search provider.
-	return drainMatchJobs(catalog.WithSearchIndexProviderMemo(ctx), w.workerCount(), refill, limit, claim, w.releaseMovieLeases,
+	return drainMatchJobs(catalog.WithSearchIndexProviderMemo(ctx), w.workerCount(), limit, claim, w.releaseMovieLeases,
 		func(ctx context.Context, job models.MovieMatchJob, folders *sync.Map) (int, error) {
 			if w.processQueuedMovieFile(w.withSearchIndexProvider(ctx), job, folders) {
 				return 1, nil
@@ -765,21 +759,30 @@ func (w *MatchWorker) drainMovies(ctx context.Context, refill, limit int, claim 
 }
 
 // drainSeries matches up to limit queued shows. See drainMatchJobs.
-func (w *MatchWorker) drainSeries(ctx context.Context, refill, limit int, claim func(context.Context, int) ([]models.SeriesRootMatchJob, error)) (claimed, processed int, err error) {
-	return drainMatchJobs(catalog.WithSearchIndexProviderMemo(ctx), w.workerCount(), refill, limit, claim, w.releaseSeriesLeases,
+func (w *MatchWorker) drainSeries(ctx context.Context, limit int, claim func(context.Context, int) ([]models.SeriesRootMatchJob, error)) (claimed, processed int, err error) {
+	return drainMatchJobs(catalog.WithSearchIndexProviderMemo(ctx), w.workerCount(), limit, claim, w.releaseSeriesLeases,
 		func(ctx context.Context, job models.SeriesRootMatchJob, folders *sync.Map) (int, error) {
 			return w.processSeriesRoot(w.withSearchIndexProvider(ctx), job, folders)
 		})
 }
 
-func (w *MatchWorker) releaseMovieLeases(jobs []models.MovieMatchJob) {
+func (w *MatchWorker) releaseMovieLeases(ctx context.Context, jobs []models.MovieMatchJob) {
 	if w == nil || w.movieClaimer == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := w.movieClaimer.Release(ctx, jobs); err != nil {
-		slog.Warn("metadata: failed to release unfinished movie match lease", "component", "metadata", "error", err)
+	tokens := make(map[string]struct{})
+	for _, job := range jobs {
+		if token := strings.TrimSpace(job.LeaseToken); token != "" {
+			tokens[token] = struct{}{}
+		}
+	}
+	for token := range tokens {
+		releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		_, err := w.movieClaimer.ReleaseLease(releaseCtx, token)
+		cancel()
+		if err != nil {
+			slog.Warn("metadata: failed to release unfinished movie match lease", "component", "metadata", "error", err)
+		}
 	}
 }
 
@@ -1199,14 +1202,23 @@ func scopedMatcherPath(useSeriesQueue bool, useMovieQueue bool) string {
 	}
 }
 
-func (w *MatchWorker) releaseSeriesLeases(jobs []models.SeriesRootMatchJob) {
+func (w *MatchWorker) releaseSeriesLeases(ctx context.Context, jobs []models.SeriesRootMatchJob) {
 	if w == nil || w.seriesClaimer == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := w.seriesClaimer.Release(ctx, jobs); err != nil {
-		slog.Warn("metadata: failed to release unfinished series match lease", "component", "metadata", "error", err)
+	tokens := make(map[string]struct{})
+	for _, job := range jobs {
+		if token := strings.TrimSpace(job.LeaseToken); token != "" {
+			tokens[token] = struct{}{}
+		}
+	}
+	for token := range tokens {
+		releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		_, err := w.seriesClaimer.ReleaseLease(releaseCtx, token)
+		cancel()
+		if err != nil {
+			slog.Warn("metadata: failed to release unfinished series match lease", "component", "metadata", "error", err)
+		}
 	}
 }
 

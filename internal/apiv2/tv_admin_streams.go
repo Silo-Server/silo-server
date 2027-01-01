@@ -55,7 +55,7 @@ type AdminTVLiveViewer struct {
 	ChannelName            string          `json:"channel_name,omitempty" doc:"The channel's name now; absent when the channel is gone"`
 	ChannelNumber          string          `json:"channel_number,omitempty"`
 	ChannelColor           string          `json:"channel_color,omitempty" enum:"red,orange,amber,green,teal,cyan,blue,indigo,purple,pink,slate" doc:"The channel's color, as TVChannel.color; absent when it has none. Treat a name the client does not know as absent"`
-	ChannelLogoURL         string          `json:"channel_logo_url,omitempty" format:"uri-reference" doc:"The channel's logo as a viewer's channel list gives it (TVChannel.logo_url): the one an administrator uploaded, else the one a live source names. Signed, short-lived: read the list again rather than storing it. Absent when the channel has none; draw its number or the first letters of its name on its color instead"`
+	ChannelLogoURL         string          `json:"channel_logo_url,omitempty" format:"uri-reference" doc:"The channel's logo: the one an administrator uploaded, else the one a live source names. Always a path on this server, never an object store's or a provider's URL. Signed, short-lived: read the list again rather than storing it. Absent when the channel has none; draw its number or the first letters of its name on its color instead"`
 	ProgramID              *ID             `json:"program_id,omitempty" doc:"The program on air for the viewer, when the guide has one the profile may see"`
 	ProgramTitle           string          `json:"program_title,omitempty"`
 	ClientName             string          `json:"client_name,omitempty" doc:"What the player said it is when the session started (X-Silo-Client)"`
@@ -153,7 +153,7 @@ type AdminTVStreams struct {
 	Resting            []AdminTVRestingChannel `json:"resting" doc:"Channels resting after they failed, which a start is refused for until their rest ends. A resting channel counts against no stream limit. Empty, never null"`
 	FirstToStop        []AdminTVFirstToStop    `json:"first_to_stop" doc:"For each source that is being watched, what ends first if it is full and a stream above it needs a connection, under either tie rule. Empty, never null"`
 	ScratchBytes       int64                   `json:"scratch_bytes" doc:"Disk the live segments hold now"`
-	ScratchBudgetBytes int64                   `json:"scratch_budget_bytes"`
+	ScratchBudgetBytes int64                   `json:"scratch_budget_bytes" doc:"Maximum disk space live segments may hold (the scratch_max_bytes setting); 0 when unknown or for a scoped API key"`
 }
 
 // AdminTVStreamInput names a stream by its ingest id.
@@ -175,6 +175,10 @@ func registerAdminTVStreams(reg *Registry) {
 			}
 			body := AdminTVStreams{Ingests: make([]AdminTVIngest, 0, len(ingests)), Viewers: make([]AdminTVLiveViewer, 0, len(sessions)),
 				ScratchBytes: scratch.Bytes, ScratchBudgetBytes: scratch.BudgetBytes}
+			if scopedAPIKey(ctx) {
+				// A setting's value, which no scope reads.
+				body.ScratchBudgetBytes = 0
+			}
 			standings := reg.deps.AdminTVStreams.Standings(ctx)
 			body.FirstToStop = adminTVFirstToStopOf(standings.First)
 			stopsFirst := map[string]bool{}

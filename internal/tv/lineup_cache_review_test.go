@@ -256,18 +256,17 @@ func TestLiveAnswersGoWithEveryCue(t *testing.T) {
 	}
 }
 
-// TestTheDefaultBudgetHoldsALargeBaseAndItsViews pins the bound the
-// contract names: the default budget keeps the shared base of 200,000 live
-// channels and the views of hundreds of profiles that see them all.
-func TestTheDefaultBudgetHoldsALargeBaseAndItsViews(t *testing.T) {
-	channels := make([]Channel, 200_000)
+// TestTheCacheKeepsHundredsOfViewsOfOneBase: only the budget bounds how many
+// profiles' views the cache keeps. How large a base the default budget holds
+// with them is TestTheDefaultBudgetHoldsALargeBaseWithItsIndexes.
+func TestTheCacheKeepsHundredsOfViewsOfOneBase(t *testing.T) {
+	channels := make([]Channel, 2_000)
 	for i := range channels {
 		channels[i] = Channel{ID: strconv.Itoa(i), SourceID: "list", Number: strconv.Itoa(i + 1)}
 	}
 	base := newLineupBase(channels, nil, nil, true)
 	c := newLineupCache(time.Minute, budgetOf(DefaultLineupCacheBytes))
-	// The clock stands still: the views are built in a minute or more under
-	// the race detector, and a view outlives no base.
+	// The clock stands still, for a view outlives no base.
 	now := time.Now()
 	c.now = func() time.Time { return now }
 	if got, _ := c.base(t.Context(), true, func(*lineupBase) (*lineupBase, error) { return base, nil }); got != base {
@@ -280,7 +279,7 @@ func TestTheDefaultBudgetHoldsALargeBaseAndItsViews(t *testing.T) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.shared == nil || len(c.entries) != 300 {
-		t.Errorf("kept the base %v and %d of 300 views of 200,000 channels", c.shared != nil, len(c.entries))
+		t.Errorf("kept the base %v and %d of 300 views", c.shared != nil, len(c.entries))
 	}
 }
 

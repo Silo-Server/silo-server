@@ -125,7 +125,8 @@ func (f *pausedTimeoutSweepFixture) syncRow(t *testing.T, session string, synced
 func (f *pausedTimeoutSweepFixture) hold(t *testing.T, session string) {
 	t.Helper()
 	f.sessions.RegisterReconstructed(&playback.Session{ID: session, UserID: f.account, ProfileID: "p-1",
-		MediaFileID: f.video, RequestedMediaFileID: f.video, PlayMethod: playback.PlayDirect, Position: 1200, IsPaused: true})
+		MediaFileID: f.video, RequestedMediaFileID: f.video, PlayMethod: playback.PlayDirect, Position: 1200, IsPaused: true,
+		LastPlaybackAt: time.Now().Add(-20 * time.Minute)})
 	f.syncRow(t, session, 0)
 }
 
@@ -236,5 +237,102 @@ func TestPausedTimeoutSweepDropsCopyItCannotFinishDB(t *testing.T) {
 	f.sweep(t, playback.DefaultPausedSessionTimeoutMinutes)
 	if rows, reason := f.history(t, session); rows != 1 || reason != string(PlaybackEndExpired) {
 		t.Fatalf("after later sweeps: %d history rows ending %s, want one expired", rows, reason)
+	}
+}
+
+// device records id as the device session started on, startedAgo ago.
+func (f *pausedTimeoutSweepFixture) device(t *testing.T, session, id, platform string, startedAgo time.Duration) {
+	t.Helper()
+	f.exec(t, `UPDATE playback_session_lifecycle SET start_facts = jsonb_build_object('device_id', $2::text, 'device_platform', $3::text) WHERE session_id = $1`,
+		session, id, platform)
+	f.exec(t, `UPDATE playback_v3_attempts SET created_at = NOW() - make_interval(secs => $2) WHERE session_id = $1`, session, startedAgo.Seconds())
+}
+
+// TestLeftBehindSweepEndsPausedSessionsDB pins that a paused session goes once
+// its player has been silent for PausedStreamSlotGrace and its device has
+// started another since, held here or by no server, even with the paused
+// timeout off. It ends as expired. A session that is only silent, whose
+// device's other session is older than its last report or comes from another
+// app, whose media is still sent, or that a browser plays keeps the paused
+// grace, as do the paused timeout's exemptions. A session whose attempt is busy
+// waits for a later sweep without holding this one up. A copy another server
+// still holds goes on its next sweep.
+func TestLeftBehindSweepEndsPausedSessionsDB(t *testing.T) {
+	f := newPausedTimeoutSweepFixture(t)
+	silent := playback.PausedStreamSlotGrace + time.Minute
+	// pausedOn is a session silent for quiet on its own device, which started
+	// another nextAgo ago (never, when zero).
+	pausedOn := func(platform string, file int, quiet, nextAgo time.Duration, request string) string {
+		id := uuid.NewString()
+		session := f.pausedSession(t, file, quiet, request)
+		f.device(t, session, id, platform, time.Hour)
+		if nextAgo > 0 {
+			f.device(t, f.pausedSession(t, f.video, time.Second, `{}`), id, platform, nextAgo)
+		}
+		return session
+	}
+	paused := func(file int, quiet, nextAgo time.Duration, request string) string {
+		return pausedOn("iOS", file, quiet, nextAgo, request)
+	}
+	unheld := paused(f.video, silent, time.Minute, `{}`)
+	heldHere := paused(f.video, silent, time.Minute, `{}`)
+	f.hold(t, heldHere)
+	noDevice := f.pausedSession(t, f.video, silent, `{}`)
+	f.device(t, noDevice, "", "iOS", time.Hour)
+	f.device(t, f.pausedSession(t, f.video, time.Second, `{}`), "", "iOS", time.Minute)
+	kept := map[string]string{
+		"no newer session": paused(f.video, silent, 0, `{}`),
+		"other is older":   paused(f.video, silent, 10*time.Minute, `{}`),
+		"still reporting":  paused(f.video, 30*time.Second, 10*time.Second, `{}`),
+		"unknown device":   noDevice,
+		"browser tab":      pausedOn("macOS Web", f.video, silent, time.Minute, `{}`),
+		"audiobook":        paused(f.audio, silent, time.Minute, `{}`),
+		"cast receiver":    paused(f.video, silent, time.Minute, `{"client_playback_context":{"output":{"current_sink":"cast_receiver"}}}`),
+		"media saved":      paused(f.video, silent, time.Minute, `{}`),
+		"media from node":  paused(f.video, silent, time.Minute, `{}`),
+		"held elsewhere":   paused(f.video, silent, time.Minute, `{}`),
+		"copied device id": paused(f.video, silent, time.Minute, `{}`),
+		"busy attempt":     paused(f.video, silent, time.Minute, `{}`),
+	}
+	f.exec(t, `UPDATE playback_session_lifecycle SET start_facts = start_facts || '{"client_name":"Silo iPhone"}' WHERE session_id = $1`, kept["copied device id"])
+	busy, err := f.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = busy.Rollback(context.WithoutCancel(t.Context())) }()
+	if _, err := busy.Exec(t.Context(), `SELECT 1 FROM playback_v3_attempts WHERE session_id = $1 FOR UPDATE`, kept["busy attempt"]); err != nil {
+		t.Fatal(err)
+	}
+	claimCtx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if ended, err := planstore.NewPostgres(f.pool).ExpireLeftBehindAttempt(claimCtx, kept["busy attempt"], leftBehindStopID(kept["busy attempt"]), f.video); ended || err != nil {
+		t.Fatalf("claim on a busy attempt = %v, %v; want it skipped", ended, err)
+	}
+	f.exec(t, `UPDATE playback_session_lifecycle SET activity_at = NOW() WHERE session_id = $1`, kept["media saved"])
+	f.sessions.SetDeliveryActivityReader(func(context.Context, []playback.Session) (map[string]playback.NodeDelivery, error) {
+		return map[string]playback.NodeDelivery{kept["media from node"]: {Media: time.Now()}}, nil
+	})
+	f.syncRow(t, kept["held elsewhere"], 0)
+
+	f.sweep(t, 0)
+	for name, session := range map[string]string{"unheld": unheld, "held here": heldHere} {
+		if rows, reason := f.history(t, session); rows != 1 || reason != string(PlaybackEndExpired) {
+			t.Fatalf("%s: %d history rows ending %s, want one expired", name, rows, reason)
+		}
+	}
+	if copyHeld, rowKept := f.held(t, heldHere); copyHeld || rowKept {
+		t.Fatalf("the held session's copy kept = %v, live row kept = %v; want both gone", copyHeld, rowKept)
+	}
+	for name, session := range kept {
+		if got := f.stopID(t, session); got != "" {
+			t.Errorf("%s: session ended under %s, want it live", name, got)
+		}
+	}
+
+	// A server whose sync stalled still holds the session this one ended.
+	f.hold(t, unheld)
+	f.sweep(t, 0)
+	if copyHeld, rowKept := f.held(t, unheld); copyHeld || rowKept {
+		t.Fatalf("the stale copy kept = %v, live row kept = %v; want both gone", copyHeld, rowKept)
 	}
 }

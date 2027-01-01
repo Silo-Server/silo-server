@@ -18,6 +18,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/bookid"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/literaryworks"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -1334,21 +1335,26 @@ func TestBookScanWaitsForAdminEditDB(t *testing.T) {
 	}
 }
 
-// An unchanged audiobook costs the two queries it did before info files.
+// Unchanged audiobooks batch their skip checks in bounded chunks instead of
+// querying per folder or running literary-work lookups.
 func TestUnchangedAudiobookSkipQueriesDB(t *testing.T) {
-	const books = 40
+	const books = 1001
 	pool := newBookScanTestPool(t)
 	folder := newBookScanTestFolder(t, pool, "audiobooks")
 	folder.Paths = []string{filepath.Dir(seedUnchangedBooks(t, pool, folder, books)[0])}
 	s := NewScanner(NewFileRepository(pool), "ffprobe", nil, 1, false, 0)
+	s.SetLiteraryWorkLinker(literaryworks.NewService(literaryworks.NewRepository(pool)))
 	counts := &bookQueryCounts{}
 	result, err := s.ScanAudiobookFolder(context.WithValue(t.Context(), bookQueryTraceKey{}, counts), folder, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("%d unchanged audiobooks: %d queries", result.Unchanged, counts.total)
-	if result.Unchanged != books || counts.total > 2*books+30 {
-		t.Fatalf("%d of %d audiobooks unchanged with %d queries; want two per book and a fixed cost", result.Unchanged, books, counts.total)
+	t.Logf("%d unchanged audiobooks: %d total queries, %d literary queries", result.Unchanged, counts.total, counts.literary)
+	// Includes folder-level reconciliation and warnings plus O(chunks) batch
+	// skip reads, ruling out per-folder N+1 SQL.
+	if result.Unchanged != books || counts.total > 30 || counts.literary != 0 {
+		t.Fatalf("%d of %d audiobooks unchanged with %d total queries, %d literary queries; want bounded batch queries and no literary queries",
+			result.Unchanged, books, counts.total, counts.literary)
 	}
 }
 

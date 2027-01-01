@@ -405,16 +405,3 @@ func (r *SeriesRootMatchQueueRepository) ListByFolder(ctx context.Context, folde
 			q.deterministic_attempt_count, q.input_fingerprint, q.matcher_revision, q.parked_at, q.updated_at`,
 		``, `q.observed_root_path`)
 }
-
-// Release gives up what is left of the lease that one claim's jobs share.
-func (r *SeriesRootMatchQueueRepository) Release(ctx context.Context, jobs []models.SeriesRootMatchJob) error {
-	if len(jobs) == 0 {
-		return nil
-	}
-	folderIDs, roots := make([]int, len(jobs)), make([]string, len(jobs))
-	for i, job := range jobs {
-		folderIDs[i], roots[i] = job.MediaFolderID, job.ObservedRootPath
-	}
-	_, err := r.releaseRows(ctx, jobs[0].LeaseToken, `media_folder_id = ANY($2) AND observed_root_path = ANY($3)`, folderIDs, roots)
-	return err
-}

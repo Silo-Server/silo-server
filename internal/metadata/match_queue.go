@@ -195,15 +195,6 @@ func (q matchQueue) leaseSQL(token int) string {
 // Rows completed, failed, expired, or explicitly retried no longer carry this
 // token and are therefore untouched.
 func (q matchQueue) ReleaseLease(ctx context.Context, leaseToken string) (int, error) {
-	return q.releaseRows(ctx, leaseToken, `state = 'pending'`)
-}
-
-// releaseRows is ReleaseLease for rows that also satisfy rows, a condition whose
-// placeholders are numbered from $2. Name them by primary key where they are
-// known: no index holds the token, so finding it reads the whole queue. Leave
-// the state out then. Only pending rows are leased, and naming it can make
-// PostgreSQL walk an index of all pending rows instead.
-func (q matchQueue) releaseRows(ctx context.Context, leaseToken, rows string, args ...any) (int, error) {
 	if err := requireLeaseToken(leaseToken); err != nil {
 		return 0, err
 	}
@@ -211,7 +202,8 @@ func (q matchQueue) releaseRows(ctx context.Context, leaseToken, rows string, ar
 		UPDATE `+q.table+`
 		SET rerun_requested = rerun_requested OR lease_forced_rerun,
 			attempt_count = GREATEST(attempt_count - 1, 0), `+matchQueueHandBackSQL+`
-		WHERE lease_token = $1 AND `+rows, append([]any{leaseToken}, args...)...)
+		WHERE lease_token = $1 AND state = 'pending'
+	`, leaseToken)
 }
 
 // releaseClaimAfterError hands back a claim whose rows could not be loaded.

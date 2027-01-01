@@ -3,6 +3,7 @@ package naming
 import (
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Silo-Server/silo-server/internal/lang"
 )
@@ -21,6 +22,17 @@ type SubtitleTags struct {
 // case, or continue with a dot, so "MovieExtra" does not match "Movie" while
 // "movie.en" does.
 func SubtitleSuffix(videoBase, subtitleBase string) (suffix string, ok bool) {
+	// A scan compares every video in a folder with every subtitle, and most
+	// pairs differ early. Two ASCII characters match only as the same letter in
+	// either case, so until a name has other text, a difference settles it.
+	for i := 0; i < len(videoBase) && i < len(subtitleBase); i++ {
+		if videoBase[i] >= utf8.RuneSelf || subtitleBase[i] >= utf8.RuneSelf {
+			break
+		}
+		if lowerASCII(videoBase[i]) != lowerASCII(subtitleBase[i]) {
+			return "", false
+		}
+	}
 	// Case folding can change a name's byte length ("ß" and "ẞ"), so compare
 	// the whole name before each dot rather than cutting at len(videoBase).
 	for i := 0; i <= len(subtitleBase); i++ {
