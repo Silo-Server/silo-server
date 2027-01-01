@@ -4,7 +4,6 @@
  */
 import { requireAdminAuthority, type AdminAuthority } from "./adminAuthority";
 import { captureAdminTvAuthority, type Guarded } from "./adminTv";
-import type { AccessSubjectRef } from "./adminTvAccess";
 import { requiredETag, withETag } from "./etag";
 import {
   LIVE_ACCESS_REVIEW_HEADER,
@@ -24,7 +23,26 @@ export type LiveAccessDraft = Schemas["AdminTVLiveAccessDraft"];
 export type LiveAccessDraftCollection = Schemas["AdminTVLiveAccessDraftCollection"];
 export type LiveAccessProfileChannel = Schemas["AdminTVLiveAccessProfileChannel"];
 export type LiveAccessProfileSummary = Schemas["AdminTVLiveAccessProfileSummary"];
+export type LiveAccessUpgradeProfile = Schemas["AdminTVLiveAccessUpgradeProfile"];
 export type LiveAccessGroupSummary = Schemas["AdminTVLiveAccessGroupSummary"];
+
+/** Whose live access is read and written: that of an access group, a user or a profile. */
+export type AccessSubjectRef =
+  | { kind: "group"; groupId: string }
+  | { kind: "user"; userId: string }
+  | { kind: "profile"; userId: string; profileId: string };
+
+/** A stable text for a subject, for React keys and query keys. */
+export function accessSubjectKey(subject: AccessSubjectRef): string {
+  switch (subject.kind) {
+    case "group":
+      return `group/${subject.groupId}`;
+    case "user":
+      return `user/${subject.userId}`;
+    case "profile":
+      return `profile/${subject.userId}/${subject.profileId}`;
+  }
+}
 
 /** The most targets one save may have, unless the setting has more already. */
 export const LIVE_ACCESS_MAX_TARGETS = 200;
@@ -52,14 +70,6 @@ async function asAdmin<T>(context: AdminAuthority, request: () => Promise<T>): P
   const answer = await request();
   requireAdminAuthority(context);
   return answer;
-}
-
-/** Whether live access settings decide on this server. */
-export function getLiveAccessActive(context: AdminAuthority = captureAdminTvAuthority()) {
-  return asAdmin(context, async () => {
-    const body = await v2("GET /api/v2/admin/tv/live-access", { profileContext: context });
-    return body.active;
-  });
 }
 
 export function getLiveAccessSetting(
@@ -165,6 +175,20 @@ export function draftLiveAccess(
 ): Promise<LiveAccessDraft> {
   return asAdmin(context, () =>
     v2("POST /api/v2/admin/tv/live-access/draft", { body, profileContext: context, signal }),
+  );
+}
+
+/** What the upgrade to live access settings changed: null when there is nothing to tell. */
+export function getLiveAccessUpgrade(context: AdminAuthority) {
+  return asAdmin(context, async () => {
+    const body = await v2("GET /api/v2/admin/tv/live-access/upgrade", { profileContext: context });
+    return body.upgrade ?? null;
+  });
+}
+
+export function dismissLiveAccessUpgrade(context: AdminAuthority = captureAdminTvAuthority()) {
+  return asAdmin(context, () =>
+    v2("POST /api/v2/admin/tv/live-access/upgrade/dismiss", { profileContext: context }),
   );
 }
 

@@ -14,6 +14,7 @@ import (
 	"unsafe"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/tv/liveaccess"
 )
 
 // A profile's lineup is a view of a base.
@@ -27,9 +28,8 @@ import (
 // places in the base, not copies of channels, so a profile that sees and
 // lists every channel holds almost nothing of its own.
 //
-// Adults share one base. A grant or allowance is paired only with a base
-// of the generation read with the profile (viewLineup). A child gets a
-// base of its own, restricted at the store to its granted collections.
+// Every profile shares one base. What a profile was given is paired only with
+// a base of the generation read with the profile (viewLineup).
 // Favorites and hidden collections decide what the profile lists.
 
 // lineupBase is the server's part of the lineups built on it. It is read
@@ -54,6 +54,9 @@ type lineupBase struct {
 	// collection's own order (manual, by number or by name), those not in
 	// the base left out.
 	members map[string][]int32
+	// access is the same for the rules that decide who has which channel, its
+	// places those of channels.
+	access *liveaccess.Index
 	// digests are each channel's fields as the lineup revision reads them.
 	digests [][revisionDigestBytes]byte
 	// groups and search are the base's indexes, built on first use.
@@ -123,9 +126,13 @@ func newLineupBaseOf(channels []Channel, collections []Collection, memberships [
 	// How many of a collection's places are of its own channels, which come
 	// before those of the groups it keeps in sync.
 	own := make(map[string]int, len(collections))
+	waiting := make(map[string][]int32)
 	for _, member := range memberships {
 		if place, ok := b.index[member.ChannelID]; ok {
 			b.members[member.CollectionID] = append(b.members[member.CollectionID], place)
+			if member.Waiting {
+				waiting[member.CollectionID] = append(waiting[member.CollectionID], place)
+			}
 			if member.Position != syncedPosition {
 				own[member.CollectionID]++
 			}
@@ -146,6 +153,15 @@ func newLineupBaseOf(channels []Channel, collections []Collection, memberships [
 			})
 		}
 	}
+	held := make(map[string]liveaccess.Members, len(b.members))
+	for id, places := range b.members {
+		held[id] = liveaccess.Members{All: places, Waiting: waiting[id]}
+	}
+	rules := make([]liveaccess.Channel, len(b.channels))
+	for place := range b.channels {
+		rules[place] = accessChannel(&b.channels[place])
+	}
+	b.access = liveaccess.IndexOf(rules, b.index, held)
 	return b
 }
 
@@ -172,90 +188,65 @@ func channelDigest(c *Channel) [revisionDigestBytes]byte {
 	return out
 }
 
-// readBase reads channels and collections in one snapshot. A child's read
-// names only granted collections and their members. Live channels are
-// included when offered.
-func (r *Repository) readBase(ctx context.Context, v viewer, own, offered bool) (*lineupBase, error) {
-	collectionFilter := CollectionFilter{All: !v.isChild}
-	for id := range v.granted {
-		collectionFilter.IDs = append(collectionFilter.IDs, id)
-	}
-	collections, err := r.ListCollections(ctx, collectionFilter)
+// readBase reads channels and collections in one snapshot, for every profile
+// alike. Live channels are included when offered. own is a base that one
+// profile reads for itself and nobody else is given.
+func (r *Repository) readBase(ctx context.Context, generation string, own, offered bool) (*lineupBase, error) {
+	collections, err := r.ListCollections(ctx, CollectionFilter{All: true})
 	if err != nil {
 		return nil, err
 	}
-	var members []CollectionChannel
-	channelFilter := ChannelFilter{All: !v.isChild, EnabledOnly: true}
-	if v.isChild {
-		// The granted collections' channels, and nothing else the profile
-		// has a row for: a favorite is not a way to a channel.
-		if members, err = r.ListCollectionChannels(ctx, collectionFilter.IDs); err != nil {
-			return nil, err
-		}
-		for _, member := range members {
-			channelFilter.IDs = append(channelFilter.IDs, member.ChannelID)
-		}
-	} else if members, err = r.ListAllCollectionChannels(ctx); err != nil {
+	members, err := r.ListAllCollectionChannels(ctx)
+	if err != nil {
 		return nil, err
 	}
-	channels, err := r.ListChannels(ctx, channelFilter)
+	channels, err := r.ListChannels(ctx, ChannelFilter{All: true, EnabledOnly: true})
 	if err != nil {
 		return nil, err
 	}
 	base := newLineupBase(withoutUnofferedLive(offered, channels), collections, members, !own)
-	base.generation = v.generation
+	base.generation = generation
 	return base, nil
 }
 
-// A child's base must be restricted at the store.
-func (v viewer) sharesBase() bool { return !v.isChild }
+// accessChannel is what live access reads of a channel.
+func accessChannel(c *Channel) liveaccess.Channel {
+	out := liveaccess.Channel{ID: c.ID, SourceID: c.SourceID, Rating: c.ContentRating, Virtual: !c.isLive()}
+	if c.isLive() {
+		out.Group = c.SourceGroup
+	}
+	return out
+}
 
-// places are the channels of the base the lineup's profile sees by rules 3
-// to 5, and idle those of them it may watch nothing on; all says that it sees
-// every one, seen then being nil or whole. A profile that is not a child,
-// that no allowance limits and that has no limit sees every channel (reaches,
-// mayReachChannel, admitsChannelRating, hasSomethingOn), with no pass over
-// them.
-func (l lineup) places(rated map[string]string) (seen, idle []int32, all bool) {
+// places are the channels of the base the profile sees by rules 3 to 5, and
+// idle those of them it may watch nothing on; all says that it sees every one,
+// seen then being nil or whole. granted are the channels whose programs without
+// a rating it may watch too.
+func (l lineup) places(rated map[string]string) (seen, idle []int32, granted liveaccess.Set, all bool) {
 	v, base := l.viewer, l.base
-	if !v.isChild && !v.noLive && v.reach == nil && !access.HasCeiling(v.limits.MaxContentRating) && !v.limits.HidesUnadvised() {
-		return nil, nil, true
+	if v.seesAll() {
+		return nil, nil, nil, true
 	}
-	var allowed []uint64 // the places in the profile's allowed collections
-	if v.reach != nil && len(v.reach.collections) > 0 {
-		allowed = make([]uint64, (len(base.channels)+63)/64)
-		for id := range v.reach.collections {
-			for _, place := range base.members[id] {
-				allowed[place/64] |= 1 << (place % 64)
-			}
+	has := v.access(base.access)
+	seen = make([]int32, 0, has.Channels.Len())
+	has.Channels.Each(func(at int) {
+		channel, place := &base.channels[at], int32(at) //nolint:gosec // far fewer than 2^31 channels
+		if v.hasSomethingOn(channel, has.Granted.Has(at), rated[channel.ID]) {
+			seen = append(seen, place)
+		} else {
+			idle = append(idle, place)
 		}
-	}
-	seen = make([]int32, 0, len(base.channels))
-	for place := range base.channels {
-		channel := &base.channels[place]
-		_, granted := l.granted[channel.ID]
-		inAllowed := allowed != nil && hasBit(allowed, int32(place))
-		switch {
-		case !v.reaches(channel, inAllowed) || !v.mayReachChannel(granted) || !v.admitsChannelRating(channel):
-		case v.hasSomethingOn(channel, granted, rated[channel.ID]):
-			seen = append(seen, int32(place))
-		default:
-			idle = append(idle, int32(place))
-		}
-	}
-	return seen, idle, len(seen) == len(base.channels)
+	})
+	return seen, idle, has.Granted, len(seen) == len(base.channels)
 }
 
 // buildView applies rules 3 to 5 to the base for the viewer and lays out
 // what it lists, its collections and its revision. rated is viewer.rated's.
 func buildView(v viewer, base *lineupBase, rated map[string]string) lineup {
 	l := lineup{base: base, viewer: v, granted: map[string]struct{}{}, hideable: map[string]struct{}{}, groups: &lineupGroups{}, outside: &lineupUncollected{}}
-	for id := range v.granted {
-		for _, place := range base.members[id] {
-			l.granted[base.channels[place].ID] = struct{}{}
-		}
-	}
-	seen, idle, all := l.places(rated)
+	seen, idle, granted, all := l.places(rated)
+	granted.Each(func(place int) { l.granted[base.channels[place].ID] = struct{}{} })
+	named := v.named()
 	l.sources = base.sources
 	if !all {
 		l.sources = make(map[string]struct{})
@@ -274,8 +265,12 @@ func buildView(v viewer, base *lineupBase, rated map[string]string) lineup {
 	// one channel after the other, to compare (referenceLineup).
 	offered := make(map[string]bool, len(base.collections))
 	for _, collection := range base.collections {
-		_, granted := v.granted[collection.ID]
-		offered[collection.ID] = granted || (!v.isChild && collection.DefaultVisible)
+		// A limited profile filters by the collections it was given only.
+		_, given := named[collection.ID]
+		if v.limited {
+			given = slices.ContainsFunc(v.targets, func(t liveaccess.ProfileTarget) bool { return t.CollectionID == collection.ID })
+		}
+		offered[collection.ID] = collection.DefaultVisible && (given || !v.limited)
 	}
 	inShown, inHidden := map[int32]bool{}, map[int32]bool{}
 	for _, collection := range base.collections {
@@ -333,19 +328,16 @@ func buildView(v viewer, base *lineupBase, rated map[string]string) lineup {
 	slices.Sort(l.favorites)
 	l.revision = l.computeRevision()
 	l.told = l.hideable
-	if v.reach != nil {
+	if len(named) > 0 {
 		l.told = maps.Clone(l.hideable)
-		for id := range v.reach.collections {
+		for id := range named {
 			if slices.ContainsFunc(base.members[id], l.sees) {
 				l.told[id] = struct{}{}
 			}
 		}
 		l.setBytes += setBytes(l.told)
 	}
-	// Reach only decides the visible places above. The maps can contain
-	// hundreds of long group labels; a view needs only their fingerprint.
-	l.viewer.reach = nil
-	l.setBytes += setBytes(v.favorites) + setBytes(v.hidden) + setBytes(v.granted) + setBytes(l.granted) + setBytes(l.hideable)
+	l.setBytes += setBytes(v.favorites) + setBytes(v.hidden) + setBytes(l.granted) + setBytes(l.hideable) + v.targetBytes()
 	return l
 }
 
@@ -645,7 +637,7 @@ func (b *lineupBase) cost() int {
 // collection's channels as the places it holds them in: what it holds
 // before any index is built.
 func (b *lineupBase) coreCost() int {
-	size := b.channelBytes + 4<<10 + setBytes(b.sources) + len(b.generation)
+	size := b.channelBytes + b.access.Bytes() + 4<<10 + setBytes(b.sources) + len(b.generation)
 	for _, places := range b.members {
 		size += membershipBytes + 4*cap(places)
 	}

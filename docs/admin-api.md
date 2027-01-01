@@ -36,7 +36,7 @@ account audit trail. The rest of the admin surface has its own documents:
 - [Recommendations](admin-recommendations-api.md)
 - [Backups](backups-api.md)
 - [TV channels](tv-api.md#administration): the switch, scheduled channels and
-  their rules, collections, and the collections granted to a profile
+  their rules, collections, and who has access to which channels
 - In the [API contract](architecture/api-contract.md):
   [policy documents](architecture/api-contract.md#administrator-policy-transport),
   [request servers, routes and moderation](architecture/api-contract.md#request-administration),
@@ -4580,11 +4580,9 @@ identifies the acting administrator. Actor filters use
 | `tv_source.created`, `tv_source.updated`, `tv_source.deleted` | `createAdminTVSource`, `updateAdminTVSource`, `deleteAdminTVSource`; recorded once the server has live sources | `kind`, `name`, `enabled`, `stream_limit`, `number_mode`, `number_start`, `refresh_interval_seconds`, `device_id`, `enabled_channels`, `address_revision` (a count that moves when the address is replaced; never the address or a header). A refresh is not recorded |
 | `tv_guide_source.created`, `tv_guide_source.updated`, `tv_guide_source.deleted` | `createAdminTVGuideSource`, `updateAdminTVGuideSource`, `deleteAdminTVGuideSource`; recorded once the server has guide sources | `name`, `enabled`, `refresh_interval_seconds`, `address_revision` |
 | `tv_source.refresh_forced`, `tv_guide_source.refresh_forced` | `refreshAdminTVSource` and `refreshAdminTVGuideSource` with `force`: that refresh is applied even when it would shrink the source (a held refresh). One row a request | `force`, and the source's `status` when it was asked |
-| `tv_access.replaced` | `replaceAdminTVGroupAccess`, `replaceAdminTVUserAccess`, `replaceAdminTVProfileAccess`; target is the subject: `group/{group_id}`, `user/{user_id}` or `profile/{user_id}/{profile_id}` | `allowances` (before and after, each an array of its kind and what it names); nothing is recorded when the set did not change |
-| `tv_access.mode_changed` | `updateAdminTVSettings` when `access_mode` changes; target is `mode` | `access_mode` |
+| `tv_access.replaced` | `replaceAdminTVLiveAccessGroup`, `replaceAdminTVLiveAccessUser`, `replaceAdminTVLiveAccessProfile`; target is the subject: `group/{group_id}`, `user/{user_id}` or `profile/{user_id}/{profile_id}`. Also `allowAdminTVCollectionChannels`, with target `collection/{collection_id}` | `mode` and `targets` (each its kind and what it names), before and after; nothing is recorded when neither changed. For allowed channels, their ids |
 | `tv_stream.stopped` | `stopAdminTVStream`: an administrator stopped a live stream. The target is its channel. One row a request | `stopped`, `ingest_id`, `source_id`, the stream's `state` and its `viewers` when it was stopped |
 | `tv_program.replaced` | `putAdminTVScheduleRule` with `replace_program_id`, when it took a program off the air. The target is its channel. One row a request, beside that of the rule when the rule changed. It is written after the program is replaced, so it can be missing if the server stops or the write fails | `replaced`, the `program_id` and its `viewers`, whose playback was ended with it. A second attempt a few seconds later, for players that were just starting or could not be ended, is only in the server log |
-| `profile.updated` | `replaceAdminTVCollectionProfiles` (`PUT /api/v2/admin/tv/collections/{collection_id}/profiles`), one row per profile that gained or lost the collection; target is that profile, and `user_id` is the administrator | `tv_collection_grants` (the granted TV collection IDs, before and after); nothing is recorded when the set did not change |
 
 `changes` lists changed allowlisted fields. `before` and `after` are optional
 strings containing canonical JSON values: JSON null represents an unset account
@@ -4593,8 +4591,7 @@ show the exact prior and resulting membership. A password change or reset
 includes only `{ "field": "password" }`. A profile's `pin` is `true` or
 `false` for whether the profile has a PIN; `true` on both sides is a PIN
 replaced by another. A profile row's `user_id` is the account that owns the
-profile, except on a TV collection grant, which an administrator makes for
-another account's profile: there it is the administrator. Login session IDs identify sessions and are not credentials.
+profile. Login session IDs identify sessions and are not credentials.
 
 Audit rows never contain a password, password or PIN hash, PIN, access or
 refresh token, API key or its prefix, reset or sign-in link, its token or digest, or an

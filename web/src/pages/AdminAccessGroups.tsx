@@ -23,13 +23,13 @@ import {
 } from "@/hooks/queries/admin/accessGroups";
 import { useRequestGroupLimit } from "@/hooks/queries/admin/requests";
 import type { LiveAccessGroupSummary } from "@/api/v2/adminTvLiveAccess";
-import { useLiveAccessActive, useLiveAccessGroups } from "@/hooks/queries/admin/liveAccess";
-import { useGroupTvAccess, type GroupTvAccess } from "@/hooks/queries/admin/tvAccess";
+import { useLiveAccessGroups } from "@/hooks/queries/admin/liveAccess";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { numberText, useT, type MessageKey } from "@/i18n";
 import { requestGroupLimitSummary } from "@/lib/requestAccess";
 import { TOUCH_TARGETS } from "@/lib/touchTargets";
 import { cn } from "@/lib/utils";
+import { UpgradeNotice } from "@/pages/admin-tv/liveAccess/UpgradeNotice";
 
 export default function AdminAccessGroups() {
   useAuth();
@@ -67,13 +67,7 @@ function AccessGroupsPage() {
   const location = useLocation();
   const locationKey = useRef(location.key);
   const createGroup = useCreateAccessGroup();
-  const liveAccess = useLiveAccessActive();
-  const liveGroups = useLiveAccessGroups(liveAccess && selectedId === undefined).data;
-  const tvAccess = useGroupTvAccess(
-    selectedId === undefined && !liveAccess
-      ? (groups.data ?? []).map((group) => String(group.id))
-      : [],
-  );
+  const liveGroups = useLiveAccessGroups(selectedId === undefined).data;
 
   useEffect(() => {
     mounted.current = true;
@@ -183,6 +177,8 @@ function AccessGroupsPage() {
         }
       />
 
+      <UpgradeNotice />
+
       {!available && <p role="status">{t("web.admin.access.groups.unavailable")}</p>}
       {errorText && <p role="alert">{errorText}</p>}
       {loading && <p>{t("web.admin.access.groups.loadingEditor")}</p>}
@@ -246,7 +242,6 @@ function AccessGroupsPage() {
             <AccessGroupCard
               key={group.id}
               group={group}
-              tv={liveAccess ? undefined : tvAccess(String(group.id))}
               live={liveGroups?.find((summary) => summary.group_id === String(group.id))}
               onClick={() => select(group.id)}
             />
@@ -259,19 +254,15 @@ function AccessGroupsPage() {
 
 function AccessGroupCard({
   group,
-  tv,
   live,
   onClick,
 }: {
   group: AccessGroup;
-  /** What the group gives its members of Live TV; undefined where there is nothing to say. */
-  tv?: GroupTvAccess;
-  /** Its live channels, once live access settings decide. */
+  /** Its live channels, once they are read. */
   live?: LiveAccessGroupSummary;
   onClick: () => void;
 }) {
   const t = useT();
-  const label = t("web.tv.title");
   const requestLimit = useRequestGroupLimit(Number(group.id));
   // The group's own request approval and limit, when it sets any; a group
   // that only follows the server-wide defaults says nothing more.
@@ -305,19 +296,6 @@ function AccessGroupCard({
               t("web.admin.tv.liveAccess.badge.channels", {
                 count: live.channels,
                 count_text: numberText(live.channels),
-              }),
-            ]),
-    ...(tv === undefined
-      ? []
-      : tv === "all"
-        ? [t("web.admin.access.groups.card.tvAll", { label })]
-        : tv === 0
-          ? [t("web.admin.access.groups.card.tvNone", { label })]
-          : [
-              t("web.admin.access.groups.card.tvSome", {
-                label,
-                count: tv,
-                count_text: numberText(tv),
               }),
             ]),
   ];

@@ -119,7 +119,7 @@ type roundTripSeed struct {
 	blobs                  map[string][]byte
 	userID                 int64
 	// profileID is the account's profile, and collections the collections
-	// the account and the profile are allowed.
+	// the account and the profile have.
 	profileID   string
 	collections [2]string
 	// leftOut is a stored blob the backup must not copy.
@@ -163,7 +163,7 @@ func seedRoundTrip(t *testing.T, pool *pgxpool.Pool, settings *serversettings.En
 	avatarKey := "profile-avatars/" + profileID + "/original.webp"
 	exec(`INSERT INTO users (id, role, username) VALUES ($1, 'user', $2)`, userID, "backup-test-"+suffix)
 	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID) })
-	exec(`INSERT INTO user_profiles (id, user_id, name, avatar) VALUES ($1, $2, 'Backup', $3)`, profileID, userID, "upload:"+avatarKey)
+	exec(`INSERT INTO user_profiles (id, user_id, name, avatar, max_content_rating) VALUES ($1, $2, 'Backup', $3, 'TV-PG')`, profileID, userID, "upload:"+avatarKey)
 	// A sign-in the restore must not bring back (secretTables, secretLeftOut).
 	exec(`INSERT INTO auth_sessions (id, user_id, expires_at) VALUES ($1, $2, now() + interval '1 day')`, "backup-test-"+suffix, userID)
 	// An API key, which a full restore replaces with the live ones and a
@@ -182,14 +182,14 @@ func seedRoundTrip(t *testing.T, pool *pgxpool.Pool, settings *serversettings.En
 	exec(`INSERT INTO auth_device_keys (id, user_id, public_key, key_id, kind, name, enrolled_via, person_key_id)
 		VALUES ($1, $2, $3, $4, 'device', 'Phone', 'introduce', $5)`, uuid.NewString(), userID, device.Public().Bytes(), device.Public().KeyID(), personID)
 	seed.userID = userID
-	// Live TV allowances in restricted mode: the account's and its
-	// profile's, each of a collection.
+	// Live access of the account, and what was added to its profile, each a
+	// collection.
 	seed.profileID = profileID
 	seed.collections = [2]string{"backup-col-a-" + suffix, "backup-col-b-" + suffix}
 	exec(`INSERT INTO tv_collections (id, name) VALUES ($1, $1), ($2, $2)`, seed.collections[0], seed.collections[1])
-	exec(`INSERT INTO tv_access_allowances (user_id, target, collection_id) VALUES ($1, 'collection', $2)`, userID, seed.collections[0])
-	exec(`INSERT INTO tv_access_allowances (user_id, profile_id, target, collection_id) VALUES ($1, $2, 'collection', $3)`, userID, profileID, seed.collections[1])
-	exec(`INSERT INTO server_settings (key, value) VALUES ('tv.access_mode', 'restricted') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`)
+	exec(`INSERT INTO tv_access_targets (user_id, target, collection_id) VALUES ($1, 'collection', $2)`, userID, seed.collections[0])
+	exec(`INSERT INTO tv_access_targets (user_id, profile_id, target, collection_id) VALUES ($1, $2, 'collection', $3)`, userID, profileID, seed.collections[1])
+	exec(`UPDATE users SET live_access = 'chosen' WHERE id = $1`, userID)
 	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM user_profiles WHERE id = $1`, profileID) })
 	// Only subtitle sites can supply their tracks again. The backup keeps
 	// uploads and both tracks of a transcription and translation job.
@@ -331,7 +331,7 @@ func TestBackupRestoreRoundTripDB(t *testing.T) {
 			t.Fatalf("the separate copy holds %d app keys (%v), want none", keys, err)
 		}
 		checkCredentials(t, loader, pool, dsn, into, restoredPool, seed.userID)
-		checkRestoredAllowances(t, restoredPool, seed)
+		checkRestoredLiveAccess(t, restoredPool, seed)
 		restoredSettings := serversettings.NewEncryptedSettingsRepo(serversettings.NewServerSettingsRepo(restoredPool), cipher)
 		if got, err := restoredSettings.Get(ctx, seed.secretKey); err != nil || got != seed.secretValue {
 			t.Fatalf("restored encrypted setting = %q, %v; want %q", got, err, seed.secretValue)
@@ -556,12 +556,12 @@ func checkStricterSettings(t *testing.T, loader PGLoader, pool *pgxpool.Pool, ds
 	if !slices.Contains(kept, settingLocalPasswordLogin) || slices.Contains(kept, config.AuthRefreshTokenExpirySettingKey) {
 		t.Fatalf("kept %v", kept)
 	}
-	checkStricterAccessMode(t, loader, pool, dsn, into, restored)
+	checkStricterTVSwitches(t, loader, pool, dsn, into, restored)
 }
 
-// Keep the stricter TV switches and access mode independently. An older
-// backup has no settings rows, so it turns TV off and defaults to everyone.
-func checkStricterAccessMode(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn, into string, restored *pgxpool.Pool) {
+// Keep each stricter TV switch on its own. An older backup has no settings
+// rows, so it turns TV off.
+func checkStricterTVSwitches(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn, into string, restored *pgxpool.Pool) {
 	t.Helper()
 	ctx := t.Context()
 	const missing = "<unset>"
@@ -580,7 +580,6 @@ func checkStricterAccessMode(t *testing.T, loader PGLoader, pool *pgxpool.Pool, 
 	}
 	defer func() {
 		for _, db := range []*pgxpool.Pool{pool, restored} {
-			set(db, tv.SettingAccessMode, string(tv.AccessRestricted))
 			set(db, tv.SettingEnabled, missing)
 			set(db, tv.SettingLiveEnabled, missing)
 		}
@@ -589,11 +588,6 @@ func checkStricterAccessMode(t *testing.T, loader PGLoader, pool *pgxpool.Pool, 
 		key, live, backup, want string
 		kept                    bool
 	}{
-		{tv.SettingAccessMode, "restricted", "everyone", "restricted", true},
-		{tv.SettingAccessMode, "restricted", missing, "restricted", true},
-		{tv.SettingAccessMode, missing, "restricted", "restricted", false},
-		{tv.SettingAccessMode, "everyone", missing, missing, false},
-		{tv.SettingAccessMode, "", missing, "", true},
 		{tv.SettingEnabled, "false", "true", "false", true},
 		{tv.SettingEnabled, "true", "false", "false", false},
 		{tv.SettingLiveEnabled, missing, "true", missing, true},

@@ -91,31 +91,4 @@ export const SETTINGS = {
   scratch_max_bytes: 16 * 2 ** 30,
   lineup_cache_mib: 256,
   timeshift_window_seconds: 1800,
-  access_mode: "everyone",
-  restricted_access: { accounts: 9, administrators: 9 },
 };
-
-export const GROUP_ACCESS = "GET /api/v2/admin/tv/access/groups/{group_id}";
-export const GROUP_WRITE = "PUT /api/v2/admin/tv/access/groups/{group_id}";
-
-export function allowances(
-  mode: string,
-  targets: { target: unknown; channels?: number }[] | unknown[],
-  group = "3",
-) {
-  return {
-    subject: { kind: "group", group_id: group, name: group === "3" ? "Family" : "Guests" },
-    mode,
-    allowances: (targets as unknown[]).map((entry) => {
-      const item = entry as { target?: unknown; channels?: number };
-      const target = item.target ?? entry;
-      return {
-        target,
-        source_name: "Rooftop antenna",
-        collection_name: "Cartoons",
-        channels: item.channels ?? 12,
-        granted_at: "2026-12-01T00:00:00.000Z",
-      };
-    }),
-  };
-}

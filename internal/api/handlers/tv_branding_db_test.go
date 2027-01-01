@@ -140,8 +140,8 @@ func guideItems(t *testing.T, page tv.GuidePage) []string {
 // the catalog's own item read answers for the profile, with the same title.
 // So a summary cannot show a profile a film in a library it cannot see, a
 // film over its rating ceiling, or an episode of a series it cannot see,
-// even if it were asked about one. A child profile sees its granted
-// channel's summaries and, without a grant, no guide row to have one.
+// even if it were asked about one. A child with a limit sees the summaries
+// within it on a channel added to it, and no guide row of one that was not.
 func TestTVProgramSummariesSayOnlyWhatTheCatalogShowsDB(t *testing.T) {
 	f := newTVSummaryFixture(t, nil)
 	ctx := context.Background()
@@ -150,6 +150,7 @@ func TestTVProgramSummariesSayOnlyWhatTheCatalogShowsDB(t *testing.T) {
 	restricted.AllowedLibraryIDs = []int{f.main}
 	capped.MaxContentRating, capped.AllowUnratedContent = "PG-13", true
 	child, lone := f.profile(account, "child", true), f.profile(account, "lone", true)
+	child.MaxContentRating, child.AllowUnratedContent = "PG-13", true
 	collection, err := f.repo.CreateCollection(ctx, tv.Collection{Name: f.prefix + "kids", DefaultVisible: true})
 	if err != nil {
 		t.Fatalf("create collection: %v", err)
@@ -157,9 +158,7 @@ func TestTVProgramSummariesSayOnlyWhatTheCatalogShowsDB(t *testing.T) {
 	if _, err := f.repo.ReplaceCollectionChannels(ctx, collection.ID, collection.Revision, []string{f.channel}); err != nil {
 		t.Fatalf("fill collection: %v", err)
 	}
-	if _, err := f.repo.ReplaceCollectionProfiles(ctx, collection.ID, []tv.ProfileRef{{UserID: account, ProfileID: child.ProfileID}}, account); err != nil {
-		t.Fatalf("grant: %v", err)
-	}
+	f.grant(child, account, collection.ID)
 	all := []string{f.open, f.elsewhere, f.mature, f.still, f.plain, f.far}
 	window := tv.GuideQuery{ChannelQuery: tv.ChannelQuery{CollectionID: collection.ID}, Limit: 50, From: f.start, To: f.start.Add(6 * time.Hour)}
 	for name, c := range map[string]struct {
@@ -169,7 +168,7 @@ func TestTVProgramSummariesSayOnlyWhatTheCatalogShowsDB(t *testing.T) {
 		"adult":      {adult, all},
 		"restricted": {restricted, []string{f.open, f.mature, f.still, f.plain}},
 		"capped":     {capped, []string{f.open, f.elsewhere, f.still, f.plain, f.far}},
-		"child":      {child, all},
+		"child":      {child, []string{f.open, f.elsewhere, f.still, f.plain, f.far}},
 	} {
 		page, err := f.viewer.TVGuidePage(ctx, c.profile, window)
 		if err != nil {

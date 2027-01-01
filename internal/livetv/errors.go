@@ -141,6 +141,8 @@ const (
 // any connection is opened. The API answers 409 tv_stream_limit_reached.
 type LimitError struct {
 	Scope LimitScope
+	// None is set when the account may have no live stream at all.
+	None bool
 }
 
 func (e *LimitError) Error() string { return "livetv: stream limit reached: " + string(e.Scope) }

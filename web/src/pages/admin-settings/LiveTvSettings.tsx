@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { Link } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -8,47 +8,38 @@ import {
   adminTvScope,
   getAdminTvSettings,
   isTvEditConflict,
+  patchAdminTvSettings,
   type AdminTvSettings,
+  type AdminTvSettingsPatch,
   type Guarded,
 } from "@/api/v2/adminTv";
-import { listAdminUsers } from "@/api/v2/adminUsers";
-import { patchAdminTvSettings, type AdminTvSettingsPatch } from "@/api/v2/adminTvAccess";
 import { readableErrorText } from "@/api/v2/request";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SaveBar } from "@/components/SaveBar";
 import { SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { useLiveAccessActive } from "@/hooks/queries/admin/liveAccess";
+import { useRefreshLiveAccess } from "@/hooks/queries/admin/liveAccess";
 import { adminTvKeys, useAdminTvSettings } from "@/hooks/queries/admin/tv";
-import { adminTvAccessKeys } from "@/hooks/queries/admin/tvAccess";
 import { tvKeys } from "@/hooks/queries/tvKeys";
 import { useReportUnsavedChanges } from "@/hooks/useUnsavedChanges";
-import { numberText, useT, type Translate } from "@/i18n";
+import { numberText, useT } from "@/i18n";
 import { TOUCH_HIT_AREA, TOUCH_TARGETS } from "@/lib/touchTargets";
 import { cn } from "@/lib/utils";
-import { counted, SOURCES_HREF } from "@/pages/admin-tv/live/liveText";
+import { SOURCES_HREF } from "@/pages/admin-tv/live/liveText";
 import { useSingleFlight } from "@/pages/admin-tv/useGuardedEditor";
 
 import { FieldGroup } from "./FieldGroup";
 import { LiveBufferDefault } from "./LiveBufferDefault";
 import { LiveTieBreak } from "./LiveTieBreak";
-import { SETTINGS_CONTROL_WIDTH, SETTINGS_NUMBER_WIDTH, SettingFieldRow } from "./SettingField";
+import { SETTINGS_NUMBER_WIDTH, SettingFieldRow } from "./SettingField";
 
 const DEFAULT_REWIND_MINUTES = 30;
 const MAX_REWIND_MINUTES = 60;
 type Edits = Pick<
   AdminTvSettingsPatch,
-  "enabled" | "live_enabled" | "access_mode" | "show_source_groups" | "live_tie_break"
+  "enabled" | "live_enabled" | "show_source_groups" | "live_tie_break"
 > & {
   // null disables rewind. Keep an empty or invalid field distinct from off.
   rewindMinutes?: string | null;
@@ -69,7 +60,6 @@ function draftOn(base: Guarded<AdminTvSettings>, changes: Edits): Draft | null {
     delete edits.show_source_groups;
   if (edits.live_tie_break === (base.value.live_tie_break ?? "fewest_viewers"))
     delete edits.live_tie_break;
-  if (edits.access_mode === (base.value.access_mode ?? "everyone")) delete edits.access_mode;
   const minutes = edits.rewindMinutes;
   if (
     minutes !== undefined &&
@@ -92,7 +82,7 @@ function settingsPatch({ rewindMinutes, ...patch }: Edits): AdminTvSettingsPatch
 
 export default function LiveTvSettings() {
   const t = useT();
-  const liveAccess = useLiveAccessActive();
+  const refreshLiveAccess = useRefreshLiveAccess();
   const label = t("web.tv.title");
   const settings = useAdminTvSettings();
   const queryClient = useQueryClient();
@@ -102,18 +92,10 @@ export default function LiveTvSettings() {
   const groupsId = useId();
   const timeshiftId = useId();
   const minutesId = useId();
-  const modeId = useId();
-  const modeDescriptionId = useId();
   // The settings the admin staged, and the record they were staged against:
   // a background refresh must not move the validator under an edit.
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  // Read the allowance counts when the dialog opens. They change independently of the settings.
-  const [counts, setCounts] = useState<
-    { state: "loading" } | { state: "failed" } | { state: "ready"; value: RestrictedCounts }
-  >({ state: "loading" });
   const { pending: saving, run } = useSingleFlight();
-  const countRead = useRef(0);
   const [reloaded, setReloaded] = useState(false);
   const [reloadError, setReloadError] = useState("");
   const [error, setError] = useState("");
@@ -122,11 +104,9 @@ export default function LiveTvSettings() {
     draft && isCapturedProfileAuthorityActive(draft.base.profileContext) ? draft : null;
   const base = active?.base ?? settings.data;
   const edits = active?.edits ?? {};
-  const mode = edits.access_mode ?? base?.value.access_mode ?? "everyone";
   const enabledDirty = edits.enabled !== undefined;
   const liveDirty = edits.live_enabled !== undefined;
   const groupsDirty = edits.show_source_groups !== undefined;
-  const modeDirty = edits.access_mode !== undefined;
   const dirtyCount = Object.keys(edits).length;
   const savedSeconds = base?.value.timeshift_window_seconds ?? 0;
   const rewindDirty = edits.rewindMinutes !== undefined;
@@ -144,38 +124,10 @@ export default function LiveTvSettings() {
   }
 
   function discard() {
-    setConfirming(false);
     setDraft(null);
     setReloaded(false);
     setReloadError("");
     setError("");
-  }
-
-  /** Only the latest count read may fill the confirmation: an older one finishing last is dropped. */
-  async function readCounts(context: Guarded<AdminTvSettings>["profileContext"]) {
-    const request = ++countRead.current;
-    setCounts({ state: "loading" });
-    try {
-      const [fresh, users] = await Promise.all([
-        getAdminTvSettings(context),
-        listAdminUsers(context),
-      ]);
-      const access = fresh.value.restricted_access;
-      const total = users.filter((user) => user.enabled).length;
-      if (request === countRead.current)
-        setCounts(access ? { state: "ready", value: { ...access, total } } : { state: "failed" });
-    } catch {
-      if (request === countRead.current) setCounts({ state: "failed" });
-    }
-  }
-
-  /** A switch to restricted mode needs fresh counts before confirmation. */
-  function requestSave() {
-    if (!active || !canSave) return;
-    if (edits.access_mode === "restricted") {
-      setConfirming(true);
-      void readCounts(active.base.profileContext);
-    } else void save();
   }
 
   function adopt(previous: AdminTvSettings, next: Guarded<AdminTvSettings>) {
@@ -184,22 +136,14 @@ export default function LiveTvSettings() {
     // A background read started before the save cannot replace the new validator.
     void queryClient.cancelQueries({ queryKey });
     queryClient.setQueryData(queryKey, next);
-    const modeChanged = previous.access_mode !== next.value.access_mode;
-    if (modeChanged) void queryClient.invalidateQueries({ queryKey: adminTvAccessKeys.all(scope) });
-    const accessChanged =
-      modeChanged ||
-      previous.enabled !== next.value.enabled ||
-      previous.live_enabled !== next.value.live_enabled;
-    if (accessChanged)
-      void queryClient.resetQueries({ queryKey: adminTvAccessKeys.explanations(scope) });
+    const offerChanged =
+      previous.enabled !== next.value.enabled || previous.live_enabled !== next.value.live_enabled;
+    if (offerChanged) void refreshLiveAccess();
     if (previous.show_source_groups !== next.value.show_source_groups)
       void queryClient.invalidateQueries({
         queryKey: tvKeys.lineup(next.profileContext.profileId),
       });
-    if (
-      accessChanged ||
-      previous.timeshift_window_seconds !== next.value.timeshift_window_seconds
-    ) {
+    if (offerChanged || previous.timeshift_window_seconds !== next.value.timeshift_window_seconds) {
       void queryClient.invalidateQueries({
         queryKey: tvKeys.capabilities(next.profileContext.profileId),
       });
@@ -221,15 +165,8 @@ export default function LiveTvSettings() {
               ? t("web.admin.tv.settings.turnedOn", { label })
               : t("web.admin.tv.settings.turnedOff", { label }),
           );
-        if (modeDirty)
-          toast.success(
-            saved.value.access_mode === "restricted"
-              ? t("web.admin.tv.access.settings.restricted", { label })
-              : t("web.admin.tv.access.settings.everyone", { label }),
-          );
-        if (!enabledDirty && !modeDirty) toast.success(t("web.admin.tv.settings.saved", { label }));
+        if (!enabledDirty) toast.success(t("web.admin.tv.settings.saved", { label }));
       } catch (err) {
-        setConfirming(false);
         if (isTvEditConflict(err)) await reconcile(active);
         else setError(readableErrorText(err, t("web.admin.tv.settings.saveFailed")));
       }
@@ -288,12 +225,7 @@ export default function LiveTvSettings() {
               label={t("web.admin.tv.settings.enable", { label })}
               htmlFor={switchId}
               dirty={enabledDirty}
-              description={t(
-                liveAccess
-                  ? "web.admin.tv.liveAccess.settings.enable"
-                  : "web.admin.tv.settings.enableDescription",
-                { label },
-              )}
+              description={t("web.admin.tv.liveAccess.settings.enable", { label })}
               descriptionId={descriptionId}
               status={
                 <span className="text-muted-foreground text-[0.8125rem]">
@@ -315,28 +247,26 @@ export default function LiveTvSettings() {
                       </Link>
                     ),
                   })}
-                  {liveAccess ? (
-                    <span className="mt-1 block">
-                      {t("web.admin.tv.liveAccess.settings.where", {
-                        groups: (chunks) => (
-                          <Link
-                            className={cn("text-foreground underline", TOUCH_HIT_AREA)}
-                            to="/admin/access-groups"
-                          >
-                            {chunks}
-                          </Link>
-                        ),
-                        users: (chunks) => (
-                          <Link
-                            className={cn("text-foreground underline", TOUCH_HIT_AREA)}
-                            to="/admin/users"
-                          >
-                            {chunks}
-                          </Link>
-                        ),
-                      })}
-                    </span>
-                  ) : null}
+                  <span className="mt-1 block">
+                    {t("web.admin.tv.liveAccess.settings.where", {
+                      groups: (chunks) => (
+                        <Link
+                          className={cn("text-foreground underline", TOUCH_HIT_AREA)}
+                          to="/admin/access-groups"
+                        >
+                          {chunks}
+                        </Link>
+                      ),
+                      users: (chunks) => (
+                        <Link
+                          className={cn("text-foreground underline", TOUCH_HIT_AREA)}
+                          to="/admin/users"
+                        >
+                          {chunks}
+                        </Link>
+                      ),
+                    })}
+                  </span>
                 </span>
               }
             >
@@ -394,71 +324,6 @@ export default function LiveTvSettings() {
             </SettingFieldRow>
           </FieldGroup>
         )}
-        {base && !liveAccess ? (
-          <FieldGroup label={t("web.admin.tv.access.settings.group")} dirty={modeDirty}>
-            <SettingFieldRow
-              label={t("web.admin.tv.access.settings.mode", { label })}
-              htmlFor={modeId}
-              dirty={modeDirty}
-              description={t("web.admin.tv.access.settings.modeDescription")}
-              descriptionId={modeDescriptionId}
-              status={
-                <span className="flex flex-wrap gap-x-4 gap-y-1 text-[0.8125rem]">
-                  <Link className={cn("underline", TOUCH_HIT_AREA)} to="/admin/users">
-                    {t("web.admin.shell.nav.page.users.label")}
-                  </Link>
-                  <Link className={cn("underline", TOUCH_HIT_AREA)} to="/admin/access-groups">
-                    {t("web.admin.shell.nav.page.accessGroups.label")}
-                  </Link>
-                </span>
-              }
-            >
-              <Select
-                value={mode}
-                disabled={saving}
-                onValueChange={(next) =>
-                  stage({ access_mode: next === "restricted" ? "restricted" : "everyone" })
-                }
-              >
-                <SelectTrigger
-                  id={modeId}
-                  className={SETTINGS_CONTROL_WIDTH}
-                  aria-describedby={modeDescriptionId}
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className={TOUCH_TARGETS}>
-                  <SelectItem value="everyone">
-                    {t("web.admin.tv.access.settings.everyoneOption")}
-                  </SelectItem>
-                  <SelectItem value="restricted">
-                    {t("web.admin.tv.access.settings.restrictedOption")}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </SettingFieldRow>
-            {base.value.unrated_live_channel_count ? (
-              <p className="text-muted-foreground max-w-xl py-3 text-[0.8125rem]">
-                {t("web.admin.tv.access.settings.unrated", {
-                  ...counted(base.value.unrated_live_channel_count),
-                  link: (chunks) => (
-                    <Link
-                      className={cn("text-foreground underline", TOUCH_HIT_AREA)}
-                      to="/admin/live/channels"
-                    >
-                      {chunks}
-                    </Link>
-                  ),
-                })}
-                {base.value.guide_rated_live_channel_count === 0 ? (
-                  <span className="mt-1 block">
-                    {t("web.admin.tv.access.settings.guideUnrated")}
-                  </span>
-                ) : null}
-              </p>
-            ) : null}
-          </FieldGroup>
-        ) : null}
         {base ? (
           <FieldGroup label={t("web.admin.settings.playback.title")} dirty={rewindDirty}>
             <SettingFieldRow
@@ -553,92 +418,13 @@ export default function LiveTvSettings() {
           </p>
         ) : null}
       </div>
-      <ConfirmDialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        title={t("web.admin.tv.access.settings.confirmTitle", { label })}
-        description={
-          counts.state === "ready"
-            ? restrictText(t, label, counts.value)
-            : counts.state === "loading"
-              ? t("web.admin.tv.access.settings.counting", { label })
-              : t("web.admin.tv.access.settings.countFailed", { label })
-        }
-        bullets={
-          counts.state === "ready"
-            ? {
-                label: t("web.admin.tv.access.settings.keepLabel"),
-                items: keepsText(t, counts.value),
-              }
-            : undefined
-        }
-        confirmLabel={
-          counts.state === "failed"
-            ? t("common.tryAgain")
-            : t("web.admin.tv.access.settings.confirm")
-        }
-        variant="destructive"
-        isPending={saving}
-        confirmDisabled={counts.state === "loading"}
-        className={TOUCH_TARGETS}
-        onConfirm={(event) => {
-          if (counts.state === "failed") {
-            // Read the counts again and keep the question open.
-            event.preventDefault();
-            if (active) void readCounts(active.base.profileContext);
-          } else void save();
-        }}
-      />
       <SaveBar
         dirtyCount={dirtyCount}
-        onSave={requestSave}
+        onSave={() => void save()}
         onDiscard={discard}
         isSaving={saving}
         canSave={canSave}
       />
     </div>
   );
-}
-
-/** Enabled accounts: all of them, those with an allowance, and administrators. */
-type RestrictedCounts = NonNullable<AdminTvSettings["restricted_access"]> & { total: number };
-
-/** What restricting does, the result first: how many accounts lose access. */
-function restrictText(t: Translate, label: string, counts: RestrictedCounts) {
-  const lost = Math.max(0, counts.total - counts.accounts - counts.administrators);
-  if (lost === 0) return t("web.admin.tv.access.settings.loseNone", { label });
-  return (
-    <>
-      {t("web.admin.tv.access.settings.lose", {
-        ...counted(lost),
-        total_text: counted(counts.total).count_text,
-        label,
-      })}{" "}
-      {t("web.admin.tv.access.settings.loseSee", {
-        // A tab of its own: the change staged here is not saved yet.
-        link: (chunks) => (
-          <Link
-            className="text-foreground underline"
-            to="/admin/users"
-            target="_blank"
-            rel="noreferrer"
-          >
-            {chunks}
-          </Link>
-        ),
-      })}
-    </>
-  );
-}
-
-/**
- * Who keeps access, and what happens to those watching. The counts are of
- * allowances as configured, before any profile or channel rules.
- */
-function keepsText(t: Translate, { accounts, administrators }: RestrictedCounts): string[] {
-  return [
-    ...(accounts > 0 ? [t("web.admin.tv.access.settings.keepPermission", counted(accounts))] : []),
-    t("web.admin.tv.access.settings.keepAdmins", counted(administrators)),
-    t("web.admin.tv.access.settings.cutOff"),
-  ];
 }

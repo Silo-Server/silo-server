@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/tv/liveaccess"
 )
 
 // refLineup is what the reference projection lays out for a profile.
@@ -24,22 +25,20 @@ type refLineup struct {
 
 // referenceLineup lays out one profile's lineup by itself, with no shared base:
 // the plain form of the rules, which the shared lineup is checked against
-// (TestSharedLineupsAnswerAsTheReference). It applies rules 3 and 4 to
+// (TestSharedLineupsAnswerAsTheReference). It applies rules 3 to 5 to
 // channels, which the store already narrowed by rule 2, and lays the result out
 // for the profile. members are the collections' channels, each collection's in
 // position order.
 func referenceLineup(v viewer, channels []Channel, collections []Collection, members []CollectionChannel, rated map[string]string) refLineup {
 	l := refLineup{viewer: v, granted: map[string]struct{}{}, hideable: map[string]struct{}{}, idle: map[string]VisibleChannel{}}
-	for _, member := range members {
-		if _, ok := v.granted[member.CollectionID]; ok {
-			l.granted[member.ChannelID] = struct{}{}
-		}
-	}
 	l.channels = make([]VisibleChannel, 0, len(channels))
 	for _, channel := range channels {
-		_, granted := l.granted[channel.ID]
-		if !v.mayReachChannel(granted) || !v.admitsChannelRating(&channel) {
+		has, granted := referenceAccess(v, channel, members)
+		if !has {
 			continue
+		}
+		if granted {
+			l.granted[channel.ID] = struct{}{}
 		}
 		_, favorite := v.favorites[channel.ID]
 		if referenceIdle(v.limits.MaxContentRating, channel, granted, rated[channel.ID]) {
@@ -56,12 +55,9 @@ func referenceLineup(v viewer, channels []Channel, collections []Collection, mem
 		l.index[l.channels[i].ID] = i
 	}
 
-	// A collection is shown when the profile has not hidden it and either an
-	// administrator granted it to the profile or, for a profile that is not a
-	// child, it is visible by default. Not showing a collection restricts
-	// nothing: a profile that is not a child still has the channels of a
-	// collection that is not visible by default in its channel list and its
-	// guide, in no group.
+	// A collection is shown when the profile has not hidden it, it is a filter
+	// in the guide and, for a limited profile, it was added to the profile. Not
+	// showing a collection restricts nothing.
 	//
 	// A collection is offered when it is shown or would be but for the
 	// profile's own mark. The mark counts for nothing on a collection that is not
@@ -70,8 +66,11 @@ func referenceLineup(v viewer, channels []Channel, collections []Collection, mem
 	// or leaves a collection the profile is not shown must not reach it.
 	offered := make(map[string]bool, len(collections))
 	for _, collection := range collections {
-		_, granted := v.granted[collection.ID]
-		offered[collection.ID] = granted || (!v.isChild && collection.DefaultVisible)
+		given := !v.limited
+		for _, target := range v.targets {
+			given = given || target.CollectionID == collection.ID
+		}
+		offered[collection.ID] = collection.DefaultVisible && given
 	}
 	offeredChannels := map[string][]string{}
 	inShown, inHidden := map[string]bool{}, map[string]bool{}
@@ -175,4 +174,49 @@ func referenceIdle(ceiling string, channel Channel, granted bool, ahead string) 
 		return false
 	}
 	return ceiling == "BOGUS" || !granted && (ahead == "" || !access.RatingAllowed(ahead, ceiling))
+}
+
+// referenceAccess is live access in its plain form, for one channel: whether
+// the profile has it, and whether its programs without a rating are open to
+// the profile because it was added to it.
+func referenceAccess(v viewer, channel Channel, members []CollectionChannel) (has, granted bool) {
+	names := func(t liveaccess.Target) (named, waiting bool) {
+		switch t.Kind {
+		case liveaccess.TargetVirtual:
+			return !channel.isLive(), false
+		case liveaccess.TargetSource:
+			return channel.isLive() && channel.SourceID == t.SourceID, false
+		case liveaccess.TargetSourceGroup:
+			return channel.isLive() && channel.SourceID == t.SourceID && channel.SourceGroup == t.Group, false
+		case liveaccess.TargetChannel:
+			return channel.ID == t.ChannelID, false
+		}
+		for _, m := range members {
+			if m.CollectionID == t.CollectionID && m.ChannelID == channel.ID {
+				return true, m.Waiting
+			}
+		}
+		return false, false
+	}
+	account := v.setting.Mode == liveaccess.ModeAll
+	if v.setting.Mode == liveaccess.ModeChosen {
+		for _, t := range v.setting.Targets {
+			named, _ := names(t)
+			account = account || named
+		}
+	}
+	if !account || channel.ContentRating != "" && !access.RatingAllowed(channel.ContentRating, v.limits.MaxContentRating) {
+		return false, false
+	}
+	if !v.limited {
+		return true, false
+	}
+	age := access.StoredRating(channel.ContentRating)
+	has = !channel.isLive() && age != nil && *age != access.UnrecognizedRatingAge
+	for _, t := range v.targets {
+		if named, waiting := names(t.Target); named && !waiting {
+			has, granted = true, granted || !t.Strict
+		}
+	}
+	return has, granted
 }

@@ -13,7 +13,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useLiveAccessActive } from "@/hooks/queries/admin/liveAccess";
 import { useAdminTvCollections, useInvalidateAdminTv } from "@/hooks/queries/admin/tv";
 import { useAuth } from "@/hooks/useAuth";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -27,6 +26,7 @@ import type { PickerOption } from "./access/pickerPage";
 import { GroupCollectionDialog } from "./live/GroupCollectionDialog";
 import { NewCollectionFields } from "./NewCollectionFields";
 import { CollectionList } from "./CollectionList";
+import { UpgradeNotice } from "./liveAccess/UpgradeNotice";
 import { useSingleFlight } from "./useGuardedEditor";
 import { useNewCollection } from "./useNewCollection";
 
@@ -40,7 +40,6 @@ function CollectionsPage() {
   useDocumentTitle(t("web.admin.tv.nav.collections"));
   const navigate = useNavigate();
   const collections = useAdminTvCollections();
-  const active = useLiveAccessActive();
   const invalidate = useInvalidateAdminTv();
   const [creating, setCreating] = useState<"choose" | "manual" | "group" | null>(null);
   const close = () => {
@@ -57,11 +56,7 @@ function CollectionsPage() {
     <div className={cn("space-y-6 pb-4 sm:pb-6", TOUCH_TARGETS)}>
       <PageHeader
         title={t("web.admin.tv.nav.collections")}
-        subtitle={t(
-          active
-            ? "web.admin.tv.liveAccess.collections.subtitle"
-            : "web.admin.tv.collections.subtitle",
-        )}
+        subtitle={t("web.admin.tv.liveAccess.collections.subtitle")}
         actions={
           <Button ref={newButton} type="button" onClick={() => setCreating("choose")}>
             <Plus className="size-4" aria-hidden="true" />
@@ -69,6 +64,8 @@ function CollectionsPage() {
           </Button>
         }
       />
+
+      <UpgradeNotice />
 
       {collections.isError ? (
         <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">

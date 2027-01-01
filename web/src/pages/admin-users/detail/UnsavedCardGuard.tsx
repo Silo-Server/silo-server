@@ -11,7 +11,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { useLiveAccessActive } from "@/hooks/queries/admin/liveAccess";
 import { useHasPendingSave, useHasUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useT } from "@/i18n";
 import { TOUCH_TARGETS } from "@/lib/touchTargets";
@@ -33,7 +32,7 @@ export function UnsavedCardGuard() {
   const { active } = useCardEditing();
   // The live channels editor is no card: it has its own Save, in its dialog.
   const hasUnsaved = useHasUnsavedChanges();
-  const editor = useLiveAccessActive() && hasUnsaved && active === null;
+  const editor = hasUnsaved && active === null;
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
       (editor || (active !== null && active.changeCount > 0)) &&

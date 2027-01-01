@@ -57,16 +57,10 @@ describe("AdminAccessGroups Live TV", () => {
   });
 
   it.each([
-    ["open to everyone", "everyone", [], "Live: all channels"],
-    ["given every channel", "restricted", ["collection", "all"], "Live: all channels"],
-    [
-      "given some",
-      "restricted",
-      ["source", "source", "source_group", "collection"],
-      "Live: 4 permissions",
-    ],
-    ["given none", "restricted", [], "No Live"],
-  ])("says on its card what a group gets of Live TV when %s", async (_, mode, held, said) => {
+    ["every channel", { mode: "all", channels: 12 }, "Live: all channels"],
+    ["some", { mode: "chosen", channels: 4 }, "Live: 4 channels"],
+    ["none", { mode: "none", channels: 0 }, "No Live"],
+  ])("says on its card what a group has of Live when given %s", async (_, live, said) => {
     installPolicyStorageMocks();
     setAccessToken("account");
     setProfileId("owner");
@@ -75,18 +69,9 @@ describe("AdminAccessGroups Live TV", () => {
       "fetch",
       vi.fn<typeof fetch>(async (input) => {
         const url = String(input);
-        if (url === "/api/v2/admin/tv/settings")
-          return jsonResponse({ enabled: true, access_mode: mode }, 200, '"tv"');
-        if (url === "/api/v2/admin/tv/access/groups/1")
-          return jsonResponse(
-            {
-              subject: { kind: "group", group_id: "1", name: GROUP.name },
-              mode,
-              allowances: held.map((kind) => ({ target: { kind }, channels: 1 })),
-            },
-            200,
-            '"held"',
-          );
+        if (url === "/api/v2/admin/tv/live-access/groups")
+          return jsonResponse({ items: [{ group_id: "1", ...live }] });
+        if (url === "/api/v2/admin/tv/live-access/upgrade") return jsonResponse({});
         if (url === "/api/v2/admin/users/capabilities")
           return jsonResponse({ access_groups: true });
         if (url === "/api/v2/admin/access-groups?limit=200")
@@ -137,14 +122,10 @@ describe("AdminAccessGroups revisions and capability", () => {
           return jsonResponse({ access_groups: true });
         if (url.includes("/admin/access-groups?"))
           return jsonResponse({ items: [GROUP], page: { has_more: false } });
-        // The group's Live allowances, a card of their own on the page.
+        // The group's live channels, a card of their own on the page.
         if (url.startsWith("/api/v2/admin/tv/sources")) return jsonResponse({ items: [] });
-        if (url.startsWith("/api/v2/admin/tv/access/groups/"))
-          return jsonResponse({
-            subject: { kind: "group", group_id: "1", name: GROUP.name },
-            mode: "everyone",
-            allowances: [],
-          });
+        if (url.startsWith("/api/v2/admin/tv/live-access/groups/"))
+          return jsonResponse({ kind: "group", mode: "all", targets: [], channels: 0 });
         if (url === "/api/v2/admin/access-groups/1" && method === "GET") {
           reads++;
           return new Response(
@@ -199,14 +180,10 @@ describe("AdminAccessGroups revisions and capability", () => {
           return jsonResponse({ access_groups: true });
         if (url.includes("/admin/access-groups?"))
           return jsonResponse({ items: [GROUP], page: { has_more: false } });
-        // The group's Live allowances, a card of their own on the page.
+        // The group's live channels, a card of their own on the page.
         if (url.startsWith("/api/v2/admin/tv/sources")) return jsonResponse({ items: [] });
-        if (url.startsWith("/api/v2/admin/tv/access/groups/"))
-          return jsonResponse({
-            subject: { kind: "group", group_id: "1", name: GROUP.name },
-            mode: "everyone",
-            allowances: [],
-          });
+        if (url.startsWith("/api/v2/admin/tv/live-access/groups/"))
+          return jsonResponse({ kind: "group", mode: "all", targets: [], channels: 0 });
         if (url === "/api/v2/admin/access-groups/1" && method === "GET") {
           reads++;
           return new Response(JSON.stringify({ ...GROUP, is_default: false }), {

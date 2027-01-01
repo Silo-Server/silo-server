@@ -96,8 +96,6 @@ type AdminTVBuilderService interface {
 	DuplicateAdminTVChannel(ctx context.Context, id, name, number string) (tv.ChannelDraftResult, error)
 	ReplaceAdminTVChannelCollections(ctx context.Context, channelID string, collectionIDs []string) (tv.AdminChannel, error)
 	AdminTVChannelNumbers(ctx context.Context, number string) (tv.ChannelNumbers, error)
-	AdminTVCollectionProfiles(ctx context.Context, collectionID string) ([]tv.GrantedProfile, error)
-	ReplaceAdminTVCollectionProfiles(ctx context.Context, collectionID string, profiles []tv.ProfileRef, grantedByUserID int) ([]tv.GrantedProfile, error)
 }
 
 // adminTVWriteAttempts is how often an `If-Match: *` write is tried against

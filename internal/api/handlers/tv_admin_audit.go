@@ -19,9 +19,7 @@ const (
 	tvAuditFieldRule = "schedule_rule"
 	// tvAuditFieldChannels is a collection's channel list, in order.
 	tvAuditFieldChannels = "channel_ids"
-	// tvAuditFieldGrants is the set of collections granted to a profile, on
-	// a profile row.
-	tvAuditFieldGrants = "tv_collection_grants"
+
 	// tvAuditFieldLogo is the content revision of a channel's logo, empty
 	// when it has none.
 	tvAuditFieldLogo         = "logo"
@@ -129,14 +127,4 @@ func tvAuditEntries(entry *auditmutation.Entry, err error) ([]*auditmutation.Ent
 		return nil, err
 	}
 	return []*auditmutation.Entry{entry}, nil
-}
-
-// grantedTVCollectionIDs is the id list an audit row shows for a profile's
-// grants; the store returns them in id order.
-func grantedTVCollectionIDs(grants []tv.CollectionGrant) []string {
-	ids := make([]string, len(grants))
-	for i, grant := range grants {
-		ids[i] = grant.CollectionID
-	}
-	return ids
 }

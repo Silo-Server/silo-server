@@ -484,9 +484,6 @@ type Dependencies struct {
 	// AdminTVSettings serves the server's TV settings
 	// (*handlers.TVSettingsHandler).
 	AdminTVSettings AdminTVSettingsService
-	// AdminTVAccess serves Live TV allowances and the access explanation
-	// (*handlers.TVAdminHandler).
-	AdminTVAccess AdminTVAccessService
 	// AdminTVLiveAccess serves live access settings, and LiveAccessReviewer
 	// reviews the writes that change who has which channels.
 	AdminTVLiveAccess  AdminTVLiveAccessService

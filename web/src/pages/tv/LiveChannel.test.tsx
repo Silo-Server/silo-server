@@ -284,6 +284,14 @@ describe("a live channel that did not start", () => {
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
+  it("says that a limit of 0 is the admin's to raise, and offers no other try", () => {
+    show(refused({ kind: "stream_limit", limit: "no_live_streams" }));
+    expect(
+      screen.getByText("Your live stream limit is 0. Ask your admin to raise it."),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
   it.each([
     [
       "what can't be converted, after its HEVC failed here",

@@ -16,18 +16,18 @@ import (
 	"github.com/Silo-Server/silo-server/internal/database/dbtest"
 )
 
-// TestAGrantedProfileReadsItsOwnBaseDB pins that a profile never pairs a
-// grant with a shared base from a different generation. The
+// TestAGrantedProfileReadsItsOwnBaseDB pins that a profile never pairs what
+// it was given with a shared base from a different generation. The
 // shared base is cached; a channel is then turned off and a collection
-// holding it granted to an adult, and no cue drops the cache. The granted
-// adult reads its own base with its grants, in one snapshot, and does not
+// holding it added to a child, and no cue drops the cache. The
+// child reads its own base with what it was given, in one snapshot, and does not
 // see the channel; a profile with no grant is served the cached base, as
 // any cached lineup was until its cue, and its cue drops it.
 func TestAGrantedProfileReadsItsOwnBaseDB(t *testing.T) {
 	f := newProjectionFixture(t)
 	ctx := context.Background()
 	off := f.addChannel(t, f.prefix+"Soon off", true, "")
-	granted := f.addProfile(t, "granted", false)
+	granted := f.addProfile(t, "granted", true)
 	plain := f.addProfile(t, "plain", false)
 	p := NewProjector(f.repo)
 	p.EnableLineupCache()

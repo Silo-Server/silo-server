@@ -4490,88 +4490,6 @@
       "body_file": "admin_tasks.json"
     },
     {
-      "name": "admin_tv_access_explain",
-      "operation_id": "explainAdminTVAccess",
-      "scenario": "Why a child profile does not see a channel its grant reaches: the channel's rating is above its ceiling.",
-      "request": {
-        "method": "GET",
-        "path": "/api/v2/admin/tv/access/explain?user_id=7&profile_id=p-child&channel_id=ch-1",
-        "headers": {
-          "Authorization": "Bearer tok-admin",
-          "X-Profile-Id": "p-primary"
-        }
-      },
-      "expected_status": 200,
-      "response_headers": {
-        "Content-Type": "application/json"
-      },
-      "response_media_type": "application/json",
-      "schema": "#/components/schemas/AdminTVAccessExplanation",
-      "body_file": "admin_tv_access_explain.json"
-    },
-    {
-      "name": "admin_tv_access_not_found",
-      "operation_id": "getAdminTVProfileAccess",
-      "scenario": "A profile the account does not have: not found.",
-      "request": {
-        "method": "GET",
-        "path": "/api/v2/admin/tv/access/users/7/profiles/p-other",
-        "headers": {
-          "Authorization": "Bearer tok-admin",
-          "X-Profile-Id": "p-primary"
-        }
-      },
-      "expected_status": 404,
-      "response_headers": {
-        "Content-Type": "application/problem+json"
-      },
-      "response_media_type": "application/problem+json",
-      "schema": "#/components/schemas/Problem",
-      "body_file": "admin_tv_access_not_found.json"
-    },
-    {
-      "name": "admin_tv_access_reach",
-      "operation_id": "getAdminTVAccessReach",
-      "scenario": "Who can watch a live source: a group that reaches all of it, an account that reaches one of its groups.",
-      "request": {
-        "method": "GET",
-        "path": "/api/v2/admin/tv/access/reach?source_id=src-1",
-        "headers": {
-          "Authorization": "Bearer tok-admin",
-          "X-Profile-Id": "p-primary"
-        }
-      },
-      "expected_status": 200,
-      "response_headers": {
-        "Content-Type": "application/json"
-      },
-      "response_media_type": "application/json",
-      "schema": "#/components/schemas/AdminTVAccessReach",
-      "body_file": "admin_tv_access_reach.json"
-    },
-    {
-      "name": "admin_tv_access_refused",
-      "operation_id": "replaceAdminTVUserAccess",
-      "scenario": "A target that cannot be allowed is refused at its place and nothing changes: scheduled channels have no source.",
-      "request": {
-        "method": "PUT",
-        "path": "/api/v2/admin/tv/access/users/7",
-        "headers": {
-          "Authorization": "Bearer tok-admin",
-          "If-Match": "*",
-          "X-Profile-Id": "p-primary"
-        },
-        "body": "{\"allowances\":[{\"kind\":\"all\"},{\"kind\":\"source\",\"source_id\":\"scheduled\"}]}"
-      },
-      "expected_status": 422,
-      "response_headers": {
-        "Content-Type": "application/problem+json"
-      },
-      "response_media_type": "application/problem+json",
-      "schema": "#/components/schemas/Problem",
-      "body_file": "admin_tv_access_refused.json"
-    },
-    {
       "name": "admin_tv_channel_collections_replaced",
       "operation_id": "replaceAdminTVChannelCollections",
       "scenario": "A channel's collections set from the channel.",
@@ -5182,47 +5100,6 @@
       "body_file": "admin_tv_collection_order_replaced.json"
     },
     {
-      "name": "admin_tv_collection_profiles_read",
-      "operation_id": "listAdminTVCollectionProfiles",
-      "scenario": "Every profile a collection is granted to.",
-      "request": {
-        "method": "GET",
-        "path": "/api/v2/admin/tv/collections/col-1/profiles",
-        "headers": {
-          "Authorization": "Bearer tok-admin",
-          "X-Profile-Id": "p-primary"
-        }
-      },
-      "expected_status": 200,
-      "response_headers": {
-        "Content-Type": "application/json"
-      },
-      "response_media_type": "application/json",
-      "schema": "#/components/schemas/AdminTVCollectionProfiles",
-      "body_file": "admin_tv_collection_profiles_read.json"
-    },
-    {
-      "name": "admin_tv_collection_profiles_replaced",
-      "operation_id": "replaceAdminTVCollectionProfiles",
-      "scenario": "A collection granted to a set of profiles from the collection's side.",
-      "request": {
-        "method": "PUT",
-        "path": "/api/v2/admin/tv/collections/col-1/profiles",
-        "headers": {
-          "Authorization": "Bearer tok-admin",
-          "X-Profile-Id": "p-primary"
-        },
-        "body": "{\"profiles\":[{\"user_id\":\"7\",\"profile_id\":\"p-child\"}]}"
-      },
-      "expected_status": 200,
-      "response_headers": {
-        "Content-Type": "application/json"
-      },
-      "response_media_type": "application/json",
-      "schema": "#/components/schemas/AdminTVCollectionProfiles",
-      "body_file": "admin_tv_collection_profiles_replaced.json"
-    },
-    {
       "name": "admin_tv_collection_read",
       "operation_id": "getAdminTVCollection",
       "scenario": "One collection with its channels and its validator.",
@@ -5306,48 +5183,6 @@
       "body_file": "admin_tv_collections_list.json"
     },
     {
-      "name": "admin_tv_group_access_read",
-      "operation_id": "getAdminTVGroupAccess",
-      "scenario": "An access group's Live TV allowances: every channel of one live source, for every account in the group.",
-      "request": {
-        "method": "GET",
-        "path": "/api/v2/admin/tv/access/groups/3",
-        "headers": {
-          "Authorization": "Bearer tok-admin",
-          "X-Profile-Id": "p-primary"
-        }
-      },
-      "expected_status": 200,
-      "response_headers": {
-        "Content-Type": "application/json"
-      },
-      "response_media_type": "application/json",
-      "schema": "#/components/schemas/AdminTVAccessAllowances",
-      "body_file": "admin_tv_group_access_read.json"
-    },
-    {
-      "name": "admin_tv_group_access_replaced",
-      "operation_id": "replaceAdminTVGroupAccess",
-      "scenario": "Replacing a group's allowances with a source and a collection.",
-      "request": {
-        "method": "PUT",
-        "path": "/api/v2/admin/tv/access/groups/3",
-        "headers": {
-          "Authorization": "Bearer tok-admin",
-          "If-Match": "*",
-          "X-Profile-Id": "p-primary"
-        },
-        "body": "{\"allowances\":[{\"kind\":\"source\",\"source_id\":\"src-1\"},{\"kind\":\"collection\",\"collection_id\":\"col-1\"}]}"
-      },
-      "expected_status": 200,
-      "response_headers": {
-        "Content-Type": "application/json"
-      },
-      "response_media_type": "application/json",
-      "schema": "#/components/schemas/AdminTVAccessAllowances",
-      "body_file": "admin_tv_group_access_replaced.json"
-    },
-    {
       "name": "admin_tv_guide_source_address_incomplete",
       "operation_id": "updateAdminTVGuideSource",
       "scenario": "Headers sent without an address: they belong to the address, which an edit replaces whole or leaves alone.",
@@ -5429,48 +5264,6 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "admin_tv_job_not_found.json"
-    },
-    {
-      "name": "admin_tv_profile_access_read",
-      "operation_id": "getAdminTVProfileAccess",
-      "scenario": "A child profile's own allowances: a collection, which is also its grant.",
-      "request": {
-        "method": "GET",
-        "path": "/api/v2/admin/tv/access/users/7/profiles/p-child",
-        "headers": {
-          "Authorization": "Bearer tok-admin",
-          "X-Profile-Id": "p-primary"
-        }
-      },
-      "expected_status": 200,
-      "response_headers": {
-        "Content-Type": "application/json"
-      },
-      "response_media_type": "application/json",
-      "schema": "#/components/schemas/AdminTVAccessAllowances",
-      "body_file": "admin_tv_profile_access_read.json"
-    },
-    {
-      "name": "admin_tv_profile_access_replaced",
-      "operation_id": "replaceAdminTVProfileAccess",
-      "scenario": "Taking every allowance away from a profile.",
-      "request": {
-        "method": "PUT",
-        "path": "/api/v2/admin/tv/access/users/7/profiles/p-child",
-        "headers": {
-          "Authorization": "Bearer tok-admin",
-          "If-Match": "*",
-          "X-Profile-Id": "p-primary"
-        },
-        "body": "{\"allowances\":[]}"
-      },
-      "expected_status": 200,
-      "response_headers": {
-        "Content-Type": "application/json"
-      },
-      "response_media_type": "application/json",
-      "schema": "#/components/schemas/AdminTVAccessAllowances",
-      "body_file": "admin_tv_profile_access_replaced.json"
     },
     {
       "name": "admin_tv_schedule_rule_empty_selector",
@@ -5646,28 +5439,6 @@
       "body_file": "admin_tv_schedule_rule_put.json"
     },
     {
-      "name": "admin_tv_settings_access_mode_unknown",
-      "operation_id": "updateAdminTVSettings",
-      "scenario": "An access mode other than everyone or restricted is a validation failure naming the member; nothing is stored.",
-      "request": {
-        "method": "PATCH",
-        "path": "/api/v2/admin/tv/settings",
-        "headers": {
-          "Authorization": "Bearer tok-admin",
-          "If-Match": "*",
-          "X-Profile-Id": "p-primary"
-        },
-        "body": "{\"access_mode\":\"sometimes\"}"
-      },
-      "expected_status": 422,
-      "response_headers": {
-        "Content-Type": "application/problem+json"
-      },
-      "response_media_type": "application/problem+json",
-      "schema": "#/components/schemas/Problem",
-      "body_file": "admin_tv_settings_access_mode_unknown.json"
-    },
-    {
       "name": "admin_tv_settings_out_of_range",
       "operation_id": "updateAdminTVSettings",
       "scenario": "A value outside the server's range is a validation failure naming the member; nothing is stored.",
@@ -5704,34 +5475,11 @@
       "expected_status": 200,
       "response_headers": {
         "Content-Type": "application/json",
-        "ETag": "\"0589cd81e7bbdf051dbaf018.9i8f9n5eireb~1c23bbdec9836460\""
+        "ETag": "\"6b2f581087663574060d137d.1aqlvgudyw6jr\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminTVSettings",
       "body_file": "admin_tv_settings_read.json"
-    },
-    {
-      "name": "admin_tv_settings_restricted",
-      "operation_id": "updateAdminTVSettings",
-      "scenario": "Switching Live TV to restricted: from then on a profile reaches a channel only through an allowance, and restricted_access says how many accounts hold one.",
-      "request": {
-        "method": "PATCH",
-        "path": "/api/v2/admin/tv/settings",
-        "headers": {
-          "Authorization": "Bearer tok-admin",
-          "If-Match": "*",
-          "X-Profile-Id": "p-primary"
-        },
-        "body": "{\"access_mode\":\"restricted\"}"
-      },
-      "expected_status": 200,
-      "response_headers": {
-        "Content-Type": "application/json",
-        "ETag": "\"024208085f126cd53c6f458d.mlacahn7k9vs~1c23bbdec9836460\""
-      },
-      "response_media_type": "application/json",
-      "schema": "#/components/schemas/AdminTVSettings",
-      "body_file": "admin_tv_settings_restricted.json"
     },
     {
       "name": "admin_tv_settings_updated",
@@ -5750,7 +5498,7 @@
       "expected_status": 200,
       "response_headers": {
         "Content-Type": "application/json",
-        "ETag": "\"780b998f789c63d4e79a6b33.kj439tjcc8mp~1c23bbdec9836460\""
+        "ETag": "\"420fdb0ece918db5ad142f73.1faghlrf4lxc5\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminTVSettings",
@@ -6021,48 +5769,6 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/CollectionAdminTVDiscoveredTuner",
       "body_file": "admin_tv_tuners_discovered.json"
-    },
-    {
-      "name": "admin_tv_user_access_read",
-      "operation_id": "getAdminTVUserAccess",
-      "scenario": "An account's allowances: one group of a live source, for every profile of the account.",
-      "request": {
-        "method": "GET",
-        "path": "/api/v2/admin/tv/access/users/7",
-        "headers": {
-          "Authorization": "Bearer tok-admin",
-          "X-Profile-Id": "p-primary"
-        }
-      },
-      "expected_status": 200,
-      "response_headers": {
-        "Content-Type": "application/json"
-      },
-      "response_media_type": "application/json",
-      "schema": "#/components/schemas/AdminTVAccessAllowances",
-      "body_file": "admin_tv_user_access_read.json"
-    },
-    {
-      "name": "admin_tv_user_access_replaced",
-      "operation_id": "replaceAdminTVUserAccess",
-      "scenario": "Allowing an account every channel.",
-      "request": {
-        "method": "PUT",
-        "path": "/api/v2/admin/tv/access/users/7",
-        "headers": {
-          "Authorization": "Bearer tok-admin",
-          "If-Match": "*",
-          "X-Profile-Id": "p-primary"
-        },
-        "body": "{\"allowances\":[{\"kind\":\"all\"}]}"
-      },
-      "expected_status": 200,
-      "response_headers": {
-        "Content-Type": "application/json"
-      },
-      "response_media_type": "application/json",
-      "schema": "#/components/schemas/AdminTVAccessAllowances",
-      "body_file": "admin_tv_user_access_replaced.json"
     },
     {
       "name": "admin_unmatched_files",

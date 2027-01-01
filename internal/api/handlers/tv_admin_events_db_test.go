@@ -53,8 +53,8 @@ func (h *recordingTVHub) take() []publishedTVCue {
 // profile's lineup. A collection's creation, edit, refill and deletion name
 // the collection. A channel's creation, edit and deletion name the channel;
 // a channel that an edit turns on is also named as rescheduled when its
-// rebuild changed its guide, and so is one whose rule was put. A grant is
-// addressed to its profile and names nothing. A write that is refused
+// rebuild changed its guide, and so is one whose rule was put. What is
+// added to a profile is addressed to it and names nothing. A write that is refused
 // publishes nothing.
 func TestAdminTVWritesCueWhatTheyChangedDB(t *testing.T) {
 	f := newTVAdminFixture(t)
@@ -111,10 +111,8 @@ func TestAdminTVWritesCueWhatTheyChangedDB(t *testing.T) {
 
 	account := f.account()
 	profile := f.profile(account, "kid", true)
-	if _, err := f.h.ReplaceAdminTVCollectionProfiles(ctx, collection.ID, []tv.ProfileRef{{UserID: profile.UserID, ProfileID: profile.ProfileID}}, account); err != nil {
-		t.Fatal(err)
-	}
-	expect("granting the collection", publishedTVCue{Event: lists, Addressed: true})
+	f.grant(profile, account, collection.ID)
+	expect("adding the collection to a profile", publishedTVCue{Event: guide, Addressed: true})
 
 	if err := f.h.DeleteAdminTVChannel(ctx, channel.ID, 0); err == nil {
 		t.Fatal("a delete at a stale revision was accepted")

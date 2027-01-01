@@ -18,6 +18,7 @@ export type LiveStreamLimit =
   | "source"
   | "server"
   | "account"
+  | "no_live_streams"
   | "conversion_off"
   | "conversion_limit"
   | "conversion_too_slow"
@@ -26,6 +27,7 @@ const LIMITS: ReadonlySet<string> = new Set<LiveStreamLimit>([
   "source",
   "server",
   "account",
+  "no_live_streams",
   "conversion_off",
   "conversion_limit",
   "conversion_too_slow",

@@ -1,5 +1,4 @@
 import { LiveAccessReviewDeclined, type LiveAccessReview } from "@/api/v2/liveAccessReview";
-import { useLiveAccessActive } from "@/hooks/queries/admin/liveAccess";
 import { MoveReviews, useMoveReviews } from "./MoveReviews";
 import { useQueryClient } from "@tanstack/react-query";
 import { Search } from "lucide-react";
@@ -603,9 +602,8 @@ function ConfirmMoveDialog({
   onConfirm: (reviews: ReadonlyMap<number, LiveAccessReview>) => void;
 }) {
   const t = useT();
-  const liveAccess = useLiveAccessActive();
   const reviews = useMoveReviews(
-    liveAccess ? move.users.map((user) => user.id) : [],
+    move.users.map((user) => user.id),
     Number(move.target.id),
   );
   // Summarize per current group: each source group changes different policies.
@@ -714,7 +712,7 @@ function ConfirmMoveDialog({
               </div>
             );
           })}
-          {liveAccess ? <MoveReviews reviews={reviews} /> : null}
+          <MoveReviews reviews={reviews} />
         </div>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={saving}>{t("common.cancel")}</AlertDialogCancel>

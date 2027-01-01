@@ -98,11 +98,10 @@ func TestAdminTVMutationsAreRefusedOnADemoServer(t *testing.T) {
 	want := []string{"allowAdminTVCollectionChannels", "bulkCreateAdminTVChannels", "bulkUpdateAdminTVChannels", "createAdminTVChannel", "createAdminTVCollection",
 		"createAdminTVGuideSource", "createAdminTVSource", "deleteAdminTVChannel",
 		"deleteAdminTVChannelLogo", "deleteAdminTVChannelOnScreenLogo", "deleteAdminTVChannels", "deleteAdminTVCollection", "deleteAdminTVGuideSource", "deleteAdminTVSource", "discoverAdminTVTuners",
-		"draftAdminTVLiveAccess", "duplicateAdminTVChannel", "lookupAdminTVGuideSourceAddress", "lookupAdminTVSourceAddress", "numberAdminTVChannels", "putAdminTVChannelDelay", "putAdminTVChannelGuide", "putAdminTVChannelLogo", "putAdminTVChannelOnScreenLogo", "putAdminTVScheduleRule",
+		"dismissAdminTVLiveAccessUpgrade", "draftAdminTVLiveAccess", "duplicateAdminTVChannel", "lookupAdminTVGuideSourceAddress", "lookupAdminTVSourceAddress", "numberAdminTVChannels", "putAdminTVChannelDelay", "putAdminTVChannelGuide", "putAdminTVChannelLogo", "putAdminTVChannelOnScreenLogo", "putAdminTVScheduleRule",
 		"refreshAdminTVGuideSource", "refreshAdminTVSource",
-		"replaceAdminTVChannelCollections", "replaceAdminTVCollectionChannels", "replaceAdminTVCollectionContents", "replaceAdminTVCollectionOrder", "replaceAdminTVCollectionProfiles", "replaceAdminTVGroupAccess", "replaceAdminTVHomeRows",
+		"replaceAdminTVChannelCollections", "replaceAdminTVCollectionChannels", "replaceAdminTVCollectionContents", "replaceAdminTVCollectionOrder", "replaceAdminTVHomeRows",
 		"replaceAdminTVLiveAccessGroup", "replaceAdminTVLiveAccessProfile", "replaceAdminTVLiveAccessUser",
-		"replaceAdminTVProfileAccess", "replaceAdminTVUserAccess",
 		"stopAdminTVStream", "switchAdminTVChannels", "switchAdminTVSourceChannels", "testAdminTVSource", "testAdminTVSourceDraft", "unfollowAdminTVCollection",
 		"updateAdminTVChannel", "updateAdminTVCollection", "updateAdminTVGuideSource", "updateAdminTVSettings", "updateAdminTVSource"}
 	if !slices.Equal(refused, want) {
@@ -290,14 +289,12 @@ func TestAdminTVReadsByIDAreNotConditional(t *testing.T) {
 
 // TestAdminTVRepresentationsCarryWhatTheServerDerives pins the members the
 // routes add to what an administrator authors: a channel's timeline state
-// and the collections that list it, and how many profiles a collection is
-// granted to.
+// and the collections that list it.
 func TestAdminTVRepresentationsCarryWhatTheServerDerives(t *testing.T) {
 	lineup := newFakeAdminTV()
 	built, horizon := fakeTVTime.Add(-30*time.Minute), fakeTVTime.Add(14*24*time.Hour)
 	lineup.channels[0].Rule.BuiltAt, lineup.channels[0].Rule.BuiltCandidates = &built, new(412)
 	lineup.channels[0].HorizonAt, lineup.channels[0].CollectionIDs = &horizon, []string{"col-1"}
-	lineup.collections[0].GrantedProfileCount = 1
 	h := adminTVTestHandler(t, lineup)
 
 	var channel AdminTVChannel
@@ -310,10 +307,5 @@ func TestAdminTVRepresentationsCarryWhatTheServerDerives(t *testing.T) {
 	decodeBody(t, do(t, h, http.MethodGet, adminTV+"/channels/ch-2", "", actingRequestAdmin).Body, &unbuilt)
 	if s := unbuilt.Schedule; s.BuiltAt != nil || s.CandidateCount != nil || s.HorizonAt != nil || unbuilt.CollectionIDs == nil || len(unbuilt.CollectionIDs) != 0 {
 		t.Errorf("a channel with no rule reads schedule %+v, collections %v", s, unbuilt.CollectionIDs)
-	}
-	var collection AdminTVCollection
-	decodeBody(t, do(t, h, http.MethodGet, adminTV+"/collections/col-1", "", actingRequestAdmin).Body, &collection)
-	if collection.GrantedProfileCount != 1 {
-		t.Errorf("collection reads granted to %d profiles, want 1", collection.GrantedProfileCount)
 	}
 }

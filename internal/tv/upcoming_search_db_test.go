@@ -137,8 +137,7 @@ func TestADroppedLineupTakesItsIndexesDB(t *testing.T) {
 		}
 	}
 	child := f.addProfile(t, "child", true)
-	f.exec(t, `INSERT INTO tv_profile_collection_grants (user_id, profile_id, collection_id) VALUES ($1, $2, $3)`,
-		child.UserID, child.ProfileID, f.addCollection(t, "kids", granted))
+	f.grant(t, child, f.addCollection(t, "kids", granted))
 	search := func(scope access.Scope) (n int, partial bool) {
 		t.Helper()
 		_, _, n, result, err := p.VisibleChannelPage(ctx, scope, ChannelQuery{Search: title}, ListPosition{}, 50)

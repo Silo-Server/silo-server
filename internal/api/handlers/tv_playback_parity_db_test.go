@@ -183,7 +183,7 @@ func TestTVSlotsAndPlaybackStartAgreeDB(t *testing.T) {
 	main, other, titles, never := f.seed()
 
 	var userID int
-	if err := f.pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, f.prefix+"user").Scan(&userID); err != nil {
+	if err := f.pool.QueryRow(ctx, `INSERT INTO users (username, role, live_access) VALUES ($1, 'user', 'all') RETURNING id`, f.prefix+"user").Scan(&userID); err != nil {
 		t.Fatalf("seed account: %v", err)
 	}
 	t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID) })

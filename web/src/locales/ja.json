@@ -5179,56 +5179,6 @@
       "pluralType": "cardinal"
     }
   ],
-  "web.admin.access.groups.card.tvAll": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "：すべてのチャンネル"
-    }
-  ],
-  "web.admin.access.groups.card.tvNone": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "なし"
-    }
-  ],
-  "web.admin.access.groups.card.tvSome": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 1,
-              "value": "label"
-            },
-            {
-              "type": 0,
-              "value": "："
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "件の権限"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.admin.access.groups.changes.allPermissions": [
     {
       "type": 0,
@@ -87482,222 +87432,16 @@
       "value": "権限を追加"
     }
   ],
-  "web.admin.tv.access.card.add": [
-    {
-      "type": 0,
-      "value": "追加"
-    }
-  ],
-  "web.admin.tv.access.card.administrator": [
-    {
-      "type": 0,
-      "value": "管理者はすべてのチャンネルにアクセスできます。年齢制限、子ども用プロフィールのルール、ライブラリの制限は引き続き適用されます。"
-    }
-  ],
-  "web.admin.tv.access.card.already": [
-    {
-      "type": 0,
-      "value": "許可済み"
-    }
-  ],
-  "web.admin.tv.access.card.channels": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "チャンネル"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.tv.access.card.childOnly": [
-    {
-      "type": 0,
-      "value": "子ども用プロフィールは、ここで許可されたコレクション内のチャンネルのみ視聴できます。"
-    }
-  ],
   "web.admin.tv.access.card.collection": [
     {
       "type": 0,
       "value": "コレクション"
     }
   ],
-  "web.admin.tv.access.card.description.group": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "が制限されている場合に、このグループのアカウントが利用できるチャンネルです。年齢制限、子ども用プロフィールのルール、ライブラリの制限は引き続き適用されます。"
-    }
-  ],
-  "web.admin.tv.access.card.description.profile": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "が制限されている場合に、このプロフィールが視聴できる内容を選択します。年齢制限とライブラリの制限は常に適用されます。"
-    }
-  ],
-  "web.admin.tv.access.card.description.user": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "が制限されている場合に、このアカウントのプロフィールが利用できるチャンネルです。年齢制限、子ども用プロフィールのルール、ライブラリの制限は引き続き適用されます。"
-    }
-  ],
-  "web.admin.tv.access.card.discard": [
-    {
-      "type": 0,
-      "value": "破棄"
-    }
-  ],
-  "web.admin.tv.access.card.editGroup": [
-    {
-      "type": 0,
-      "value": "グループを編集"
-    }
-  ],
-  "web.admin.tv.access.card.fromGroup": [
-    {
-      "type": 1,
-      "value": "group"
-    },
-    {
-      "type": 0,
-      "value": "から"
-    }
-  ],
-  "web.admin.tv.access.card.full": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "権限の上限（"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "件）に達しました。"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.admin.tv.access.card.group": [
     {
       "type": 0,
       "value": "グループ"
-    }
-  ],
-  "web.admin.tv.access.card.kind": [
-    {
-      "type": 0,
-      "value": "許可の種類"
-    }
-  ],
-  "web.admin.tv.access.card.loadFailed": [
-    {
-      "type": 0,
-      "value": "権限を読み込めませんでした。"
-    }
-  ],
-  "web.admin.tv.access.card.noChannels": [
-    {
-      "type": 0,
-      "value": "オンのチャンネルなし"
-    }
-  ],
-  "web.admin.tv.access.card.noLiveStreams": [
-    {
-      "type": 0,
-      "value": "ライブストリームが許可されていないため、チューナーとプレイリストのチャンネルは非表示になります。"
-    }
-  ],
-  "web.admin.tv.access.card.noLiveStreamsGroup": [
-    {
-      "type": 0,
-      "value": "標準ライブストリームが許可されていないため、予約ライブストリームがないメンバーにはチューナーとプレイリストのチャンネルが表示されません。"
-    }
-  ],
-  "web.admin.tv.access.card.none": [
-    {
-      "type": 0,
-      "value": "権限が追加されていません。"
-    }
-  ],
-  "web.admin.tv.access.card.overCap": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "保存するには権限を"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "件外してください（最大"
-            },
-            {
-              "type": 1,
-              "value": "max_text"
-            },
-            {
-              "type": 0,
-              "value": "件）。"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.tv.access.card.own": [
-    {
-      "type": 0,
-      "value": "このユーザーにも許可"
-    }
-  ],
-  "web.admin.tv.access.card.pickCollection": [
-    {
-      "type": 0,
-      "value": "コレクションを選択"
     }
   ],
   "web.admin.tv.access.card.pickGroup": [
@@ -87712,70 +87456,10 @@
       "value": "ソースを選択"
     }
   ],
-  "web.admin.tv.access.card.redundant": [
-    {
-      "type": 0,
-      "value": "すべてのチャンネルがすでに含まれています。"
-    }
-  ],
-  "web.admin.tv.access.card.refused": [
-    {
-      "type": 1,
-      "value": "target"
-    },
-    {
-      "type": 0,
-      "value": "："
-    },
-    {
-      "type": 1,
-      "value": "reason"
-    }
-  ],
-  "web.admin.tv.access.card.reloadFailed": [
-    {
-      "type": 0,
-      "value": "最新の権限を読み込めませんでした。"
-    }
-  ],
-  "web.admin.tv.access.card.remove": [
-    {
-      "type": 1,
-      "value": "target"
-    },
-    {
-      "type": 0,
-      "value": "を削除"
-    }
-  ],
-  "web.admin.tv.access.card.save": [
-    {
-      "type": 0,
-      "value": "権限を保存"
-    }
-  ],
-  "web.admin.tv.access.card.saveFailed": [
-    {
-      "type": 0,
-      "value": "権限を保存できませんでした。"
-    }
-  ],
-  "web.admin.tv.access.card.saved": [
-    {
-      "type": 0,
-      "value": "権限を保存しました"
-    }
-  ],
   "web.admin.tv.access.card.source": [
     {
       "type": 0,
       "value": "ソース"
-    }
-  ],
-  "web.admin.tv.access.card.title": [
-    {
-      "type": 1,
-      "value": "label"
     }
   ],
   "web.admin.tv.access.editor.close": [
@@ -87784,180 +87468,10 @@
       "value": "閉じる"
     }
   ],
-  "web.admin.tv.access.everyone.card": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "は全員に公開されています。これらの権限は、アクセスが"
-    },
-    {
-      "type": 8,
-      "value": "settings",
-      "children": [
-        {
-          "type": 0,
-          "value": "制限"
-        }
-      ]
-    },
-    {
-      "type": 0,
-      "value": "されている場合に適用されます。"
-    }
-  ],
-  "web.admin.tv.access.everyone.page": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "は全員に公開されています。プロフィールのコレクション、年齢制限、ライブラリの制限は引き続き適用されます。チャンネル権限は、アクセスが"
-    },
-    {
-      "type": 8,
-      "value": "settings",
-      "children": [
-        {
-          "type": 0,
-          "value": "制限"
-        }
-      ]
-    },
-    {
-      "type": 0,
-      "value": "されている場合に適用されます。"
-    }
-  ],
-  "web.admin.tv.access.everyone.profile": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "は全員に公開されています。選択したコレクションは現在表示されており、年齢制限とライブラリの制限は引き続き適用されます。チャンネル権限は、アクセスが"
-    },
-    {
-      "type": 8,
-      "value": "settings",
-      "children": [
-        {
-          "type": 0,
-          "value": "制限"
-        }
-      ]
-    },
-    {
-      "type": 0,
-      "value": "されている場合に適用されます。"
-    }
-  ],
-  "web.admin.tv.access.everyone.reach": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "は全員に公開されています。"
-    },
-    {
-      "type": 8,
-      "value": "settings",
-      "children": [
-        {
-          "type": 0,
-          "value": "アクセスモードを変更"
-        }
-      ]
-    },
-    {
-      "type": 0,
-      "value": "。"
-    }
-  ],
-  "web.admin.tv.access.explain.administrator": [
-    {
-      "type": 0,
-      "value": "管理者のプロフィールです。"
-    }
-  ],
-  "web.admin.tv.access.explain.allowances": [
-    {
-      "type": 0,
-      "value": "一致する権限"
-    }
-  ],
-  "web.admin.tv.access.explain.allowed": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "にアクセスできます（"
-    },
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "チャンネル"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    },
-    {
-      "type": 0,
-      "value": "）。"
-    }
-  ],
-  "web.admin.tv.access.explain.anyChannel": [
-    {
-      "type": 0,
-      "value": "すべてのチャンネル"
-    }
-  ],
   "web.admin.tv.access.explain.child": [
     {
       "type": 0,
       "value": "子ども用プロフィール：許可されたコレクションのみ表示されます。"
-    }
-  ],
-  "web.admin.tv.access.explain.doesNotSee": [
-    {
-      "type": 1,
-      "value": "channel"
-    },
-    {
-      "type": 0,
-      "value": "は表示されません。"
-    }
-  ],
-  "web.admin.tv.access.explain.failed": [
-    {
-      "type": 0,
-      "value": "このプロフィールのアクセスを確認できませんでした。"
-    }
-  ],
-  "web.admin.tv.access.explain.help": [
-    {
-      "type": 0,
-      "value": "チャンネルを選択してアクセスルールを確認するか、ラインナップ全体を確認します。"
     }
   ],
   "web.admin.tv.access.explain.mode.everyone": [
@@ -87980,86 +87494,6 @@
       "value": "は制限されています。"
     }
   ],
-  "web.admin.tv.access.explain.noChannel": [
-    {
-      "type": 0,
-      "value": "チャンネルをクリア"
-    }
-  ],
-  "web.admin.tv.access.explain.notAllowed": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "にアクセスできません：許可されたチャンネルがありません。"
-    }
-  ],
-  "web.admin.tv.access.explain.pick": [
-    {
-      "type": 0,
-      "value": "チャンネル"
-    }
-  ],
-  "web.admin.tv.access.explain.run": [
-    {
-      "type": 0,
-      "value": "確認"
-    }
-  ],
-  "web.admin.tv.access.explain.sees": [
-    {
-      "type": 1,
-      "value": "channel"
-    },
-    {
-      "type": 0,
-      "value": "が表示されます。"
-    }
-  ],
-  "web.admin.tv.access.explain.slots": [
-    {
-      "type": 0,
-      "value": "個々の番組は引き続き、プロフィールの年齢制限と年齢の上限で絞り込まれます。"
-    }
-  ],
-  "web.admin.tv.access.explain.title": [
-    {
-      "type": 0,
-      "value": "アクセスを確認"
-    }
-  ],
-  "web.admin.tv.access.explain.via.group": [
-    {
-      "type": 1,
-      "value": "target"
-    },
-    {
-      "type": 0,
-      "value": "（アクセスグループ経由）"
-    }
-  ],
-  "web.admin.tv.access.explain.via.profile": [
-    {
-      "type": 1,
-      "value": "target"
-    },
-    {
-      "type": 0,
-      "value": "（プロフィールの権限）"
-    }
-  ],
-  "web.admin.tv.access.explain.via.user": [
-    {
-      "type": 1,
-      "value": "target"
-    },
-    {
-      "type": 0,
-      "value": "（アカウント経由）"
-    }
-  ],
   "web.admin.tv.access.explain.who": [
     {
       "type": 1,
@@ -88076,30 +87510,6 @@
     {
       "type": 0,
       "value": "）"
-    }
-  ],
-  "web.admin.tv.access.kind.all": [
-    {
-      "type": 0,
-      "value": "すべてのチャンネル"
-    }
-  ],
-  "web.admin.tv.access.kind.collection": [
-    {
-      "type": 0,
-      "value": "コレクション"
-    }
-  ],
-  "web.admin.tv.access.kind.source": [
-    {
-      "type": 0,
-      "value": "ライブソース"
-    }
-  ],
-  "web.admin.tv.access.kind.source_group": [
-    {
-      "type": 0,
-      "value": "ソースのグループ"
     }
   ],
   "web.admin.tv.access.nav.description": [
@@ -88324,56 +87734,6 @@
       "value": "を検索"
     }
   ],
-  "web.admin.tv.access.profileTitle": [
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": "の"
-    },
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "のアクセス"
-    }
-  ],
-  "web.admin.tv.access.reach.channels": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "オンのチャンネル"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "件"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.tv.access.reach.empty": [
-    {
-      "type": 0,
-      "value": "オンのチャンネルはありません。"
-    }
-  ],
   "web.admin.tv.access.reach.help": [
     {
       "type": 0,
@@ -88394,412 +87754,10 @@
       "value": "。"
     }
   ],
-  "web.admin.tv.access.reach.limits": [
-    {
-      "type": 0,
-      "value": "年齢制限、子ども用プロフィールのルール、ライブラリの制限は引き続き適用されます。"
-    }
-  ],
-  "web.admin.tv.access.reach.loadFailed": [
-    {
-      "type": 0,
-      "value": "アクセスリストを読み込めませんでした。"
-    }
-  ],
-  "web.admin.tv.access.reach.more": [
-    {
-      "type": 0,
-      "value": "さらに表示"
-    }
-  ],
-  "web.admin.tv.access.reach.moreFailed": [
-    {
-      "type": 0,
-      "value": "続きを読み込めませんでした。"
-    }
-  ],
-  "web.admin.tv.access.reach.none": [
-    {
-      "type": 0,
-      "value": "明示的な権限は設定されていません。"
-    },
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "が制限されている場合、これらのチャンネルを視聴できるのは管理者のみです。"
-    }
-  ],
-  "web.admin.tv.access.reach.part": [
-    {
-      "type": 0,
-      "value": "一部"
-    }
-  ],
-  "web.admin.tv.access.reach.summary.admins": [
-    {
-      "type": 0,
-      "value": "管理者のみ"
-    }
-  ],
-  "web.admin.tv.access.reach.summary.everyone": [
-    {
-      "type": 0,
-      "value": "全員に公開"
-    }
-  ],
-  "web.admin.tv.access.reach.summary.selected": [
-    {
-      "type": 0,
-      "value": "選択したグループ、アカウント、プロフィール"
-    }
-  ],
-  "web.admin.tv.access.reach.title": [
-    {
-      "type": 0,
-      "value": "アクセスできるユーザー"
-    }
-  ],
-  "web.admin.tv.access.reach.whole": [
-    {
-      "type": 0,
-      "value": "すべて"
-    }
-  ],
-  "web.admin.tv.access.reason.above_ceiling": [
-    {
-      "type": 0,
-      "value": "プロフィールの年齢制限を超過"
-    }
-  ],
-  "web.admin.tv.access.reason.administrator": [
-    {
-      "type": 0,
-      "value": "管理者アクセス"
-    }
-  ],
-  "web.admin.tv.access.reason.allowance": [
-    {
-      "type": 0,
-      "value": "権限により許可"
-    }
-  ],
-  "web.admin.tv.access.reason.disabled": [
-    {
-      "type": 0,
-      "value": "チャンネルがオフ"
-    }
-  ],
-  "web.admin.tv.access.reason.enabled": [
-    {
-      "type": 0,
-      "value": "チャンネルがオン"
-    }
-  ],
-  "web.admin.tv.access.reason.everyone": [
-    {
-      "type": 0,
-      "value": "全員に公開"
-    }
-  ],
-  "web.admin.tv.access.reason.granted": [
-    {
-      "type": 0,
-      "value": "許可されたコレクションに含まれる"
-    }
-  ],
-  "web.admin.tv.access.reason.live_not_allowed": [
-    {
-      "type": 0,
-      "value": "アカウントにライブストリームが許可されていません"
-    }
-  ],
-  "web.admin.tv.access.reason.live_off": [
-    {
-      "type": 0,
-      "value": "ライブソースがオフ"
-    }
-  ],
-  "web.admin.tv.access.reason.no_allowance": [
-    {
-      "type": 0,
-      "value": "一致する権限なし"
-    }
-  ],
-  "web.admin.tv.access.reason.not_child": [
-    {
-      "type": 0,
-      "value": "子ども用プロフィールではない"
-    }
-  ],
-  "web.admin.tv.access.reason.not_granted": [
-    {
-      "type": 0,
-      "value": "許可されたコレクションに含まれない"
-    }
-  ],
-  "web.admin.tv.access.reason.not_listed": [
-    {
-      "type": 0,
-      "value": "チャンネルがソースに掲載されなくなった"
-    }
-  ],
-  "web.admin.tv.access.reason.nothing_rated": [
-    {
-      "type": 0,
-      "value": "チャンネルにも番組表にも、プロフィールの上限内の年齢制限がない"
-    }
-  ],
-  "web.admin.tv.access.reason.source_disabled": [
-    {
-      "type": 0,
-      "value": "ソースがオフ"
-    }
-  ],
-  "web.admin.tv.access.reason.unrated": [
-    {
-      "type": 0,
-      "value": "チャンネルに年齢制限がない"
-    }
-  ],
-  "web.admin.tv.access.reason.within_ceiling": [
-    {
-      "type": 0,
-      "value": "プロフィールの年齢制限の範囲内"
-    }
-  ],
-  "web.admin.tv.access.result.deny": [
-    {
-      "type": 0,
-      "value": "拒否"
-    }
-  ],
-  "web.admin.tv.access.result.pass": [
-    {
-      "type": 0,
-      "value": "許可"
-    }
-  ],
-  "web.admin.tv.access.result.skipped": [
-    {
-      "type": 0,
-      "value": "スキップ"
-    }
-  ],
-  "web.admin.tv.access.rule.access_mode": [
-    {
-      "type": 0,
-      "value": "アクセス"
-    }
-  ],
-  "web.admin.tv.access.rule.channel_state": [
-    {
-      "type": 0,
-      "value": "チャンネル"
-    }
-  ],
-  "web.admin.tv.access.rule.child": [
-    {
-      "type": 0,
-      "value": "子ども用プロフィール"
-    }
-  ],
-  "web.admin.tv.access.rule.profile": [
-    {
-      "type": 0,
-      "value": "プロフィール"
-    }
-  ],
-  "web.admin.tv.access.rule.rating": [
-    {
-      "type": 0,
-      "value": "年齢制限"
-    }
-  ],
-  "web.admin.tv.access.settings.confirm": [
-    {
-      "type": 0,
-      "value": "アクセスを制限"
-    }
-  ],
-  "web.admin.tv.access.settings.confirmTitle": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "を制限しますか？"
-    }
-  ],
-  "web.admin.tv.access.settings.countFailed": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "にアクセスできるアカウントを数えられませんでした。アクセスを制限する前にもう一度お試しください。"
-    }
-  ],
-  "web.admin.tv.access.settings.counting": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "にアクセスできるアカウントを数えています…"
-    }
-  ],
-  "web.admin.tv.access.settings.cutOff": [
-    {
-      "type": 0,
-      "value": "アクセスを失ったライブチャンネルを視聴中の視聴者は切断されます。再生中のスケジュール番組は継続します。"
-    }
-  ],
-  "web.admin.tv.access.settings.everyone": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "は全員に公開されています。"
-    }
-  ],
-  "web.admin.tv.access.settings.everyoneOption": [
-    {
-      "type": 0,
-      "value": "全員"
-    }
-  ],
   "web.admin.tv.access.settings.group": [
     {
       "type": 0,
       "value": "アクセス"
-    }
-  ],
-  "web.admin.tv.access.settings.guideUnrated": [
-    {
-      "type": 0,
-      "value": "番組表データに年齢制限がないため、ライブチャンネルについては、これらのプロフィールには手動で年齢制限を設定したチャンネルのみが表示されます。"
-    }
-  ],
-  "web.admin.tv.access.settings.keepAdmins": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "管理者"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "人は自動的にアクセスを維持します。"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.tv.access.settings.keepLabel": [
-    {
-      "type": 0,
-      "value": "アクセスを維持するユーザー"
-    }
-  ],
-  "web.admin.tv.access.settings.keepPermission": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "件のアカウントは、グループ、アカウント、またはプロフィールの権限によってアクセスを維持します。各権限にチャンネルが含まれていることを確認してください。"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.tv.access.settings.lose": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 1,
-              "value": "total_text"
-            },
-            {
-              "type": 0,
-              "value": "件のアカウントのうち"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "件が"
-            },
-            {
-              "type": 1,
-              "value": "label"
-            },
-            {
-              "type": 0,
-              "value": "にアクセスできなくなります。"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.tv.access.settings.loseNone": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "にアクセスできなくなるアカウントはありません。すべてのアカウントが管理者であるか、すでに権限を持っています。"
-    }
-  ],
-  "web.admin.tv.access.settings.loseSee": [
-    {
-      "type": 8,
-      "value": "link",
-      "children": [
-        {
-          "type": 0,
-          "value": "アカウントを表示"
-        }
-      ]
     }
   ],
   "web.admin.tv.access.settings.manage": [
@@ -88818,22 +87776,6 @@
       "value": "を管理します。"
     }
   ],
-  "web.admin.tv.access.settings.mode": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "のアクセス"
-    }
-  ],
-  "web.admin.tv.access.settings.modeDescription": [
-    {
-      "type": 0,
-      "value": "制限付きモードでは、グループ、アカウント、プロフィールと共有されたチャンネルのみ視聴できます。管理者はすべてのチャンネルにアクセスできます。年齢制限、子ども用プロフィールのルール、ライブラリの制限は引き続き適用されます。"
-    }
-  ],
   "web.admin.tv.access.settings.reloadFailed": [
     {
       "type": 0,
@@ -88844,154 +87786,6 @@
     {
       "type": 0,
       "value": "設定が別の場所で更新されました。変更内容は最新のバージョンに再適用されています。確認して、もう一度保存してください。"
-    }
-  ],
-  "web.admin.tv.access.settings.restricted": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "は許可されたプロフィールのみに制限されています。"
-    }
-  ],
-  "web.admin.tv.access.settings.restrictedOption": [
-    {
-      "type": 0,
-      "value": "制限付き"
-    }
-  ],
-  "web.admin.tv.access.settings.unrated": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "オンのライブチャンネル"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "件に年齢制限がないため、番組表に対象の番組がない限り、年齢制限のあるプロフィールには表示されません。表示するには、チャンネルに年齢制限を設定してください。"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    },
-    {
-      "type": 8,
-      "value": "link",
-      "children": [
-        {
-          "type": 0,
-          "value": "チャンネルを開く"
-        }
-      ]
-    }
-  ],
-  "web.admin.tv.access.subject.childProfile": [
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": "（"
-    },
-    {
-      "type": 1,
-      "value": "user"
-    },
-    {
-      "type": 0,
-      "value": "、子ども）"
-    }
-  ],
-  "web.admin.tv.access.subject.group": [
-    {
-      "type": 0,
-      "value": "グループ："
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
-  "web.admin.tv.access.subject.profile": [
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": "（"
-    },
-    {
-      "type": 1,
-      "value": "user"
-    },
-    {
-      "type": 0,
-      "value": "）"
-    }
-  ],
-  "web.admin.tv.access.subject.user": [
-    {
-      "type": 0,
-      "value": "アカウント："
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
-  "web.admin.tv.access.target.all": [
-    {
-      "type": 0,
-      "value": "すべてのチャンネル"
-    }
-  ],
-  "web.admin.tv.access.target.collection": [
-    {
-      "type": 0,
-      "value": "コレクション："
-    },
-    {
-      "type": 1,
-      "value": "collection"
-    }
-  ],
-  "web.admin.tv.access.target.group": [
-    {
-      "type": 1,
-      "value": "source"
-    },
-    {
-      "type": 0,
-      "value": "の"
-    },
-    {
-      "type": 1,
-      "value": "group"
-    }
-  ],
-  "web.admin.tv.access.target.source": [
-    {
-      "type": 1,
-      "value": "source"
-    },
-    {
-      "type": 0,
-      "value": "のすべてのチャンネル"
     }
   ],
   "web.admin.tv.builder.bulk.colChannel": [
@@ -89482,114 +88276,10 @@
       "value": "エピソード"
     }
   ],
-  "web.admin.tv.builder.grants.accounts": [
-    {
-      "type": 0,
-      "value": "プロフィールにアクセスを許可"
-    }
-  ],
-  "web.admin.tv.builder.grants.accountsFailed": [
-    {
-      "type": 0,
-      "value": "アカウントを読み込めませんでした。"
-    }
-  ],
-  "web.admin.tv.builder.grants.child": [
-    {
-      "type": 0,
-      "value": "子ども"
-    }
-  ],
-  "web.admin.tv.builder.grants.grantAll": [
-    {
-      "type": 0,
-      "value": "すべてに許可"
-    }
-  ],
-  "web.admin.tv.builder.grants.grantedCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "件許可済み"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.tv.builder.grants.held": [
-    {
-      "type": 0,
-      "value": "許可済みのプロフィール"
-    }
-  ],
   "web.admin.tv.builder.grants.help": [
     {
       "type": 0,
       "value": "許可されたプロフィールには、非表示の場合でもこのコレクションが表示され、ライブが制限されている場合もそのチャンネルを視聴できます。子ども用プロフィールには許可されたコレクションのみが表示されます。ライブラリと年齢制限は引き続き適用されます。"
-    }
-  ],
-  "web.admin.tv.builder.grants.loadFailed": [
-    {
-      "type": 0,
-      "value": "プロフィールの権限を読み込めませんでした。"
-    }
-  ],
-  "web.admin.tv.builder.grants.noAccounts": [
-    {
-      "type": 0,
-      "value": "一致するアカウントがありません。"
-    }
-  ],
-  "web.admin.tv.builder.grants.none": [
-    {
-      "type": 0,
-      "value": "どのプロフィールにも許可されていません。"
-    }
-  ],
-  "web.admin.tv.builder.grants.part": [
-    {
-      "type": 0,
-      "value": "プロフィールの権限"
-    }
-  ],
-  "web.admin.tv.builder.grants.profilesFailed": [
-    {
-      "type": 0,
-      "value": "このアカウントのプロフィールを読み込めませんでした。"
-    }
-  ],
-  "web.admin.tv.builder.grants.revokeAll": [
-    {
-      "type": 0,
-      "value": "すべて外す"
-    }
-  ],
-  "web.admin.tv.builder.grants.revokeAllOf": [
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": "のすべてのプロフィールから外す"
-    }
-  ],
-  "web.admin.tv.builder.grants.search": [
-    {
-      "type": 0,
-      "value": "アカウントを検索"
     }
   ],
   "web.admin.tv.builder.how.addedHelp": [
@@ -90084,12 +88774,6 @@
     {
       "type": 0,
       "value": "番号が重複"
-    }
-  ],
-  "web.admin.tv.builder.memberships.groupHelp": [
-    {
-      "type": 0,
-      "value": "番組表でこのチャンネルを表示する場所を選択します。"
     }
   ],
   "web.admin.tv.builder.memberships.groupTitle": [
@@ -93475,32 +92159,6 @@
       "pluralType": "cardinal"
     }
   ],
-  "web.admin.tv.collections.card.granted": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "許可されたプロフィール"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "件"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.admin.tv.collections.card.grantedOnly": [
     {
       "type": 0,
@@ -94385,12 +93043,6 @@
       "value": "このコレクション内のチャンネルを1つ以上視聴できるプロフィールに表示されます。子ども用プロフィールには、引き続き明示的な許可が必要です。"
     }
   ],
-  "web.admin.tv.collections.create.visibility.grantedOnly": [
-    {
-      "type": 0,
-      "value": "許可したプロフィールのみ"
-    }
-  ],
   "web.admin.tv.collections.create.visibility.grantedOnlyHelp": [
     {
       "type": 0,
@@ -94407,12 +93059,6 @@
     {
       "type": 0,
       "value": "コレクションを削除"
-    }
-  ],
-  "web.admin.tv.collections.deleteDescription": [
-    {
-      "type": 0,
-      "value": "チャンネルは保持されますが、このコレクションに対するグループ、アカウント、プロフィールの許可はすべて削除されます。"
     }
   ],
   "web.admin.tv.collections.deleteTitle": [
@@ -94483,56 +93129,10 @@
       "value": "チャンネルの順序"
     }
   ],
-  "web.admin.tv.collections.filter.grantedHelp": [
-    {
-      "type": 0,
-      "value": "直接許可されたプロフィールにのみフィルターが表示されます。その他のプロフィールも、アクセスできるチャンネルは引き続き視聴できます。"
-    }
-  ],
-  "web.admin.tv.collections.filter.help": [
-    {
-      "type": 0,
-      "value": "この設定は、ホームにあるこのコレクションの「放送中」行にも適用されます。チャンネルへのアクセスは変更されません。アクセスはユーザーとアクセスグループで管理します。"
-    }
-  ],
-  "web.admin.tv.collections.filter.limited": [
-    {
-      "type": 0,
-      "value": "直接許可されたプロフィールのみに番組表フィルターを表示"
-    }
-  ],
-  "web.admin.tv.collections.filter.show": [
-    {
-      "type": 0,
-      "value": "デフォルトで表示"
-    }
-  ],
-  "web.admin.tv.collections.filter.showHelp": [
-    {
-      "type": 0,
-      "value": "コレクション内のチャンネルを視聴できるプロフィールにフィルターが表示されます。子ども用プロフィールには常に直接の許可が必要です。"
-    }
-  ],
-  "web.admin.tv.collections.filter.shown": [
-    {
-      "type": 0,
-      "value": "番組表フィルターをデフォルトで表示"
-    }
-  ],
   "web.admin.tv.collections.filter.title": [
     {
       "type": 0,
       "value": "番組表フィルター"
-    }
-  ],
-  "web.admin.tv.collections.granted.account": [
-    {
-      "type": 0,
-      "value": "アカウント"
-    },
-    {
-      "type": 1,
-      "value": "id"
     }
   ],
   "web.admin.tv.collections.granted.help": [
@@ -94553,58 +93153,6 @@
     {
       "type": 0,
       "value": "件のプロフィールを表示しています。"
-    }
-  ],
-  "web.admin.tv.collections.granted.profiles": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "プロフィール"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "件"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.tv.collections.granted.title": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "プロフィール"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "件に許可"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.admin.tv.collections.limitReached": [
@@ -94785,32 +93333,6 @@
       "value": "プレビュー"
     }
   ],
-  "web.admin.tv.collections.profileHelp": [
-    {
-      "type": 0,
-      "value": "これらの許可は、ユーザーの各プロフィールのライブの権限にも表示されます。子ども用プロフィールには直接の許可が必要です。年齢制限とライブラリの制限は引き続き適用されます。"
-    }
-  ],
-  "web.admin.tv.collections.profileLimit": [
-    {
-      "type": 0,
-      "value": "アクセスを許可できるプロフィールは最大"
-    },
-    {
-      "type": 1,
-      "value": "limit"
-    },
-    {
-      "type": 0,
-      "value": "件です。保存する前に、いくつかのプロフィールを外してください。"
-    }
-  ],
-  "web.admin.tv.collections.profilePermissions": [
-    {
-      "type": 0,
-      "value": "プロフィールの権限"
-    }
-  ],
   "web.admin.tv.collections.reorder.drag": [
     {
       "type": 1,
@@ -94855,32 +93377,6 @@
     {
       "type": 0,
       "value": "チャンネルコレクション"
-    }
-  ],
-  "web.admin.tv.collections.who.children": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "子ども用プロフィール"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "件"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.admin.tv.collections.who.chosen": [
@@ -100373,20 +98869,6 @@
     {
       "type": 0,
       "value": "をオンにする"
-    }
-  ],
-  "web.admin.tv.settings.enableDescription": [
-    {
-      "type": 0,
-      "value": "チャンネルへのアクセス権があるプロフィールに"
-    },
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "を表示し、チャンネルのスケジュールを作成します。オフにしても、チャンネル、コレクション、権限は保持されます。"
     }
   ],
   "web.admin.tv.settings.group": [

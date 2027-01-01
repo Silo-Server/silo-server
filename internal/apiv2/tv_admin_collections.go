@@ -7,34 +7,24 @@ import (
 	"github.com/Silo-Server/silo-server/internal/tv"
 )
 
-// AdminTVGrantedProfile names one profile a collection is granted to.
-type AdminTVGrantedProfile struct {
-	UserID      ID     `json:"user_id" doc:"The account that owns the profile"`
-	ProfileID   ID     `json:"profile_id"`
-	UserName    string `json:"user_name" doc:"The account's sign-in name; data, not translated. Empty when the account has none" example:"sam"`
-	ProfileName string `json:"profile_name" doc:"The profile's display name; data, not translated" example:"Kids"`
-	IsChild     bool   `json:"is_child" doc:"Whether it is a child profile, which sees only the channels of collections granted to it"`
-}
-
 // AdminTVCollection is a collection as an administrator edits it: a named
 // group of channels, and the unit granted to a profile. Its etag validates
 // the collection together with its channel list, and nothing else: who the
 // collection is granted to is read with it and changes without it.
 type AdminTVCollection struct {
-	ID                  ID                        `json:"id"`
-	ETag                string                    `json:"etag" doc:"Validator of the collection and its channel list; send it as If-Match"`
-	Name                string                    `json:"name" doc:"Display name; data, not translated" example:"Kids"`
-	SortOrder           int                       `json:"sort_order" doc:"Places the collection among the others; lower comes first, ties oldest first"`
-	ChannelOrder        string                    `json:"channel_order" enum:"manual,number,name" doc:"How the collection orders its channels: manual follows channel_ids, the others sort by each channel's number or name"`
-	DefaultVisible      bool                      `json:"default_visible" doc:"Whether a profile that was granted nothing is shown the collection. It grants nothing: a child profile sees a collection only when it is granted"`
-	ChannelIDs          []ID                      `json:"channel_ids" doc:"The collection's own channels in manual order; empty, never null, and empty on summary pages. The channels of the groups it keeps in sync are the sources', read a page at a time with listAdminTVSourceChannels (group, enabled=true, present=true)"`
-	ChannelCount        int                       `json:"channel_count" minimum:"0" doc:"How many channels the collection holds: its own, and its groups' switched-on channels as they are now, less those left out"`
-	Groups              []AdminTVCollectionGroup  `json:"groups" doc:"The source groups the collection keeps in sync; empty, never null"`
-	LeftOutChannelIDs   []ID                      `json:"left_out_channel_ids" doc:"Channels of those groups the collection does not hold; empty, never null, and empty on summary pages"`
-	Follows             *AdminTVCollectionFollows `json:"follows,omitempty" doc:"Deprecated: read groups. Present when the collection keeps one group in sync and holds nothing else"`
-	GrantedProfileCount int                       `json:"granted_profile_count" minimum:"0" doc:"How many profiles the collection is granted to; listAdminTVCollectionProfiles lists them. Not covered by etag"`
-	CreatedAt           Instant                   `json:"created_at"`
-	UpdatedAt           Instant                   `json:"updated_at"`
+	ID                ID                        `json:"id"`
+	ETag              string                    `json:"etag" doc:"Validator of the collection and its channel list; send it as If-Match"`
+	Name              string                    `json:"name" doc:"Display name; data, not translated" example:"Kids"`
+	SortOrder         int                       `json:"sort_order" doc:"Places the collection among the others; lower comes first, ties oldest first"`
+	ChannelOrder      string                    `json:"channel_order" enum:"manual,number,name" doc:"How the collection orders its channels: manual follows channel_ids, the others sort by each channel's number or name"`
+	DefaultVisible    bool                      `json:"default_visible" doc:"Whether a profile that was granted nothing is shown the collection. It grants nothing: a child profile sees a collection only when it is granted"`
+	ChannelIDs        []ID                      `json:"channel_ids" doc:"The collection's own channels in manual order; empty, never null, and empty on summary pages. The channels of the groups it keeps in sync are the sources', read a page at a time with listAdminTVSourceChannels (group, enabled=true, present=true)"`
+	ChannelCount      int                       `json:"channel_count" minimum:"0" doc:"How many channels the collection holds: its own, and its groups' switched-on channels as they are now, less those left out"`
+	Groups            []AdminTVCollectionGroup  `json:"groups" doc:"The source groups the collection keeps in sync; empty, never null"`
+	LeftOutChannelIDs []ID                      `json:"left_out_channel_ids" doc:"Channels of those groups the collection does not hold; empty, never null, and empty on summary pages"`
+	Follows           *AdminTVCollectionFollows `json:"follows,omitempty" doc:"Deprecated: read groups. Present when the collection keeps one group in sync and holds nothing else"`
+	CreatedAt         Instant                   `json:"created_at"`
+	UpdatedAt         Instant                   `json:"updated_at"`
 }
 
 // AdminTVCollectionBody creates a collection, or changes the members it
@@ -148,7 +138,7 @@ func adminTVCollectionOf(ctx context.Context, c tv.AdminCollection) AdminTVColle
 	out := AdminTVCollection{
 		ID: ID(c.ID), ETag: adminTVCollectionTag(ctx, c.Collection).String(), Name: c.Name, SortOrder: c.SortOrder,
 		ChannelOrder: string(c.ChannelOrder), DefaultVisible: c.DefaultVisible, ChannelIDs: adminTVIDList(c.ChannelIDs), ChannelCount: c.ChannelCount,
-		GrantedProfileCount: c.GrantedProfileCount, CreatedAt: NewInstant(c.CreatedAt), UpdatedAt: NewInstant(c.UpdatedAt),
+		CreatedAt: NewInstant(c.CreatedAt), UpdatedAt: NewInstant(c.UpdatedAt),
 	}
 	out.LeftOutChannelIDs = adminTVIDList(c.LeftOut)
 	out.Groups = make([]AdminTVCollectionGroup, 0, len(c.SyncedGroups))
@@ -239,7 +229,7 @@ func registerAdminTVCollections(reg *Registry) {
 	// Not a conditional read, for the reason getAdminTVChannel is not: the
 	// validator does not cover who the collection is granted to.
 	get := adminTVOperation(http.MethodGet, "/collections/{collection_id}", "getAdminTVCollection",
-		"Read one TV collection with its channels, how many profiles it is granted to, and the validator its writes take. The read is not conditional: the validator does not cover granted_profile_count.")
+		"Read one TV collection with its channels and the validator its writes take.")
 	get.Errors = append(get.Errors, http.StatusNotFound)
 	Register(reg, get, func(ctx context.Context, in *AdminTVCollectionGetInput) (*AdminTVCollectionOutput, error) {
 		svc, p := reg.adminTV()

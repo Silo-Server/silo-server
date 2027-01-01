@@ -169,7 +169,7 @@ func TestKeptProgramRankingsCountInTheBudget(t *testing.T) {
 	base.now.mu.Lock()
 	base.now.keep(newNowSnapshot(base, at, at, ids, entries))
 	base.now.mu.Unlock()
-	view := buildView(viewer{profileID: "v"}, base, nil).cost()
+	view := everyView(viewer{profileID: "v"}, base, nil).cost()
 	budget := base.cost() + 20*view + 10_000 // room for no ranking (each about 20 kB)
 	c := newLineupCache(time.Minute, budgetOf(budget))
 	if got, _ := c.base(t.Context(), false, func(*lineupBase) (*lineupBase, error) { return base, nil }); got != base {
@@ -178,7 +178,7 @@ func TestKeptProgramRankingsCountInTheBudget(t *testing.T) {
 	var l lineup
 	for i := range 20 {
 		key := strconv.Itoa(i)
-		l, _ = c.get(t.Context(), key, func() (lineup, error) { return buildView(viewer{profileID: key}, base, nil), nil })
+		l, _ = c.get(t.Context(), key, func() (lineup, error) { return everyView(viewer{profileID: key}, base, nil), nil })
 	}
 	p := &Projector{repo: &Repository{db: &probes{}}}
 	before := base.cost()

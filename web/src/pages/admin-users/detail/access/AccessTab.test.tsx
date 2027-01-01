@@ -45,6 +45,7 @@ vi.mock("@/hooks/queries/admin/history", () => ({
   useAdminUserProfiles: () => ({ data: [{ id: "p1", name: "Main" }] }),
 }));
 vi.mock("@/hooks/queries/admin/userActivity", () => ({
+  useAdminUserProfileActivity: () => ({ data: undefined }),
   useAdminUserRequestUsage: () => ({ data: undefined }),
 }));
 vi.mock("@/hooks/queries/admin/requests", () => ({

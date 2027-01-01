@@ -13,6 +13,7 @@ package liveaccess
 
 import (
 	"math/bits"
+	"unsafe"
 )
 
 // SourceGroup is a playlist group: a group of a source, its text as the
@@ -53,13 +54,13 @@ type Collection struct {
 // It is never changed after it is made and may be read by many at once.
 type Index struct {
 	channels []Channel
-	places   map[string]int
+	places   map[string]int32
 	virtual  Set
 	off      Set
 	// A playlist can have a group for every channel, so what a source and a
 	// group hold is kept as places, not as a set of every channel each.
-	sources     map[string][]int
-	groups      map[SourceGroup][]int
+	sources     map[string][]int32
+	groups      map[SourceGroup][]int32
 	collections map[string]members
 }
 
@@ -70,14 +71,24 @@ type members struct{ all, waiting Set }
 // NewIndex lays out channels, whose order becomes their places, and
 // collections.
 func NewIndex(channels []Channel, collections []Collection) *Index {
-	x := &Index{
-		channels: channels, places: make(map[string]int, len(channels)),
-		sources: map[string][]int{}, groups: map[SourceGroup][]int{},
-		collections: make(map[string]members, len(collections)),
+	places := make(map[string]int32, len(channels))
+	for place, c := range channels {
+		places[c.ID] = int32(place)
 	}
+	x := lay(channels, places)
+	for _, c := range collections {
+		own := x.setOf(c.Own)
+		followed := x.inGroups(c.Follows).Without(x.setOf(c.LeftOut)).Without(own)
+		x.collections[c.ID] = members{all: own.With(followed), waiting: followed.Without(x.setOf(c.Allowed))}
+	}
+	return x
+}
+
+func lay(channels []Channel, places map[string]int32) *Index {
+	x := &Index{channels: channels, places: places, sources: map[string][]int32{}, groups: map[SourceGroup][]int32{}, collections: map[string]members{}}
 	x.virtual, x.off = x.none(), x.none()
 	for place, c := range channels {
-		x.places[c.ID] = place
+		at := int32(place)
 		if c.Off {
 			x.off.add(place)
 		}
@@ -85,18 +96,41 @@ func NewIndex(channels []Channel, collections []Collection) *Index {
 			x.virtual.add(place)
 			continue
 		}
-		x.sources[c.SourceID] = append(x.sources[c.SourceID], place)
+		x.sources[c.SourceID] = append(x.sources[c.SourceID], at)
 		if c.Group != "" {
 			group := SourceGroup{c.SourceID, c.Group}
-			x.groups[group] = append(x.groups[group], place)
+			x.groups[group] = append(x.groups[group], at)
 		}
 	}
-	for _, c := range collections {
-		own := x.setOf(c.Own)
-		followed := x.inGroups(c.Follows).Without(x.setOf(c.LeftOut)).Without(own)
-		x.collections[c.ID] = members{all: own.With(followed), waiting: followed.Without(x.setOf(c.Allowed))}
+	return x
+}
+
+// Members are the places of a collection's channels, and of those of them that
+// wait for limited profiles.
+type Members struct{ All, Waiting []int32 }
+
+// IndexOf is an index of channels, with what is known of them already: their
+// places by id, which it keeps and never changes, and their collections.
+func IndexOf(channels []Channel, places map[string]int32, collections map[string]Members) *Index {
+	x := lay(channels, places)
+	for id, m := range collections {
+		all, waiting := x.none(), x.none()
+		for _, place := range m.All {
+			all.add(int(place))
+		}
+		for _, place := range m.Waiting {
+			waiting.add(int(place))
+		}
+		x.collections[id] = members{all: all, waiting: waiting}
 	}
 	return x
+}
+
+// Bytes is about what an index made by IndexOf holds beside what it was given
+// and the texts of its channels, for a cache that counts it.
+func (x *Index) Bytes() int {
+	const listed = 2 * 4 // its places among its source's and its group's channels
+	return len(x.channels)*(int(unsafe.Sizeof(Channel{}))+listed) + len(x.groups)*96 + len(x.collections)*(len(x.channels)/4+64)
 }
 
 // Channels are the index's channels, by place.
@@ -135,7 +169,7 @@ func (x *Index) setOf(ids []string) Set {
 	set := x.none()
 	for _, id := range ids {
 		if place, ok := x.places[id]; ok {
-			set.add(place)
+			set.add(int(place))
 		}
 	}
 	return set
@@ -146,9 +180,9 @@ type Set []uint64
 
 func (s Set) add(place int) { s[place/64] |= 1 << (place % 64) }
 
-func (s Set) addAll(places []int) {
+func (s Set) addAll(places []int32) {
 	for _, place := range places {
-		s.add(place)
+		s.add(int(place))
 	}
 }
 
@@ -206,6 +240,9 @@ func (s Set) Len() int {
 	}
 	return n
 }
+
+// Each calls fn with every place in the set, in order.
+func (s Set) Each(fn func(place int)) { s.each(fn) }
 
 func (s Set) each(fn func(place int)) {
 	for i, word := range s {

@@ -1,5 +1,4 @@
 import { useEffect, useId, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
@@ -8,8 +7,6 @@ import {
   adminTvScope,
   deleteAdminTvCollection,
   getAdminTvCollection,
-  listAdminTvCollectionProfiles,
-  replaceAdminTvCollectionProfiles,
   isTvEditConflict,
   replaceAdminTvCollectionContents,
   TV_CHANNEL_IDS_LIMIT,
@@ -33,8 +30,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useLiveAccessActive, useLiveAccessSubjects } from "@/hooks/queries/admin/liveAccess";
-import { adminTvKeys, useInvalidateAdminTv } from "@/hooks/queries/admin/tv";
+import { useLiveAccessSubjects } from "@/hooks/queries/admin/liveAccess";
+import { useInvalidateAdminTv } from "@/hooks/queries/admin/tv";
 import { useAuth } from "@/hooks/useAuth";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useHasUnsavedChanges, useReportUnsavedChanges } from "@/hooks/useUnsavedChanges";
@@ -45,7 +42,6 @@ import { cn } from "@/lib/utils";
 import { formatCount } from "@/lib/numberFormat";
 import { DetailCard } from "@/pages/admin-users/detail/ui";
 
-import { TvWhoCanWatch } from "./access/TvWhoCanWatch";
 import { CollectionAddDialog } from "./CollectionAddDialog";
 import {
   contentsBody,
@@ -58,16 +54,6 @@ import {
 } from "./collectionContents";
 import type { CollectionContents } from "./collectionContents";
 import { CollectionContentsPanel } from "./CollectionContentsPanel";
-import {
-  GRANT_LIMIT,
-  grantKey,
-  grantRefs,
-  grantsDirty,
-  grantsDraft,
-  grantsToWrite,
-  type GrantsDraft,
-} from "./collectionGrants";
-import { CollectionGrantsPanel } from "./CollectionGrantsPanel";
 import { CollectionPreview } from "./CollectionPreview";
 import { CollectionNews } from "./liveAccess/CollectionNews";
 import { WhoHasAccess } from "./liveAccess/WhoHasAccess";
@@ -83,7 +69,6 @@ import { ReloadNotice, TvFieldError, TvWriteError, type ReloadOutcome } from "./
 import { focusHeading } from "./tvText";
 import { GuideFilterField } from "./GuideFilterField";
 import { LoadedRecord, type LoadedRecordText } from "./LoadedRecord";
-import { PanelSummary } from "./PanelSummary";
 import { rebase, useGuardedEditor, useSingleFlight } from "./useGuardedEditor";
 
 const LIST = "/admin/live/collections";
@@ -121,7 +106,6 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
   const t = useT();
   const navigate = useNavigate();
   const invalidate = useInvalidateAdminTv();
-  const active = useLiveAccessActive();
   const {
     editor,
     adopt,
@@ -159,23 +143,7 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
   const [adding, setAdding] = useState(false);
   const [reloaded, setReloaded] = useState<ReloadOutcome | null>(null);
   const [nameError, setNameError] = useState("");
-  // Who the collection is granted to: every profile, read by itself (the
-  // collection's own read stops at its first 200). The admin's edits are in
-  // `grants`; until they make one, the page shows what was read.
-  const storedGrants = useQuery({
-    queryKey: [...adminTvKeys.collections(), "profiles", collection.id],
-    queryFn: () => listAdminTvCollectionProfiles(collection.id, editor.profileContext),
-    staleTime: 0,
-    retry: false,
-    refetchOnWindowFocus: false,
-    enabled: !active,
-  });
-  const holders = useLiveAccessSubjects({ collectionId: collection.id, access: "has" }, active);
-  const [grants, setGrants] = useState<GrantsDraft | null>(null);
-  const shownGrants = grants?.draft ?? storedGrants.data ?? [];
-  const grantsChanged = grants !== null && grantsDirty(grants);
-  const tooManyProfiles = grantsChanged && shownGrants.length > GRANT_LIMIT;
-  const profileLimit = t("web.admin.tv.collections.profileLimit", { limit: GRANT_LIMIT });
+  const holders = useLiveAccessSubjects({ collectionId: collection.id, access: "has" }, true);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleted, setDeleted] = useState(false);
@@ -189,7 +157,7 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
   const missing = contents.channelIds.filter((id) => gone.has(id));
   // A deleted collection has nothing left to lose: its edits stop counting,
   // and the page leaves once the guard has seen that, so it does not ask.
-  const dirty = detailsDirty || contentsDirty || grantsChanged;
+  const dirty = detailsDirty || contentsDirty;
   if (saveFailed && !dirty) clearError();
   useReportUnsavedChanges((dirty || shelved !== null) && !deleted, busy);
   const guarded = useHasUnsavedChanges();
@@ -204,7 +172,6 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
   const orderRefusalId = useId();
   const detailsHeadingId = useId();
   const contentsHeadingId = useId();
-  const grantsHeadingId = useId();
 
   /**
    * After a conflict: the details field by field. What it holds is one
@@ -244,52 +211,18 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
   }
 
   /**
-   * One save: the grants taken away, the details, then what it holds, each
-   * under the validator the write before it answered, then the grants given.
-   * What landed stays saved when a later write is refused.
+   * One save: the details, then what it holds under the validator that write
+   * answered. What landed stays saved when a later write is refused.
    */
   async function save() {
-    if (tooManyProfiles) return;
     if (!details.name.trim()) {
       setNameError(t("web.admin.tv.collections.nameRequired"));
       document.getElementById(nameId)?.focus();
       return;
     }
-    let requiresFewerProfiles = false;
     const saved = await runSave(async (start) => {
-      // The profile replacement has no validator. Apply only this admin's
-      // changes to the latest grants and check capacity before any writes.
-      async function mergedProfiles() {
-        if (!grantsChanged || !grants) return;
-        const now = await listAdminTvCollectionProfiles(start.value.id, start.profileContext);
-        const merged = grantsDraft(now, grantsToWrite(grants, now));
-        if (!grantsDirty(merged)) {
-          setGrants(null);
-          return;
-        }
-        if (merged.draft.length > GRANT_LIMIT) {
-          setGrants(merged);
-          requiresFewerProfiles = true;
-          return;
-        }
-        return grantRefs(merged.draft);
-      }
-      let profiles = await mergedProfiles();
-      if (requiresFewerProfiles) return;
       let current = start;
       try {
-        // Who loses the collection loses it before it holds anything new.
-        if (contentsDirty && grants) {
-          const now = await listAdminTvCollectionProfiles(start.value.id, start.profileContext);
-          const wanted = new Set(grantsToWrite(grants, now).map(grantKey));
-          const kept = now.filter((profile) => wanted.has(grantKey(profile)));
-          if (kept.length < now.length)
-            await replaceAdminTvCollectionProfiles(
-              start.value.id,
-              grantRefs(kept),
-              start.profileContext,
-            );
-        }
         if (detailsDirty) {
           current = await updateAdminTvCollection(current, collectionPatch(details, current.value));
           setDetails(collectionDetailsOf(current.value));
@@ -298,16 +231,6 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
           current = await replaceAdminTvCollectionContents(current, contentsBody(contents));
           replaceContents(contentsOf(current.value));
           setShelved(null);
-        }
-        // Other grants may have landed during the writes before this one.
-        if (profiles && (current !== start || contentsDirty)) profiles = await mergedProfiles();
-        if (profiles) {
-          await replaceAdminTvCollectionProfiles(
-            current.value.id,
-            profiles,
-            current.profileContext,
-          );
-          setGrants(null);
         }
         return current;
       } catch (err) {
@@ -319,7 +242,7 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
     // Either way the lists are read again: a refused channel list may name a
     // channel deleted since this page listed it, and its row is then marked.
     void invalidate();
-    if (saved && !requiresFewerProfiles) {
+    if (saved) {
       setReloaded(null);
       toast.success(t("web.admin.tv.collections.saved"));
       focusHeading(detailsHeadingId);
@@ -332,7 +255,6 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
     setDetails(collectionDetailsOf(collection));
     replaceContents(contentsOf(collection));
     setShelved(null);
-    setGrants(null);
     focusHeading(detailsHeadingId);
   }
 
@@ -357,14 +279,11 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
   const changedParts = [
     ...(detailsDirty ? [t("web.admin.tv.collections.details")] : []),
     ...(contentsDirty ? [t("web.admin.tv.collections.contents.part")] : []),
-    ...(grantsChanged ? [t("web.admin.tv.builder.grants.part")] : []),
   ];
-  // Who sees what joins later: a child sees the collections granted to it.
-  const childProfiles = active
-    ? (holders.data?.pages ?? [])
-        .flatMap((page) => page.items)
-        .filter(({ kind }) => kind === "profile").length
-    : shownGrants.filter((profile) => profile.is_child).length;
+  // What joins later waits for them.
+  const limitedProfiles = (holders.data?.pages ?? [])
+    .flatMap((page) => page.items)
+    .filter(({ kind }) => kind === "profile").length;
   const manual = details.order === "manual";
 
   return (
@@ -473,28 +392,26 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
         </div>
       </DetailCard>
 
-      {active ? (
-        <CollectionNews
-          collection={collection}
-          contents={contents}
-          edited={contentsDirty}
-          disabled={busy}
-          onLeaveOut={(id) => editContents((now) => withLeftOut(now, id, undefined, true))}
-          onReplaceGroup={(gone, next) =>
-            editContents((now) =>
-              next
-                ? withGroupReplaced(now, gone, {
-                    source_id: gone.source_id,
-                    group: next.group,
-                    channel_count: next.channels,
-                    left_out_count: 0,
-                    state: "following",
-                  })
-                : withoutGroup(now, gone, [], false),
-            )
-          }
-        />
-      ) : null}
+      <CollectionNews
+        collection={collection}
+        contents={contents}
+        edited={contentsDirty}
+        disabled={busy}
+        onLeaveOut={(id) => editContents((now) => withLeftOut(now, id, undefined, true))}
+        onReplaceGroup={(gone, next) =>
+          editContents((now) =>
+            next
+              ? withGroupReplaced(now, gone, {
+                  source_id: gone.source_id,
+                  group: next.group,
+                  channel_count: next.channels,
+                  left_out_count: 0,
+                  state: "following",
+                })
+              : withoutGroup(now, gone, [], false),
+          )
+        }
+      />
       <CollectionPreview
         collection={collection}
         contents={contents}
@@ -590,57 +507,16 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
         </div>
       </DetailCard>
 
-      {active ? (
-        <WhoHasAccess
-          asked={{ collectionId: collection.id }}
-          help={t("web.admin.tv.liveAccess.who.help", {
-            link: (chunks) => (
-              <Link className="text-foreground underline underline-offset-2" to={LIST}>
-                {chunks}
-              </Link>
-            ),
-          })}
-        />
-      ) : (
-        <>
-          <TvWhoCanWatch target={{ collectionId: collection.id }} collapsed />
-
-          <details className="surface-panel group rounded-2xl p-4 sm:p-5">
-            <PanelSummary
-              large
-              title={t("web.admin.tv.collections.profilePermissions")}
-              facts={[
-                storedGrants.data
-                  ? t("web.admin.tv.collections.granted.profiles", {
-                      count: shownGrants.length,
-                      count_text: formatCount(shownGrants.length),
-                    })
-                  : undefined,
-                childProfiles > 0
-                  ? t("web.admin.tv.collections.who.children", {
-                      count: childProfiles,
-                      count_text: formatCount(childProfiles),
-                    })
-                  : undefined,
-              ]}
-            />
-            <div className="mt-4">
-              <CollectionGrantsPanel
-                value={shownGrants}
-                onChange={(next) =>
-                  // The baseline is what the page showed when the editing began.
-                  setGrants(grantsDraft(grants?.base ?? storedGrants.data ?? [], next))
-                }
-                loading={storedGrants.isLoading}
-                failed={storedGrants.isError}
-                onRetry={() => void storedGrants.refetch()}
-                disabled={busy}
-                headingId={grantsHeadingId}
-              />
-            </div>
-          </details>
-        </>
-      )}
+      <WhoHasAccess
+        asked={{ collectionId: collection.id }}
+        help={t("web.admin.tv.liveAccess.who.help", {
+          link: (chunks) => (
+            <Link className="text-foreground underline underline-offset-2" to={LIST}>
+              {chunks}
+            </Link>
+          ),
+        })}
+      />
 
       <CollectionAddDialog
         open={adding}
@@ -648,10 +524,7 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
         name={collection.name}
         contents={contents}
         overflow={overflow}
-        childProfiles={childProfiles}
-        grantsUnread={
-          !active && grants === null && storedGrants.isError && collection.granted_profile_count > 0
-        }
+        limitedProfiles={limitedProfiles}
         disabled={busy}
         onEdit={editContents}
         onClosed={() => focusHeading(contentsHeadingId)}
@@ -663,18 +536,16 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
         visible={dirty && !deleted}
         isSaving={busy}
         saveLabel={error ? t("common.tryAgain") : t("common.save")}
-        canSave={!conflict && !tooManyProfiles && missing.length === 0}
+        canSave={!conflict && missing.length === 0}
         label={t("web.admin.tv.builder.collection.saveLabel")}
         onSave={save}
         onDiscard={discard}
         message={
           conflict
             ? t("web.admin.tv.builder.save.afterReload")
-            : tooManyProfiles
-              ? profileLimit
-              : missing.length > 0
-                ? t("web.admin.tv.builder.collection.saveBlocked")
-                : t("web.admin.tv.builder.save.unsaved", { parts: joinList(changedParts) })
+            : missing.length > 0
+              ? t("web.admin.tv.builder.collection.saveBlocked")
+              : t("web.admin.tv.builder.save.unsaved", { parts: joinList(changedParts) })
         }
       />
 
@@ -688,11 +559,7 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
           if (!open) setDeleteError(null);
         }}
         title={t("web.admin.tv.collections.deleteTitle", { name: collection.name })}
-        description={t(
-          active
-            ? "web.admin.tv.liveAccess.collection.deleteText"
-            : "web.admin.tv.collections.deleteDescription",
-        )}
+        description={t("web.admin.tv.liveAccess.collection.deleteText")}
         confirmLabel={t("web.admin.tv.collections.delete")}
         variant="destructive"
         irreversible

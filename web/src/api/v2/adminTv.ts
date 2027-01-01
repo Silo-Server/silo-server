@@ -19,6 +19,7 @@ import type { PROGRAM_KINDS } from "@/lib/tv/programKind";
 type Schemas = components["schemas"];
 
 export type AdminTvSettings = Schemas["AdminTVSettings"];
+export type AdminTvSettingsPatch = Schemas["AdminTVSettingsPatch"];
 export type AdminTvChannel = Schemas["AdminTVChannel"];
 export type AdminTvScheduleRule = Schemas["AdminTVScheduleRule"];
 export type AdminTvScheduleRuleBody = Schemas["AdminTVScheduleRuleBody"];
@@ -35,8 +36,6 @@ export type AdminTvChannelNumbers = Schemas["AdminTVChannelNumbers"];
 export type AdminTvChannelOnAir = Schemas["AdminTVChannelOnAir"];
 export type AdminTvOnAirProgram = Schemas["AdminTVOnAirProgram"];
 export type AdminTvBulkCreateItem = Schemas["AdminTVChannelBulkCreateItem"];
-export type AdminTvGrantedProfile = Schemas["AdminTVGrantedProfile"];
-export type AdminTvProfileRef = Schemas["AdminTVProfileRef"];
 
 /** What one bulk creation carries: a tenth of what a server holds. */
 export const TV_BULK_CREATE_LIMIT = 50;
@@ -788,38 +787,19 @@ export async function deleteAdminTvCollection(editor: Guarded<AdminTvCollection>
   requireAdminAuthority(editor.profileContext);
 }
 
-// --- Grants from the collection ---------------------------------------------
-
-/** Every profile the collection is granted to, with its account and whether it is a child's. */
-export async function listAdminTvCollectionProfiles(
-  collectionId: string,
-  profileContext = captureAdminTvAuthority(),
-): Promise<AdminTvGrantedProfile[]> {
+/** Saves only the edited settings under their original validator. */
+export async function patchAdminTvSettings(
+  settings: Guarded<AdminTvSettings>,
+  patch: AdminTvSettingsPatch,
+): Promise<Guarded<AdminTvSettings>> {
+  const { profileContext } = settings;
   requireAdminAuthority(profileContext);
-  const body = await v2("GET /api/v2/admin/tv/collections/{collection_id}/profiles", {
-    path: { collection_id: collectionId },
-    profileContext,
-  });
-  requireAdminAuthority(profileContext);
-  return body.profiles;
-}
-
-/**
- * Replaces the set of profiles the collection is granted to, in one
- * transaction. A profile left out loses this collection and keeps its others.
- */
-export async function replaceAdminTvCollectionProfiles(
-  collectionId: string,
-  profiles: AdminTvProfileRef[],
-  profileContext = captureAdminTvAuthority(),
-): Promise<AdminTvGrantedProfile[]> {
-  requireAdminAuthority(profileContext);
-  const body = await v2("PUT /api/v2/admin/tv/collections/{collection_id}/profiles", {
-    path: { collection_id: collectionId },
-    body: { profiles },
+  const { body, etag } = await withETag("PATCH /api/v2/admin/tv/settings", {
+    body: patch,
+    headers: { "If-Match": requiredETag(settings.etag) },
     profileContext,
     retryAuthentication: false,
   });
   requireAdminAuthority(profileContext);
-  return body.profiles;
+  return { value: body, etag, profileContext };
 }

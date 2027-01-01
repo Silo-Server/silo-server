@@ -1,52 +1,83 @@
 package backup
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/tv"
+	"github.com/Silo-Server/silo-server/internal/tv/liveaccess"
+	"github.com/Silo-Server/silo-server/internal/tv/liveaccess/upgrade"
 )
 
-// tvReach is a reach of Live: the allowed targets, each as a key
-// (tvTargetKeysSQL), or tvReachAll; and by key the channels each target
-// reaches (tvTargetChannels), in order. A target holds up to every channel of
-// the server, so channels is one map for all the profiles read from a
-// snapshot.
-type tvReach struct {
-	targets  []string
-	channels map[string][]string
+// tvReachAll is the targets of an account that has every live TV channel.
+const tvReachAll = "all"
+
+// liveAccess is who has which live TV channels in one database: by its
+// settings, or, in a backup from before them, by those the upgrade will make of
+// it once it is restored.
+type liveAccess struct {
+	state *liveaccess.State
+	index *liveaccess.Index
 }
 
-// widerThan reports a restored reach that reaches what the live one does
-// not: anything, where live reaches only some; a target live lacks; or a
-// channel no target of live reaches, one taken out of a target or turned off
-// since the backup, which would come back.
-func (restored tvReach) widerThan(live tvReach) bool {
-	if tvTargetsWider(restored.targets, live.targets) {
-		return true
+func readLiveAccess(ctx context.Context, q queryer) (*liveAccess, error) {
+	// The tables of settings are also in a database that still has
+	// allowances, which then decide.
+	var settings bool
+	if err := q.QueryRow(ctx, `SELECT to_regclass('public.tv_access_targets') IS NOT NULL AND to_regclass('public.tv_access_allowances') IS NULL`).Scan(&settings); err != nil {
+		return nil, fmt.Errorf("reading live TV access: %w", err)
 	}
-	if slices.Contains(live.targets, tvReachAll) {
-		return false
-	}
-	reaches := func(channel string) bool {
-		return slices.ContainsFunc(live.targets, func(target string) bool {
-			_, found := slices.BinarySearch(live.channels[target], channel)
-			return found
-		})
-	}
-	return slices.ContainsFunc(restored.targets, func(target string) bool {
-		// Live holds the target too, most often with the same channels.
-		now := live.channels[target]
-		for _, channel := range restored.channels[target] {
-			for len(now) > 0 && now[0] < channel {
-				now = now[1:]
-			}
-			if (len(now) == 0 || now[0] != channel) && !reaches(channel) {
-				return true
-			}
+	var state *liveaccess.State
+	if settings {
+		loaded, err := tv.ReadAccessState(ctx, q, tv.AccessFacts{LiveOffered: true})
+		if err != nil {
+			return nil, fmt.Errorf("reading live TV access: %w", err)
 		}
-		return false
-	})
+		state = &loaded.State
+	} else {
+		old, err := upgrade.Load(ctx, func(ctx context.Context, sql string) (text string, err error) {
+			err = q.QueryRow(ctx, sql).Scan(&text)
+			return text, err
+		})
+		if err != nil {
+			return nil, err
+		}
+		made := upgrade.Convert(old)
+		state = &made.State
+	}
+	return &liveAccess{state: state, index: liveaccess.NewIndex(state.Channels, state.Collections)}, nil
+}
+
+// tvReach is what an account, or one of its profiles, has of Live.
+type tvReach struct {
+	// targets are what its account was given, each as a key (tvTargetKey), or
+	// tvReachAll. They reach channels added later too.
+	targets []string
+	// own are what was added to a limited profile, and apart from it what of
+	// that also opens programs without a rating.
+	own []string
+	// channels are those that are on and it can watch, and open those of them
+	// whose programs without a rating are open to it. Both are nil for one
+	// that has every channel.
+	channels, open []string
+}
+
+// widerThan reports a restored reach that reaches what the live one does not:
+// anything, where live reaches only some; a target live lacks; or a channel
+// live can't watch, one taken out of a target, waiting or turned off since the
+// backup, which would come back.
+func (restored tvReach) widerThan(live tvReach) bool {
+	return restored.channels == nil && live.channels != nil || tvTargetsWider(restored.targets, live.targets) || hasOther(restored.own, live.own) ||
+		live.channels != nil && hasOther(restored.channels, live.channels) || live.open != nil && hasOther(restored.open, live.open)
 }
 
 // tvTargetsWider reports restored targets that reach what the live ones do
@@ -59,46 +90,113 @@ func tvTargetsWider(restored, live []string) bool {
 	return slices.Contains(restored, tvReachAll) || hasOther(restored, live)
 }
 
-// readTVReach is the reach of targets, with the channels of those that known,
-// the snapshot's, does not hold yet read into it.
-func readTVReach(ctx context.Context, q queryer, members string, targets []string, known map[string][]string) (tvReach, error) {
-	for _, target := range targets {
-		if _, read := known[target]; read || target == tvReachAll {
-			continue
+// setting is the keys of what an account's setting gives.
+func settingTargets(s liveaccess.Setting) []string {
+	switch s.Mode {
+	case liveaccess.ModeAll:
+		return []string{tvReachAll}
+	case liveaccess.ModeChosen:
+		keys := make([]string, len(s.Targets))
+		for i, t := range s.Targets {
+			keys[i] = tvTargetKey(t)
 		}
-		channels, err := tvTargetChannels(ctx, q, members, target)
-		if err != nil {
-			return tvReach{}, fmt.Errorf("reading what a Live allowance reaches: %w", err)
-		}
-		known[target] = channels
+		return keys
 	}
-	return tvReach{targets: targets, channels: known}, nil
+	return []string{}
 }
 
-// tvTargetChannels lists the channels a target, given as its key, reaches
-// now: enabled, listed by its source, and of a source that is on, as the admin
-// counts read them (internal/tv allowedChannelsSQL). members is
-// tvTables.members. They are in Go's order, not the database's.
-func tvTargetChannels(ctx context.Context, q queryer, members, key string) ([]string, error) {
-	const live = ` AND ch.enabled AND ch.present AND EXISTS (SELECT 1 FROM tv_sources s WHERE s.id = ch.source_id AND s.enabled)`
-	var target [4]*string // as tvTargetKeysSQL writes it
-	if err := json.Unmarshal([]byte(key), &target); err != nil {
+// profile is what a profile has. unrated is the scope's setting for titles
+// without a rating, which decides nothing here: both sides are read alike.
+func (l *liveAccess) profile(key liveaccess.ProfileKey) tvReach {
+	p, setting := l.state.Profiles[key], l.state.AccountSetting(key.UserID)
+	out := tvReach{targets: settingTargets(setting)}
+	if setting.Mode == liveaccess.ModeAll && !p.Limited && !access.HasCeiling(p.Limits.MaxContentRating) {
+		return out
+	}
+	has := l.index.Profile(l.index.Reach(setting), p)
+	on := func(set liveaccess.Set) []string {
+		return append([]string{}, l.index.IDs(set.Without(l.index.Off()))...)
+	}
+	out.channels, out.open = on(has.Channels), on(has.Granted)
+	if p.Limited {
+		for _, t := range p.Targets {
+			key := tvTargetKey(t.Target)
+			out.own = append(out.own, key)
+			if !t.Strict {
+				out.own = append(out.own, "open "+key)
+			}
+		}
+	}
+	return out
+}
+
+// newAccount is what an account created now in group (nil for none) would
+// have.
+func (l *liveAccess) newAccount(group *int64, role string) tvReach {
+	setting := liveaccess.Setting{Mode: liveaccess.ModeNone}
+	switch {
+	case role == models.RoleAdmin:
+		setting.Mode = liveaccess.ModeAll
+	case group != nil:
+		setting = l.state.Groups[*group]
+	}
+	out := tvReach{targets: settingTargets(setting)}
+	if setting.Mode != liveaccess.ModeAll {
+		out.channels = append([]string{}, l.index.IDs(l.index.Reach(setting).Without(l.index.Off()))...)
+	}
+	return out
+}
+
+// tvTargetKey is a target as one text: a JSON array as PostgreSQL writes it,
+// which the restore sets written so far hold digests of.
+func tvTargetKey(t liveaccess.Target) string {
+	members := []string{t.SourceID, t.Group, t.CollectionID}
+	if t.Kind == liveaccess.TargetChannel {
+		members = append(members, t.ChannelID)
+	}
+	var out strings.Builder
+	out.WriteString("[" + jsonText(string(t.Kind)))
+	for _, m := range members {
+		if m == "" {
+			out.WriteString(", null")
+		} else {
+			out.WriteString(", " + jsonText(m))
+		}
+	}
+	return out.String() + "]"
+}
+
+func jsonText(s string) string {
+	var out bytes.Buffer
+	e := json.NewEncoder(&out)
+	e.SetEscapeHTML(false)
+	if err := e.Encode(s); err != nil {
+		return strconv.Quote(s) // never: a string always encodes
+	}
+	return strings.TrimSuffix(out.String(), "\n")
+}
+
+// tvTargetDigests are targets as a restore set holds them: without the names
+// of groups, which could exceed both the string and the account limits.
+func tvTargetDigests(targets []string) []string {
+	out := make([]string, len(targets))
+	for i, key := range targets {
+		out[i] = key
+		if key != tvReachAll {
+			sum := sha256.Sum256([]byte(key))
+			out[i] = hex.EncodeToString(sum[:])
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// tvGroupTargets is what an account in group (nil for none) would have here
+// through it, as a restore set holds targets.
+func tvGroupTargets(ctx context.Context, q queryer, group *int64, role string) ([]string, error) {
+	live, err := readLiveAccess(ctx, q)
+	if err != nil {
 		return nil, err
 	}
-	var channels []string
-	var err error
-	switch kind, source, group, collection := target[0], target[1], target[2], target[3]; *kind {
-	case "source":
-		err = q.QueryRow(ctx, `SELECT ARRAY(SELECT ch.id FROM tv_channels ch WHERE ch.source_id = $1`+live+`)`, source).Scan(&channels)
-	case "source_group":
-		err = q.QueryRow(ctx, `SELECT ARRAY(SELECT ch.id FROM tv_channels ch
-			WHERE ch.source_id = $1 AND ch.source_group COLLATE "C" = $2`+live+`)`, source, group).Scan(&channels)
-	case "collection":
-		err = q.QueryRow(ctx, `SELECT ARRAY(SELECT DISTINCT ch.id FROM `+members+` cc JOIN tv_channels ch ON ch.id = cc.channel_id
-			WHERE cc.collection_id = $1`+live+`)`, collection).Scan(&channels)
-	default:
-		err = fmt.Errorf("unknown target %q", *kind)
-	}
-	slices.Sort(channels)
-	return channels, err
+	return tvTargetDigests(live.newAccount(group, role).targets), nil
 }

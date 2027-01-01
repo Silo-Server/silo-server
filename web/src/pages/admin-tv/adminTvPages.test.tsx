@@ -256,7 +256,7 @@ it("counts selected channels a search no longer lists, and says when Turn on has
   expect(calls(bulk)).toHaveLength(0);
 });
 
-it("sets the guide filter for a new collection, and hands focus back when the dialog is dismissed", async () => {
+it("asks only the name of a new collection, and hands focus back when the dialog is dismissed", async () => {
   const create = "POST /api/v2/admin/tv/collections";
   vi.mocked(v2).mockImplementation(((op: string, options: unknown) => {
     if (op === "GET /api/v2/admin/tv/collections/{collection_id}")
@@ -270,17 +270,15 @@ it("sets the guide filter for a new collection, and hands focus back when the di
   const opener = await screen.findByRole("button", { name: "New collection" });
   fireEvent.click(opener);
   fireEvent.click(await screen.findByRole("button", { name: /Choose channels/ }));
-  expect(await screen.findByRole("radio", { name: "Show by default" })).toBeChecked();
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(opener).toHaveFocus());
 
   fireEvent.click(opener);
   fireEvent.click(await screen.findByRole("button", { name: /Choose channels/ }));
   fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Late" } });
-  fireEvent.click(screen.getByRole("radio", { name: "Granted profiles only" }));
   fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
 
   await waitFor(() => expect(router.state.location.pathname).toBe("/admin/live/collections/9"));
   expect(calls(create)).toHaveLength(1);
-  expect(calls(create)[0]!.body).toEqual({ name: "Late", default_visible: false });
+  expect(calls(create)[0]!.body).toEqual({ name: "Late", default_visible: true });
 });

@@ -45,7 +45,7 @@ func (l Limits) AdmitStream(ctx context.Context, userID int, live, remote livetv
 		return err
 	}
 	if most, limited := limits.LiveStreams(); limited && live.Streams >= most {
-		return &livetv.LimitError{Scope: livetv.LimitAccount}
+		return &livetv.LimitError{Scope: livetv.LimitAccount, None: most <= 0}
 	}
 	active := l.active(userID, live, remote)
 	if limits.MaxStreams > 0 && active.Streams >= limits.MaxStreams {

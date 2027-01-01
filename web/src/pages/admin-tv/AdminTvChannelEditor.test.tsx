@@ -11,6 +11,7 @@ import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { resolveAdminDocumentTitle } from "@/lib/documentTitle";
 import { stubRadixDom } from "@/pages/adminPage.test-support";
 
+import { emptyRead } from "./adminChannelServer.test-support";
 import { reply, TEST_AUTHORITY, tvChannel, tvCollection } from "./adminTv.test-support";
 import AdminTvChannelEditor from "./AdminTvChannelEditor";
 import type { NewChannelState } from "./channelPresets";
@@ -165,7 +166,7 @@ function serve({
         },
         { ETag: etag },
       );
-    if (op.startsWith("GET ")) return reply(options, { items: [], page: { has_more: false } });
+    if (op.startsWith("GET ")) return emptyRead(op, options);
     throw new Error(op);
   }) as never);
 }

@@ -22,14 +22,6 @@ import AdminTvCollectionDetail from "./AdminTvCollectionDetail";
 import { bulkRows, defaultTicks, genreDraft } from "./channelBulk";
 import { channelListServer, emptyRead } from "./adminChannelServer.test-support";
 import { playsNothingUntilSaved, usableAsSource } from "./channelRule";
-import {
-  grantKeys,
-  grantsDirty,
-  grantsDraft,
-  grantsToWrite,
-  groupGrants,
-  withGrants,
-} from "./collectionGrants";
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("@/api/v2/request", async (original) => ({
@@ -50,7 +42,6 @@ vi.mock("@/hooks/queries/admin/users", () => ({
   }),
 }));
 
-const page = (items: unknown[]) => ({ items, page: { has_more: false } });
 const bodies = (op: string) =>
   vi
     .mocked(v2)
@@ -428,54 +419,16 @@ it("offers the save for a rule in the earlier shape that names a Smart collectio
   expect(playsNothingUntilSaved(rule({ library_collection_id: "s" }), undefined)).toBe(false);
 });
 
-const granted = (user: string, profile: string, child = false) => ({
-  user_id: user,
-  user_name: `user-${user}`,
-  profile_id: profile,
-  profile_name: `Profile ${profile}`,
-  is_child: child,
-});
-
-it("groups grants by account and adds or takes away several at once", () => {
-  const start = [granted("2", "b"), granted("1", "a"), granted("2", "a", true)];
-  expect(groupGrants(start).map((group) => [group.userName, group.profiles.length])).toEqual([
-    ["user-1", 1],
-    ["user-2", 2],
-  ]);
-  const more = withGrants(start, [granted("3", "x"), granted("1", "a")], true);
-  expect(more).toHaveLength(4);
-  expect(withGrants(more, [granted("2", "a"), granted("2", "b")], false)).toHaveLength(2);
-  expect(grantKeys(start)).toBe(grantKeys([...start].reverse()));
-});
-
-it("adds several channels to a collection at once and grants it to several profiles, with one Save", async () => {
+it("adds several channels to a collection at once, with one Save", async () => {
   const collection = tvCollection({ channel_ids: ["1"] });
   const channelsPut = "PUT /api/v2/admin/tv/collections/{collection_id}/contents";
-  const profiles = "/api/v2/admin/tv/collections/{collection_id}/profiles";
-  let held = [granted("5", "kid", true)];
   serve({
     "GET /api/v2/admin/tv/collections/{collection_id}": (options) =>
       reply(options, collection, { ETag: '"k1"' }),
     "GET /api/v2/admin/tv/channels": (options) => channelListServer(LINEUP).answer(options),
     "GET /api/v2/admin/tv/channel-ids": (options) => channelListServer(LINEUP).answerIds(options),
-    [`GET ${profiles}`]: (options) => reply(options, { collection_id: "3", profiles: held }),
-    "GET /api/v2/admin/users/{id}/profiles": (options) =>
-      reply(
-        options,
-        page([
-          { id: "kid", name: "Profile kid", is_child: true },
-          { id: "mum", name: "Profile mum", is_child: false },
-          { id: "dad", name: "Profile dad", is_child: false },
-        ]),
-      ),
     [channelsPut]: (options, body) =>
       reply(options, { ...collection, channel_ids: body.channel_ids }, { ETag: '"k2"' }),
-    [`PUT ${profiles}`]: (options, body) => {
-      held = (body.profiles as { user_id: string; profile_id: string }[]).map((ref) =>
-        granted(ref.user_id, ref.profile_id, ref.profile_id === "kid"),
-      );
-      return reply(options, { collection_id: "3", profiles: held });
-    },
   });
   open("/admin/live/collections/3");
 
@@ -487,136 +440,14 @@ it("adds several channels to a collection at once and grants it to several profi
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   expect(await screen.findByRole("heading", { name: "Added by you 3" })).toBeVisible();
 
-  // The child profile already holds it; open the account and grant the rest.
-  fireEvent.click(await screen.findByText("Profile permissions"));
-  const panel = within(screen.getByRole("region", { name: /Granted to/ }));
-  expect(await panel.findByText("Child")).toBeVisible();
-  fireEvent.click(await panel.findByRole("button", { name: /^user-5/ }));
-  fireEvent.click(await panel.findByRole("button", { name: "Grant to all" }));
-
   const bar = within(screen.getByRole("region", { name: "Save collection" }));
   fireEvent.click(bar.getByRole("button", { name: "Save" }));
-
-  await waitFor(() => expect(bodies(`PUT ${profiles}`)).toHaveLength(1));
-  expect(bodies(channelsPut)).toEqual([
-    { channel_ids: ["1", "2", "3"], groups: [], left_out_channel_ids: [] },
-  ]);
-  expect(bodies(`PUT ${profiles}`)[0]!.profiles).toEqual(
-    expect.arrayContaining([
-      { user_id: "5", profile_id: "kid" },
-      { user_id: "5", profile_id: "mum" },
-      { user_id: "5", profile_id: "dad" },
+  await waitFor(() =>
+    expect(bodies(channelsPut)).toEqual([
+      { channel_ids: ["1", "2", "3"], groups: [], left_out_channel_ids: [] },
     ]),
   );
   await waitFor(() => expect(screen.queryByRole("region", { name: "Save collection" })).toBeNull());
-});
-
-it("keeps a grant made elsewhere while the collection page was open, and revokes only what was unticked", async () => {
-  const profiles = "/api/v2/admin/tv/collections/{collection_id}/profiles";
-  // Granted to the kid when the page opens; meanwhile a teen is granted from the profile's own screen.
-  let held = [granted("5", "kid", true)];
-  serve({
-    "GET /api/v2/admin/tv/collections/{collection_id}": (options) =>
-      reply(options, tvCollection(), { ETag: '"k1"' }),
-    "PATCH /api/v2/admin/tv/collections/{collection_id}": (options) => {
-      held = [...held, granted("6", "teen")];
-      return reply(options, tvCollection({ name: "Renamed" }), { ETag: '"k2"' });
-    },
-    "GET /api/v2/admin/tv/channels": (options) => channelListServer(LINEUP).answer(options),
-    [`GET ${profiles}`]: (options) => reply(options, { collection_id: "3", profiles: held }),
-    "GET /api/v2/admin/users/{id}/profiles": (options) =>
-      reply(
-        options,
-        page([
-          { id: "kid", name: "Profile kid", is_child: true },
-          { id: "mum", name: "Profile mum", is_child: false },
-        ]),
-      ),
-    [`PUT ${profiles}`]: (options, body) => {
-      held = (body.profiles as { user_id: string; profile_id: string }[]).map((ref) =>
-        granted(ref.user_id, ref.profile_id),
-      );
-      return reply(options, { collection_id: "3", profiles: held });
-    },
-  });
-  open("/admin/live/collections/3");
-  fireEvent.click(await screen.findByText("Profile permissions"));
-  const panel = within(await screen.findByRole("region", { name: /Granted to/ }));
-  await panel.findByText("Child");
-  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Renamed" } });
-
-  // This admin grants mum and revokes the kid.
-  fireEvent.click(await panel.findByRole("button", { name: /^user-5/ }));
-  fireEvent.click(await panel.findByRole("checkbox", { name: /Profile mum/ }));
-  fireEvent.click(panel.getByRole("button", { name: "Remove from all user-5 profiles" }));
-  fireEvent.click(await panel.findByRole("checkbox", { name: /Profile mum/ }));
-  fireEvent.click(
-    within(screen.getByRole("region", { name: "Save collection" })).getByRole("button", {
-      name: "Save",
-    }),
-  );
-
-  await waitFor(() => expect(bodies(`PUT ${profiles}`)).toHaveLength(1));
-  const sent = (bodies(`PUT ${profiles}`)[0]!.profiles as { user_id: string; profile_id: string }[])
-    .map((ref) => `${ref.user_id}:${ref.profile_id}`)
-    .sort();
-  // The teen's grant, made elsewhere, is still there; the kid's is gone; mum's is new.
-  expect(sent).toEqual(["5:mum", "6:teen"]);
-});
-
-it("checks the merged profile count before writing collection details", async () => {
-  const collection = "/api/v2/admin/tv/collections/{collection_id}";
-  const profiles = collection + "/profiles";
-  let held = [granted("5", "kid", true)];
-  serve({
-    [`GET ${collection}`]: (options) => reply(options, tvCollection(), { ETag: '"k1"' }),
-    [`GET ${profiles}`]: (options) => reply(options, { collection_id: "3", profiles: held }),
-    "GET /api/v2/admin/users/{id}/profiles": (options) =>
-      reply(options, page([{ id: "mum", name: "Profile mum", is_child: false }])),
-    [`PATCH ${collection}`]: (options, body) =>
-      reply(options, tvCollection({ name: String(body.name) }), { ETag: '"k2"' }),
-    [`PUT ${profiles}`]: (options) => reply(options, { collection_id: "3", profiles: held }),
-  });
-  open("/admin/live/collections/3");
-  fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "New name" } });
-  fireEvent.click(await screen.findByText("Profile permissions"));
-  const panel = within(await screen.findByRole("region", { name: /Granted to/ }));
-  await panel.findByText("Child");
-  fireEvent.click(panel.getByRole("button", { name: /^user-5/ }));
-  fireEvent.click(await panel.findByRole("checkbox", { name: /Profile mum/ }));
-  // Other accounts received the collection after this page opened.
-  held = [...held, ...Array.from({ length: 499 }, (_, i) => granted("6", String(i)))];
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  expect(await screen.findByText(/Up to 500 profiles/)).toBeVisible();
-  const bar = within(screen.getByRole("region", { name: "Save collection" }));
-  expect(bar.getByRole("button", { name: "Save" })).toBeDisabled();
-  expect(bodies(`PATCH ${collection}`)).toEqual([]);
-  expect(bodies(`PUT ${profiles}`)).toEqual([]);
-
-  // Remove one to make room. Someone else already made these changes and
-  // added a further profile. Only the name needs writing now.
-  fireEvent.click(panel.getByLabelText(/Profile kid/));
-  held = [...held.slice(1), granted("5", "mum"), granted("7", "teen")];
-  fireEvent.click(bar.getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(bodies(`PATCH ${collection}`)).toEqual([{ name: "New name" }]));
-  expect(bodies(`PUT ${profiles}`)).toEqual([]);
-});
-
-it("keeps its grants baseline when the grants are read again under unsaved edits", () => {
-  // The page read [kid]; the admin ticked mum; meanwhile a teen was granted elsewhere and a
-  // refresh brought that in. The save still adds only mum.
-  const read = [granted("5", "kid", true)];
-  const draft = grantsDraft(read, withGrants(read, [granted("5", "mum")], true));
-  const refreshed = [...read, granted("6", "teen")];
-  expect(
-    grantsToWrite(draft, refreshed)
-      .map((p) => `${p.user_id}:${p.profile_id}`)
-      .sort(),
-  ).toEqual(["5:kid", "5:mum", "6:teen"]);
-  // And a grant revoked elsewhere stays revoked.
-  expect(grantsToWrite(draft, []).map((p) => p.profile_id)).toEqual(["mum"]);
-  expect(grantsDirty(draft)).toBe(true);
-  expect(grantsDirty(grantsDraft(read, [...read]))).toBe(false);
 });
 
 it("lets genres be picked when the server has less room than there are genres", async () => {

@@ -51,13 +51,13 @@ first reserved stream or changed priority an administrator sets takes effect at 
 
 ## No live streams
 
-An account whose two counts both come to 0 has no live channels. An access group that allows no standard live
-streams therefore hides them from every member who has no reserved streams of their own. The lineup, the guide, search and
-tune answer as if they did not exist, whatever sources the account, its access group or its
-profiles were given (`viewer.noLive` in `internal/tv/access.go`, part of access rule 3). Scheduled
-channels are not affected, and the access given stays stored. A running session ends as
-`access_changed` at its next access check, within about 4 seconds. A cached lineup can list the
-channels for up to 30 seconds. `explainAdminTVAccess` gives the reason `live_not_allowed`.
+An account whose two counts both come to 0 sees the tuner and playlist channels it
+has access to and can play none: a start is refused with
+`tv_stream_limit_reached` and the code `no_live_streams`
+(`livetv.LimitError.None`), which a client shows as "Your live stream limit is 0.
+Ask your admin to raise it." An access group that allows no standard live
+streams does this to every member who has no reserved streams of their own.
+Virtual channels are not affected.
 
 ## Which streams are reserved
 

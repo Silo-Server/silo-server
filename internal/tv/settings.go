@@ -20,9 +20,9 @@ const (
 	SettingTimeshiftWindowSeconds = "tv.timeshift_window_seconds"
 	SettingScratchMaxBytes        = "tv.scratch_max_bytes"
 	SettingLineupCacheMiB         = "tv.lineup_cache_mib"
-	SettingAccessMode             = "tv.access_mode"
-	SettingShowSourceGroups       = "tv.show_source_groups"
-	SettingLiveTieBreak           = "tv.live_tie_break"
+
+	SettingShowSourceGroups = "tv.show_source_groups"
+	SettingLiveTieBreak     = "tv.live_tie_break"
 )
 
 // LiveTieBreak is which of several channels ends when a source is full, a stream
@@ -36,30 +36,6 @@ const (
 	// TieOldest ends the channel that started first.
 	TieOldest LiveTieBreak = "oldest"
 )
-
-// AccessMode is who may reach live TV channels (access rule 3).
-type AccessMode string
-
-const (
-	// AccessEveryone lets every profile reach every channel. It is the
-	// default.
-	AccessEveryone AccessMode = "everyone"
-	// AccessRestricted lets a profile reach a channel only through an
-	// allowance; an administrator's profiles reach every channel.
-	AccessRestricted AccessMode = "restricted"
-)
-
-// accessModeOf reads a stored mode. No row is AccessEveryone; any text but
-// "everyone" is AccessRestricted, so a value that cannot be read denies.
-// restrictedSQL is the same reading in SQL.
-func accessModeOf(stored string, present bool) AccessMode {
-	if !present || stored == string(AccessEveryone) {
-		return AccessEveryone
-	}
-	return AccessRestricted
-}
-
-const restrictedSQL = `COALESCE((SELECT s.value <> 'everyone' FROM server_settings s WHERE s.key = '` + SettingAccessMode + `'), false)`
 
 // Bounds of the numeric settings, inclusive.
 const (
@@ -97,8 +73,6 @@ type Settings struct {
 	// lineups, in MiB: the shared base and every profile's view counted
 	// together (Projector.EnableLineupCache).
 	LineupCacheMiB int
-	// AccessMode is who may reach channels (access rule 3).
-	AccessMode AccessMode
 	// ShowSourceGroups lists the groups live sources put their channels in
 	// to viewers, beside the collections. It is on by default. Off, a viewer
 	// is offered the collections alone; a group is still kept by for who
@@ -114,7 +88,6 @@ func DefaultSettings() Settings {
 		TimeshiftWindowSeconds: 1800,
 		ScratchMaxBytes:        16 << 30,
 		LineupCacheMiB:         DefaultLineupCacheMiB,
-		AccessMode:             AccessEveryone,
 		ShowSourceGroups:       true,
 		LiveTieBreak:           TieFewestViewers,
 	}
@@ -127,7 +100,6 @@ type SettingsPatch struct {
 	TimeshiftWindowSeconds *int
 	ScratchMaxBytes        *int64
 	LineupCacheMiB         *int
-	AccessMode             *AccessMode
 	ShowSourceGroups       *bool
 	LiveTieBreak           *LiveTieBreak
 }
@@ -176,13 +148,6 @@ func (s Settings) Apply(patch SettingsPatch) (Settings, error) {
 	if patch.LineupCacheMiB != nil {
 		s.LineupCacheMiB = *patch.LineupCacheMiB
 	}
-	if patch.AccessMode != nil {
-		if *patch.AccessMode != AccessEveryone && *patch.AccessMode != AccessRestricted {
-			return Settings{}, &SettingsFieldError{Setting: SettingAccessMode[len(SettingPrefix):],
-				Allowed: []string{string(AccessEveryone), string(AccessRestricted)}}
-		}
-		s.AccessMode = *patch.AccessMode
-	}
 	if patch.LiveTieBreak != nil {
 		if *patch.LiveTieBreak != TieFewestViewers && *patch.LiveTieBreak != TieOldest {
 			return Settings{}, &SettingsFieldError{Setting: SettingLiveTieBreak[len(SettingPrefix):],
@@ -226,7 +191,6 @@ func (s Settings) Stored() map[string]string {
 		SettingTimeshiftWindowSeconds: strconv.Itoa(s.TimeshiftWindowSeconds),
 		SettingScratchMaxBytes:        strconv.FormatInt(s.ScratchMaxBytes, 10),
 		SettingLineupCacheMiB:         strconv.Itoa(s.LineupCacheMiB),
-		SettingAccessMode:             string(s.AccessMode),
 		SettingShowSourceGroups:       strconv.FormatBool(s.ShowSourceGroups),
 		SettingLiveTieBreak:           string(s.LiveTieBreak),
 	}
@@ -241,7 +205,6 @@ func (p SettingsPatch) Names() []string {
 		SettingTimeshiftWindowSeconds: p.TimeshiftWindowSeconds != nil,
 		SettingScratchMaxBytes:        p.ScratchMaxBytes != nil,
 		SettingLineupCacheMiB:         p.LineupCacheMiB != nil,
-		SettingAccessMode:             p.AccessMode != nil,
 		SettingShowSourceGroups:       p.ShowSourceGroups != nil,
 		SettingLiveTieBreak:           p.LiveTieBreak != nil,
 	} {
@@ -257,7 +220,6 @@ func (p SettingsPatch) Names() []string {
 // written around the admin operations can neither turn TV on nor lift a limit.
 func SettingsFromStored(stored map[string]string) Settings {
 	defaults := DefaultSettings()
-	mode, present := stored[SettingAccessMode]
 	tie := defaults.LiveTieBreak
 	if stored[SettingLiveTieBreak] == string(TieOldest) {
 		tie = TieOldest
@@ -268,7 +230,6 @@ func SettingsFromStored(stored map[string]string) Settings {
 		TimeshiftWindowSeconds: int(storedNumber(stored, SettingTimeshiftWindowSeconds, int64(defaults.TimeshiftWindowSeconds))),
 		ScratchMaxBytes:        storedNumber(stored, SettingScratchMaxBytes, defaults.ScratchMaxBytes),
 		LineupCacheMiB:         int(storedNumber(stored, SettingLineupCacheMiB, int64(defaults.LineupCacheMiB))),
-		AccessMode:             accessModeOf(mode, present),
 		ShowSourceGroups:       stored[SettingShowSourceGroups] != "false",
 		LiveTieBreak:           tie,
 	}
@@ -327,4 +288,11 @@ func (r *SettingsReader) Settings(ctx context.Context) (Settings, error) {
 func (r *SettingsReader) Enabled(ctx context.Context) (bool, error) {
 	settings, err := r.Settings(ctx)
 	return settings.Enabled, err
+}
+
+// AdminSettings are the settings and what an administrator reads with them.
+type AdminSettings struct {
+	Settings
+	// ImportDir is the server's TV import directory, "" for none.
+	ImportDir string
 }

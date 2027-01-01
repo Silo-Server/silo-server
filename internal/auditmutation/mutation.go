@@ -413,10 +413,9 @@ const (
 	// ActionTVProgramReplaced: an administrator took a scheduled channel's
 	// program off the air, and ended the plays of it.
 	ActionTVProgramReplaced = "tv_program.replaced"
-	// A subject's Live TV allowances were replaced, or the access mode
-	// changed (target ID TVAccessModeTarget).
-	ActionTVAccessReplaced    = "tv_access.replaced"
-	ActionTVAccessModeChanged = "tv_access.mode_changed"
+	// What live channels a subject may watch was replaced, or a collection's
+	// waiting channels were allowed.
+	ActionTVAccessReplaced = "tv_access.replaced"
 )
 
 // Target types of domain actions.
@@ -437,10 +436,9 @@ const (
 	TargetTVSource      = "tv_source"
 	TargetTVGuideSource = "tv_guide_source"
 	// TargetTVAccess is Live TV access: the target ID is the subject whose
-	// allowances changed (group/<id>, user/<id>, profile/<user id>/<profile
-	// id>), or TVAccessModeTarget for the mode.
-	TargetTVAccess     = "tv_access"
-	TVAccessModeTarget = "mode"
+	// access changed (group/<id>, user/<id>, profile/<user id>/<profile
+	// id>), or collection/<id> for channels allowed in it.
+	TargetTVAccess = "tv_access"
 )
 
 // FieldPassword marks a password replacement. It never carries a value.
@@ -481,5 +479,5 @@ func Actions() []string {
 		ActionTVSourceCreated, ActionTVSourceUpdated, ActionTVSourceDeleted,
 		ActionTVGuideSourceCreated, ActionTVGuideSourceUpdated, ActionTVGuideSourceDeleted,
 		ActionTVSourceRefreshForced, ActionTVGuideSourceRefreshForced, ActionTVStreamStopped, ActionTVProgramReplaced,
-		ActionTVAccessReplaced, ActionTVAccessModeChanged}
+		ActionTVAccessReplaced}
 }

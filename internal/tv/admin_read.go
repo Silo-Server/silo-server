@@ -91,15 +91,14 @@ const adminCollectionSelect = `
 				LEFT JOIN tv_collection_channels o ON o.collection_id = g.collection_id AND o.channel_id = ch.id
 				WHERE ch.source_id = g.source_id AND ch.source_group COLLATE "C" = g.source_group COLLATE "C" AND ch.present
 			) held
-			WHERE g.collection_id = c.id),
-		(SELECT count(*)::int FROM ` + grantsTable + ` g WHERE g.collection_id = c.id)
+			WHERE g.collection_id = c.id)
 	FROM tv_collections c`
 
 func scanAdminCollection(row pgx.CollectableRow) (AdminCollection, error) {
 	var out AdminCollection
 	c := &out.Collection
 	err := row.Scan(&c.ID, &c.Name, &c.SortOrder, &c.ChannelOrder, &c.DefaultVisible, &c.Revision, &c.CreatedAt, &c.UpdatedAt,
-		&out.ChannelIDs, &out.LeftOut, &out.ChannelCount, &out.SyncedGroups, &out.GrantedProfileCount)
+		&out.ChannelIDs, &out.LeftOut, &out.ChannelCount, &out.SyncedGroups)
 	for _, group := range out.SyncedGroups {
 		c.Groups = append(c.Groups, group.CollectionGroup)
 	}

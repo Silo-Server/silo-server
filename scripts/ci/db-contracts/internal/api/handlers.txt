@@ -67,7 +67,7 @@
 ./internal/api/handlers TestTVAdminBulkEditIsAllOrNothingDB
 ./internal/api/handlers TestTVAdminChannelDeleteCascadesDB
 ./internal/api/handlers TestTVAdminChannelWritesAreAuditedDB
-./internal/api/handlers TestTVAdminCollectionAndGrantWritesAreAuditedDB
+./internal/api/handlers TestTVAdminCollectionWritesAreAuditedDB
 ./internal/api/handlers TestTVAdminCollectionChannelsDB
 ./internal/api/handlers TestTVAdminCollectionDeleteCascadesDB
 ./internal/api/handlers TestTVAdminCollectionOrderDB
@@ -111,8 +111,6 @@
 ./internal/api/handlers TestTVAdminBulkDryRunChecksTheLimitDB
 ./internal/api/handlers TestTVAdminBulkDryRunWaitsForACountDB
 ./internal/api/handlers TestTVAdminChannelCollectionsDB
-./internal/api/handlers TestTVAdminCollectionListsWhoItIsGrantedToDB
-./internal/api/handlers TestTVAdminCollectionProfilesDB
 ./internal/api/handlers TestTVAdminCreateInOneWriteDB
 ./internal/api/handlers TestTVAdminDuplicateDB
 ./internal/api/handlers TestTVAdminNoAutomaticNumberPastTheLargestDB
@@ -171,10 +169,9 @@
 ./internal/api/handlers TestAdminChannelListBeforeTheCueDB
 ./internal/api/handlers TestAdminChannelListIsReadAfterWriteDB
 ./internal/api/handlers TestAdminChannelListIsToldWhileTVIsOffDB
-./internal/api/handlers TestAnAllowanceWriteWaitsBehindAnOwnershipTransferDB
+./internal/api/handlers TestAnAccessWriteWaitsBehindAnOwnershipTransferDB
 ./internal/api/handlers TestAnOnNowRowsChannelsAreSeenAsTVSeesThemDB
 ./internal/api/handlers TestEveryWayToStoreAnOnNowRowChecksWhatTheProfileIsShownDB
-./internal/api/handlers TestExplainAdminTVAccessUnknownIsNotFoundDB
 ./internal/api/handlers TestSourceActivationMatchesNewChannelsByNameDB
 ./internal/api/handlers TestSourceConfigEditQueuesANewGenerationDB
 ./internal/api/handlers TestTVAccessEventsReachOnlyTheProfilesItChangesDB

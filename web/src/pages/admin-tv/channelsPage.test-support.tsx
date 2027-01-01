@@ -5,6 +5,7 @@ import { v2Problem } from "@/api/v2/problems.test-support";
 import { v2 } from "@/api/v2/request";
 
 import {
+  emptyRead,
   channelListServer,
   deleteByFilter,
   lineup,
@@ -176,7 +177,7 @@ export function serve(channels = lineup()) {
         });
       return page.heldWrite ? (page.heldWrite.then(answer) as never) : answer();
     }
-    if (op.startsWith("GET ")) return reply(options, { items: [], page: { has_more: false } });
+    if (op.startsWith("GET ")) return emptyRead(op, options);
     throw new Error(`unexpected ${op}`);
   }) as never);
 }

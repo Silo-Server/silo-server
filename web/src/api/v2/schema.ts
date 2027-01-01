@@ -6806,94 +6806,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/v2/admin/tv/access/explain": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Why a profile does or does not see Live: the access mode, the allowances that apply to it, whether it may use Live and how many channels it sees, and with channel_id each rule's verdict on that channel and through which allowance. An unknown account, profile or channel answers 404. */
-    get: operations["explainAdminTVAccess"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v2/admin/tv/access/groups/{group_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Read the Live allowances of an access group: every account in it. They decide what it reaches while the access mode is restricted. Readable while TV channels are turned off. The ETag guards a replacement of the allowances; the names, channel counts and mode change without one, so a read is always answered in full. */
-    get: operations["getAdminTVGroupAccess"];
-    /** Replace the whole set of Live allowances of an access group: every account in it. An allowance kept keeps who gave it and when. A target that names no source or collection, the scheduled source, an empty or too long group, a member its kind does not take, or a target given twice is refused at its place and nothing changes. Works while TV channels are turned off. */
-    put: operations["replaceAdminTVGroupAccess"];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v2/admin/tv/access/reach": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Configured allowances for a source or collection. Lists access groups, accounts and profiles whose allowances name the target or reach its enabled channels. Child and rating rules can further limit what a profile sees. Exactly one of source_id and collection_id. An unknown source or collection answers 404. Readable while TV channels are turned off. */
-    get: operations["getAdminTVAccessReach"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v2/admin/tv/access/users/{user_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Read the Live allowances of an account: every profile of it. They decide what it reaches while the access mode is restricted. Readable while TV channels are turned off. The ETag guards a replacement of the allowances; the names, channel counts and mode change without one, so a read is always answered in full. */
-    get: operations["getAdminTVUserAccess"];
-    /** Replace the whole set of Live allowances of an account: every profile of it. An allowance kept keeps who gave it and when. A target that names no source or collection, the scheduled source, an empty or too long group, a member its kind does not take, or a target given twice is refused at its place and nothing changes. Works while TV channels are turned off. */
-    put: operations["replaceAdminTVUserAccess"];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v2/admin/tv/access/users/{user_id}/profiles/{profile_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Read the Live allowances of one profile (its collection allowances are its grants). They decide what it reaches while the access mode is restricted. Readable while TV channels are turned off. The ETag guards a replacement of the allowances; the names, channel counts and mode change without one, so a read is always answered in full. */
-    get: operations["getAdminTVProfileAccess"];
-    /** Replace the whole set of Live allowances of one profile (its collection allowances are its grants). An allowance kept keeps who gave it and when. A target that names no source or collection, the scheduled source, an empty or too long group, a member its kind does not take, or a target given twice is refused at its place and nothing changes. Works while TV channels are turned off. */
-    put: operations["replaceAdminTVProfileAccess"];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/api/v2/admin/tv/channel-ids": {
     parameters: {
       query?: never;
@@ -7248,7 +7160,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Read one TV collection with its channels, how many profiles it is granted to, and the validator its writes take. The read is not conditional: the validator does not cover granted_profile_count. */
+    /** Read one TV collection with its channels and the validator its writes take. */
     get: operations["getAdminTVCollection"];
     put?: never;
     post?: never;
@@ -7323,24 +7235,6 @@ export interface paths {
     post?: never;
     /** Stop keeping a TV collection's groups in sync: it keeps the channels it holds now, as its own, and the sources' later changes no longer touch them; read it again for its new validator. A collection that keeps no group in sync answers 422. */
     delete: operations["unfollowAdminTVCollection"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v2/admin/tv/collections/{collection_id}/profiles": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List every profile a TV collection is granted to, each with its account's name, its own name and whether it is a child profile. getAdminTVCollection lists the first 200 of them; this lists all. */
-    get: operations["listAdminTVCollectionProfiles"];
-    /** Replace the whole set of profiles a TV collection is granted to. A grant is the profile's own collection allowance, as replaceAdminTVProfileAccess writes it. A profile left out loses this collection and keeps its other grants; one that already holds it keeps who gave it and when. A grant lifts no library restriction and no rating ceiling. A profile named twice or one that does not exist is refused and nothing changes. It takes no If-Match: the collection's validator does not cover who it is granted to. Works while TV channels are turned off. */
-    put: operations["replaceAdminTVCollectionProfiles"];
-    post?: never;
-    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -7589,6 +7483,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/tv/live-access/upgrade": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** What the upgrade from allowances to live access settings changed for whom, until an administrator dismisses it. */
+    get: operations["getAdminTVLiveAccessUpgrade"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/live-access/upgrade/dismiss": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Put away what the upgrade changed, for every administrator. */
+    post: operations["dismissAdminTVLiveAccessUpgrade"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/tv/live-access/users/{user_id}": {
     parameters: {
       query?: never;
@@ -7734,7 +7662,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Read the server's TV settings. Readable while TV channels are turned off. The ETag covers the whole answer, access_mode and restricted_access included, so a conditional read after either changed is answered in full; a change of the settings is guarded by it without regard to restricted_access, which moves without one. */
+    /** Read the server's TV settings. Readable while TV channels are turned off. */
     get: operations["getAdminTVSettings"];
     put?: never;
     post?: never;
@@ -32450,144 +32378,6 @@ export interface components {
        */
       requeued: number;
     };
-    AdminTVAccessAllowance: {
-      /**
-       * Format: int64
-       * @description Enabled channels the target holds now, before ratings: 0 for a group its source no longer lists
-       */
-      channels: number;
-      /** @description The target's collection's name */
-      collection_name?: string;
-      /**
-       * Format: date-time
-       * @description RFC 3339 instant in UTC with millisecond precision
-       */
-      granted_at: string;
-      /**
-       * @description The account that gave it; absent once that account is gone
-       * @example 1
-       */
-      granted_by_user_id?: string;
-      /** @description The target's source's name */
-      source_name?: string;
-      target: components["schemas"]["AdminTVAccessTarget"];
-    };
-    AdminTVAccessAllowances: {
-      /** @description By kind (every channel, sources, groups, collections), then source, group and collection. Empty, never null */
-      allowances: components["schemas"]["AdminTVAccessAllowance"][];
-      /**
-       * @description The access mode in force: allowances decide only while it is restricted, except that a profile's own collection allowances are its grants in both
-       * @enum {string}
-       */
-      mode: "everyone" | "restricted";
-      subject: components["schemas"]["AdminTVAccessSubject"];
-    };
-    AdminTVAccessAllowancesBody: {
-      /** @description The whole set; each target once. Empty takes every allowance away */
-      allowances: components["schemas"]["AdminTVAccessTarget"][];
-    };
-    AdminTVAccessExplanation: {
-      /** @description Those of the profile's access group, its account and its own: the union that applies. Empty, never null */
-      allowances: components["schemas"]["AdminTVAccessGrantRef"][];
-      /** @description Whether the profile may use Live: the capability's allowed */
-      allowed: boolean;
-      /** @description With channel_id */
-      channel?: components["schemas"]["AdminTVAccessExplanationChannel"];
-      /**
-       * Format: int64
-       * @description How many channels the profile sees now
-       */
-      channels: number;
-      /** @enum {string} */
-      mode: "everyone" | "restricted";
-      profile: components["schemas"]["AdminTVAccessExplanationProfile"];
-      user: components["schemas"]["AdminTVAccessExplanationUser"];
-    };
-    AdminTVAccessExplanationChannel: {
-      /** @description The channel's group as the source stores it */
-      group?: string;
-      /**
-       * @description Opaque identifier
-       * @example 1
-       */
-      id: string;
-      name: string;
-      number: string;
-      rules: components["schemas"]["AdminTVAccessRule"][];
-      /**
-       * @description Opaque identifier
-       * @example 1
-       */
-      source_id: string;
-      /** @description Every rule passed: the profile sees the channel. Its programs are then decided one by one, by their own ratings and advisory age, which this does not cover */
-      visible: boolean;
-    };
-    AdminTVAccessExplanationProfile: {
-      child: boolean;
-      /**
-       * @description Opaque identifier
-       * @example 1
-       */
-      id: string;
-      name: string;
-    };
-    AdminTVAccessExplanationUser: {
-      administrator: boolean;
-      /**
-       * @description Opaque identifier
-       * @example 1
-       */
-      group_id?: string;
-      /**
-       * @description Opaque identifier
-       * @example 1
-       */
-      id: string;
-      name: string;
-    };
-    AdminTVAccessGrantRef: {
-      subject: components["schemas"]["AdminTVAccessSubjectRef"];
-      target: components["schemas"]["AdminTVAccessTarget"];
-    };
-    AdminTVAccessReach: {
-      /**
-       * Format: int64
-       * @description The target's enabled channels now
-       */
-      channels: number;
-      /** @description Groups, then accounts, then profiles, each by id. A group is listed once, not under each member */
-      items: components["schemas"]["AdminTVAccessReachItem"][];
-      /**
-       * @description The access mode in force. In everyone, only a child profile needs its own collection grants. Ratings still apply
-       * @enum {string}
-       */
-      mode: "everyone" | "restricted";
-      page: components["schemas"]["PageInfo"];
-      target: components["schemas"]["AdminTVAccessTarget"];
-    };
-    AdminTVAccessReachItem: {
-      subject: components["schemas"]["AdminTVAccessSubject"];
-      /** @description Its allowances that name the target or reach any of its channels */
-      via: components["schemas"]["AdminTVAccessTarget"][];
-      /** @description True when the target has enabled channels and the allowances cover all of them, before profile rules */
-      whole: boolean;
-    };
-    AdminTVAccessRule: {
-      /** @description A code: everyone, administrator, allowance, no_allowance, live_not_allowed (the account may have neither a reserved nor a conditional live stream), not_child, granted, not_granted, unrated, within_ceiling, above_ceiling, nothing_rated (a live channel on which a profile with a rating limit may watch nothing: it has no rating, nor has any program its guide lists that the limit allows), enabled, disabled, not_listed, source_disabled, live_off */
-      reason?: string;
-      /**
-       * @description skipped follows a denial
-       * @enum {string}
-       */
-      result: "pass" | "deny" | "skipped";
-      /**
-       * @description In the order the rules apply
-       * @enum {string}
-       */
-      rule: "profile" | "channel_state" | "access_mode" | "child" | "rating";
-      /** @description The allowances that passed access_mode or child */
-      via?: components["schemas"]["AdminTVAccessGrantRef"][];
-    };
     AdminTVAccessSubject: {
       /** @description Whether a profile is a child profile, which sees only the collections allowed to it itself */
       child?: boolean;
@@ -32615,44 +32405,6 @@ export interface components {
       user_id?: string;
       /** @description A profile's account's name */
       user_name?: string;
-    };
-    AdminTVAccessSubjectRef: {
-      /**
-       * @description Opaque identifier
-       * @example 1
-       */
-      group_id?: string;
-      /** @enum {string} */
-      kind: "group" | "user" | "profile";
-      /**
-       * @description Opaque identifier
-       * @example 1
-       */
-      profile_id?: string;
-      /**
-       * @description Opaque identifier
-       * @example 1
-       */
-      user_id?: string;
-    };
-    AdminTVAccessTarget: {
-      /**
-       * @description The collection, for collection
-       * @example 1
-       */
-      collection_id?: string;
-      /** @description The group's text as the source stores it, for source_group (at most 1000 bytes) */
-      group?: string;
-      /**
-       * @description all: every channel. source: every channel of one live source. source_group: one group of a live source, its text as the source stores it, compared byte for byte. collection: a collection's channels
-       * @enum {string}
-       */
-      kind: "all" | "source" | "source_group" | "collection";
-      /**
-       * @description The live source, for source and source_group
-       * @example 1
-       */
-      source_id?: string;
     };
     AdminTVAddressLookup: {
       /**
@@ -33425,11 +33177,6 @@ export interface components {
       etag: string;
       /** @description Deprecated: read groups. Present when the collection keeps one group in sync and holds nothing else */
       follows?: components["schemas"]["AdminTVCollectionFollows"];
-      /**
-       * Format: int64
-       * @description How many profiles the collection is granted to; listAdminTVCollectionProfiles lists them. Not covered by etag
-       */
-      granted_profile_count: number;
       /** @description The source groups the collection keeps in sync; empty, never null */
       groups: components["schemas"]["AdminTVCollectionGroup"][];
       /**
@@ -33555,19 +33302,6 @@ export interface components {
       /** @description Every TV collection ID once, in display order */
       collection_ids: string[];
     };
-    AdminTVCollectionProfiles: {
-      /**
-       * @description Opaque identifier
-       * @example 1
-       */
-      collection_id: string;
-      /** @description Every profile the collection is granted to, by account and then profile id; empty, never null */
-      profiles: components["schemas"]["AdminTVGrantedProfile"][];
-    };
-    AdminTVCollectionProfilesBody: {
-      /** @description The whole set; each profile once. Empty takes the collection away from every profile */
-      profiles: components["schemas"]["AdminTVProfileRef"][];
-    };
     AdminTVDiscoveredTuner: {
       device_id: string;
       model?: string;
@@ -33604,30 +33338,6 @@ export interface components {
       stream_priority: number;
       /** @description The streams that have that rank; one when none is tied with it. Never empty */
       tied_ingest_ids: string[];
-    };
-    AdminTVGrantedProfile: {
-      /** @description Whether it is a child profile, which sees only the channels of collections granted to it */
-      is_child: boolean;
-      /**
-       * @description Opaque identifier
-       * @example 1
-       */
-      profile_id: string;
-      /**
-       * @description The profile's display name; data, not translated
-       * @example Kids
-       */
-      profile_name: string;
-      /**
-       * @description The account that owns the profile
-       * @example 1
-       */
-      user_id: string;
-      /**
-       * @description The account's sign-in name; data, not translated. Empty when the account has none
-       * @example sam
-       */
-      user_name: string;
     };
     AdminTVGroupRef: {
       /**
@@ -33976,7 +33686,7 @@ export interface components {
       terminal: boolean;
     };
     AdminTVLiveAccess: {
-      /** @description Live access settings decide who has which channels, can be written, and changes are reviewed. While false the allowances under /admin/tv/access decide */
+      /** @description Live access settings decide who has which channels, can be written, and changes are reviewed. False only where TV channels are not available */
       active: boolean;
     };
     AdminTVLiveAccessChannels: {
@@ -34113,6 +33823,14 @@ export interface components {
       group_id: string;
       /** @enum {string} */
       mode: "all" | "chosen" | "none";
+    };
+    AdminTVLiveAccessNamed: {
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      id: string;
+      name: string;
     };
     AdminTVLiveAccessPeople: {
       /**
@@ -34411,6 +34129,55 @@ export interface components {
       page: components["schemas"]["PageInfo"];
       /** @description For a collection that a kids or limited profile has: its channels that wait until an administrator allows them. At most 1000 are named, as many as one request can allow */
       waiting: components["schemas"]["LiveAccessChannelList"];
+    };
+    AdminTVLiveAccessUpgrade: {
+      /**
+       * Format: date-time
+       * @description When the server was upgraded
+       */
+      at: string;
+      /** @description Collections made to keep what limited profiles could watch */
+      collections: components["schemas"]["AdminTVLiveAccessNamed"][];
+      /**
+       * Format: int64
+       * @description Accounts with a live stream limit of 0. They were shown no live channels before and now see theirs, which they can't play
+       */
+      no_live_streams_count: number;
+      /**
+       * Format: int64
+       * @description How many there are, also those not listed
+       */
+      profile_count: number;
+      /** @description Profiles it changed something for, those that lost the most channels first */
+      profiles: components["schemas"]["AdminTVLiveAccessUpgradeProfile"][];
+    };
+    AdminTVLiveAccessUpgradeOutputBody: {
+      /** @description Absent when there is nothing to tell, or an administrator dismissed it */
+      upgrade?: components["schemas"]["AdminTVLiveAccessUpgrade"];
+    };
+    AdminTVLiveAccessUpgradeProfile: {
+      /** @description The first 50 virtual channels its rating limit now gives it, without those deleted since */
+      automatic: components["schemas"]["AdminTVLiveAccessNamed"][];
+      /** Format: int64 */
+      automatic_count: number;
+      /** @description The rating TV channels now limit it to: that of a kids profile without a limit of its own */
+      content_rating?: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      profile_id: string;
+      profile_name: string;
+      /** @description The first 50 channels it can't watch any longer, without those deleted since */
+      removed: components["schemas"]["AdminTVLiveAccessNamed"][];
+      /** Format: int64 */
+      removed_count: number;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      user_id: string;
+      user_name: string;
     };
     AdminTVLiveChannelTotal: {
       /**
@@ -34772,18 +34539,6 @@ export interface components {
        */
       url?: string;
     };
-    AdminTVProfileRef: {
-      /**
-       * @description Opaque identifier
-       * @example 1
-       */
-      profile_id: string;
-      /**
-       * @description The account that owns the profile
-       * @example 1
-       */
-      user_id: string;
-    };
     AdminTVPublishOutcome: {
       /**
        * Format: int64
@@ -34867,18 +34622,6 @@ export interface components {
        * @description When a start is tried again; a refresh, an edit or the removal of its source ends the rest at once
        */
       until: string;
-    };
-    AdminTVRestrictedAccess: {
-      /**
-       * Format: int64
-       * @description Enabled accounts that are not administrators and hold an allowance through their access group, themselves or one of their profiles. An allowance may still reach no channel
-       */
-      accounts: number;
-      /**
-       * Format: int64
-       * @description Enabled administrators. Their profiles bypass the allowance check but still follow child and rating rules
-       */
-      administrators: number;
     };
     AdminTVScheduleEpisodes: {
       /** @description Keep the episodes whose title or description has any of these words or phrases, whole and in any case. Movies are not affected */
@@ -35261,18 +35004,8 @@ export interface components {
       series_ids: string[];
     };
     AdminTVSettings: {
-      /**
-       * @description Who reaches live TV channels. everyone (the default): every profile. restricted: a profile reaches a channel only through an allowance of its access group, its account or itself; an administrator's profiles reach every channel; with no allowance nobody else has Live. Ratings, advisory age and child profiles' grants apply in both. Always present in this server's answers
-       * @enum {string}
-       */
-      access_mode?: "everyone" | "restricted";
       /** @description Whether TV channels are turned on. Off by default */
       enabled: boolean;
-      /**
-       * Format: int64
-       * @description How many live channels that are on have a program on now or ahead with a rating the server can read. 0 means that no guide rates a program: a profile with a rating limit then sees none of the channels unrated_live_channel_count counts, unless it may watch unrated titles or a collection given to it holds them. Absent when the server cannot read the guide's ratings now
-       */
-      guide_rated_live_channel_count?: number;
       /**
        * @description The server's TV import directory (SILO_TV_IMPORT_DIR), where a source's file is looked for, as the server that answers sees it. Absent when the server has none: a source cannot then be a file
        * @example /tv-import
@@ -35291,8 +35024,6 @@ export interface components {
        * @enum {string}
        */
       live_tie_break?: "fewest_viewers" | "oldest";
-      /** @description Counts of enabled administrators and accounts with configured allowances before channel and profile rules. Always present in this server's answers */
-      restricted_access?: components["schemas"]["AdminTVRestrictedAccess"];
       /**
        * Format: int64
        * @description Disk budget for live segments, in bytes
@@ -35305,15 +35036,8 @@ export interface components {
        * @description How far behind live a viewer may seek on a live channel; 0 turns timeshift off
        */
       timeshift_window_seconds: number;
-      /**
-       * Format: int64
-       * @description How many live channels that are on have no content rating of their own. A profile with a rating limit is shown a live channel only while the channel's own rating, or the rating its guide gives a program, is within the limit, so it sees none of these unless their guide rates programs
-       */
-      unrated_live_channel_count?: number;
     };
     AdminTVSettingsPatch: {
-      /** @enum {string} */
-      access_mode?: "everyone" | "restricted";
       enabled?: boolean;
       /** Format: int64 */
       lineup_cache_mib?: number;
@@ -118111,1066 +117835,6 @@ export interface operations {
       };
     };
   };
-  explainAdminTVAccess: {
-    parameters: {
-      query: {
-        /** @description A channel to explain */
-        channel_id?: string;
-        /** @description A profile of the account */
-        profile_id: string;
-        /** @description The account */
-        user_id: string;
-      };
-      header?: {
-        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
-        "X-Profile-Id"?: string;
-        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
-        "X-Profile-Token"?: string;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminTVAccessExplanation"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Acceptable */
-      406: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Too Many Requests */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Internal Server Error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Service Unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
-  getAdminTVGroupAccess: {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
-        "X-Profile-Id"?: string;
-        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
-        "X-Profile-Token"?: string;
-      };
-      path: {
-        /** @description The access group */
-        group_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          ETag?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminTVAccessAllowances"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Acceptable */
-      406: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Too Many Requests */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Internal Server Error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Service Unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
-  replaceAdminTVGroupAccess: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
-        "If-Match": string;
-        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
-        "If-None-Match"?: string;
-        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
-        "X-Profile-Id"?: string;
-        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
-        "X-Profile-Token"?: string;
-      };
-      path: {
-        /** @description The access group */
-        group_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AdminTVAccessAllowancesBody"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
-          ETag?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminTVAccessAllowances"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Acceptable */
-      406: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Request Timeout */
-      408: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Precondition Failed */
-      412: {
-        headers: {
-          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
-          ETag?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Request Entity Too Large */
-      413: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unsupported Media Type */
-      415: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Precondition Required */
-      428: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Too Many Requests */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Internal Server Error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Service Unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
-  getAdminTVAccessReach: {
-    parameters: {
-      query?: {
-        /** @description A collection; exactly one of source_id and collection_id */
-        collection_id?: string;
-        /** @description Opaque cursor from page.next_cursor */
-        cursor?: string;
-        /** @description Page size; default 50, maximum 200 */
-        limit?: number;
-        /** @description A live source; exactly one of source_id and collection_id */
-        source_id?: string;
-      };
-      header?: {
-        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
-        "X-Profile-Id"?: string;
-        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
-        "X-Profile-Token"?: string;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminTVAccessReach"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Acceptable */
-      406: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Too Many Requests */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Internal Server Error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Service Unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
-  getAdminTVUserAccess: {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
-        "X-Profile-Id"?: string;
-        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
-        "X-Profile-Token"?: string;
-      };
-      path: {
-        /** @description The account */
-        user_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          ETag?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminTVAccessAllowances"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Acceptable */
-      406: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Too Many Requests */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Internal Server Error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Service Unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
-  replaceAdminTVUserAccess: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
-        "If-Match": string;
-        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
-        "If-None-Match"?: string;
-        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
-        "X-Profile-Id"?: string;
-        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
-        "X-Profile-Token"?: string;
-      };
-      path: {
-        /** @description The account */
-        user_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AdminTVAccessAllowancesBody"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
-          ETag?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminTVAccessAllowances"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Acceptable */
-      406: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Request Timeout */
-      408: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Precondition Failed */
-      412: {
-        headers: {
-          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
-          ETag?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Request Entity Too Large */
-      413: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unsupported Media Type */
-      415: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Precondition Required */
-      428: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Too Many Requests */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Internal Server Error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Service Unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
-  getAdminTVProfileAccess: {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
-        "X-Profile-Id"?: string;
-        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
-        "X-Profile-Token"?: string;
-      };
-      path: {
-        /** @description A profile of the account */
-        profile_id: string;
-        /** @description The account */
-        user_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          ETag?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminTVAccessAllowances"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Acceptable */
-      406: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Too Many Requests */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Internal Server Error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Service Unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
-  replaceAdminTVProfileAccess: {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description The resource's current ETag, or "*" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag. */
-        "If-Match": string;
-        /** @description Optional second precondition, evaluated after If-Match succeeds: "*" or any tag matching the current representation is 412 precondition_failed with the current ETag. */
-        "If-None-Match"?: string;
-        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
-        "X-Profile-Id"?: string;
-        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
-        "X-Profile-Token"?: string;
-      };
-      path: {
-        /** @description A profile of the account */
-        profile_id: string;
-        /** @description The account */
-        user_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AdminTVAccessAllowancesBody"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
-          ETag?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminTVAccessAllowances"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Acceptable */
-      406: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Request Timeout */
-      408: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Precondition Failed */
-      412: {
-        headers: {
-          /** @description The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read. */
-          ETag?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Request Entity Too Large */
-      413: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unsupported Media Type */
-      415: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Precondition Required */
-      428: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Too Many Requests */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Internal Server Error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Service Unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
   listAdminTVChannelIDs: {
     parameters: {
       query?: {
@@ -124125,255 +122789,6 @@ export interface operations {
       };
     };
   };
-  listAdminTVCollectionProfiles: {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
-        "X-Profile-Id"?: string;
-        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
-        "X-Profile-Token"?: string;
-      };
-      path: {
-        /** @description A collection id from the admin collection list */
-        collection_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminTVCollectionProfiles"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Acceptable */
-      406: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Too Many Requests */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Internal Server Error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Service Unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
-  replaceAdminTVCollectionProfiles: {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
-        "X-Profile-Id"?: string;
-        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
-        "X-Profile-Token"?: string;
-      };
-      path: {
-        /** @description A collection id from the admin collection list */
-        collection_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["AdminTVCollectionProfilesBody"];
-      };
-    };
-    responses: {
-      /** @description OK */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AdminTVCollectionProfiles"];
-        };
-      };
-      /** @description Bad Request */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unauthorized */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Not Acceptable */
-      406: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Request Timeout */
-      408: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Request Entity Too Large */
-      413: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unsupported Media Type */
-      415: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Too Many Requests */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Internal Server Error */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description Service Unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
   listAdminTVGuideSources: {
     parameters: {
       query?: never;
@@ -126804,6 +125219,216 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["AdminTVLiveAccessSubjects"];
         };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminTVLiveAccessUpgrade: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVLiveAccessUpgradeOutputBody"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  dismissAdminTVLiveAccessUpgrade: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Bad Request */
       400: {

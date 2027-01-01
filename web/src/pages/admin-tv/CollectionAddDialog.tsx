@@ -30,8 +30,7 @@ export function CollectionAddDialog({
   name,
   contents,
   overflow,
-  childProfiles,
-  grantsUnread,
+  limitedProfiles,
   disabled,
   onEdit,
   onClosed,
@@ -41,8 +40,7 @@ export function CollectionAddDialog({
   name: string;
   contents: CollectionContents;
   overflow: boolean;
-  childProfiles: number;
-  grantsUnread: boolean;
+  limitedProfiles: number;
   disabled: boolean;
   onEdit: (change: (now: CollectionContents) => CollectionContents) => void;
   onClosed: () => void;
@@ -101,8 +99,7 @@ export function CollectionAddDialog({
             <CollectionGroupPicker
               held={contents.groups}
               ownChannels={contents.channelIds}
-              childProfiles={childProfiles}
-              grantsUnread={grantsUnread}
+              limitedProfiles={limitedProfiles}
               disabled={disabled}
               onSync={(groups) => {
                 onEdit((now) => withGroups(now, groups));

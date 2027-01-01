@@ -5339,88 +5339,6 @@
       "pluralType": "cardinal"
     }
   ],
-  "web.admin.access.groups.card.tvAll": [
-    {
-      "type": 0,
-      "value": "\u200F"
-    },
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "\u202E: all channels\u202C"
-    }
-  ],
-  "web.admin.access.groups.card.tvNone": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ENo \u202C"
-    },
-    {
-      "type": 1,
-      "value": "label"
-    }
-  ],
-  "web.admin.access.groups.card.tvSome": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 1,
-              "value": "label"
-            },
-            {
-              "type": 0,
-              "value": "\u202E: \u202C"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E permission\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 1,
-              "value": "label"
-            },
-            {
-              "type": 0,
-              "value": "\u202E: \u202C"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E permissions\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.admin.access.groups.changes.allPermissions": [
     {
       "type": 0,
@@ -96481,7 +96399,7 @@
   "web.admin.shell.nav.page.accessGroups.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EShared access defaults: libraries, downloads, streams, requests, permissions.\u202C"
+      "value": "\u200F\u202EShared access defaults: libraries, Live channels, downloads, streams, requests, permissions.\u202C"
     }
   ],
   "web.admin.shell.nav.page.accessGroups.label": [
@@ -96865,7 +96783,7 @@
   "web.admin.shell.nav.page.users.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EAccounts, roles, profile settings, and access.\u202C"
+      "value": "\u200F\u202EAccounts, roles, profile settings, Live channels, and access.\u202C"
     }
   ],
   "web.admin.shell.nav.page.users.label": [
@@ -100122,294 +100040,16 @@
       "value": "\u200F\u202EAdd permissions\u202C"
     }
   ],
-  "web.admin.tv.access.card.add": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAdd\u202C"
-    }
-  ],
-  "web.admin.tv.access.card.administrator": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAdministrators can access all channels. Ratings, child profile rules, and library restrictions still apply.\u202C"
-    }
-  ],
-  "web.admin.tv.access.card.already": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAlready allowed\u202C"
-    }
-  ],
-  "web.admin.tv.access.card.channels": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E channel\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E channels\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.tv.access.card.childOnly": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EChild profiles can only watch channels in collections granted here.\u202C"
-    }
-  ],
   "web.admin.tv.access.card.collection": [
     {
       "type": 0,
       "value": "\u200F\u202ECollection\u202C"
     }
   ],
-  "web.admin.tv.access.card.description.group": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EChannels available to accounts in this group when \u202C"
-    },
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "\u202E is restricted. Ratings, child profile rules, and library restrictions still apply.\u202C"
-    }
-  ],
-  "web.admin.tv.access.card.description.profile": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EChoose what this profile can watch when \u202C"
-    },
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "\u202E is restricted. Ratings and library restrictions always apply.\u202C"
-    }
-  ],
-  "web.admin.tv.access.card.description.user": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EChannels available to profiles on this account when \u202C"
-    },
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "\u202E is restricted. Ratings, child profile rules, and library restrictions still apply.\u202C"
-    }
-  ],
-  "web.admin.tv.access.card.discard": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EDiscard\u202C"
-    }
-  ],
-  "web.admin.tv.access.card.editGroup": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EEdit group\u202C"
-    }
-  ],
-  "web.admin.tv.access.card.fromGroup": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EFrom \u202C"
-    },
-    {
-      "type": 1,
-      "value": "group"
-    }
-  ],
-  "web.admin.tv.access.card.full": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F\u202ELimit of \u202C"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E permission reached.\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F\u202ELimit of \u202C"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E permissions reached.\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.admin.tv.access.card.group": [
     {
       "type": 0,
       "value": "\u200F\u202EGroup\u202C"
-    }
-  ],
-  "web.admin.tv.access.card.kind": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAllow\u202C"
-    }
-  ],
-  "web.admin.tv.access.card.loadFailed": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECould not load permissions.\u202C"
-    }
-  ],
-  "web.admin.tv.access.card.noChannels": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ENo enabled channels\u202C"
-    }
-  ],
-  "web.admin.tv.access.card.noLiveStreams": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ENo live streams are allowed, so channels from tuners and playlists stay hidden.\u202C"
-    }
-  ],
-  "web.admin.tv.access.card.noLiveStreamsGroup": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ENo standard live streams are allowed, so channels from tuners and playlists stay hidden from members without reserved live streams.\u202C"
-    }
-  ],
-  "web.admin.tv.access.card.none": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ENo permissions added.\u202C"
-    }
-  ],
-  "web.admin.tv.access.card.overCap": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F\u202ERemove \u202C"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E permission to save (maximum \u202C"
-            },
-            {
-              "type": 1,
-              "value": "max_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E).\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F\u202ERemove \u202C"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E permissions to save (maximum \u202C"
-            },
-            {
-              "type": 1,
-              "value": "max_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E).\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.tv.access.card.own": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAlso allowed for this user\u202C"
-    }
-  ],
-  "web.admin.tv.access.card.pickCollection": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ESelect a collection\u202C"
     }
   ],
   "web.admin.tv.access.card.pickGroup": [
@@ -100424,78 +100064,10 @@
       "value": "\u200F\u202ESelect a source\u202C"
     }
   ],
-  "web.admin.tv.access.card.redundant": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAll channels are already included.\u202C"
-    }
-  ],
-  "web.admin.tv.access.card.refused": [
-    {
-      "type": 0,
-      "value": "\u200F"
-    },
-    {
-      "type": 1,
-      "value": "target"
-    },
-    {
-      "type": 0,
-      "value": "\u202E: \u202C"
-    },
-    {
-      "type": 1,
-      "value": "reason"
-    }
-  ],
-  "web.admin.tv.access.card.reloadFailed": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECould not load the latest permissions.\u202C"
-    }
-  ],
-  "web.admin.tv.access.card.remove": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ERemove \u202C"
-    },
-    {
-      "type": 1,
-      "value": "target"
-    }
-  ],
-  "web.admin.tv.access.card.save": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ESave permissions\u202C"
-    }
-  ],
-  "web.admin.tv.access.card.saveFailed": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECould not save permissions.\u202C"
-    }
-  ],
-  "web.admin.tv.access.card.saved": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EPermissions saved\u202C"
-    }
-  ],
   "web.admin.tv.access.card.source": [
     {
       "type": 0,
       "value": "\u200F\u202ESource\u202C"
-    }
-  ],
-  "web.admin.tv.access.card.title": [
-    {
-      "type": 0,
-      "value": "\u200F"
-    },
-    {
-      "type": 1,
-      "value": "label"
     }
   ],
   "web.admin.tv.access.editor.close": [
@@ -100504,216 +100076,10 @@
       "value": "\u200F\u202EClose\u202C"
     }
   ],
-  "web.admin.tv.access.everyone.card": [
-    {
-      "type": 0,
-      "value": "\u200F"
-    },
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "\u202E is open to everyone. These permissions apply when access is \u202C"
-    },
-    {
-      "type": 8,
-      "value": "settings",
-      "children": [
-        {
-          "type": 0,
-          "value": "\u202Erestricted\u202C"
-        }
-      ]
-    },
-    {
-      "type": 0,
-      "value": "\u202E.\u202C"
-    }
-  ],
-  "web.admin.tv.access.everyone.page": [
-    {
-      "type": 0,
-      "value": "\u200F"
-    },
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "\u202E is open to everyone. Profile collections, ratings, and library restrictions still apply; channel permissions take effect when access is \u202C"
-    },
-    {
-      "type": 8,
-      "value": "settings",
-      "children": [
-        {
-          "type": 0,
-          "value": "\u202Erestricted\u202C"
-        }
-      ]
-    },
-    {
-      "type": 0,
-      "value": "\u202E.\u202C"
-    }
-  ],
-  "web.admin.tv.access.everyone.profile": [
-    {
-      "type": 0,
-      "value": "\u200F"
-    },
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "\u202E is open to everyone. Selected collections are visible now, and ratings and library restrictions still apply. Channel permissions take effect when access is \u202C"
-    },
-    {
-      "type": 8,
-      "value": "settings",
-      "children": [
-        {
-          "type": 0,
-          "value": "\u202Erestricted\u202C"
-        }
-      ]
-    },
-    {
-      "type": 0,
-      "value": "\u202E.\u202C"
-    }
-  ],
-  "web.admin.tv.access.everyone.reach": [
-    {
-      "type": 0,
-      "value": "\u200F"
-    },
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "\u202E is open to everyone. \u202C"
-    },
-    {
-      "type": 8,
-      "value": "settings",
-      "children": [
-        {
-          "type": 0,
-          "value": "\u202EChange access mode\u202C"
-        }
-      ]
-    },
-    {
-      "type": 0,
-      "value": "\u202E.\u202C"
-    }
-  ],
-  "web.admin.tv.access.explain.administrator": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAdministrator profile.\u202C"
-    }
-  ],
-  "web.admin.tv.access.explain.allowances": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EMatching permissions\u202C"
-    }
-  ],
-  "web.admin.tv.access.explain.allowed": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECan access \u202C"
-    },
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "\u202E (\u202C"
-    },
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E channel\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E channels\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    },
-    {
-      "type": 0,
-      "value": "\u202E).\u202C"
-    }
-  ],
-  "web.admin.tv.access.explain.anyChannel": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAny channel\u202C"
-    }
-  ],
   "web.admin.tv.access.explain.child": [
     {
       "type": 0,
       "value": "\u200F\u202EChild profile: can only see collections granted to it.\u202C"
-    }
-  ],
-  "web.admin.tv.access.explain.doesNotSee": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECannot see \u202C"
-    },
-    {
-      "type": 1,
-      "value": "channel"
-    },
-    {
-      "type": 0,
-      "value": "\u202E.\u202C"
-    }
-  ],
-  "web.admin.tv.access.explain.failed": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECould not check access for this profile.\u202C"
-    }
-  ],
-  "web.admin.tv.access.explain.help": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ESelect a channel to inspect its access rules, or check the full lineup.\u202C"
     }
   ],
   "web.admin.tv.access.explain.mode.everyone": [
@@ -100744,106 +100110,6 @@
       "value": "\u202E is restricted.\u202C"
     }
   ],
-  "web.admin.tv.access.explain.noChannel": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EClear channel\u202C"
-    }
-  ],
-  "web.admin.tv.access.explain.notAllowed": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECannot access \u202C"
-    },
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "\u202E: no channels are allowed.\u202C"
-    }
-  ],
-  "web.admin.tv.access.explain.pick": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EChannel\u202C"
-    }
-  ],
-  "web.admin.tv.access.explain.run": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECheck\u202C"
-    }
-  ],
-  "web.admin.tv.access.explain.sees": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECan see \u202C"
-    },
-    {
-      "type": 1,
-      "value": "channel"
-    },
-    {
-      "type": 0,
-      "value": "\u202E.\u202C"
-    }
-  ],
-  "web.admin.tv.access.explain.slots": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EIndividual programs are still filtered by the profile’s rating and age limits.\u202C"
-    }
-  ],
-  "web.admin.tv.access.explain.title": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECheck access\u202C"
-    }
-  ],
-  "web.admin.tv.access.explain.via.group": [
-    {
-      "type": 0,
-      "value": "\u200F"
-    },
-    {
-      "type": 1,
-      "value": "target"
-    },
-    {
-      "type": 0,
-      "value": "\u202E (via access group)\u202C"
-    }
-  ],
-  "web.admin.tv.access.explain.via.profile": [
-    {
-      "type": 0,
-      "value": "\u200F"
-    },
-    {
-      "type": 1,
-      "value": "target"
-    },
-    {
-      "type": 0,
-      "value": "\u202E (profile permission)\u202C"
-    }
-  ],
-  "web.admin.tv.access.explain.via.user": [
-    {
-      "type": 0,
-      "value": "\u200F"
-    },
-    {
-      "type": 1,
-      "value": "target"
-    },
-    {
-      "type": 0,
-      "value": "\u202E (via account)\u202C"
-    }
-  ],
   "web.admin.tv.access.explain.who": [
     {
       "type": 0,
@@ -100864,30 +100130,6 @@
     {
       "type": 0,
       "value": "\u202E)\u202C"
-    }
-  ],
-  "web.admin.tv.access.kind.all": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAll channels\u202C"
-    }
-  ],
-  "web.admin.tv.access.kind.collection": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECollection\u202C"
-    }
-  ],
-  "web.admin.tv.access.kind.source": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ELive source\u202C"
-    }
-  ],
-  "web.admin.tv.access.kind.source_group": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ESource group\u202C"
     }
   ],
   "web.admin.tv.access.nav.description": [
@@ -101144,72 +100386,6 @@
       "value": "label"
     }
   ],
-  "web.admin.tv.access.profileTitle": [
-    {
-      "type": 0,
-      "value": "\u200F"
-    },
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "\u202E access for \u202C"
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
-  "web.admin.tv.access.reach.channels": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E enabled channel\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E enabled channels\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.tv.access.reach.empty": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ENo enabled channels.\u202C"
-    }
-  ],
   "web.admin.tv.access.reach.help": [
     {
       "type": 0,
@@ -101230,508 +100406,10 @@
       "value": "\u202E.\u202C"
     }
   ],
-  "web.admin.tv.access.reach.limits": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ERatings, child profile rules, and library restrictions still apply.\u202C"
-    }
-  ],
-  "web.admin.tv.access.reach.loadFailed": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECould not load access list.\u202C"
-    }
-  ],
-  "web.admin.tv.access.reach.more": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EShow more\u202C"
-    }
-  ],
-  "web.admin.tv.access.reach.moreFailed": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECould not load more.\u202C"
-    }
-  ],
-  "web.admin.tv.access.reach.none": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ENo explicit permissions set. When \u202C"
-    },
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "\u202E is restricted, only administrators can watch these channels.\u202C"
-    }
-  ],
-  "web.admin.tv.access.reach.part": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EPartial\u202C"
-    }
-  ],
-  "web.admin.tv.access.reach.summary.admins": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAdministrators only\u202C"
-    }
-  ],
-  "web.admin.tv.access.reach.summary.everyone": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EOpen to everyone\u202C"
-    }
-  ],
-  "web.admin.tv.access.reach.summary.selected": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ESelected groups, accounts, and profiles\u202C"
-    }
-  ],
-  "web.admin.tv.access.reach.title": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EWho has access\u202C"
-    }
-  ],
-  "web.admin.tv.access.reach.whole": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EFull\u202C"
-    }
-  ],
-  "web.admin.tv.access.reason.above_ceiling": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EExceeds profile rating limit\u202C"
-    }
-  ],
-  "web.admin.tv.access.reason.administrator": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAdministrator access\u202C"
-    }
-  ],
-  "web.admin.tv.access.reason.allowance": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAllowed by permission\u202C"
-    }
-  ],
-  "web.admin.tv.access.reason.disabled": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EChannel is disabled\u202C"
-    }
-  ],
-  "web.admin.tv.access.reason.enabled": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EChannel is enabled\u202C"
-    }
-  ],
-  "web.admin.tv.access.reason.everyone": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EOpen to everyone\u202C"
-    }
-  ],
-  "web.admin.tv.access.reason.granted": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EIn a granted collection\u202C"
-    }
-  ],
-  "web.admin.tv.access.reason.live_not_allowed": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EThe account isn’t allowed any live streams\u202C"
-    }
-  ],
-  "web.admin.tv.access.reason.live_off": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ELive sources are disabled\u202C"
-    }
-  ],
-  "web.admin.tv.access.reason.no_allowance": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ENo matching permission\u202C"
-    }
-  ],
-  "web.admin.tv.access.reason.not_child": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ENot a child profile\u202C"
-    }
-  ],
-  "web.admin.tv.access.reason.not_granted": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ENot in a granted collection\u202C"
-    }
-  ],
-  "web.admin.tv.access.reason.not_listed": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EChannel is no longer listed by its source\u202C"
-    }
-  ],
-  "web.admin.tv.access.reason.nothing_rated": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EChannel and guide have no rating within the profile’s limit\u202C"
-    }
-  ],
-  "web.admin.tv.access.reason.source_disabled": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ESource is disabled\u202C"
-    }
-  ],
-  "web.admin.tv.access.reason.unrated": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EChannel has no rating\u202C"
-    }
-  ],
-  "web.admin.tv.access.reason.within_ceiling": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EWithin profile rating limit\u202C"
-    }
-  ],
-  "web.admin.tv.access.result.deny": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EDenied\u202C"
-    }
-  ],
-  "web.admin.tv.access.result.pass": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAllowed\u202C"
-    }
-  ],
-  "web.admin.tv.access.result.skipped": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ESkipped\u202C"
-    }
-  ],
-  "web.admin.tv.access.rule.access_mode": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAccess\u202C"
-    }
-  ],
-  "web.admin.tv.access.rule.channel_state": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EChannel\u202C"
-    }
-  ],
-  "web.admin.tv.access.rule.child": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EChild profile\u202C"
-    }
-  ],
-  "web.admin.tv.access.rule.profile": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EProfile\u202C"
-    }
-  ],
-  "web.admin.tv.access.rule.rating": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ERating\u202C"
-    }
-  ],
-  "web.admin.tv.access.settings.confirm": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ERestrict access\u202C"
-    }
-  ],
-  "web.admin.tv.access.settings.confirmTitle": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ERestrict \u202C"
-    },
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "\u202E?\u202C"
-    }
-  ],
-  "web.admin.tv.access.settings.countFailed": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECould not count accounts with \u202C"
-    },
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "\u202E access. Try again before restricting access.\u202C"
-    }
-  ],
-  "web.admin.tv.access.settings.counting": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECounting accounts with \u202C"
-    },
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "\u202E access…\u202C"
-    }
-  ],
-  "web.admin.tv.access.settings.cutOff": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EViewers watching a live channel they lose access to will be disconnected. Scheduled programs already playing will continue.\u202C"
-    }
-  ],
-  "web.admin.tv.access.settings.everyone": [
-    {
-      "type": 0,
-      "value": "\u200F"
-    },
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "\u202E is open to everyone.\u202C"
-    }
-  ],
-  "web.admin.tv.access.settings.everyoneOption": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EEveryone\u202C"
-    }
-  ],
   "web.admin.tv.access.settings.group": [
     {
       "type": 0,
       "value": "\u200F\u202EAccess\u202C"
-    }
-  ],
-  "web.admin.tv.access.settings.guideUnrated": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EYour guide data has no ratings, so for live channels, these profiles will only see ones with a manual rating.\u202C"
-    }
-  ],
-  "web.admin.tv.access.settings.keepAdmins": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E administrator keeps access automatically.\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E administrators keep access automatically.\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.tv.access.settings.keepLabel": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EWho keeps access\u202C"
-    }
-  ],
-  "web.admin.tv.access.settings.keepPermission": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E account keeps access via a group, account, or profile permission. Verify that it includes channels.\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E accounts keep access via group, account, or profile permissions. Verify that each includes channels.\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.tv.access.settings.lose": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E of \u202C"
-            },
-            {
-              "type": 1,
-              "value": "total_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E accounts will lose access to \u202C"
-            },
-            {
-              "type": 1,
-              "value": "label"
-            },
-            {
-              "type": 0,
-              "value": "\u202E.\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E of \u202C"
-            },
-            {
-              "type": 1,
-              "value": "total_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E accounts will lose access to \u202C"
-            },
-            {
-              "type": 1,
-              "value": "label"
-            },
-            {
-              "type": 0,
-              "value": "\u202E.\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.tv.access.settings.loseNone": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ENo accounts will lose access to \u202C"
-    },
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "\u202E. Every account is an administrator or already has a permission.\u202C"
-    }
-  ],
-  "web.admin.tv.access.settings.loseSee": [
-    {
-      "type": 0,
-      "value": "\u200F"
-    },
-    {
-      "type": 8,
-      "value": "link",
-      "children": [
-        {
-          "type": 0,
-          "value": "\u202EView accounts\u202C"
-        }
-      ]
     }
   ],
   "web.admin.tv.access.settings.manage": [
@@ -101754,26 +100432,6 @@
       "value": "\u202E.\u202C"
     }
   ],
-  "web.admin.tv.access.settings.mode": [
-    {
-      "type": 0,
-      "value": "\u200F"
-    },
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "\u202E access\u202C"
-    }
-  ],
-  "web.admin.tv.access.settings.modeDescription": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ERestricted mode limits viewing to channels shared with a group, account, or profile. Administrators can access all channels; ratings, child profile rules, and library restrictions still apply.\u202C"
-    }
-  ],
   "web.admin.tv.access.settings.reloadFailed": [
     {
       "type": 0,
@@ -101784,186 +100442,6 @@
     {
       "type": 0,
       "value": "\u200F\u202ESettings were updated elsewhere. Your changes were reapplied to the latest version; review and save again.\u202C"
-    }
-  ],
-  "web.admin.tv.access.settings.restricted": [
-    {
-      "type": 0,
-      "value": "\u200F"
-    },
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "\u202E is restricted to permitted profiles.\u202C"
-    }
-  ],
-  "web.admin.tv.access.settings.restrictedOption": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ERestricted\u202C"
-    }
-  ],
-  "web.admin.tv.access.settings.unrated": [
-    {
-      "type": 0,
-      "value": "\u200F"
-    },
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E enabled live channel has no rating and is hidden from rating-limited profiles unless its guide lists an eligible program. Set a channel rating to make it visible.\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E enabled live channels have no rating and are hidden from rating-limited profiles unless their guide lists an eligible program. Set a channel rating to make them visible.\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    },
-    {
-      "type": 0,
-      "value": " "
-    },
-    {
-      "type": 8,
-      "value": "link",
-      "children": [
-        {
-          "type": 0,
-          "value": "\u202EOpen Channels\u202C"
-        }
-      ]
-    }
-  ],
-  "web.admin.tv.access.subject.childProfile": [
-    {
-      "type": 0,
-      "value": "\u200F"
-    },
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": "\u202E (\u202C"
-    },
-    {
-      "type": 1,
-      "value": "user"
-    },
-    {
-      "type": 0,
-      "value": "\u202E, child)\u202C"
-    }
-  ],
-  "web.admin.tv.access.subject.group": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EGroup: \u202C"
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
-  "web.admin.tv.access.subject.profile": [
-    {
-      "type": 0,
-      "value": "\u200F"
-    },
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": "\u202E (\u202C"
-    },
-    {
-      "type": 1,
-      "value": "user"
-    },
-    {
-      "type": 0,
-      "value": "\u202E)\u202C"
-    }
-  ],
-  "web.admin.tv.access.subject.user": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAccount: \u202C"
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
-  "web.admin.tv.access.target.all": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAll channels\u202C"
-    }
-  ],
-  "web.admin.tv.access.target.collection": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECollection: \u202C"
-    },
-    {
-      "type": 1,
-      "value": "collection"
-    }
-  ],
-  "web.admin.tv.access.target.group": [
-    {
-      "type": 0,
-      "value": "\u200F"
-    },
-    {
-      "type": 1,
-      "value": "group"
-    },
-    {
-      "type": 0,
-      "value": "\u202E in \u202C"
-    },
-    {
-      "type": 1,
-      "value": "source"
-    }
-  ],
-  "web.admin.tv.access.target.source": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAll channels in \u202C"
-    },
-    {
-      "type": 1,
-      "value": "source"
     }
   ],
   "web.admin.tv.builder.bulk.colChannel": [
@@ -102614,138 +101092,10 @@
       "value": "\u200F\u202EEpisodes\u202C"
     }
   ],
-  "web.admin.tv.builder.grants.accounts": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EGrant access to profiles\u202C"
-    }
-  ],
-  "web.admin.tv.builder.grants.accountsFailed": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECould not load accounts.\u202C"
-    }
-  ],
-  "web.admin.tv.builder.grants.child": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EChild\u202C"
-    }
-  ],
-  "web.admin.tv.builder.grants.grantAll": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EGrant to all\u202C"
-    }
-  ],
-  "web.admin.tv.builder.grants.grantedCount": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E granted\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E granted\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.tv.builder.grants.held": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EGranted profiles\u202C"
-    }
-  ],
   "web.admin.tv.builder.grants.help": [
     {
       "type": 0,
       "value": "\u200F\u202EGranted profiles can see this collection even when hidden, and watch its channels when Live is restricted. Child profiles only see granted collections; library and rating limits still apply.\u202C"
-    }
-  ],
-  "web.admin.tv.builder.grants.loadFailed": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECould not load profile permissions.\u202C"
-    }
-  ],
-  "web.admin.tv.builder.grants.noAccounts": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ENo matching accounts.\u202C"
-    }
-  ],
-  "web.admin.tv.builder.grants.none": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ENot granted to any profiles.\u202C"
-    }
-  ],
-  "web.admin.tv.builder.grants.part": [
-    {
-      "type": 0,
-      "value": "\u200F\u202Eprofile permissions\u202C"
-    }
-  ],
-  "web.admin.tv.builder.grants.profilesFailed": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ECould not load this account’s profiles.\u202C"
-    }
-  ],
-  "web.admin.tv.builder.grants.revokeAll": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ERemove all\u202C"
-    }
-  ],
-  "web.admin.tv.builder.grants.revokeAllOf": [
-    {
-      "type": 0,
-      "value": "\u200F\u202ERemove from all \u202C"
-    },
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": "\u202E profiles\u202C"
-    }
-  ],
-  "web.admin.tv.builder.grants.search": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EFind an account\u202C"
     }
   ],
   "web.admin.tv.builder.how.addedHelp": [
@@ -103288,12 +101638,6 @@
     {
       "type": 0,
       "value": "\u200F\u202EShared number\u202C"
-    }
-  ],
-  "web.admin.tv.builder.memberships.groupHelp": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EChoose where this channel appears in the guide.\u202C"
     }
   ],
   "web.admin.tv.builder.memberships.groupTitle": [
@@ -107333,48 +105677,6 @@
       "pluralType": "cardinal"
     }
   ],
-  "web.admin.tv.collections.card.granted": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E profile granted\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E profiles granted\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "web.admin.tv.collections.card.grantedOnly": [
     {
       "type": 0,
@@ -108435,12 +106737,6 @@
       "value": "\u200F\u202EVisible to profiles that can watch at least one channel in it. Child profiles still require an explicit grant.\u202C"
     }
   ],
-  "web.admin.tv.collections.create.visibility.grantedOnly": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EGranted profiles only\u202C"
-    }
-  ],
   "web.admin.tv.collections.create.visibility.grantedOnlyHelp": [
     {
       "type": 0,
@@ -108457,12 +106753,6 @@
     {
       "type": 0,
       "value": "\u200F\u202EDelete collection\u202C"
-    }
-  ],
-  "web.admin.tv.collections.deleteDescription": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EChannels are kept, but all group, account, and profile permissions for this collection are removed.\u202C"
     }
   ],
   "web.admin.tv.collections.deleteTitle": [
@@ -108541,56 +106831,10 @@
       "value": "\u200F\u202EChannel order\u202C"
     }
   ],
-  "web.admin.tv.collections.filter.grantedHelp": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EOnly profiles with a direct grant see the filter. Other profiles can still watch channels they have access to.\u202C"
-    }
-  ],
-  "web.admin.tv.collections.filter.help": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EThis setting also controls the collection’s On Now row on Home. It doesn’t change channel access, which you manage in Users and Access groups.\u202C"
-    }
-  ],
-  "web.admin.tv.collections.filter.limited": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EGuide filter for granted profiles only\u202C"
-    }
-  ],
-  "web.admin.tv.collections.filter.show": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EShow by default\u202C"
-    }
-  ],
-  "web.admin.tv.collections.filter.showHelp": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EProfiles see the filter if they can watch a channel in the collection. Child profiles always need a direct grant.\u202C"
-    }
-  ],
-  "web.admin.tv.collections.filter.shown": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EGuide filter shown by default\u202C"
-    }
-  ],
   "web.admin.tv.collections.filter.title": [
     {
       "type": 0,
       "value": "\u200F\u202EGuide filter\u202C"
-    }
-  ],
-  "web.admin.tv.collections.granted.account": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EAccount \u202C"
-    },
-    {
-      "type": 1,
-      "value": "id"
     }
   ],
   "web.admin.tv.collections.granted.help": [
@@ -108611,90 +106855,6 @@
     {
       "type": 0,
       "value": "\u202E profiles.\u202C"
-    }
-  ],
-  "web.admin.tv.collections.granted.profiles": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E profile\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E profiles\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "web.admin.tv.collections.granted.title": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F\u202EGranted to \u202C"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E profile\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F\u202EGranted to \u202C"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E profiles\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.admin.tv.collections.limitReached": [
@@ -108879,32 +107039,6 @@
       "value": "\u200F\u202EPreview\u202C"
     }
   ],
-  "web.admin.tv.collections.profileHelp": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EThese grants also appear in Users under each profile’s Live permissions. Child profiles need a direct grant. Rating and library limits still apply.\u202C"
-    }
-  ],
-  "web.admin.tv.collections.profileLimit": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EUp to \u202C"
-    },
-    {
-      "type": 1,
-      "value": "limit"
-    },
-    {
-      "type": 0,
-      "value": "\u202E profiles can be granted access. Remove some profiles before saving.\u202C"
-    }
-  ],
-  "web.admin.tv.collections.profilePermissions": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EProfile permissions\u202C"
-    }
-  ],
   "web.admin.tv.collections.reorder.drag": [
     {
       "type": 0,
@@ -108949,48 +107083,6 @@
     {
       "type": 0,
       "value": "\u200F\u202EChannel collections\u202C"
-    }
-  ],
-  "web.admin.tv.collections.who.children": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E child profile\u202C"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "\u200F"
-            },
-            {
-              "type": 1,
-              "value": "count_text"
-            },
-            {
-              "type": 0,
-              "value": "\u202E child profiles\u202C"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "web.admin.tv.collections.who.chosen": [
@@ -116903,6 +114995,226 @@
       "value": "\u200F\u202EWho\u202C"
     }
   ],
+  "web.admin.tv.liveAccess.update.automatic": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E virtual channel added, within the rating limit\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E virtual channels added, within the rating limit\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.liveAccess.update.childLimit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EA kids profile without a limit of its own is now limited to \u202C"
+    },
+    {
+      "type": 1,
+      "value": "rating"
+    },
+    {
+      "type": 0,
+      "value": "\u202E on Live.\u202C"
+    }
+  ],
+  "web.admin.tv.liveAccess.update.collections": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENew collections:\u202C"
+    }
+  ],
+  "web.admin.tv.liveAccess.update.dismiss": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGot it\u202C"
+    }
+  ],
+  "web.admin.tv.liveAccess.update.more": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E more profile\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E more profiles\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.liveAccess.update.noStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E user has a live stream limit of 0. They now see tuner and playlist channels but can’t play them.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E users have a live stream limit of 0. They now see tuner and playlist channels but can’t play them.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.liveAccess.update.removed": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E channel removed\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E channels removed\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.liveAccess.update.restore": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETo restore access, add them for \u202C"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 1,
+          "value": "user"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.admin.tv.liveAccess.update.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChanged by the update\u202C"
+    }
+  ],
   "web.admin.tv.liveAccess.who.aboveLimit": [
     {
       "type": 0,
@@ -117917,7 +116229,7 @@
   "web.admin.tv.settings.description": [
     {
       "type": 0,
-      "value": "\u200F\u202EManage virtual channels, live sources, and viewer access.\u202C"
+      "value": "\u200F\u202EManage virtual channels and live sources.\u202C"
     }
   ],
   "web.admin.tv.settings.enable": [
@@ -117928,20 +116240,6 @@
     {
       "type": 1,
       "value": "label"
-    }
-  ],
-  "web.admin.tv.settings.enableDescription": [
-    {
-      "type": 0,
-      "value": "\u200F\u202EShows \u202C"
-    },
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": "\u202E to profiles with channel access and builds channel schedules. Disabling keeps your channels, collections, and permissions.\u202C"
     }
   ],
   "web.admin.tv.settings.group": [
@@ -173799,7 +172097,7 @@
   "web.profiles.editor.kidsHint": [
     {
       "type": 0,
-      "value": "\u200F\u202ESeeds a safer default rating and library setup.\u202C"
+      "value": "\u200F\u202ESets PG if no limit is chosen, and a safer library setup.\u202C"
     }
   ],
   "web.profiles.editor.librariesRequired": [
@@ -198398,6 +196696,18 @@
     {
       "type": 0,
       "value": "\u200F\u202ETry again when someone stops watching.\u202C"
+    }
+  ],
+  "web.tv.live.refused.noStreams.body": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour live stream limit is 0. Ask your admin to raise it.\u202C"
+    }
+  ],
+  "web.tv.live.refused.noStreams.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYou can’t play live channels\u202C"
     }
   ],
   "web.tv.live.refused.repeatingClip.title": [

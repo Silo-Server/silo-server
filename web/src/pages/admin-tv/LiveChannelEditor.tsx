@@ -19,7 +19,6 @@ import { ChannelAccessPanel } from "./liveAccess/ChannelAccessPanel";
 import { GuidePicker } from "./live/GuidePicker";
 import { useAdminTvGuideSources, useAdminTvSourceChannelPage } from "./live/liveQueries";
 import { sourceHref, matchText, SOURCES_HREF } from "./live/liveText";
-import { useLiveAccessActive } from "@/hooks/queries/admin/liveAccess";
 import { useAdminTvCollections, useInvalidateAdminTv } from "@/hooks/queries/admin/tv";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useReportUnsavedChanges } from "@/hooks/useUnsavedChanges";
@@ -80,7 +79,6 @@ export function LiveChannelEditor({ initial }: { initial: Guarded<AdminTvChannel
   } = useChannelEditor(initial);
   const channel = editor.value;
   const live = channel.live as Live;
-  const active = useLiveAccessActive();
   const tvCollections = useAdminTvCollections();
   const { memberships, setMemberships, followMemberships, changes } = useChannelMemberships(
     initial.value.collection_ids,
@@ -336,7 +334,7 @@ export function LiveChannelEditor({ initial }: { initial: Guarded<AdminTvChannel
         </div>
       </section>
 
-      {active ? <ChannelAccessPanel channel={channel} collections={tvCollections.data} /> : null}
+      <ChannelAccessPanel channel={channel} collections={tvCollections.data} />
       <ChannelCollectionsPanel
         value={memberships}
         onChange={setMemberships}

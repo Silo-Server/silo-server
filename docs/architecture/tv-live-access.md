@@ -3,11 +3,9 @@
 `internal/tv/liveaccess` decides which TV channels a profile has. It is a pure
 package: callers read the database, and it answers from what they read.
 
-**Status.** Not in use yet. The admin API is there and reports itself inactive:
-`TVAdminHandler.SetLiveAccess` turns it on. Access is still decided by allowances and
-`tv.access_mode`, as [tv-live-contract.md](tv-live-contract.md#live-tv-access-by-group-account-and-profile)
-describes. The release that switches over runs the [conversion](#conversion)
-first.
+`viewer` in `internal/tv/access.go` asks it for every read, with the limits of the
+request on top. The admin API and every review use the same code, so what an
+administrator is shown is what a viewer gets.
 
 ## Rules
 
@@ -72,6 +70,20 @@ update) calls `internal/access/review`, which does nothing unless the
 administrator's request put a guard on the context. Such a transaction takes
 `LockLiveAccess` before any other lock. A household's own edit has no guard.
 
+## Live streams
+
+Access says which channels a profile sees, not how many it can play. An account
+with a live stream limit of 0 sees its tuner and playlist channels, and a start
+is refused with `no_live_streams`.
+
+## Lineups
+
+One base lineup is shared by everyone (`Projector.EnableLineupCache`), with the
+index `liveaccess.Index` beside it: bit sets of channels by source, playlist
+group and collection. A profile's view is worked out from its setting over that
+index, in memory. A tune and a session's check read a single channel with its
+collections instead (`internal/tv/live_access.go`), from the writer database.
+
 ## Conversion
 
 `Convert` turns allowances into settings. Nobody gets more than they had, apart
@@ -91,4 +103,21 @@ from the automatic virtual channels of rule 5.
 Channels that are off count as any other, so converting while a source is off
 takes nothing away. The notice lists what each profile lost and gained.
 `TestConversionOpensNothing` compares random servers by the rules in force before
-and after.
+and after, and `TestTheUpgradeOpensNothingDB` does the same with the lineups of
+real databases on both sides of the migration.
+
+The migration (`internal/database/live_access_migration.go`) runs in one
+transaction and holds the tables it reads, so no edit is lost between the two
+models. It renames the old tables to `tv_access_allowances_before_settings` and
+`tv_profile_collection_grants_before_settings`. Nothing reads them. They are kept
+for a downgrade and can be dropped in a later release.
+
+**Several servers.** Upgrade them together. One of the release before, still
+running after the migration, finds its tables gone and answers TV requests with
+an error until it is upgraded: it can't show a channel that a setting has taken
+away. Everything that isn't TV goes on.
+
+**Going back.** Migrating down puts the old tables and triggers back as they were at
+the upgrade, and removes the collections made for limited profiles. What was
+changed since is lost: settings, added channels and answers for waiting ones.
+The access mode was never removed from the settings, so it decides again.

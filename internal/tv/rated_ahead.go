@@ -64,6 +64,9 @@ type ratedAheadRead struct {
 type ratedAheadHolder struct {
 	db   querier
 	held atomic.Pointer[ratedAhead]
+	// profiles are the ids of those whose row gave them a limit their scope
+	// does not have (Repository.withRatings).
+	profiles sync.Map
 
 	mu      sync.Mutex
 	reading *ratedAheadRead
@@ -167,14 +170,24 @@ type ratings struct {
 	err   error
 }
 
-// ratingsFor reads the ratings ahead for a profile of limits, if they decide
-// what it lists. The caller holds no database connection
-// (ratedAheadHolder.get).
-func (r *Repository) ratingsFor(ctx context.Context, limits access.MaturityLimits) ratings {
-	if !needsRatedPrograms(limits) {
-		return ratings{}
+// withRatings runs fn with the ratings a lineup of the scope's profile needs.
+// The caller holds no database connection. Only the profile's row says that it
+// is a child, which Live gives a limit when it has none (liveaccess.Ceiling):
+// fn then fails with errRatingsNotRead before it has done anything, and runs
+// again with the ratings. The profile is remembered, so only its first read
+// on this server runs twice.
+func (r *Repository) withRatings(ctx context.Context, scope access.Scope, fn func(read ratings) error) error {
+	var read ratings
+	_, remembered := r.rated.profiles.Load(scope.ProfileID)
+	if remembered || needsRatedPrograms(scope.MaturityLimits) {
+		read = r.readRatings(ctx)
 	}
-	return r.readRatings(ctx)
+	err := fn(read)
+	if errors.Is(err, errRatingsNotRead) {
+		r.rated.profiles.Store(scope.ProfileID, struct{}{})
+		return fn(r.readRatings(ctx))
+	}
+	return err
 }
 
 func (r *Repository) readRatings(ctx context.Context) ratings {

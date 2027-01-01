@@ -127,12 +127,8 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 	compared["allowedServerDefs"] = true
 	compared["directTitles"] = true
 	compared["collectionTitles"] = true
-	// TV collection grants and the channels they resolve to: rows of their
-	// own tables.
-	compared["tvCollections"] = true
-	compared["tvChannels"] = true
-	// Live TV reach: the allowances of the profile's group, account and its
-	// own, and the access mode.
+	// What it has of Live: settings of its group and account, and rows of its
+	// own.
 	compared["tvReach"] = true
 	compared["evaluatedSmartTitles"] = true
 	compared["smartEvalFailed"] = true
@@ -144,7 +140,7 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 	// Each protection, lifted, widens the account.
 	quality, age := "1080p", 12
 	strict := profileLimits{pin: true, child: true, ceiling: "PG", advisoryAge: &age, requireAdvisoryAge: true, requestsBlocked: true,
-		excludedTags: []string{"gore"}, restricted: true, libraries: []int{1}, quality: quality, tvReach: tvReach{targets: []string{`["source","src-1",null,null]`}}}
+		excludedTags: []string{"gore"}, restricted: true, libraries: []int{1}, quality: quality, tvReach: tvReach{targets: []string{`["source","src-1",null,null]`}, channels: []string{"a"}}}
 	profileWidenings := map[string]func(*profileLimits){
 		"pin":                          func(p *profileLimits) { p.pin = false },
 		"primary":                      func(p *profileLimits) { p.primary = true },
@@ -168,8 +164,6 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 		"collectionTitles":     func(p *profileLimits) { p.collectionTitles = []string{"movie-r"} },
 		"evaluatedSmartTitles": func(p *profileLimits) { p.evaluatedSmartTitles = []string{"server-smart:movie-r"} },
 		"smartEvalFailed":      func(p *profileLimits) { p.smartEvalFailed = true },
-		"tvCollections":        func(p *profileLimits) { p.tvCollections = []string{"kids"} },
-		"tvChannels":           func(p *profileLimits) { p.tvChannels = []string{"cartoons"} },
 		"tvReach":              func(p *profileLimits) { p.tvReach = tvReach{targets: []string{tvReachAll}} },
 	}
 	for _, f := range reflect.VisibleFields(reflect.TypeFor[profileLimits]()) {
@@ -205,44 +199,30 @@ func TestProfileComparisonCoversEveryField(t *testing.T) {
 	}
 }
 
-// TestTVReachIsComparedAsAUnion: a restored reach is wider when it reaches
-// a target the live one does not, a channel no target of the live one does,
-// or everything where the live one does not; never when the live one reaches
-// everything. A channel that only moved from one target to another is
-// reached all the same.
-func TestTVReachIsComparedAsAUnion(t *testing.T) {
-	source, group := `["source","src-1",null,null]`, `["source_group","src-1","News",null]`
-	both := []string{source, group}
-	then := map[string][]string{source: {"a", "b", "d"}, group: {"c"}}
-	for _, c := range []struct {
-		name  string
-		now   map[string][]string
-		wider bool
-	}{
-		{"the same channels", then, false},
-		{"more channels now", map[string][]string{source: {"a", "aa", "b", "d", "e"}, group: {"b", "c"}}, false},
-		{"a channel moved to the other target", map[string][]string{source: {"a", "d"}, group: {"b", "c"}}, false},
-		{"a channel gone from the middle", map[string][]string{source: {"a", "d"}, group: {"c"}}, true},
-		{"the last channel gone", map[string][]string{source: {"a", "b"}, group: {"c"}}, true},
-		{"a target emptied", map[string][]string{source: {"a", "b", "d"}}, true},
-	} {
-		if got := (tvReach{both, then}).widerThan(tvReach{both, c.now}); got != c.wider {
-			t.Errorf("%s: wider %v, want %v", c.name, got, c.wider)
-		}
-	}
+// TestTVReachIsCompared: a restored reach is wider when it has a target the
+// live one does not, which would bring later channels too, a channel the live
+// one can't watch, or one whose programs without a rating are open only there;
+// and never than one that has everything.
+func TestTVReachIsCompared(t *testing.T) {
+	source, group := []string{"source"}, []string{"group"}
+	all := []string{tvReachAll}
 	for _, c := range []struct {
 		name           string
-		restored, live []string
+		restored, live tvReach
 		wider          bool
 	}{
-		{"the same", []string{source}, []string{source}, false},
-		{"less", nil, []string{source}, false},
-		{"another target", []string{group}, []string{source}, true},
-		{"everything, where live is limited", []string{tvReachAll}, []string{source, group}, true},
-		{"limited, where live reaches everything", []string{source}, []string{tvReachAll}, false},
-		{"everything on both", []string{tvReachAll}, []string{tvReachAll}, false},
+		{"the same", tvReach{targets: source, channels: []string{"a", "b"}}, tvReach{targets: source, channels: []string{"b", "a"}}, false},
+		{"less", tvReach{channels: []string{}}, tvReach{targets: source, channels: []string{"a"}}, false},
+		{"another target with no channel yet", tvReach{targets: group, channels: []string{}}, tvReach{targets: source, channels: []string{"a"}}, true},
+		{"a channel gone since", tvReach{targets: source, channels: []string{"a", "b"}}, tvReach{targets: source, channels: []string{"a"}}, true},
+		{"everything, where live is limited", tvReach{targets: all}, tvReach{targets: source, channels: []string{"a"}}, true},
+		{"limited, where live has everything", tvReach{targets: source, channels: []string{"a"}}, tvReach{targets: all}, false},
+		{"everything on both", tvReach{targets: all}, tvReach{targets: all}, false},
+		{"something added to the profile", tvReach{targets: all, own: group, channels: []string{"a"}}, tvReach{targets: all, channels: []string{"a"}}, true},
+		{"a limit added since", tvReach{targets: all}, tvReach{targets: all, channels: []string{"a"}}, true},
+		{"programs without a rating open then", tvReach{channels: []string{"a"}, open: []string{"a"}}, tvReach{channels: []string{"a"}, open: []string{}}, true},
 	} {
-		if got := (tvReach{targets: c.restored}).widerThan(tvReach{targets: c.live}); got != c.wider {
+		if got := c.restored.widerThan(c.live); got != c.wider {
 			t.Errorf("%s: wider %v, want %v", c.name, got, c.wider)
 		}
 	}

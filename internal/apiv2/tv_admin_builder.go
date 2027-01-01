@@ -93,26 +93,6 @@ type AdminTVProfileRef struct {
 	ProfileID ID `json:"profile_id"`
 }
 
-// AdminTVCollectionProfiles are the profiles a collection is granted to.
-type AdminTVCollectionProfiles struct {
-	CollectionID ID                      `json:"collection_id"`
-	Profiles     []AdminTVGrantedProfile `json:"profiles" doc:"Every profile the collection is granted to, by account and then profile id; empty, never null"`
-}
-type AdminTVCollectionProfilesBody struct {
-	Profiles []AdminTVProfileRef `json:"profiles" maxItems:"500" doc:"The whole set; each profile once. Empty takes the collection away from every profile"`
-}
-type AdminTVCollectionProfilesInput struct {
-	CollectionID string `path:"collection_id" maxLength:"64" doc:"A collection id from the admin collection list"`
-}
-type AdminTVCollectionProfilesUpdateInput struct {
-	RawBody      []byte
-	CollectionID string `path:"collection_id" maxLength:"64" doc:"A collection id from the admin collection list"`
-	Body         AdminTVCollectionProfilesBody
-}
-type AdminTVCollectionProfilesOutput struct {
-	Body AdminTVCollectionProfiles
-}
-
 // draft is the body as the service creates it. raw is the body's own JSON,
 // at is where it sits in the request, and autoNumber is what an omitted
 // auto_number means.
@@ -169,25 +149,9 @@ func adminTVChannelRefs(channels []tv.ChannelRef) []AdminTVChannelRef {
 	return out
 }
 
-func adminTVCollectionProfilesOf(collectionID string, profiles []tv.GrantedProfile) AdminTVCollectionProfiles {
-	out := AdminTVCollectionProfiles{CollectionID: ID(collectionID), Profiles: make([]AdminTVGrantedProfile, 0, len(profiles))}
-	for _, profile := range profiles {
-		out.Profiles = append(out.Profiles, adminTVGrantedProfileOf(profile))
-	}
-	return out
-}
-
-func adminTVGrantedProfileOf(profile tv.GrantedProfile) AdminTVGrantedProfile {
-	return AdminTVGrantedProfile{
-		UserID: IDFromInt(int64(profile.UserID)), ProfileID: ID(profile.ProfileID),
-		UserName: profile.UserName, ProfileName: profile.ProfileName, IsChild: profile.IsChild,
-	}
-}
-
 func registerAdminTVBuilder(reg *Registry) {
 	registerAdminTVChannelCopies(reg)
 	registerAdminTVChannelPlaces(reg)
-	registerAdminTVCollectionProfiles(reg)
 }
 
 func registerAdminTVChannelCopies(reg *Registry) {
@@ -301,48 +265,5 @@ func registerAdminTVChannelPlaces(reg *Registry) {
 		}
 		body := adminTVChannelOf(ctx, channel)
 		return &AdminTVChannelOutput{ETag: body.ETag, Body: body}, nil
-	})
-}
-
-func registerAdminTVCollectionProfiles(reg *Registry) {
-	list := adminTVOperation(http.MethodGet, "/collections/{collection_id}/profiles", "listAdminTVCollectionProfiles",
-		"List every profile a TV collection is granted to, each with its account's name, its own name and whether it is a child profile. getAdminTVCollection lists the first 200 of them; this lists all.")
-	list.Errors = append(list.Errors, http.StatusNotFound)
-	Register(reg, list, func(ctx context.Context, in *AdminTVCollectionProfilesInput) (*AdminTVCollectionProfilesOutput, error) {
-		svc, p := reg.adminTV()
-		if p != nil {
-			return nil, p
-		}
-		profiles, err := svc.AdminTVCollectionProfiles(ctx, in.CollectionID)
-		if err != nil {
-			return nil, adminTVProblem(err, adminTVCollectionNoun, locationBody)
-		}
-		return &AdminTVCollectionProfilesOutput{Body: adminTVCollectionProfilesOf(in.CollectionID, profiles)}, nil
-	})
-
-	replace := adminTVOperation(http.MethodPut, "/collections/{collection_id}/profiles", "replaceAdminTVCollectionProfiles",
-		"Replace the whole set of profiles a TV collection is granted to. A grant is the profile's own collection allowance, as replaceAdminTVProfileAccess writes it. A profile left out loses this collection and keeps its other grants; one that already holds it keeps who gave it and when. A grant lifts no library restriction and no rating ceiling. A profile named twice or one that does not exist is refused and nothing changes. It takes no If-Match: the collection's validator does not cover who it is granted to. Works while TV channels are turned off.")
-	replace.Errors = append(replace.Errors, http.StatusNotFound)
-	Register(reg, replace, func(ctx context.Context, in *AdminTVCollectionProfilesUpdateInput) (*AdminTVCollectionProfilesOutput, error) {
-		svc, p := reg.adminTV()
-		if p != nil {
-			return nil, p
-		}
-		if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
-			return nil, p
-		}
-		profiles := make([]tv.ProfileRef, len(in.Body.Profiles))
-		for i, profile := range in.Body.Profiles {
-			userID, p := profile.UserID.positive(locationBody + ".profiles[" + strconv.Itoa(i) + "].user_id")
-			if p != nil {
-				return nil, p
-			}
-			profiles[i] = tv.ProfileRef{UserID: userID, ProfileID: string(profile.ProfileID)}
-		}
-		granted, err := svc.ReplaceAdminTVCollectionProfiles(ctx, in.CollectionID, profiles, claimsFrom(ctx).UserID)
-		if err != nil {
-			return nil, adminTVProblem(err, adminTVCollectionNoun, locationBody)
-		}
-		return &AdminTVCollectionProfilesOutput{Body: adminTVCollectionProfilesOf(in.CollectionID, granted)}, nil
 	})
 }

@@ -1,6 +1,7 @@
 import {
   keepPreviousData,
   useInfiniteQuery,
+  useMutation,
   useQuery,
   useQueryClient,
   type QueryClient,
@@ -8,17 +9,19 @@ import {
 
 import { captureProfileRequestContext } from "@/api/client";
 import { adminTvScope, captureAdminTvAuthority } from "@/api/v2/adminTv";
-import { accessSubjectKey, type AccessSubjectRef } from "@/api/v2/adminTvAccess";
 import {
+  accessSubjectKey,
+  dismissLiveAccessUpgrade,
   draftLiveAccess,
-  getLiveAccessActive,
   getLiveAccessSetting,
+  getLiveAccessUpgrade,
   listLiveAccessCollections,
   listLiveAccessGroups,
   listLiveAccessPeople,
   listLiveAccessProfileChannels,
   listLiveAccessProfiles,
   listLiveAccessSubjects,
+  type AccessSubjectRef,
   type LiveAccessTarget,
 } from "@/api/v2/adminTvLiveAccess";
 
@@ -26,22 +29,28 @@ const STALE_TIME = 30_000;
 
 const keys = {
   all: (scope = adminTvScope()) => ["admin", "tv", scope, "liveAccess"] as const,
-  // Not under `all`: saving a setting doesn't change it.
-  active: (scope = adminTvScope()) => ["admin", "tv", scope, "liveAccessActive"] as const,
+  // Not under `all`: no change of access changes it.
+  upgrade: (scope = adminTvScope()) => ["admin", "tv", scope, "liveAccessUpgrade"] as const,
 };
 
-/** Whether live access settings decide. False until the server says so. */
-export function useLiveAccessActive(): boolean {
+/** What the upgrade to live access settings changed, until an administrator puts it away. */
+export function useLiveAccessUpgrade() {
   const context = captureProfileRequestContext();
-  return (
-    useQuery({
-      queryKey: keys.active(adminTvScope(context)),
-      queryFn: () => getLiveAccessActive(context ?? captureAdminTvAuthority()),
-      enabled: context !== null,
-      retry: false,
-      staleTime: 5 * 60_000,
-    }).data ?? false
-  );
+  return useQuery({
+    queryKey: keys.upgrade(adminTvScope(context)),
+    queryFn: () => getLiveAccessUpgrade(context ?? captureAdminTvAuthority()),
+    enabled: context !== null,
+    retry: false,
+    staleTime: STALE_TIME,
+  });
+}
+
+export function useDismissLiveAccessUpgrade() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => dismissLiveAccessUpgrade(),
+    onSuccess: () => client.setQueryData(keys.upgrade(), null),
+  });
 }
 
 export function useLiveAccessSetting(subject: AccessSubjectRef, enabled = true) {

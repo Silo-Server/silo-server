@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import type { UseInfiniteQueryResult } from "@tanstack/react-query";
 
-import { tvSearchText, useAdminTvCollections, useAdminTvSources } from "@/hooks/queries/admin/tv";
-import { useAccessChannels, useAccessSourceGroups } from "@/hooks/queries/admin/tvAccess";
+import { tvSearchText, useAdminTvSources } from "@/hooks/queries/admin/tv";
+import { useAccessSourceGroups } from "@/hooks/queries/admin/tvPickers";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useT } from "@/i18n";
 
@@ -111,58 +111,6 @@ export function SourceGroupPicker({
     <AccessPicker
       label={t("web.admin.tv.access.card.group")}
       placeholder={t("web.admin.tv.access.card.pickGroup")}
-      value={value}
-      onChange={onChange}
-      search={search}
-      onSearchChange={(value) => setSearch(tvSearchText(value))}
-      page={serverPage(read, options, debounced !== search.trim())}
-      disabled={disabled}
-      onOpenChange={setOpen}
-    />
-  );
-}
-
-/** A channel collection. */
-export function CollectionPicker({ value, onChange, disabled }: PickerProps) {
-  const t = useT();
-  const [open, setOpen] = useState(false);
-  const read = useAdminTvCollections({ enabled: open });
-  const options = useMemo(
-    () => (read.data ?? []).map((c) => ({ id: c.id, label: c.name })),
-    [read.data],
-  );
-  return (
-    <LocalPicker
-      label={t("web.admin.tv.access.card.collection")}
-      placeholder={t("web.admin.tv.access.card.pickCollection")}
-      options={options}
-      read={read}
-      onOpenChange={setOpen}
-      value={value}
-      onChange={onChange}
-      disabled={disabled}
-    />
-  );
-}
-
-/** A channel, searched on the server by name or number, twenty at a time. */
-export function ChannelPicker({ value, onChange, disabled }: PickerProps) {
-  const t = useT();
-  const [search, setSearch] = useState("");
-  const [open, setOpen] = useState(false);
-  const debounced = useDebounce(search.trim(), SEARCH_DEBOUNCE_MS);
-  const read = useAccessChannels(debounced, open);
-  const options = useMemo(
-    () =>
-      (read.data?.pages ?? [])
-        .flatMap((page) => page.items)
-        .map((c) => ({ id: c.id, label: c.name, detail: c.number || undefined })),
-    [read.data],
-  );
-  return (
-    <AccessPicker
-      label={t("web.admin.tv.access.explain.pick")}
-      placeholder={t("web.admin.tv.access.explain.anyChannel")}
       value={value}
       onChange={onChange}
       search={search}

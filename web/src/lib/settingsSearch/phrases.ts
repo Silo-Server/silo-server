@@ -839,6 +839,11 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
       "kids group",
       "guests group",
       "max simultaneous streams",
+      "who can watch live tv",
+      "block live tv for some users",
+      "restrict live channels",
+      "give everyone television",
+      "live tv permission",
     ],
   },
   "/admin/devices": {
@@ -1411,13 +1416,6 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
         "playlist categories in guide",
         "too many groups in guide",
         "hide iptv categories",
-      ],
-      "web.admin.tv.access.settings.group": [
-        "who can watch live tv",
-        "block live tv for some users",
-        "restrict live channels",
-        "give everyone television",
-        "live tv permission",
       ],
       "web.admin.tv.streamLimits.timeshift": [
         "pause live tv",

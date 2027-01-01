@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -84,6 +85,28 @@ func (r *Repository) LoadAccessState(ctx context.Context, facts AccessFacts) (*A
 		}
 	}
 	return s, nil
+}
+
+// AccessReader reads a database of one moment: a transaction's, or a
+// connection's to one nobody writes.
+type AccessReader interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+type readingOnly struct{ AccessReader }
+
+var errOnlyRead = errors.New("tv: this database is only read")
+
+func (readingOnly) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, errOnlyRead
+}
+
+func (readingOnly) Begin(context.Context) (pgx.Tx, error) { return nil, errOnlyRead }
+
+// ReadAccessState is LoadAccessState of any database that has settings.
+func ReadAccessState(ctx context.Context, db AccessReader, facts AccessFacts) (*AccessState, error) {
+	return (&Repository{db: readingOnly{db}}).LoadAccessState(ctx, facts)
 }
 
 // AccessSnapshot is LoadAccessState in a snapshot of its own.

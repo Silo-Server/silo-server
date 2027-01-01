@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { Input } from "@/components/ui/input";
 import { tvSearchText } from "@/hooks/queries/admin/tv";
-import { useAccessSourceGroups } from "@/hooks/queries/admin/tvAccess";
+import { useAccessSourceGroups } from "@/hooks/queries/admin/tvPickers";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useT } from "@/i18n";
 

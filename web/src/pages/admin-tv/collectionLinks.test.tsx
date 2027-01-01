@@ -4,7 +4,6 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { v2Problem } from "@/api/v2/problems.test-support";
 import { v2 } from "@/api/v2/request";
 import { stubRadixDom } from "@/pages/adminPage.test-support";
 
@@ -15,7 +14,7 @@ import {
   tvChannel,
   tvCollection,
 } from "./adminTv.test-support";
-import { channelListServer } from "./adminChannelServer.test-support";
+import { channelListServer, liveAccessRead } from "./adminChannelServer.test-support";
 import AdminTvCollectionDetail from "./AdminTvCollectionDetail";
 import { GroupCollectionDialog } from "./live/GroupCollectionDialog";
 
@@ -43,8 +42,6 @@ const CREATE = "POST /api/v2/admin/tv/collections";
 
 function serve(answers: Record<string, (options: unknown) => unknown>) {
   const background: Record<string, (options: unknown) => unknown> = {
-    "GET /api/v2/admin/tv/collections/{collection_id}/profiles": (options) =>
-      reply(options, { collection_id: "3", profiles: [] }),
     "GET /api/v2/admin/users": (options) => reply(options, page([])),
     [EVERY_CHANNEL]: (options) =>
       channelListServer([
@@ -63,8 +60,9 @@ function serve(answers: Record<string, (options: unknown) => unknown>) {
   };
   vi.mocked(v2).mockImplementation(((op: string, options: unknown) => {
     const answer = answers[op] ?? background[op];
-    if (!answer) throw new Error(`unexpected ${op}`);
-    return answer(options);
+    const live = answer ? undefined : liveAccessRead(op, options);
+    if (!answer && !live) throw new Error(`unexpected ${op}`);
+    return live ?? answer!(options);
   }) as never);
 }
 const sent = (op: string) =>
@@ -197,34 +195,6 @@ it("adds every match but the channels a synced group already gives", async () =>
   fireEvent.click(await screen.findByRole("button", { name: "Save" }));
   await waitFor(() => expect(sent(PUT)).toHaveLength(1));
   expect(sent(PUT)[0]!.body).toMatchObject({ channel_ids: ["7"] });
-});
-
-it("takes a child's access away before the collection holds anything new", async () => {
-  const PROFILES = "/api/v2/admin/tv/collections/{collection_id}/profiles";
-  let profiles = [
-    { user_id: "5", user_name: "u", profile_id: "p", profile_name: "Kid", is_child: true },
-  ];
-  const writes: string[] = [];
-  serve({
-    [GET]: (options) => reply(options, synced, { ETag: '"k1"' }),
-    [`GET ${PROFILES}`]: (options) => reply(options, { collection_id: "3", profiles }),
-    [`PUT ${PROFILES}`]: (options) => {
-      writes.push("profiles");
-      profiles = [];
-      return reply(options, { collection_id: "3", profiles });
-    },
-    [PUT]: () => {
-      writes.push("contents");
-      return Promise.reject(v2Problem(500, "internal_error", "The save broke."));
-    },
-  });
-  openDetail();
-  await press(/Show channels/);
-  fireEvent.click(await screen.findByRole("button", { name: "Leave out Alpha" }));
-  fireEvent.click(await screen.findByRole("checkbox", { name: /Kid/, hidden: true }));
-  save();
-  expect(await screen.findByText("The save broke.")).toBeVisible();
-  expect(writes).toEqual(["profiles", "contents"]);
 });
 
 it("drops a group's channels that arrive after the edits were discarded", async () => {
@@ -368,32 +338,27 @@ it("forgets what was left out once the last group, gone from its source, is remo
   expect(sent(PUT)[0]!.body).toEqual({ channel_ids: [], groups: [], left_out_channel_ids: [] });
 });
 
-it("says the profiles could not be read when a group is synced into a granted collection", async () => {
-  serve({
-    [GET]: (options) =>
-      reply(options, tvCollection({ name: "Kids", granted_profile_count: 1 }), { ETag: '"k1"' }),
-    "GET /api/v2/admin/tv/collections/{collection_id}/profiles": () =>
-      Promise.reject(v2Problem(500, "internal_error", "The database went away.")),
-    "GET /api/v2/admin/tv/sources": (options) =>
-      reply(options, page([{ id: "src-1", name: "Playlist A" }])),
-    [GROUPS]: (options) => reply(options, page([])),
-  });
-  openDetail();
-  fireEvent.click(await screen.findByRole("button", { name: "Add channels or groups" }));
-  const dialog = within(await screen.findByRole("dialog"));
-  fireEvent.mouseDown(dialog.getByRole("tab", { name: "Source groups" }), { button: 0 });
-  expect(await dialog.findByText("Could not load profile permissions.")).toBeVisible();
-});
-
-it("adds a source group in sync by default, with a warning where a child sees it, or once", async () => {
+it("adds a source group in sync by default, and says later ones wait where a kids profile has it, or once", async () => {
   serve({
     [GET]: (options) => reply(options, tvCollection({ name: "Kids" }), { ETag: '"k1"' }),
-    "GET /api/v2/admin/tv/collections/{collection_id}/profiles": (options) =>
+    "GET /api/v2/admin/tv/live-access/subjects": (options) =>
       reply(options, {
-        collection_id: "3",
-        profiles: [
-          { user_id: "5", user_name: "u", profile_id: "p", profile_name: "Kid", is_child: true },
-        ],
+        ...page([
+          {
+            kind: "profile",
+            user_id: "5",
+            user_name: "u",
+            profile_id: "p",
+            name: "Kid",
+            channels: 0,
+            via: [],
+          },
+        ]),
+        channels: 0,
+        has: 1,
+        none: 0,
+        channel_details: [],
+        waiting: { count: 0, channel_ids: [] },
       }),
     "GET /api/v2/admin/tv/sources": (options) =>
       reply(options, page([{ id: "src-1", name: "Playlist A" }])),
@@ -414,14 +379,14 @@ it("adds a source group in sync by default, with a warning where a child sees it
   fireEvent.mouseDown(dialog.getByRole("tab", { name: "Source groups" }), { button: 0 });
   fireEvent.click(await dialog.findByRole("checkbox", { name: /Cartoons/ }));
   expect(dialog.getByRole("radio", { name: /Keep in sync/ })).toBeChecked();
-  expect(dialog.getByText(/1 child profile can see this collection/)).toBeVisible();
+  expect(dialog.getByText(/Later ones wait until you allow them/)).toBeVisible();
   fireEvent.click(dialog.getByRole("button", { name: "Add 1 group" }));
   expect(await dialog.findByText("1 group added")).toBeVisible();
   expect(dialog.getByRole("checkbox", { name: /Cartoons.*Already synced/ })).toBeDisabled();
 
   fireEvent.click(dialog.getByRole("checkbox", { name: /News/ }));
   fireEvent.click(dialog.getByRole("radio", { name: /Add once/ }));
-  expect(dialog.queryByText(/child profile can see/)).toBeNull();
+  expect(dialog.queryByText(/Later ones wait/)).toBeNull();
   fireEvent.click(dialog.getByRole("button", { name: "Add 1 group" }));
   expect(await dialog.findByText("2 channels added")).toBeVisible();
   fireEvent.click(dialog.getByRole("button", { name: "Done" }));

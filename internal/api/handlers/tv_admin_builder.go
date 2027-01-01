@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"slices"
 	"unicode/utf8"
 
@@ -474,60 +473,4 @@ func (h *TVAdminHandler) AdminTVChannelNumbers(ctx context.Context, number strin
 		return tv.ChannelNumbers{}, err
 	}
 	return tv.ChannelNumbers{Next: used.Next(0), UsedBy: holders.Of(number, "")}, nil
-}
-
-// AdminTVCollectionProfiles lists the profiles a collection is granted to.
-func (h *TVAdminHandler) AdminTVCollectionProfiles(ctx context.Context, collectionID string) ([]tv.GrantedProfile, error) {
-	return h.repo.CollectionProfiles(ctx, collectionID)
-}
-
-// ReplaceAdminTVCollectionProfiles makes profiles the whole set of profiles
-// a collection is granted to, and records the change on each profile whose
-// grants it changed.
-func (h *TVAdminHandler) ReplaceAdminTVCollectionProfiles(ctx context.Context, collectionID string, profiles []tv.ProfileRef, grantedByUserID int) ([]tv.GrantedProfile, error) {
-	if len(profiles) > tv.MaxCollectionProfiles {
-		return nil, &tv.FieldError{Field: "profiles", Detail: fmt.Sprintf("must have at most %d entries", tv.MaxCollectionProfiles)}
-	}
-	var (
-		changed []tv.ProfileRef
-		after   []tv.GrantedProfile
-	)
-	err := h.write(ctx, func(repo *tv.Repository, tx pgx.Tx) ([]*auditmutation.Entry, error) {
-		var err error
-		if changed, err = repo.ReplaceCollectionProfiles(ctx, collectionID, profiles, grantedByUserID); err != nil {
-			return nil, err
-		}
-		var entries []*auditmutation.Entry
-		for _, profile := range changed {
-			now, err := repo.ListCollectionGrants(ctx, profile.UserID, profile.ProfileID)
-			if err != nil {
-				return nil, err
-			}
-			// What the profile held before is what it holds now, with this
-			// collection taken away or put back.
-			nowIDs := grantedTVCollectionIDs(now)
-			wasIDs := slices.DeleteFunc(slices.Clone(nowIDs), func(id string) bool { return id == collectionID })
-			if !slices.Contains(nowIDs, collectionID) {
-				wasIDs = slices.Sorted(slices.Values(append(wasIDs, collectionID)))
-			}
-			entry, err := auditmutation.RecordMutation(ctx, tx, auditmutation.ActionProfileUpdated, auditmutation.TargetProfile, profile.ProfileID,
-				http.StatusOK, auditmutation.Changes(map[string]any{tvAuditFieldGrants: wasIDs}, map[string]any{tvAuditFieldGrants: nowIDs}))
-			if err != nil {
-				return nil, err
-			}
-			if entry != nil {
-				entries = append(entries, entry)
-			}
-		}
-		after, err = repo.CollectionProfiles(ctx, collectionID)
-		return entries, err
-	})
-	if err != nil {
-		return nil, err
-	}
-	slog.InfoContext(ctx, "TV collection's profiles replaced", "component", "tv", "tv_collection_id", collectionID, "changed", len(changed))
-	for _, profile := range changed {
-		h.events.ProfileChanged(ctx, profile.UserID, profile.ProfileID)
-	}
-	return after, nil
 }

@@ -271,7 +271,7 @@ func TestTheSharedBaseIsReadOnceAndKeptByProfileCues(t *testing.T) {
 		t.Fatalf("%d reads of the base for 50 requests", n)
 	}
 	again := func(*lineupBase) (*lineupBase, error) { reads.Add(1); return newLineupBase(nil, nil, nil, true), nil }
-	_, _ = c.get(t.Context(), "view", func() (lineup, error) { return buildView(viewer{}, base, nil), nil })
+	_, _ = c.get(t.Context(), "view", func() (lineup, error) { return everyView(viewer{}, base, nil), nil })
 	c.invalidateViews()
 	if got, _ := c.base(t.Context(), true, again); got != base || reads.Load() != 1 {
 		t.Error("a cue about a profile dropped the base")
@@ -301,7 +301,7 @@ func TestTheSharedBaseIsReadOnceAndKeptByProfileCues(t *testing.T) {
 	if warned != 1 {
 		t.Errorf("%d warnings for 3 reads of a base the budget has no room for, want 1", warned)
 	}
-	_, _ = small.get(t.Context(), "view", func() (lineup, error) { return buildView(viewer{}, base, nil), nil })
+	_, _ = small.get(t.Context(), "view", func() (lineup, error) { return everyView(viewer{}, base, nil), nil })
 	if small.shared != nil || len(small.entries) != 0 {
 		t.Errorf("kept the base %v and %d views over the budget", small.shared != nil, len(small.entries))
 	}
@@ -350,7 +350,7 @@ func TestAViewGoesWithItsBase(t *testing.T) {
 			if err != nil {
 				return lineup{}, err
 			}
-			return buildView(viewer{}, b, nil), nil
+			return everyView(viewer{}, b, nil), nil
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -432,7 +432,7 @@ func TestTheCacheKeepsOneBase(t *testing.T) {
 		t.Helper()
 		_, err := c.get(t.Context(), key, func() (lineup, error) {
 			b, err := c.base(t.Context(), offered, func(*lineupBase) (*lineupBase, error) { return base, nil })
-			return buildView(viewer{}, b, nil), err
+			return everyView(viewer{}, b, nil), err
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -480,7 +480,7 @@ func TestTheCacheKeepsOneBase(t *testing.T) {
 	}
 
 	view("on", true, on)
-	_, _ = c.get(t.Context(), "own", func() (lineup, error) { return buildView(viewer{}, newLineupBase(nil, nil, nil, false), nil), nil })
+	_, _ = c.get(t.Context(), "own", func() (lineup, error) { return everyView(viewer{}, newLineupBase(nil, nil, nil, false), nil), nil })
 	budget.Store(int64(on.cost() - 1))
 	c.trim()
 	check("a smaller budget", nil, "own")
@@ -505,7 +505,7 @@ func TestKeptRankingsGoBeforeTheBase(t *testing.T) {
 	base := searchableBase(5000)
 	base.searchIndex()
 	base.groupIndex()
-	view := buildView(viewer{profileID: "v"}, base, nil).cost()
+	view := everyView(viewer{profileID: "v"}, base, nil).cost()
 	budget := base.cost() + 20*view + 10_000 // room for no ranking (each about 20 kB)
 	c := newLineupCache(time.Minute, budgetOf(budget))
 	if got, _ := c.base(t.Context(), false, func(*lineupBase) (*lineupBase, error) { return base, nil }); got != base {
@@ -514,7 +514,7 @@ func TestKeptRankingsGoBeforeTheBase(t *testing.T) {
 	var l lineup
 	for i := range 20 {
 		key := strconv.Itoa(i)
-		l, _ = c.get(t.Context(), key, func() (lineup, error) { return buildView(viewer{profileID: key}, base, nil), nil })
+		l, _ = c.get(t.Context(), key, func() (lineup, error) { return everyView(viewer{profileID: key}, base, nil), nil })
 	}
 	for _, search := range []string{"a", "e", "i", "o", "u", "st", "kuie"} {
 		if _, _, _, err := l.listedWindow(ChannelQuery{Search: search}, ListPosition{}, 10); err != nil {
@@ -548,7 +548,7 @@ func TestTheBaseIsKeptOverItsIndex(t *testing.T) {
 		return got
 	}
 	for _, search := range []string{"a", "e", "i", "o"} {
-		l := buildView(viewer{profileID: "v"}, read(), nil)
+		l := everyView(viewer{profileID: "v"}, read(), nil)
 		if _, _, _, err := l.listedWindow(ChannelQuery{Search: search}, ListPosition{}, 10); err != nil {
 			t.Fatal(err)
 		}
@@ -565,7 +565,7 @@ func TestReleasedBasesTellNoCache(t *testing.T) {
 	shared := searchableBase(10)
 	own := newLineupBase(shared.channels, nil, nil, false)
 	_, _ = c.base(t.Context(), false, func(*lineupBase) (*lineupBase, error) { return shared, nil })
-	_, _ = c.get(t.Context(), "own", func() (lineup, error) { return buildView(viewer{profileID: "own"}, own, nil), nil })
+	_, _ = c.get(t.Context(), "own", func() (lineup, error) { return everyView(viewer{profileID: "own"}, own, nil), nil })
 	if shared.grew.Load() == nil || own.grew.Load() == nil {
 		t.Fatal("a base the cache keeps does not tell it when it grows")
 	}

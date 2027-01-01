@@ -15,6 +15,11 @@ const LIMIT_TEXT: Record<Limit, LiveRefusalText> = {
   source: { title: NO_STREAM, detail: "web.tv.live.refused.limit.source", retry: true },
   server: { title: NO_STREAM, detail: "web.tv.live.refused.limit.server", retry: true },
   account: { title: NO_STREAM, detail: "web.tv.live.refused.limit.account", retry: true },
+  // An administrator has to raise it: no other try can help.
+  no_live_streams: {
+    title: "web.tv.live.refused.noStreams.title",
+    detail: "web.tv.live.refused.noStreams.body",
+  },
   conversion_limit: {
     title: NO_STREAM,
     detail: "tv.live.refused.limit.conversion_limit",

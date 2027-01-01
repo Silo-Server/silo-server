@@ -191,29 +191,8 @@ func TestAdminTVChannelPlacesRoutes(t *testing.T) {
 	}
 	requireProblem(t, do(t, h, http.MethodPut, adminTV+"/channels/ch-none/collections", `{"collection_ids":[]}`, actingRequestAdmin), TypeNotFound)
 
-	rec = do(t, h, http.MethodPut, adminTV+"/collections/col-1/profiles", `{"profiles":[{"user_id":"7","profile_id":"p-child"}]}`, actingRequestAdmin)
-	var profiles AdminTVCollectionProfiles
-	decodeBody(t, rec.Body, &profiles)
-	if rec.Code != http.StatusOK || profiles.CollectionID != "col-1" || len(profiles.Profiles) != 1 ||
-		profiles.Profiles[0].UserID != "7" || profiles.Profiles[0].UserName != "sam" || !profiles.Profiles[0].IsChild {
-		t.Fatalf("collection profiles = %d %s", rec.Code, rec.Body.String())
-	}
-	rec = do(t, h, http.MethodGet, adminTV+"/collections/col-1/profiles", "", actingRequestAdmin)
-	profiles = AdminTVCollectionProfiles{}
-	decodeBody(t, rec.Body, &profiles)
-	if rec.Code != http.StatusOK || len(profiles.Profiles) != 1 || profiles.Profiles[0].ProfileName != "p-child" {
-		t.Fatalf("collection profiles read = %d %s", rec.Code, rec.Body.String())
-	}
-	for name, body := range map[string]string{
-		"an account id that is not a number": `{"profiles":[{"user_id":"sam","profile_id":"p-child"}]}`,
-		"a profile that does not exist":      `{"profiles":[{"user_id":"7","profile_id":"p-none"}]}`,
-	} {
-		if rec := do(t, h, http.MethodPut, adminTV+"/collections/col-1/profiles", body, actingRequestAdmin); rec.Code != http.StatusUnprocessableEntity {
-			t.Errorf("%s: %d %s; want 422", name, rec.Code, rec.Body.String())
-		}
-	}
 	requireProblem(t, do(t, h, http.MethodGet, adminTV+"/collections/col-none/profiles", "", actingRequestAdmin), TypeNotFound)
-	if want := []string{"replace collections ch-2 col-1", "grant col-1 to 1 profiles by 2"}; !slices.Equal(lineup.writes, want) {
+	if want := []string{"replace collections ch-2 col-1"}; !slices.Equal(lineup.writes, want) {
 		t.Fatalf("the service stored %q, want %q", lineup.writes, want)
 	}
 }

@@ -143,18 +143,6 @@ type ProfileRef struct {
 	ProfileID string
 }
 
-// GrantedProfile is a profile a collection is granted to, with the names an
-// administrator knows it by.
-type GrantedProfile struct {
-	ProfileRef
-	// UserName is the owning account's sign-in name, empty when it has none.
-	UserName string
-	// ProfileName is the profile's display name.
-	ProfileName string
-	// IsChild reports a child profile, which sees only what it is granted.
-	IsChild bool
-}
-
 // What an administrator is told of a source group a collection keeps in sync.
 const (
 	FollowFollowing     = "following"
@@ -177,9 +165,6 @@ type AdminCollection struct {
 	SyncedGroups []AdminCollectionGroup
 	// LeftOut are the channels left out of the groups. Empty in a summary.
 	LeftOut []string
-	// GrantedProfileCount counts the profiles the collection is granted to
-	// (CollectionProfiles).
-	GrantedProfileCount int
 }
 
 // AdminCollectionGroup is a group a collection keeps in sync. State is

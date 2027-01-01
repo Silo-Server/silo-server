@@ -15,7 +15,6 @@ export function useNewCollection() {
   const t = useT();
   const nameId = useId();
   const [name, setName] = useState("");
-  const [defaultVisible, setDefaultVisible] = useState(true);
   const [error, setError] = useState("");
 
   /** The collection made, or undefined when it was not: the fields then say why. */
@@ -30,15 +29,12 @@ export function useNewCollection() {
     }
     setError("");
     try {
-      return await createAdminTvCollection(
-        { name: trimmed, default_visible: defaultVisible },
-        authority,
-      );
+      return await createAdminTvCollection({ name: trimmed, default_visible: true }, authority);
     } catch (err) {
       setError(tvFieldErrors(err).name ?? tvCreateErrorText(t, err, "collection"));
       return undefined;
     }
   }
 
-  return { nameId, name, setName, defaultVisible, setDefaultVisible, error, setError, create };
+  return { nameId, name, setName, error, setError, create };
 }

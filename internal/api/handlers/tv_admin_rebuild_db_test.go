@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -426,45 +425,5 @@ func TestTVAdminRulePreviewBlocksAndCountDB(t *testing.T) {
 	}
 	if _, err := h.PreviewAdminTVScheduleRule(ctx, edit, tv.PreviewOptions{CountOnly: true}); !errors.Is(err, tv.ErrBusy) {
 		t.Errorf("a count with every place taken: %v, want busy", err)
-	}
-}
-
-// TestTVAdminCollectionListsWhoItIsGrantedToDB pins the collection's view of
-// its grants: the profiles it is granted to, by account and profile, each
-// with its account's and its own name, and their count in the collection's
-// own read.
-func TestTVAdminCollectionListsWhoItIsGrantedToDB(t *testing.T) {
-	f := newTVAdminFixture(t)
-	ctx := t.Context()
-	collection := f.collection("granted")
-	other := f.collection("not granted")
-	user := f.account()
-	kid, teen := f.profile(user, "kid", true), f.profile(user, "teen", false)
-	f.grant(kid, user, collection.ID)
-	f.grant(teen, user, collection.ID)
-	var userName string
-	if err := f.pool.QueryRow(ctx, `SELECT username FROM users WHERE id = $1`, user).Scan(&userName); err != nil {
-		t.Fatal(err)
-	}
-	want := []tv.GrantedProfile{
-		{ProfileRef: tv.ProfileRef{UserID: user, ProfileID: kid.ProfileID}, UserName: userName, ProfileName: "kid", IsChild: true},
-		{ProfileRef: tv.ProfileRef{UserID: user, ProfileID: teen.ProfileID}, UserName: userName, ProfileName: "teen"},
-	}
-	slices.SortFunc(want, func(a, b tv.GrantedProfile) int { return cmp.Compare(a.ProfileID, b.ProfileID) })
-
-	read, err := f.h.GetAdminTVCollection(ctx, collection.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	profiles, err := f.h.AdminTVCollectionProfiles(ctx, collection.ID)
-	if err != nil || !slices.Equal(profiles, want) || read.GrantedProfileCount != 2 {
-		t.Fatalf("granted to %+v (count %d), %v; want %+v", profiles, read.GrantedProfileCount, err, want)
-	}
-	if read.Revision != collection.Revision {
-		t.Errorf("granting the collection moved its revision from %d to %d", collection.Revision, read.Revision)
-	}
-	none, err := f.h.GetAdminTVCollection(ctx, other.ID)
-	if err != nil || none.GrantedProfileCount != 0 {
-		t.Fatalf("a collection granted to nobody counts %d (%v)", none.GrantedProfileCount, err)
 	}
 }

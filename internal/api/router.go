@@ -3717,18 +3717,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 				tvAdminHandler.SetScheduleStarter(tvStarter.Start)
 				tvAdminHandler.SetPlaybackEnder(adminPlaybackControlHandler)
 				v2deps.AdminTV = tvAdminHandler
-				// Live TV access: allowances, the explanation (which resolves
-				// a profile's scope as its own request would), the counts
-				// the settings warn with, and the account and group writes
-				// that change who holds which allowances.
-				v2deps.AdminTVAccess = tvAdminHandler
+				// Who has which channels, and the review of every write that
+				// changes it.
 				v2deps.AdminTVLiveAccess, v2deps.LiveAccessReviewer = tvAdminHandler, tvAdminHandler
-				if viewerResolver != nil {
-					tvAdminHandler.SetAccessExplainer(tvProjector, func(ctx context.Context, userID int, profileID string) (access.Scope, error) {
-						return viewerResolver.Resolve(ctx, access.ResolveInput{UserID: userID, ProfileID: profileID, SkipPINVerification: true})
-					})
-				}
-				tvSettingsHandler.SetAccessRepository(tv.NewRepository(deps.DB))
+				tvAdminHandler.SetLiveAccess(func(ctx context.Context) tv.AccessFacts {
+					return tv.AccessFacts{LiveOffered: tv.LiveChannelsOffered(ctx), AllowUnrated: unratedContent.AllowUnratedContent(ctx)}
+				})
 				if adminHandler != nil {
 					adminHandler.TVAccess = tvAdminHandler
 				}

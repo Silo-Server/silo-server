@@ -634,7 +634,6 @@ describe("a source's channels", () => {
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(await within(dialog).findByRole("button", { name: "New collection" }));
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: " Weekend " } });
-    fireEvent.click(within(dialog).getByRole("radio", { name: "Granted profiles only" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Create collection" }));
 
     // Made, but still empty: it is chosen, and Add tries again with the same channels.
@@ -644,7 +643,7 @@ describe("a source's channels", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(calls(post).map((call) => call.body)).toEqual([
-      { name: "Weekend", default_visible: false },
+      { name: "Weekend", default_visible: true },
     ]);
     expect(calls(put).at(-1)).toMatchObject({
       path: { collection_id: "9" },

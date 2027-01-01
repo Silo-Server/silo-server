@@ -565,23 +565,31 @@ func tuneOf(revision string, channel VisibleChannel, cell GuideCell, at time.Tim
 // use.
 func (p *Projector) lineup(ctx context.Context, scope access.Scope) (lineup, error) {
 	var l lineup
-	read := p.repo.ratingsFor(ctx, scope.MaturityLimits)
-	err := p.repo.snapshot(ctx, func(tx *Repository) (err error) {
-		l, err = tx.loadLineup(ctx, scope, read)
-		return err
+	err := p.repo.withRatings(ctx, scope, func(read ratings) error {
+		return p.repo.snapshot(ctx, func(tx *Repository) (err error) {
+			l, err = tx.loadLineup(ctx, scope, read)
+			return err
+		})
 	})
 	return l, err
 }
 
 // viewLineup releases the profile's connection before waiting for a
-// shared base. A grant or allowance must never meet memberships from
+// shared base. What a profile was given must never meet memberships from
 // another generation, even if a cue was lost between replicas. If the
-// generation moved, read both in one snapshot as for a child.
-func (p *Projector) viewLineup(ctx context.Context, scope access.Scope, offered bool) (lineup, error) {
+// generation moved, read both in one snapshot.
+func (p *Projector) viewLineup(ctx context.Context, scope access.Scope, offered bool) (l lineup, err error) {
+	err = p.repo.withRatings(ctx, scope, func(read ratings) (err error) {
+		l, err = p.viewLineupRated(ctx, scope, offered, read)
+		return err
+	})
+	return l, err
+}
+
+func (p *Projector) viewLineupRated(ctx context.Context, scope access.Scope, offered bool, read ratings) (lineup, error) {
 	var l lineup
 	var v viewer
 	own := false
-	read := p.repo.ratingsFor(ctx, scope.MaturityLimits)
 	load := func(tx *Repository) error {
 		var ok bool
 		var err error
@@ -589,8 +597,8 @@ func (p *Projector) viewLineup(ctx context.Context, scope access.Scope, offered 
 			l = buildView(viewer{}, newLineupBase(nil, nil, nil, false), nil)
 			return err
 		}
-		if own || !v.sharesBase() {
-			base, err := tx.readBase(ctx, v, true, offered)
+		if own {
+			base, err := tx.readBase(ctx, v.generation, true, offered)
 			if err != nil {
 				return err
 			}
@@ -613,7 +621,7 @@ func (p *Projector) viewLineup(ctx context.Context, scope access.Scope, offered 
 	if err != nil {
 		return lineup{}, err
 	}
-	if base.generation != v.generation && (len(v.granted) > 0 || v.reach != nil) {
+	if base.generation != v.generation && !v.seesAll() {
 		own = true
 		err = p.repo.snapshot(ctx, load)
 		return l, err
@@ -690,13 +698,14 @@ type lineup struct {
 	// offered are collections and, among them in the same order, the
 	// collections the profile hid itself and would otherwise be shown.
 	offered []VisibleCollection
-	// granted are the channels of the collections granted to the profile.
+	// granted are the channels whose programs without a rating or an advisory
+	// age the profile may watch too (liveaccess.Access.Granted).
 	granted map[string]struct{}
 	// hideable are the ids of offered: the collections the profile may hide,
 	// those it is shown and those it would be shown had it not hidden them.
 	hideable map[string]struct{}
 	// told are the collections whose edits the profile is told of: hideable,
-	// and those allowed to it (rule 3) with at least one channel it sees.
+	// and those it or its account was given with at least one channel it sees.
 	told map[string]struct{}
 	// groups are the profile's groups, worked out on first use and shared
 	// by every copy of the lineup.
@@ -752,13 +761,9 @@ func (l lineup) pick(ids []string) []VisibleChannel {
 // for it, everything in r's one snapshot. A profile that fails rule 1 gets an
 // empty lineup.
 //
-// A child profile's reads name the granted collections and their channels,
-// and the store lists nothing for an empty set, so a child without a grant
-// reads no channel at all rather than every channel filtered afterwards.
-//
 // This is where a channel or collection owned by a profile would enter: the
 // base's reads would also return the rows owned by this profile, and
-// buildView would treat an owned channel as granted to its owner.
+// buildView would treat an owned channel as added to its owner.
 func (r *Repository) loadLineup(ctx context.Context, scope access.Scope, read ratings) (lineup, error) {
 	v, ok, err := r.loadViewer(ctx, scope)
 	if err != nil {
@@ -777,7 +782,7 @@ func (r *Repository) lineupFor(ctx context.Context, v viewer, offered bool, read
 	if err != nil {
 		return lineup{}, err
 	}
-	base, err := r.readBase(ctx, v, !v.sharesBase(), offered)
+	base, err := r.readBase(ctx, v.generation, false, offered)
 	if err != nil {
 		return lineup{}, err
 	}

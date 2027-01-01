@@ -20,6 +20,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/database/dbtest"
 	"github.com/Silo-Server/silo-server/internal/tv"
+	"github.com/Silo-Server/silo-server/internal/tv/liveaccess"
 )
 
 // tvAdminFixture drives the admin TV handler against a real database and a
@@ -58,6 +59,7 @@ func newTVAdminFixtureAt(t *testing.T, dsn string) *tvAdminFixture {
 		clock: time.Now().UTC().Truncate(time.Second)}
 	f.h = NewTVAdminHandler(pool, tv.NewMaterializer(f.repo, tv.NewCatalogCandidates(catalog.NewBrowseRepository(pool), pool), nil))
 	f.h.now = func() time.Time { return f.clock }
+	f.h.SetLiveAccess(func(context.Context) tv.AccessFacts { return tv.AccessFacts{LiveOffered: true} })
 	t.Cleanup(func() {
 		ctx := context.Background()
 		_, _ = pool.Exec(ctx, `DELETE FROM tv_channels WHERE starts_with(name, $1)`, f.prefix)
@@ -110,10 +112,11 @@ func (f *tvAdminFixture) library(name, genre string, minutes ...int) (int, []int
 	return folder, files
 }
 
+// account is one that has every channel.
 func (f *tvAdminFixture) account() int {
 	f.t.Helper()
 	var id int
-	if err := f.pool.QueryRow(context.Background(), `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`,
+	if err := f.pool.QueryRow(context.Background(), `INSERT INTO users (username, role, live_access) VALUES ($1, 'user', 'all') RETURNING id`,
 		fmt.Sprintf("%saccount-%d", f.prefix, time.Now().UnixNano())).Scan(&id); err != nil {
 		f.t.Fatalf("seed account: %v", err)
 	}
@@ -128,23 +131,34 @@ func (f *tvAdminFixture) profile(userID int, name string, child bool) access.Sco
 	return access.Scope{UserID: userID, ProfileID: id}
 }
 
-// grant makes collectionIDs the whole set of allowances of profile, which
-// for collections are its grants.
+// grant makes collectionIDs all that is added to profile, a limited one.
 func (f *tvAdminFixture) grant(profile access.Scope, by int, collectionIDs ...string) {
 	f.t.Helper()
-	if _, err := f.h.ReplaceAdminTVAllowances(f.t.Context(), profileSubject(profile.UserID, profile.ProfileID), collectionTargets(collectionIDs...), by, nil); err != nil {
+	if err := f.setAccess(profileSubject(profile.UserID, profile.ProfileID), by, collectionTargets(collectionIDs...)...); err != nil {
 		f.t.Fatal(err)
 	}
+}
+
+// setAccess chooses targets for subject, as an administrator who read no
+// review: a write without one goes through unless its route asks for it.
+func (f *tvAdminFixture) setAccess(subject tv.AccessSubject, by int, targets ...liveaccess.Target) error {
+	f.t.Helper()
+	in := tv.AccessSettingWrite{Targets: targets}
+	if subject.Kind != tv.AccessSubjectProfile {
+		in.Mode = liveaccess.ModeChosen
+	}
+	_, _, err := f.h.ReplaceAdminTVLiveAccessSetting(f.t.Context(), subject, in, by, nil)
+	return err
 }
 
 func profileSubject(userID int, profileID string) tv.AccessSubject {
 	return tv.AccessSubject{Kind: tv.AccessSubjectProfile, UserID: userID, ProfileID: profileID}
 }
 
-func collectionTargets(ids ...string) []tv.AccessTarget {
-	targets := make([]tv.AccessTarget, len(ids))
+func collectionTargets(ids ...string) []liveaccess.Target {
+	targets := make([]liveaccess.Target, len(ids))
 	for i, id := range ids {
-		targets[i] = tv.AccessTarget{Kind: tv.AccessTargetCollection, CollectionID: id}
+		targets[i] = liveaccess.Target{Kind: liveaccess.TargetCollection, CollectionID: id}
 	}
 	return targets
 }
@@ -292,7 +306,7 @@ func TestTVAdminCollectionDeleteCascadesDB(t *testing.T) {
 	if err := f.h.DeleteAdminTVCollection(ctx, gone.ID, gone.Revision); err != nil {
 		t.Fatal(err)
 	}
-	for table, want := range map[string]int{"tv_collection_channels": 0, "tv_access_allowances": 0, "tv_profile_hidden_collections": 0} {
+	for table, want := range map[string]int{"tv_collection_channels": 0, "tv_access_targets": 0, "tv_profile_hidden_collections": 0} {
 		if got := f.count(`SELECT count(*) FROM `+table+` WHERE collection_id = $1`, gone.ID); got != want {
 			t.Errorf("%s still has %d rows of the deleted collection", table, got)
 		}
@@ -522,12 +536,12 @@ func TestTVAdminTurningAChannelOnBuildsItsTimelineDB(t *testing.T) {
 	}
 }
 
-// TestTVAdminGrantShowsAChildExactlyThatCollectionDB pins the grant through
-// the projection every viewer route reads: a child profile sees no channel
-// until a collection is granted, then exactly that collection's channels. A
-// grant is refused for a profile of another account and for a collection
-// that does not exist or is named twice, and a refused write grants
-// nothing. Deleting the profile removes its grants.
+// TestTVAdminGrantShowsAChildExactlyThatCollectionDB pins what is added to a
+// limited profile through the projection every viewer route reads: a child sees
+// no channel without a rating until a collection is added, then exactly that
+// collection's channels. The write is refused for a profile of another account
+// and for a collection that does not exist or is named twice, and a refused one
+// adds nothing. Deleting the profile removes what was added.
 func TestTVAdminGrantShowsAChildExactlyThatCollectionDB(t *testing.T) {
 	f := newTVAdminFixture(t)
 	ctx := t.Context()
@@ -550,8 +564,7 @@ func TestTVAdminGrantShowsAChildExactlyThatCollectionDB(t *testing.T) {
 		return ids
 	}
 	grant := func(userID int, ids ...string) error {
-		_, err := f.h.ReplaceAdminTVAllowances(ctx, profileSubject(userID, child.ProfileID), collectionTargets(ids...), admin, nil)
-		return err
+		return f.setAccess(profileSubject(userID, child.ProfileID), admin, collectionTargets(ids...)...)
 	}
 	if got := sees(); len(got) != 0 {
 		t.Fatalf("a child granted nothing sees %v", got)
@@ -563,7 +576,7 @@ func TestTVAdminGrantShowsAChildExactlyThatCollectionDB(t *testing.T) {
 		if err := grant(userID, kids.ID); !errors.Is(err, tv.ErrNotFound) {
 			t.Errorf("grant under account %d: %v; want not found", userID, err)
 		}
-		if _, err := f.h.AdminTVAllowances(ctx, profileSubject(userID, child.ProfileID)); !errors.Is(err, tv.ErrNotFound) {
+		if _, _, err := f.h.AdminTVLiveAccessSetting(ctx, profileSubject(userID, child.ProfileID)); !errors.Is(err, tv.ErrNotFound) {
 			t.Errorf("reading grants under account %d: %v; want not found", userID, err)
 		}
 	}
@@ -572,11 +585,11 @@ func TestTVAdminGrantShowsAChildExactlyThatCollectionDB(t *testing.T) {
 		"a collection twice":               {kids.ID, kids.ID},
 	} {
 		err := grant(family, ids...)
-		if refused, ok := errors.AsType[*tv.AllowanceError](err); !ok || refused.Index != 1 {
+		if refused, ok := errors.AsType[*tv.AccessTargetError](err); !ok || refused.Index != 1 {
 			t.Errorf("grant naming %s: %v; want refused at the second", name, err)
 		}
 	}
-	if rows := f.count(`SELECT count(*) FROM tv_access_allowances WHERE profile_id = $1`, child.ProfileID); rows != 0 || len(sees()) != 0 {
+	if rows := f.count(`SELECT count(*) FROM tv_access_targets WHERE profile_id = $1`, child.ProfileID); rows != 0 || len(sees()) != 0 {
 		t.Fatalf("refused grants left %d rows and the child sees %v", rows, sees())
 	}
 
@@ -591,9 +604,9 @@ func TestTVAdminGrantShowsAChildExactlyThatCollectionDB(t *testing.T) {
 
 	// A guard that refuses, as a stale If-Match does, leaves the set alone.
 	refused := errors.New("stale")
-	if _, err := f.h.ReplaceAdminTVAllowances(ctx, profileSubject(family, child.ProfileID), collectionTargets(grown.ID), admin, func(current []tv.Allowance) error {
-		if len(current) != 1 || current[0].Target.CollectionID != kids.ID || current[0].GrantedByUserID == nil || *current[0].GrantedByUserID != admin {
-			t.Errorf("the guard saw %+v, want the stored grant", current)
+	if _, _, err := f.h.ReplaceAdminTVLiveAccessSetting(ctx, profileSubject(family, child.ProfileID), tv.AccessSettingWrite{Targets: collectionTargets(grown.ID)}, admin, func(current tv.AccessSetting) error {
+		if len(current.Targets) != 1 || current.Targets[0].CollectionID != kids.ID {
+			t.Errorf("the guard saw %+v, want what is stored", current)
 		}
 		return refused
 	}); !errors.Is(err, refused) || !slices.Equal(sees(), want) {
@@ -607,7 +620,7 @@ func TestTVAdminGrantShowsAChildExactlyThatCollectionDB(t *testing.T) {
 	}
 
 	f.exec(`DELETE FROM user_profiles WHERE user_id = $1 AND id = $2`, child.UserID, child.ProfileID)
-	if rows := f.count(`SELECT count(*) FROM tv_access_allowances WHERE profile_id = $1`, child.ProfileID); rows != 0 {
+	if rows := f.count(`SELECT count(*) FROM tv_access_targets WHERE profile_id = $1`, child.ProfileID); rows != 0 {
 		t.Errorf("a deleted profile left %d grants", rows)
 	}
 }
@@ -674,13 +687,11 @@ func TestTVAdminChannelWritesAreAuditedDB(t *testing.T) {
 	}
 }
 
-// TestTVAdminCollectionAndGrantWritesAreAuditedDB pins the audit rows of the
-// collection writes and of a grant, which is recorded on the profile it is
-// for; a grant write that changes nothing records nothing.
-func TestTVAdminCollectionAndGrantWritesAreAuditedDB(t *testing.T) {
+// TestTVAdminCollectionWritesAreAuditedDB pins the audit rows of the
+// collection writes.
+func TestTVAdminCollectionWritesAreAuditedDB(t *testing.T) {
 	f := newTVAdminFixture(t)
-	admin, family := f.account(), f.account()
-	child := f.profile(family, "child", true)
+	admin := f.account()
 	channel := f.channel("member")
 	ctx, _ := audittest.Context(t, f.pool, audittest.Request{Method: http.MethodPost, Pattern: "/api/v2/admin/tv/collections",
 		Path: "/api/v2/admin/tv/collections", UserID: &admin})
@@ -698,20 +709,6 @@ func TestTVAdminCollectionAndGrantWritesAreAuditedDB(t *testing.T) {
 	if !slices.Equal(changed(listed), []string{tvAuditFieldChannels}) || audittest.Value(listed.Change(t, tvAuditFieldChannels).After) != `["`+channel.ID+`"]` {
 		t.Errorf("channel list row = %s", listed.Raw)
 	}
-
-	profiles := []tv.ProfileRef{{UserID: family, ProfileID: child.ProfileID}}
-	if _, err := f.h.ReplaceAdminTVCollectionProfiles(ctx, collection.ID, profiles, admin); err != nil {
-		t.Fatal(err)
-	}
-	granted := audittest.One(t, f.pool, auditmutation.ActionProfileUpdated, auditmutation.TargetProfile, child.ProfileID)
-	if got := granted.Change(t, tvAuditFieldGrants); audittest.Value(got.Before) != `[]` || audittest.Value(got.After) != `["`+collection.ID+`"]` {
-		t.Errorf("grant row = %s", granted.Raw)
-	}
-	// Granting what is already granted changes nothing and records nothing.
-	if _, err := f.h.ReplaceAdminTVCollectionProfiles(ctx, collection.ID, profiles, admin); err != nil {
-		t.Fatal(err)
-	}
-	audittest.One(t, f.pool, auditmutation.ActionProfileUpdated, auditmutation.TargetProfile, child.ProfileID)
 
 	current, err := f.h.GetAdminTVCollection(ctx, collection.ID)
 	if err != nil {

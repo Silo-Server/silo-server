@@ -3,14 +3,11 @@ package apiv2
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 
-	"github.com/Silo-Server/silo-server/internal/httpetag"
 	"github.com/Silo-Server/silo-server/internal/tv"
 )
 
@@ -27,40 +24,25 @@ type AdminTVSettings struct {
 	TimeshiftWindowSeconds int             `json:"timeshift_window_seconds" doc:"How far behind live a viewer may seek on a live channel; 0 turns timeshift off"`
 	ScratchMaxBytes        int64           `json:"scratch_max_bytes" doc:"Disk budget for live segments, in bytes"`
 	LineupCacheMiB         int             `json:"lineup_cache_mib,omitempty" minimum:"16" maximum:"4096" doc:"Memory each server may keep for viewers' lineups, in MiB: the channels every profile shares, read once, and each profile's own view of them. 256 by default, from 16 to 4096. Always present in this server's answers. Each server reads it within 30 seconds of a change" example:"256"`
-	AccessMode             tv.AccessMode   `json:"access_mode,omitempty" enum:"everyone,restricted" doc:"Who reaches live TV channels. everyone (the default): every profile. restricted: a profile reaches a channel only through an allowance of its access group, its account or itself; an administrator's profiles reach every channel; with no allowance nobody else has Live. Ratings, advisory age and child profiles' grants apply in both. Always present in this server's answers"`
 	ShowSourceGroups       *bool           `json:"show_source_groups,omitempty" doc:"Whether viewers are offered the groups live sources put their channels in, beside the collections (listTVGroups). On by default. Off, listTVGroups is empty for every profile; a Home row or a collection made from a group keeps working. Always present in this server's answers"`
 	LiveTieBreak           tv.LiveTieBreak `json:"live_tie_break,omitempty" enum:"fewest_viewers,oldest" doc:"Which channel ends when a source is full, a higher-ranked stream needs a connection, and several channels rank lowest. fewest_viewers (the default): the one with the fewest viewers, then the one that started first. oldest: the one that started first. Always present in this server's answers"`
-	// ImportDir and the two counts of live channels are read with the
-	// settings, as RestrictedAccess is: facts of the server, which no write takes.
-	ImportDir                  string `json:"import_dir,omitempty" doc:"The server's TV import directory (SILO_TV_IMPORT_DIR), where a source's file is looked for, as the server that answers sees it. Absent when the server has none: a source cannot then be a file" example:"/tv-import"`
-	UnratedLiveChannelCount    *int   `json:"unrated_live_channel_count,omitempty" minimum:"0" doc:"How many live channels that are on have no content rating of their own. A profile with a rating limit is shown a live channel only while the channel's own rating, or the rating its guide gives a program, is within the limit, so it sees none of these unless their guide rates programs"`
-	GuideRatedLiveChannelCount *int   `json:"guide_rated_live_channel_count,omitempty" minimum:"0" doc:"How many live channels that are on have a program on now or ahead with a rating the server can read. 0 means that no guide rates a program: a profile with a rating limit then sees none of the channels unrated_live_channel_count counts, unless it may watch unrated titles or a collection given to it holds them. Absent when the server cannot read the guide's ratings now"`
-	// RestrictedAccess is read with the settings: the read's validator
-	// covers it, a write's guard does not.
-	RestrictedAccess *AdminTVRestrictedAccess `json:"restricted_access,omitempty" doc:"Counts of enabled administrators and accounts with configured allowances before channel and profile rules. Always present in this server's answers"`
+	// ImportDir is a fact of the server, which no write takes.
+	ImportDir string `json:"import_dir,omitempty" doc:"The server's TV import directory (SILO_TV_IMPORT_DIR), where a source's file is looked for, as the server that answers sees it. Absent when the server has none: a source cannot then be a file" example:"/tv-import"`
 }
 
-// AdminTVRestrictedAccess counts configured allowances before profile rules.
-type AdminTVRestrictedAccess struct {
-	Accounts       int `json:"accounts" doc:"Enabled accounts that are not administrators and hold an allowance through their access group, themselves or one of their profiles. An allowance may still reach no channel"`
-	Administrators int `json:"administrators" doc:"Enabled administrators. Their profiles bypass the allowance check but still follow child and rating rules"`
-}
-
-// adminTVSettingsOf is the settings as the API shows them, without the
-// counts.
+// adminTVSettingsOf is the settings as the API shows them.
 func adminTVSettingsOf(s tv.Settings) AdminTVSettings {
 	return AdminTVSettings{Enabled: s.Enabled, LiveEnabled: s.LiveEnabled, TimeshiftWindowSeconds: s.TimeshiftWindowSeconds,
-		ScratchMaxBytes: s.ScratchMaxBytes, LineupCacheMiB: s.LineupCacheMiB, AccessMode: s.AccessMode,
+		ScratchMaxBytes: s.ScratchMaxBytes, LineupCacheMiB: s.LineupCacheMiB,
 		ShowSourceGroups: new(s.ShowSourceGroups), LiveTieBreak: s.LiveTieBreak}
 }
 
-// adminTVSettingsRead is the settings with the counts, and the validator
-// of that whole answer.
+// adminTVSettingsRead is the settings with what is read beside them, and the
+// validator of that whole answer.
 func adminTVSettingsRead(ctx context.Context, s tv.AdminSettings) (AdminTVSettings, EntityTag) {
 	out := adminTVSettingsOf(s.Settings)
-	out.RestrictedAccess = &AdminTVRestrictedAccess{Accounts: s.RestrictedAccess.Accounts, Administrators: s.RestrictedAccess.Administrators}
-	out.ImportDir, out.UnratedLiveChannelCount, out.GuideRatedLiveChannelCount = s.ImportDir, new(s.UnratedLiveChannels), s.GuideRatedLiveChannels
-	return out, adminTVSettingsReadTag(ctx, s)
+	out.ImportDir = s.ImportDir
+	return out, adminTVSettingsTag(ctx, s)
 }
 
 // AdminTVSettingsPatch changes the members it carries. A value outside the
@@ -71,7 +53,6 @@ type AdminTVSettingsPatch struct {
 	TimeshiftWindowSeconds *int             `json:"timeshift_window_seconds,omitempty"`
 	ScratchMaxBytes        *int64           `json:"scratch_max_bytes,omitempty"`
 	LineupCacheMiB         *int             `json:"lineup_cache_mib,omitempty"`
-	AccessMode             *tv.AccessMode   `json:"access_mode,omitempty" enum:"everyone,restricted"`
 	ShowSourceGroups       *bool            `json:"show_source_groups,omitempty"`
 	LiveTieBreak           *tv.LiveTieBreak `json:"live_tie_break,omitempty" enum:"fewest_viewers,oldest"`
 }
@@ -97,54 +78,19 @@ type AdminTVSettingsUpdateOutput struct {
 }
 
 // adminTVSettingsTag is the validator of the settings as this administrator
-// reads them, the mode included: what a write is guarded by.
-func adminTVSettingsTag(ctx context.Context, settings tv.Settings) EntityTag {
-	// A struct of booleans and integers always encodes.
-	raw, _ := json.Marshal(adminTVSettingsOf(settings))
+// reads them: what a write is guarded by.
+func adminTVSettingsTag(ctx context.Context, settings tv.AdminSettings) EntityTag {
+	out := adminTVSettingsOf(settings.Settings)
+	out.ImportDir = settings.ImportDir
+	// A struct of booleans, integers and strings always encodes.
+	raw, _ := json.Marshal(out)
 	return RenderETag("admin-tv-settings:"+strconv.Itoa(claimsFrom(ctx).UserID)+":"+profileFrom(ctx)+":"+viewerScopeDigest(ctx), fmt.Sprintf("%x", sha256.Sum256(raw)), 1)
-}
-
-// countsPart separates the settings' validator from the counts' in a read's
-// tag. RenderETag never writes it.
-const countsPart = "~"
-
-// adminTVSettingsReadTag is the validator of the whole read: the settings'
-// tag, then a digest of the counts and the import directory. A conditional
-// read compares all of it, so a change of none of them is answered 304; a
-// write compares the settings' part only (adminTVSettingsWriteTags), so a
-// count that moved since the read never refuses one.
-func adminTVSettingsReadTag(ctx context.Context, s tv.AdminSettings) EntityTag {
-	// A struct of integers and a string always encodes.
-	raw, _ := json.Marshal(struct {
-		Counts     tv.AccessCounts
-		ImportDir  string
-		Unrated    int
-		GuideRated *int
-	}{s.RestrictedAccess, s.ImportDir, s.UnratedLiveChannels, s.GuideRatedLiveChannels})
-	sum := sha256.Sum256(raw)
-	return EntityTag{Opaque: adminTVSettingsTag(ctx, s.Settings).Opaque + countsPart + hex.EncodeToString(sum[:8])}
-}
-
-// adminTVSettingsWriteTags is a write's If-Match or If-None-Match with each
-// read tag cut to its settings' part. A field that does not parse is passed
-// on whole, for the evaluation to refuse.
-func adminTVSettingsWriteTags(field string) string {
-	tags, star, err := httpetag.ParseList(field)
-	if err != nil || star || len(tags) == 0 {
-		return field
-	}
-	out := make([]string, len(tags))
-	for i, t := range tags {
-		t.Opaque, _, _ = strings.Cut(t.Opaque, countsPart)
-		out[i] = t.String()
-	}
-	return strings.Join(out, ", ")
 }
 
 // The settings operations do not go through the capability gate: an
 // administrator turns TV channels on here.
 func registerAdminTVSettings(reg *Registry) {
-	get := Operation{Operation: humaOp(http.MethodGet, Prefix+"/admin/tv/settings", "getAdminTVSettings", "tv", "Read the server's TV settings. Readable while TV channels are turned off. The ETag covers the whole answer, access_mode and restricted_access included, so a conditional read after either changed is answered in full; a change of the settings is guarded by it without regard to restricted_access, which moves without one."),
+	get := Operation{Operation: humaOp(http.MethodGet, Prefix+"/admin/tv/settings", "getAdminTVSettings", "tv", "Read the server's TV settings. Readable while TV channels are turned off."),
 		Class: ClassActingAdmin, ServiceBacked: true, Conditional: true}
 	Register(reg, get, func(ctx context.Context, in *AdminTVSettingsReadInput) (*AdminTVSettingsOutput, error) {
 		if reg.deps.AdminTVSettings == nil {
@@ -174,12 +120,10 @@ func registerAdminTVSettings(reg *Registry) {
 			return nil, p
 		}
 		settings, err := reg.deps.AdminTVSettings.UpdateAdminTVSettings(ctx, tvSettingsPatchOf(in.Body), func(current tv.AdminSettings) error {
-			tag := adminTVSettingsTag(ctx, current.Settings)
-			if p := EvaluateGuardedPreconditions(adminTVSettingsWriteTags(in.IfMatch), adminTVSettingsWriteTags(in.IfNoneMatch), tag); p != nil {
+			tag := adminTVSettingsTag(ctx, current)
+			if p := EvaluateGuardedPreconditions(in.IfMatch, in.IfNoneMatch, tag); p != nil {
 				if p.Status == http.StatusPreconditionFailed {
-					// The tag to retry with is a read's, counts and all.
-					_, whole := adminTVSettingsRead(ctx, current)
-					return StaleVersionProblem(whole)
+					return StaleVersionProblem(tag)
 				}
 				return p
 			}
@@ -195,6 +139,6 @@ func registerAdminTVSettings(reg *Registry) {
 
 func tvSettingsPatchOf(p AdminTVSettingsPatch) tv.SettingsPatch {
 	return tv.SettingsPatch{Enabled: p.Enabled, LiveEnabled: p.LiveEnabled, TimeshiftWindowSeconds: p.TimeshiftWindowSeconds,
-		ScratchMaxBytes: p.ScratchMaxBytes, LineupCacheMiB: p.LineupCacheMiB, AccessMode: p.AccessMode,
+		ScratchMaxBytes: p.ScratchMaxBytes, LineupCacheMiB: p.LineupCacheMiB,
 		ShowSourceGroups: p.ShowSourceGroups, LiveTieBreak: p.LiveTieBreak}
 }

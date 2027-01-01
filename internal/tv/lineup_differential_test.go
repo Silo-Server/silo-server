@@ -14,6 +14,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/tv/liveaccess"
 )
 
 // world is a random server: channels, collections and their channels.
@@ -50,7 +51,7 @@ func randomWorld(r *rand.Rand, n int) world {
 		}
 		w.channels = append(w.channels, Channel{
 			ID: fmt.Sprintf("ch%04d", i), SourceID: []string{"list-a", "list-b", ScheduledSourceID}[r.IntN(3)],
-			Number: number, Name: name, Callsign: callsign, Group: groups[r.IntN(len(groups))],
+			Number: number, Name: name, Callsign: callsign, Group: groups[r.IntN(len(groups))], SourceGroup: groups[r.IntN(len(groups))],
 			ContentRating: ratings[r.IntN(len(ratings))], Enabled: true, Present: true,
 		})
 		if rating := []string{"", "TV-Y7", "TV-MA"}[r.IntN(3)]; rating != "" {
@@ -63,29 +64,44 @@ func randomWorld(r *rand.Rand, n int) world {
 			ChannelOrder: orders[r.IntN(len(orders))], DefaultVisible: r.IntN(3) > 0}
 		w.collections = append(w.collections, collection)
 		for _, i := range r.Perm(n)[:r.IntN(n/4+1)] {
-			w.members = append(w.members, CollectionChannel{CollectionID: collection.ID, ChannelID: w.channels[i].ID})
+			w.members = append(w.members, CollectionChannel{CollectionID: collection.ID, ChannelID: w.channels[i].ID, Waiting: r.IntN(5) == 0})
 		}
 	}
 	return w
 }
 
 func randomViewer(r *rand.Rand, w world, i int) viewer {
-	v := viewer{userID: 1, profileID: fmt.Sprintf("p%d", i), isChild: r.IntN(5) == 0,
-		favorites: map[string]struct{}{}, hidden: map[string]struct{}{}, granted: map[string]struct{}{}}
-	for _, collection := range w.collections {
-		switch r.IntN(7) {
-		case 0:
-			v.granted[collection.ID] = struct{}{}
-		case 1:
-			v.hidden[collection.ID] = struct{}{}
-		case 2: // granted and hidden
-			v.granted[collection.ID] = struct{}{}
-			v.hidden[collection.ID] = struct{}{}
+	v := viewer{userID: 1, profileID: fmt.Sprintf("p%d", i), limited: r.IntN(2) == 0, setting: liveaccess.Setting{Mode: liveaccess.ModeAll},
+		favorites: map[string]struct{}{}, hidden: map[string]struct{}{}}
+	v.isChild = v.limited && r.IntN(2) == 0
+	target := func(kinds int) liveaccess.Target {
+		switch r.IntN(kinds) {
+		case 0, 1:
+			return liveaccess.Target{Kind: liveaccess.TargetCollection, CollectionID: fmt.Sprintf("col%d", r.IntN(8))}
+		case 2:
+			return liveaccess.Target{Kind: liveaccess.TargetChannel, ChannelID: fmt.Sprintf("ch%04d", r.IntN(len(w.channels)+1))}
+		case 3:
+			return liveaccess.Target{Kind: liveaccess.TargetVirtual}
+		case 4:
+			return liveaccess.Target{Kind: liveaccess.TargetSource, SourceID: "list-a"}
+		}
+		return liveaccess.Target{Kind: liveaccess.TargetSourceGroup, SourceID: "list-b", Group: []string{"UK", "News", "Gone"}[r.IntN(3)]}
+	}
+	if r.IntN(2) == 0 {
+		v.setting.Mode = []liveaccess.Mode{liveaccess.ModeNone, liveaccess.ModeChosen, liveaccess.ModeChosen, liveaccess.ModeChosen, "unknown"}[r.IntN(5)]
+		for range r.IntN(4) {
+			v.setting.Targets = append(v.setting.Targets, target(6))
 		}
 	}
-	if !v.isChild && r.IntN(2) == 0 {
-		// Most profiles that are not children have no grant.
-		clear(v.granted)
+	if v.limited {
+		for range r.IntN(4) {
+			v.targets = append(v.targets, liveaccess.ProfileTarget{Target: target(3), Strict: r.IntN(3) == 0})
+		}
+	}
+	for _, collection := range w.collections {
+		if r.IntN(4) == 0 {
+			v.hidden[collection.ID] = struct{}{}
+		}
 	}
 	for range r.IntN(len(w.channels)/5 + 1) {
 		v.favorites[w.channels[r.IntN(len(w.channels))].ID] = struct{}{}
@@ -100,35 +116,6 @@ func randomViewer(r *rand.Rand, w world, i int) viewer {
 		v.limits = access.MaturityLimits{MaxContentRating: "BOGUS"}
 	}
 	return v
-}
-
-// inputsFor are the rows a lineup of the viewer is read from: what
-// lineupFor read before bases were shared, and what readBase reads.
-func (w world) inputsFor(v viewer) ([]Channel, []Collection, []CollectionChannel) {
-	if !v.isChild {
-		return w.channels, w.collections, w.members
-	}
-	var collections []Collection
-	for _, collection := range w.collections {
-		if _, ok := v.granted[collection.ID]; ok {
-			collections = append(collections, collection)
-		}
-	}
-	var members []CollectionChannel
-	ids := map[string]bool{}
-	for _, member := range w.members {
-		if _, ok := v.granted[member.CollectionID]; ok {
-			members = append(members, member)
-			ids[member.ChannelID] = true
-		}
-	}
-	var channels []Channel
-	for _, channel := range w.channels {
-		if ids[channel.ID] {
-			channels = append(channels, channel)
-		}
-	}
-	return channels, collections, members
 }
 
 // modelList is what the reference lineup lists for a query, as the
@@ -254,11 +241,11 @@ func sameChannels(a, b []VisibleChannel) bool {
 }
 
 // TestSharedLineupsAnswerAsTheReference builds lineups of random servers for
-// random profiles (children and not, with grants, favorites, hidden
-// collections and rating ceilings) two ways: as a view of the shared base,
-// the way every profile without a grant is served, or of a base of the
-// profile's own; and checks them against a projection that shares nothing
-// (referenceLineup) and the model of every list a profile
+// random profiles (limited and not, with settings, added channels, favorites,
+// hidden collections and rating ceilings) two ways: as a view of the shared
+// base, the way profiles are served, and of a base of the profile's own; and
+// checks them against a projection that shares nothing (referenceLineup) and
+// the model of every list a profile
 // reads (modelList, modelWindow): the channels it sees, lists and finds by
 // id, its collections, grants and groups, and every list query (a
 // collection, a group, the favorites, a search, and their mixes) opened at
@@ -279,18 +266,13 @@ func TestSharedLineupsAnswerAsTheReference(t *testing.T) {
 		shared := newLineupBase(w.channels, w.collections, w.members, true)
 		for i := range 15 {
 			v := randomViewer(r, w, i)
-			channels, collections, members := w.inputsFor(v)
-			ref := referenceLineup(v, channels, collections, members, w.rated)
-			own := buildView(v, newLineupBase(channels, collections, members, false), w.rated)
-			views := []lineup{own}
-			if v.sharesBase() {
-				views = append(views, buildView(v, shared, w.rated))
-			}
+			ref := referenceLineup(v, w.channels, w.collections, w.members, w.rated)
+			views := []lineup{buildView(v, newLineupBase(w.channels, w.collections, w.members, false), w.rated), buildView(v, shared, w.rated)}
 			for k, l := range views {
-				name := fmt.Sprintf("seed %d, profile %d (child %t, %d grants, limits %q), base %d", seed, i, v.isChild, len(v.granted), v.limits.MaxContentRating, k)
+				name := fmt.Sprintf("seed %d, profile %d (limited %t, %s, %+v and %+v, limits %q), base %d", seed, i, v.limited, v.setting.Mode, v.setting.Targets, v.targets, v.limits.MaxContentRating, k)
 				checkAgainstReference(t, name, r, w, l, ref)
 			}
-			if len(views) == 2 && views[0].revision != views[1].revision {
+			if views[0].revision != views[1].revision {
 				t.Errorf("seed %d, profile %d: revision %s on its own base, %s on the shared one", seed, i, views[0].revision, views[1].revision)
 			}
 		}
@@ -406,15 +388,16 @@ func TestRandomWorldsAreVaried(t *testing.T) {
 			dotted += cmp.Compare(minor, 0)
 		}
 	}
-	children, sharing := 0, 0
+	children, limited, chosen := 0, 0, 0
 	for i := range 50 {
 		v := randomViewer(r, w, i)
 		children += map[bool]int{true: 1}[v.isChild]
-		sharing += map[bool]int{true: 1}[v.sharesBase()]
+		limited += map[bool]int{true: 1}[v.limited]
+		chosen += map[bool]int{true: 1}[len(v.setting.Targets) > 0]
 	}
-	if rated == 0 || grouped == 0 || numbered == 0 || dotted == 0 || children == 0 || sharing == 0 || len(w.members) == 0 {
-		t.Errorf("a world with %d rated, %d grouped, %d numbered (%d dotted), %d memberships; %d children and %d sharing profiles of 50",
-			rated, grouped, numbered, dotted, len(w.members), children, sharing)
+	if rated == 0 || grouped == 0 || numbered == 0 || dotted == 0 || children == 0 || limited == 0 || chosen == 0 || len(w.members) == 0 {
+		t.Errorf("a world with %d rated, %d grouped, %d numbered (%d dotted), %d memberships; %d children, %d limited and %d with chosen channels of 50",
+			rated, grouped, numbered, dotted, len(w.members), children, limited, chosen)
 	}
 
 }

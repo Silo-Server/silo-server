@@ -164,7 +164,7 @@ func (r *Repository) ReplaceLiveAccessSetting(ctx context.Context, subject Acces
 }
 
 // checkAccessSetting refuses what cannot be set, a target at its place
-// (*AllowanceError), and settles in: a setting with nothing chosen is none.
+// (*AccessTargetError), and settles in: a setting with nothing chosen is none.
 func (r *Repository) checkAccessSetting(ctx context.Context, subject AccessSubject, in *AccessSettingWrite, held int) error {
 	switch {
 	case subject.Kind == AccessSubjectProfile:
@@ -185,16 +185,16 @@ func (r *Repository) checkAccessSetting(ctx context.Context, subject AccessSubje
 		in.Mode = liveaccess.ModeNone
 	}
 	if most := max(MaxAccessTargets, held); len(in.Targets) > most {
-		return &AllowanceError{Index: most, Detail: fmt.Sprintf("at most %d", most)}
+		return &AccessTargetError{Index: most, Detail: fmt.Sprintf("at most %d", most)}
 	}
 	var sources, collections, channels []string
 	seen := make(map[liveaccess.Target]struct{}, len(in.Targets))
 	for i, t := range in.Targets {
 		if detail := accessTargetError(subject, t); detail != "" {
-			return &AllowanceError{Index: i, Detail: detail}
+			return &AccessTargetError{Index: i, Detail: detail}
 		}
 		if _, twice := seen[t]; twice {
-			return &AllowanceError{Index: i, Detail: "is given twice"}
+			return &AccessTargetError{Index: i, Detail: "is given twice"}
 		}
 		seen[t] = struct{}{}
 		sources, collections, channels = append(sources, t.SourceID), append(collections, t.CollectionID), append(channels, t.ChannelID)
@@ -210,7 +210,7 @@ func (r *Repository) checkAccessSetting(ctx context.Context, subject AccessSubje
 	for i, t := range in.Targets {
 		for _, named := range [][3]string{{"s", t.SourceID, "names no source"}, {"c", t.CollectionID, "names no collection"}, {"h", t.ChannelID, "names no channel"}} {
 			if _, ok := exists[named[0]+named[1]]; named[1] != "" && !ok {
-				return &AllowanceError{Index: i, Detail: named[2]}
+				return &AccessTargetError{Index: i, Detail: named[2]}
 			}
 		}
 	}
@@ -226,8 +226,8 @@ func accessTargetError(subject AccessSubject, t liveaccess.Target) string {
 		want.SourceID = t.SourceID
 	case liveaccess.TargetSourceGroup:
 		want.SourceID, want.Group = t.SourceID, t.Group
-		if t.Group == "" || len(t.Group) > MaxAllowanceGroupBytes {
-			return fmt.Sprintf("needs a playlist group of at most %d bytes", MaxAllowanceGroupBytes)
+		if t.Group == "" || len(t.Group) > MaxFollowGroupBytes {
+			return fmt.Sprintf("needs a playlist group of at most %d bytes", MaxFollowGroupBytes)
 		}
 	case liveaccess.TargetCollection:
 		want.CollectionID = t.CollectionID

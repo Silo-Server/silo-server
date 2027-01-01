@@ -1,5 +1,5 @@
 import type { LiveAccessProfileSummary } from "@/api/v2/adminTvLiveAccess";
-import { useLiveAccessActive, useLiveAccessProfiles } from "@/hooks/queries/admin/liveAccess";
+import { useLiveAccessProfiles } from "@/hooks/queries/admin/liveAccess";
 import { EditorLiveChannels } from "@/pages/admin-tv/liveAccess/EditorLiveChannels";
 import { EditProfileChannels, ProfileLiveLine } from "@/pages/admin-tv/liveAccess/ProfileLiveLine";
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
@@ -54,7 +54,6 @@ import { cn } from "@/lib/utils";
 import { formatLastSeen } from "../format";
 import { DetailCard, InitialAvatar } from "../ui";
 import { ProfileSetEditsCard } from "./ProfileSetEditsCard";
-import { ProfileTvAccessDialog } from "./ProfileTvAccessDialog";
 
 type Editing = { mode: "create" } | { mode: "edit"; id: string };
 
@@ -83,8 +82,7 @@ export function ProfilesTab({ user, manageable }: { user: AdminUser; manageable:
   const watching = new Set((liveQuery.data ?? []).map((session) => session.profile_id));
   const setEditsServed = capabilities?.profile_set_edits === true;
   const setEdits = useAdminUserProfileSetEdits(user.id, setEditsServed);
-  const liveAccess = useLiveAccessActive();
-  const live = useLiveAccessProfiles(String(user.id), liveAccess).data;
+  const live = useLiveAccessProfiles(String(user.id), true).data;
   const changedHere = new Set(
     (setEdits.data ?? [])
       .filter((e) => e.kind === "override" && e.field !== "pin")
@@ -95,7 +93,6 @@ export function ProfilesTab({ user, manageable }: { user: AdminUser; manageable:
   const [pinTarget, setPinTarget] = useState<AdminUserProfileActivity | null>(null);
   const [removePinTarget, setRemovePinTarget] = useState<AdminUserProfileActivity | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AdminUserProfileActivity | null>(null);
-  const [tvTarget, setTvTarget] = useState<AdminUserProfileActivity | null>(null);
   const count = profiles.data?.length;
   const limit = user.effective_policy.max_profiles;
   const atLimit = count !== undefined && limit >= 1 && count >= limit;
@@ -161,7 +158,6 @@ export function ProfilesTab({ user, manageable }: { user: AdminUser; manageable:
               user={{ id: String(user.id), name: user.username }}
               onEdit={() => setEditing({ mode: "edit", id: profile.id })}
               onSetPin={() => setPinTarget(profile)}
-              onTvAccess={liveAccess ? undefined : () => setTvTarget(profile)}
               onRemovePin={() => setRemovePinTarget(profile)}
               onDelete={() => setDeleteTarget(profile)}
             />
@@ -195,23 +191,6 @@ export function ProfilesTab({ user, manageable }: { user: AdminUser; manageable:
             profile={deleteTarget}
             onClose={() => setDeleteTarget(null)}
           />
-          {tvTarget && (
-            <ProfileTvAccessDialog
-              key={tvTarget.id}
-              userId={user.id}
-              profile={tvTarget}
-              onClose={() => setTvTarget(null)}
-              onCloseAutoFocus={(event) => {
-                // The menu item that opened the dialog is gone; its menu button is not.
-                const button = [
-                  ...document.querySelectorAll<HTMLElement>("[data-profile-actions]"),
-                ].find((candidate) => candidate.dataset.profileActions === tvTarget.id);
-                if (!button) return;
-                event.preventDefault();
-                button.focus();
-              }}
-            />
-          )}
         </>
       ) : null}
     </div>
@@ -228,7 +207,6 @@ function ProfileRow({
   user,
   onEdit,
   onSetPin,
-  onTvAccess,
   onRemovePin,
   onDelete,
 }: {
@@ -243,8 +221,6 @@ function ProfileRow({
   user: { id: string; name: string };
   onEdit: () => void;
   onSetPin: () => void;
-  /** Opens the profile's permissions; absent once live access settings decide. */
-  onTvAccess?: () => void;
   onRemovePin: () => void;
   onDelete: () => void;
 }) {
@@ -322,11 +298,6 @@ function ProfileRow({
                 ) : null}
               </>
             ) : null}
-            {onTvAccess ? (
-              <DropdownMenuItem onSelect={onTvAccess}>
-                {t("web.admin.tv.access.settings.mode", { label: t("web.tv.title") })}
-              </DropdownMenuItem>
-            ) : null}
             {profile.is_primary ? null : (
               <>
                 <DropdownMenuSeparator />
@@ -382,8 +353,7 @@ function ProfileEditor({
     pending: create.isPending || update.isPending,
   };
   const failed = editId !== null && full.isError;
-  const liveAccess = useLiveAccessActive();
-  const live = useLiveAccessProfiles(String(user.id), liveAccess && editId !== null).data?.find(
+  const live = useLiveAccessProfiles(String(user.id), editId !== null).data?.find(
     (summary) => summary.profile_id === editId,
   );
 

@@ -87,8 +87,11 @@ func TestProfileMarksOnlyWhatItSeesDB(t *testing.T) {
 	}
 
 	// The ratings ahead are read once a minute, by whichever read is first.
-	if _, err := mark("limited", "channel", "never-existed"); !errors.Is(err, ErrNotFound) {
-		t.Fatal(err)
+	// A child's first read on a server runs twice (withRatings).
+	for name := range profiles {
+		if _, err := mark(name, "channel", "never-existed"); !errors.Is(err, ErrNotFound) {
+			t.Fatal(err)
+		}
 	}
 	for name, c := range map[string]struct{ profile, kind, id string }{
 		"a channel rated above the profile's ceiling":         {"limited", "channel", rated},
@@ -368,8 +371,7 @@ func TestConcurrentMarksOfOneThingAllSucceedDB(t *testing.T) {
 // TestAMarkOnACollectionNoLongerOfferedCountsForNothingDB pins what a hidden
 // mark does once the collection it is on stops being offered to the profile:
 // nothing. A profile hides a collection it is shown; an administrator then
-// stops showing the collection by default, or takes back the grant that
-// showed it. The profile cannot see the collection any more, so it could
+// takes it off the guide's filters. The profile cannot see the collection any more, so it could
 // never take the mark back. Its channels are therefore listed again, the
 // collection is not returned even to a request for hidden collections and
 // cannot be hidden again, and a channel an administrator later adds to it
@@ -377,82 +379,62 @@ func TestConcurrentMarksOfOneThingAllSucceedDB(t *testing.T) {
 // either would tell the profile what joins a collection it is not shown.
 // When the collection is offered again the mark, still there, hides it.
 func TestAMarkOnACollectionNoLongerOfferedCountsForNothingDB(t *testing.T) {
-	for name, withdraw := range map[string]struct {
-		granted bool
-	}{
-		"no longer visible by default": {false},
-		"its grant taken back":         {true},
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := newProjectionFixture(t)
-			ctx := context.Background()
-			added := f.addChannel(t, "Added", true, "")
-			collection := f.addCollection(t, "offered", f.channelID)
-			profile := f.addProfile(t, "adult", false)
-			if withdraw.granted {
-				f.exec(t, `UPDATE tv_collections SET default_visible = false WHERE id = $1`, collection)
-				f.grant(t, profile, collection)
+	f := newProjectionFixture(t)
+	ctx := context.Background()
+	added := f.addChannel(t, "Added", true, "")
+	collection := f.addCollection(t, "offered", f.channelID)
+	profile := f.addProfile(t, "adult", false)
+	offer := func(on bool) {
+		t.Helper()
+		f.exec(t, `UPDATE tv_collections SET default_visible = $2 WHERE id = $1`, collection, on)
+	}
+	read := func() (listed []string, offered []VisibleCollection, revision string) {
+		t.Helper()
+		channels, revision, err := f.projector.VisibleChannels(ctx, profile, ChannelQuery{})
+		if err != nil {
+			t.Fatalf("channels: %v", err)
+		}
+		collections, _, err := f.projector.VisibleCollections(ctx, profile, CollectionQuery{IncludeHidden: true})
+		if err != nil {
+			t.Fatalf("collections: %v", err)
+		}
+		for _, c := range collections {
+			if c.ID == collection {
+				offered = append(offered, c)
 			}
-			offer := func(on bool) {
-				t.Helper()
-				switch {
-				case !withdraw.granted:
-					f.exec(t, `UPDATE tv_collections SET default_visible = $2 WHERE id = $1`, collection, on)
-				case on:
-					f.grant(t, profile, collection)
-				default:
-					f.grant(t, profile)
-				}
-			}
-			read := func() (listed []string, offered []VisibleCollection, revision string) {
-				t.Helper()
-				channels, revision, err := f.projector.VisibleChannels(ctx, profile, ChannelQuery{})
-				if err != nil {
-					t.Fatalf("channels: %v", err)
-				}
-				collections, _, err := f.projector.VisibleCollections(ctx, profile, CollectionQuery{IncludeHidden: true})
-				if err != nil {
-					t.Fatalf("collections: %v", err)
-				}
-				for _, c := range collections {
-					if c.ID == collection {
-						offered = append(offered, c)
-					}
-				}
-				return f.own(channels, f.channelID, added), offered, revision
-			}
+		}
+		return f.own(channels, f.channelID, added), offered, revision
+	}
 
-			if err := f.projector.SetCollectionHidden(ctx, profile, collection, true); err != nil {
-				t.Fatalf("hide: %v", err)
-			}
-			if listed, offered, _ := read(); len(listed) != 1 || listed[0] != added || len(offered) != 1 || !offered[0].Hidden {
-				t.Fatalf("with the collection hidden the profile lists %v and is offered %+v; want only the channel outside it, and the collection marked hidden", listed, offered)
-			}
+	if err := f.projector.SetCollectionHidden(ctx, profile, collection, true); err != nil {
+		t.Fatalf("hide: %v", err)
+	}
+	if listed, offered, _ := read(); len(listed) != 1 || listed[0] != added || len(offered) != 1 || !offered[0].Hidden {
+		t.Fatalf("with the collection hidden the profile lists %v and is offered %+v; want only the channel outside it, and the collection marked hidden", listed, offered)
+	}
 
-			offer(false)
-			listed, offered, before := read()
-			if len(listed) != 2 {
-				t.Errorf("once the collection is not offered the profile lists %v; want both channels: the mark cannot be taken back", listed)
-			}
-			if len(offered) != 0 {
-				t.Errorf("a request for hidden collections returns %+v; want nothing of a collection the profile is not offered", offered)
-			}
-			if err := f.projector.SetCollectionHidden(ctx, profile, collection, true); !errors.Is(err, ErrNotFound) {
-				t.Errorf("hiding it again = %v; want ErrNotFound", err)
-			}
+	offer(false)
+	listed, offered, before := read()
+	if len(listed) != 2 {
+		t.Errorf("once the collection is not offered the profile lists %v; want both channels: the mark cannot be taken back", listed)
+	}
+	if len(offered) != 0 {
+		t.Errorf("a request for hidden collections returns %+v; want nothing of a collection the profile is not offered", offered)
+	}
+	if err := f.projector.SetCollectionHidden(ctx, profile, collection, true); !errors.Is(err, ErrNotFound) {
+		t.Errorf("hiding it again = %v; want ErrNotFound", err)
+	}
 
-			f.setCollectionChannels(t, collection, f.channelID, added)
-			listed, offered, after := read()
-			if len(listed) != 2 || len(offered) != 0 || after != before {
-				t.Errorf("after a channel joined the collection the profile lists %v, is offered %+v, revision moved %v; want both channels, nothing, and the revision as it was",
-					listed, offered, after != before)
-			}
+	f.setCollectionChannels(t, collection, f.channelID, added)
+	listed, offered, after := read()
+	if len(listed) != 2 || len(offered) != 0 || after != before {
+		t.Errorf("after a channel joined the collection the profile lists %v, is offered %+v, revision moved %v; want both channels, nothing, and the revision as it was",
+			listed, offered, after != before)
+	}
 
-			offer(true)
-			if listed, offered, _ := read(); len(listed) != 0 || len(offered) != 1 || !offered[0].Hidden {
-				t.Errorf("offered again, the profile lists %v and is offered %+v; want the mark it left to hide the collection and its channels", listed, offered)
-			}
-		})
+	offer(true)
+	if listed, offered, _ := read(); len(listed) != 0 || len(offered) != 1 || !offered[0].Hidden {
+		t.Errorf("offered again, the profile lists %v and is offered %+v; want the mark it left to hide the collection and its channels", listed, offered)
 	}
 }
 

@@ -210,6 +210,10 @@ func liveProblem(err error, what string) *Problem {
 		return p
 	}
 	if limit, ok := errors.AsType[*livetv.LimitError](err); ok {
+		if limit.None {
+			return NewProblem(TypeTVStreamLimitReached, liveNoStreamsDetail).
+				WithErrors(ProblemError{Location: liveLimitLocation, Code: liveNoStreamsCode, Detail: liveNoStreamsDetail})
+		}
 		return NewProblem(TypeTVStreamLimitReached, "No stream is free for this channel right now.").
 			WithErrors(ProblemError{Location: liveLimitLocation, Code: string(limit.Scope), Detail: liveLimitDetail[limit.Scope]})
 	}
@@ -281,6 +285,10 @@ const (
 	liveTooSlowCode         = "conversion_too_slow"
 	liveTooSlowDetail       = "The server is too busy to convert this channel as fast as it comes."
 	liveRestRetry           = 30
+	// An account that may have no live stream at all sees the channels and is
+	// told why none plays.
+	liveNoStreamsCode   = "no_live_streams"
+	liveNoStreamsDetail = "Your live stream limit is 0. Ask your admin to raise it."
 )
 
 // maxLiveRestSeconds bounds a Retry-After an error asks for: the longest a
