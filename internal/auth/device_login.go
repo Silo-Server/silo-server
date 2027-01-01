@@ -564,7 +564,19 @@ func (s *DeviceLoginService) Lookup(ctx context.Context, input DeviceLoginLookup
 	return info, nil
 }
 
+// Approve approves an ordinary device sign-in as the account.
 func (s *DeviceLoginService) Approve(ctx context.Context, input DeviceLoginLookupInput, approverUserID int) error {
+	return s.approve(ctx, input, approverUserID, false)
+}
+
+// ApproveNearby is Approve for a device the approver's app says it found on
+// the local network, which may replace a recent second step
+// (requireSecondFactorForNearby). The server cannot check the claim.
+func (s *DeviceLoginService) ApproveNearby(ctx context.Context, input DeviceLoginLookupInput, approverUserID int) error {
+	return s.approve(ctx, input, approverUserID, true)
+}
+
+func (s *DeviceLoginService) approve(ctx context.Context, input DeviceLoginLookupInput, approverUserID int, nearby bool) error {
 	record, _, err := s.findByLookup(ctx, input)
 	if err != nil {
 		return err
@@ -588,7 +600,7 @@ func (s *DeviceLoginService) Approve(ctx context.Context, input DeviceLoginLooku
 	}
 
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		chain, err := s.approvingProviderChain(ctx, tx, approverUserID)
+		chain, err := s.approvingProviderChain(ctx, tx, approverUserID, nearby)
 		if err != nil {
 			return err
 		}
@@ -698,7 +710,7 @@ func (s *DeviceLoginService) approveForProfile(
 	}
 
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		chain, err := s.approvingProviderChain(ctx, tx, approverUserID)
+		chain, err := s.approvingProviderChain(ctx, tx, approverUserID, false)
 		if err != nil {
 			return err
 		}
@@ -748,8 +760,9 @@ func (s *DeviceLoginService) approveForProfile(
 // approvingProviderChain locks the approving account and its current login
 // session before the device row is changed. Provider re-checks take that
 // account lock before revoking sessions and withdrawing approvals, so a
-// request authenticated before a revocation cannot approve afterwards.
-func (s *DeviceLoginService) approvingProviderChain(ctx context.Context, tx pgx.Tx, approverUserID int) (sessionProviderChain, error) {
+// request authenticated before a revocation cannot approve afterwards. nearby
+// is ApproveNearby's claim.
+func (s *DeviceLoginService) approvingProviderChain(ctx context.Context, tx pgx.Tx, approverUserID int, nearby bool) (sessionProviderChain, error) {
 	user, err := lockUser(ctx, tx, approverUserID)
 	if err != nil {
 		return sessionProviderChain{}, err
@@ -776,7 +789,12 @@ func (s *DeviceLoginService) approvingProviderChain(ctx context.Context, tx pgx.
 	if err != nil {
 		return sessionProviderChain{}, err
 	}
-	if err := requireFreshSecondFactor(ctx, tx, approverUserID); err != nil {
+	if nearby {
+		err = requireSecondFactorForNearby(ctx, tx, claims, origin)
+	} else {
+		err = requireFreshSecondFactor(ctx, tx, approverUserID)
+	}
+	if err != nil {
 		return sessionProviderChain{}, err
 	}
 	chain, err := sessionProviderChainOf(ctx, tx, claims.SessionID, approverUserID)

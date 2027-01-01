@@ -273,6 +273,11 @@ func TestAppSignInRecordsTheStepOfAProviderSessionDB(t *testing.T) {
 	if evidence, stepped := rig.evidence(t, done.SessionID); evidence != string(EvidenceProvider) || !stepped {
 		t.Fatalf("evidence = %s, second step recorded %v", evidence, stepped)
 	}
+	var current bool
+	if err := rig.pool.QueryRow(t.Context(), `SELECT s.second_factor_generation IS NOT DISTINCT FROM a.generation FROM auth_sessions s
+		JOIN auth_second_factor_accounts a ON a.user_id = s.user_id WHERE s.id = $1`, done.SessionID).Scan(&current); err != nil || !current {
+		t.Fatalf("the factor generation the code was for is recorded: %v, %v", current, err)
+	}
 	ctx := WithClaims(t.Context(), &Claims{UserID: user.ID, SessionID: done.SessionID, TokenType: TokenTypeAccess})
 	if err := requireFreshSecondFactor(ctx, rig.pool, user.ID); err != nil {
 		t.Fatalf("right after the code: %v", err)

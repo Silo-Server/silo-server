@@ -158,6 +158,8 @@ func (r *SessionRepository) createWithQuerier(
 // on it. A session opened by an app device key carries DeviceKeyID; the
 // caller holds the account and key row locks (lockDeviceKey) in the same
 // transaction, so a concurrent revocation of the key also ends this session.
+// A session with a second step records the account's factor generation with
+// it; the sign-in checked that generation under the account lock it holds.
 func (r *SessionRepository) insertSession(
 	ctx context.Context,
 	db sessionExecQuerier,
@@ -180,8 +182,9 @@ func (r *SessionRepository) insertSession(
 	}
 
 	query := `INSERT INTO auth_sessions
-		(id, user_id, device_name, ip_address, expires_at, impersonator_user_id, impersonation_started_at, identity_id, provider_since, device_id, device_platform, purpose, bound_profile_id, absolute_expires_at, device_key_id, opened_via, via_device_sign_in, sign_in_evidence, second_factor_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''), NULLIF($11, ''), $12, NULLIF($13, ''), $14, $15::uuid, NULLIF($16, ''), $17, NULLIF($18, ''), $19)`
+		(id, user_id, device_name, ip_address, expires_at, impersonator_user_id, impersonation_started_at, identity_id, provider_since, device_id, device_platform, purpose, bound_profile_id, absolute_expires_at, device_key_id, opened_via, via_device_sign_in, sign_in_evidence, second_factor_at, second_factor_generation)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''), NULLIF($11, ''), $12, NULLIF($13, ''), $14, $15::uuid, NULLIF($16, ''), $17, NULLIF($18, ''), $19,
+			CASE WHEN $19::timestamptz IS NOT NULL THEN (SELECT generation FROM auth_second_factor_accounts WHERE user_id = $2::integer) END)`
 
 	// ip_address is a Postgres inet column; an empty string fails the
 	// inet input parser (SQLSTATE 22P02). Pass NULL when the caller

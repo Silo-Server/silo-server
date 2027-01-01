@@ -134,6 +134,30 @@ func sessionStepIsFresh(ctx context.Context, db rowQuerier, claims *Claims) (boo
 	return fresh, nil
 }
 
+// requireSecondFactorForNearby is requireFreshSecondFactor for approving a
+// device sign-in that the approver's app says it found on the local network.
+// The claim stands in for a recent step when the session is one the person
+// opened themselves (ActionManageKeys) and a code was given in it, at any
+// time, for the second factors the account has now. It proves nothing and is
+// never recorded as a step.
+func requireSecondFactorForNearby(ctx context.Context, db rowQuerier, claims *Claims, origin SessionOrigin) error {
+	err := requireFreshSecondFactor(ctx, db, claims.UserID)
+	if _, stale := errors.AsType[*FreshSecondFactorRequiredError](err); !stale || !origin.Allows(ActionManageKeys) {
+		return err
+	}
+	var stepped bool
+	if readErr := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM auth_sessions s
+		JOIN auth_second_factor_accounts a ON a.user_id = s.user_id AND a.generation = s.second_factor_generation
+		WHERE s.id = $1 AND s.user_id = $2 AND s.second_factor_at IS NOT NULL AND s.revoked_at IS NULL)`,
+		claims.SessionID, claims.UserID).Scan(&stepped); readErr != nil {
+		return fmt.Errorf("reading the session's second step: %w", readErr)
+	}
+	if stepped {
+		return nil
+	}
+	return err
+}
+
 // CheckIdentityLinking refuses starting or finishing a linking flow for the
 // account without a fresh second step (RequireFreshSecondFactor). It answers
 // the generation of the account's second factors, read before the check: a

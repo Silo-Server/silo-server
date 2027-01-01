@@ -25,6 +25,12 @@
 # Turning it on ends every other way in at once, and an enrolled account hands
 # out no access without a second step from the last ten minutes.
 ./internal/auth TestConcurrentEnrollmentDB
+# A tap on the phone replaces the code for a nearby TV only, and only from a
+# session the person gave a code in for the factors the account has now.
+./internal/auth TestConcurrentNearbyApprovalsDB
+./internal/auth TestNearbyApprovalNeedsTheCurrentFactorsDB
+./internal/auth TestNearbyApprovalReachesOnlyTheTVDB
+./internal/auth TestNearbyApprovalSessionsDB
 ./internal/auth TestCreateAPIKeyWaitsForEnrollmentDB
 ./internal/auth TestEmailAutoMatchWaitsForEnrollmentDB
 ./internal/auth TestEnrollmentEndsAudiobookshelfRefreshDB

@@ -561,11 +561,13 @@ func clearSecondFactors(ctx context.Context, tx pgx.Tx, userID int) error {
 }
 
 // markSessionStepped records that the person behind a session proved a
-// second factor just now, and answers when. A session that has ended is
+// second factor just now, with the generation of the account's factors, and
+// answers when. The caller holds the account. A session that has ended is
 // ErrSessionRevoked.
 func markSessionStepped(ctx context.Context, tx pgx.Tx, sessionID string) (time.Time, error) {
 	var at time.Time
-	err := tx.QueryRow(ctx, `UPDATE auth_sessions SET second_factor_at = clock_timestamp()
+	err := tx.QueryRow(ctx, `UPDATE auth_sessions SET second_factor_at = clock_timestamp(),
+			second_factor_generation = (SELECT generation FROM auth_second_factor_accounts a WHERE a.user_id = auth_sessions.user_id)
 		WHERE id = $1 AND revoked_at IS NULL RETURNING second_factor_at`, sessionID).Scan(&at)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return at, ErrSessionRevoked

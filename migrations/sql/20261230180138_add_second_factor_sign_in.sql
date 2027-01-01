@@ -105,10 +105,12 @@ CREATE TABLE public.auth_second_factor_addresses (
 -- What proved the person when a session opened. NULL on sessions older than
 -- the record and on sessions a server of the previous release opens. The
 -- checks are added NOT VALID, which reads no row: every stored row has NULL
--- in both columns, and both checks accept that.
+-- in both columns, and both checks accept that. second_factor_generation is
+-- the generation of the account's factors when second_factor_at was written.
 ALTER TABLE public.auth_sessions
     ADD COLUMN sign_in_evidence text,
     ADD COLUMN second_factor_at timestamptz,
+    ADD COLUMN second_factor_generation bigint,
     ADD CONSTRAINT auth_sessions_sign_in_evidence_check CHECK (sign_in_evidence IN (
         'password', 'directory_password', 'password_second_factor', 'directory_password_second_factor',
         'provider', 'network', 'app_key', 'device_login', 'impersonation', 'demo', 'setup')) NOT VALID,
@@ -213,6 +215,7 @@ DROP TABLE public.auth_app_sign_ins;
 DROP TRIGGER auth_sessions_require_second_factor ON public.auth_sessions;
 DROP FUNCTION public.auth_sessions_require_second_factor();
 ALTER TABLE public.auth_sessions
+    DROP COLUMN second_factor_generation,
     DROP COLUMN second_factor_at,
     DROP COLUMN sign_in_evidence;
 DROP TABLE public.auth_second_factor_addresses;
