@@ -452,8 +452,9 @@ application listener; the API process serves it only on `SILO_METRICS_LISTEN`.
 [The workload catalog](workload-metrics.md) identifies each queue
 and execution boundary. Attempt counters belong to the executing process and
 are summed across replicas. Shared database queue gauges are sampled by each API
-process and use `max by (cluster, queue, state)`, never a replica sum. Queue age
-includes retry backoff; it is not the age of the oldest immediately runnable job.
+process and use `max by (cluster, queue, state)`, never a replica sum. Queue depth
+and age include retry backoff for most queues, not only immediately runnable work;
+the `images` queue is the exception (see [the workload catalog](workload-metrics.md)).
 A recent aggregate progress update cannot establish progress for every concurrent
 job. Use the administrator job state when investigating a specific stall.
 

@@ -130,10 +130,12 @@ var _ localArtworkReplayer = (*ImageCacheJobRepository)(nil)
 // succeeded.
 var _ imageCacheJobDiscarder = (*ImageCacheJobRepository)(nil)
 
-// ImageCacheBacklog is a point-in-time count of the jobs still outstanding:
-// queued and running. It deliberately carries no succeeded/failed/total
-// breakdown — those need an unindexed full-table aggregate, while both counts
-// here are served by the queue's partial status indexes.
+// ImageCacheBacklog is a point-in-time count of the jobs a run can work on now:
+// queued jobs that are due, and running ones. Queued jobs waiting for a later
+// next_attempt_at are left out, because a run does not claim them. It
+// deliberately carries no succeeded/failed/total breakdown — those need an
+// unindexed full-table aggregate, while both counts here are served by the
+// queue's partial status indexes.
 type ImageCacheBacklog struct {
 	Known   bool
 	Queued  int64
@@ -148,10 +150,10 @@ func NewImageCacheJobRepository(pool *pgxpool.Pool) *ImageCacheJobRepository {
 	return &ImageCacheJobRepository{pool: pool}
 }
 
-// GetBacklog counts the outstanding queue so a run can report progress against
-// the work it set out to do. Keeping this query on the repository ensures
-// callers do not duplicate queue status semantics or reach around the data
-// layer. Callers should sample it once per run, not per batch.
+// GetBacklog counts the due and running jobs so a run can report progress
+// against the work it set out to do. Keeping this query on the repository
+// ensures callers do not duplicate queue status semantics or reach around the
+// data layer. Callers should sample it once per run, not per batch.
 func (r *ImageCacheJobRepository) GetBacklog(ctx context.Context) (ImageCacheBacklog, error) {
 	var backlog ImageCacheBacklog
 	if r == nil || r.pool == nil {
@@ -159,7 +161,7 @@ func (r *ImageCacheJobRepository) GetBacklog(ctx context.Context) (ImageCacheBac
 	}
 	err := r.pool.QueryRow(ctx, `
 		SELECT
-			(SELECT COUNT(*) FROM metadata_image_cache_jobs WHERE status = 'queued'),
+			(SELECT COUNT(*) FROM metadata_image_cache_jobs WHERE status = 'queued' AND next_attempt_at <= NOW()),
 			(SELECT COUNT(*) FROM metadata_image_cache_jobs WHERE status = 'running')
 	`).Scan(&backlog.Queued, &backlog.Running)
 	if err != nil {
