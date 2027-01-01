@@ -15,6 +15,25 @@ export function fillsItself(sectionType: string): boolean {
   return sectionType === TV_ON_NOW_TYPE;
 }
 
+const TITLED_WITH_ITEMS_TYPES: ReadonlySet<string> = new Set([
+  "recommended_for_you",
+  "taste_match",
+  "because_you_watched",
+  "seasonal_themed",
+  "editorial_spotlight",
+  "genre_roulette",
+]);
+
+/**
+ * Whether the server may title rows of this type after the items it picks for
+ * them: "Because You Watched" becomes "Because You Watched Dune", and a new
+ * profile's "Recommended for You" becomes "Recently Added". Until the items
+ * arrive, the layout's title may not be the one the row ends up with.
+ */
+export function titledWithItems(sectionType: string): boolean {
+  return TITLED_WITH_ITEMS_TYPES.has(sectionType);
+}
+
 /** Whether rows of this type show collections rather than titles. */
 export function holdsCollections(sectionType: string): boolean {
   return sectionType === COLLECTION_POSTERS_TYPE;
