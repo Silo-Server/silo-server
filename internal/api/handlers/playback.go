@@ -322,6 +322,8 @@ type PlaybackHandler struct {
 	PlaybackConfig func() config.PlaybackConfig
 	FFmpegLogSink  playback.FFmpegLogSink
 	copySeekAnchor copySeekAnchorResolver
+	// plannedCopySeconds is a test seam; nil uses playback.PlannedCopySeconds.
+	plannedCopySeconds func(context.Context, playback.TranscodeOpts) float64
 	// transcodeStart is a test seam; nil uses playback.ResolveTranscodeStart.
 	transcodeStart transcodeStartResolver
 	// autoTranscodePipelineV3 is a test seam for the hw_accel=auto fallback
@@ -394,6 +396,9 @@ type PlaybackHandler struct {
 	// starts; nil starts from the oldest pause.
 	pausedTimeoutCursorMu sync.Mutex
 	pausedTimeoutCursor   *pausedTimeoutCursor
+	// leftBehindCursor is the session id the left-behind sweep's next page
+	// starts after; "" starts over. Only the sweep uses it.
+	leftBehindCursor string
 }
 
 type PlaybackWatchScrobbler interface {
@@ -1177,6 +1182,7 @@ func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback
 		if h.CompletionObserver != nil {
 			h.CompletionObserver.HandleWatchedCompleted(ctx, session.UserID, session.ProfileID, []string{targetID})
 		}
+		evt.PublishProfileState(context.WithoutCancel(ctx), h.EventsHub, session.UserID, session.ProfileID)
 	}
 	return err == nil && userstore.OrdersPlaybackSamples(store)
 }

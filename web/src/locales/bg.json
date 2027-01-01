@@ -2919,6 +2919,18 @@
       "value": "Яркостта се запазва само на това устройство. Другите устройства използват настройките на профила."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Изберете предпочитан език на субтитрите. Без него могат да се показват само принудителни субтитри."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Изберете език на субтитрите"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3463,6 +3475,24 @@
     {
       "type": 0,
       "value": "Яркост на субтитрите"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Използва се, когато дадено заглавие няма субтитри на предпочитания от вас език."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Резервен език на субтитрите"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Няма"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -27259,7 +27289,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Когато някой започне епизод, постави на пауза епизод или филм или отвори „Наваксване“, Silo изпраща текста на субтитрите от това заглавие и от предишните епизоди, които обобщава, както и описанията на тези епизоди, на доставчика на текстов AI, зададен в „AI услуги“ (в момента "
+      "value": "Позволява AI обобщения и отговори за тази библиотека. Когато зрителите гледат или използват Understory, Silo изпраща текста на субтитрите, описанията на епизодите и въпросите им на "
     },
     {
       "type": 1,
@@ -27267,39 +27297,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo създава резюмета, превежда ги на езика на приложението на зрителя и ги съхранява на този сървър. Когато зрител зададе въпрос в „Питане“, Silo изпраща на същия доставчик въпроса и текста на субтитрите до текущата позиция на зрителя в това заглавие и в предишните му епизоди. Silo не съхранява въпроса и отговора. „Току-що казано“ работи и без това."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Когато някой започне епизод, постави на пауза епизод или филм или отвори „Наваксване“, Silo изпраща текста на субтитрите от това заглавие и от предишните епизоди, които обобщава, както и описанията на тези епизоди, на доставчика на текстов AI, зададен в „AI услуги“. Silo създава резюмета, превежда ги на езика на приложението на зрителя и ги съхранява на този сървър. Когато зрител зададе въпрос в „Питане“, Silo изпраща на същия доставчик въпроса и текста на субтитрите до текущата позиция на зрителя в това заглавие и в предишните му епизоди. Silo не съхранява въпроса и отговора. „Току-що казано“ работи и без това."
+      "value": "Позволява AI обобщения и отговори за тази библиотека. Когато зрителите гледат или използват Understory, Silo изпраща текста на субтитрите, описанията на епизодите и въпросите им на доставчика на текстов AI, зададен в „AI услуги“."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Обработка на диалога"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Когато някой започне епизод, постави на пауза епизод или филм или отвори „Наваксване“, Silo изпраща текста на субтитрите от това заглавие и от предишните епизоди, които обобщава, както и описанията на тези епизоди, до доставчика на текстов AI, зададен в „AI услуги“ (в момента: "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo пише обобщения, превежда ги на езика на приложението на зрителя и ги съхранява на този сървър. „Току-що казано“ работи и без това."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Когато някой започне епизод, постави на пауза епизод или филм или отвори „Наваксване“, Silo изпраща текста на субтитрите от това заглавие и от предишните епизоди, които обобщава, както и описанията на тези епизоди, до доставчика на текстов AI, зададен в „AI услуги“. Silo пише обобщения, превежда ги на езика на приложението на зрителя и ги съхранява на този сървър. „Току-що казано“ работи и без това."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -48692,7 +48702,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Търсете и отваряйте администраторски раздели."
+      "value": "Въведете име или въпрос, за да отворите настройка или страница."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48730,25 +48740,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Няма съответстващи администраторски раздели"
+      "value": "Няма съответстващи настройки или страници"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Вашите настройки"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Администраторски раздели"
+      "value": "Настройки и страници за администриране"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Търсене в администраторските раздели"
+      "value": "Търсене в настройките и страниците за администриране"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Търсене в администраторските раздели…"
+      "value": "Търсете в настройките или въведете въпрос…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48786,7 +48802,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Търсене в администраторските раздели"
+      "value": "Търсене в настройките и страниците за администриране"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -50142,13 +50158,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion: Питане"
+      "value": "Understory: Питане"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Обобщения от Watch Companion"
+      "value": "Understory: обобщения"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -70753,7 +70769,7 @@
   "web.admin.settings.ai.companionModel.title": [
     {
       "type": 0,
-      "value": "Модел за Watch Companion"
+      "value": "Модел за Understory"
     }
   ],
   "web.admin.settings.ai.embeddingProvider.connect": [
@@ -70844,6 +70860,12 @@
       "value": "Превежда съществуващ субтитров запис на друг език при заявка."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -70877,7 +70899,7 @@
   "web.admin.settings.ai.features.watchCompanionDescription": [
     {
       "type": 0,
-      "value": "Предоставя на зрителите раздела „Току-що казано“ в плейъра с последните изречени реплики, без ИИ. Обобщенията и въпросите в „Питане“ изискват също текстовия модел и включена опция „Обработка на диалога“ в настройките на всяка библиотека."
+      "value": "Показва обобщения на историята, последните изречени реплики и отговори на въпроси. Използва AI само в библиотеките, в които е включена и опцията Understory."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -79392,6 +79414,20 @@
     {
       "type": 0,
       "value": ")."
+    }
+  ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Открита е видеокарта "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", но Silo не може да я използва."
     }
   ],
   "web.admin.settings.playback.hwAccel.software": [
@@ -92615,13 +92651,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Търсене в разделите за администриране"
+      "value": "Търсене в настройките и страниците за администриране"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Търсене в разделите за администриране ("
+      "value": "Търсене в настройките и страниците за администриране ("
     },
     {
       "type": 1,
@@ -98309,7 +98345,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Текущото предаване продължава до края си и след промяна."
+      "value": "Текущото предаване продължава до края си, освен ако не го замените при запазване."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -98796,6 +98832,94 @@
       "value": "Нов канал"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Изчакване до края"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "В момента никой не гледа този канал."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "Предаването „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ се излъчва до "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Оставете го да завърши, преди да започне новият график, или го заменете сега."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Замяна сега"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Да се замени ли предаването, което се излъчва сега?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ако го замените сега, възпроизвеждането ще спре за "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " текущ зрител. Зрителят може да отвори канала отново."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ако го замените сега, възпроизвеждането ще спре за всички "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " текущи зрители. Те могат да отворят канала отново."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -98922,6 +99046,12 @@
       "value": "Изберете източници, филтрирайте с правила и изберете ред на възпроизвеждане. Прегледът се обновява веднага."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Библиотеките, от които се излъчва този канал, са изтрити. Изберете от кои библиотеки да се излъчва отсега нататък."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -98932,6 +99062,12 @@
     {
       "type": 0,
       "value": "Правила"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Библиотека, от която се излъчваше този канал, е изтрита. Каналът продължава да се излъчва от останалите."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -99630,6 +99766,12 @@
     {
       "type": 0,
       "value": "Въведете валидна минимална продължителност в програмата."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Все още не може да се запази: изберете библиотека."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -111100,6 +111242,12 @@
     {
       "type": 0,
       "value": "Ще спре първи"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Предаването, което се излъчва сега, не е заменено. То продължава до края си."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -161484,6 +161632,30 @@
       "value": "Транскодиране"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Дисков буфер"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " напред"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -164584,6 +164756,46 @@
     {
       "type": 0,
       "value": ": "
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " недостъпна библиотека"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " недостъпни библиотеки"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Изтрити или скрити"
     }
   ],
   "web.profiles.noLibraries": [
@@ -173043,7 +173255,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Опитайте с име на категория, функция или настройка."
+      "value": "Опитайте с името на настройка или опишете какво искате да промените."
     }
   ],
   "web.settings.interface.addLink": [
@@ -173608,6 +173820,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Резервни субтитри: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -176596,6 +176818,24 @@
     {
       "type": 0,
       "value": "Запазва се само в този браузър. Другите браузъри и приложения запазват собствения си избор."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Пази буфер на видеото на диска, така че превъртането в него да е по-бързо, а възпроизвеждането да продължи, ако връзката ви се забави или прекъсне. Изчиства се, когато възпроизвеждането приключи. Някои файлове се буферират по-малко или не го използват. Прилага се от следващото видео, което пуснете."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Дисков буфер"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Изключено"
     }
   ],
   "web.settings.playback.browser.title": [
@@ -181796,10 +182036,164 @@
       "value": "Създайте администраторския акаунт"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Добавя бутон „Превод“ в страниците на заглавията, когато описанието не е на езика на зрителя."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Завършване без изчакване"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Свържете OpenAI, Gemini или доставчик, който управлявате сами, например Ollama, след което изберете за какво да го използва Silo. Тази стъпка не е задължителна – можете да я настроите или промените по-късно в администраторския панел."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Изберете модел."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Модели за използване"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Няма свързан доставчик. Можете да завършите настройката и без такъв."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Доставчик на ИИ"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Предлага заглавия според това, което гледа всеки човек, като препоръките се подготвят през нощта. Доставчикът получава името, жанровете, актьорския състав и описанието на всяко заглавие, но не и кой какво е гледал."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Премахване на доставчика "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Silo се рестартира за няколко секунди, когато настройката завърши. Сканиранията в ход ще продължат след това."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo се рестартира, за да приложи настройките ви. Настройката ще завърши, когато сървърът е отново на линия."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Прилагат се настройките ви…"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Функции с ИИ"
+    }
+  ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Изпълнява се в 04:00 ч. в часовата зона на сървъра, пази 7 копия и прави резервно копие преди обновяване."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo прави резервно копие на базата данни и на качените изображения, аватари и субтитри, но не и на мултимедийните ви файлове. Можете да промените графика по-късно в администраторския панел."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не можаха да се заредят настройките за резервни копия на сървъра."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Използва се кофата "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Поддържайте резервни копия на сървъра си"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "За връзките в поканите, имейлите и известията. Оставете празно, ако ще използвате Silo само у дома. Това не отваря Silo към интернет – това правят вашият домейн или обратният прокси сървър."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Въведете пълен адрес, например https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Уеб адрес извън дома"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Използване на "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
   "web.setup.choices.finish": [
     {
       "type": 0,
       "value": "Завършване на настройката"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Приложения, създадени за Jellyfin, като Infuse и Swiftfin, могат да влизат и да възпроизвеждат от Silo. Включено по подразбиране; собствените приложения на Silo не се нуждаят от това."
     }
   ],
   "web.setup.choices.lede": [
@@ -181814,6 +182208,12 @@
       "value": "Не можаха да се заредят настройките на сървъра."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Въведете пълен адрес без път, например http://192.168.1.20:8080."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -181826,16 +182226,34 @@
       "value": "Пропускане на интрото и финалните надписи"
     }
   ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Разрешаване"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Забраняване"
+    }
+  ],
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Изпраща известия до приложенията за iOS и Android чрез релейната услуга на Silo."
+      "value": "Използва услугата Silo Push Relay"
     }
   ],
-  "web.setup.choices.pushLabel": [
+  "web.setup.choices.pushRequired": [
     {
       "type": 0,
-      "value": "Мобилни известия"
+      "value": "Изберете дали да разрешите известията на телефони и таблети."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Включване на push известията"
     }
   ],
   "web.setup.choices.reload": [
@@ -182286,10 +182704,40 @@
       "value": "Вашите библиотеки"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Заглавия и обложки"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Кои доставчици пита Silo, в какъв ред и дали да чете файловете, запазени до медията ви."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Нова библиотека"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Промените не могат да се следят"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Прегледи и откриване на части за прескачане"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Миниатюри на главите, прегледи при превъртане и откриване на части за прескачане. Те се изпълняват с процесора във фонов режим."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -182358,44 +182806,10 @@
       "value": "Добавете медията си"
     }
   ],
-  "web.setup.media.add": [
+  "web.setup.library.watched": [
     {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Добавяне на "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " библиотека"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Добавяне на "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " библиотеки"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
+      "type": 0,
+      "value": "Промените се следят"
     }
   ],
   "web.setup.media.addFailed": [
@@ -182504,6 +182918,18 @@
       "value": "Не е намерена папка с мултимедия"
     }
   ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Други езици"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Резервен език, когато липсва заглавие, и допълнителни езици, които да се запазят при първото сканиране."
+    }
+  ],
   "web.setup.media.overlaps": [
     {
       "type": 0,
@@ -182602,6 +183028,12 @@
       "value": "path"
     }
   ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Повечето файлове се възпроизвеждат такива, каквито са. Когато дадено устройство не може да възпроизведе някой файл, Silo го преобразува, докато гледате. С видеокарта това става много по-бързо."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -182638,6 +183070,12 @@
       "value": "Разпознава се хардуерът…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Потребителите могат да запазват филми и сериали, за да ги гледат офлайн. Silo създава по-малко или по-съвместимо копие, когато дадено устройство има нужда от такова."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -182664,6 +183102,248 @@
       "value": "Още в Администриране › Настройки › Възпроизвеждане."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Не всяко устройство може да възпроизвежда 4K файлове. Преобразуването им, докато гледате, е най-тежката работа, която Silo извършва."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Разрешаване"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Забраняване"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Ако не го разрешите, 4K файл се възпроизвежда само на устройства, които го поддържат, освен ако нямате и версия с по-ниско качество."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Изберете дали Silo може да преобразува 4K видео."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Да се позволи ли на Silo да преобразува 4K видео?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Видеокартата ви прави това приложимо, затова се препоръчва да го разрешите."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Без видеокарта повечето сървъри не смогват, така че възпроизвеждането може да прекъсва."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo все още не може да използва видеокартата ви "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Проверява се за видеокарта…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Настройките за възпроизвеждане или транскодиращите възли определят как Silo преобразува видеото. Можете да ги промените в „Администриране“ след настройването."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Преобразуването на видео вече е настроено"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Скриване на грешката"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Показване на грешката"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo открива видеокартата, но тестовото преобразуване е неуспешно. Докато това не бъде отстранено, Silo преобразува видеото с процесора."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Видеокартата ви "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " не премина теста"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Видеокартата ви не премина теста"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Прочетете пълното ръководство"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Видеокартата е в този сървър, но драйверът ѝ не работи. Инсталирайте драйвера на "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " в сървъра, след което рестартирайте Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Видеокартата е в този сървър, но акаунтът, от чието име работи Silo, няма разрешение да я използва."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo преобразува видеото с процесора. Това работи, макар че при 4K може да има затруднения. Ако в този сървър има видеокарта, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "дайте на Silo достъп до нея"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Не е открита видеокарта"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Видеокартата е в този сървър, но контейнерът на Silo няма достъп до нея."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo изпълни тестово преобразуване и ще използва видеокартата при преобразуване на видео."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Видеокартата ви "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " е готова"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Видеокартата ви е готова"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Във файла docker-compose.yml премахнете знака # пред тези редове. Ако ги няма, добавете ги под услугата на Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "В същата папка изпълнете:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Инсталирайте "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " в сървъра."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo се рестартира и тази страница се обновява автоматично."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo не можа да провери за видеокарта"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -182686,6 +183366,12 @@
     {
       "type": 0,
       "value": "Все още не е открит проверен хардуерен модул за тонално картографиране; включването тук не вреди."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Настройване на възпроизвеждането"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -182786,6 +183472,18 @@
       "value": "Акаунт"
     }
   ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "ИИ"
+    }
+  ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Резервни копия"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -182802,6 +183500,12 @@
     {
       "type": 0,
       "value": "Мултимедия"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Възпроизвеждане"
     }
   ],
   "web.setup.rail.account": [
@@ -182870,6 +183574,18 @@
       "value": "Добавяне на библиотека"
     }
   ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Извън дома"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "У дома"
+    }
+  ],
   "web.setup.ready.copied": [
     {
       "type": 0,
@@ -182886,6 +183602,12 @@
     {
       "type": 0,
       "value": "Инсталирайте приложението Silo, въведете този адрес и влезте с акаунта, който току-що създадохте."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Инсталирайте приложението Silo, въведете един от тези адреси и влезте с акаунта, който току-що създадохте."
     }
   ],
   "web.setup.ready.deviceLocalhost": [
@@ -182912,6 +183634,12 @@
     {
       "type": 0,
       "value": "Към „Начало“"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Заглавията се появяват, докато Silo изтегля плакатите. Можете да започнете да гледате сега."
     }
   ],
   "web.setup.ready.ledeDone": [
@@ -182944,6 +183672,30 @@
       "value": "Вашите библиотеки"
     }
   ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Търсят се заглавията ви…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Настройване на Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Позволете на Sonarr, Radarr и други приложения да известяват Silo, когато пристигнат нови файлове"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Потвърждаване на ключа за резервните копия"
+    }
+  ],
   "web.setup.ready.nextDownloads": [
     {
       "type": 0,
@@ -182968,6 +183720,12 @@
       "value": "Silo не откри такава, затова конвертира видеото с процесора"
     }
   ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Докато видеокартата не бъде настроена, Silo преобразува видеото с процесора"
+    }
+  ],
   "web.setup.ready.nextHistory": [
     {
       "type": 0,
@@ -182990,6 +183748,18 @@
     {
       "type": 0,
       "value": "Дайте на всеки собствен акаунт"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Настройване на известията"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "Имейл, Discord, уебхукове и известия в браузъра"
     }
   ],
   "web.setup.ready.nextRemote": [
@@ -183062,16 +183832,80 @@
       "value": "Сканира се…"
     }
   ],
-  "web.setup.ready.waitingForPosters": [
-    {
-      "type": 0,
-      "value": "Постерите се появяват тук, докато Silo намира заглавията ви."
-    }
-  ],
   "web.setup.ready.watch": [
     {
       "type": 0,
       "value": "Започване на гледането"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo проверява bucket, запазва тези настройки и се рестартира автоматично, след което настройката продължава. Ако искате S3, изберете го сега – преместването по-късно означава копиране на файловете."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Оставете публичния достъп изключен. По подразбиране Silo съхранява тук личните файлове и предоставя връзки с ограничен срок на валидност."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Телефоните, телевизорите и браузърите изтеглят плакатите директно от този адрес. Не използвайте адрес, който е достъпен само за този сървър."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Не е задължително. Silo създава в тази папка една папка за изображенията и една за личните файлове, а ако полето е празно – в корена на bucket."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Въведете ключа за достъп и секретния ключ."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Още опции"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bucket за лични файлове"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "За профилните снимки и докладите за проблеми; необходим е, ако всеки може да чете основния bucket. Оставете празно, за да се пазят в отделна папка в същия bucket."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Проверката на bucket за лични файлове е неуспешна: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Проверка и използване на S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Запазване на изображенията в S3"
     }
   ],
   "web.setup.server.footnote": [
@@ -183680,6 +184514,176 @@
     {
       "type": 0,
       "value": "Оставете празно, за да запазите съхраненото потребителско име."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Проверява се дали Silo може да следи тези папки…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo обновява тази библиотека за секунди, когато файлове се добавят, преименуват или премахват."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo не може да следи папката "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Нощното сканиране пак ще открие новите файлове. За да бъдат открити по-рано, след като приключите с настройката, включете Autoscan, така че Sonarr, Radarr и други приложения да известяват Silo, когато пристигнат файлове."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Този сървър е достигнал ограничението си за следени папки, затова Silo не може да следи папката "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Папката "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " е на мрежово устройство ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), което не известява Silo за промени, затова Silo не може да я следи."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Измина минута и Silo не забеляза промяна в папката "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Само нощното сканиране, Autoscan или бутонът „Сканиране сега“ ще откриват нови файлове."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Този сървър позволява на Silo да следи тези папки. Направете тест, за да се уверите, че промените достигат до Silo."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Следене на промените"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Тестване на следенето"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Нов тест"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Брои се всяка промяна директно в тази папка. Silo ще чака една минута и ще покаже резултата тук веднага щом забележи промяна."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo не можа да изпълни теста."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Създайте нова папка в папката "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Папката "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " е на обединено или споделено устройство ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Промени, направени извън тази точка на монтиране, може да не достигнат до Silo, затова направете тест, за да се уверите."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo забеляза промяната в папката "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", така че следенето работи. Ако сте създали тестова папка, вече можете да я изтриете."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

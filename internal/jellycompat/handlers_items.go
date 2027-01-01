@@ -3789,20 +3789,6 @@ func (h *ItemsHandler) handleResumeResponse(w http.ResponseWriter, r *http.Reque
 		typeSet[strings.ToLower(t)] = true
 	}
 
-	// Fast path: when the native sections subsystem is wired, serve Continue
-	// Watching through the hard-capped continue-watching fetcher instead of
-	// loadProgressPage's unbounded scan. loadProgressPage re-paginates the
-	// entire in-progress list (and re-derives superseded/completed history per
-	// batch) whenever EnableTotalRecordCount=true or the visible count is under
-	// the limit; the fetcher caps scanning at continueProgressMaxScanned and
-	// filters via the indexed home-dismissal index. The native "watching" scope
-	// returns movies+episodes, so we take the fast path whenever the request is
-	// unconstrained OR asks for Movie/Episode (which covers the dominant traffic
-	// — clients overwhelmingly send IncludeItemTypes including Movie+Episode);
-	// loadResumeViaSections applies the IncludeItemTypes set as a post-filter so
-	// narrower requests are still honored. Requests scoped only to types the
-	// watching scope cannot serve (e.g. Series/Season-only) fall through to
-	// loadProgressPage below.
 	// A series or season ParentId reads that series' episodes, not the
 	// profile's recent progress, so an episode watched long ago still resumes.
 	if query.scopesProgressToParent() {
@@ -3821,6 +3807,8 @@ func (h *ItemsHandler) handleResumeResponse(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	// The capped Continue Watching scan handles movies and episodes. Apply
+	// IncludeItemTypes while filling the row so other types cost no page slots.
 	if h.sectionsFetcher != nil && (len(typeSet) == 0 || typeSet["episode"] || typeSet["movie"]) {
 		items, total, err := h.loadResumeViaSections(r.Context(), session, query, typeSet)
 		if err == nil {
@@ -3904,12 +3892,13 @@ func (h *ItemsHandler) loadResumeViaSections(ctx context.Context, session *Sessi
 
 	filter := h.resolveAccessFilter(ctx, session)
 	resolved := sections.ResolvedSection{
-		ID:             "compat-resume",
-		SectionType:    sections.SectionContinueWatching,
-		Title:          "Continue Watching",
-		ItemLimit:      fetchLimit,
-		Config:         sections.ContinueTypeConfig(sections.ContinueTypeWatching),
-		SuppressNextUp: true,
+		ID:              "compat-resume",
+		SectionType:     sections.SectionContinueWatching,
+		Title:           "Continue Watching",
+		ItemLimit:       fetchLimit,
+		Config:          sections.ContinueTypeConfig(sections.ContinueTypeWatching),
+		SuppressNextUp:  true,
+		ResumeItemTypes: typeSet,
 	}
 
 	libraryID := libraryIDPtr(query.parentLibraryID)
@@ -3928,13 +3917,6 @@ func (h *ItemsHandler) loadResumeViaSections(ctx context.Context, session *Sessi
 		// SuppressNextUp already prevents next-up injection upstream; this
 		// guards against any other source slipping in.
 		if meta.ItemSource != "" && meta.ItemSource != "in_progress" {
-			continue
-		}
-		// Honor IncludeItemTypes the same way loadProgressPage does. The
-		// watching scope only emits movies/episodes, so this trims to a narrower
-		// request (e.g. Movie-only); applying it before the StartIndex slice and
-		// the page cap keeps paging correct.
-		if len(typeSet) > 0 && !typeSet[strings.ToLower(mi.Type)] {
 			continue
 		}
 		entry := upstreamProgress{MediaItemID: mi.ContentID}

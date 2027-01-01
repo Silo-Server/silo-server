@@ -90,20 +90,22 @@ export function useRequestsAccess(options?: Parameters<typeof useRequestFeatureS
  * Whether the sidebar lists Requests. While access is unknown the entry stays
  * as this person last had it in this browser, so it neither arrives late nor
  * moves the items below it. The request pages check access for themselves.
+ * With `enabled` false it asks the server nothing and goes by what is cached
+ * or remembered.
  */
-export function useRequestsEntryShown(): boolean {
+export function useRequestsEntryShown({ enabled = true } = {}): boolean {
   const person = useRequestsPerson();
   // The sidebar stays mounted, so like its household list both reads refetch
   // on focus when stale: a change the events socket missed, or a read that
   // failed, would otherwise last until a reload.
-  const { access } = useRequestsAccess({ refetchOnWindowFocus: true });
+  const { access } = useRequestsAccess({ enabled, refetchOnWindowFocus: true });
   // A profile blocked from requests keeps the hub only to see and cancel the
   // requests it made itself, so the entry shows only when it has some. For
   // such a profile the server lists only its own requests.
   const blockedProfile = access === "blocked";
   const ownRequests = useMyMediaRequests(HUB_REQUESTS, {
     blockedProfile,
-    enabled: blockedProfile,
+    enabled: enabled && blockedProfile,
     pollDownloads: false,
     refetchOnWindowFocus: true,
   });

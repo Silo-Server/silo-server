@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
+	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/imageutil"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/netguard"
@@ -42,8 +43,10 @@ type ContentMatcher interface {
 // ArtworkRevisionTracker persists the object manifest for an immutable
 // revision. The cacher first records an empty, image-type-backed manifest so
 // partial uploads remain collectible, then replaces it with the exact keys
-// only after every upload succeeds.
+// only after every upload succeeds. created is false for a revision already on
+// record, whose objects may be in the store.
 type ArtworkRevisionTracker interface {
+	StartArtworkRevision(ctx context.Context, originalPath, imageType string) (created bool, err error)
 	TrackArtworkRevision(ctx context.Context, originalPath, imageType string, objectKeys []string) error
 }
 
@@ -70,6 +73,9 @@ type CacheRequest struct {
 	// content ID and the image type (local sidecar art uses the file's 8-hex
 	// content hash) so re-cached art rotates to a fresh key.
 	KeyDiscriminator string
+	// Background encodes the image on the calling goroutine's thread alone
+	// (metadata.CacheImageRequest).
+	Background bool
 }
 
 // CacheResult is returned by Cache on success.
@@ -177,6 +183,7 @@ func byteCacheRequest(req metadata.CacheImageRequest) CacheRequest {
 		EpisodeNumber:    req.EpisodeNumber,
 		Language:         req.Language,
 		KeyDiscriminator: req.KeyDiscriminator,
+		Background:       req.Background,
 	}
 }
 
@@ -307,11 +314,15 @@ func encodeBytes(data []byte, req CacheRequest) (*imageutil.VariantResult, strin
 	if len(data) == 0 {
 		return nil, "", errors.New("imagecache: image data is empty")
 	}
-	data, err := rasterizeOperatorSource(data)
+	rasterize, generate := rasterizeOperatorSource, imageutil.GenerateVariantsWithThumbhash
+	if req.Background {
+		rasterize, generate = rasterizeOffThread, imageutil.GenerateVariantsOnThread
+	}
+	data, err := rasterize(data)
 	if err != nil {
 		return nil, "", fmt.Errorf("imagecache: rasterize: %w", err)
 	}
-	result, thumbhash, err := imageutil.GenerateVariantsWithThumbhash(data, variantWidths(req.ImageType))
+	result, thumbhash, err := generate(data, variantWidths(req.ImageType))
 	if err != nil {
 		return nil, "", fmt.Errorf("imagecache: generate variants: %w", err)
 	}
@@ -325,11 +336,12 @@ func (c *Cacher) storeEncoded(ctx context.Context, req CacheRequest, result *ima
 	revision := result.Revision()
 	variantPaths := buildVariantPaths(basePath, revision, result)
 	originalPath := variantPaths[artworkkey.OriginalVariant]
-	if err := c.trackRevision(ctx, req.ImageType, originalPath, nil); err != nil {
+	created, err := c.startRevision(ctx, req.ImageType, originalPath)
+	if err != nil {
 		return nil, err
 	}
 
-	uploadStats, err := c.uploadVariants(ctx, result, variantPaths)
+	uploadStats, err := c.uploadVariants(ctx, result, variantPaths, created)
 	if err != nil {
 		return nil, err
 	}
@@ -360,6 +372,27 @@ func rasterizeOperatorSource(data []byte) ([]byte, error) {
 		return data, nil
 	}
 	return imageutil.Rasterize(data)
+}
+
+// rasterizeOffThread is rasterizeOperatorSource on another goroutine's thread.
+// It uses libvips' thread pool, which keeps its threads for later images. One
+// started from a thread with a lowered priority would take that priority to the
+// images of a manual refresh.
+func rasterizeOffThread(data []byte) ([]byte, error) {
+	if !imageutil.NeedsRasterizing(data) {
+		return data, nil
+	}
+	type result struct {
+		data []byte
+		err  error
+	}
+	done := make(chan result, 1)
+	go func() {
+		out, err := rasterizeOperatorSource(data)
+		done <- result{out, err}
+	}()
+	r := <-done
+	return r.data, r.err
 }
 
 // Cache downloads the image at req.SourceURL and stores it through the same
@@ -417,7 +450,14 @@ type uploadVariantStats struct {
 	existing int
 }
 
-func (c *Cacher) uploadVariants(ctx context.Context, result *imageutil.VariantResult, variantPaths map[string]string) (uploadVariantStats, error) {
+// uploadVariants stores the variants the store does not already hold. For a new
+// revision it does not ask: nothing was uploaded for it before, so each lookup
+// would cost a storage request to learn that. Writing an object that is there
+// after all, from before revisions were tracked, only repeats its bytes: the
+// key contains their hash.
+func (c *Cacher) uploadVariants(ctx context.Context, result *imageutil.VariantResult, variantPaths map[string]string, newRevision bool) (uploadVariantStats, error) {
+	matcher, compare := c.s3.(ContentMatcher)
+	compare = compare && !newRevision
 	var wg sync.WaitGroup
 	uploadErrs := make([]error, len(result.Variants))
 	stats := make([]uploadVariantStats, len(result.Variants))
@@ -426,7 +466,7 @@ func (c *Cacher) uploadVariants(ctx context.Context, result *imageutil.VariantRe
 		go func(idx int, variant imageutil.Variant) {
 			defer wg.Done()
 			key := variantPaths[variant.Key]
-			if matcher, ok := c.s3.(ContentMatcher); ok {
+			if compare {
 				matches, err := matcher.Matches(ctx, key, variant.Data)
 				if err != nil {
 					uploadErrs[idx] = fmt.Errorf("imagecache: compare %s: %w", key, err)
@@ -466,6 +506,19 @@ func buildVariantPaths(basePath, revision string, result *imageutil.VariantResul
 	return paths
 }
 
+// startRevision records the revision before its upload. created is false
+// without a tracker, which could not tell.
+func (c *Cacher) startRevision(ctx context.Context, imageType metadata.ImageType, originalPath string) (created bool, err error) {
+	if c == nil || c.revisionTracker == nil {
+		return false, nil
+	}
+	created, err = c.revisionTracker.StartArtworkRevision(ctx, originalPath, metadata.ImageTypeToString(imageType))
+	if err != nil {
+		return false, fmt.Errorf("imagecache: track artwork revision: %w", err)
+	}
+	return created, nil
+}
+
 func (c *Cacher) trackRevision(ctx context.Context, imageType metadata.ImageType, originalPath string, variantPaths map[string]string) error {
 	if c == nil || c.revisionTracker == nil {
 		return nil
@@ -488,9 +541,9 @@ func putObjectWithRetry(ctx context.Context, putter ObjectPutter, key string, da
 		err := putter.Put(ctx, key, data)
 		if err != nil {
 			lastErr = err
-			// A full disk does not clear in a second; the job queue waits
-			// for space instead.
-			if attempt == maxAttempts-1 || errors.Is(err, syscall.ENOSPC) {
+			// A full disk does not clear in a second, nor does a storage
+			// change that needs a restart; the job queue waits instead.
+			if attempt == maxAttempts-1 || errors.Is(err, syscall.ENOSPC) || blobstore.NeedsRestart(err) {
 				break
 			}
 			timer := time.NewTimer(time.Duration(attempt+1) * 500 * time.Millisecond)

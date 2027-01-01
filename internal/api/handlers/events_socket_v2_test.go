@@ -461,7 +461,7 @@ func TestEventsSocketV2AdmitsMonitorKey(t *testing.T) {
 	if err != nil || claims.Role != "admin" || claims.TokenType != auth.TokenTypeAPIKey || claims.SessionID != "" {
 		t.Fatalf("key claims = %+v, %v", claims, err)
 	}
-	if channels := allowedChannelsForClaims(claims); !slices.Equal(channels, []evt.EventChannel{evt.ChannelCatalog, evt.ChannelSessions, evt.ChannelDownloads}) {
+	if channels := allowedChannelsForClaims(claims); !slices.Equal(channels, []evt.EventChannel{evt.ChannelCatalog, evt.ChannelSessions, evt.ChannelDownloads, evt.ChannelTVAdmin}) {
 		t.Fatalf("monitor key channels = %v", channels)
 	}
 	login := newSocketAuthorityValidator(f.sessions, users, f.viewer, apimw.NewActingAdminDecider(nil, nil))

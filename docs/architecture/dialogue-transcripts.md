@@ -5,7 +5,7 @@ subtitles and keeps it in `dialogue_transcripts`. [Watch Companion](watch-compan
 for "Just said" and for its recaps. Nothing is built until one of them asks, and nothing is written
 to a subtitle row, a kept track or a media file.
 
-Dialogue is off until an admin turns on the `watch_companion.enabled` server setting. Every node
+Dialogue is off until an admin turns on the `understory.enabled` server setting. Every node
 reads it live, so changing it needs no restart. While it is off, `getWatchCompanionCapability`
 answers `disabled` and the reads and requests answer 409, so no new transcript is queued. The
 builder and its queue exist either way, sitting idle while the setting is off. A build already

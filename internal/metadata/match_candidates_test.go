@@ -2,6 +2,7 @@
 package metadata
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -74,5 +75,54 @@ func TestSelectRefreshMatchCandidate_TrustedIDCoverage(t *testing.T) {
 				t.Fatalf("expected candidate to be rejected, got %+v", winner)
 			}
 		})
+	}
+}
+
+// Several providers can return the same title and year for different films.
+// Keep the cost of comparing repeated spellings bounded without resolving the tie.
+func TestAutomaticMatchAllocationBudget(t *testing.T) {
+	hints := &MatchHints{Title: "The Island", Year: 2021, Type: "movie"}
+	var candidates []MatchCandidate
+	for _, id := range []string{"11", "12", "13", "14", "15", "16", "17", "18"} {
+		candidates = append(candidates, MatchCandidate{
+			Title: hints.Title, OriginalTitle: hints.Title, Year: hints.Year,
+			ContentType: hints.Type, Sources: []string{"tmdb"}, ProviderIDs: map[string]string{"tmdb": id},
+			TitleAliases: []TitleAlias{{Title: hints.Title, Language: "en"}},
+		})
+	}
+	allocs := testing.AllocsPerRun(10, func() {
+		if _, ok, rejected := selectInitialMatch(hints, candidates, nil); ok || rejected.rule != MatchRejectionAmbiguous {
+			t.Fatalf("expected an ambiguous match, got ok=%v, rejection=%v", ok, rejected.rule)
+		}
+	})
+	if allocs > 100 {
+		t.Fatalf("automatic selection allocated %.0f times, want at most 100", allocs)
+	}
+}
+
+func TestProviderIDAllocationBudget(t *testing.T) {
+	for _, tc := range []struct {
+		valid, blank, maxAllocs int
+	}{
+		{30, 0, 6},   // Repeated growth when many providers supplied IDs.
+		{1, 1024, 3}, // Reserving buckets for every discarded ID.
+	} {
+		ids := make(map[string]string)
+		for i := range tc.valid + tc.blank {
+			key := "external" + strconv.Itoa(i)
+			if i < tc.valid {
+				ids[key] = "value"
+			} else {
+				ids[key] = " "
+			}
+		}
+		allocs := testing.AllocsPerRun(50, func() {
+			if got := sanitizeCandidateProviderIDs(ids); len(got) != tc.valid {
+				t.Fatalf("kept %d provider IDs, want %d", len(got), tc.valid)
+			}
+		})
+		if allocs > float64(tc.maxAllocs) {
+			t.Errorf("cleaning %d valid and %d blank IDs allocated %.0f times, want at most %d", tc.valid, tc.blank, allocs, tc.maxAllocs)
+		}
 	}
 }

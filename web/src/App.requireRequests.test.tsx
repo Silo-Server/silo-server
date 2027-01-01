@@ -251,6 +251,31 @@ describe("Requests while access is checked", () => {
     expect(entry()).toBeInTheDocument();
   });
 
+  it.each([
+    ["allowed", allowed, household(true)],
+    ["blocked", profileBlocked, household(false)],
+  ])("keeps the entry while %s checks wait", async (_, status, list) => {
+    answer(STATUS, status);
+    answer(PROFILES, list);
+    answer(MINE, { items: ownRequests });
+    mocks.called.mockClear();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = renderHook(({ enabled }) => useRequestsEntryShown({ enabled }), {
+      initialProps: { enabled: false },
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    expect(view.result.current).toBe(true);
+    expect(mocks.called).not.toHaveBeenCalled();
+
+    view.rerender({ enabled: true });
+    expect(view.result.current).toBe(true);
+    await waitFor(() => expect(mocks.called).toHaveBeenCalledWith(STATUS));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(view.result.current).toBe(true);
+  });
+
   it("removes the entry on a denial, also from the next visit", async () => {
     const status = hold(STATUS);
     const visit = load("/requests");

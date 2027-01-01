@@ -10,6 +10,7 @@ const WARNING_TEXT: Record<AdminTvWarning, MessageKey> = {
   selector_matches_nothing: "web.admin.tv.warning.selectorMatchesNothing",
   selector_truncated: "web.admin.tv.warning.selectorTruncated",
   schedule_capped: "web.admin.tv.warning.scheduleCapped",
+  on_air_kept: "web.admin.tv.warning.onAirKept",
   schedule_not_built: "web.admin.tv.warning.scheduleNotBuilt",
 };
 

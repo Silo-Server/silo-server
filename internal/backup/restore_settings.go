@@ -189,7 +189,11 @@ var settingRulesByPage = []struct {
 		"ai.":                    SettingPortable,
 		"subtitle_ai.":           SettingPortable,
 		"metadata_ai.":           SettingPortable,
-		"watch_companion.":       SettingPortable,
+		// Understory's own model is this server's choice, as ai.chat_model is.
+		"understory.chat_model":       SettingServerSpecific,
+		"understory.reasoning_effort": SettingServerSpecific,
+		"understory.service_tier":     SettingServerSpecific,
+		"understory.":                 SettingPortable,
 	}},
 	{pageEmail, map[string]SettingClass{
 		"email.": SettingExternalService,

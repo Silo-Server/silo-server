@@ -240,16 +240,33 @@ func (r *runner) start(ctx context.Context) bool {
 		case err != nil:
 			return fail(r.startError(err))
 		}
-		select {
-		case <-r.rendition.Ready():
-		case <-timeout.C:
-			return fail(r.timedOut())
-		case <-ctx.Done():
-			return fail(livetv.ErrUpstreamUnavailable)
+		var opened <-chan struct{}
+		if quick, ok := r.rendition.(livetv.QuickRendition); ok {
+			opened = quick.Opened()
+		}
+		for ready := false; !ready; {
+			select {
+			case <-opened:
+				opened = nil
+				h.mu.Lock()
+				if !o.ended && r.rendition.Err() == nil {
+					o.openedLocked()
+				}
+				h.mu.Unlock()
+			case <-r.rendition.Ready():
+				ready = true
+			case <-timeout.C:
+				return fail(r.timedOut())
+			case <-ctx.Done():
+				return fail(livetv.ErrUpstreamUnavailable)
+			}
 		}
 		// Ready also closes for a rendition that ended first.
 		if err := r.renditionError(); err != nil {
 			if errors.Is(err, livetv.ErrStreamChanged) && r.replanAllowed() {
+				h.mu.Lock()
+				o.reopenLocked()
+				h.mu.Unlock()
 				continue
 			}
 			return fail(r.startError(err))
@@ -260,11 +277,12 @@ func (r *runner) start(ctx context.Context) bool {
 			h.mu.Unlock()
 			return false
 		}
-		if measured && o.kind == livetv.OutputHEVC {
+		// None is said by a worker from before a burst was measured too.
+		if measured && stats.OutputBitrate > 0 && o.kind == livetv.OutputHEVC {
 			h.rememberRateLocked(in, stats.OutputBitrate)
 		}
-		o.startClosed, in.startClosed, in.packaged = true, true, true
-		close(o.started)
+		in.startClosed, in.packaged = true, true
+		o.startedLocked()
 		if len(in.viewers) == 0 && in.grace == nil {
 			// Every viewer that waited gave up: nobody is watching.
 			h.startGraceLocked(in)
@@ -410,7 +428,7 @@ func (r *runner) startRendition(ctx context.Context, timeout <-chan time.Time) e
 	if left = left && len(o.viewers) == 0 && len(in.viewers) > 0; left {
 		h.endOutputLocked(in, o, nil)
 	}
-	info, holds, previous, running := in.latest, in.encoder == o, o.plan, o.startClosed || o.admit
+	info, holds, previous, running := in.latest, in.encoder == o, o.plan, o.startClosed || o.admit || in.watchedLocked(o)
 	opening := !in.packaged && (in.info == (livetv.StreamInfo{}) || info == in.info)
 	h.mu.Unlock()
 	h.tell(context.Background(), refused)
