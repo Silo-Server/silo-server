@@ -358,7 +358,7 @@ func newSocketAuthorityValidator(sessions eventsSessionValidator, users access.U
 			return ctx, nil, errSocketAccessChanged
 		}
 		// The login-session claims the ticket stands for; Role is set below.
-		base := auth.Claims{ImpersonatorUserID: identity.ImpersonatorUserID, UserID: identity.UserID, SessionID: identity.SessionID, TokenType: auth.TokenTypeAccess}
+		base := auth.Claims{ImpersonatorUserID: identity.ImpersonatorUserID, UserID: identity.UserID, SessionID: identity.SessionID, TokenType: auth.TokenTypeAccess, SessionKind: authority.Kind}
 		var resolvedAccount access.ResolvedUserPolicy
 		scope, err := resolver.Resolve(checkCtx, access.ResolveInput{
 			UserID:              identity.UserID,

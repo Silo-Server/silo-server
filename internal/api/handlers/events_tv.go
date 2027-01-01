@@ -183,6 +183,10 @@ func (h *EventsHandler) tvLineup(r *http.Request, claims *auth.Claims, boundProf
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), tvLineupReadTimeout)
 	defer cancel()
+	if claims.IsGrantedApp() {
+		// It may not read them, so it is not told when they change.
+		ctx = tv.WithoutPersonalChannels(ctx)
+	}
 	mark, err := h.tvLineups.LineupMark(ctx, scope)
 	if err != nil {
 		slog.WarnContext(r.Context(), "events: TV lineup unreadable", "component", "tv", "error", err)

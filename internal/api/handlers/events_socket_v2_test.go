@@ -144,6 +144,7 @@ type socketSessionFixture struct {
 	valid         bool
 	account       *socketUserFixture
 	remoteProfile string
+	kind          auth.SessionKind
 }
 
 func (s *socketSessionFixture) ActiveSession(context.Context, string, int) (auth.SessionAuthority, bool, error) {
@@ -153,7 +154,7 @@ func (s *socketSessionFixture) ActiveSession(context.Context, string, int) (auth
 	if s.remoteProfile != "" {
 		return auth.SessionAuthority{Role: models.RoleUser, Purpose: models.SessionPurposeRemotePlayback, BoundProfileID: s.remoteProfile}, true, nil
 	}
-	return auth.SessionAuthority{Role: s.account.user.Role, Purpose: models.SessionPurposeAccount}, true, nil
+	return auth.SessionAuthority{Role: s.account.user.Role, Purpose: models.SessionPurposeAccount, Kind: s.kind}, true, nil
 }
 
 // socketUserFixture is one account; err, when set, is the read's failure.
@@ -297,6 +298,20 @@ func TestSocketValidatorBindsRemotePlayback(t *testing.T) {
 	identity.ProfileID, identity.Role = "kid", "admin"
 	if _, _, err := h.Validate(t.Context(), identity); !errors.Is(err, errSocketAccessChanged) {
 		t.Fatalf("admin ticket for a handoff: %v", err)
+	}
+}
+
+// A granted app's connection says so, as its requests do: the TV channel
+// leaves personal channels out for it.
+func TestSocketValidatorKeepsAGrantedApp(t *testing.T) {
+	events, _ := socketTestHandler()
+	users := &socketUserFixture{user: models.User{ID: 7, Role: "user", Enabled: true}}
+	sessions := &socketSessionFixture{valid: true, account: users, kind: auth.SessionKindGrantedApp}
+	viewer := &socketViewerFixture{scope: access.Scope{UserID: 7, ProfileID: "p", ProfileVerified: true, PolicyRevision: 1}}
+	h := NewEventsSocketV2(events.Events, events.Tickets, sessions, users, viewer, apimw.NewActingAdminDecider(func(context.Context, int, string) (bool, bool, error) { return false, true, nil }, nil), nil)
+	_, claims, err := h.Validate(t.Context(), evt.SocketIdentity{UserID: 7, SessionID: "session", Role: "user", ProfileID: "p", AccessExpiresAt: time.Now().Add(time.Minute)})
+	if err != nil || !claims.IsGrantedApp() {
+		t.Fatalf("granted app's ticket = %+v, %v", claims, err)
 	}
 }
 

@@ -18,6 +18,9 @@
 # an extra's the same way, over every kind of limit a scope carries.
 ./internal/api/handlers TestTVSlotsAndPlaybackStartAgreeDB
 
+# An app the owner granted access to hears nothing of personal channels.
+./internal/api/handlers TestAGrantedAppIsNotToldOfPersonalChannelsDB
+
 # What is on now is the tune's answer and the guide's next program for every
 # kind of profile, at the same statement count for a channel of films and one
 # of one-minute clips. A program summary says to a profile only what the
