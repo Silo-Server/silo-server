@@ -139,15 +139,23 @@ scope resolvers. Before another server path resolves a key that declares
 `admin_default`, give its resolver the same instance, or it will answer with
 `default_value` while the settings API answers with the administrator's value.
 
-`config.AdminDefaults` is a per-node snapshot of every `defaults.<key>`, read in
-one query, because the viewer scope resolves on nearly every authenticated
-request. A fresh snapshot is read without a lock. `cmd/silo` runs its refresh
-loop, which reloads it every half TTL whether or not anything reads it; at most
-one refresh runs at a time, and a caller that still finds it expired keeps it
-while one refreshes in the background. A failed refresh keeps the last good snapshot and retries
-after a short delay. An admin write reloads the writing node's snapshot before
-the client event is published, and a read that began before the write can no
-longer publish over it. Every other node reloads on the admin-channel
+`config.AdminDefaults` is a per-node snapshot of every `defaults.<key>`, the
+two server-wide poster badge settings, and the four playback progress
+thresholds (`playback.watched_threshold`, `playback.min_resume_threshold`,
+`playback.min_resume_unit`, `playback.min_resume_minutes`), read in one query
+because the viewer scope resolves on nearly every authenticated request and
+every progress report reads the thresholds. A fresh snapshot is read without a
+lock. `cmd/silo` runs its refresh loop, which reloads it every half TTL whether
+or not anything reads it; at most one refresh runs at a time, and a caller that
+still finds it expired keeps it while one refreshes in the background. A failed
+refresh keeps the last good snapshot and retries after a short delay. Until a
+first snapshot has loaded, threshold reads (`GetMany`) go straight to the
+settings store, because a threshold wrongly read as unset can mark a title
+watched and later reports cannot undo that. `demo.enabled` is deliberately left
+out of the snapshot because demo mode must fail closed when its setting cannot
+be read. An admin write reloads the writing node's snapshot before the client
+event is published, and a read that began before the write can no longer
+publish over it. Every other node reloads on the admin-channel
 `settings_changed` event, which travels separately from the client event, so a
 client of another node can re-read before that node has reloaded; while a node
 can read its settings, a 10-second TTL bounds how long it serves the old

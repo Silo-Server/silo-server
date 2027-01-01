@@ -27,6 +27,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/bandwidthprobe"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
+	"github.com/Silo-Server/silo-server/internal/settingsresolve"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 	"github.com/Silo-Server/silo-server/internal/transcodeproxy"
 	"github.com/Silo-Server/silo-server/internal/watchstate"
@@ -425,9 +426,13 @@ type PlaybackHandler struct {
 	ExternalTimings subtitles.ExternalTimingLookup
 	// PlaySync aligns a subtitle the first time a client is served it, when
 	// it was never synced; nil leaves that to a request.
-	PlaySync               subtitles.PlaySyncer
-	Trickplay              TrickplaySheets       // optional; serves seek-bar preview sheets
-	SettingsRepo           SettingsReader        // optional; reads watched threshold setting
+	PlaySync  subtitles.PlaySyncer
+	Trickplay TrickplaySheets // optional; serves seek-bar preview sheets
+	// AdminDefaults is the node's shared cached snapshot of server settings
+	// (including playback progress thresholds). Optional; nil falls back to
+	// SettingsRepo.
+	AdminDefaults          settingsresolve.ServerSettings
+	SettingsRepo           SettingsReader        // optional; reads other server settings, and the thresholds without AdminDefaults
 	SessionSyncer          PlaybackSessionSyncer // optional; enables immediate session sync to shared admin view
 	WatchScrobbler         PlaybackWatchScrobbler
 	StableIdentityResolver watchsync.ScrobbleIdentityResolver
@@ -506,6 +511,9 @@ type recipeNodePutter interface {
 // playbackThresholds reads the watched and min-resume threshold settings.
 // Zero values mean "use defaults".
 func (h *PlaybackHandler) playbackThresholds(ctx context.Context) userstore.ProgressThresholds {
+	if h.AdminDefaults != nil {
+		return userstore.ThresholdsFromSettings(ctx, h.AdminDefaults)
+	}
 	return userstore.ThresholdsFromSettings(ctx, h.SettingsRepo)
 }
 

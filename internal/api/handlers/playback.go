@@ -290,6 +290,10 @@ type PlaybackHandler struct {
 	EpisodeLookup      PlaybackEpisodeLookup // optional; resolves episode files to their series
 	ExtraLookup        PlaybackExtraLookup   // optional; resolves extras files to their parent item
 	OriginalLangLookup PlaybackOriginalLanguageLookup
+	// AdminDefaults is the node's shared cached snapshot of server settings
+	// (including playback progress thresholds). Optional; nil falls back to
+	// SettingsRepo.
+	AdminDefaults      *config.AdminDefaults
 	SettingsRepo       PlaybackSettingsReader     // optional; reads server settings (e.g., allow_4k_transcode)
 	FileVersionFetcher PlaybackFileVersionFetcher // optional; queries sibling file versions for 4K guard
 	ProbeEnsurer       PlaybackProbeEnsurer       // optional; repairs missing probe metadata on demand
@@ -511,6 +515,9 @@ func (h *PlaybackHandler) CleanupOrphanedTranscodes() (int, error) {
 // playbackThresholds reads the watched and min-resume threshold settings.
 // Zero values mean "use defaults".
 func (h *PlaybackHandler) playbackThresholds(ctx context.Context) userstore.ProgressThresholds {
+	if h.AdminDefaults != nil {
+		return userstore.ThresholdsFromSettings(ctx, h.AdminDefaults)
+	}
 	return userstore.ThresholdsFromSettings(ctx, h.SettingsRepo)
 }
 
