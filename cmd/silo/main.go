@@ -150,6 +150,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/serveridentity"
 	"github.com/Silo-Server/silo-server/internal/serversettings"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
+	"github.com/Silo-Server/silo-server/internal/settingsresolve"
 	"github.com/Silo-Server/silo-server/internal/storagetransition"
 	"github.com/Silo-Server/silo-server/internal/streamtelemetry"
 	"github.com/Silo-Server/silo-server/internal/subtitles"
@@ -2856,15 +2857,7 @@ func main() {
 	// Build a viewer scope resolver using the current userStoreProvider (raw
 	// for notifications before wrapping below, wrapped for downstream callers).
 	newViewerResolver := func(users access.UserRepository, tokens access.ProfileTokenValidator) scopeResolver {
-		if policySystem != nil {
-			return policy.NewViewerResolver(users, userStoreProvider, tokens, policySystem.PDP(), accessGroupStore).
-				WithUnratedContentPolicy(unratedContent).
-				WithAdminDefaults(adminDefaults)
-		}
-		// Legacy resolver: proxy/test wiring without a policy system. Production integrated/api modes always take the policy path. Removed with the legacy cleanup phase.
-		return access.NewResolver(users, userStoreProvider, tokens, accessGroupStore).
-			WithUnratedContentPolicy(unratedContent).
-			WithAdminDefaults(adminDefaults)
+		return buildViewerResolver(deps.DB, policySystem, users, userStoreProvider, tokens, accessGroupStore, unratedContent, adminDefaults)
 	}
 
 	// White-label branding: one service shared by the API (public read + admin
@@ -6032,6 +6025,28 @@ func mapFolderTypeToMediaType(t string) string {
 
 type scopeResolver interface {
 	Resolve(ctx context.Context, input access.ResolveInput) (access.Scope, error)
+}
+
+func buildViewerResolver(
+	db *pgxpool.Pool,
+	policySystem *policy.System,
+	users access.UserRepository,
+	stores userstore.UserStoreProvider,
+	tokens access.ProfileTokenValidator,
+	groups access.GroupPolicyProvider,
+	unrated access.UnratedContentPolicy,
+	adminDefaults settingsresolve.ServerSettings,
+) scopeResolver {
+	if policySystem != nil {
+		return policy.NewViewerResolver(users, stores, tokens, policySystem.PDP(), groups).
+			WithUnratedContentPolicy(unrated).
+			WithAdminDefaults(adminDefaults).
+			WithSharedTables(db)
+	}
+	// Legacy resolver: proxy/test wiring without a policy system. Production integrated/api modes always take the policy path. Removed with the legacy cleanup phase.
+	return access.NewResolver(users, stores, tokens, groups).
+		WithUnratedContentPolicy(unrated).
+		WithAdminDefaults(adminDefaults)
 }
 
 type scopeEntitlementResolver struct {

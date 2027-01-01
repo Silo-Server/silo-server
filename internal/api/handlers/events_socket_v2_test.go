@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -19,6 +20,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/auth"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/policy"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // socketValidity is what the fixture validator answers: nil until a test
@@ -156,11 +159,13 @@ func (s *socketSessionFixture) ActiveSession(context.Context, string, int) (auth
 
 // socketUserFixture is one account; err, when set, is the read's failure.
 type socketUserFixture struct {
-	user models.User
-	err  error
+	user  models.User
+	err   error
+	calls atomic.Int64
 }
 
 func (s *socketUserFixture) GetByID(context.Context, int) (*models.User, error) {
+	s.calls.Add(1)
 	if s.err != nil {
 		return nil, s.err
 	}
@@ -619,5 +624,390 @@ func TestEventsSocketV2SessionsFramesCarryNoRows(t *testing.T) {
 	event := read("event")
 	if string(event["event"]) != `"sessions.replaced"` || string(event["data"]) != "null" {
 		t.Fatalf("sessions.replaced frame = %s %s, want null data", event["event"], event["data"])
+	}
+}
+
+// resolvedSocketViewerFixture mimics policy.ViewerResolver by populating
+// input.EffectivePolicyOut when populate is true, guarded by mu for live
+// background rechecks.
+type resolvedSocketViewerFixture struct {
+	mu       sync.Mutex
+	scope    access.Scope
+	resolved access.ResolvedUserPolicy
+	populate bool
+	err      error
+}
+
+func (f *resolvedSocketViewerFixture) Resolve(_ context.Context, input access.ResolveInput) (access.Scope, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return access.Scope{}, f.err
+	}
+	if f.populate && input.EffectivePolicyOut != nil {
+		*input.EffectivePolicyOut = f.resolved
+	}
+	return f.scope, nil
+}
+
+type socketPolicyUserStore struct {
+	userstore.UserStore
+	profile *userstore.Profile
+}
+
+func (s socketPolicyUserStore) GetProfile(_ context.Context, id string) (*userstore.Profile, error) {
+	if s.profile == nil || s.profile.ID != id {
+		return nil, nil
+	}
+	return s.profile, nil
+}
+
+func (s socketPolicyUserStore) ListSettingValuesForResolution(context.Context, userstore.SettingResolutionQuery) ([]userstore.SettingValue, error) {
+	return nil, nil
+}
+
+type socketPolicyStoreProvider struct{ store userstore.UserStore }
+
+func (p socketPolicyStoreProvider) ForUser(context.Context, int) (userstore.UserStore, error) {
+	return p.store, nil
+}
+
+func (socketPolicyStoreProvider) Close() error { return nil }
+
+// When ViewerResolver populates EffectivePolicyOut with the resolved account,
+// socket validation skips the separate users.GetByID lookup while keeping the
+// exact same error classification for disabled, deleted, unresolved, wrong-user
+// and transiently failing accounts, and keeping preference fingerprint checks
+// intact.
+func TestEventsSocketV2ReusesResolvedAccountFromViewerResolver(t *testing.T) {
+	t.Run("login session validator", func(t *testing.T) {
+		events, _ := socketTestHandler()
+		users := &socketUserFixture{user: models.User{ID: 7, Role: "user", Enabled: true}}
+		sessions := &socketSessionFixture{valid: true, account: users}
+		viewer := &resolvedSocketViewerFixture{
+			scope:    access.Scope{UserID: 7, ProfileID: "profile", ProfileVerified: true, PolicyRevision: 1},
+			resolved: access.ResolvedUserPolicy{UserID: 7, Resolved: true, Enabled: true},
+			populate: true,
+		}
+		h := NewEventsSocketV2(events.Events, events.Tickets, sessions, users, viewer, apimw.NewActingAdminDecider(func(context.Context, int, string) (bool, bool, error) { return false, true, nil }, nil), nil)
+		identity := evt.SocketIdentity{UserID: 7, SessionID: "session", Role: "user", ProfileID: "profile", AccessExpiresAt: time.Now().Add(time.Minute)}
+
+		ticket, err := h.Mint(t.Context(), identity)
+		if err != nil {
+			t.Fatalf("Mint() error = %v", err)
+		}
+		proof, err := h.Tickets.Consume(t.Context(), ticket)
+		if err != nil {
+			t.Fatalf("Consume() error = %v", err)
+		}
+		if _, _, err := h.Validate(t.Context(), proof); err != nil {
+			t.Fatalf("Validate() error = %v", err)
+		}
+		if got := users.calls.Load(); got != 0 {
+			t.Fatalf("users.GetByID called %d times when ViewerResolver populated EffectivePolicyOut, want 0", got)
+		}
+
+		// Disabled account classifies as errSocketCredentialInvalid without a separate GetByID lookup.
+		viewer.resolved = access.ResolvedUserPolicy{UserID: 7, Resolved: true, Enabled: false}
+		if _, _, err := h.Validate(t.Context(), proof); !errors.Is(err, errSocketCredentialInvalid) || errors.Is(err, errSocketAccessChanged) {
+			t.Fatalf("disabled account: error = %v, want errSocketCredentialInvalid", err)
+		}
+		if got := users.calls.Load(); got != 0 {
+			t.Fatalf("disabled account called users.GetByID %d times, want 0", got)
+		}
+
+		// Disabled account still wins over a simultaneous role change or unverified profile flag.
+		users.user.Role = "admin"
+		viewer.scope.ProfileVerified = false
+		if _, _, err := h.Validate(t.Context(), proof); !errors.Is(err, errSocketCredentialInvalid) || errors.Is(err, errSocketAccessChanged) {
+			t.Fatalf("disabled + role/profile change: error = %v, want errSocketCredentialInvalid", err)
+		}
+		users.user.Role = "user"
+		viewer.scope.ProfileVerified = true
+
+		// Empty or mismatched UserID on a Resolved policy fails closed as errSocketCredentialInvalid.
+		for name, badUserID := range map[string]int{"empty user ID": 0, "wrong user ID": 99} {
+			viewer.resolved = access.ResolvedUserPolicy{UserID: badUserID, Resolved: true, Enabled: true}
+			if _, _, err := h.Validate(t.Context(), proof); !errors.Is(err, errSocketCredentialInvalid) || errors.Is(err, errSocketAccessChanged) {
+				t.Fatalf("%s: error = %v, want errSocketCredentialInvalid", name, err)
+			}
+		}
+		if got := users.calls.Load(); got != 0 {
+			t.Fatalf("empty/wrong resolved UserID called users.GetByID %d times, want 0", got)
+		}
+
+		// Deleted account returned from resolver classifies as errSocketCredentialInvalid.
+		viewer.resolved = access.ResolvedUserPolicy{UserID: 7, Resolved: true, Enabled: true}
+		viewer.err = auth.ErrNotFound
+		if _, _, err := h.Validate(t.Context(), proof); !errors.Is(err, errSocketCredentialInvalid) || errors.Is(err, errSocketAccessChanged) {
+			t.Fatalf("deleted account from resolver: error = %v, want errSocketCredentialInvalid", err)
+		}
+
+		// Transient resolver/DB errors classify as authority unavailable, never credential invalid.
+		viewer.err = context.DeadlineExceeded
+		if _, _, err := h.Validate(t.Context(), proof); !errors.Is(err, evt.ErrSocketAuthorityUnavailable) || errors.Is(err, evt.ErrSocketTicket) {
+			t.Fatalf("transient resolver error: error = %v, want ErrSocketAuthorityUnavailable", err)
+		}
+		viewer.err = nil
+		if got := users.calls.Load(); got != 0 {
+			t.Fatalf("resolver error paths called users.GetByID %d times, want 0", got)
+		}
+
+		// Preference fingerprint checks still fire and still respect degraded preferences.
+		viewer.scope.DisabledLibraryIDs = []int{4}
+		if _, _, err := h.Validate(t.Context(), proof); !errors.Is(err, errSocketAccessChanged) {
+			t.Fatalf("changed preference: error = %v, want errSocketAccessChanged", err)
+		}
+		viewer.scope.PreferencesDegraded = true
+		if _, _, err := h.Validate(t.Context(), proof); err != nil {
+			t.Fatalf("degraded preferences on recheck: error = %v, want nil", err)
+		}
+		if _, err := h.Mint(t.Context(), identity); !errors.Is(err, evt.ErrSocketAuthorityUnavailable) {
+			t.Fatalf("degraded preferences on mint: error = %v, want ErrSocketAuthorityUnavailable", err)
+		}
+		// Disabled account still ends the credential even when preferences degraded.
+		viewer.resolved.Enabled = false
+		if _, _, err := h.Validate(t.Context(), proof); !errors.Is(err, errSocketCredentialInvalid) {
+			t.Fatalf("disabled + degraded preferences: error = %v, want errSocketCredentialInvalid", err)
+		}
+		viewer.resolved.Enabled = true
+		viewer.scope.DisabledLibraryIDs = nil
+		viewer.scope.PreferencesDegraded = false
+		if got := users.calls.Load(); got != 0 {
+			t.Fatalf("preference checks called users.GetByID %d times, want 0", got)
+		}
+
+		// Unresolved policy (Resolved: false, e.g. a resolver that does not populate EffectivePolicyOut)
+		// falls back to socketAccount with identical classification.
+		viewer.resolved = access.ResolvedUserPolicy{Resolved: false}
+		users.err = auth.ErrNotFound
+		if _, _, err := h.Validate(t.Context(), proof); !errors.Is(err, errSocketCredentialInvalid) || errors.Is(err, errSocketAccessChanged) {
+			t.Fatalf("unresolved fallback deleted account: error = %v, want errSocketCredentialInvalid", err)
+		}
+		users.err = nil
+		users.user.Enabled = false
+		if _, _, err := h.Validate(t.Context(), proof); !errors.Is(err, errSocketCredentialInvalid) || errors.Is(err, errSocketAccessChanged) {
+			t.Fatalf("unresolved fallback disabled account: error = %v, want errSocketCredentialInvalid", err)
+		}
+		users.user.Enabled = true
+		users.err = context.DeadlineExceeded
+		if _, _, err := h.Validate(t.Context(), proof); !errors.Is(err, evt.ErrSocketAuthorityUnavailable) || errors.Is(err, evt.ErrSocketTicket) {
+			t.Fatalf("unresolved fallback transient DB error: error = %v, want ErrSocketAuthorityUnavailable", err)
+		}
+		users.err = nil
+		if _, _, err := h.Validate(t.Context(), proof); err != nil {
+			t.Fatalf("unresolved fallback enabled account: error = %v, want nil", err)
+		}
+		if users.calls.Load() != 4 {
+			t.Fatalf("unresolved fallback GetByID calls = %d, want 4", users.calls.Load())
+		}
+	})
+
+	t.Run("real policy.ViewerResolver", func(t *testing.T) {
+		engine, err := policy.NewEngine(t.Context(), policy.WithEvalTimeout(time.Minute))
+		if err != nil {
+			t.Fatalf("NewEngine: %v", err)
+		}
+		pdp := policy.NewPDP(engine)
+		resolverUsers := &socketUserFixture{user: models.User{ID: 7, Role: "user", Enabled: true}}
+		socketUsers := &socketUserFixture{user: models.User{ID: 7, Role: "user", Enabled: true}}
+		profile := &userstore.Profile{ID: "profile", PINHash: "hash", PINRevision: 2}
+		tokens := access.NewProfileTokenService("socket-policy-test-secret", 0)
+		token, _, err := tokens.Mint(access.ProfileTokenClaims{UserID: 7, SessionID: "session", ProfileID: "profile", PINRevision: 2})
+		if err != nil {
+			t.Fatalf("Mint profile token: %v", err)
+		}
+		resolver := policy.NewViewerResolver(resolverUsers, socketPolicyStoreProvider{store: socketPolicyUserStore{profile: profile}}, tokens, pdp)
+		events, _ := socketTestHandler()
+		sessions := &socketSessionFixture{valid: true, account: resolverUsers}
+		h := NewEventsSocketV2(events.Events, events.Tickets, sessions, socketUsers, resolver, apimw.NewActingAdminDecider(func(context.Context, int, string) (bool, bool, error) { return false, true, nil }, nil), nil)
+		identity := evt.SocketIdentity{UserID: 7, SessionID: "session", Role: "user", ProfileID: "profile", ProfileToken: token, AccessExpiresAt: time.Now().Add(time.Minute)}
+
+		ticket, err := h.Mint(t.Context(), identity)
+		if err != nil {
+			t.Fatalf("Mint() error = %v", err)
+		}
+		proof, err := h.Tickets.Consume(t.Context(), ticket)
+		if err != nil {
+			t.Fatalf("Consume() error = %v", err)
+		}
+		if _, _, err := h.Validate(t.Context(), proof); err != nil {
+			t.Fatalf("Validate() error = %v", err)
+		}
+		if got := socketUsers.calls.Load(); got != 0 {
+			t.Fatalf("socket users.GetByID called %d times with real ViewerResolver, want 0", got)
+		}
+
+		// Disabling the account in the resolver's repo ends the credential without calling socketUsers.
+		resolverUsers.user.Enabled = false
+		if _, _, err := h.Validate(t.Context(), proof); !errors.Is(err, errSocketCredentialInvalid) || errors.Is(err, errSocketAccessChanged) {
+			t.Fatalf("disabled account via real ViewerResolver: error = %v, want errSocketCredentialInvalid", err)
+		}
+		if got := socketUsers.calls.Load(); got != 0 {
+			t.Fatalf("disabled account called socket users.GetByID %d times, want 0", got)
+		}
+
+		// Deleted account in the resolver's repo wraps auth.ErrNotFound -> errSocketCredentialInvalid.
+		resolverUsers.user.Enabled = true
+		resolverUsers.err = auth.ErrNotFound
+		if _, _, err := h.Validate(t.Context(), proof); !errors.Is(err, errSocketCredentialInvalid) || errors.Is(err, errSocketAccessChanged) {
+			t.Fatalf("deleted account via real ViewerResolver: error = %v, want errSocketCredentialInvalid", err)
+		}
+
+		// Transient DB error in the resolver's repo -> ErrSocketAuthorityUnavailable.
+		resolverUsers.err = errors.New("connection reset")
+		if _, _, err := h.Validate(t.Context(), proof); !errors.Is(err, evt.ErrSocketAuthorityUnavailable) || errors.Is(err, evt.ErrSocketTicket) {
+			t.Fatalf("transient error via real ViewerResolver: error = %v, want ErrSocketAuthorityUnavailable", err)
+		}
+		resolverUsers.err = nil
+		if got := socketUsers.calls.Load(); got != 0 {
+			t.Fatalf("real ViewerResolver error paths called socket users.GetByID %d times, want 0", got)
+		}
+
+		// When PIN verification fails before ViewerResolver writes EffectivePolicyOut,
+		// a disabled account still closes as errSocketCredentialInvalid (not access changed).
+		profile.PINRevision = 3
+		resolverUsers.user.Enabled = false
+		socketUsers.user.Enabled = false
+		if _, _, err := h.Validate(t.Context(), proof); !errors.Is(err, errSocketCredentialInvalid) || errors.Is(err, errSocketAccessChanged) {
+			t.Fatalf("disabled account with stale PIN: error = %v, want errSocketCredentialInvalid", err)
+		}
+		resolverUsers.user.Enabled = true
+		socketUsers.user.Enabled = true
+		if _, _, err := h.Validate(t.Context(), proof); !errors.Is(err, errSocketAccessChanged) {
+			t.Fatalf("enabled account with stale PIN: error = %v, want errSocketAccessChanged", err)
+		}
+	})
+
+	t.Run("user API key validator", func(t *testing.T) {
+		events, _ := socketTestHandler()
+		users := &socketUserFixture{user: models.User{ID: 7, Role: "user", Enabled: true}}
+		sessions := &socketSessionFixture{valid: true, account: users}
+		viewer := &resolvedSocketViewerFixture{
+			scope:    access.Scope{UserID: 7, ProfileID: "kid", ProfileVerified: true, PolicyRevision: 1},
+			resolved: access.ResolvedUserPolicy{UserID: 7, Resolved: true, Enabled: true},
+			populate: true,
+		}
+		keys := new(socketKeyFixture)
+		keys.key.Store(&models.APIKeyMetadata{ID: 3, UserID: 7, ProfileID: "kid", Scopes: []string{auth.ScopeWatchRead}, Revision: 40})
+		h := NewEventsSocketV2(events.Events, events.Tickets, sessions, users, viewer, apimw.NewActingAdminDecider(nil, nil), keys)
+		identity := evt.SocketIdentity{UserID: 7, Role: "user", APIKeyID: 3, ProfileID: "kid", AccessExpiresAt: time.Now().Add(evt.APIKeySocketMaxLifetime)}
+
+		ticket, err := h.Mint(t.Context(), identity)
+		if err != nil {
+			t.Fatalf("Mint() error = %v", err)
+		}
+		proof, err := h.Tickets.Consume(t.Context(), ticket)
+		if err != nil {
+			t.Fatalf("Consume() error = %v", err)
+		}
+		if _, _, err := h.Validate(t.Context(), proof); err != nil {
+			t.Fatalf("Validate() error = %v", err)
+		}
+		if got := users.calls.Load(); got != 0 {
+			t.Fatalf("user API key called users.GetByID %d times, want 0", got)
+		}
+
+		viewer.resolved.Enabled = false
+		if _, _, err := h.Validate(t.Context(), proof); !errors.Is(err, errSocketCredentialInvalid) || errors.Is(err, errSocketAccessChanged) {
+			t.Fatalf("user API key disabled account: error = %v, want errSocketCredentialInvalid", err)
+		}
+		viewer.resolved.Enabled = true
+		viewer.err = auth.ErrNotFound
+		if _, _, err := h.Validate(t.Context(), proof); !errors.Is(err, errSocketCredentialInvalid) {
+			t.Fatalf("user API key deleted account: error = %v, want errSocketCredentialInvalid", err)
+		}
+		viewer.err = context.DeadlineExceeded
+		if _, _, err := h.Validate(t.Context(), proof); !errors.Is(err, evt.ErrSocketAuthorityUnavailable) || errors.Is(err, evt.ErrSocketTicket) {
+			t.Fatalf("user API key transient error: error = %v, want ErrSocketAuthorityUnavailable", err)
+		}
+		if got := users.calls.Load(); got != 0 {
+			t.Fatalf("user API key checks called users.GetByID %d times, want 0", got)
+		}
+	})
+}
+
+// Live WebSocket connect and periodic recheck using NewEventsSocketV2 must not
+// call users.GetByID when ViewerResolver populates EffectivePolicyOut, and must
+// still close with the exact close code when the account is disabled, the
+// resolver fails transiently, or preferences change.
+func TestEventsSocketV2LiveRecheckSkipsRedundantAccountLookup(t *testing.T) {
+	for name, tc := range map[string]struct {
+		mutate     func(*resolvedSocketViewerFixture)
+		wantCode   int
+		wantReason string
+		wantFrame  bool
+	}{
+		"disabled account": {
+			mutate: func(v *resolvedSocketViewerFixture) {
+				v.mu.Lock()
+				v.resolved.Enabled = false
+				v.mu.Unlock()
+			},
+			wantCode:   SocketCloseCredentialInvalid,
+			wantReason: "credential_invalid",
+		},
+		"transient resolver error": {
+			mutate: func(v *resolvedSocketViewerFixture) {
+				v.mu.Lock()
+				v.err = context.DeadlineExceeded
+				v.mu.Unlock()
+			},
+			wantCode:   SocketCloseAuthorityUnavailable,
+			wantReason: "authority_unavailable",
+		},
+		"preference changed": {
+			mutate: func(v *resolvedSocketViewerFixture) {
+				v.mu.Lock()
+				v.scope.DisabledLibraryIDs = []int{9}
+				v.mu.Unlock()
+			},
+			wantCode:   SocketCloseAccessChanged,
+			wantReason: "access_changed",
+			wantFrame:  true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			events, _ := socketTestHandler()
+			users := &socketUserFixture{user: models.User{ID: 7, Role: "user", Enabled: true}}
+			sessions := &socketSessionFixture{valid: true, account: users}
+			viewer := &resolvedSocketViewerFixture{
+				scope:    access.Scope{UserID: 7, ProfileID: "profile", ProfileVerified: true, PolicyRevision: 1},
+				resolved: access.ResolvedUserPolicy{UserID: 7, Resolved: true, Enabled: true},
+				populate: true,
+			}
+			h := NewEventsSocketV2(events.Events, events.Tickets, sessions, users, viewer, apimw.NewActingAdminDecider(func(context.Context, int, string) (bool, bool, error) { return false, true, nil }, nil), nil)
+			h.checkInterval = 10 * time.Millisecond
+			server := httptest.NewServer(h)
+			defer server.Close()
+
+			ticket, err := h.Mint(t.Context(), evt.SocketIdentity{UserID: 7, SessionID: "session", Role: "user", ProfileID: "profile", AccessExpiresAt: time.Now().Add(time.Minute)})
+			if err != nil {
+				t.Fatalf("Mint() error = %v", err)
+			}
+			dialer := websocket.Dialer{Subprotocols: []string{EventsSocketProtocol, eventsTicketProtocolPrefix + ticket}}
+			conn, resp, err := dialer.DialContext(t.Context(), "ws"+strings.TrimPrefix(server.URL, "http")+"?channels=user_state", nil)
+			if err != nil {
+				t.Fatalf("DialContext() error = %v", err)
+			}
+			defer func() { _ = conn.Close() }()
+			defer func() { _ = resp.Body.Close() }()
+			if _, _, err := conn.ReadMessage(); err != nil {
+				t.Fatalf("hello read error = %v", err)
+			}
+
+			tc.mutate(viewer)
+			frames, err := readUntilClosed(t, conn)
+			var closeErr *websocket.CloseError
+			if !errors.As(err, &closeErr) || closeErr.Code != tc.wantCode || closeErr.Text != tc.wantReason {
+				t.Fatalf("close = %v, want %d %q", err, tc.wantCode, tc.wantReason)
+			}
+			if got := slices.Contains(frames, `{"type":"access_changed"}`); got != tc.wantFrame {
+				t.Fatalf("frames %q: access_changed = %v, want %v", frames, got, tc.wantFrame)
+			}
+			if got := users.calls.Load(); got != 0 {
+				t.Fatalf("users.GetByID called %d times across connect and rechecks, want 0", got)
+			}
+		})
 	}
 }
