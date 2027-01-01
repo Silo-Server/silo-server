@@ -21,14 +21,17 @@ const postgresOperationOther = "other"
 
 type postgresTraceKey struct{ operation string }
 type postgresTracer struct {
-	role      string
-	attribute bool
+	role       string
+	attribute  bool
+	background *backgroundShare
 }
 
 type postgresTraceNode struct {
 	context.Context //nolint:containedctx // The trace node carries its parent context and owns operation state.
 	slot            string
 	finish          func(error)
+	// background is set when an acquire took a place in the background share.
+	background bool
 	// done makes completion run once: pgx v5.9.2 ends a batch twice after an
 	// early error (conn.go deferred end, then batch.go Close).
 	done atomic.Bool
@@ -57,7 +60,7 @@ func queryOperation(sql string) string {
 	}
 }
 
-func (t postgresTracer) start(ctx context.Context, slot, operation string, op queryattr.Op) context.Context {
+func (t postgresTracer) start(ctx context.Context, slot, operation string, op queryattr.Op) *postgresTraceNode {
 	ctx, finish := telemetry.StartDependency(ctx, "postgres", t.role, operation)
 	node := &postgresTraceNode{Context: ctx, slot: slot, finish: finish, op: op}
 	if span := trace.SpanFromContext(node); span.IsRecording() && op.Site() != "" {
@@ -119,10 +122,19 @@ func (t postgresTracer) TraceAcquireStart(ctx context.Context, _ *pgxpool.Pool, 
 	if t.attribute {
 		op = queryattr.Begin(ctx, queryattr.KindAcquire, "", nil, 0)
 	}
-	return t.start(ctx, "acquire", "acquire", op)
+	node := t.start(ctx, "acquire", "acquire", op)
+	node.background = t.background.wait(node)
+	return node
 }
 func (t postgresTracer) TraceAcquireEnd(ctx context.Context, _ *pgxpool.Pool, d pgxpool.TraceAcquireEndData) {
+	// The pool hands back the context TraceAcquireStart returned.
+	if node, ok := ctx.(*postgresTraceNode); ok && node.background {
+		t.background.acquired(d.Conn)
+	}
 	endPostgres(ctx, "acquire", d.Err)
+}
+func (t postgresTracer) TraceRelease(_ *pgxpool.Pool, d pgxpool.TraceReleaseData) {
+	t.background.released(d.Conn)
 }
 
 type postgresPoolCollector struct {

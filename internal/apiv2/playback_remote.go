@@ -94,13 +94,13 @@ func registerRemotePlayback(reg *Registry) {
 		}
 		return s.Operate(ctx, a, req)
 	}
-	registerRemoteCommand(reg, "sync", "syncRemotePlayback", "Report this device and wait for playback changes on the active profile.", RetrySafetyCoalescing, sync)
-	registerRemoteCommand(reg, "operations", "requestRemotePlayback", "Move or control playback or manage a saved group. Reuse the operation ID only to replay the same request.", RetrySafetyDomainIdentity, operate)
-	registerRemoteCommand(reg, "responses", "respondRemotePlayback", "Acknowledge a command delivered to this device. Repeat the same response if delivery is uncertain.", RetrySafetyDomainIdentity, RemotePlaybackService.Respond)
+	registerRemoteCommand(reg, "sync", "syncRemotePlayback", "Report this device and wait for playback changes on the active profile.", RetrySafetyCoalescing, true, sync)
+	registerRemoteCommand(reg, "operations", "requestRemotePlayback", "Move or control playback or manage a saved group. Reuse the operation ID only to replay the same request.", RetrySafetyDomainIdentity, false, operate)
+	registerRemoteCommand(reg, "responses", "respondRemotePlayback", "Acknowledge a command delivered to this device. Repeat the same response if delivery is uncertain.", RetrySafetyDomainIdentity, false, RemotePlaybackService.Respond)
 }
 
-func registerRemoteCommand[T any](reg *Registry, path, id, summary string, retry RetrySafety, run func(RemotePlaybackService, context.Context, remote.Actor, T) (remote.Snapshot, error)) {
-	op := Operation{Operation: humaOp(http.MethodPost, Prefix+"/playback/remote/"+path, id, "playback", summary), Class: ClassProfileScoped, ServiceBacked: true, RetrySafety: retry, DemoRestricted: true}
+func registerRemoteCommand[T any](reg *Registry, path, id, summary string, retry RetrySafety, untimed bool, run func(RemotePlaybackService, context.Context, remote.Actor, T) (remote.Snapshot, error)) {
+	op := Operation{Operation: humaOp(http.MethodPost, Prefix+"/playback/remote/"+path, id, "playback", summary), Class: ClassProfileScoped, ServiceBacked: true, RetrySafety: retry, DemoRestricted: true, Untimed: untimed}
 	op.Errors = []int{http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusServiceUnavailable}
 	Register(reg, withOrigins(op, grantedRefusedOtherDevice), func(ctx context.Context, in *struct{ Body T }) (*RemotePlaybackOutput, error) {
 		actor, p := reg.remoteViewer(ctx)
