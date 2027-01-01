@@ -83,14 +83,21 @@ func (h *TVAdminHandler) viewersOf(ctx context.Context, program tv.Program, now 
 		), elsewhere AS MATERIALIZED (
 			-- The other programs of the title that were on while this one was,
 			-- or came on as it ended.
-			SELECT p.start_at, p.end_at, mf.duration
+			SELECT p.start_at, p.end_at, mf.duration, NULL::integer AS user_id, NULL::text AS profile_id
 			FROM tv_channels c
 			JOIN tv_epg_programs p ON p.channel_id = c.id AND p.start_at <= $6
 			JOIN media_files mf ON mf.id = p.file_id
 			JOIN slot ON slot.title = COALESCE(mf.episode_id, mf.content_id)
 			WHERE c.enabled AND c.source_id = $7 AND p.end_at > $4 AND p.id <> $3
+			UNION ALL
+			-- Only its owner can be watching a personal channel.
+			SELECT p.start_at, p.end_at, mf.duration, c.user_id, c.profile_id
+			FROM slot
+			JOIN media_files mf ON slot.title = COALESCE(mf.episode_id, mf.content_id)
+			JOIN tv_personal_programs p ON p.file_id = mf.id AND p.start_at <= $6 AND p.end_at > $4
+			JOIN tv_personal_channels c ON c.id = p.channel_id
 		), playing AS (
-			SELECT s.session_id, COALESCE(s.position_seconds, 0) AS position, mf.duration,
+			SELECT s.session_id, s.user_id, s.profile_id, COALESCE(s.position_seconds, 0) AS position, mf.duration,
 				COALESCE(s.started_at, s.updated_at) AS started_at,
 				-- A row that lifecycleOnlySessions made (it names no node) has the position of
 				-- the player's last report, or where it started: a replan moves updated_at alone.
@@ -108,7 +115,8 @@ func (h *TVAdminHandler) viewersOf(ctx context.Context, program tv.Program, now 
 		WHERE NOT EXISTS (
 			SELECT 1 FROM elsewhere e
 			-- One the play could have been started for.
-			WHERE s.started_at BETWEEN e.start_at - make_interval(secs => $9) AND e.end_at + make_interval(secs => $9)
+			WHERE (e.user_id IS NULL OR (e.user_id, e.profile_id) = (s.user_id, s.profile_id))
+			  AND s.started_at BETWEEN e.start_at - make_interval(secs => $9) AND e.end_at + make_interval(secs => $9)
 			  AND abs(s.position - GREATEST(0, extract(epoch FROM s.reported_at - e.start_at) + COALESCE(s.duration - e.duration, 0)))
 			    < abs(s.position - GREATEST(0, extract(epoch FROM s.reported_at - $4::timestamptz) + COALESCE(s.duration - slot.duration, 0))))`,
 		program.FileID, string(playback.PlayOriginTVV3), program.ID, program.StartAt, now, now.Add(tvStartSkew), tv.ScheduledSourceID,

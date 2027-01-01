@@ -122,10 +122,25 @@ func TestTVAdminReplaceOnAirDB(t *testing.T) {
 		play("ended-elsewhere", "tv", oldFiles[0], 9*time.Minute, 0))
 	play("elsewhere-long", "tv", longer, 44*time.Minute, 0)
 	play("library", "library", oldFiles[0], 10*time.Minute, 0)
+	// The title is also on a personal channel, a minute further in. That
+	// explains its owner's play there, and no other profile's.
+	f.exec(`INSERT INTO user_profiles (user_id, id, name) VALUES ($1, $2, 'owner')`, account, f.prefix+"owner")
+	personal := "pc_" + f.prefix
+	f.exec(`INSERT INTO tv_personal_channels (id, user_id, profile_id, name, selector, ordering, seed, anchor_at) VALUES ($1, $2, $3, 'Mine', '{}', 'added', 0, $4)`,
+		personal, account, f.prefix+"owner", f.clock)
+	f.exec(`INSERT INTO tv_personal_programs (id, channel_id, start_at, end_at, title, origin, file_id) VALUES ($1, $1, $2, $3, 'mine', 'scheduled', $4)`,
+		personal, f.clock.Add(-11*time.Minute), f.clock.Add(time.Hour), oldFiles[0])
+	for name, profile := range map[string]string{"own-channel": "owner", "here-too": "another"} {
+		id := play(name, "tv", oldFiles[0], 11*time.Minute, 0)
+		f.exec(`UPDATE playback_sessions_sync SET profile_id = $2 WHERE session_id = $1`, id, f.prefix+profile)
+		if profile != "owner" {
+			watching = append(watching, id)
+		}
+	}
 	// Buffering near the beginning as another channel is about to start the title.
 	watching = append(watching, play("here-buffering", "tv", oldFiles[0], 0, 0))
 	soon := f.channel("soon")
-	f.exec(`UPDATE playback_sessions_sync SET started_at = $2 WHERE session_id = $1`, watching[2], f.clock.Add(-time.Minute))
+	f.exec(`UPDATE playback_sessions_sync SET started_at = $2 WHERE session_id = $1`, f.prefix+"here-buffering", f.clock.Add(-time.Minute))
 	f.exec(`INSERT INTO tv_epg_programs (id, channel_id, start_at, end_at, title, origin, file_id) VALUES ($1, $1, $2, $3, 'soon', 'scheduled', $4)`,
 		soon.ID, f.clock.Add(2*time.Second), f.clock.Add(2*time.Hour), oldFiles[0])
 	slices.Sort(watching)
@@ -158,8 +173,8 @@ func TestTVAdminReplaceOnAirDB(t *testing.T) {
 	}
 
 	before, err := f.h.AdminTVChannelOnAir(t.Context(), channel.ID)
-	if err != nil || before.Program == nil || *before.Program.FileID != oldFiles[0] || before.Viewers != 3 {
-		t.Fatalf("on air before = %+v, %v; want the old file with 3 viewers", before, err)
+	if err != nil || before.Program == nil || *before.Program.FileID != oldFiles[0] || before.Viewers != 4 {
+		t.Fatalf("on air before = %+v, %v; want the old file with 4 viewers", before, err)
 	}
 	if warnings := replace(empty, before.Program.ID); !slices.Contains(warnings, tv.WarningOnAirKept) {
 		t.Errorf("a rule that matches nothing: warnings %v, want %s", warnings, tv.WarningOnAirKept)
