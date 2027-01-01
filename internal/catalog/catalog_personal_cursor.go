@@ -113,9 +113,11 @@ func historyCursorProjection(access AccessFilter, snapshot *time.Time, scope str
 // OFFSET 0 fence stops the planner from reading the profile's whole completed
 // history once and rescanning it for every episode.
 //
-// Inside the fence, a small user_history_hidden_items is cheaper to scan whole
-// than to look up, once per completed episode. any_hidden runs once per
-// statement and skips that check for a profile that never hid a play.
+// Inside the fence, a user_history_hidden_items of about one page is cheaper to
+// scan whole than to look up, once per completed episode. For a profile with
+// few hidden plays, the count and the NOT IN each read them once per statement,
+// and only an episode among them needs its hidden_before compared. With more,
+// the table spans pages and the per-episode check uses its primary key.
 const watchlistVisibleSeriesPredicate = `(mi.type <> 'series' OR NOT EXISTS (
  SELECT 1 FROM episodes ep WHERE ep.series_id=mi.content_id
  AND EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id=ep.content_id)
@@ -123,7 +125,8 @@ const watchlistVisibleSeriesPredicate = `(mi.type <> 'series' OR NOT EXISTS (
  SELECT 1 FROM episodes ep WHERE ep.series_id=mi.content_id
  AND EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id=ep.content_id)
  AND NOT EXISTS (SELECT 1 FROM user_watch_progress progress WHERE progress.user_id=$1 AND progress.profile_id=$2 AND progress.media_item_id=ep.content_id AND progress.completed IS TRUE
- AND (NOT EXISTS (SELECT 1 FROM user_history_hidden_items any_hidden WHERE any_hidden.user_id=$1 AND any_hidden.profile_id=$2)
+ AND ((SELECT count(*) FROM (SELECT 1 FROM user_history_hidden_items WHERE user_id=$1 AND profile_id=$2 LIMIT 101) few) <= 100
+   AND progress.media_item_id NOT IN (SELECT mine.media_item_id FROM user_history_hidden_items mine WHERE mine.user_id=$1 AND mine.profile_id=$2)
   OR NOT EXISTS (SELECT 1 FROM user_history_hidden_items hidden WHERE hidden.user_id=progress.user_id AND hidden.profile_id=progress.profile_id AND hidden.media_item_id=progress.media_item_id AND progress.updated_at <= hidden.hidden_before))
  OFFSET 0)
 ))`
