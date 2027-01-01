@@ -115,6 +115,7 @@ type simScreen struct {
 	over                        string   // the viewing its latest channel change named
 	back                        *simPlay // what it showed before that
 	last, older                 SyncRequest
+	stopped                     map[string]bool // viewings a stop reached it for
 	silent                      int64
 }
 type simNamed struct { // a control and its members, or a stop and its sessions
@@ -224,11 +225,41 @@ func (s *sim) change(c *simScreen, register bool, mutate func(pgx.Tx, *room, str
 			panic(err)
 		}
 	}
+	s.checkTakenBack(r, self)
 	s.logLeaders(r)
 	c.id, s.room, c.snap = self, r, r.snapshot(self, s.now)
 	c.seen = append(c.seen, c.snap.Commands...)
+	for _, cmd := range c.snap.Commands {
+		if cmd.Action == commandStop && cmd.ChannelID != "" {
+			if c.stopped == nil {
+				c.stopped = map[string]bool{}
+			}
+			c.stopped[cmd.SessionID] = true
+		}
+	}
 	s.check()
 	return nil
+}
+
+// checkTakenBack finds a channel that a screen may be opening after the server
+// has given up on it, without a stop. A screen that is known to play something
+// has said so itself.
+func (s *sim) checkTakenBack(r *room, self string) {
+	for _, op := range s.room.Operations {
+		for id, cmd := range op.Commands {
+			d := r.Devices[id]
+			if cmd.Action != commandStart && cmd.Action != commandTune || cmd.ChannelID == "" || id == self || d == nil || d.Until <= s.now || d.SessionID != "" && !d.Unconfirmed {
+				continue
+			}
+			if seen := s.room.Devices[id].Seen; seen != nil && seen.SessionID != "" && seen.SessionID != cmd.PlaybackAttemptID {
+				continue // Its viewer chose something else.
+			}
+			now := r.pending(id)
+			if now.ID != cmd.ID && now.Action != commandStop && now.Action != commandTune {
+				breachf("taken back without a stop", "%s may open %s for %s", id, cmd.ChannelID, op.State.Action)
+			}
+		}
+	}
 }
 
 // enter finds the screen in the roster, or adds it.
@@ -465,8 +496,7 @@ func (s *sim) act(c *simScreen, cmd RemoteCommand, mode int) {
 	}
 }
 
-// told reports whether the newest snapshot still holds a command. Nothing but
-// that ends the start of a channel, which has no reservation to expire.
+// told reports whether the newest snapshot still holds a command.
 func (c *simScreen) told(cmd RemoteCommand) bool {
 	return slices.ContainsFunc(c.snap.Commands, func(now RemoteCommand) bool { return now.ID == cmd.ID })
 }
@@ -504,7 +534,7 @@ func (s *sim) retune(c *simScreen, cmd RemoteCommand, mode int) {
 
 // load opens the player for a start. It shows its first frame later.
 func (s *sim) load(c *simScreen, cmd RemoteCommand, slot *simSlot, mode int) {
-	if cmd.ChannelID != "" && !c.told(cmd) {
+	if c.stopped[cmd.PlaybackAttemptID] {
 		return
 	}
 	if cmd.ChannelID != "" {
@@ -532,8 +562,8 @@ func (s *sim) show(c *simScreen, mode int) {
 	if p == nil || p.shown {
 		return
 	}
-	if p.channel != "" && p.cmd.Action == commandStart && !c.told(p.cmd) {
-		s.stop(c) // The server took the start back while it was opening.
+	if c.stopped[p.session] {
+		s.stop(c) // Told while it was opening. Nothing less ends a channel.
 		return
 	}
 	if mode == 9 {

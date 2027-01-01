@@ -41,6 +41,7 @@ func (r *rooms) fail(id, want, session, reason string) {
 	resp := response(r.command(id, want), statusFailed)
 	resp.Reason, resp.SessionID = reason, session
 	r.must(r.respond(id, resp, session, r.now))
+	r.receive(id)
 }
 
 func (r *rooms) settled(op *operation, status, reason string, skipped ...string) {
@@ -152,6 +153,20 @@ func TestTuneThatGoesWrong(t *testing.T) {
 			r.answer("attic", commandStart, resultStarted)
 			r.watch("ch-5", "attic", "bed", "den")
 			r.settled(op, statusFailed, reasonTimeout)
+		},
+		"the source's older sync comes last": func(r *rooms, op *operation) {
+			r.stopped("den", "attic")
+			old, before := r.Devices["bed"].SessionID, r.heard["bed"]
+			viewing := r.command("bed", commandTune).PlaybackAttemptID
+			r.after(startupMS-5000, "bed", "den", "attic")
+			r.report("bed", viewing, "ch-7")
+			r.overtaken("bed", old, "ch-5", r.heard["bed"])
+			r.overtaken("bed", old, "ch-5", before)
+			r.after(5000)
+			r.answer("den", commandStart, resultStarted)
+			r.answer("attic", commandStart, resultStarted)
+			r.watch("ch-7", "attic", "bed", "den")
+			r.settled(op, statusCompleted, "")
 		},
 		"the source never receives the channel change": func(r *rooms, op *operation) {
 			r.stopped("den", "attic")
@@ -560,6 +575,16 @@ func TestStopReplacesATune(t *testing.T) {
 		r.stopped("bed")
 		r.idles("bed")
 	})
+	t.Run("everything after a late sync for a replaced change", func(t *testing.T) {
+		r, _, _, seven, _ := surf(t)
+		before := r.heard["bed"]
+		r.answer("bed", commandTune, resultStarted)
+		r.overtaken("bed", seven, "ch-7", before)
+		r.command("den", commandStart)
+		r.must(r.ask(actionStopAll, "bed"))
+		r.stopped("bed", "den", "attic")
+		dark(r)
+	})
 	t.Run("other rooms wait", func(t *testing.T) {
 		r, _, _, _, eight := surf(t)
 		for action, target := range map[string]string{actionRemove: "den", actionOnly: "den", actionMove: "phone"} {
@@ -605,6 +630,9 @@ func TestTuneStopsTheMovieOfAnEarlierAddDB(t *testing.T) {
 	}
 	src, err = api.Sync(ctx, office, channel)
 	must(err)
+	if op := src.Operations[len(src.Operations)-1]; op.Action != actionTune || !slices.Equal(op.Skipped, []string{"Den"}) {
+		t.Errorf("nobody hears that the den is left out: %+v", op)
+	}
 	if len(src.Commands) != 1 || src.Commands[0].Action != commandTune {
 		t.Fatalf("the channel waits for the movie: %+v", src.Commands)
 	}

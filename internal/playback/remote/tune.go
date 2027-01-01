@@ -237,7 +237,7 @@ func (r *room) tuneLost(op *operation, cmd RemoteCommand, d *device, now int64) 
 	case turned:
 		lost.SessionID = before.SessionID
 		r.assume(d.ID, lost, now)
-	case d.reports(cmd.SessionID, d.ChannelID) && d.Seen.Heard:
+	case d.reports(cmd.SessionID, d.ChannelID) && d.heard():
 		lost.SessionID = cmd.SessionID
 		r.assume(d.ID, lost, now)
 	default:
@@ -253,7 +253,7 @@ func (r *room) tuneLost(op *operation, cmd RemoteCommand, d *device, now int64) 
 // turned returns the viewing of a replaced tune that the latest sync named. One
 // from before the screen had the newer command can be out of date.
 func (d *device) turned() (viewing, bool) {
-	if d.Seen == nil || !d.Seen.Heard {
+	if !d.heard() {
 		return viewing{}, false
 	}
 	v, ok := d.opening(d.Seen.SessionID)

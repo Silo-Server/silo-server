@@ -337,6 +337,10 @@ for that viewing ID. Once that screen lets go, the source of a `move` is
 restored. If that screen left the list or says nothing more, the source stays
 off, because the channel may be playing out of reach.
 
+Syncs can overtake each other. The one with the highest `revision` counts. After
+the server has taken an answer about a channel, a sync from before that which
+names another viewing, or none, is ignored.
+
 **Changing channel.** A `tune` takes three steps, because a playlist can be
 limited to one connection, which the rooms hold until they stop:
 

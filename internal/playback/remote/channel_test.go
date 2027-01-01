@@ -42,6 +42,16 @@ func (r *rooms) unheard(id, viewing, channel string) {
 	r.heard[id] = heard
 }
 
+// overtaken delivers a sync that was sent when the screen knew an older
+// revision, after the ones that followed it.
+func (r *rooms) overtaken(id, viewing, channel string, revision int64) {
+	r.Helper()
+	heard := r.heard[id]
+	r.heard[id] = revision
+	r.report(id, viewing, channel)
+	r.heard[id] = heard
+}
+
 func (r *rooms) command(id, want string) RemoteCommand {
 	r.Helper()
 	cmds := r.receive(id).Commands
@@ -112,6 +122,31 @@ func TestMoveOfAChannelSurvivesLostReplies(t *testing.T) {
 				r.Fatalf("the den plays %+v", d.RemoteDevice)
 			}
 			r.idles("bed")
+		},
+		"the destination's older sync comes last": func(r *rooms) {
+			before := r.heard["den"]
+			viewing := starting(r)
+			r.after(startupMS-5000, "den")
+			r.report("den", viewing, "ch-5")
+			r.overtaken("den", "", "", before)
+			r.overtaken("den", "", "", r.heard["den"]) // Sent while it was opening.
+			r.after(5000)
+			r.ended(statusCompleted, "")
+			if d := r.Devices["den"]; d.SessionID != viewing {
+				r.Fatalf("the den plays %+v", d.RemotePlayback)
+			}
+		},
+		"the source plays something else meanwhile": func(r *rooms) {
+			starting(r)
+			r.after(startupMS, "den")
+			r.report("bed", "other", "ch-9")
+			r.must(r.ask(actionAdd, "bed", "attic"))
+			r.command("attic", commandStart)
+			r.answer("den", commandStop, resultEnded)
+			r.ended(statusFailed, reasonTimeout)
+			if cmds := r.snapshot("bed", r.now).Commands; len(cmds) != 0 || r.Devices["bed"].ChannelID != "ch-9" {
+				r.Fatalf("the source is taken off what its viewer chose: %+v", cmds)
+			}
 		},
 		"the destination never started": func(r *rooms) {
 			viewing := starting(r)
@@ -315,6 +350,53 @@ func TestLaunchedChannelStaysWhenTheLastGroupMovesOn(t *testing.T) {
 	if cmds := r.snapshot("den", r.now).Commands; len(cmds) != 0 || r.Devices["den"].GroupID != "" {
 		t.Fatalf("the den is taken off its channel: %+v", cmds)
 	}
+}
+
+// A sync from before the server took a screen's answer can arrive after it. It
+// says nothing about what the screen plays now.
+func TestSyncFromBeforeAnAnswerChangesNothing(t *testing.T) {
+	r := newChannelRooms(t)
+	r.must(r.ask(actionAdd, "bed", "den"))
+	viewing := r.command("den", commandStart).PlaybackAttemptID
+	opening := r.heard["den"]
+	r.answer("den", commandStart, resultStarted)
+	r.overtaken("den", "", "", opening)
+	r.group("bed", "den")
+	r.must(r.ask(actionRemove, "bed", "den"))
+	r.command("den", commandStop)
+	stopping := r.heard["den"]
+	r.answer("den", commandStop, resultEnded)
+	r.overtaken("den", viewing, "ch-5", stopping)
+	r.idles("den")
+	r.receive("den")
+	r.report("den", "chosen here", "ch-9")
+	if r.Devices["den"].ChannelID != "ch-9" {
+		t.Fatal("the den's own channel is ignored")
+	}
+}
+
+// Whoever left a group for a channel has nothing to do with its next episode.
+func TestChannelLeavesTheLastGroupsNextEpisodeAlone(t *testing.T) {
+	r := newRooms(t)
+	r.Devices["phone"].Channels = true
+	r.join("bed", "den")
+	bed := r.Devices["bed"]
+	r.leave(r.Devices["phone"], r.now)
+	r.leave(bed, r.now)
+	was := *bed.Was
+	bed.RemotePlayback = RemotePlayback{SessionID: "bed-2", ContentID: "sequel"}
+	r.follow(bed, was, r.now)
+	r.answer("den", commandYield, resultEnded)
+	episode := r.command("den", commandRestore)
+	r.admitted = map[string]string{"den": "opening"}
+	r.report("phone", "news", "ch-5")
+	r.must(r.operate("phone", OperationRequest{ID: uuid.NewString(), Action: actionTune, SourceID: "phone", SessionID: "news", ChannelID: "ch-7"}, r.now))
+	r.answer("phone", commandTune, resultStarted)
+	r.must(r.ask(actionStopAll, "phone"))
+	if got := r.command("den", commandRestore); got.ID != episode.ID {
+		t.Fatalf("the den is told %+v", got)
+	}
+	r.command("phone", commandStop)
 }
 
 // To an app from before channels a screen on one is idle, and busy when asked.

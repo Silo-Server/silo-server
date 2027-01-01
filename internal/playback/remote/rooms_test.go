@@ -58,6 +58,7 @@ func (r *rooms) answer(id, want, result string) {
 	resp := response(cmds[0], result)
 	resp.SessionID = session // As an app sends it.
 	r.must(r.respond(id, resp, session, r.now))
+	r.receive(id) // The reply holds a snapshot.
 }
 
 func (r *rooms) receive(id string) Snapshot {
