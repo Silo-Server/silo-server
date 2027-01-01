@@ -8414,9 +8414,9 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				return s.reconcileDefaultOrderListing(ctx, seriesID, *listing, false)
 			}
 			err = catalog.RetryOnDeadlock(ctx, reconcile)
-			// A player can save the first progress on the new episode while the
-			// old one's moves there. The next try sees it and keeps the newer.
-			if isPgConstraintViolation(err, "23505", "user_watch_progress_pkey") {
+			// A viewer can save progress, a favorite or a rating on the new
+			// episode while the old one's moves there. The next try sees it.
+			for tries := 1; tries < 3 && isPgUniqueViolation(err); tries++ {
 				err = catalog.RetryOnDeadlock(ctx, reconcile)
 			}
 		}

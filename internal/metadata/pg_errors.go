@@ -20,3 +20,10 @@ func isPgConstraintViolation(err error, code, constraint string) bool {
 	}
 	return pgErr.Code == code && pgErr.ConstraintName == constraint
 }
+
+// isPgUniqueViolation reports whether err is a unique violation of any
+// constraint.
+func isPgUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}

@@ -41,9 +41,11 @@ type refreshedEpisode struct {
 // Refresh finds state an earlier one left behind just as well. Instead the pair
 // needs evidence beyond the date, one of:
 //   - this refresh moved the file (relinked);
-//   - both have the same title, and the old one has a TVDB or TMDB ID the new
-//     one has none of, so two providers named it and not one that lists two
-//     uploads;
+//   - both have the same title and come from two providers, not from one that
+//     lists two uploads: the old one has a TVDB or TMDB ID and the new one has
+//     neither. A new one with the other of the two IDs must be the only episode
+//     of that date with a file, since a renumbered upload's new row takes its ID
+//     off the old one;
 //   - a file played or downloaded as the old episode is now on the new one, the
 //     only episode of that date with a file.
 //
@@ -101,30 +103,26 @@ func (m *completeRefreshMoves) moveState(ctx context.Context, tx pgx.Tx, seriesI
 	if err != nil {
 		return 0, fmt.Errorf("reading what was played of %s: %w", seriesID, err)
 	}
+	targets := make(map[string]int)
 	sources := make(map[string][]refreshedEpisode)
+	hasFile := make(map[string]bool)
 	for _, old := range episodes {
 		if !old.unlisted {
 			continue
 		}
-		var matches []refreshedEpisode
+		onlyFile := withFile[old.date] == 1
 		for _, e := range listed[old.date] {
-			if to, ok := relinked[old.id]; ok {
-				if to == e.id {
-					matches = append(matches, e)
-				}
-				continue
-			}
 			if (old.tvdb != "" && e.tvdb != "") || (old.tmdb != "" && e.tmdb != "") || (old.imdb != "" && e.imdb != "") ||
 				slices.ContainsFunc(usedOn[old.id], func(id string) bool { return id != e.id }) {
 				continue
 			}
-			sameTitle := (old.tvdb != "" || old.tmdb != "") && sameEpisodeTitle(old.title, e.title)
-			if sameTitle || (len(usedOn[old.id]) > 0 && withFile[old.date] == 1) {
-				matches = append(matches, e)
+			sameTitle := (old.tvdb != "" || old.tmdb != "") && ((e.tvdb == "" && e.tmdb == "") || onlyFile) &&
+				sameEpisodeTitle(old.title, e.title)
+			if relinked[old.id] == e.id || sameTitle || (len(usedOn[old.id]) > 0 && onlyFile) {
+				targets[old.id]++
+				sources[e.id] = append(sources[e.id], old)
+				hasFile[e.id] = e.hasFile
 			}
-		}
-		if len(matches) == 1 && matches[0].hasFile {
-			sources[matches[0].id] = append(sources[matches[0].id], old)
 		}
 	}
 	// TVDB and TMDB can each have left an episode for the same upload. A
@@ -133,9 +131,13 @@ func (m *completeRefreshMoves) moveState(ctx context.Context, tx pgx.Tx, seriesI
 	moved := 0
 	for _, to := range slices.Sorted(maps.Keys(sources)) {
 		olds := sources[to]
-		if len(olds) > 2 || (len(olds) == 2 && !tvdbAndTMDB(olds[0], olds[1])) {
+		if len(olds) > 2 || (len(olds) == 2 && !tvdbAndTMDB(olds[0], olds[1])) ||
+			slices.ContainsFunc(olds, func(old refreshedEpisode) bool { return targets[old.id] > 1 }) {
 			// Only the one whose file this refresh moved is certain.
 			olds = slices.DeleteFunc(olds, func(old refreshedEpisode) bool { return relinked[old.id] != to })
+		}
+		if !hasFile[to] {
+			continue
 		}
 		for i, old := range olds {
 			rounds[i] = append(rounds[i], reattribute.IDPair{From: old.id, To: to})
@@ -298,6 +300,18 @@ func (m *completeRefreshMoves) relinkFiles(ctx context.Context, tx pgx.Tx, serie
 	if len(relinks) == 0 {
 		return nil, nil
 	}
+	// State from another file that is elsewhere now would follow this one.
+	usedOn, err := usedFileEpisodes(ctx, tx, slices.Collect(maps.Keys(relinked)))
+	if err != nil {
+		return nil, fmt.Errorf("reading what was played of %s: %w", seriesID, err)
+	}
+	relinks = slices.DeleteFunc(relinks, func(link fileRelink) bool {
+		elsewhere := slices.ContainsFunc(usedOn[link.From], func(id string) bool { return id != link.From })
+		if elsewhere {
+			delete(relinked, link.From)
+		}
+		return elsewhere
+	})
 	// The relink locks the series row, which every episode writer locks after
 	// its episodes.
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM episodes WHERE series_id = $1 ORDER BY content_id FOR NO KEY UPDATE`, seriesID); err != nil {

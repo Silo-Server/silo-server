@@ -60,6 +60,17 @@ func TestCompleteRefreshStateNeedsEvidenceDB(t *testing.T) {
 			new:  []episode{{id: "new", title: "Livestream", tvdb: "2"}},
 		},
 		{
+			// It kept the ID of the provider that did not renumber it.
+			name: "TVDB gave the title to another upload and TMDB did not",
+			old:  []episode{{id: "old", title: "Livestream", tmdb: "1"}},
+			new:  []episode{{id: "new", title: "Livestream", tvdb: "2"}, {id: "renumbered", title: "Livestream, full", tvdb: "1"}},
+		},
+		{
+			name: "an upload that could be either new one rules out the other",
+			old:  []episode{{id: "old1", title: "Livestream", tvdb: "1"}, {id: "old2", title: "Livestream", tvdb: "2", tmdb: "2"}},
+			new:  []episode{{id: "new", title: "Livestream"}, {id: "other", title: "Livestream", tmdb: "1"}},
+		},
+		{
 			name: "TVDB and TMDB each had the upload",
 			old:  []episode{{id: "old1", title: "Arrival", tvdb: "1"}, {id: "old2", title: "Arrival", tmdb: "1"}},
 			new:  []episode{{id: "new", title: "Arrival"}},
