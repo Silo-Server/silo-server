@@ -324,7 +324,7 @@ export default function LibraryRecommended({
         return (
           <SectionLoadingRow
             key={slot.layout.id}
-            title={titledWithItems(slot.layout.section_type) ? "" : sectionTitle(slot.layout)}
+            title={titledWithItems(slot.layout) ? "" : sectionTitle(slot.layout)}
           />
         );
       })}

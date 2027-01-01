@@ -496,9 +496,7 @@ export default function Home({
             <SectionLoadingRow
               key={slot.layout.id}
               layout={slot.layout}
-              title={
-                titledWithItems(slot.layout.section_type) ? undefined : sectionTitle(slot.layout)
-              }
+              title={titledWithItems(slot.layout) ? undefined : sectionTitle(slot.layout)}
               posterSize={posterSize}
             />
           );
