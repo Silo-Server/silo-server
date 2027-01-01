@@ -94,18 +94,16 @@ func movieTailRequest(candidate Candidate, window fingerprintWindow) mediasample
 		},
 		Threads:       1,
 		VideoBitDepth: mediasample.VideoBitDepthHint(candidate.VideoBitDepth),
-		Background:    true,
 	}
 }
 
 // movieSilenceRequest reads the silences in window of a movie's audio.
 func movieSilenceRequest(candidate Candidate, window fingerprintWindow) mediasample.Request {
 	return mediasample.Request{
-		Input:      candidate.FilePath,
-		Window:     &mediasample.Window{StartSeconds: window.Start, DurationSeconds: window.duration()},
-		Audio:      &mediasample.AudioOutput{Silence: &mediasample.SilenceParams{NoiseDB: tailSilenceNoiseDB, MinSeconds: tailSilenceSeconds}},
-		Threads:    1,
-		Background: true,
+		Input:   candidate.FilePath,
+		Window:  &mediasample.Window{StartSeconds: window.Start, DurationSeconds: window.duration()},
+		Audio:   &mediasample.AudioOutput{Silence: &mediasample.SilenceParams{NoiseDB: tailSilenceNoiseDB, MinSeconds: tailSilenceSeconds}},
+		Threads: 1,
 	}
 }
 

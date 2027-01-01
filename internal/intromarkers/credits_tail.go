@@ -119,10 +119,9 @@ func tailUnusableAfterSampling(frames int, window fingerprintWindow) string {
 func creditsTailRequest(candidate Candidate, window fingerprintWindow, fingerprint bool) mediasample.Request {
 	hasVideo := candidate.hasVideo()
 	req := mediasample.Request{
-		Input:      candidate.FilePath,
-		Window:     &mediasample.Window{StartSeconds: window.Start, DurationSeconds: window.duration(), KeyframesOnly: hasVideo},
-		Threads:    1,
-		Background: true,
+		Input:   candidate.FilePath,
+		Window:  &mediasample.Window{StartSeconds: window.Start, DurationSeconds: window.duration(), KeyframesOnly: hasVideo},
+		Threads: 1,
 	}
 	if hasVideo {
 		req.Stats = &mediasample.StatsOutput{

@@ -78,10 +78,10 @@ const maxConcurrentFingerprintLookups = 4
 
 // WithPlaybackPriority marks analysis a viewer is waiting on, letting it use
 // the ffmpeg slot reserved for playback so it does not stall behind scheduled
-// or admin runs. Its ffmpeg processes still run at background OS priority so
-// marker extraction never preempts active playback or transcoding. Background
-// callers, such as admin refreshes, must not use it or they would queue ahead
-// of playback.
+// or admin runs. On Linux, analysis ffmpeg processes still lower CPU and I/O
+// priority to yield to playback (best-effort; other platforms and GPU paths
+// keep normal priority). Background callers, such as admin refreshes, must not
+// use it or they would queue ahead of playback.
 func WithPlaybackPriority(ctx context.Context) context.Context {
 	return mediasample.WithInteractive(ctx)
 }

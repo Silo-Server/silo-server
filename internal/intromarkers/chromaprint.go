@@ -32,8 +32,7 @@ func fingerprintRequest(candidate Candidate, window fingerprintWindow) mediasamp
 		Audio:  &mediasample.AudioOutput{Fingerprint: true},
 		// Detection parallelism comes from running several files at once, so
 		// each ffmpeg decodes on one thread.
-		Threads:    1,
-		Background: true,
+		Threads: 1,
 	}
 }
 
@@ -90,11 +89,8 @@ func (e *ChromaprintExtractor) extractWindow(ctx context.Context, candidate Cand
 	return result.Fingerprint, nil
 }
 
-// analysisRunner runs intro detection's ffmpeg processes. Marker analysis
-// always sets Request.Background so its ffmpeg processes yield CPU and disk
-// I/O to active playback and transcoding, even for playback-triggered runs
-// using the reserved limiter slot (see WithPlaybackPriority). Its requests go
-// through runAnalysis, which gives them their deadlines.
+// analysisRunner runs intro detection's ffmpeg processes. Its requests go
+// through runAnalysis, which sets their background priority and deadlines.
 func analysisRunner(cfg Config) mediasample.Runner {
 	return mediasample.Runner{FFmpegPath: cfg.FFmpegPath, Workload: processmetrics.Analysis}
 }
@@ -141,6 +137,9 @@ func sampledSeconds(req mediasample.Request) float64 {
 // again on a later run. A tail pass whose hardware attempt times out tries
 // software on a deadline of its own.
 func runAnalysis(ctx context.Context, cfg Config, runner mediasample.Runner, req mediasample.Request) (mediasample.Result, error) {
+	// Every analysis run yields CPU and disk I/O to playback on Linux, even
+	// playback-triggered runs using the reserved interactive limiter slot.
+	req.Background = true
 	deadline := analysisDeadline(cfg, req)
 	attempts := req.Attempts
 	if len(attempts) == 0 {
