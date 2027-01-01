@@ -1100,10 +1100,10 @@ func (r *BrowseRepository) ListResolutions(ctx context.Context, filters BrowseFi
 
 const (
 	// technicalFacetCacheTTL is how long a scope's resolution and track
-	// language lists answer without a refresh. Building one reads every present file in the
-	// scope, seconds for a library of a million episodes, and a list changes
-	// only when a file brings a value no other file in the scope has or
-	// takes away its last one. Each node keeps its own lists.
+	// language lists answer without a refresh. Building one reads every
+	// present file in the scope, seconds for a library of a million episodes,
+	// and a list changes only when a file brings a value no other file in the
+	// scope has or takes away its last one. Each node keeps its own lists.
 	technicalFacetCacheTTL = 5 * time.Minute
 	// technicalFacetStaleFor is how much longer an expired list answers when
 	// its refresh fails or outlasts queryCacheRefreshWait, as it can for a

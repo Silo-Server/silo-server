@@ -164,13 +164,15 @@ func TestTechnicalFacetCacheRefreshesExpiredLists(t *testing.T) {
 		pass(time.Minute)
 		want("recovered", "e", quick, "e", quick)
 
-		pass(technicalFacetCacheTTL + technicalFacetStaleFor)
-		want("too old", "f", slow, "f", slow)
+		pass(technicalFacetCacheTTL + technicalFacetStaleFor - slow)
+		want("almost too old", "f", slow, "e", time.Second)
+		pass(slow + technicalFacetCacheTTL + technicalFacetStaleFor)
+		want("too old", "g", slow, "g", slow)
 
 		// A library that was empty at the last look may have filled up.
 		expire()
 		want("emptied", "none", quick, "none", quick)
 		expire()
-		want("after an empty list", "g", slow, "g", slow)
+		want("after an empty list", "h", slow, "h", slow)
 	})
 }

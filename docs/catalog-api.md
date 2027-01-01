@@ -280,20 +280,22 @@ parameters, so an older server answers a prefetch read with `422`.
 scope. The `technical` lists (resolutions, audio languages, and subtitle
 languages) come from the scope's files, and building them reads every present
 file in the scope. Resolutions are listed highest first (4320p, 2160p, 1080p,
-720p, 480p). Labels that share a rank, such as 2160p and 4k, are in text
-order, and labels with no rank come last. Each node keeps them for five
-minutes, keyed by the scope's full SQL and arguments like the typeahead lists
-below, so viewers with different access never share them. A value that only a
-newly added or removed file brings or takes away can take up to five minutes to
-appear in or leave `technical`. After that, a request waits up to one second for
-each list to be read again. If the read takes longer, as it can with a million
-files, the request gets the old list while the read finishes behind it. If the
-read fails, the old list answers at once for the next minute. A list answers this
-way for at most one hour past its five minutes, never when it is empty, and can
-still name a value found only on a title hidden from the viewer since. The other
-lists are read on every request. Pass `skip_technical=true` when a screen does
-not show the technical lists. The Jellyfin-compatible API caches the audio and
-subtitle language lists of `/Items/Filters2` the same way, separately.
+720p, 480p). Labels that share a rank, such as 2160p and 4k, are in text order,
+and labels with no rank come last. Each node caches them for five minutes,
+keyed by the scope's full SQL and arguments like the typeahead lists below, so
+viewers with different access never share them. A value carried only by a newly
+added or removed file can take up to five minutes to appear in or leave
+`technical`. After that, a request waits up to one second for each list to be
+read again. If the read takes longer, as it can with a million files, the
+server returns the old list while the read finishes in the background. If the
+read fails, the server returns the old list and keeps serving it right away for
+the next minute. An expired list is reused for at most one hour past its
+five-minute lifetime, and never when it is empty. While reused, it can still
+name a value found only on a title that has since been hidden from the viewer.
+The other facet lists are read on every request. Pass `skip_technical=true`
+when a screen does not show the technical lists. The Jellyfin-compatible API
+caches the audio and subtitle language lists of `/Items/Filters2` separately
+using the same rule.
 
 ## Facet typeahead
 
