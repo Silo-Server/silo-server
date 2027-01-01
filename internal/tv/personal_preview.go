@@ -160,6 +160,11 @@ func (r *Repository) personalSchedule(ctx context.Context, v viewer, rule Rule, 
 		byFile[files[i].FileID] = &files[i]
 		longest = max(longest, files[i].Duration)
 	}
+	// A replaced file, or another library or quality, schedules another
+	// version of a program that already aired. Go on from it all the same.
+	if err := r.matchAired(ctx, aired, byFile, now); err != nil {
+		return personalSchedule{}, err
+	}
 	if longest > 0 && longest < ScheduleWindowAhead/time.Duration(limit) {
 		window.End = now.Add(longest * time.Duration(limit))
 	}

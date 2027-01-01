@@ -47,7 +47,9 @@ type personalBuild struct {
 }
 
 // A new or edited channel has no schedule yet, so it goes ahead of routine
-// refreshes. The next eligible time doubles as the lease. An edit resets it. The exact
+// refreshes, but not of one overdue for longer than a whole refresh period:
+// channels whose owners lost access have none either, and come back every
+// minute. The next eligible time doubles as the lease. An edit resets it. The exact
 // value and the revision must still match before any worker can publish.
 func (s *PersonalService) claimPersonal(ctx context.Context) (personalBuild, error) {
 	var job personalBuild
@@ -60,7 +62,8 @@ func (s *PersonalService) claimPersonal(ctx context.Context) (personalBuild, err
 			WHERE c.refresh_at<=now()
 			  AND EXISTS (SELECT FROM server_settings WHERE key='tv.enabled' AND value='true')
 			  AND EXISTS (SELECT FROM server_settings WHERE key='tv.personal_channels_enabled' AND value='true')
-			ORDER BY c.built_at IS NOT NULL,c.refresh_at,c.id LIMIT 1 FOR UPDATE OF c SKIP LOCKED
+			ORDER BY c.refresh_at-CASE WHEN c.built_at IS NULL THEN interval '15 minutes' ELSE interval '0' END,c.id
+			LIMIT 1 FOR UPDATE OF c SKIP LOCKED
 		) RETURNING user_id,profile_id,id,revision,refresh_at`).Scan(&job.userID, &job.profileID, &job.id, &job.revision, &job.lease)
 	if err != nil {
 		return job, storeError(err)

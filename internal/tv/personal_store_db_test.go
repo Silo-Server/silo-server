@@ -28,6 +28,7 @@ func TestPersonalStoreDB(t *testing.T) {
 		{"batch", personalBatchTest},
 		{"recovery", personalRecoveryTest},
 		{"retention", personalRetentionTest},
+		{"replaced files", personalReplacedFilesTest},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f := newProjectionFixtureOn(t, newScheduleFixtureAt(t, dsn, 90))
@@ -346,11 +347,16 @@ func personalRetentionTest(t *testing.T, f *projectionFixture, s *PersonalServic
 	if before.Seed != ch.Rule.Seed || ch.BuildState != "pending" {
 		t.Fatalf("create = %+v", ch)
 	}
-	// Overdue refreshes of other channels must not hold up a new one.
+	// Overdue refreshes of other channels must not hold up a new one, and
+	// channels without a schedule must not hold up a refresh forever.
 	f.exec(t, `INSERT INTO tv_personal_channels (id,user_id,profile_id,name,selector,ordering,seed,anchor_at,built_at,refresh_at)
-		SELECT 'pc_overdue',user_id,profile_id,name,selector,ordering,seed,anchor_at,now(),now()-interval '1 hour' FROM tv_personal_channels WHERE id=$1`, ch.ID)
+		SELECT 'pc_overdue',user_id,profile_id,name,selector,ordering,seed,anchor_at,now(),now()-interval '5 minutes' FROM tv_personal_channels WHERE id=$1`, ch.ID)
 	if job, err := s.claimPersonal(ctx); err != nil || job.id != ch.ID {
 		t.Fatalf("claimed %q before the new channel, %v", job.id, err)
+	}
+	f.exec(t, `UPDATE tv_personal_channels SET refresh_at=CASE WHEN id=$1 THEN now() ELSE now()-interval '20 minutes' END`, ch.ID)
+	if job, err := s.claimPersonal(ctx); err != nil || job.id != "pc_overdue" {
+		t.Fatalf("claimed %q before a refresh long overdue, %v", job.id, err)
 	}
 	f.exec(t, `DELETE FROM tv_personal_channels WHERE id='pc_overdue'`)
 	f.exec(t, `UPDATE tv_personal_channels SET refresh_at=now() WHERE id=$1`, ch.ID)
@@ -449,5 +455,54 @@ func personalRetentionTest(t *testing.T, f *projectionFixture, s *PersonalServic
 	tune, err := f.projector.CanTune(ctx, limited, ch.ID, time.Now())
 	if got, ok := tune.PlayableFile(); err != nil || !ok || got != backup {
 		t.Errorf("tune after missing file check = %d, %v, want file %d", got, err, backup)
+	}
+}
+
+// Every file of a show is replaced while its third episode is on. The
+// channel goes on with that episode, not with the first.
+func personalReplacedFilesTest(t *testing.T, f *projectionFixture, s *PersonalService, owner access.Scope) {
+	ctx := t.Context()
+	show := f.addItem(t, "show", "series", "Show", "Drama", f.folderID)
+	addFiles := func() {
+		for _, episode := range []string{"1", "2", "3", "4"} {
+			f.exec(t, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, unlisted)
+				VALUES ($1 || '-e' || $2, $1, 1, $2::int, '', false) ON CONFLICT DO NOTHING`, show, episode)
+			f.addFile(t, fileSeed{Item: show, Episode: show + "-e" + episode, Folder: f.folderID, Minutes: 30})
+		}
+	}
+	addFiles()
+	rows, err := s.Create(ctx, owner, []PersonalDraft{{RequestID: uuid.NewString(), Name: "Show", Edit: RuleEdit{
+		Ordering: RuleOrderingOldest, Content: &Content{Sources: ContentSources{SeriesIDs: []string{show}}}}}}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch := rows[0].Channel
+	job, err := s.claimPersonal(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.buildPersonal(ctx, job); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `UPDATE media_files SET missing_since=now() WHERE content_id=$1`, show)
+	addFiles()
+	parsed, err := ParseRuleContent(ch.Rule.Selector)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := s.personalCandidates(ctx, owner, parsed.Content, ch.Rule.Ordering)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := s.repo.personalViewer(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := s.repo.personalSchedule(ctx, v, ch.Rule, parsed.Content, files, ch.Revision, time.Now().Add(70*time.Minute), personalSlots)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.next) == 0 || *plan.next[0].EpisodeNumber != 3 {
+		t.Fatalf("goes on with %+v, want episode 3", plan.next[:min(1, len(plan.next))])
 	}
 }
